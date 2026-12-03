@@ -31,12 +31,8 @@ import {
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch, type ALOutboundComputedDto } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALWorkClaim, ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import {
     createDefaultResourceInboxDequeuer,
     NonRetryableException,
@@ -52,6 +48,7 @@ import {
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
+import { createOutboundTestDequeueDependencies } from '../../../shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import { peekOutboundWorkReadyAt } from '../../../shared/alm/outbound-runtime-test-fixture.ts';
 import {
     createRuntimeStatePostgresSql,
@@ -605,19 +602,14 @@ async function runOutboundWorkBatch(
             stores,
             decodePrepared: decodeALOutboundTransportMessage
         }),
+        ...createOutboundTestDequeueDependencies(planOutgoingMessage),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
         decodePreparedMessage: decodeALOutboundTransportMessage,
         toOutboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'outbox', Temporal.Now.instant()),
         readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
         planOutgoingMessage,
-        sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true }),
-        dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-        planDequeuedMessage: planOutgoingMessage,
-        afterDequeueAdmission: undefined,
-        planRepairMessage: undefined,
-        diagnostics: undefined,
-        settlements: undefined
+        sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
     });
     try {
         await runtime.ready();

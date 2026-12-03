@@ -18,10 +18,7 @@ import {
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALOutboundDispatchPlan, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     ALOutboundMessageRuntime,
@@ -46,6 +43,7 @@ import { waitForALInboundWorkDueNowSettled, waitForSettledALInboundWork } from '
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toTestALNackPayload } from '../al-control-test-payloads.ts';
+import { createOutboundTestDequeueDependencies } from './alm/create-outbound-test-dequeue-dependencies.ts';
 
 interface RetainedAdmissionState {
     readonly admissionState: ALAdmissionMemoryState;
@@ -376,17 +374,13 @@ function createDefaultOutboundRuntime(
                 decodePrepared: decodeOutboundTestPayload,
                 stores: stores.runtimeStores
             }),
+            ...createOutboundTestDequeueDependencies(planOutboundTestMessage),
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
-            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             decodePreparedMessage: decodeOutboundTestPayload,
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
             planOutgoingMessage: planOutboundTestMessage,
-            planDequeuedMessage: planOutboundTestMessage,
-            afterDequeueAdmission: undefined,
-            diagnostics: undefined,
-            settlements: undefined,
             planRepairMessage: async (msg, request) => ({
                 msg: msg,
                 dropReasonCode: undefined,

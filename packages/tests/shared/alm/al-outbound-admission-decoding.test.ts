@@ -39,13 +39,9 @@ import {
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { toALOutboundWorkKey, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { toALOutboundEffectId, toALOutboundEndMessageEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import { toALOutboundPreparedFingerprint } from '@shared/alm/outbound/to-al-outbound-prepared-fingerprint.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import {
     EntityStatus,
     toResourceEntryWithKey,
@@ -54,6 +50,7 @@ import {
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 
+import { createOutboundTestDequeueDependencies } from './create-outbound-test-dequeue-dependencies.ts';
 import {
     claimOutboundTestWork,
     peekOutboundWorkReadyAt
@@ -313,6 +310,7 @@ describe('outbound admission persisted-record validation', () => {
                 stores: admission.stores,
                 decodePrepared: decodeALOutboundTransportMessage
             }),
+            ...createOutboundTestDequeueDependencies(planVolatileWithoutCopies),
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
             decodePreparedMessage: decodeALOutboundTransportMessage,
@@ -323,13 +321,7 @@ describe('outbound admission persisted-record validation', () => {
                 sent.push(lifecycle.canonicalMessage.id.msgId);
 
                 return { status: 'sent' as const, submissionAttempted: true };
-            },
-            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-            planDequeuedMessage: planVolatileWithoutCopies,
-            afterDequeueAdmission: undefined,
-            planRepairMessage: undefined,
-            diagnostics: undefined,
-            settlements: undefined
+            }
         });
         try {
             await runtime.ready();
@@ -379,6 +371,7 @@ describe('outbound admission persisted-record validation', () => {
                 stores: admission.stores,
                 decodePrepared: decodeALOutboundTransportMessage
             }),
+            ...createOutboundTestDequeueDependencies(planVolatileWithoutCopies),
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
             decodePreparedMessage: decodeALOutboundTransportMessage,
@@ -387,13 +380,7 @@ describe('outbound admission persisted-record validation', () => {
             planOutgoingMessage: planVolatileWithoutCopies,
             sendPreparedMessage: async () => {
                 throw new Error('Corrupt replay must never send');
-            },
-            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-            planDequeuedMessage: planVolatileWithoutCopies,
-            afterDequeueAdmission: undefined,
-            planRepairMessage: undefined,
-            diagnostics: undefined,
-            settlements: undefined
+            }
         });
         try {
             await runtime.ready();
@@ -591,6 +578,7 @@ async function runOutboundWorkBatch(
             stores: admission.stores,
             decodePrepared: decodeALOutboundTransportMessage
         }),
+        ...createOutboundTestDequeueDependencies(planVolatileWithoutCopies),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
         decodePreparedMessage: decodeALOutboundTransportMessage,
@@ -600,13 +588,7 @@ async function runOutboundWorkBatch(
         sendPreparedMessage: async (_message, _phase, lifecycle) => {
             sent.push(lifecycle.canonicalMessage.id.msgId);
             return { status: 'sent' as const, submissionAttempted: true };
-        },
-        dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-        planDequeuedMessage: planVolatileWithoutCopies,
-        afterDequeueAdmission: undefined,
-        planRepairMessage: undefined,
-        diagnostics: undefined,
-        settlements: undefined
+        }
     });
     try {
         await runtime.ready();

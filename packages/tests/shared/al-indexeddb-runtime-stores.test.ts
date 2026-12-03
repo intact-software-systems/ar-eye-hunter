@@ -20,10 +20,7 @@ import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-en
 import { ALInboundControlAdmission } from '@shared/alm/inbound/control/al-inbound-control-admission.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     ALInboundMessageRuntime,
@@ -33,7 +30,6 @@ import {
     EntityStatus,
     IndexedDbQueueBox,
     IndexedDbStringPersistenceProvider,
-    InMemoryQueueBox,
     newALAckControlMessage,
     newALMulticastMessage,
     newALNackControlMessage,
@@ -63,6 +59,7 @@ import { waitForALInboundWorkDueNowSettled, waitForSettledALInboundWork } from '
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toTestALAckPayload, toTestALNackPayload } from '../al-control-test-payloads.ts';
+import { createOutboundTestDequeueDependencies } from './alm/create-outbound-test-dequeue-dependencies.ts';
 
 const SCOPED_PEER_1_SOURCE = {
     kind: 'ws-client' as const,
@@ -938,6 +935,7 @@ function createDefaultOutboundRuntime(input: IndexedDbOutboundFixtureInput): ALO
                 }),
                 decodePrepared: decodeOutboundTestPayload
             }),
+            ...createOutboundTestDequeueDependencies(planOutgoingMessage),
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
@@ -960,12 +958,7 @@ function createDefaultOutboundRuntime(input: IndexedDbOutboundFixtureInput): ALO
                 sent.push({ ...prepared, phase });
 
                 return { status: 'sent' as const, submissionAttempted: true };
-            }),
-            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-            planDequeuedMessage: planOutgoingMessage,
-            afterDequeueAdmission: undefined,
-            diagnostics: undefined,
-            settlements: undefined
+            })
         })
     );
     onTestFinished(() => runtime.dispose());

@@ -10,10 +10,7 @@ import {
     type ALOutboundRuntimeDiagnosticsEvent,
     type ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import type { ALDurableWorkCommit, ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -23,12 +20,12 @@ import {
     createCountingIndexedDbOperationObserver,
     type CountingIndexedDbOperationObserver
 } from '@shared/persistence/indexed-db-operation-observer.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import '../../setup-browser-indexeddb.ts';
 import { GLOBAL_CHECKPOINT_TIMERS, TEST_CHECKPOINT_SETTINGS } from './checkpoint/al-checkpoint-test-support.ts';
+import { createOutboundTestDequeueDependencies } from './create-outbound-test-dequeue-dependencies.ts';
 import { createOutboundRuntimeWithWorkTask, createVolatileOutboundTestStores } from './outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-test-payload.ts';
 
@@ -109,6 +106,7 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
                 durableWorkOwnership: ownership,
                 decodePrepared: decodeOutboundTestPayload
             }),
+            ...createOutboundTestDequeueDependencies(planOutgoingMessage),
             decodePreparedMessage: decodeOutboundTestPayload,
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
@@ -119,12 +117,7 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
                 sent.push(lifecycle.canonicalMessage.route.resourceId);
                 return { status: 'sent', submissionAttempted: true };
             },
-            diagnostics: (event) => diagnostics.push(event),
-            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-            planDequeuedMessage: planOutgoingMessage,
-            afterDequeueAdmission: undefined,
-            planRepairMessage: undefined,
-            settlements: undefined
+            diagnostics: (event) => diagnostics.push(event)
         })
     );
     onTestFinished(async () => {

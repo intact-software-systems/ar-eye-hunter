@@ -35,16 +35,14 @@ import {
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { decodeALOutboundWorkEntry, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { toALInboundMessageKey } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { createPSqlAdmissionTestStorage, type PSqlAdmissionTestStorage } from '../shared-server/al-runtime/postgres/create-p-sql-admission-test-storage.ts';
+import { createOutboundTestDequeueDependencies } from '../shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import { loseInboundWritesFromNowOn } from '../shared/alm/inbound-runtime-test-fixture.ts';
 
 const AUTHENTICATED_SCOPE = { applicationId: 'app', workspaceId: 'workspace' };
@@ -408,6 +406,7 @@ function createOutboxOnlyTestRuntime(
             stores,
             decodePrepared: decodeALOutboundPreparedMessage
         }),
+        ...createOutboundTestDequeueDependencies(planOutgoingMessage),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
         toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
@@ -416,13 +415,7 @@ function createOutboxOnlyTestRuntime(
         planOutgoingMessage,
         sendPreparedMessage: async () => {
             throw new Error('An outbox-only admission must not submit a transport send');
-        },
-        dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-        planDequeuedMessage: planOutgoingMessage,
-        afterDequeueAdmission: undefined,
-        planRepairMessage: undefined,
-        diagnostics: undefined,
-        settlements: undefined
+        }
     });
     onTestFinished(() => runtime.dispose());
     return runtime;

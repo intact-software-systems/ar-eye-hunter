@@ -45,6 +45,7 @@ import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { recordPGliteStatements, type RecordedPGliteStatements } from '../../../../../apps/api-v1/test/db/record-p-glite-statements.ts';
+import { createOutboundTestDequeueDependencies } from '../../../shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import {
     createOutboundMessage,
     createOutboundRuntimeWithWorkTask,
@@ -470,6 +471,7 @@ function createDequeueLane(
                 nowMs: Date.now,
                 decodePrepared: decodeOutboundTestPayload
             }),
+            ...createOutboundTestDequeueDependencies(planner),
             decodePreparedMessage: decodeOutboundTestPayload,
             dequeue: { types: new Set(['outbox']), resilience: createDefaultALOutboundDequeueResilience() },
             carrier: 'ws',
@@ -480,12 +482,7 @@ function createDequeueLane(
             sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
                 sent.push(lifecycle.canonicalMessage);
                 return { status: 'sent', submissionAttempted: true };
-            },
-            planDequeuedMessage: planner,
-            afterDequeueAdmission: undefined,
-            planRepairMessage: undefined,
-            diagnostics: undefined,
-            settlements: undefined
+            }
         })
     );
     return { runtime, sent, outbox: stores.workQueue, admissionStore: stores.admissionStore };

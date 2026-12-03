@@ -24,15 +24,13 @@ import {
     toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { toWsQueueBoxClientDispatchPlan } from '@shared/services/ws-queue-box-client/to-ws-queue-box-client-dispatch-plan.ts';
 import { acceptWsQueueBoxClientControlMessage } from '@shared/services/ws-queue-box-client/ws-queue-box-client-receipt-tracking.ts';
 
+import { createOutboundTestDequeueDependencies } from '../../../../packages/tests/shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import {
     DURABLE_SEND_PLAN_BATCH_ENDS,
     type DurableSendHarness,
@@ -315,6 +313,7 @@ export async function createDurableSendHarness(
             stores,
             decodePrepared: decodeALOutboundTransportMessage
         }),
+        ...createOutboundTestDequeueDependencies(shape.planOutgoingMessage),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
         decodePreparedMessage: decodeALOutboundTransportMessage,
@@ -330,11 +329,7 @@ export async function createDurableSendHarness(
         sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
             observation.observeDispatch(lifecycle.canonicalMessage.id.msgId);
             return { status: 'sent', submissionAttempted: true };
-        },
-        dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-        planDequeuedMessage: shape.planOutgoingMessage,
-        afterDequeueAdmission: undefined,
-        planRepairMessage: undefined
+        }
     });
     await runtime.ready();
     return new PlainPageDurableSendHarness({ shape, runtime, observation, frameLoad });

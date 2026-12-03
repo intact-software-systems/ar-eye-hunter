@@ -17,10 +17,7 @@ import {
     type ALOutboundAckTrackingPlan,
     type ALOutboundSettledSendResult
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALStorageEvent, ALStorageHealthStatus } from '@shared/alm/storage/al-storage-event.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -39,6 +36,7 @@ import {
     GLOBAL_CHECKPOINT_TIMERS,
     TEST_CHECKPOINT_SETTINGS
 } from '../checkpoint/al-checkpoint-test-support.ts';
+import { createOutboundTestDequeueDependencies } from '../create-outbound-test-dequeue-dependencies.ts';
 import {
     createOutboundMessage,
     createOutboundRuntimeWithWorkTask,
@@ -267,6 +265,7 @@ function createCheckpointTestRuntime(input: CheckpointTestRuntimeInput): Checkpo
                 decodePrepared: decodeOutboundTestPayload,
                 canonicalQueue: new InMemoryQueueBox(new Map())
             }),
+            ...createOutboundTestDequeueDependencies(planOutgoingMessage),
             decodePreparedMessage: decodeOutboundTestPayload,
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
@@ -281,12 +280,7 @@ function createCheckpointTestRuntime(input: CheckpointTestRuntimeInput): Checkpo
                 sent.push(lifecycle.canonicalMessage.route.resourceId);
                 return { status: 'sent', submissionAttempted: true };
             },
-            settlements: (event) => settlements.push(event),
-            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-            planDequeuedMessage: planOutgoingMessage,
-            afterDequeueAdmission: undefined,
-            planRepairMessage: undefined,
-            diagnostics: undefined
+            settlements: (event) => settlements.push(event)
         })
     );
     onTestFinished(() => runtime.dispose());
