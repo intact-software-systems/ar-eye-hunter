@@ -178,15 +178,18 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
         }
     }
 
+    /** The queued run asserts under the connection attached when it starts: an attach behind it queues none. */
     #queueAssert(held: HeldTopic): void {
-        const connection = this.#connection;
-        if (connection === undefined || this.#remoteCallsStopped || held.assertQueued) {
+        if (this.#connection === undefined || this.#remoteCallsStopped || held.assertQueued) {
             return;
         }
         held.assertQueued = true;
         void this.#queueRemoteCall(held.key, async () => {
             held.assertQueued = false;
-            await this.#assert(held, connection);
+            const connection = this.#connection;
+            if (connection !== undefined) {
+                await this.#assert(held, connection);
+            }
         });
     }
 

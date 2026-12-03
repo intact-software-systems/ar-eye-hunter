@@ -132,6 +132,28 @@ describe('browser topic subscriptions', () => {
         ]);
     });
 
+    it('an assert queued before a second attach runs under the connection attached when it starts', async () => {
+        const firstAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
+        answer = async () => calls.length === 1 ? await firstAnswer.promise : { outcome: 'subscribed' };
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+        const joined = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+
+        owner.attach(createContext({
+            read: async () => Either.ofRight('generation-2'),
+            readKnown: () => 'generation-2'
+        }));
+        firstAnswer.resolve({ outcome: 'subscribed' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(calls).toEqual([
+            subscribeCall('room.feed', 'generation-1', 'request-1'),
+            subscribeCall('room.feed', 'generation-2', 'request-2')
+        ]);
+        expect([first.status(), joined.status()]).toEqual(['active', 'active']);
+    });
+
     it('a token that joins while a subscribe is in flight ends refused with it, and its unsubscribe sends nothing', async () => {
         const firstAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
         answer = async () => await firstAnswer.promise;
