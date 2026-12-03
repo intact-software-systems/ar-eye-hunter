@@ -343,7 +343,11 @@ export class WsQueueBoxServerOutboundPlanning {
             ? requested
             : requested.filter((peerId) => request.admittedAudience?.includes(peerId));
         return this.readsCapturedSessions(message, request)
-            ? this.#targetResolution.resolveJudgedSessionRecipients(message, eligible, request.audienceJudged)
+            ? this.#targetResolution.resolveJudgedSessionRecipients(
+                message,
+                eligible,
+                this.#targetResolution.isUnjudgedFrozenAudience(message, request.audienceJudged)
+            )
             : this.#targetResolution.resolveRepairRecipients(message, eligible);
     }
 
@@ -370,7 +374,11 @@ export class WsQueueBoxServerOutboundPlanning {
         }
 
         const resolved = resolution.capturedSessions
-            ? this.resolveCapturedRecipients(message, resolution)
+            ? this.#targetResolution.resolveJudgedSessionRecipients(
+                message,
+                resolution.audience ?? [],
+                resolution.unjudgedFrozenAudience
+            )
             : this.#targetResolution.resolveOutboundRecipients(message);
         const audience = resolution.audience;
         const recipients = audience === undefined
@@ -392,14 +400,6 @@ export class WsQueueBoxServerOutboundPlanning {
         return resolution.completesWithNobodyHere
             ? Either.ofRight([])
             : Either.ofLeft(toNoResolvedRecipientsReason(targets.mode, message.id.msgId));
-    }
-
-    /** The captured sessions with a socket open here; nobody of a frozen audience this dequeue found unjudged. */
-    private resolveCapturedRecipients(
-        message: ALMessage,
-        { audience, unjudgedFrozenAudience }: WsQueueBoxServerOutboundPlanning.RecipientResolution
-    ): readonly WsServerResolvedRecipient[] {
-        return this.#targetResolution.resolveJudgedSessionRecipients(message, audience ?? [], !unjudgedFrozenAudience);
     }
 
     resolvePolicy(message: ALMessage): ALQosNormalizationResult {

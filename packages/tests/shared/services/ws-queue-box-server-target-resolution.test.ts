@@ -96,9 +96,12 @@ describe('WS server target resolution', () => {
         const granted = toMessagesByMode(GRANTED_TOPIC).multicast;
         const members = toMessagesByMode(MEMBERS_TOPIC).multicast;
         const sessionIds = [OPEN_SESSION.peerId, 'closed'];
+        const unjudged = (message: ALMessage) => resolution.isUnjudgedFrozenAudience(message, false);
 
-        expect(resolution.resolveJudgedSessionRecipients(granted, sessionIds, false)).toEqual([]);
-        expect(resolution.resolveJudgedSessionRecipients(granted, sessionIds, true)).toEqual([OPEN_SESSION]);
-        expect(resolution.resolveJudgedSessionRecipients(members, sessionIds, false)).toEqual([OPEN_SESSION]);
+        expect([unjudged(granted), unjudged(members), resolution.isUnjudgedFrozenAudience(granted, true)])
+            .toEqual([true, false, false]);
+        expect(resolution.resolveJudgedSessionRecipients(granted, sessionIds, unjudged(granted))).toEqual([]);
+        expect(resolution.resolveJudgedSessionRecipients(granted, sessionIds, false)).toEqual([OPEN_SESSION]);
+        expect(resolution.resolveJudgedSessionRecipients(members, sessionIds, unjudged(members))).toEqual([OPEN_SESSION]);
     });
 });

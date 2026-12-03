@@ -45,15 +45,16 @@ export class WsQueueBoxServerTargetResolution {
         return !audienceJudged && this.requiresFrozenAudience(message);
     }
 
-    /** The captured sessions with a socket open here: nobody of a frozen audience no re-check judged (D498). */
+    /**
+     * The captured sessions with a socket open here; nobody when the caller found the audience frozen and unjudged at
+     * this attempt (D498).
+     */
     resolveJudgedSessionRecipients(
         message: ALMessage,
         sessionIds: readonly string[],
-        audienceJudged: boolean
+        unjudgedFrozenAudience: boolean
     ): readonly WsServerResolvedRecipient[] {
-        return this.isUnjudgedFrozenAudience(message, audienceJudged)
-            ? []
-            : this.resolveCapturedSessionRecipients(message, sessionIds);
+        return unjudgedFrozenAudience ? [] : this.resolveCapturedSessionRecipients(message, sessionIds);
     }
 
     resolvePeerIdForConnection(connectionId: string, message: ALMessage): string | undefined {
