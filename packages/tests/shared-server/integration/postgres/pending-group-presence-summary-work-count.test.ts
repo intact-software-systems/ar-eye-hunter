@@ -14,7 +14,11 @@ import {
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 import { createPostgresSql, type PostgresSql } from '../../rallar-system/topology/concurrency/postgres-topology-concurrency-fixtures.ts';
-import { deletePostgresRunRows } from './test-support/delete-postgres-run-rows.ts';
+import {
+    deletePostgresRunRows,
+    NO_POSTGRES_RUN_ROWS,
+    readPostgresRunRowCounts
+} from './test-support/delete-postgres-run-rows.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 const RUN_ID = `pending-summary-count-${crypto.randomUUID()}`;
@@ -30,8 +34,13 @@ describe('Postgres pending presence-summary work count', () => {
 
     afterAll(async () => {
         if (sql !== undefined) {
-            await deletePostgresRunRows(sql, RUN_ID);
-            await sql.end();
+            try {
+                await deletePostgresRunRows(sql, RUN_ID);
+                expect(await readPostgresRunRowCounts(sql, RUN_ID)).toEqual(NO_POSTGRES_RUN_ROWS);
+            }
+            finally {
+                await sql.end();
+            }
         }
     });
 
