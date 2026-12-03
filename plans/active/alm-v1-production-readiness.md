@@ -1617,10 +1617,12 @@ Notes on the rows that need them:
   2026-12-03, raised it to 342 KiB, and #1028 to 343. #1027 changes neither budget line: #1026,
   on `main` since 2026-12-03, set the headless budget to 446 KiB, the figure #1027 had also reached;
   #1027's measures are in section 8, "R10, 2026-12-02", decision 12. #1035, the refused class in the
-  receipt row, moves both lines by one KiB: merged with `main` `e3d77ca42` it measures 351,304 bytes
-  (343.070 KiB) for `browser/rallar.ts` against 351,201 (342.970 KiB) on that `main`, so 344, and
-  456,818 bytes (446.111 KiB) for the headless agent against 456,331 (445.636 KiB), so 447; each is
-  the smallest whole KiB above the measure.
+  receipt row, changes neither budget line either: #1018, on `main` since 2026-12-03, set them to
+  344 KiB and 447 KiB, the figures #1035 had also reached. Merged with `main` `e3d77ca42`, #1035
+  measured 351,304 bytes (343.070 KiB) for `browser/rallar.ts` against 351,201 (342.970 KiB) on
+  that `main`, and 456,818 bytes (446.111 KiB) for the headless agent against 456,331 (445.636
+  KiB); merged with `main` `6104ed608` it measures 352,181 bytes (343.927 KiB), 75 bytes under the
+  344 KiB line, and 457,322 bytes (446.604 KiB).
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -5284,9 +5286,12 @@ here; the controller session relayed the answers. Each is a stored-row change on
   AppInbox would cost instead: not measured. Is removing or carrying an entry on those paths covered
   by your approval?" Options: "Yes, covered (Recommended)" and "No: only the NACK may write it";
   answer "Yes, covered (Recommended)". So the field is added to by the incoming NACK alone, and
-  carried or shrunk by the commits that already wrote that row. Not asked, as they follow standing
-  rules: a `pending-ack` row of another build is a corrupt record (no legacy, no migration), and
-  both bundle budgets move to the smallest whole KiB above the measure.
+  carried or shrunk by the commits that already wrote that row. Not asked, as it follows a standing
+  rule: a `pending-ack` row of another build is a corrupt record (no legacy, no migration). What
+  that costs across a deploy and between two tabs of one session is in the limits page, "Upgrade
+  skew". Open with the maintainer, not answered: whether the cross-tab channel's envelope moves to
+  `version: 2`, and whether `AL_ADMISSION_SCHEMA_ID` is bumped for the widened row. Neither budget
+  line moves (P9's note).
 - **Question B, a refusal counted in the receipt record.** This writes outside AppInbox. It departs
   from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
   confirmation row of the receipt record (`alm-receipt-record`, under review; its one exception
