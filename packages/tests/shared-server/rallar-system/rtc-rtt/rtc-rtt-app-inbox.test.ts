@@ -156,6 +156,7 @@ function createRttGroupSnapshot(nowEpochMs: number): GroupSnapshot {
         generationId: `${sessionId}-generation`,
         connectionGenerationId: `${sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: nowEpochMs - 1,
         connectedAtEpochMs: nowEpochMs - 1,
         lastHeartbeatAtEpochMs: nowEpochMs,

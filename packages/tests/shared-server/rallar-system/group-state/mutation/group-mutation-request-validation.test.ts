@@ -280,6 +280,25 @@ describe('group mutation request validation', () => {
         ).toEqual(['Group heartbeatPresence request has unexpected key: connectionGenerationId']);
     });
 
+    it('accepts a presence drain that names its generation, and nothing a lease or key would carry', () => {
+        const drain = {
+            requestId: 'drain-request',
+            actorPrincipalId: 'owner-1',
+            actorSessionId: 'owner-session',
+            principalId: 'owner-1',
+            generationId: 'generation-1'
+        };
+        expect(validateGroupMutationRequest('drainPresence', drain)).toEqual([]);
+        expect(
+            validateGroupMutationRequest('drainPresence', { requestId: 'drain-request' }).map((issue) => issue.message)
+        ).toContain('Group drainPresence generationId must be a non-empty string');
+        for (const key of ['publicationKey', 'lastHeartbeatAtEpochMs', 'expiresAtEpochMs', 'disconnectedAtEpochMs']) {
+            expect(
+                validateGroupMutationRequest('drainPresence', { ...drain, [key]: null }).map((issue) => issue.message)
+            ).toContain(`Group drainPresence request has unexpected key: ${key}`);
+        }
+    });
+
     it('rejects reversed connect timestamps with exact domain errors', () => {
         const heartbeatBeforeConnect = () =>
             validateGroupPresenceMutationRequest('connectPresence', {

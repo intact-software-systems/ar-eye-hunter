@@ -90,6 +90,7 @@ async function seedOnlineSessions(harness: AuthorityHarness, groupId: string, pr
         generationVersion: harness.nowEpochMs,
         connectionGenerationId: `connection-${index}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         connectedAtEpochMs: harness.nowEpochMs,
         lastHeartbeatAtEpochMs: harness.nowEpochMs,
         expiresAtEpochMs: harness.nowEpochMs + 60_000,

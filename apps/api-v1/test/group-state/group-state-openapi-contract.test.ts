@@ -227,6 +227,13 @@ const GROUP_OPERATION_CONTRACTS: readonly GroupOperationContract[] = [
         responseSchema: { reference: 'GroupSnapshot' }
     },
     {
+        path: `${GROUP_ID_PATH}/sessions/{sessionId}/drain`,
+        method: 'post',
+        requestSchema: 'DrainGroupPresenceSessionRequest',
+        status: '200',
+        responseSchema: { reference: 'GroupSnapshot' }
+    },
+    {
         path: `${GROUP_ID_PATH}/sessions/{sessionId}/subscribe`,
         method: 'post',
         requestSchema: 'SubscribeGroupTopicRequest',
@@ -353,6 +360,22 @@ test('presence connect and heartbeat require the nullable publication key the se
     assert.deepEqual(publicJwk.required, ['kty', 'crv', 'x', 'y']);
     assert.deepEqual(publicJwk.properties?.kty.enum, ['EC']);
     assert.deepEqual(publicJwk.properties?.crv.enum, ['P-256']);
+});
+
+test('a presence session carries its required nullable drain mark, and a drain or disconnect names its generation and principal', async () => {
+    const response = await installApiDocumentationRoutes(new Hono()).request('/api/openapi.json');
+    const document = await response.json() as OpenApiDocument;
+    const schemas = document.components.schemas;
+    const session = schemas.GroupPresenceSession;
+    assert.ok(session.required?.includes('drainingAtEpochMs'));
+    assert.deepEqual(session.properties?.drainingAtEpochMs?.type, ['integer', 'null']);
+    assert.equal(session.properties?.drainingAtEpochMs?.minimum, 1);
+    const drain = schemas.DrainGroupPresenceSessionRequest;
+    assert.deepEqual(drain.required, ['generationId']);
+    assert.deepEqual(Object.keys(drain.properties ?? {}).toSorted(), ['generationId', 'principalId', 'reason']);
+    const disconnect = schemas.DisconnectGroupPresenceSessionRequest;
+    assert.deepEqual(disconnect.required, ['generationId']);
+    assert.deepEqual(disconnect.properties?.principalId?.type, 'string');
 });
 
 test('directory OpenAPI exposes opt-in peer ordering and mandatory nullable RTT', async () => {

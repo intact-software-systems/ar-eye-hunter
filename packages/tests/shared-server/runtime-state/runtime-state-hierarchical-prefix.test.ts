@@ -177,6 +177,7 @@ function groupSession(groupId: string, sessionId: string): GroupPresenceSession 
         generationId: `${sessionId}-generation`,
         connectionGenerationId: `${sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         connectedAtEpochMs: 1,

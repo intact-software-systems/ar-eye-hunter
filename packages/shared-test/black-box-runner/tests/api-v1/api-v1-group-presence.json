@@ -1,5 +1,5 @@
 {
-  "description": "API-v1 group presence lifecycle with the publication key on the presence row. The connect names RFC 7517 Appendix A.1's public P-256 key under its RFC 7638 thumbprint cn-I_WNMClehiVp51i_0VpOENW1upEerA8sEam5hn-s; a heartbeat with the same key is a lease renewal, a heartbeat with the generated test key rZ7cyMEmbfKmfbgktAq0VhUU27CfL9ABhsUWyr3t91o replaces it, a heartbeat with null clears it, a connect whose JWK carries the private member d is refused, and the disconnect takes the session and its key out of activeSessions.",
+  "description": "API-v1 group presence lifecycle with the publication key on the presence row. The connect names RFC 7517 Appendix A.1's public P-256 key under its RFC 7638 thumbprint cn-I_WNMClehiVp51i_0VpOENW1upEerA8sEam5hn-s; a heartbeat with the same key is a lease renewal, a heartbeat with the generated test key rZ7cyMEmbfKmfbgktAq0VhUU27CfL9ABhsUWyr3t91o replaces it, a heartbeat with null clears it, a connect whose JWK carries the private member d is refused, and the disconnect takes the session and its key out of activeSessions. Before the disconnect, a drain by Alice, alone in the room and so no relay in any layout, is a no-op (ruling 8 of 2026-12-02: only a relay may drain): it writes no session-draining event and her session stays active and unmarked. The relay's drain is api-v1-group-presence-relay-drain.",
   "variables": {
     "rallarApiBaseUrl": {
       "env": "RALLAR_API_BASE_URL",
@@ -593,6 +593,86 @@
           "version": "canonical.v2",
           "code": "api-mutation-request-invalid",
           "status": 400
+        }
+      }
+    },
+    {
+      "name": "drainAliceGroupPresence",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/drain/requests/drain-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "generationId": "generation-{runId}",
+          "principalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          },
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}",
+              "status": "active",
+              "drainingAtEpochMs": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "theLeafDrainWroteNoEvent",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/events/page?eventType=session-draining&limit=500",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "events": [],
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "name": "aliceIsNotDrainingInTheSnapshot",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}",
+              "status": "active",
+              "drainingAtEpochMs": null
+            }
+          ]
         }
       }
     },

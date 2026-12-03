@@ -1036,6 +1036,29 @@
       "description": "No-browser API-v1 group lifecycle and presence recipe."
     },
     {
+      "id": "api-v1-group-presence-relay-drain",
+      "recipe": "tests/api-v1/api-v1-group-presence-relay-drain.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-group-presence-relay-drain",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 presence drain: a mesh member's drain is a no-op, and only the relay of an accepted tree is marked."
+    },
+    {
       "id": "api-v1-client-state",
       "recipe": "tests/api-v1/api-v1-client-state.json",
       "category": "api-v1-black-box",

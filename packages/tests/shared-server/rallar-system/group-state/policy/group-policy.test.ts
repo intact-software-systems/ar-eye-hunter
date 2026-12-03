@@ -950,6 +950,7 @@ function session(sessionId: string, principalId: string, options: Partial<GroupP
         generationId: options.generationId ?? `${sessionId}-generation`,
         connectionGenerationId: options.connectionGenerationId ?? `${sessionId}-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: options.generationVersion ?? 1,
         connectedAtEpochMs: options.connectedAtEpochMs ?? 1,
         lastHeartbeatAtEpochMs: options.lastHeartbeatAtEpochMs ?? NOW,
