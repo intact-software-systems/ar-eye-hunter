@@ -54,8 +54,8 @@ it:
    2026-11-28, keeps hop order as it is (#957). Decision 18 is ruled since 2026-11-29: a hop-ordered
    track faster than about 3 messages a second is not a 1.0 mode. No lever is built; the ceiling is
    stated in the limits page and a faster ordered track is refused with a typed value, and a fast
-   ordered stream uses edge order. R1 stays a Blocker until the refusal is on `main`; its design
-   is the draft #1002.
+   ordered stream uses edge order. R1 stays a Blocker until the refusal is on `main`; #1002 builds
+   it.
 2. **Crash and cluster behaviour is closed but for stated limits.** A WS receipt survives the loss
    of the server that admitted it (#885). A crashed server's sessions leave room presence within
    the 90 s bound: the four slices that end them are on `main` (#951, #958, #975 and #987, #1004),
@@ -664,11 +664,13 @@ None of these is on `main`. Each is as its body states it on 2026-12-02. #984, i
 last reading, is merged (above), and so are #999 and #998, merged that evening, and #1011, merged
 early on 2026-12-03 (above).
 
-- **#1002, R1's ceiling and its typed refusal (queue item 21, decision 18).** Draft. Its body holds
-  the design in `plans/active/alm-r1-ordered-track-ceiling.md` and a measurement of one ordered
-  track on `main` at `ba2b97dad`: at +5 ms it kept up in 1 of 1 runs at 1 a second, 3 of 4 at 2, 1
-  of 3 at 3 and none at 4, 5 or 10. It carries an amendment of exit criterion 2 (section 6). Its
-  file list also holds outbound and browser source files. "Writes outside AppInbox added, moved or
+- **#1002, R1's ceiling and its typed refusal (queue item 21, decision 18).** Ready. It builds the
+  refusal: a browser session refuses a hop-ordered send past 2 a second, burst 2, per track, on
+  every carrier, with `rejected` `{ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }`.
+  It states the ceiling in the limits page. Its measurement of one ordered track on `main` at
+  `ba2b97dad` is in the room-send cell's README: at +5 ms the track kept up in 1 of 1 runs at 1 a
+  second, 2 of 3 at 2, 1 of 3 at 3 and none at 4, 5 or 10. It carries the amendment of exit
+  criterion 2 (section 6) and removes its design file. "Writes outside AppInbox added, moved or
   widened: None."
 - **#1003, R1b's two gaps and the version-fence question (queue item 18).** Ready. Design, pins and
   build on the transport admission path: a differing control is refused with an `identity-conflict`
