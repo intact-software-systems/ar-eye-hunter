@@ -98,10 +98,10 @@ describe('a forged copy of an ordinary receipted RTC room send (S8-i, D590)', ()
         expect(readConfirmedDelivery(room, message)).toEqual({ confirmed: true, delivered: [originCopy.payload.resource] });
     });
 
-    it('delivers the forged unreceipted content and then the origin\'s, and confirms the recipient for the origin\'s copy', async () => {
+    it('refuses a forged unreceipted copy at the recipient and delivers the origin\'s after it as a first copy, confirming it', async () => {
         const room = await createForgeryRoom();
         const { message, originCopy } = await sendReceiverToRecipient(room, 'downgraded-forgery');
-        // The forger cannot carry the origin's proof onto other content, and a copy that asks no receipt needs none.
+        // The forger cannot carry the origin's proof onto other content, and a copy that asks no receipt needs one too.
         const downgraded: ALMessage = {
             ...toForgedCopy(originCopy),
             proof: undefined,
@@ -112,14 +112,11 @@ describe('a forged copy of an ordinary receipted RTC room send (S8-i, D590)', ()
         await room.recipient.receive(originCopy, 'a');
         await acceptEach(room.origin, await room.recipient.readSent('a'));
 
-        // Ruling 1: the origin's authenticated copy is no duplicate of the forged admission. It is delivered and answered
-        // as a first copy, so the application sees both contents and the receipt confirms `c` for the origin's.
+        // S1: every room copy must carry its origin's proof, so the forged one is refused and admits nothing under the id.
+        expect(readAdmissionReasons(room.recipient)).toEqual(['unauthorized: missing-proof', 'admitted']);
         expect(toControlTuples(await room.recipient.readSentControls('b'))).toEqual([]);
         expect(toControlTuples(await room.recipient.readSentControls('a'))).toEqual([['ack', 'c', 'delivered']]);
-        expect(readConfirmedDelivery(room, message)).toEqual({
-            confirmed: true,
-            delivered: [FORGED_RESOURCE, originCopy.payload.resource]
-        });
+        expect(readConfirmedDelivery(room, message)).toEqual({ confirmed: true, delivered: [originCopy.payload.resource] });
     });
 
     it('under a leader receipt, never reaches the director\'s application and draws no delivered ACK', async () => {

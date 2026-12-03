@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { toAuthorizedRoomAudience } from '@shared-server/rallar-system/websocket/room-publication/to-authorized-room-audience.ts';
-import { isALAudienceSession, isALLeaderRoomBroadcast, toALAudienceNarrowing } from '@shared/al-contracts/al-audience-narrowing.ts';
+import { isALAudienceSession, toALAudienceNarrowing } from '@shared/al-contracts/al-audience-narrowing.ts';
 import {
     newALBroadcastMessage,
-    newALMulticastMessage,
     newALPrincipalBroadcastMessage,
     newALRoute,
     type ALMessage
@@ -37,42 +36,6 @@ describe('the audience a room send narrows to', () => {
         expect(isALAudienceSession({ sessionId: 's1', principalId: 'principal-1' }, narrowing)).toBe(expected);
     });
 
-    it.each([
-        { label: 'a group-leader room broadcast that names its room', message: createLeaderSend({ groupRef: ORIGIN_ROOM }), expected: true },
-        { label: 'a group-leader room broadcast that names no room', message: createLeaderSend({}), expected: false },
-        { label: 'a receiver room broadcast', message: createListedSend(), expected: false },
-        {
-            label: 'a group-leader principal broadcast',
-            message: newALPrincipalBroadcastMessage({
-                createdAtEpochMs: Date.now(),
-                senderId: 'a',
-                route: ROUTE,
-                target: { groupRef: ORIGIN_ROOM, principalRef: ORIGIN_PRINCIPAL_REF },
-                typeId: 'chat.message.v1',
-                resource: {},
-                options: {
-                    ack: 'group-leader'
-                }
-            }),
-            expected: false
-        },
-        {
-            label: 'a group-leader room multicast',
-            message: newALMulticastMessage({
-                createdAtEpochMs: Date.now(),
-                senderId: 'a',
-                route: ROUTE,
-                groupRef: ORIGIN_ROOM,
-                typeId: 'chat.message.v1',
-                resource: {},
-                options: { ack: 'group-leader' }
-            }),
-            expected: false
-        }
-    ])('reads $label as addressing its room\'s leader: $expected', ({ message, expected }) => {
-        expect(isALLeaderRoomBroadcast(message)).toBe(expected);
-    });
-
     it('names no session for a principal broadcast that names no principal', () => {
         const narrowing = toALAudienceNarrowing({ mode: 'broadcast', scope: 'principal', groupRef: ORIGIN_ROOM });
 
@@ -103,18 +66,6 @@ function createPrincipalSend(): ALMessage {
         target: { groupRef: ORIGIN_ROOM, principalRef: ORIGIN_PRINCIPAL_REF },
         typeId: 'chat.message.v1',
         resource: {}
-    });
-}
-
-function createLeaderSend(options: Readonly<{ groupRef?: typeof ORIGIN_ROOM; }>): ALMessage {
-    return newALBroadcastMessage({
-        createdAtEpochMs: Date.now(),
-        senderId: 'a',
-        route: ROUTE,
-        scope: 'room',
-        typeId: 'chat.message.v1',
-        resource: {},
-        options: { ...options, ack: 'group-leader' }
     });
 }
 

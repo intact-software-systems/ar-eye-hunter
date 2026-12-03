@@ -75,7 +75,7 @@ describe('a granted RTC publication whose key the receiver has not yet observed'
     });
 });
 
-describe('a signed RTC frame on a topic the receiver\'s snapshot does not grant', () => {
+describe('a granted RTC frame its origin marked, on a topic the receiver\'s snapshot does not grant (Q5)', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -91,6 +91,7 @@ describe('a signed RTC frame on a topic the receiver\'s snapshot does not grant'
         const { receiver, refreshedRooms } = createUngrantedReceiver(keys, 3);
         const signed = await publishFromOrigin(keys, 4);
 
+        expect(signed.targets).toMatchObject({ mode: 'multicast', snapshotVersion: 4, granted: true });
         await receiver.receive(signed, 'a');
 
         expect(refreshedRooms).toEqual([ORIGIN_ROOM.groupId]);
@@ -105,8 +106,9 @@ describe('a signed RTC frame on a topic the receiver\'s snapshot does not grant'
 
         await receiver.receive(signed, 'a');
 
+        expect(signed.targets).toMatchObject({ mode: 'multicast', snapshotVersion: 4, granted: true });
         expect(refreshedRooms).toEqual([]);
-        expect(readAdmissionReasons(receiver)).toEqual(['unauthorized: proof-not-required']);
+        expect(readAdmissionReasons(receiver)).toEqual(['unauthorized: no-publish-grant']);
         expect([receiver.delivered, await receiver.readSent('a')]).toEqual([[], []]);
     });
 });

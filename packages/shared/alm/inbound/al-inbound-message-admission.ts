@@ -7,15 +7,10 @@ import { Either } from '../../resilience/Either.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type { ALWorkQueuePort } from '../work/al-work-queue-port.ts';
 import { computeALInboundAdmission } from './admission/compute-al-inbound-admission.ts';
-import {
-    isALInboundOriginAuthenticated,
-    isALInboundOriginAuthenticatedReadmission
-} from './admission/is-al-inbound-origin-authenticated-readmission.ts';
 import { recordALInboundOrderingPosition } from './admission/record-al-inbound-ordering-position.ts';
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';
 import type { ALInboundAdmissionRead, ALInboundCommitBundle, ALInboundPlanner } from './al-inbound-admission-store.ts';
-import { toALInboundLocalDeliveryEffectId } from './al-inbound-effect-intent.ts';
 import { toALInboundMessageWithDeadline } from './al-inbound-message-deadline.ts';
 import type { ALInboundMessageRuntime } from './al-inbound-message-runtime.ts';
 import { toALInboundPendingAdmissionId, type ALInboundPendingAdmission } from './al-inbound-pending-admission.ts';
@@ -118,9 +113,7 @@ export namespace ALInboundMessageAdmission {
             readonly wroteWork: boolean;
         }
         /** Its write lost to another commit on a row it read: a fresh attempt reads the winner. */
-        | { readonly kind: 'conflict'; readonly pending: ALInboundPendingAdmission; }
-        /** A readmission whose first delivery still waits to run: it wrote nothing, and a second read finds the same. */
-        | { readonly kind: 'waiting'; readonly pending: ALInboundPendingAdmission; };
+        | { readonly kind: 'conflict'; readonly pending: ALInboundPendingAdmission; };
 }
 
 interface ALInboundAttemptPreparation {
@@ -129,7 +122,6 @@ interface ALInboundAttemptPreparation {
     /** The one clock reading the read, the plan and the effect facts share. */
     readonly nowMs: number;
     readonly prePlan: ALMessageHandlingPlan;
-    readonly originAuthenticated: boolean;
     readonly facts: ALInboundEffectFacts;
 }
 
@@ -140,7 +132,6 @@ interface ALInboundAttemptDecision {
     readonly preparation: ALInboundAttemptPreparation;
     readonly read: ALInboundAdmissionRead;
     readonly plan: ALMessageHandlingPlan;
-    readonly readmission: boolean;
     readonly deadline: number;
 }
 
@@ -188,22 +179,13 @@ export class ALInboundMessageAdmission {
         if (this.shutdown.signal.aborted) {
             return Either.ofRight({ kind: 'completed', acceptance: { kind: 'disposed' }, wroteWork: false });
         }
-        const readmission = isALInboundOriginAuthenticatedReadmission({
-            msg: admitted,
-            ackAlgo: prePlan.ack.algo,
-            originAuthenticated: preparation.originAuthenticated,
-            owner: read.observations.messageOwner
-        });
-        const plan = planner(admitted, source, computeALInboundPlanningObservations(read, readmission));
+        const plan = planner(admitted, source, computeALInboundPlanningObservations(read));
         const deadline = resolveALMessageExpireAtMs(admitted, plan.effective) ??
             nowMs + read.retention.durableEffectTtlMs;
         if (deadline <= this.dependencies.clock.nowMs()) {
             return Either.ofRight(ATTEMPT_EXPIRED);
         }
-        if (readmission && await this.isFirstDeliveryQueued(admitted)) {
-            return Either.ofRight({ kind: 'waiting', pending: toPendingAdmission(admitted, deadline, source) });
-        }
-        return await this.writeAttempt({ msg, source, preparation, read, plan, readmission, deadline });
+        return await this.writeAttempt({ msg, source, preparation, read, plan, deadline });
     }
 
     /** What an attempt holds before its store read: the message with its deadline, decoded, and its effect facts. */
@@ -221,14 +203,13 @@ export class ALInboundMessageAdmission {
         if (decoded.left) {
             return Either.ofLeft(decoded.left);
         }
-        const proofVerified = await this.dependencies.verifyPublicationProof?.(admitted) === true;
-        const originAuthenticated = isALInboundOriginAuthenticated({ source, proofVerified });
+        await this.dependencies.verifyPublicationProof?.(admitted);
         const facts = readALInboundEffectFacts(
             nowMs,
             this.dependencies.effectPreparation,
             () => this.dependencies.readGapNackRelayHops(admitted, [])
         );
-        return Either.ofRight({ admitted, nowMs, prePlan, originAuthenticated, facts });
+        return Either.ofRight({ admitted, nowMs, prePlan, facts });
     }
 
     /** Where the decision's message may go, read now from the in-memory lookups the runtime was composed with. */
@@ -281,18 +262,6 @@ export class ALInboundMessageAdmission {
             acceptance: toAdmissionAcceptance(plan),
             wroteWork: signed.durableEffects.length > 0
         });
-    }
-
-    /**
-     * Whether the first admission's local delivery of `msg` still waits to run. A readmission waits for it (D756): the
-     * first delivery reads the stored message when it runs, so the application gets the first copy's content, then the
-     * origin's, each once.
-     */
-    private async isFirstDeliveryQueued(msg: ALMessage): Promise<boolean> {
-        const entry = await this.dependencies.workPort.readEntry(
-            toALInboundWorkKey(this.dependencies.admissionStore.namespace, toALInboundLocalDeliveryEffectId(msg, false))
-        );
-        return entry !== undefined && NOT_COMPLETED_RETRYABLE_STATUSES.has(entry.status);
     }
 
     /** After the commit, so the owner is told of a resynchronization the store has already NACKed. */
@@ -480,10 +449,7 @@ function toRejectedReplay(rejection: ALMessageRejection): ALInboundMessageAdmiss
     };
 }
 
-/**
- * A replay that waits for its first delivery is retained still, so it states pending again; under shutdown, a lost
- * write included, it reached no verdict.
- */
+/** Under shutdown, a lost write included, a replay reached no verdict. */
 function toAttemptReplay(
     attempt: ALInboundMessageAdmission.Attempt,
     shutDown: boolean
@@ -509,13 +475,11 @@ function computeAttemptBundle(
         canForward: routing.canForward,
         recordedParentPresent: routing.recordedParentPresent,
         retriedCopyNextHopPeerIds: routing.forwardsRetriedCopy ? preparation.prePlan.forwarding.nextHopPeerIds : [],
-        originAuthenticated: preparation.originAuthenticated,
-        readmission: decision.readmission,
         facts: preparation.facts
     });
 }
 
-/** The admission retained to run again: its commit conflicted, or it waits on an earlier delivery of its message. */
+/** The admission retained to run again after its commit conflicted. */
 function toPendingAdmission(
     msg: ALMessage,
     deadline: number,

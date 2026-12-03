@@ -132,6 +132,9 @@ import { replyCorrelated } from './scenarios/reply/reply-correlated.ts';
 import { replyFirstWins } from './scenarios/reply/reply-first-wins.ts';
 import { replyTimeoutLate } from './scenarios/reply/reply-timeout-late.ts';
 import { replyUndelivered } from './scenarios/reply/reply-undelivered.ts';
+import { roomRtcForgedOrderedSequence } from './scenarios/room-rtc/room-rtc-forged-ordered-sequence.ts';
+import { roomRtcForgedSender } from './scenarios/room-rtc/room-rtc-forged-sender.ts';
+import { roomRtcMissingProof } from './scenarios/room-rtc/room-rtc-missing-proof.ts';
 import { serverCommand } from './scenarios/server-command.ts';
 import { serverOrderedEntry } from './scenarios/server-ordered-entry.ts';
 import { serverOriginated } from './scenarios/server-originated.ts';
@@ -337,6 +340,9 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     grantedRtcListDelivered,
     grantedRtcListNonHolder,
     grantedRtcListLaneRoles,
+    roomRtcMissingProof,
+    roomRtcForgedSender,
+    roomRtcForgedOrderedSequence,
     receiptedRelayPath,
     grantedRtcRelayOnly,
     grantedRtcOrderedRelay,

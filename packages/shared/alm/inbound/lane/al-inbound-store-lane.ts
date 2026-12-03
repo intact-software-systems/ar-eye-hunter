@@ -34,7 +34,7 @@ import { resolveALWorkEntryDueAtMs } from '../../work/read-al-work-ready-at.ts';
 import { retryALInboundLostWrite } from '../admission/retry-al-inbound-lost-write.ts';
 import type { ALInboundGapRenewalEffect, ALInboundPlanner } from '../al-inbound-admission-store.ts';
 import { ALInboundAdmittedDelivery } from '../al-inbound-admitted-delivery.ts';
-import { toALInboundLocalDeliveryEffectIds } from '../al-inbound-effect-intent.ts';
+import { toALInboundLocalDeliveryEffectId } from '../al-inbound-effect-intent.ts';
 import { ALInboundMessageAdmission } from '../al-inbound-message-admission.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '../al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '../al-inbound-ordered-delivery.ts';
@@ -238,13 +238,12 @@ export class ALInboundStoreLane {
         }
         const result = attempt.right!;
         if (result.kind !== 'completed') {
-            // An admission that lost every attempt's write, or that waits for its first delivery, is retained, a
-            // dropped one included: a bundle that writes nothing never meets the fence, so the rolled-back one carried
-            // rows or effects — a NACK among them — that its replay plans afresh against the winner. A lane being
-            // disposed makes no further attempt. Only a retention that left a claimable row is announced —
-            // `pending-admission`, whether this call wrote the row or found one a previous attempt wrote; a
-            // message past its deadline is rejected before the write, or as a row written already expired; and a
-            // row in a terminal status holds no work for the worker.
+            // An admission that lost every attempt's write is retained, a dropped one included: a bundle that writes
+            // nothing never meets the fence, so the rolled-back one carried rows or effects — a NACK among them — that
+            // its replay plans afresh against the winner. A lane being disposed makes no further attempt. Only a
+            // retention that left a claimable row is announced — `pending-admission`, whether this call wrote the row
+            // or found one a previous attempt wrote; a message past its deadline is rejected before the write, or as a
+            // row written already expired; and a row in a terminal status holds no work for the worker.
             return Either.ofRight(this.announceRetention(await this.admission.retainPending(result.pending)));
         }
         if (result.wroteWork) {
@@ -292,12 +291,7 @@ export class ALInboundStoreLane {
         const nowMs = this.readNowMs();
         const broughtDue: ALMessage[] = [];
         for (const msg of msgs) {
-            const due = await Promise.all(
-                toALInboundLocalDeliveryEffectIds(msg).map(async (effectId) =>
-                    await this.writeRetainedDeliveryDueNow(effectId, workType, nowMs)
-                )
-            );
-            if (due.includes(true)) {
+            if (await this.writeRetainedDeliveryDueNow(toALInboundLocalDeliveryEffectId(msg), workType, nowMs)) {
                 broughtDue.push(msg);
             }
         }

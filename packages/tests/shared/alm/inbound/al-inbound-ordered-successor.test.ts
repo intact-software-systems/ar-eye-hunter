@@ -451,7 +451,7 @@ function withExpiry(msg: ALMessage, expiresAtMs: number): ALMessage {
 }
 
 function toDispatchId(msg: ALMessage): string {
-    return toALInboundLocalDeliveryEffectId(msg, false);
+    return toALInboundLocalDeliveryEffectId(msg);
 }
 
 function readReceivedSeqs(fixture: InboundTestRuntime): readonly (number | undefined)[] {
