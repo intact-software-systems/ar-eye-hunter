@@ -56,6 +56,8 @@ interface ExpectedClasses {
 }
 
 const ACK_TIMEOUT_MS = 100;
+/** The default time to live of `createOutboundMessage`: the message's deadline after its send. */
+const MESSAGE_TTL_MS = 30_000;
 const TRACE_ID = 'trace-terminal-nack-receipt-end';
 const FIXED_HOP = 'h';
 
@@ -356,17 +358,10 @@ describe('a receipt row written before the refused list existed', () => {
     it('is a corrupt record: a control for its message throws, its ACK timer ends for good, and the sender is told nothing more', async () => {
         const fixture = await createTerminalNackFixture('receiver');
         const corruptRecords = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        const receiptRef = { originPeerId: 'self', msgId: fixture.msg.id.msgId };
         const { refusedPeers: _omitted, ...earlierRow } = (await readReceipt(fixture))!;
-        await fixture.stores.backend.write(async (transaction) => {
-            await transaction.set(
-                toALOutboundOriginMessageKey({ row: 'pending-ack', namespace: fixture.stores.admissionStore.namespace, ...receiptRef }),
-                earlierRow,
-                Date.now() + 60_000
-            );
-        });
+        await writeReceiptRow(fixture, earlierRow);
 
-        await expect(fixture.stores.admissionStore.readPendingAck(receiptRef)).rejects.toThrow(ALAdmissionCorruptionError);
+        await expect(fixture.stores.admissionStore.readPendingAck(toReceiptRef(fixture))).rejects.toThrow(ALAdmissionCorruptionError);
         await expect(fixture.runtime.acceptControlMessage(recipientAck(fixture.msg, 'b'), 'peer')).rejects.toThrow(ALAdmissionCorruptionError);
 
         await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS * 10);
@@ -382,7 +377,102 @@ describe('a receipt row written before the refused list existed', () => {
         expect(fixture.settlements.filter((settlement) => settlement.kind === 'expired')).toEqual([]);
         expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);
     });
+
+    it('states no end at the message deadline, and every read of the row throws until an expiry sweep removes it', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const { refusedPeers: _omitted, ...earlierRow } = (await readReceipt(fixture))!;
+        await writeReceiptRow(fixture, earlierRow);
+
+        await vi.advanceTimersByTimeAsync(MESSAGE_TTL_MS + 1_000);
+
+        expect(fixture.settlements.map((settlement) => settlement.kind)).toEqual(['attempt-started', 'attempt-settled']);
+        expect(await fixture.stores.admissionStore.readSentMessage(fixture.msg.id.msgId)).toBeUndefined();
+        // Every backend decodes a row before it checks its expiry, so the expired row still throws on read.
+        await expect(fixture.stores.admissionStore.readPendingAck(toReceiptRef(fixture))).rejects.toThrow(ALAdmissionCorruptionError);
+
+        fixture.stores.backend.evictExpired();
+
+        expect(await fixture.stores.admissionStore.readPendingAck(toReceiptRef(fixture))).toBeUndefined();
+    });
+
+    it('makes the message\'s hand-over to another carrier throw: ending it reads the row, and the page\'s disposal reports it', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        const { refusedPeers: _omitted, ...earlierRow } = (await readReceipt(fixture))!;
+        await writeReceiptRow(fixture, earlierRow);
+        const dispose = takeOverDisposal(fixture);
+
+        await expect(fixture.stores.admissionStore.readMessageEnd(fixture.msg.id.msgId)).rejects.toThrow(ALAdmissionCorruptionError);
+        await expect(fixture.runtime.handOver(fixture.msg.id.msgId)).rejects.toThrow(ALAdmissionCorruptionError);
+
+        expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);
+        await expect(dispose()).rejects.toThrow(ALAdmissionCorruptionError);
+    });
+
+    it('states `cancelled` on a cancel, but stores no end: ending it reads the row, and the page\'s disposal reports it', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        const { refusedPeers: _omitted, ...earlierRow } = (await readReceipt(fixture))!;
+        await writeReceiptRow(fixture, earlierRow);
+        const dispose = takeOverDisposal(fixture);
+
+        expect(fixture.runtime.cancel(fixture.msg.id.msgId, TRACE_ID)).toBe('cancelled');
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(fixture.settlements.filter((settlement) => settlement.kind === 'cancelled')).toHaveLength(1);
+        expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);
+        await expect(dispose()).rejects.toThrow(ALAdmissionCorruptionError);
+    });
+
+    it('touches no other message of the sender: its next send is admitted, sent and receipted as before', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        const { refusedPeers: _omitted, ...earlierRow } = (await readReceipt(fixture))!;
+        await writeReceiptRow(fixture, earlierRow);
+        const next = createOutboundMessage('after-corrupt-receipt', { traceId: TRACE_ID });
+
+        await enqueueOutboundOrThrow(fixture.runtime, next);
+
+        expect(fixture.sent).toHaveLength(2);
+        expect(await fixture.stores.admissionStore.readPendingAck({ originPeerId: 'self', msgId: next.id.msgId }))
+            .toMatchObject({ expectedPeerIds: ['a', 'b', 'c'], refusedPeers: [] });
+    });
 });
+
+/** A row a build that holds one more field than this one wrote: this build reads it as corrupt too. */
+describe('a receipt row written by a build with a field this one does not know', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('is a corrupt record: the decoder refuses every field it does not know', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        await writeReceiptRow(fixture, { ...(await readReceipt(fixture))!, laterField: [] });
+
+        await expect(fixture.stores.admissionStore.readPendingAck(toReceiptRef(fixture))).rejects.toThrow(ALAdmissionCorruptionError);
+    });
+});
+
+/** The runtime's own disposal, for the test to await; the fixture's teardown finds it already done. */
+function takeOverDisposal(fixture: TerminalNackFixture): () => Promise<void> {
+    const dispose = fixture.runtime.dispose.bind(fixture.runtime);
+    vi.spyOn(fixture.runtime, 'dispose').mockResolvedValue(undefined);
+    return dispose;
+}
+
+function toReceiptRef(fixture: TerminalNackFixture) {
+    return { originPeerId: 'self', msgId: fixture.msg.id.msgId };
+}
+
+/** Writes the message's receipt row as another build would, retained to the message's deadline as the runtime does. */
+async function writeReceiptRow(fixture: TerminalNackFixture, row: object): Promise<void> {
+    const expiresAtMs = (await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))!.reference.expiresAtMs;
+    await fixture.stores.backend.write(async (transaction) => {
+        await transaction.set(
+            toALOutboundOriginMessageKey({ row: 'pending-ack', namespace: fixture.stores.admissionStore.namespace, ...toReceiptRef(fixture) }),
+            row,
+            expiresAtMs
+        );
+    });
+}
 
 /**
  * `replanExpectedPeerIds`, when given, is the expected set a peer's repair request re-plans the receipt to: its plan
