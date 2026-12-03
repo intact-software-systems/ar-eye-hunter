@@ -527,15 +527,18 @@ and it has no status list.
   presence only in its current, explicitly selected room (#785's
   `SelectedRoomRecovery`), so a retained room it has not selected keeps the
   closed presence after a reconnect until the page enters it again; and the
-  room presence connect (`connectPresence`) still accepts, with no live
-  client-state row, a presence connect dated after the close that names a
-  generation older than the one the session's group close high-water row
-  records, or one whose recorded close has expired with the row; lease expiry
-  cleans it. A connect naming the recorded closed generation itself is refused
-  whatever its time, read or committed across the close (D793; measured for the
-  recorded generation by `room-presence-connect-close-interleaving.test.ts`;
-  the older-generation and expired-row residual is read from
-  `isWsSessionObservedAtClosed` and the generation policy, not measured).
+  room presence connect (`connectPresence`) is refused once its socket's close
+  is recorded (D793: a connect the generation policy admits that names the
+  generation the session's group close high-water row records is `inactive`
+  whatever its time; measured by `room-presence-connect-close-interleaving.test.ts`),
+  but three cases stay open, each cleaned by lease expiry, all read from the
+  code and not measured: a presence naming the generation, stamped after the
+  close's instant, that commits before the close is recorded, since the
+  cleanup ends only presence connected and last heartbeated at or before that
+  instant and a survivor records a close dated at the lapse up to 90 s later;
+  a presence naming a generation older than the one the row records, with no
+  live client-state row of it, as when two sockets of one session close newer
+  first; and a presence naming a generation whose close row has been removed.
 - The measured pub/sub operating envelope: subscription and permission churn,
   and slow consumers.
 - The page snapshot read lists each group's publication grants after its three

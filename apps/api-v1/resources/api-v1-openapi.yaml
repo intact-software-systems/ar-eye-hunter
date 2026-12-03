@@ -3301,10 +3301,11 @@ paths:
         While the session holds a live client-state session,
         `connectionGenerationId` must be one of its live connection
         generations; a closed socket's generation is refused `403`
-        (`stale-generation`). Once the session's latest socket close is
-        recorded, a connect naming that socket's generation writes no
-        presence, whatever its `connectedAtEpochMs`, and answers `200` with
-        the group's current snapshot.
+        (`stale-generation`). Otherwise, a connect naming the generation of
+        the session's recorded socket close (the newest-started socket of the
+        session in that application and workspace whose close is recorded)
+        writes no presence, whatever its `connectedAtEpochMs`, and answers
+        `200` with the group's current snapshot.
         An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found").
       security:
