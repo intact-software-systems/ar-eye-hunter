@@ -3307,10 +3307,11 @@ and added one row to the matrix.
 25. **Granted-topic hardening. Done: #1045.** Ruled on 2026-12-02: "Harden now, state two
     (Recommended)". The five fixes, each with a test that was red before it: a token that joins a
     topic the page already holds asks the server again, so a grant given back resumes at that
-    `subscribe`, not at the next renewal (tokens taken while a request waits share it); with no
-    cluster publisher, the WS server's outbound planner plans nobody, at a dequeue and at a repair,
-    for a frozen-audience row whose audience no re-check judged at that attempt, read from the
-    dequeue authority's `audienceJudged` and stored nowhere; the generic resolver resolves nobody
+    `subscribe`, not at the next renewal (tokens taken while a request waits share it); the WS
+    server's outbound planner plans nobody for a frozen-audience row whose audience no re-check
+    judged at that attempt, at a dequeue with no cluster publisher (with one, each instance's send
+    re-checks) and at every repair, read from the dequeue authority's `audienceJudged` and stored
+    nowhere; the generic resolver resolves nobody
     on every branch for a topic that requires a frozen audience; the held-send chain and the
     topic's remote calls key on a colon-free segment (whether a session id can hold a colon is
     still not established); and the archived-room test also waits for its row's COMPLETED.
