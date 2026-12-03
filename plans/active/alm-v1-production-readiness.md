@@ -2530,11 +2530,12 @@ The lists also named statements in the QoS addendum (its two "next slice" senten
 product plan (its header, its lines on the measured path and its section 10.3) as stale; they are
 dated history and not false today, so they were left as they are.
 
-In all, 95 rows. Product and receipt behaviour, 47: 28 queued, 11 limits, 6 dropped, 2 after 1.0.
-RTC routing and overlap, 7: 4 queued, 1 limit, 1 dropped, 1 after 1.0. Roadmap and D642, 14: 1
-queued, 12 dropped, 1 outside ALM. Lane, harness and hosted, 16: 13 queued, 3 dropped. The QoS
-addendum and plan, 11: 4 queued, 3 limits, 3 dropped, 1 outside ALM. Overall: 50 queued, 15
-limits, 25 dropped, 3 after 1.0 and 2 outside ALM.
+In all, 95 rows, counted as the triage left them on 2026-12-02: a row built since then says so in
+its table and is still counted here as it was then. Product and receipt behaviour, 47: 28 queued,
+11 limits, 6 dropped, 2 after 1.0. RTC routing and overlap, 7: 4 queued, 1 limit, 1 dropped, 1
+after 1.0. Roadmap and D642, 14: 1 queued, 12 dropped, 1 outside ALM. Lane, harness and hosted,
+16: 13 queued, 3 dropped. The QoS addendum and plan, 11: 4 queued, 3 limits, 3 dropped, 1 outside
+ALM. Overall: 50 queued, 15 limits, 25 dropped, 3 after 1.0 and 2 outside ALM.
 
 Exit criterion 2, item by item. Every id of section 5 that was a Decide or a Should before the
 triage, with its class now and where it ends:
