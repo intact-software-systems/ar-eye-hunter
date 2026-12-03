@@ -25,6 +25,7 @@ import { createGroupStateService } from '@shared-server/rallar-system/group-stat
 import { GroupStateInboxService } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts';
+import { readPendingGroupPresenceSummaryWorkCount } from '@shared-server/rallar-system/group-state/presence/read-pending-group-presence-summary-work-count.ts';
 import { groupStateEventWorkspaceKey } from '@shared-server/rallar-system/state-events/postgres/group-state-event-workspace-key.ts';
 import { PSqlClientStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-client-state-event-repository.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
@@ -401,7 +402,18 @@ test(
                 ).length,
                 3
             );
-            const notified = beforeSummary.filter(row => row.ri_type_id === 'WS_OUTBOX').map(row => {
+            // The raw context `["vertical-app","main","vertical-group"]` is 39 characters, so the queue stores these
+            // rows under its bounded hash; the formation read must count them there.
+            const pendingSummaryRowCount = beforeSummary.filter((row) =>
+                row.ri_topic_id === GROUP_PRESENCE_SUMMARY_TOPIC &&
+                row.ri_status === EntityStatus.NEW
+            ).length;
+            assert.ok(pendingSummaryRowCount > 0);
+            assert.equal(
+                await readPendingGroupPresenceSummaryWorkCount(resourceInbox.entries, ref),
+                pendingSummaryRowCount
+            );
+            const notified = beforeSummary.filter((row) => row.ri_type_id === 'WS_OUTBOX').map((row) => {
                 assert.equal(row.ri_topic_id, AppTopics.viewInvalidated);
                 assert.equal(row.ri_status, EntityStatus.NEW);
                 const notice = decodeViewInvalidationMessage(decodePersistedALMessage(row.ri_resource));
@@ -433,6 +445,7 @@ test(
                 assert.equal(entry.status, EntityStatus.COMPLETED);
                 assert.ok(entry.dequeueAudit.endTs!.epochNanoseconds >= entry.dequeueAudit.startTs!.epochNanoseconds);
             }
+            assert.equal(await readPendingGroupPresenceSummaryWorkCount(resourceInbox.entries, ref), 0);
             const afterSummary = await sql<ResourceInboxLifecycleRow[]>`
       select ri_resource_id, ri_topic_id, ri_type_id, ri_status, ri_resource
       from resource_inbox order by ri_row_id
@@ -563,13 +576,14 @@ test(
                 workspaceId: 'main',
                 groupId: 'fence-group'
             };
-            const readDownstream = () => sql<ResourceInboxLifecycleRow[]>`
+            const readDownstream = () =>
+                sql<ResourceInboxLifecycleRow[]>`
                 select ri_resource_id, ri_topic_id, ri_type_id, ri_status, ri_resource from resource_inbox
                 where ri_type_id in ('WS_OUTBOX', 'APP_OUTBOX') and ri_topic_id <> ${GROUP_PRESENCE_SUMMARY_TOPIC}
                 order by ri_row_id
             `;
             const priorDownstream = await readDownstream();
-            assert.deepEqual(priorDownstream.map(row => [row.ri_type_id, row.ri_topic_id]), [['WS_OUTBOX', AppTopics.viewInvalidated]]);
+            assert.deepEqual(priorDownstream.map((row) => [row.ri_type_id, row.ri_topic_id]), [['WS_OUTBOX', AppTopics.viewInvalidated]]);
             const summaryBefore = await groups.findPresenceSummaryEntry(ref);
             const work = new GroupPresenceSummaryWork({
                 outboxQueueReader: new OutboxQueueReader(
