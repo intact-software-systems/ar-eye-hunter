@@ -324,16 +324,91 @@ describe('ALWorkQueuePort lease recovery', () => {
         expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['crashed']);
     });
 
-    it('spends no timeout allowance on a claim whose reservation filled the page', async () => {
+    it('recovers a lapsed lease in a claim of one row before the pending row that would fill it', async () => {
+        // The sweep's share of a claim is never less than one row, so a one-row claim reads for a lapsed lease first
+        // and the pending row waits for the next claim.
         const now = 10_000;
         const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
         const port = createLimitedTestPort(queue, () => now);
         await port.retainIfAbsent(newWorkEntry('AL_TEST', 'fills-the-page'));
         await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
 
-        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['fills-the-page']);
-        // Still inside the first lease: only an allowance the first claim left unspent recovers the row.
         expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['crashed']);
+        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['fills-the-page']);
+    });
+
+    it('recovers a lapsed lease although pending work would fill the whole claim', async () => {
+        // Pins a lapsed lease waiting for as long as a backlog lasts: the sweep read only for the room pending work
+        // left, and a full page of pending work left none. Five pending rows against a claim of four keep the page
+        // full for two claims, and the lease must come back with the first.
+        const now = 10_000;
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
+        const port = createLimitedTestPort(queue, () => now);
+        for (const effectId of ['pending-1', 'pending-2', 'pending-3', 'pending-4', 'pending-5']) {
+            await port.retainIfAbsent(newWorkEntry('AL_TEST', effectId));
+        }
+        await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
+
+        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() }))).toEqual([
+            'pending-1',
+            'pending-2',
+            'pending-3',
+            'crashed'
+        ]);
+        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() }))).toEqual([
+            'pending-4',
+            'pending-5'
+        ]);
+    });
+
+    it('reads once more for lapsed leases when the first sweep filled its share and the claim has room', async () => {
+        // An idle owner still recovers a page of lapsed leases per claim: the share bounds the first read only. Eight
+        // leases against a claim of eight need the second read for six of them.
+        const now = 10_000;
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
+        const port = createLimitedTestPort(queue, () => now);
+        const effectIds = Array.from({ length: 8 }, (_, index) => `crashed-${index + 1}`);
+        for (const effectId of effectIds) {
+            await port.retainIfAbsent(newReservedWorkEntry(effectId, { startMs: 0, attempts: 1 }));
+        }
+        const sweeps = vi.spyOn(queue, 'reserveTimeoutEntries');
+
+        expect(toEffectIds(await port.claim({ maxCount: 8, observedEntries: undefined, heldTypes: new Set() }))).toEqual(effectIds);
+        expect(sweeps.mock.calls.map(([request]) => request.reservationInput)).toEqual([
+            expect.objectContaining({ maxToReserve: 2 }),
+            expect.objectContaining({ maxToReserve: 6 })
+        ]);
+    });
+
+    it('makes no timeout sweep for an observed claim that observed no reservation, and spends no allowance on it', async () => {
+        // Pins a sweep that could recover nothing: an observed sweep takes only observed reservations, so with none
+        // observed it was a store call that came back empty and closed the window for a lease. The lapsed lease is
+        // not among the observations; both claims share one instant, so only an unspent allowance recovers it.
+        const now = 10_000;
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
+        const port = createLimitedTestPort(queue, () => now);
+        const observed = await port.retainIfAbsent(newWorkEntry('AL_TEST', 'observed-new'));
+        await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
+        const sweeps = vi.spyOn(queue, 'reserveTimeoutEntries');
+
+        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: [observed], heldTypes: new Set() }))).toEqual(['observed-new']);
+        expect(sweeps).not.toHaveBeenCalled();
+
+        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['crashed']);
+    });
+
+    it('recovers an observed lapsed lease beside the observed pending work', async () => {
+        // The inbound owner claims what its page read observed, lapsed reservations among it.
+        const now = 10_000;
+        const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
+        const port = createLimitedTestPort(queue, () => now);
+        const pending = await port.retainIfAbsent(newWorkEntry('AL_TEST', 'observed-new'));
+        const lapsed = await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
+
+        expect(toEffectIds(await port.claim({ maxCount: 4, observedEntries: [pending, lapsed], heldTypes: new Set() }))).toEqual([
+            'observed-new',
+            'crashed'
+        ]);
     });
 
     it('claims an observed row only as new or retrying work, and spends no timeout allowance when the row moved on', async () => {
@@ -341,7 +416,8 @@ describe('ALWorkQueuePort lease recovery', () => {
         const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
         const port = createLimitedTestPort(queue, () => now);
         const observed = await port.retainIfAbsent(newWorkEntry('AL_TEST', 'promoted'));
-        expect(toEffectIds(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() }))).toEqual(['promoted']);
+        // The observed claim itself moves the row on: a `claim` here would sweep first and spend the allowance.
+        expect(toEffectIds(await port.claimObserved([observed]))).toEqual(['promoted']);
         await port.retainIfAbsent(newReservedWorkEntry('crashed', { startMs: 0, attempts: 1 }));
 
         expect(await port.claimObserved([observed])).toEqual([]);
@@ -366,7 +442,7 @@ describe('ALWorkQueuePort lease recovery', () => {
         expect(toEffectIds(await port.finalizeExhausted(4))).toEqual(['exhausted-second']);
     });
 
-    it('keeps sweeping for timed-out leases while each sweep fills the room its claim left', async () => {
+    it('keeps sweeping for timed-out leases while each sweep fills the rows it read for', async () => {
         const now = 10_000;
         const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
         const port = createLimitedTestPort(queue, () => now);

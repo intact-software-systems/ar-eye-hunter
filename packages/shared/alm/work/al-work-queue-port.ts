@@ -20,6 +20,9 @@ import { isALWorkLeaseSweepOpen, spendALWorkLeaseSweep, type ALWorkLeaseRecovery
 
 const AL_WORK_MAX_ATTEMPTS = DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts;
 
+/** The part of a claim the lease-timeout sweep reads for before pending work, as a divisor of the claim's rows. */
+const AL_WORK_TIMEOUT_SWEEP_SHARE_DIVISOR = 4;
+
 export type ALWorkOutcome =
     | Readonly<{ status: 'completed'; }>
     | Readonly<{ status: 'non-retryable'; }>
@@ -151,13 +154,30 @@ async function claimALWork(
     { maxCount, observedEntries, heldTypes }: ClaimALWorkInput
 ): Promise<readonly ALWorkClaim[]> {
     const typeIds = new Set([...input.workTypes].filter((typeId) => !heldTypes.has(typeId)));
-    const pending = await reservePendingALWork(input, { typeIds, maxCount, observedEntries });
-    const recovered = await reserveALWorkTimeouts(input, {
+    const share = computeALWorkTimeoutSweepShare(maxCount);
+    const recoveredFirst = await reserveALWorkTimeouts(input, { typeIds, maxCount: share, observedEntries });
+    const pending = await reservePendingALWork(input, {
         typeIds,
-        maxCount: maxCount - pending.size,
+        maxCount: maxCount - recoveredFirst.size,
         observedEntries
     });
-    return [...pending.values(), ...recovered.values()].map((entry) => toALWorkClaim(entry, input.leaseMs));
+    const recoveredNext = recoveredFirst.size < share
+        ? new Map<Key, ResourceEntry>()
+        : await reserveALWorkTimeouts(input, {
+            typeIds,
+            maxCount: maxCount - recoveredFirst.size - pending.size,
+            observedEntries
+        });
+    return [...pending.values(), ...recoveredFirst.values(), ...recoveredNext.values()]
+        .map((entry) => toALWorkClaim(entry, input.leaseMs));
+}
+
+/**
+ * The rows of a claim the lease-timeout sweep reads for first: a quarter, and never less than one, so a backlog of
+ * pending work that would fill every claim cannot keep a lapsed lease waiting.
+ */
+function computeALWorkTimeoutSweepShare(maxCount: number): number {
+    return Math.min(maxCount, Math.max(1, Math.floor(maxCount / AL_WORK_TIMEOUT_SWEEP_SHARE_DIVISOR)));
 }
 
 async function claimObservedALWork(
@@ -176,7 +196,7 @@ async function reservePendingALWork(
     input: CreateALWorkQueuePortInput,
     { typeIds, maxCount, observedEntries }: ReserveALWorkInput
 ): Promise<Map<Key, ResourceEntry>> {
-    if (typeIds.size === 0) {
+    if (typeIds.size === 0 || maxCount <= 0) {
         return new Map();
     }
     return await input.queue.reserveEntries({
@@ -188,9 +208,9 @@ async function reservePendingALWork(
 }
 
 /**
- * The lease-timeout sweep reads only for the room the claim left, only while its window is open, and not when the
- * selection observed nothing; a sweep that comes back with room to spare closes it. A sweep that left a held type
- * out closes nothing: that type's lapsed lease would wait another lease once its gate opens.
+ * The lease-timeout sweep reads only while its window is open, and not for a selection that observed no reservation:
+ * it could recover nothing. A sweep that comes back with fewer rows than it read for closes the window. A sweep that
+ * left a held type out closes nothing: that type's lapsed lease would wait another lease once its gate opens.
  */
 async function reserveALWorkTimeouts(
     input: CreateALWorkQueuePortInput,
@@ -198,7 +218,8 @@ async function reserveALWorkTimeouts(
 ): Promise<Map<Key, ResourceEntry>> {
     const nowMs = input.nowMs();
     if (
-        typeIds.size === 0 || maxCount <= 0 || observedEntries?.length === 0 ||
+        typeIds.size === 0 || maxCount <= 0 ||
+        observedEntries?.some((entry) => entry.status === EntityStatus.RESERVED) === false ||
         !isALWorkLeaseSweepOpen(input.leaseRecovery, 'timeout', nowMs)
     ) {
         return new Map();

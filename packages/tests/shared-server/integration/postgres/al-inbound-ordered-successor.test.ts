@@ -252,10 +252,10 @@ describe('Postgres statements of an ordered completion', () => {
         ]);
     });
 
-    // Pins the rotation's price for the same kind of row, beside the hand-on's above: the page read, the read of rows out
-    // of attempts and the lease-timeout read serve the whole batch; on the row it spends the readiness reads and the
-    // reservation, and its delivery reads only the progress, carrying the message it read with the page. No slot read
-    // and no row read.
+    // Pins the rotation's price for the same kind of row, beside the hand-on's above: the page read and the read of rows
+    // out of attempts serve the whole batch; on the row it spends the readiness reads and the reservation, and its
+    // delivery reads only the progress, carrying the message it read with the page. No slot read and no row read, and
+    // no lease-timeout read: a page that observed no reservation has no lapsed lease to recover.
     postgresIt('claims through the rotation a successor whose predecessor completed, at its readiness reads and reservation', async () => {
         const namespace = `${RUN_ID}-rotation`;
         const log = createStatementLog();
@@ -274,16 +274,15 @@ describe('Postgres statements of an ordered completion', () => {
             // The page of new rows.
             { verb: 'select', transaction: null },
             ...toReadinessReads(second),
-            // The read of rows out of attempts, the reservation, then the read of reserved rows whose lease ran out.
+            // The read of rows out of attempts, then the reservation.
             { verb: 'select', transaction: 1 },
             ...toRowReservation(second, 2),
-            { verb: 'select', transaction: 3 },
             // The delivery's own surface, its completion, the read of the slot after it, then the batch's release.
             toAutocommitRead(`delivered:${TRACK_KEY}`),
             ...toCompletionReads(second),
-            { verb: 'with', transaction: 4 },
+            { verb: 'with', transaction: 3 },
             toAutocommitRead(toSlotKey(3)),
-            { verb: 'update', transaction: 5 }
+            { verb: 'update', transaction: 4 }
         ]);
     });
 
