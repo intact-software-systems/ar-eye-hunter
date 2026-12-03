@@ -796,6 +796,11 @@ send's channel is a members one. No hosted manifest carries them.
   topic, waits until its page applied the revoke, and sends once (`ack: 'none'`) over the cell's carrier. The page
   refuses it at the origin: `rejected`, `failure: { kind: 'refused', reason: 'no-publish-grant' }`, `attempts` 0. The
   sender page receives no copy.
+- `live-publication-on-outbox-topic`: the sender publishes once on the paced cells' live channel (`purpose: 'live'`,
+  one retained) onto the topic, whose fanout on the lane's API server is `outbox`, over the cell's carrier. The page
+  asks the fanout before the topic's participation, so the sender needs no grant, and refuses the send before it is
+  staged: `rejected`, `failure: { kind: 'refused', reason: 'unsupported' }`, `attempts` 0. The receiver receives no
+  copy.
 
 `receipted-relay-path` (`scenarios/relay-path/`, three-agent, `rtc`, full scope)
 sends a non-granted receipted multicast through the forced path. The receiver owns

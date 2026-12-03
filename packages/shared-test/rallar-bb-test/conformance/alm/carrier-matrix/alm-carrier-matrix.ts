@@ -1239,17 +1239,26 @@ export const ALM_CARRIER_MATRIX = {
             ws: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
-                proofs: [LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'live-publication-on-outbox-topic' },
+                    LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN
+                ]
             },
             rtc: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
-                proofs: [LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'live-publication-on-outbox-topic' },
+                    LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN
+                ]
             },
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'origin', reason: 'unsupported' },
-                proofs: [LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'live-publication-on-outbox-topic' },
+                    LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN
+                ]
             }
         }
     },

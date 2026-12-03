@@ -134,7 +134,7 @@ const GRANTED_RTC_TWO_AGENT_KEYS = [
  * The topic-policy cells send on the granted topic from a members connect, on every carrier: the page refuses each
  * send at its origin. They run on the two-agent pages after the granted rtc two-agent cells.
  */
-const TOPIC_POLICY_KEYS = ['granted-topic-send-without-grant'] as const;
+const TOPIC_POLICY_KEYS = ['granted-topic-send-without-grant', 'live-publication-on-outbox-topic'] as const;
 
 /** The granted three-agent cells that keep the room's default topology. */
 const GRANTED_RTC_ROOM_KEYS = [

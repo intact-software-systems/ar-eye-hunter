@@ -69,6 +69,7 @@ import { replyFirstWins } from '@shared-test/rallar-bb-test/conformance/alm/scen
 import { replyTimeoutLate } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/reply/reply-timeout-late.ts';
 import { replyUndelivered } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/reply/reply-undelivered.ts';
 import { serverOriginated } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/server-originated.ts';
+import { livePublicationOnOutboxTopic } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/topic-policy/live-publication-on-outbox-topic.ts';
 import { capacityAge } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/capacity-age.ts';
 import { capacityTracks } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/capacity-tracks.ts';
 import type {
@@ -160,6 +161,9 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     { scenarioKey: 'room-less-unicast-receipt', carriers: roomLessUnicastReceipt.carriers },
     // The call refusal cells' lane evidence is local and the hosted full read's; manifest 18 stays as recorded.
     { scenarioKey: 'server-command-refused-at-call', carriers: serverCommandRefusedAtCall.carriers },
+    // The topic-policy cells' lane evidence is local and the hosted full read's; manifest 18 stays as recorded. The
+    // granted topic's cell names a principal, so no hosted manifest has it anyway.
+    { scenarioKey: 'live-publication-on-outbox-topic', carriers: livePublicationOnOutboxTopic.carriers },
     // The reply cells' lane evidence is local and the hosted full read's; manifests 18 and 22 stay as recorded.
     { scenarioKey: 'reply-correlated', carriers: replyCorrelated.carriers },
     { scenarioKey: 'reply-timeout-late', carriers: replyTimeoutLate.carriers },

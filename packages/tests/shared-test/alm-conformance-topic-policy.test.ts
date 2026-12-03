@@ -112,3 +112,48 @@ describe('a send on the granted topic from a member that holds no grant', () => 
         expect(sender.commands.find((command) => command.kind === 'messages.received')).toMatchObject({ count: 1, absent: true });
     });
 });
+
+describe('a live publication on the granted topic, whose fanout is outbox', () => {
+    const scenarioId = 'live-publication-on-outbox-topic';
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('runs over %s in the full scope on the two-agent pages, naming no principal', (carrier) => {
+        const { laneFamily, roles, tags } = requireCell(scenarioId, carrier);
+
+        expect({ laneFamily, roles, tags }).toEqual({ laneFamily: 'two-agent', roles: ['sender', 'receiver'], tags: ['full'] });
+    });
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s sends once on the live channel onto the granted topic as a member and reads the refusal', (carrier) => {
+        const { sender } = requireCell(scenarioId, carrier);
+
+        expect(toCommandNames(sender)).toEqual([
+            ...PROLOGUE,
+            'storage-counters-connected',
+            'send-1',
+            'observe-rejected-1',
+            'assert-refused-1',
+            'assert-unsupported-1',
+            'assert-no-attempt-1',
+            ...EPILOGUE
+        ]);
+        expect(sender.commands.find((command) => command.commandId?.endsWith('-connect'))).not.toHaveProperty('rallar.messageSelector');
+        expect(requireSend(sender)).toMatchObject({ carrier, topicId: GRANTED_TOPIC_ID, purpose: 'live', publication: { retainNewest: 1 } });
+        expect(requireSend(sender)).not.toHaveProperty('observe');
+        expectValidCommands(requireCell(scenarioId, carrier));
+    });
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s passes only on the origin\'s unsupported refusal, with no attempt', async (carrier) => {
+        const { sender } = requireCell(scenarioId, carrier);
+        const refused = { ...REFUSED_WITHOUT_ATTEMPT, failure: { kind: 'refused', reason: 'unsupported' } };
+
+        expect(await runVerdict(sender, refused)).toBe(true);
+        expect(await runVerdict(sender, { ...refused, failure: { kind: 'refused', reason: 'no-publish-grant' } })).toBe(false);
+        expect(await runVerdict(sender, { ...refused, attempts: 1 })).toBe(false);
+    });
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s has the receiver receive no copy', (carrier) => {
+        const { receiver } = requireCell(scenarioId, carrier);
+
+        expect(toCommandNames(receiver)).toEqual([...PROLOGUE, 'received-1', ...EPILOGUE]);
+        expect(receiver.commands.find((command) => command.kind === 'messages.received')).toMatchObject({ count: 1, absent: true });
+    });
+});
