@@ -736,7 +736,7 @@ describe('AL outbound durable effect lifecycle', () => {
             }
             else if (entry === 'receipt') {
                 expect(
-                    await runtime.acceptReceipt(newALReceiptControlMessage(
+                    await runtime.acceptServerControl(newALReceiptControlMessage(
                         { v: 4, msgId: 'late-receipt', ts: 1, senderId: 'server', traceId: 'trace-al-outbound-durable-effects' },
                         {
                             msgId: message.id.msgId,
@@ -802,7 +802,7 @@ describe('AL outbound durable effect lifecycle', () => {
                 observedAtEpochMs: 1
             }
         );
-        const admission = entry === 'receipt' ? runtime.acceptReceipt(message) : runtime.acceptControlMessage(message, 'trusted-server');
+        const admission = entry === 'receipt' ? runtime.acceptServerControl(message) : runtime.acceptControlMessage(message, 'trusted-server');
         const closing = runtime.dispose();
         onTestFinished(async () => {
             opening.resolve();

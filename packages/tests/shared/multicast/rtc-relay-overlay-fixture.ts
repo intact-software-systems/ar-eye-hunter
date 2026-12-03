@@ -4,6 +4,7 @@ import { onTestFinished } from 'vitest';
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
 import {
     decodeALControlMessage,
     type ALPeerControlMessage,
@@ -11,7 +12,6 @@ import {
 } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
-import { isALServerControlMessage } from '@shared/al-contracts/al-server-control-message.ts';
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend,

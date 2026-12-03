@@ -1,5 +1,6 @@
 import { createTestALInboundControlAdmission } from '@shared-test/shared/create-test-al-inbound-work-port.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     newALAckControlMessage,
@@ -10,7 +11,6 @@ import {
     type ALPendingAckSnapshot
 } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
-import { isALServerControlMessage } from '@shared/al-contracts/al-server-control-message.ts';
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend,

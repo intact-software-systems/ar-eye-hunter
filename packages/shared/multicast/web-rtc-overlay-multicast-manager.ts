@@ -49,6 +49,7 @@ import {
 } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
+import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
 import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
 import {
     EnqueuedType,
@@ -118,7 +119,6 @@ import {
     type RtcRoomSnapshotAdmission
 } from './room-authority/rtc-room-snapshot-admission.ts';
 import { toALLayoutPlanningContext } from './room-authority/to-al-layout-planning-context.ts';
-import { RtcOrderingReportWait } from './rtc-ordering-report-wait.ts';
 import { RtcOutboundSubmission } from './rtc-outbound-submission.ts';
 import { toALOutboundDropReasonCodeFromHandlingPlan } from './to-al-outbound-drop-reason-code-from-handling-plan.ts';
 import { toRtcAckTrackingPlan } from './to-rtc-ack-tracking-plan.ts';
@@ -188,7 +188,7 @@ export namespace WebRtcOverlayMulticastManager {
         readPeer(peerId: PeerId): Peer | undefined;
     }
 
-    export interface Dependencies extends RtcOrderingReportWait.Input {
+    export interface Dependencies extends ALOutboundOrderingReportWait.Input {
         readonly creationNow: QueueBoxUtilities.CreationClock;
         /** Epoch-ms domain of the supplied limiter; seed custom limiters with RateLimiter.initWithTs. */
         readonly quotaNow: () => number;
@@ -242,7 +242,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly circuitBreaker: CircuitBreaker;
     private readonly rateLimiter: RateLimiter;
     private readonly quotaNow: () => number;
-    private readonly orderingReports: RtcOrderingReportWait;
+    private readonly orderingReports: ALOutboundOrderingReportWait;
     private readonly faultPort: TransportFaultPort;
     /** An ES private field: the advanced middleware hands app code this manager, never its signing carrier. */
     readonly #publications: RtcSignedPublicationCarrier;
@@ -264,7 +264,7 @@ export class WebRtcOverlayMulticastManager {
         this.circuitBreaker = dependencies.circuitBreaker;
         this.rateLimiter = dependencies.rateLimiter;
         this.quotaNow = dependencies.quotaNow;
-        this.orderingReports = new RtcOrderingReportWait(dependencies);
+        this.orderingReports = new ALOutboundOrderingReportWait(dependencies);
         this.qosProvider = dependencies.qosProvider;
         this.faultPort = dependencies.faultPort;
         this.#publications = new RtcSignedPublicationCarrier({

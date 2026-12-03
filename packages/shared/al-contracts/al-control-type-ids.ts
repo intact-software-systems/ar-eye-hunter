@@ -1,3 +1,5 @@
+import type { ALParsedControlMessage, ALServerControlMessage } from './al-control.ts';
+
 export const AL_CONTROL_ACK_TYPE_ID = 'al.control.ack.v3';
 export const AL_CONTROL_NACK_TYPE_ID = 'al.control.nack.v5';
 export const AL_CONTROL_REPAIR_TYPE_ID = 'al.control.repair.v3';
@@ -17,4 +19,14 @@ export function isALControlTypeId(typeId: string): boolean {
         typeId === AL_CONTROL_REPAIR_TYPE_ID ||
         typeId === AL_CONTROL_RECEIPT_TYPE_ID ||
         typeId === AL_CONTROL_ORDERING_REPORT_TYPE_ID;
+}
+
+/** The WS server's own word to an origin (a receipt or an ordering report), which no peer may speak or relay. */
+export function isALServerControlMessage(control: ALParsedControlMessage): control is ALServerControlMessage {
+    return control.type === 'receipt' || control.type === 'ordering-report';
+}
+
+/** A server control's type id: a receipt or an ordering report. */
+export function isALServerControlTypeId(typeId: string): boolean {
+    return typeId === AL_CONTROL_RECEIPT_TYPE_ID || typeId === AL_CONTROL_ORDERING_REPORT_TYPE_ID;
 }

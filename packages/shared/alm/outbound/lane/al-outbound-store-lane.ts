@@ -1,8 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import {
-    AL_CONTROL_ORDERING_REPORT_TYPE_ID,
-    AL_CONTROL_RECEIPT_TYPE_ID
-} from '../../../al-contracts/al-control-type-ids.ts';
+import { isALServerControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
@@ -71,7 +68,8 @@ import { ALOutboundReceiptAdmission } from '../control/al-outbound-receipt-admis
 import type { ALOutboundControlAdmissionResult } from '../control/read-al-outbound-recipient-proof.ts';
 import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.ts';
 import { ALOutboundLaneMessageEnd } from '../message-end/al-outbound-lane-message-end.ts';
-import { ALOutboundOrderingReportAdmission } from '../ordering-report/al-outbound-ordering-report-admission.ts';
+import { ALOutboundOrderingReportAdmission } from '../server-control/al-outbound-ordering-report-admission.ts';
+import { ALOutboundServerControlAdmission } from '../server-control/al-outbound-server-control-admission.ts';
 import type { ALOutboundCanonicalHandoff } from './al-outbound-canonical-handoff.ts';
 import { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
@@ -126,8 +124,7 @@ export class ALOutboundStoreLane<TPrepared> {
     private readonly dispatchAdmission: ALOutboundDispatchAdmission<TPrepared>;
     private readonly repairAdmission: ALOutboundRepairAdmission<TPrepared>;
     private readonly firstHopWait: ALOutboundFirstHopWait<TPrepared>;
-    private readonly receiptAdmission: ALOutboundReceiptAdmission<TPrepared>;
-    private readonly orderingReportAdmission: ALOutboundOrderingReportAdmission<TPrepared>;
+    private readonly serverControlAdmission: ALOutboundServerControlAdmission;
     private readonly repairRetransmission: ALOutboundRepairRetransmission<TPrepared>;
     private readonly work: ALWorkHandler;
     /** The sweep limiter pair this lane's work port spends and its readiness scan peeks. */
@@ -153,8 +150,7 @@ export class ALOutboundStoreLane<TPrepared> {
         this.dispatchAdmission = admissions.dispatchAdmission;
         this.repairAdmission = admissions.repairAdmission;
         this.firstHopWait = admissions.firstHopWait;
-        this.receiptAdmission = admissions.receiptAdmission;
-        this.orderingReportAdmission = admissions.orderingReportAdmission;
+        this.serverControlAdmission = admissions.serverControlAdmission;
         this.repairRetransmission = admissions.repairRetransmission;
         const workType = toALOutboundWorkType(stores.admissionStore.namespace);
         this.work = this.createWorkHandler(workPort, workType);
@@ -313,19 +309,11 @@ export class ALOutboundStoreLane<TPrepared> {
         }
     }
 
-    /**
-     * A control its store cannot persist wrote nothing; its caller decides between a retry and not handled. The trusted
-     * server's ordering report moves the shared head beside the receipts, not through peer control admission.
-     */
+    /** A control its store cannot persist wrote nothing; its caller decides between a retry and not handled. */
     async acceptControlMessage(
         msg: ALMessage,
         source: ALOutboundControlSource
     ): Promise<ALOutboundControlAdmissionResult> {
-        if (msg.payload.typeId === AL_CONTROL_ORDERING_REPORT_TYPE_ID) {
-            return source === 'trusted-server'
-                ? await this.acceptServerControl(msg, this.orderingReportAdmission)
-                : { kind: 'rejected', reason: 'AL ordering report comes only from the trusted server' };
-        }
         const admitted = await this.readiness.runStoreOperation(
             () => this.repairAdmission.acceptControlMessage(msg, source),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
@@ -340,16 +328,10 @@ export class ALOutboundStoreLane<TPrepared> {
         return admitted;
     }
 
-    async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        return await this.acceptServerControl(control, this.receiptAdmission);
-    }
-
-    private async acceptServerControl(
-        control: ALMessage,
-        admission: Pick<ALOutboundReceiptAdmission<TPrepared>, 'admit'>
-    ): Promise<ALOutboundControlAdmissionResult> {
+    /** A receipt or an ordering report of the trusted server; it writes rows, never work unless its commit keeps losing. */
+    async acceptServerControl(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
         const admitted = await this.readiness.runStoreOperation(
-            () => admission.admit(control),
+            () => this.serverControlAdmission.admit(control),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
         );
         if (admitted.kind === 'pending-control') {
@@ -613,14 +595,9 @@ export class ALOutboundStoreLane<TPrepared> {
         payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'admit-control'; }>
     ): Promise<ALWorkAttemptResult> {
         const claimRun = this.work.getClaimRun(effect.entry.key);
-        switch (payload.msg.payload.typeId) {
-            case AL_CONTROL_RECEIPT_TYPE_ID:
-                return await this.receiptAdmission.replay(payload, claimRun);
-            case AL_CONTROL_ORDERING_REPORT_TYPE_ID:
-                return await this.orderingReportAdmission.replay(payload, claimRun);
-            default:
-                return await this.repairAdmission.replayControlAdmission(payload, claimRun);
-        }
+        return isALServerControlTypeId(payload.msg.payload.typeId)
+            ? await this.serverControlAdmission.replay(payload, claimRun)
+            : await this.repairAdmission.replayControlAdmission(payload, claimRun);
     }
 
     private readSettledBeforeEffect(
@@ -765,8 +742,7 @@ interface ALOutboundLaneAdmissions<TPrepared> {
     readonly dispatchAdmission: ALOutboundDispatchAdmission<TPrepared>;
     readonly repairAdmission: ALOutboundRepairAdmission<TPrepared>;
     readonly firstHopWait: ALOutboundFirstHopWait<TPrepared>;
-    readonly receiptAdmission: ALOutboundReceiptAdmission<TPrepared>;
-    readonly orderingReportAdmission: ALOutboundOrderingReportAdmission<TPrepared>;
+    readonly serverControlAdmission: ALOutboundServerControlAdmission;
     readonly repairRetransmission: ALOutboundRepairRetransmission<TPrepared>;
 }
 
@@ -818,12 +794,14 @@ function createALOutboundLaneAdmissions<TPrepared>(
         dispatchAdmission,
         repairAdmission: createALOutboundLaneRepairAdmission(input, controlAdmission, settlements),
         firstHopWait: createALOutboundLaneFirstHopWait(input, dispatchAdmission, settlements),
-        receiptAdmission: createALOutboundLaneReceiptAdmission(input, controlAdmission, settlements),
-        orderingReportAdmission: new ALOutboundOrderingReportAdmission({
-            admissionStore: stores.admissionStore,
-            clock: runtime.clock,
-            diagnostics: runtime.diagnostics,
-            pendingControls: controlAdmission
+        serverControlAdmission: new ALOutboundServerControlAdmission({
+            receipts: createALOutboundLaneReceiptAdmission(input, controlAdmission, settlements),
+            orderingReports: new ALOutboundOrderingReportAdmission({
+                admissionStore: stores.admissionStore,
+                clock: runtime.clock,
+                diagnostics: runtime.diagnostics,
+                pendingControls: controlAdmission
+            })
         }),
         repairRetransmission: new ALOutboundRepairRetransmission({
             admissionStore: stores.admissionStore,

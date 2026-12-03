@@ -124,7 +124,7 @@ describe('a WS client\'s receipted send that waits on its first hop', () => {
         async (shape, phase) => {
             const fixture = createFirstHopFixture('memory');
             const only = await sendOne(fixture, shape, 'receiver');
-            expect(await fixture.ws.acceptReceipt(createServerReceipt(only, phase, ['peer-b']))).toEqual({
+            expect(await fixture.ws.acceptServerControl(createServerReceipt(only, phase, ['peer-b']))).toEqual({
                 kind: 'committed'
             });
             expect(await readWorkReadyAt(fixture)).toBeUndefined();
@@ -141,7 +141,7 @@ describe('a WS client\'s receipted send that waits on its first hop', () => {
             const only = await sendOne(fixture, shape, 'receiver');
             await advance(fixture, 2_500);
             expect(fixture.written).toHaveLength(2);
-            expect(await fixture.ws.acceptReceipt(createServerReceipt(only, 'admitted', ['peer-b']))).toEqual({
+            expect(await fixture.ws.acceptServerControl(createServerReceipt(only, 'admitted', ['peer-b']))).toEqual({
                 kind: 'committed'
             });
             expect(
@@ -232,7 +232,7 @@ describe('a WS client\'s receipted send that waits on its first hop', () => {
         vi.setSystemTime(START_MS + 2_000);
         const [claim] = await claimOutboundTestWork(fixture.stores, 10);
         expect(claim?.payload).toEqual({ kind: 'first-hop-timeout', msgId: only.id.msgId });
-        expect(await fixture.ws.acceptReceipt(createServerReceipt(only, 'admitted', ['peer-b']))).toEqual({
+        expect(await fixture.ws.acceptServerControl(createServerReceipt(only, 'admitted', ['peer-b']))).toEqual({
             kind: 'committed'
         });
         expect(await readWorkStatus(fixture.stores, claim!.effectId)).toBe(EntityStatus.RESERVED);
@@ -309,9 +309,9 @@ describe('a WS client\'s receipted send that waits on its first hop', () => {
         const fixture = createFirstHopFixture('memory');
         const only = await sendOne(fixture, 'room broadcast', 'receiver');
         const receipt = createServerReceipt(only, 'admitted', ['peer-b']);
-        expect(await fixture.ws.acceptReceipt(receipt)).toEqual({ kind: 'committed' });
+        expect(await fixture.ws.acceptServerControl(receipt)).toEqual({ kind: 'committed' });
 
-        expect(await fixture.ws.acceptReceipt(receipt)).toEqual({
+        expect(await fixture.ws.acceptServerControl(receipt)).toEqual({
             kind: 'rejected',
             reason: expect.stringContaining('moves no receipt')
         });
@@ -399,7 +399,7 @@ describe('a WS client\'s first-hop wait once its message has ended', () => {
             }
             expect(toTerminalKinds(fixture)).toEqual(['receipt-exhausted']);
 
-            expect(await fixture.ws.acceptReceipt(createServerReceipt(only, phase, ['peer-b']))).toEqual({
+            expect(await fixture.ws.acceptServerControl(createServerReceipt(only, phase, ['peer-b']))).toEqual({
                 kind: 'rejected',
                 reason: expect.stringContaining('has ended')
             });
@@ -419,7 +419,7 @@ describe('a WS client\'s first-hop wait once its message has ended', () => {
             await advance(fixture, 2_000);
             expect(toTerminalKinds(fixture)).toEqual(['admission']);
 
-            expect(await fixture.ws.acceptReceipt(createServerReceipt(only, phase, ['peer-b']))).toEqual({
+            expect(await fixture.ws.acceptServerControl(createServerReceipt(only, phase, ['peer-b']))).toEqual({
                 kind: 'rejected',
                 reason: expect.stringContaining('has ended')
             });
@@ -534,7 +534,7 @@ describe('a WS client\'s receipt row when the server answers admitted twice', ()
         const only = await sendOne(fixture, 'room broadcast', 'receiver');
         await advance(fixture, 2_000);
         expect(fixture.written).toHaveLength(2);
-        expect(await fixture.ws.acceptReceipt(createServerReceipt(only, 'admitted', ['peer-b', 'peer-c']))).toEqual({
+        expect(await fixture.ws.acceptServerControl(createServerReceipt(only, 'admitted', ['peer-b', 'peer-c']))).toEqual({
             kind: 'committed'
         });
         const first = await readReceiptRow(fixture, only);
@@ -545,7 +545,7 @@ describe('a WS client\'s receipt row when the server answers admitted twice', ()
             controlMsgId: `receipt-admitted-again-${only.id.msgId}`,
             confirmedRecipientPeerIds: []
         });
-        expect(await fixture.ws.acceptReceipt(second)).toEqual({
+        expect(await fixture.ws.acceptServerControl(second)).toEqual({
             kind: 'rejected',
             reason: 'AL receipt moves no receipt of its message'
         });
@@ -567,7 +567,7 @@ describe('a WS client\'s receipt row when the server answers admitted twice', ()
     it('a second admitted that counts a recipient moves the row to it, keeps its deadline and attempts, and states one partial fact', async () => {
         const fixture = createFirstHopFixture('memory');
         const only = await sendOne(fixture, 'room broadcast', 'receiver');
-        expect(await fixture.ws.acceptReceipt(createServerReceipt(only, 'admitted', ['peer-b', 'peer-c']))).toEqual({
+        expect(await fixture.ws.acceptServerControl(createServerReceipt(only, 'admitted', ['peer-b', 'peer-c']))).toEqual({
             kind: 'committed'
         });
         const first = await readReceiptRow(fixture, only);
@@ -577,7 +577,7 @@ describe('a WS client\'s receipt row when the server answers admitted twice', ()
             controlMsgId: `receipt-admitted-again-${only.id.msgId}`,
             confirmedRecipientPeerIds: ['peer-b']
         });
-        expect(await fixture.ws.acceptReceipt(second)).toEqual({ kind: 'committed' });
+        expect(await fixture.ws.acceptServerControl(second)).toEqual({ kind: 'committed' });
 
         expect(await readReceiptRow(fixture, only)).toEqual({ ...first, ackedPeerIds: ['peer-b'] });
         expect(fixture.settlements.slice(factsBefore)).toEqual([
@@ -613,7 +613,7 @@ function admitBetweenResendCommits(fixture: FirstHopFixture, receipt: ALMessage)
     vi.spyOn(fixture.stores.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
         const status = await commitBundle(bundle, observation);
         if (status === 'committed' && bundle.mutations.some((mutation) => mutation.kind === 'set-first-hop-wait')) {
-            expect(await fixture.ws.acceptReceipt(receipt)).toEqual({ kind: 'committed' });
+            expect(await fixture.ws.acceptServerControl(receipt)).toEqual({ kind: 'committed' });
         }
         return status;
     });

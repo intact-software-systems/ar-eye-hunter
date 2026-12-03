@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';
 import {
     decodeALControlMessage,
     toALControlRecipientPeerId,
@@ -8,7 +9,6 @@ import {
 } from '../../al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
-import { isALServerControlMessage } from '../../al-contracts/al-server-control-message.ts';
 import { isALOwnWord } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import { Either } from '../../resilience/Either.ts';

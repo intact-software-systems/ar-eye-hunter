@@ -294,7 +294,7 @@ it.each(
         });
         const parked = path === 'peer ACK'
             ? runtime.acceptControlMessage(toDeliveredAck(message, nowMs), 'peer')
-            : runtime.acceptReceipt(toCompleteServerReceipt(message, nowMs));
+            : runtime.acceptServerControl(toCompleteServerReceipt(message, nowMs));
         expect(await parked).toEqual({ kind: 'pending-control' });
         expect(handle.lifecycle().state).toBe('transport-accepted');
 

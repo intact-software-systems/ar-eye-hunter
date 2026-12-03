@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
 import {
     decodeALControlMessage,
     type ALPeerControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
-import { isALServerControlMessage } from '@shared/al-contracts/al-server-control-message.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
 import type {

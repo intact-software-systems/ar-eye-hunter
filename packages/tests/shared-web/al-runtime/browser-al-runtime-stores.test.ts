@@ -468,7 +468,7 @@ describe('Browser AL runtime IndexedDB stores', () => {
         ]);
     });
 
-    it('keeps one ordering head, one room-wide sent position and the receipted recipients\' positions per session track for both carriers, and purges them with the session', async () => {
+    it('keeps one ordering head and one room-wide floor per session track for both carriers, and purges them with the session', async () => {
         const sessionId = `shared-head-${crypto.randomUUID()}`;
         configureBrowserALRuntimeStores(sessionId, { scope: SCOPE, diagnosticsPorts });
         const wsStore = resolveBrowserWsClientALOutboundRuntimeStores(sessionId).admissionStore;
@@ -484,10 +484,10 @@ describe('Browser AL runtime IndexedDB stores', () => {
         await deleteBrowserALRuntimeEntriesForSession(sessionId, { currentScope: SCOPE, storage: diagnosticsPorts.storage });
 
         expect(sends.map((sent) => sent.ordering?.seq)).toEqual([1, 2, 3]);
-        // The WS leg records no recipients, so its mints move the room-wide position beside the shared head; its
-        // admitted receipt then names who the server sent, and their positions join the head's namespace.
+        // The WS leg records no recipients, so its mints move the room-wide floor beside the shared head; a receipt writes
+        // no shared row, only the WS server's ordering report does.
         expect(headsBeforePurge.map((key) => key.slice(headPrefix.length).split(':')[0]).toSorted())
-            .toEqual(['ordering-head', 'room-sent-floor', 'sent-position']);
+            .toEqual(['ordering-head', 'pending-report-floor']);
         expect(await readBrowserALRuntimeEntryKeys(headPrefix)).toEqual([]);
     });
 
@@ -1006,7 +1006,7 @@ async function sendReceiptedRoomBroadcast(
     );
     const sent = await ws.enqueueIfAbsent(message);
     expect(sent.verdict.kind, sent.reason).toBe('admitted');
-    expect(await ws.acceptReceipt(createServerReceipt(sent.message, 'admitted', recipientPeerIds)))
+    expect(await ws.acceptServerControl(createServerReceipt(sent.message, 'admitted', recipientPeerIds)))
         .toEqual({ kind: 'committed' });
     return sent.message;
 }

@@ -1210,7 +1210,7 @@ still covers). The WS leg asks for that report wherever it states the origin's w
 `ws`, `ws-then-rtc` and the strategy's legs alike. The WS server sends it once per row at the row's dequeue, live and
 unwritten: the audience its route captured, the origin left out, and the sessions the dequeue's re-check dropped
 (`al.control.ordering-report.v1`). The origin admits it beside receipts
-([`al-outbound-ordering-report-admission.ts`](./ordering-report/al-outbound-ordering-report-admission.ts)): each audience member
+([`al-outbound-ordering-report-admission.ts`](./server-control/al-outbound-ordering-report-admission.ts)): each audience member
 the report does not name dropped moves to the sequence in the shared namespace, forward only, and the floor stops
 waiting on it; a mint and a report write the floor under one compare-and-set on the value they read, the report's
 commit is fenced on the sender, and a conflict retries from a fresh read, then waits as pending-control work. A report

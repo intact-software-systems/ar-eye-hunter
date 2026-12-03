@@ -9,13 +9,13 @@ import {
 
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
 import {
     newALAckControlMessage,
     newALNackControlMessage,
     parseALControlMessage,
     type ALPeerControlMessage
 } from '@shared/al-contracts/al-control.ts';
-import { isALServerControlMessage } from '@shared/al-contracts/al-server-control-message.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { toALOutboundOriginMessageKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';

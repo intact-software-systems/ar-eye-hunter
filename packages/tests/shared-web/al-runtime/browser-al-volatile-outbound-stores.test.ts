@@ -107,7 +107,7 @@ describe('the volatile pairs share a supersedence key\'s latest row, and nothing
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
         expect(await volatile.wsClient.admissionStore.hasSentMessageAdmission(unicast.id.msgId)).toBe(true);
 
-        expect(await ws.acceptReceipt(createServerReceipt(unicast, 'admitted', ['b']))).toEqual({ kind: 'committed' });
+        expect(await ws.acceptServerControl(createServerReceipt(unicast, 'admitted', ['b']))).toEqual({ kind: 'committed' });
 
         // The volatile lane mints no sequence, so no other pair reads a floor or a shared position it would write.
         const keys = backend.peekKeys();

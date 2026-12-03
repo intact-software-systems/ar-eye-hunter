@@ -163,7 +163,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         const fallback = await enqueueMinted(ws, createRoomBroadcast('fallback-1'));
         expect(fallback.ordering?.seq).toBe(1);
         // The server sent the WS leg to b and c only: d was outside the room audience it routed.
-        expect(await ws.acceptControlMessage(createServerOrderingReport(fallback, ['b', 'c']), 'trusted-server')).toEqual({ kind: 'committed' });
+        expect(await ws.acceptServerControl(createServerOrderingReport(fallback, ['b', 'c']))).toEqual({ kind: 'committed' });
 
         const second = await sendOnRtc(origin, 'rtc-2', 1);
 
@@ -176,7 +176,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         await sendOnRtc(origin, 'rtc-1', 1);
         const fallback = await enqueueMinted(ws, createRoomBroadcast('fallback-2', 'all-logical-recipients'));
         expect(fallback.ordering?.seq).toBe(2);
-        await ws.acceptControlMessage(createServerOrderingReport(fallback, ['b', 'c', 'd'], ['d']), 'trusted-server');
+        await ws.acceptServerControl(createServerOrderingReport(fallback, ['b', 'c', 'd'], ['d']));
 
         const third = await sendOnRtc(origin, 'rtc-3', 2);
 
@@ -191,7 +191,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         await sendOnRtc(origin, 'rtc-1', 1);
         const unreceipted = await enqueueMinted(ws, createRoomBroadcast('unreceipted-2', 'none'));
         expect(unreceipted.ordering?.seq).toBe(2);
-        await ws.acceptControlMessage(createServerOrderingReport(unreceipted, ['b', 'c']), 'trusted-server');
+        await ws.acceptServerControl(createServerOrderingReport(unreceipted, ['b', 'c']));
 
         const third = await sendOnRtc(origin, 'rtc-3', 2);
 
@@ -208,7 +208,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         const third = sendOnRtc(origin, 'rtc-3', 2, 3_000);
         await new Promise((resolve) => setTimeout(resolve, 100));
         expect(origin.channels.b!.sent, 'the RTC send waits for the pending report').toHaveLength(1);
-        await ws.acceptControlMessage(createServerOrderingReport(pending, ['b', 'c']), 'trusted-server');
+        await ws.acceptServerControl(createServerOrderingReport(pending, ['b', 'c']));
 
         expect((await third).ordering?.priorSeqByRecipient).toEqual({ d: 1 });
     });
@@ -232,12 +232,12 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         await sendOnRtc(origin, 'rtc-1', 1);
         const receipted = await enqueueMinted(ws, createRoomBroadcast('receipted-2', 'all-logical-recipients'));
         expect(
-            await ws.acceptReceipt(createServerReceipt(receipted, 'complete', ['b', 'c'], {
+            await ws.acceptServerControl(createServerReceipt(receipted, 'complete', ['b', 'c'], {
                 controlMsgId: 'receipt-complete-receipted-2',
                 confirmedRecipientPeerIds: ['b', 'c']
             }))
         ).toEqual({ kind: 'committed' });
-        expect(await ws.acceptControlMessage(createServerOrderingReport(receipted, ['b', 'c']), 'trusted-server')).toEqual({ kind: 'committed' });
+        expect(await ws.acceptServerControl(createServerOrderingReport(receipted, ['b', 'c']))).toEqual({ kind: 'committed' });
 
         const third = await sendOnRtc(origin, 'rtc-3', 2);
 
@@ -248,17 +248,14 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         const { ws } = createFallbackSession();
         const fallback = await enqueueMinted(ws, createRoomBroadcast('fallback-1'));
         const report = createServerOrderingReport(fallback, ['b']);
-        expect(await ws.acceptControlMessage(report, 'trusted-server')).toEqual({ kind: 'committed' });
+        expect(await ws.acceptServerControl(report)).toEqual({ kind: 'committed' });
 
-        expect(await ws.acceptControlMessage(report, 'trusted-server')).toMatchObject({ kind: 'rejected' });
+        expect(await ws.acceptServerControl(report)).toMatchObject({ kind: 'rejected' });
         expect(
-            await ws.acceptControlMessage(
-                createServerOrderingReport({
-                    ...fallback,
-                    ordering: { ...fallback.ordering, seq: 7 }
-                }, ['b']),
-                'trusted-server'
-            )
+            await ws.acceptServerControl(createServerOrderingReport({
+                ...fallback,
+                ordering: { ...fallback.ordering, seq: 7 }
+            }, ['b']))
         ).toMatchObject({ kind: 'rejected' });
     });
 
@@ -266,8 +263,8 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         const { ws, origin } = createFallbackSession();
         const second = await enqueueMinted(ws, createRoomBroadcast('fallback-1'));
         const third = await enqueueMinted(ws, createRoomBroadcast('fallback-2'));
-        await ws.acceptControlMessage(createServerOrderingReport(third, ['b', 'c', 'd']), 'trusted-server');
-        await ws.acceptControlMessage(createServerOrderingReport(second, ['b', 'c', 'd']), 'trusted-server');
+        await ws.acceptServerControl(createServerOrderingReport(third, ['b', 'c', 'd']));
+        await ws.acceptServerControl(createServerOrderingReport(second, ['b', 'c', 'd']));
 
         const next = await sendOnRtc(origin, 'rtc-3', 1);
 

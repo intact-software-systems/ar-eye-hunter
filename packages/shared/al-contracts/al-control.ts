@@ -10,12 +10,14 @@ import {
     AL_CONTROL_ORDERING_REPORT_TYPE_ID,
     AL_CONTROL_RECEIPT_TYPE_ID,
     AL_CONTROL_REPAIR_TYPE_ID,
-    isALControlTypeId
+    isALControlTypeId,
+    isALServerControlMessage
 } from './al-control-type-ids.ts';
 import {
     AL_ACK_STATUSES,
     decodeALAckPayload,
     decodeALNackPayload,
+    decodeALOrderingReportPayload,
     decodeALReceiptPayload,
     decodeALRepairPayload,
     type ALDeliveryCarrier
@@ -27,9 +29,7 @@ import {
 import {
     AL_MESSAGE_RESOURCE_LIMITS
 } from './al-message-resource-limits.ts';
-import { decodeALOrderingReportPayload } from './al-ordering-report-payload-codec.ts';
 import type { ALSeqRange } from './al-runtime.ts';
-import { isALServerControlMessage } from './al-server-control-message.ts';
 import { isALOwnWord } from './receipt-proof/al-receipt-proof.ts';
 
 /**
