@@ -324,7 +324,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
     startGroupMaintenance({ runtime, mutation, input });
     startSessionDeadlines({ appInbox, runtime, mutation, input });
     startGroupLobbyExpiry({ appInbox, runtime, mutation, input });
-    installGroupDurableDeadlines({ appInbox, runtime, mutation, input });
+    installGroupDurableDeadlines({ runtime, input });
     const viewWatches = createViewWatchService(appInbox, mutation, input.nowEpochMs);
     return requireApiV1Runtime({
         runtime,
@@ -358,7 +358,7 @@ function startGroupLobbyExpiry({ appInbox, runtime, mutation, input }: StartGrou
     lobbyExpiry.listen(runtime.outboxQueueReader);
 }
 
-function installGroupDurableDeadlines({ runtime, input }: StartGroupDeadlinesInput): void {
+function installGroupDurableDeadlines({ runtime, input }: Pick<StartGroupDeadlinesInput, 'runtime' | 'input'>): void {
     installDurableDeadline({
         typeId: AppOutboxType.ROOM_TIMELINE_DEADLINE,
         topicId: GROUP_TIMELINE_DEADLINE_TOPIC,

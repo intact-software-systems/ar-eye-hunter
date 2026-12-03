@@ -126,11 +126,11 @@ export function registerGraphTopologyRoutes(
     app: Hono,
     dependencies: GraphTopologyRouteDependencies
 ): void {
-    registerGraphAndTopologyReadRoutes(app, dependencies);
-    registerTopologyCommandRoutes(app, dependencies);
+    registerGraphFormationAndTopologyReadRoutes(app, dependencies);
+    registerTopologyConfigOverrideAndReconfigureRoutes(app, dependencies);
 }
 
-function registerGraphAndTopologyReadRoutes(
+function registerGraphFormationAndTopologyReadRoutes(
     app: Hono,
     deps: GraphTopologyRouteDependencies
 ): void {
@@ -156,7 +156,7 @@ function registerGraphAndTopologyReadRoutes(
     );
 }
 
-function registerTopologyCommandRoutes(
+function registerTopologyConfigOverrideAndReconfigureRoutes(
     app: Hono,
     deps: GraphTopologyRouteDependencies
 ): void {
