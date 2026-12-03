@@ -3291,7 +3291,8 @@ and added one row to the matrix.
     for the lease-end index. Meets: `packages/shared/alm/work/` (`al-work-queue-port.ts`,
     `read-al-work-ready-at.ts`), the three queue stores under `packages/shared/queuebox/` and
     `packages/shared-server/queuebox/postgres/`, and the bundle budgets. No database write on an
-    incoming path changes.
+    incoming path changes. Being built since 2026-12-03 in a draft pull request, whose body holds
+    the design of the five parts.
 24. **The sender's version fence.** Ruled on 2026-12-02: "Queue it after #1003 (Recommended)".
     Several outbound commits take the sender's version fence although they touch one message's
     rows only. The item fences a commit on its sender only when its decision read a row the
