@@ -60,12 +60,11 @@ import {
     ALInboundControlAdmission,
     resolveALInboundRetriedCopyNextHops,
     type ALInboundControlAdmissionResult,
-    type ALInboundControlReplayResult,
     type ALInboundPendingControl
 } from '../control/al-inbound-control-admission.ts';
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
-import { toALInboundControlAdmission } from '../control/to-al-inbound-control-admission.ts';
+import { toALInboundControlReplayAdmission } from '../control/to-al-inbound-control-admission.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import type { ALInboundReceiver } from '../read-al-inbound-message-authorization.ts';
@@ -648,13 +647,7 @@ export class ALInboundStoreLane {
             nowMs: this.readNowMs()
         });
         if (rejection !== undefined) {
-            recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
-                workerId: this.input.runtime.effectWorkerId,
-                msg: payload.msg,
-                carrier: payload.carrier,
-                fromPeerId: null,
-                admitted: Either.ofLeft(rejection)
-            });
+            this.recordReplayedControl(payload, Either.ofLeft(rejection));
             return { status: 'completed' };
         }
         const replayed = await this.controlAdmission.replay(payload, evidence);
@@ -668,27 +661,24 @@ export class ALInboundStoreLane {
             ? await this.dependencies.onControlMessage?.(payload.msg, replayed.admitted.acceptance)
             : undefined;
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
-        const unpersisted = handedOver?.kind === 'storage-unavailable' ? handedOver : undefined;
-        this.recordReplayedControl(payload, replayed.admitted, unpersisted);
-        return unpersisted === undefined ? replayed.outcome : { status: 'retry' };
+        this.recordReplayedControl(
+            payload,
+            Either.ofRight(toALInboundControlReplayAdmission(replayed.admitted, handedOver))
+        );
+        return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
     }
 
-    /** A replay cut short by shutdown states nothing; its row keeps only the carrier, so no hop is named. */
+    /** The row keeps only the carrier the control arrived on, so a replay names no hop. */
     private recordReplayedControl(
         pending: ALInboundPendingControl,
-        admitted: ALInboundControlReplayResult['admitted'],
-        unpersisted: ALInboundMessageRuntime.UnpersistedControl | undefined
+        admitted: Either<ALMessageRejection, ALInboundMessageRuntime.Admission>
     ): void {
         recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
             workerId: this.input.runtime.effectWorkerId,
             msg: pending.msg,
             carrier: pending.carrier,
             fromPeerId: null,
-            admitted: Either.ofRight(
-                admitted.kind === 'expired'
-                    ? { kind: 'not-admitted', reason: 'expired' }
-                    : toALInboundControlAdmission(admitted, unpersisted)
-            )
+            admitted
         });
     }
 
