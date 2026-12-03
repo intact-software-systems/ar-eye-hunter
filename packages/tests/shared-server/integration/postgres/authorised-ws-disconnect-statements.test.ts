@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
-import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import {
+    CLIENT_STATE_SESSIONS_NAMESPACE,
+    CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE
+} from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import { WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { putAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
@@ -31,8 +35,6 @@ import { toPostgresRunAuthSession } from './test-support/to-postgres-run-auth-se
 import { waitForPostgresRunRowStatus } from './test-support/wait-for-postgres-run-row-status.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
-const HOLDERS_NAMESPACE = 'client-state:ws-connection-holders';
-const CLOSE_HIGH_WATER_NAMESPACE = 'ws-session-close-high-water';
 /** What a disconnect of an active session issued before it released a holder record: its reads, and its transaction. */
 const UNRECORDED_DISCONNECT_RUNTIME_STATE_READS = 6;
 const UNRECORDED_DISCONNECT_TRANSACTION_STATEMENTS = 9;
@@ -93,7 +95,7 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
     await runtime.dequeueUntilSettled(waitForPostgresRunRowStatus({
         sql: setupSql,
         namespace: CLIENT_STATE_SESSIONS_NAMESPACE,
-        runId,
+        keyFragment: runId,
         status: 'disconnected'
     }));
 
@@ -101,8 +103,8 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
     const reads = log.statements.slice(0, log.statements.indexOf(transaction[0]!)).filter((statement) =>
         statement.transaction === null && statement.text.includes('runtime_state_store')
     );
-    expect(reads.filter((statement) => namesValue(statement, HOLDERS_NAMESPACE))).toHaveLength(1);
-    expect(transaction.filter((statement) => namesValue(statement, HOLDERS_NAMESPACE)).map(({ text }) => text.split(' ', 1)[0]))
+    expect(reads.filter((statement) => namesValue(statement, CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE))).toHaveLength(1);
+    expect(transaction.filter((statement) => namesValue(statement, CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE)).map(({ text }) => text.split(' ', 1)[0]))
         .toEqual(['delete']);
     expect(reads.length).toBe(UNRECORDED_DISCONNECT_RUNTIME_STATE_READS + 1);
     expect(transaction.length).toBe(UNRECORDED_DISCONNECT_TRANSACTION_STATEMENTS + 1);
@@ -111,7 +113,7 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
 
 /** The disconnect's transaction is the one that writes the generation's close high-water row. */
 function requireDisconnectTransaction(log: PostgresStatementLog): readonly RecordedPostgresStatement[] {
-    const closeWrite = log.statements.find((statement) => statement.transaction !== null && namesValue(statement, CLOSE_HIGH_WATER_NAMESPACE));
+    const closeWrite = log.statements.find((statement) => statement.transaction !== null && namesValue(statement, WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE));
     if (closeWrite === undefined) {
         throw new Error('The disconnect wrote no close high-water row inside a transaction');
     }

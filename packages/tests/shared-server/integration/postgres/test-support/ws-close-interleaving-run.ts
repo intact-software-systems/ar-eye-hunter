@@ -1,0 +1,164 @@
+import { expect } from 'vitest';
+
+import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
+import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
+import { CLIENT_STATE_SESSIONS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import {
+    toWsSessionLifecycleKey,
+    WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE
+} from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
+
+import { createWorkerHold, type WorkerHold } from '../../../../shared/alm/create-worker-hold.ts';
+import { putAuthorisedWsTestTicket } from '../../../rallar-system/client-state/authorised-ws-test-ticket.ts';
+import {
+    createRuntimeStatePostgresSql,
+    requirePostgresClient,
+    requirePostgresDatabaseUrl,
+    withPostgresClients
+} from '../../../runtime-state/postgres/postgres-runtime-state-client-fixtures.ts';
+import { deletePostgresRunRows, NO_POSTGRES_RUN_ROWS, readPostgresRunRowCounts } from './delete-postgres-run-rows.ts';
+import {
+    createPostgresAppInboxWorkerRuntime,
+    createPostgresAppInboxWorkerTrace,
+    type PostgresAppInboxWorkerRuntime,
+    type PostgresAppInboxWorkerTrace
+} from './postgres-app-inbox-worker-runtime.ts';
+import { toPostgresRunAuthSession } from './to-postgres-run-auth-session.ts';
+import { waitForPostgresRunRowStatus } from './wait-for-postgres-run-row-status.ts';
+
+/** One login, `bob`, whose socket closes while a command of its session waits between its read and its transaction. */
+export interface WsCloseInterleavingRun {
+    readonly setupSql: PSqlSql;
+    /** Carried by the scope, session, tickets and holder id, so the run's rows can be found and removed. */
+    readonly runId: string;
+    readonly scope: StateScope;
+    readonly authSession: IssuedAuthSession;
+    /** Holds its first mutation transaction once armed: after the held command's read, before its transaction. */
+    readonly connecting: PostgresAppInboxWorkerRuntime;
+    readonly connectingTrace: PostgresAppInboxWorkerTrace;
+    readonly hold: WorkerHold;
+    /** Another server's worker, which runs the socket's close while the held command waits. */
+    readonly closing: PostgresAppInboxWorkerRuntime;
+}
+
+export async function withWsCloseInterleavingRun(test: (run: WsCloseInterleavingRun) => Promise<void>): Promise<void> {
+    await withPostgresClients({
+        namespace: null,
+        clientCount: 3,
+        createClient: async () => await createRuntimeStatePostgresSql(requirePostgresDatabaseUrl(), 4)
+    }, async (clients) => {
+        const setupSql = requirePostgresClient(clients, 0);
+        const runId = crypto.randomUUID();
+        const hold = createWorkerHold();
+        const connectingTrace = createPostgresAppInboxWorkerTrace();
+        try {
+            const run: WsCloseInterleavingRun = {
+                setupSql,
+                runId,
+                scope: { applicationId: 'ws-close-interleaving-test', workspaceId: runId },
+                authSession: toPostgresRunAuthSession('bob', runId, Date.now()),
+                connecting: createWorkerRuntime({
+                    sql: requirePostgresClient(clients, 1),
+                    serviceId: 'ws-close-interleaving-held',
+                    hold,
+                    trace: connectingTrace
+                }),
+                connectingTrace,
+                hold,
+                closing: createWorkerRuntime({
+                    sql: requirePostgresClient(clients, 2),
+                    serviceId: 'ws-close-interleaving-close',
+                    hold: null,
+                    trace: createPostgresAppInboxWorkerTrace()
+                })
+            };
+            await run.connecting.authSessions.putSession(run.authSession);
+            await test(run);
+        }
+        finally {
+            hold.release();
+            await deletePostgresRunRows(setupSql, runId);
+        }
+        expect(await readPostgresRunRowCounts(setupSql, runId)).toEqual(NO_POSTGRES_RUN_ROWS);
+    });
+}
+
+export function toWsCloseInterleavingConnection(
+    run: WsCloseInterleavingRun,
+    generationId: string,
+    connectedAtEpochMs: number
+): ClientAuthorisedWsSessionConnectAppInboxPayload {
+    return toAuthorisedWsClientConnection({
+        authSession: run.authSession,
+        generationId,
+        input: { ...run.scope, clientInstanceId: 'browser', connectedAtEpochMs }
+    });
+}
+
+/** Stores the socket's ticket and writes its connect through the runtime's worker, answering the result's status. */
+export async function writeWsCloseInterleavingConnect(
+    runtime: PostgresAppInboxWorkerRuntime,
+    run: WsCloseInterleavingRun,
+    connection: ClientAuthorisedWsSessionConnectAppInboxPayload
+): Promise<string | undefined> {
+    const result = await runtime.client.writeAuthorisedWsClientConnect({
+        authSession: run.authSession,
+        generationId: connection.generationId,
+        ticketDigest: await putAuthorisedWsTestTicket(runtime.authSessions, run.authSession, connection.generationId),
+        holderId: run.runId,
+        traceId: 'trace-ws-close-interleaving',
+        input: { ...run.scope, clientInstanceId: connection.clientInstanceId, connectedAtEpochMs: connection.generationStartedAtEpochMs }
+    });
+    return result.right?.status;
+}
+
+/** The socket's client disconnect, committed by the closing worker. */
+export async function writeWsCloseInterleavingClientClose(
+    run: WsCloseInterleavingRun,
+    connection: ClientAuthorisedWsSessionConnectAppInboxPayload,
+    disconnectedAtEpochMs: number
+): Promise<void> {
+    await run.closing.client.enqueueAuthorisedWsClientDisconnect({ connection, disconnectedAtEpochMs, reason: 'socket-closed' });
+    await run.closing.dequeueUntilSettled(waitForPostgresRunRowStatus({
+        sql: run.setupSql,
+        namespace: WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
+        keyFragment: toWsSessionLifecycleKey({
+            scope: { kind: 'client', ...run.scope, principalId: connection.principalId, clientInstanceId: connection.clientInstanceId },
+            sessionId: run.authSession.sessionId
+        }),
+        status: 'closed'
+    }));
+}
+
+export async function readActiveClientSessionGenerations(run: WsCloseInterleavingRun): Promise<readonly string[]> {
+    const rows = await run.setupSql<Array<{ generation_id: string; }>>`
+        select store_value::jsonb ->> 'generationId' as generation_id
+        from runtime_state_store
+        where store_namespace = ${CLIENT_STATE_SESSIONS_NAMESPACE}
+          and store_key like ${`%${run.runId}%`}
+          and store_value::jsonb ->> 'status' = 'active'
+    `;
+    return rows.map((row) => row.generation_id);
+}
+
+interface CreateWorkerRuntimeInput {
+    readonly sql: PSqlSql;
+    readonly serviceId: string;
+    readonly hold: WorkerHold | null;
+    readonly trace: PostgresAppInboxWorkerTrace;
+}
+
+function createWorkerRuntime(input: CreateWorkerRuntimeInput): PostgresAppInboxWorkerRuntime {
+    const hold = input.hold;
+    return createPostgresAppInboxWorkerRuntime({
+        sql: input.sql,
+        serviceId: input.serviceId,
+        newLaneHeldRows: undefined,
+        atEpochMs: Date.now(),
+        beforeMutationTransaction: hold === null ? undefined : () => hold.arrive(),
+        trace: input.trace
+    });
+}
