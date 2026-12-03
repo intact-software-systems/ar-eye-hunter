@@ -1611,9 +1611,9 @@ Notes on the rows that need them:
   #1011, on `main` since 2026-12-03, raised the budget to 341 KiB (checked in
   `packages/shared-web/bundle-budgets.json` at `b4ed2cb53`); item 22's quoted rulings do not name
   that rise, and whether one covers it is not read for this record. #1002, on `main` since
-  2026-12-03, raised it to 342 KiB, and #1028 to 343. #1027 does not change that line and raises
-  the headless budget from 445 to 446 KiB; its measures are in section 8, "R10, 2026-12-02",
-  decision 12.
+  2026-12-03, raised it to 342 KiB, and #1028 to 343. #1027 changes neither budget line: #1026,
+  on `main` since 2026-12-03, set the headless budget to 446 KiB, the figure #1027 had also reached;
+  #1027's measures are in section 8, "R10, 2026-12-02", decision 12.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -5040,7 +5040,8 @@ Each gives every option, the one taken and what it costs if wrong. Built in #102
    that sends both kinds can draw up to `maxRepairs` of each; and a receiver whose copy changes
    between reports (a re-plan, or a reload that restarts its numbering) can draw a frame per
    distinct copy for a request already charged.
-2. **Whether the second route's report draws a frame.** Options: (a) yes, uncharged; (b) no, only
+2. **Whether the second route's report draws a frame.** Ruled by the maintainer on 2026-12-03 as
+   question C below: "Serve each route (Recommended)". Options: (a) yes, uncharged; (b) no, only
    the first route is served. Taken: (a). Cost if wrong: the budget no longer caps a receiver's
    frames at `maxRepairs` in all. A receiver draws one frame per route for each numbered request,
    so up to `maxRepairs` per route (8 at the defaults on two routes, where the cap was 4), and up to
@@ -5095,30 +5096,32 @@ Each gives every option, the one taken and what it costs if wrong. Built in #102
     each side is under it and only the merge crosses it, by 48 bytes. Options for the headless
     budget: (a) raise it to 446 KiB, the smallest whole KiB above the measure; (b) cut 48 bytes out of
     the two rules; (c) hold #1027 for the maintainer. Taken: (a). Cost if wrong: the budget line is
-    reverted and #1027 waits, or its code is cut to fit.
+    reverted and #1027 waits, or its code is cut to fit. Since then #1026 set the same 446 on `main`,
+    so #1027 no longer changes a budget line. Merged with `main` `73da92848` it measures 351,201
+    bytes (342.970 KiB) for `browser/rallar.ts` against 343, and 456,331 bytes (445.636 KiB) for the
+    headless agent against 446.
 
-Put to the maintainer before #1027 merges, by the controller session on 2026-12-03: decision 2.
-It is asked because it raises the number of send-row writes on the transport admission path that
-one receiver can cause. #1027 is not merged until it is answered.
+Ruled by the maintainer on 2026-12-03, before #1027 merged: decision 2, put as question C by the
+controller session, which relayed the answer. It was asked because, as built, it raises the number
+of send-row writes on the transport admission path that one receiver can cause.
 
-- **Question C, how many frames a receiver's repair budget allows.** At the defaults (`maxRepairs`
-  4), per receiver and per message. Before #1027 every served frame was charged, so a receiver drew
-  at most 4 frames, and each frame writes one send row. Two routes to one sender exist only over
-  RTC, where the sender's store is the page's own; on the WS server a session reports on one route.
-  The question, word for word: "Rule 1 charges a repair request once however many hops report it.
-  As built, the second route's report still draws its frame, uncharged, so a receiver's frames are
-  capped per route and no longer in all. Which do you choose?" Options: "Serve each route,
-  uncharged (Recommended)": as built; at most 4 frames per route, 8 send rows on two routes where
-  the cap was 4, the frames per request #1027 found on `main`; a request that carries no number
-  counts against the same budget, so a receiver that sends both kinds can draw 4 more, on the WS
-  server too (8 send rows where the cap was 4). "Serve only the first route": a request the count
-  already covers writes nothing; at most 4 frames and 4 send rows in all, the old cap; a frame lost
-  on the first route waits for the receiver's renewal (about 1 s, 3 s and 7 s), and a numbered
-  request that an earlier unnumbered one covered is skipped; code and tests change, and #1027
-  needs another gate. "Charge every frame, default budget 8": the charge of `main` with a doubled
-  default; at most 8 frames and 8 send rows in all whatever the routes, also for a receiver on one
-  route, which honest renewals do not reach; the public default of `maxRepairs` changes, and a
-  receiver on three routes exhausts at its third request. Answer: not asked yet.
+- **Question C, how many frames a receiver's repair budget allows.** The question, word for word:
+  "R10 (#1027), question C: how many retransmitted frames may one receiver's repair budget draw per
+  message? This writes outside AppInbox: each retransmitted frame writes one send row in the
+  sender's store on the transport admission path (registry entry alm-outbound-admission, approved
+  with #986), which departs from the rule that every incoming database mutation goes through
+  AppInbox. Before #1027 every served frame was charged, so one receiver drew at most 4 frames per
+  message (maxRepairs 4). What AppInbox would cost instead for these rows: not measured. Two routes
+  to one sender exist only over RTC, where the store is the page's own IndexedDB." Options: "Serve
+  each route (Recommended)": as built; one charge per numbered request, a frame per route: at most
+  4 per route, so 8 frames and send rows on two routes where the cap was 4; an unnumbered request
+  counts against the same budget, so 4 more are possible, on the WS server too; the only option
+  under which one receiver can cause more writes per message than before; no code change. "First
+  route only": at most 4 frames in all, the old cap; a lost frame waits for the receiver's renewal;
+  code and tests change; another gate. "Charge every frame, default 8": at most 8 in all whatever
+  the routes; the public default of maxRepairs changes; code and tests change; another gate.
+  Answer: "Serve each route (Recommended)". So decision 2 stands as built and is no longer "to be
+  confirmed"; the other eleven decisions above are, and questions A and B below stay parked.
 
 Not decided, and not built. Each is a stored-row change on an incoming path, for the maintainer.
 
