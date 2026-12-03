@@ -511,11 +511,13 @@ describe('AL outbound control fence contention on a slow store (probe)', () => {
             }
             // On a slow store the arrivals meet the lane's running batch, which admits them in its turns between two of
             // its claims instead of beside them (P4).
+            // There the batch is the only other writer of the held message, so no arrival loses all its attempts and
+            // parks. On a faster store an arrival can find no batch running, admit directly, and lose to a batch that
+            // starts beside it.
             if (opDelayMs >= 50) {
                 expect(summary.turns).toBeGreaterThan(0);
+                expect(summary.directParked).toBe(0);
             }
-            // The batch was the only other writer of the held message, so no arrival loses all its attempts and parks.
-            expect(summary.directParked).toBe(0);
             // An arrival parks only once all its in-call attempts lost, so it lost at least that many fences or work
             // checks; each parked control is replayed (F2).
             expect(summary.directParked * AL_OUTBOUND_COMMIT_ATTEMPTS).toBeLessThanOrEqual(summary.directTotal);
