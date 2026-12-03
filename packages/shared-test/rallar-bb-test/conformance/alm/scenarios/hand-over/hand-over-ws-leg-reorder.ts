@@ -16,6 +16,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toPauseCommand } from '../../to-pause-command.ts';
 import {
     HAND_OVER_SEND_OPTIONS,
@@ -50,6 +51,7 @@ export const handOverWsLegReorder: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_FALLBACK_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toWsLegReorderSenderCommands,
     toRecipientCommands: (receiver) => toInOrderOnceRecipientCommands(receiver, TRACK_LENGTH)
 };
