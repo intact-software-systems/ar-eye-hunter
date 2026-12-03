@@ -8216,7 +8216,7 @@ components:
           minLength: 1
         typeId:
           type: string
-          minLength: 1
+          description: An empty type id meets no message.
         participation:
           type: string
           enum: [members, granted, server]
@@ -8241,15 +8241,15 @@ components:
 
     WsTopicSelector:
       type: object
-      description: A topic id, a type id, or both; an absent field matches every value.
+      description: >-
+        A topic id, a type id, or both, at least one of them non-empty; an absent field matches every value and an
+        empty one matches none.
       minProperties: 1
       properties:
         topicId:
           type: string
-          minLength: 1
         typeId:
           type: string
-          minLength: 1
       additionalProperties: false
 
     ApiEndpoints:

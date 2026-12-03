@@ -29,6 +29,16 @@ describe('decodeRallarServerWsTopicPolicy', () => {
         ).toStrictEqual({ ...POLICY, topics: [POLICY.topics[0]], proxyRoutes: [] });
     });
 
+    it('keeps an empty selector field and an empty declared type id, which the server accepts and never matches', () => {
+        const policy = {
+            ...POLICY,
+            topics: [{ topicId: 'app.a', typeId: '', participation: 'members', fanout: 'none' }],
+            proxyRoutes: [{ from: { topicId: '', typeId: 'move.v1' }, suppressDefaultFanout: false }]
+        } as const satisfies RallarServerWsTopicPolicy;
+
+        expect(decodeRallarServerWsTopicPolicy(policy).right).toStrictEqual(policy);
+    });
+
     it.each<[string, ApiJsonValue]>([
         ['a non-object', [POLICY]],
         ['null', null],
@@ -46,7 +56,8 @@ describe('decodeRallarServerWsTopicPolicy', () => {
         ['a route that is not an object', withRoute(true)],
         ['a route without a selector', withRoute({ suppressDefaultFanout: false })],
         ['a route with an empty selector', withRoute({ from: {}, suppressDefaultFanout: false })],
-        ['a route whose selector names an empty id', withRoute({ from: { topicId: '' }, suppressDefaultFanout: false })],
+        ['a route whose selector names only an empty id', withRoute({ from: { topicId: '' }, suppressDefaultFanout: false })],
+        ['a route whose selector names a non-string id', withRoute({ from: { typeId: 1 }, suppressDefaultFanout: false })],
         ['a route whose selector is not an object', withRoute({ from: 'app.a', suppressDefaultFanout: false })],
         ['a route with an unknown fanout', withRoute({ from: { topicId: 'app.a' }, fanout: 'all', suppressDefaultFanout: false })],
         ['a route without suppressDefaultFanout', withRoute({ from: { topicId: 'app.a' } })]

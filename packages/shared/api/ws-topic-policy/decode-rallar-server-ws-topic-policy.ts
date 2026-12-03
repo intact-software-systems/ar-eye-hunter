@@ -41,7 +41,7 @@ function decodeEach<T>(values: ApiJsonValue, decode: (value: ApiJsonValue) => T 
 
 function decodeTopic(value: ApiJsonValue): RallarServerWsTopicPolicy.Topic | undefined {
     const selector = decodeSelector(value);
-    return isApiJsonObject(value) && selector?.topicId !== undefined &&
+    return isApiJsonObject(value) && !!selector?.topicId &&
             isOneOf(PARTICIPATIONS, value.participation) && isFanout(value.fanout)
         ? {
             ...selector,
@@ -54,7 +54,7 @@ function decodeTopic(value: ApiJsonValue): RallarServerWsTopicPolicy.Topic | und
 
 function decodeProxyRoute(value: ApiJsonValue): RallarServerWsTopicPolicy.ProxyRoute | undefined {
     const from = isApiJsonObject(value) ? decodeSelector(value.from) : undefined;
-    return isApiJsonObject(value) && from !== undefined && Object.keys(from).length > 0 &&
+    return isApiJsonObject(value) && !!(from?.topicId || from?.typeId) &&
             (value.fanout === undefined || isFanout(value.fanout)) &&
             typeof value.suppressDefaultFanout === 'boolean'
         ? {
@@ -65,7 +65,10 @@ function decodeProxyRoute(value: ApiJsonValue): RallarServerWsTopicPolicy.ProxyR
         : undefined;
 }
 
-/** A present selector field is a non-empty string, as the router's own selector check reads an empty one as absent. */
+/**
+ * A present selector field is a string, empty or not, as the server accepts it: an empty one matches no message. The
+ * server's own check refuses a selector with no non-empty field, and so does a proxy route here.
+ */
 function decodeSelector(value: ApiJsonValue): RallarServerWsSelector | undefined {
     if (!isApiJsonObject(value) || !isOptionalId(value.topicId) || !isOptionalId(value.typeId)) {
         return undefined;
@@ -77,7 +80,7 @@ function decodeSelector(value: ApiJsonValue): RallarServerWsSelector | undefined
 }
 
 function isOptionalId(value: ApiJsonValue | undefined): value is string | undefined {
-    return value === undefined || typeof value === 'string' && value.length > 0;
+    return value === undefined || typeof value === 'string';
 }
 
 function isFanout(value: ApiJsonValue | undefined): value is RallarServerWsFanout {

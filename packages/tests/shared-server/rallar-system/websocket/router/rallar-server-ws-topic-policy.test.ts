@@ -138,6 +138,15 @@ describe('decodeRallarServerWsTopicPolicy over the router\'s advertised policy',
 
         expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right).toStrictEqual(policy);
     });
+
+    it('decodes a policy whose proxy rule names an empty topic id and whose declaration names an empty type id', () => {
+        const { router } = createPolicyFixture({});
+        router.defineTopic({ topicId: 'app.chat', typeId: '', participation: 'members' });
+        router.proxy({ id: 'empty-topic', from: { topicId: '', typeId: 'move.v1' }, fanout: 'outbox' });
+        const policy = router.readTopicPolicy();
+
+        expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right).toStrictEqual(policy);
+    });
 });
 
 describe('RallarServerWsRouter.removeTopic and the granted topic set', () => {

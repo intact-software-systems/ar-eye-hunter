@@ -128,6 +128,10 @@ it('describes the WS topic policy on /api/config exactly as the server states it
 
     expect(validate(served), JSON.stringify(validate.errors)).toBe(true);
     expect(validate(olderServer)).toBe(false);
+    // The server accepts an empty selector field and an empty declared type id, and never matches either.
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, typeId: '' }] })).toBe(true);
+    expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ ...route, from: { topicId: '', typeId: 'move.v1' } }] }))
+        .toBe(true);
     expect(withPolicy({ ...wsTopicPolicy, defaultFanout: 'stored' })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, allowImplicitUserTopics: 'true' })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, participation: 'all' }] })).toBe(false);
