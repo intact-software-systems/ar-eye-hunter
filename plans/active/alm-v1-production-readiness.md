@@ -5041,8 +5041,10 @@ Each gives every option, the one taken and what it costs if wrong. Built in #102
    between reports (a re-plan, or a reload that restarts its numbering) can draw a frame per
    distinct copy for a request already charged.
 2. **Whether the second route's report draws a frame.** Options: (a) yes, uncharged; (b) no, only
-   the first route is served. Taken: (a). Cost if wrong: one more frame per request for a receiver
-   on two routes, as before.
+   the first route is served. Taken: (a). Cost if wrong: the budget no longer caps a receiver's
+   frames at `maxRepairs` in all. A receiver draws one frame per route for each numbered request,
+   so up to `maxRepairs` per route (8 at the defaults on two routes, where the cap was 4), and up to
+   `maxRepairs` more for requests that carry no number.
 3. **Whether the hint's id drops the hop too.** Options: (a) no: each route's hint carries its
    route in its payload, and one id with two payloads is refused as conflicting content; (b) yes,
    with the route moved out of the payload. Taken: (a). Cost if wrong: two hint rows per request on
