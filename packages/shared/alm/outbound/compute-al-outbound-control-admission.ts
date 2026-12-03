@@ -54,7 +54,8 @@ import {
     computeALOutboundPeerRefusalWrite,
     isALOutboundReceiptComplete,
     toALOutboundAcknowledgementFact,
-    toALOutboundCompletedHopPeerIds
+    toALOutboundCompletedHopPeerIds,
+    type ALPendingAckWrite
 } from './transition-al-outbound-pending-ack.ts';
 
 export type ALControlHistory =
@@ -108,11 +109,6 @@ export interface ALControlAdmissionRead {
     /** Who spoke the control: its carrier authenticated its peer, its recipient's frozen key verified it, or why not. */
     readonly recipientProof: 'carrier-authenticated' | 'verified' | ALReceiptProofRefusal;
 }
-
-export type ALPendingAckWrite =
-    | Readonly<{ kind: 'unchanged'; }>
-    | Readonly<{ kind: 'remove'; }>
-    | Readonly<{ kind: 'set'; value: ALOutboundPendingAckSnapshot; }>;
 
 export interface ALRepairHintEffectWrite {
     readonly effectId: string;

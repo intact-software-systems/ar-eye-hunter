@@ -2906,15 +2906,18 @@ A receiver judges a room send against the room snapshot it holds:
   recipient reachable only through it; a copy another recipient forwards under
   the unchanged frozen audience can still reach the refusing one. A later
   confirmation or `not-subscribed` answer of a refusing recipient outranks its
-  refusal; after `not-subscribed` it is outside the audience and the receipt
-  can complete. The receipt ends `receipt-exhausted` with
+  refusal, as does its hop-end that confirms nobody, which stands for that
+  answer; after it the recipient is outside the audience and the receipt can
+  complete. The receipt ends `receipt-exhausted` with
   `cause: 'hop-refused'` at the commit that leaves it owing nobody but
   recipients that refused, whichever answer that is (a refusal, a
   confirmation or an outside-audience answer), and `refusals` names every
   refusal in the order admitted, each `{ peerId, reason }`. A terminal NACK
-  that refuses nobody ends a receipt only when it owes nobody and nobody
-  refused (every recipient outside the audience), naming its own sender. The
-  server's own terminal NACK ends the whole send and names the server alone.
+  that refuses nobody ends a receipt only when it owes nobody: one whose every
+  recipient is outside the audience, naming its own sender, or one a re-plan
+  left owing nobody but recipients that refused, naming every refusal it
+  holds. The server's own terminal NACK ends the whole send and names the
+  server alone.
 - On RTC a sender whose session is absent while its member is present waits as
   `not-yet-in-sync` at its own roster (presence is not the roster) and is fenced
   in a roster beyond its stamp; the WS server, whose presence is its own

@@ -574,7 +574,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             "An incoming NACK control addressed to the WS server: packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage -> acceptServerControl (ws-queue-box-server-service.ts) -> outboundRuntime.acceptControlMessage(message, 'peer') -> packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.acceptControlMessage -> packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.admit -> .writeControlAdmission -> .applyControlAdmission -> .writePendingAckChange, in the store's own transaction; the same NACK, parked after three lost commits, replays through ALOutboundRepairAdmission.replayControlAdmission -> ALOutboundControlAdmission.admit."
           ],
           "excludedPaths": [
-            "The other writes of the pending-ack row (the dispatch's set-pending-ack through ProviderBackedALOutboundAdmissionStore.writeCommit, the ACK-timeout window, and an ACK or outside-audience NACK through the same control commit): covered by the store's approval of 2026-11-29; they carry the refused list forward or take a peer's entry out, and never add one.",
+            "The other writes of the pending-ack row (the dispatch's set-pending-ack through ProviderBackedALOutboundAdmissionStore.writeCommit, the ACK-timeout window, an ACK or outside-audience answer through the same control commit, and the server's receipt settling the row through ALOutboundReceiptAdmission, packages/shared/alm/outbound/control/compute-al-outbound-receipt-admission.ts#computeALOutboundReceiptAdmission): covered by the store's approval of 2026-11-29; they carry the refused list forward or take a peer's entry out, and never add one.",
             "The trusted server's terminal NACK and a relay's rejection: they remove the row, as before, and record no refusal.",
             "The receipt record (alm-receipt-record) and the server's receipt control ALReceiptPayload: not widened; question B was answered \"Stated limit for 1.0 (Recommended)\".",
             "A browser's IndexedDB receipt row (an RTC origin's, or a WS client's from the server's receipt, whose refused list is always empty): a browser's own local record, outside the rule, which is about the server's database."
@@ -588,7 +588,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
           "conditions": [
             {
               "id": "R1",
-              "statement": "A refusal is written only into the pending-ack row, by the control's own conditional commit, and ends the receipt at the commit that leaves it owing nobody but refused peers.",
+              "statement": "The refused list is written only into the pending-ack row, by the control's own conditional commit, which appends the NACK to the message's control history as every admitted NACK is; a refusal ends the receipt at the commit that leaves it owing nobody but refused peers.",
               "state": "met",
               "tests": [
                 {
@@ -598,6 +598,10 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
                 {
                   "path": "packages/tests/shared/alm/outbound/al-outbound-terminal-nack-receipt-end.test.ts",
                   "name": "keeps the repair-attempt row and the ACK timer through a refusal that ends nothing"
+                },
+                {
+                  "path": "packages/tests/shared/alm/outbound/compute-al-outbound-control-admission.test.ts",
+                  "name": "records the refusal and leaves the receipt's timer, the repair attempt, the first-hop wait and the message as they are"
                 }
               ]
             },

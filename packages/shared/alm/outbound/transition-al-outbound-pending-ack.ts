@@ -12,12 +12,17 @@ import type {
     ALOutboundAckTrackingPlan,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
-import type { ALPendingAckWrite } from './compute-al-outbound-control-admission.ts';
 import {
     toALOutboundReceiptClasses,
     toALOutboundStandingRefusals,
     type ALOutboundReceiptPeers
 } from './control/to-al-outbound-receipt-classes.ts';
+
+/** What a control's commit does to the receipt row: leaves it, removes it, or sets it to `value`. */
+export type ALPendingAckWrite =
+    | Readonly<{ kind: 'unchanged'; }>
+    | Readonly<{ kind: 'remove'; }>
+    | Readonly<{ kind: 'set'; value: ALOutboundPendingAckSnapshot; }>;
 
 /**
  * What one peer knows of the relay tree: its own next hops, and those whose subtree completed (a leaf

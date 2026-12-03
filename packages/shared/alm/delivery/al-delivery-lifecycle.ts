@@ -208,7 +208,10 @@ type ALDeliverySettlementStatement =
         expectedRecipientPeerIds: readonly string[];
         confirmedRecipientPeerIds: readonly string[];
         unconfirmedRecipientPeerIds: readonly string[];
-        /** Expected recipients that refused the message in their own word, in the order admitted; always empty on `ws`. */
+        /**
+         * Expected recipients that refused the message in their own word, in the order admitted. An origin whose receipt
+         * row is built from the WS server's receipt control never lists one; the WS server's own facts may.
+         */
         refusedRecipientPeerIds: readonly string[];
         /** Expected recipients that answered they are outside the audience: neither confirmed nor unconfirmed. */
         outsideAudienceRecipientPeerIds: readonly string[];

@@ -1851,8 +1851,11 @@ per peer, the first refusal standing (approved by the maintainer on 2026-12-03, 
 in four classes that partition the expected peers
 ([`toALOutboundReceiptClasses`](./control/to-al-outbound-receipt-classes.ts)): confirmed, refused, outside the
 audience, and unconfirmed, the peers still owed. A confirmation outranks a refusal, as does an outside-audience
-answer: a refused peer that later confirms, or answers `not-subscribed`, leaves the refused list. A peer the receipt
-does not count, one already confirmed, outside or refused, has no part to refuse. A peer's refusal that leaves the
+answer: a refused peer that later confirms, or answers `not-subscribed`, by that NACK or by the hop-end that confirms
+nobody and stands for it (its own, or one a peer a relayed NACK may come from forwards), leaves the refused list. Every
+outside-audience answer moves a recipient that
+[`toALOutboundUnsettledPeerIds`](./control/to-al-outbound-receipt-classes.ts) names, one still owed or refused. A peer
+the receipt does not count, one already confirmed, outside or refused, has no part to refuse. A peer's refusal that leaves the
 receipt owing another peer sets the row and states its open acknowledgement, listing the peer under
 `refusedRecipientPeerIds`; the row's timer, the repair-attempt row, the first-hop wait and the message stay. The
 ack-timeout retry targets only the unconfirmed peers and names the refused ones to the planner (`refusedPeerIds`):
@@ -1863,13 +1866,20 @@ whichever control it admits -- a refusal, a confirmation or an outside-audience 
 timer and the repair-attempt row go, the row stays as the final snapshot, and the commit states the acknowledgement,
 then `receipt-exhausted` with `cause: 'hop-refused'` and `refusals`, every refusal of the row in the order admitted. A
 receipt anybody refused never completes. A terminal NACK that refuses nobody leaves a receipt that still owes anyone as
-it is, and removes one that owes nobody (every recipient outside the audience), naming its own sender. The trusted
+it is, and removes one that owes nobody: one whose every recipient is outside the audience, naming its own sender, or
+one a re-plan left owing nobody but refused peers, naming every refusal the row holds. The trusted
 server's terminal NACK and a relay rejection end the whole send at once, whatever the receipt still owes: the server's
 names the server alone, and a relay rejection states `relay-rejected`. A terminal NACK for a send with no receipt row
 is unchanged. The ack timeout keeps one safety net: a re-plan that replaces the expected set can leave a row owing
-nobody but refused peers, which its next timeout ends the same way. A row an earlier build wrote without
-`refusedPeers` does not decode: it fails closed with `ALAdmissionCorruptionError`, so a control for its message throws
-and its timer ends for good on the corrupt record.
+nobody but refused peers, which its next timeout ends the same way (a targeted RTC repair under any mode but
+`subtree` replaces the expected set with the one peer that asked, which may be one that refused). A row an earlier
+build wrote without `refusedPeers` does not decode, and an earlier build reads a row this one wrote as corrupt too,
+since the decoder refuses an unknown field: either fails closed with `ALAdmissionCorruptionError` on every read of that
+message's receipt row. A control for the message throws, its timer ends for good on the corrupt record, a cancel
+states `cancelled` but stores no end, a hand-over throws, and the page's disposal reports the failed end; nothing
+states an end at the message's deadline, and the row keeps throwing on read until an expiry sweep removes it, since
+every backend decodes a row before it checks its expiry. The sender's other messages are untouched: every reader is
+keyed by the message.
 
 **The hand-over (D66).** `ALOutboundMessageRuntime.handOver(msgId)` gives a message to another carrier's
 owner: it remembers the id for `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), aborts the live attempt (which still settles its own
