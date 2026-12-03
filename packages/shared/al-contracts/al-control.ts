@@ -53,7 +53,8 @@ export type ALNackReason =
     | 'unsupported'
     | 'no-publish-grant'
     | 'not-subscribed'
-    | 'before-entry';
+    | 'before-entry'
+    | 'identity-conflict';
 export type ALRepairReason = 'missing-seq' | 'retransmit' | 'resync';
 
 /** `proof: null`: no recipient signature; the carrier's admission authenticates this control's sender. */

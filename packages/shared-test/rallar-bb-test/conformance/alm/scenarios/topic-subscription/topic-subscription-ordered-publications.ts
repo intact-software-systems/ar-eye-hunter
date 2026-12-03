@@ -7,7 +7,10 @@ import type {
 
 import { toOrderingPositionWait } from '../../alm-conformance-diagnostic-waits.ts';
 import type { AlmConformanceRole } from '../../alm-conformance-roles.ts';
-import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
+import type {
+    AlmConformanceOrderedTrackRate,
+    AlmConformanceStepInput
+} from '../../alm-conformance-scenario-definition.ts';
 import { toFormationSettledPollCommand } from '../../cell/to-alm-cell-settle.ts';
 import { toAppliedHeadWaitCommands } from '../../cell/to-applied-head-wait-commands.ts';
 import {
@@ -42,6 +45,16 @@ export interface OrderedPositionWaitsInput {
 }
 
 type OrderedTrack = 'a' | 'c';
+
+/**
+ * Both producers publish five on their own tracks, a publication after each receipt and the next a cue after it, so a
+ * track passes the shipped ordered track rate whenever the waits between them are short; the cells connect both at a
+ * figure their tracks never reach.
+ */
+export const RAISED_PRODUCERS_ORDERED_TRACK_RATE: AlmConformanceOrderedTrackRate = {
+    figure: 'raised',
+    roles: ['sender', 'publisher-b']
+};
 
 /** Each producer publishes on a track of its own: the sender's is `a`, publisher-b's `c`. */
 const ORDERED_TRACKS: readonly OrderedTrack[] = ['a', 'c'];

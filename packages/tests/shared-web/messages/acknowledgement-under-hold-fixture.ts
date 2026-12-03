@@ -55,6 +55,7 @@ import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publicati
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createAcceptedGroupSnapshotFixture, createAcceptedOverlayFixture } from '../authoritative-group-fixtures.ts';
+import { createDefaultOrderedTrackRate } from '../default-ordered-track-rate.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
 import { setNextAcksReadEvictionRaced } from './acks-read-eviction-race.ts';
 
@@ -337,6 +338,7 @@ function openRtcSenderOwners(runtime: HoldSenderRuntime, service: WebRtcConnecti
         qosProvider: {},
         volatileStores:
             createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+        orderedTrackRate: createDefaultOrderedTrackRate(),
         checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
         outboundSettlements: (event) => runtime.registry.record(event),
         webRtcConnectionService: service,
@@ -457,6 +459,7 @@ async function connectWsQueueBox(runtime: HoldSenderRuntime, sessionId: string) 
         ),
         outboundVolatileStores:
             createBrowserALVolatileOutboundStores(sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).wsClient,
+        orderedTrackRate: createDefaultOrderedTrackRate(),
         checkpointStores: resolveBrowserALCheckpointStores(sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
         connectTimeoutMs: 0
     });

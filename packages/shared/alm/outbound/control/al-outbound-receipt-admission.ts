@@ -90,12 +90,11 @@ export class ALOutboundReceiptAdmission<TPrepared> {
                 return result;
             }
         }
-        await this.dependencies.pendingControls.retainPendingControl(
+        return await this.dependencies.pendingControls.retainPendingControl(
             control,
             'trusted-server',
             this.dependencies.clock.nowMs()
         );
-        return { kind: 'pending-control' };
     }
 
     /** A retained receipt is replayed, in the run of the claim of its row, until it commits or its deadline passes. */

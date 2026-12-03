@@ -57,6 +57,10 @@ import type {
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import {
+    ALOrderedTrackRate,
+    type ALOrderedTrackRateLimits
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { ALRuntimeStorage } from '@shared/alm/storage/al-runtime-storage.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -129,6 +133,8 @@ export interface MiddlewareInitOptions {
     readonly readVolatileSessionLimits: () => ALVolatileSessionLimits;
     /** Read once per connect, as the volatile limits are. */
     readonly readPublicationStageLimits: () => ALPublicationStageLimits;
+    /** Read once per connect, as the volatile limits are; the connect's one ordered-track ledger charges against it. */
+    readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
     readonly deliverySettlements: BrowserDeliverySettlements.Carriers;
     readonly diagnosticsPorts: RallarDiagnosticsPorts;
     /** Where both carriers' inbound runtimes hand a message they can no longer order. */
@@ -203,6 +209,11 @@ export interface InitialiseBrowserTransportInput {
     readonly volatileBound: BrowserSessionVolatileBound;
     /** Built once per connect over one memory backend; the WS client and the RTC overlay each take their own pair. */
     readonly outboundVolatileStores: BrowserALVolatileOutboundStores;
+    /**
+     * Built once per connect; both carriers' outbounds charge it, so `rtc-with-ws-fallback` cannot split a track
+     * between two buckets (R1). Its own dependency, not the volatile pairs': an ordered room send runs on the durable lane.
+     */
+    readonly orderedTrackRate: ALOrderedTrackRate;
     /** Built once per connect over the session's port; both carriers' runtimes report through it. */
     readonly inboundOrderingCounters: BrowserInboundOrderingCountersSink;
     readonly congestionEpisodes: BrowserOutboundCongestionEpisodesSink;
@@ -417,6 +428,7 @@ export function createBrowserTransportInput(
             nowMs: dependencies.nowEpochMs,
             workNowMs: dependencies.workNowEpochMs
         }),
+        orderedTrackRate: new ALOrderedTrackRate(options.readOrderedTrackRateLimits()),
         inboundOrderingCounters: new BrowserInboundOrderingCountersSink(options.diagnosticsPorts.inboundDiagnostics),
         congestionEpisodes: new BrowserOutboundCongestionEpisodesSink({
             diagnostics: options.diagnosticsPorts.outboundDiagnostics,
@@ -492,6 +504,7 @@ export function toBrowserMiddleware(
         | 'orderingCounters'
         | 'congestionEpisodes'
         | 'publicationStageLimits'
+        | 'orderedTrackRateLimits'
         | 'outboundDiagnostics'
         | 'groupStateDiagnostics'
     >
@@ -502,6 +515,7 @@ export function toBrowserMiddleware(
         orderingCounters: input.inboundOrderingCounters,
         congestionEpisodes: input.congestionEpisodes,
         publicationStageLimits: input.publicationStageLimits,
+        orderedTrackRateLimits: input.orderedTrackRate.limits,
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         groupStateDiagnostics: input.options.diagnosticsPorts.groupStateDiagnostics
     };
@@ -517,6 +531,7 @@ export function toBrowserWebSocketQueueBoxInput(
         workNowEpochMs: input.workNowEpochMs,
         qosProvider: input.volatileBound.qosProvider,
         outboundVolatileStores: input.outboundVolatileStores.wsClient,
+        orderedTrackRate: input.orderedTrackRate,
         checkpointStores: input.checkpointStores.wsClient,
         submissionReadinessFaultPort: input.options.diagnosticsPorts.submissionReadinessFaultPort,
         clientData: input.clientData,
@@ -544,6 +559,7 @@ export function toRtcOverlayMulticastManagerInput(
         workNowEpochMs: input.workNowEpochMs,
         qosProvider: input.volatileBound.qosProvider,
         volatileStores: input.outboundVolatileStores.rtcOverlay,
+        orderedTrackRate: input.orderedTrackRate,
         checkpointStores: input.checkpointStores.rtcOverlay,
         durableWorkOwnership: input.options.durableWorkOwnership,
         outboundDiagnostics: input.congestionEpisodes.diagnostics,

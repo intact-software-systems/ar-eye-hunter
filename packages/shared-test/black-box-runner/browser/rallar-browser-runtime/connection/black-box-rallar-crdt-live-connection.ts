@@ -14,6 +14,7 @@ import {
     toConnectedTargetRejection
 } from './black-box-rallar-connection-policy.ts';
 import type { BlackBoxRallarConnectionState } from './black-box-rallar-connection-state.ts';
+import type { BlackBoxRallarOrderedTrackRate } from './black-box-rallar-ordered-track-rate.ts';
 import type { BlackBoxRallarPublicationLimits } from './black-box-rallar-publication-limits.ts';
 import type { BlackBoxRallarVolatileLimits } from './black-box-rallar-volatile-limits.ts';
 import { configureBlackBoxRallarConnection } from './configure-black-box-rallar-connection.ts';
@@ -27,6 +28,7 @@ export namespace BlackBoxRallarCrdtLiveConnection {
         readonly authentication: BlackBoxRallarAuthentication;
         readonly volatileLimits: BlackBoxRallarVolatileLimits;
         readonly publicationLimits: BlackBoxRallarPublicationLimits;
+        readonly orderedTrackRate: BlackBoxRallarOrderedTrackRate;
     }
 }
 
@@ -73,6 +75,7 @@ export class BlackBoxRallarCrdtLiveConnection {
             diagnostics,
             volatileLimits: this.#input.volatileLimits,
             publicationLimits: this.#input.publicationLimits,
+            orderedTrackRate: this.#input.orderedTrackRate,
             connectionState: this.#input.connectionState,
             config
         });

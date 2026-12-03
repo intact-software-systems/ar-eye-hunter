@@ -510,7 +510,7 @@ function decodeNackReason(value: unknown): ALNackReason {
         value !== 'unauthorized' && value !== 'no-route' && value !== 'overloaded' && value !== 'stale' &&
         value !== 'not-yet-in-sync' && value !== 'membership-fenced' && value !== 'no-leader' &&
         value !== 'held-by-other' && value !== 'unsupported' && value !== 'no-publish-grant' &&
-        value !== 'not-subscribed' && value !== 'before-entry'
+        value !== 'not-subscribed' && value !== 'before-entry' && value !== 'identity-conflict'
     ) {
         throw new TypeError('Control NACK reason is invalid');
     }

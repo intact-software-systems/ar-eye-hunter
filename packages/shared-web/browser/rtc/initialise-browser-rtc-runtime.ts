@@ -13,6 +13,7 @@ import type {
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
     ALOutboundRuntimeDiagnosticsSink,
@@ -76,6 +77,8 @@ export interface InitialiseRtcOverlayMulticastManagerInput {
     readonly qosProvider: ALQosInputProvider;
     /** The connect's volatile pair of the RTC overlay, over the session's one memory backend. */
     readonly volatileStores: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** The session's ordered-track ledger, the same one the WS client charges. */
+    readonly orderedTrackRate: ALOrderedTrackRate;
     /** The connect's checkpoint pair of the RTC overlay, which its `local-checkpoint` admissions go to. */
     readonly checkpointStores: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
     readonly outboundSettlements: ALDeliverySettlementSink;
@@ -121,7 +124,8 @@ export function initialiseRtcOverlayMulticastManager(
             stores,
             volatileStores: input.volatileStores,
             checkpointStores: input.checkpointStores,
-            durableWorkOwnership: input.durableWorkOwnership
+            durableWorkOwnership: input.durableWorkOwnership,
+            orderedTrackRate: input.orderedTrackRate
         }),
         dequeueResilience: createDefaultALOutboundDequeueResilience(),
         outboundDiagnostics: input.outboundDiagnostics,

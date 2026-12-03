@@ -415,6 +415,15 @@ or the next retention of a lost admission) was counted once for each call that
 failed. A park refused because a different message holds its slot fails closed
 and is not counted.
 
+The same counter holds the `identity-conflict` NACKs the server dropped. The
+inbound runtime sends one to the sender of a control refused because a parked
+control of other content holds its identity. `WsQueueBoxServerControlDelivery`
+sends it live only, ruled 2026-11-29 ("Live only, no row"): with no socket of
+the sender on this instance it is dropped and counted, never handed to the
+cluster outbox, so it writes no row. A hand-off that fails is counted the same
+way, and the refusal stands. The admin realtime read reports it as
+`almInbound.losses.droppedIdentityConflictNacks`.
+
 ## Two steps before a final outbox row
 
 Question 6 of `plans/active/app-inbox-direct-writes-review.md` asked whether an
