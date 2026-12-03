@@ -76,7 +76,7 @@ interface TitleDocument {
 
 /**
  * The page refuses, at the origin and on every carrier, a CRDT update over the 16 KiB the server's update topic
- * declares; `docs/rallar-alm-limits.md` states what the application sees of it. The CRDT document sends through the
+ * declares; the ALM limits page states what the application sees of it. The CRDT document sends through the
  * real `createRallarCrdtMessageTransport` over a real `BrowserRallarMessageSender` and `BrowserRallarMessageDispatch`,
  * asking the policy the server's own CRDT topic declarations advertise; only the carriers' outbox admissions are
  * doubles, and they record what reached them.
