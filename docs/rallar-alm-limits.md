@@ -424,7 +424,7 @@ window below has been run against a previous build.
   - Applies to: `ws`; a cluster during a rolling deploy.
   - Removed by: Nothing planned; the deploy rule avoids the window.
   - Source: `QueueBoxPubSubMessage.droppedSessionIds` in [`queue-box-pub-sub-contracts.ts`](../packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts); roadmap row D722; `scripts/hosted-rallar/controller/README.md`.
-- **Stated; not ruled.** A page reads the server's topic policy (`wsTopicPolicy` in `/api/config`) when it connects. A page that stays connected across a deploy that changes a topic's declaration keeps the old policy until it connects again; until then it may send what the server now refuses, and the server's refusal answers after the send, as it did before the policy was advertised. Over RTC no server answers: between two pages that hold different policies, a frame on a topic one reads as granted and the other does not is dropped by the receiver with no answer.
+- **Stated; not ruled.** A page reads the server's topic policy (`wsTopicPolicy` in `/api/config`) when it connects. A page that stays connected across a deploy that changes a topic's declaration keeps the old policy until it connects again; until then it may send what the server now refuses, and the server's refusal answers after the send, as it did before the policy was advertised. Over RTC no server answers: between two pages that hold different policies, a frame on a topic one reads as granted and the other does not is judged by the grants of the receiver's snapshot, and is dropped or only forwarded with no answer unless its sender holds `publish` and the receiver subscribes.
   - Applies to: Every carrier; an open tab across a deploy that changes a topic declaration.
   - Removed by: Telling an open tab to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)), not built.
   - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. [A7]
@@ -573,9 +573,15 @@ Each line names the open pull request and the entries on this page it changes. N
 `main`.
 
 - #1003: the parked control's two gaps ([Receipts](#receipts)); the design, the pins and the build.
-- #1005: signing every ordinary RTC room send ([Carriers](#carriers), a Blocker); built, with a
-  desktop and a phone timing. It also changes the unsigned gap request of a page that
-  cannot sign ([Carriers](#carriers)): a page without WebCrypto then receives no RTC room send.
+- #1005: signing every ordinary RTC room send ([Carriers](#carriers), fix of the S1, S2 Blocker):
+  every RTC room send carries its origin's proof and a granted one a signed mark; an RTC copy that
+  is not a room send, a peer send included, must come from its sender's channel; the relay entry under
+  [Carriers](#carriers) loses its "no publisher proof" clause; the mixed-build entry under
+  [Upgrade skew](#upgrade-skew) widens to unreceipted room sends, its IndexedDB sentence turns
+  round (an older build marked most owner rows origin-authenticated, every WS-delivered copy's
+  among them, and a newer tab cannot decode such a row until the message's retention ends), and a page outside a secure context can neither send nor receive an RTC
+  room send. It also changes the unsigned gap request of a page that cannot sign
+  ([Carriers](#carriers)).
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
 - #1018: a second copy of a live message id ([Delivery and repeats](#delivery-and-repeats)); a

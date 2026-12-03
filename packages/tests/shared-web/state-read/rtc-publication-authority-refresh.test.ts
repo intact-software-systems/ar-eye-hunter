@@ -77,7 +77,7 @@ describe('a granted RTC publication whose key the receiver has not yet observed'
     });
 });
 
-describe('a signed RTC frame on a topic the receiver\'s advertised policy does not declare granted (A7)', () => {
+describe('a granted RTC frame its origin marked, on a topic the receiver\'s advertised policy does not declare granted (A7, Q5)', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -88,19 +88,17 @@ describe('a signed RTC frame on a topic the receiver\'s advertised policy does n
         vi.useRealTimers();
     });
 
-    it('holds it not-yet-in-sync while its snapshot is older than the frame, and drops it unauthorized though the refresh names the topic in a grant row', async () => {
+    it('holds it not-yet-in-sync while its snapshot is older than the frame, and admits it once the refreshed snapshot grants its publisher', async () => {
         const keys = await createPublicationKeys();
         const { receiver, refreshedRooms } = createUngrantedReceiver(keys, 3);
         const signed = await publishFromOrigin(keys, 4);
 
+        expect(signed.targets).toMatchObject({ mode: 'multicast', snapshotVersion: 4, granted: true });
         await receiver.receive(signed, 'a');
 
         expect(refreshedRooms).toEqual([ORIGIN_ROOM.groupId]);
-        expect(readAdmissionReasons(receiver)).toEqual([
-            'not-yet-in-sync: authority-ahead',
-            'unauthorized: proof-not-required'
-        ]);
-        expect(receiver.delivered).toEqual([]);
+        expect(readAdmissionReasons(receiver)).toEqual(['not-yet-in-sync: authority-ahead', 'admitted']);
+        expect(receiver.delivered.map((message) => message.id.msgId)).toEqual([signed.id.msgId]);
     });
 
     it('drops it unauthorized once its snapshot is as new as the frame: no refresh, no NACK, no delivery', async () => {
@@ -110,8 +108,9 @@ describe('a signed RTC frame on a topic the receiver\'s advertised policy does n
 
         await receiver.receive(signed, 'a');
 
+        expect(signed.targets).toMatchObject({ mode: 'multicast', snapshotVersion: 4, granted: true });
         expect(refreshedRooms).toEqual([]);
-        expect(readAdmissionReasons(receiver)).toEqual(['unauthorized: proof-not-required']);
+        expect(readAdmissionReasons(receiver)).toEqual(['unauthorized: no-publish-grant']);
         expect([receiver.delivered, await receiver.readSent('a')]).toEqual([[], []]);
     });
 });

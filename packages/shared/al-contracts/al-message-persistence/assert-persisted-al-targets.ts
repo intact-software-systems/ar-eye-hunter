@@ -32,7 +32,7 @@ export function assertPersistedALTargets(value: PersistedALValue): void {
 function assertPersistedALMulticastTargets(targets: PersistedALRecord): void {
     requirePersistedALFields(
         targets,
-        ['mode', 'groupRef', 'minSnapshotVersion', 'rosterVersion', 'recipientPeerIds', 'snapshotVersion'],
+        ['mode', 'groupRef', 'minSnapshotVersion', 'rosterVersion', 'recipientPeerIds', 'snapshotVersion', 'granted'],
         ['mode', 'groupRef']
     );
     assertCanonicalGroupRef(targets.groupRef);
@@ -45,6 +45,9 @@ function assertPersistedALMulticastTargets(targets: PersistedALRecord): void {
     }
     requireOptionalPersistedALUniqueStringArray(targets.recipientPeerIds, 'multicast frozen recipients');
     requireOptionalPersistedALSafeInteger(targets.snapshotVersion, 1, 'multicast frozen snapshot version');
+    if (targets.granted !== undefined && (targets.granted !== true || targets.snapshotVersion === undefined)) {
+        throw new TypeError('Persisted AL multicast granted mark is true, and only on a frozen audience');
+    }
 }
 
 function assertPersistedALBroadcastTargets(targets: PersistedALRecord): void {

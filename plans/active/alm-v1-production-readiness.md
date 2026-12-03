@@ -1989,10 +1989,10 @@ Notes on the rows that need them:
   limits page: a declared topic's `maxPayloadBytes`, its `scope` and its `validate` and
   `authorize` callbacks are still answered by the server after the send, and whether a declared
   payload limit should be advertised and bind RTC is a question for the maintainer (section 8).
-  One leftover waits on #1005, which rewrites its file: an RTC receiver still holds a proofed frame
-  on a topic it does not read as granted as `authority-ahead` and refreshes its snapshot once
-  before it drops the frame `proof-not-required` (`isUngrantedProofAhead`), though no snapshot can
-  make a topic granted any more; #1005 deletes that hold.
+  Since #1005 an RTC receiver also judges as granted a frame its origin marked granted, so two
+  pages that hold different policies judge such a frame by the receiver's grants and lose nothing
+  silently to a missing or surplus proof. One leftover: `RtcGrantedTopicReader.isGrantedTopic` keeps
+  a `groupRef` parameter that the browser's reader no longer reads.
 - **A8.** `createDefaultALInboundMessageRuntime` and its outbound sibling serve tests only while
   production calls the constructors; `validateALMessageInput` has no production caller;
   `BrowserPublicationStages.readLane` has no product consumer; `packages/shared/api/auth.ts` keeps

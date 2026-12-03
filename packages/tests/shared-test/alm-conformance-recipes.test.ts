@@ -150,6 +150,12 @@ const GRANTED_RTC_RELAY_KEYS = ['granted-rtc-relay-only', 'granted-rtc-ordered-r
 
 const GRANTED_RTC_THREE_AGENT_KEYS = [...GRANTED_RTC_ROOM_KEYS, ...GRANTED_RTC_RELAY_KEYS] as const;
 
+/**
+ * An ordinary room frame's proof is judged by each page it reaches: these three-agent cells run over both carriers that
+ * lead with RTC, after the granted cells that keep the room's default topology.
+ */
+const ROOM_RTC_KEYS = ['room-rtc-missing-proof', 'room-rtc-forged-sender', 'room-rtc-forged-ordered-sequence'] as const;
+
 /** The relay-path cells that hold a gap open until a renewal crossed the relay, in catalog order. */
 const RELAYED_GAP_RENEWAL_KEYS = ['relayed-gap-renewal', 'relayed-unreceipted-gap-renewal'] as const;
 
@@ -159,6 +165,7 @@ const RELAYED_GAP_RENEWAL_KEYS = ['relayed-gap-renewal', 'relayed-unreceipted-ga
  */
 const RTC_THREE_AGENT_KEYS_IN_ORDER = [
     ...GRANTED_RTC_ROOM_KEYS,
+    ...ROOM_RTC_KEYS,
     'receipted-relay-path',
     ...GRANTED_RTC_RELAY_KEYS,
     ...RELAYED_GAP_RENEWAL_KEYS
@@ -572,7 +579,7 @@ describe('alm-conformance recipe family', () => {
                         ? ['sender', 'receiver', 'successor'].map((role) => `alm-${carrier}-subscription-successor-${role}`)
                         : []),
                     // The path cells close the list: each reshapes the room's topology until its own last step.
-                    ...(carrier === 'rtc' ? RTC_THREE_AGENT_KEYS_IN_ORDER : []).flatMap((key) =>
+                    ...(carrier === 'rtc' ? RTC_THREE_AGENT_KEYS_IN_ORDER : carrier === 'rtc-with-ws-fallback' ? ROOM_RTC_KEYS : []).flatMap((key) =>
                         ['sender', 'receiver', 'recipient-b'].map((role) => `alm-${carrier}-${key}-${role}`)
                     )
                 ]);
@@ -595,6 +602,7 @@ describe('alm-conformance recipe family', () => {
             'paced-isolation-lists',
             'repair-exhausted',
             ...GRANTED_RTC_THREE_AGENT_KEYS,
+            ...ROOM_RTC_KEYS,
             'receipted-relay-path',
             ...RELAYED_GAP_RENEWAL_KEYS
         ];
@@ -966,7 +974,8 @@ describe('alm-conformance recipe family', () => {
             ...LEADER_ACK_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             ...CLAIM_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             'durable-takeover',
-            ...FOUR_ROLE_KEYS
+            ...FOUR_ROLE_KEYS,
+            ...ROOM_RTC_KEYS
         ]);
         expect(
             createAlmConformanceRecipes(toConformanceInput('rtc')).map((scenario) => scenario.tags)
@@ -1040,6 +1049,8 @@ describe('alm-conformance recipe family', () => {
             ...TOPIC_POLICY_KEYS.map(() => ['full']),
             // The topic subscription cells, now that a receipted granted send rides rtc.
             ...FOUR_ROLE_KEYS.map(() => ['full']),
+            // The room frame proof cells, after the granted cells that keep the room's topology.
+            ...ROOM_RTC_KEYS.map(() => ['full']),
             // The receipted relay-path cell, after the granted relay cells.
             ['full'],
             // The gap renewal cells, after the granted relay cells.

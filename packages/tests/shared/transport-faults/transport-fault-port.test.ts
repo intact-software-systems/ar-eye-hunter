@@ -283,6 +283,24 @@ describe('transport fault rewrite', () => {
         expect(port.decideSend('rtc', signedFrame)).toEqual({ kind: 'pass' });
     });
 
+    it('forges the sender of a copy it strips: id.senderId changes, the proof is gone, every other field stays', () => {
+        const port = createScriptedTransportFaultPort();
+        port.inject({
+            faultId: 'forge-unsigned',
+            carrier: 'rtc',
+            match: chatMatch,
+            action: { rewrite: { kind: 'forge-unsigned-sender', senderId: 'forged-session' } },
+            remaining: 'until-cleared'
+        });
+
+        const decision = port.decideSend('rtc', signedFrame);
+        const { proof: _proof, ...unsigned } = JSON.parse(signedFrame);
+        expect(decision.kind === 'rewrite' && JSON.parse(decision.serialized)).toEqual({
+            ...unsigned,
+            id: { ...unsigned.id, senderId: 'forged-session' }
+        });
+    });
+
     it('refuses a rewrite on the ws carrier at injection, so a WS send never meets one', () => {
         const port = createScriptedTransportFaultPort();
 

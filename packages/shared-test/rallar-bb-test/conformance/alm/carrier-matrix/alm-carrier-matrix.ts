@@ -978,7 +978,8 @@ export const ALM_CARRIER_MATRIX = {
         }
     },
     'frame-without-proof': {
-        statement: 'A granted frame that carries no proof of its origin is refused by the page it reaches.',
+        statement:
+            'A room frame, granted or not, that carries no proof of its origin is refused by each page it reaches.',
         cells: {
             ws: {
                 kind: 'not-applicable',
@@ -987,12 +988,15 @@ export const ALM_CARRIER_MATRIX = {
             rtc: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'receiver', of: 'frame', code: 'missing-proof' },
-                proofs: [{ kind: 'lane-cell', scenarioKey: 'granted-rtc-missing-proof' }]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-rtc-missing-proof' },
+                    { kind: 'lane-cell', scenarioKey: 'room-rtc-missing-proof' }
+                ]
             },
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'receiver', of: 'frame', code: 'missing-proof' },
-                proofs: [{
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'room-rtc-missing-proof' }, {
                     kind: 'unit-test',
                     testFile: RTC_RELAY_PUBLICATION_PROOF_TEST,
                     testName: 'drops a frame without a proof at the first hop',
@@ -1004,7 +1008,7 @@ export const ALM_CARRIER_MATRIX = {
     },
     'frame-with-forged-sender': {
         statement:
-            'A granted frame rewritten to name another member as its sender, under that member\'s registered key id, is refused by each page it reaches.',
+            'A room frame, granted or not, rewritten to name another member as its sender, under that member\'s registered key id, is refused by each page it reaches.',
         cells: {
             ws: {
                 kind: 'not-applicable',
@@ -1013,12 +1017,16 @@ export const ALM_CARRIER_MATRIX = {
             rtc: {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'receiver', of: 'frame', code: 'invalid-signature' },
-                proofs: [{ kind: 'lane-cell', scenarioKey: 'granted-rtc-forged-sender' }]
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'granted-rtc-forged-sender' },
+                    { kind: 'lane-cell', scenarioKey: 'room-rtc-forged-sender' }
+                ]
             },
             'rtc-with-ws-fallback': {
                 kind: 'stated',
                 outcome: { kind: 'refused', by: 'receiver', of: 'frame', code: 'invalid-signature' },
                 proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'room-rtc-forged-sender' },
                     {
                         kind: 'unit-test',
                         testFile: 'packages/tests/shared/al-contracts/publication-proof/al-publication-proof.test.ts',
@@ -1043,6 +1051,26 @@ export const ALM_CARRIER_MATRIX = {
                             'A hop that finds the named member\'s key drops the frame `unauthorized: invalid-signature` and forwards nothing; its admission is given the frame and its channel peer, not the strategy that sent it.'
                     }
                 ]
+            }
+        }
+    },
+    'forged-ordered-sequence': {
+        statement:
+            'An ordered room send whose sequence a member\'s unsigned forged copy under the origin\'s id took first (D759) is still delivered in order: the recipient refuses the forged copy for its missing proof, so its track enters at the origin\'s own copy.',
+        cells: {
+            ws: {
+                kind: 'not-applicable',
+                because: WS_SEND_CARRIES_NO_PROOF
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'delivered' },
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'room-rtc-forged-ordered-sequence' }]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'delivered' },
+                proofs: [{ kind: 'lane-cell', scenarioKey: 'room-rtc-forged-ordered-sequence' }]
             }
         }
     },

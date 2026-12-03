@@ -331,6 +331,7 @@ const EXPECTED_OUTCOMES = {
         rtc: toRefusedByTheReceiver('frame', 'invalid-signature'),
         'rtc-with-ws-fallback': toRefusedByTheReceiver('frame', 'invalid-signature')
     },
+    'forged-ordered-sequence': { ws: NOT_APPLICABLE, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED },
     'receipt-without-proof': {
         ws: NOT_APPLICABLE,
         rtc: toRefusedByTheReceiver('receipt', 'missing-proof'),
@@ -506,6 +507,9 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['granted-rtc-revoked-publisher', ['rtc', 'rtc-with-ws-fallback']],
     ['granted-rtc-missing-proof', ['rtc']],
     ['granted-rtc-forged-sender', ['rtc']],
+    ['room-rtc-missing-proof', ['rtc', 'rtc-with-ws-fallback']],
+    ['room-rtc-forged-sender', ['rtc', 'rtc-with-ws-fallback']],
+    ['room-rtc-forged-ordered-sequence', ['rtc', 'rtc-with-ws-fallback']],
     ['unsigned-ack-refused', ['rtc', 'rtc-with-ws-fallback']],
     ['forged-recipient-ack', ['rtc']],
     ['reply-correlated', ['ws', 'rtc', 'rtc-with-ws-fallback']],
