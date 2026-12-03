@@ -66,6 +66,7 @@ import type {
     ALOutboundDequeueAdmissionFacts,
     ALOutboundMessageReadDto,
     ALOutboundMessageVersion,
+    ALOutboundOrderingHead,
     ALOutboundOutgoingReadInput,
     ALOutboundPlanner,
     ALOutboundReceiptAdmissionReadInput,
@@ -109,6 +110,7 @@ import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minti
 import {
     AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
     isALOutboundCarrierSendAwaited,
+    isALOutboundSequenceSkippingHead,
     resolveALOutboundCarrierPriorSeq,
     resolveALOutboundSentPriorSeqs,
     toALOutboundCarrierSendState,
@@ -263,7 +265,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         );
         const recording = toALOutboundSentPositionRecording(input, stored);
         const recorded = await this.readSentPositionRecord(session, minted.plan, recording);
-        const plan = await this.readOriginOrdering(session, recorded.plan, recording);
+        const plan = await this.readOriginOrdering(session, recorded.plan, { recording, head: minted.orderingHead });
         const { sentPositions } = recorded;
         const fences = await this.readAdmissionFences({ session, outgoing: input, plan, nowMs });
         // Only a plan that waits on its first hop reads the wait, so no other send pays the round trip.
@@ -754,19 +756,24 @@ export class ALOutboundAdmissionReads<TPrepared> {
      * lower sequences the server may still be waiting for. The carrier's positions are fenced by its head, a sequence
      * it mints after this read conflicting this pair's mint; this pair's own sequences by the sender version, which
      * every admission of a track moves, and so does a receipt's. A lower send's end is not fenced: a send never
-     * becomes servable again nor unconfirmed, so a stale read only names a send the server no longer needs.
+     * becomes servable again nor unconfirmed, so a stale read only names a send the server no longer needs. A send
+     * whose sequence skips sequences no carrier admitted states nothing (`isALOutboundSequenceSkippingHead`).
      */
     private async readOriginOrdering(
         session: ALAdmissionReadSession,
         plan: ALOutboundDispatchPlan<TPrepared>,
-        recording: ALOutboundSentPositionRecording
+        mint: {
+            readonly recording: ALOutboundSentPositionRecording;
+            readonly head: ALOutboundOrderingHead | undefined;
+        }
     ): Promise<ALOutboundDispatchPlan<TPrepared>> {
         const namespace = this.recordingCarrierNamespace;
         const trackKey = toALOrderingTrackKey(plan.msg);
         const seq = plan.msg.ordering?.seq;
         if (
-            namespace === undefined || !recording.stampsCopy || plan.dropReasonCode !== undefined ||
-            !isALOutboundSequencedRoomSend(plan.msg) || trackKey === undefined || seq === undefined
+            namespace === undefined || !mint.recording.stampsCopy || plan.dropReasonCode !== undefined ||
+            !isALOutboundSequencedRoomSend(plan.msg) || trackKey === undefined || seq === undefined ||
+            isALOutboundSequenceSkippingHead(mint.head)
         ) {
             return plan;
         }
