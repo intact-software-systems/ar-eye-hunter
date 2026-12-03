@@ -12,6 +12,10 @@ import { RtcTopologySnapshotRepository } from '@shared-server/rallar-system/topo
 import { GroupTopologyPlanningService } from '@shared-server/rallar-system/topology/planning/group-topology-planning-service.ts';
 import { RallarRtcTopologyService } from '@shared-server/rallar-system/topology/runtime/rallar-rtc-topology-service.ts';
 import type { GroupMember, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
+import {
+    GROUP_PRESENCE_SUMMARY_TOPIC,
+    toGroupPresenceSummaryContextId
+} from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 
 import type { GroupFormationRttMutationEvent } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import { createTestGroup } from '../../../../packages/tests/create-test-group.ts';
@@ -64,6 +68,26 @@ test('topology composition installs canonical owners and RTT policy inputs', asy
     assert.equal(policy.overlaySnapshotsByGroupKey.size, 0);
     assert.equal(policy.degreeLimit, 7);
     assert.deepEqual(formationEvents, []);
+});
+
+test('the formation read counts the group\'s presence-summary work on its queue topic and context', async () => {
+    const counted: { readonly topicId: string; readonly contextId: string; }[] = [];
+    const services = createApiV1TopologyServices({
+        ...createServicesInput(new FakeRuntimeStateRepository(), createGroupSnapshot(), []),
+        pendingPresenceSummaryWorkReader: {
+            countPendingByTopicAndContextId: (topicId, contextId) => {
+                counted.push({ topicId, contextId });
+                return Promise.resolve(3);
+            }
+        }
+    });
+    const ref = { applicationId: 'app', workspaceId: 'workspace', groupId: 'group' };
+
+    assert.equal(await services.readPendingPresenceSummaryWorkCount(ref), 3);
+    assert.deepEqual(counted, [{
+        topicId: GROUP_PRESENCE_SUMMARY_TOPIC,
+        contextId: toGroupPresenceSummaryContextId(ref)
+    }]);
 });
 
 test('RTT policy inputs read the reporting pair\'s presence rows by key suffix, never the whole namespace', async () => {
