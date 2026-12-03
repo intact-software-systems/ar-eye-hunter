@@ -400,9 +400,7 @@ The admin realtime read reports the counts as `almCapacity.counts`,
 process-local, in the process's memory since it started. Nothing resets them.
 They hold:
 
-- `enforced: true` and the configured `limits`, so the read explains itself.
-  During a rolling deploy `enforced` tells a process that refuses from one on an
-  earlier build that only counted.
+- the configured `limits`, so the read explains itself.
 - `refused`: one per refusal answered, under `frameRate`, `frameBytes`,
   `framesInFlight`, `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`,
   `liveBytes`, `tracks`, `deadlineHorizon` or `idLength`.

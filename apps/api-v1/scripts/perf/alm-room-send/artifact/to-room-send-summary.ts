@@ -224,7 +224,7 @@ function toLiveResendLine(instance: RoomSendLiveResendInstanceFigures): string {
 /** The cell enters below the socket bridge, so only the sender gate's counts are printed: the connection gate's are 0. */
 function toCapacityLine({ instanceIndex, almCapacity }: RoomSendCellInstanceCapacity): string {
     const { refused, refusalNacks, peaks } = almCapacity;
-    return `capacity, instance ${toRoomSendInstanceLetter(instanceIndex)} (enforced): the sender gate refused ` +
+    return `capacity, instance ${toRoomSendInstanceLetter(instanceIndex)}: the sender gate refused ` +
         `send rate ${refused.sendRate}, send bytes ${refused.sendBytes}, live messages ${refused.liveMessages}, ` +
         `live bytes ${refused.liveBytes}, tracks ${refused.tracks}, deadline horizon ${refused.deadlineHorizon}, ` +
         `id length ${refused.idLength}; its NACKs sent ${refusalNacks.sent}, withheld ${refusalNacks.withheld}, ` +

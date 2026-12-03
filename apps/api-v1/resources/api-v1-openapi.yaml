@@ -7041,12 +7041,8 @@ components:
         the gates saw held, in this process's memory since it started. A refused frame or message is stored, delivered
         and receipted nowhere, spends no token, holds nothing in flight and charges no ledger, so a client that offers it
         again is judged afresh and counted again.
-      required: [enforced, limits, refused, refusalNacks, peaks, longestKeys, held]
+      required: [limits, refused, refusalNacks, peaks, longestKeys, held]
       properties:
-        enforced:
-          type: boolean
-          description: >-
-            Whether a limit refuses what it judges: `true`. During a rolling deploy it tells which process refuses.
         limits:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityLimits'
         refused:

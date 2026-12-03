@@ -14,8 +14,6 @@ import {
  * is judged afresh and counted again.
  */
 export interface WsQueueBoxServerCapacityCountsDto {
-    /** `true`: every limit refuses what it judges. During a rolling deploy it tells which process refuses. */
-    readonly enforced: boolean;
     /** The figures the gates judge by. */
     readonly limits: WsQueueBoxServerCapacityLimits;
     readonly refused: WsQueueBoxServerCapacityRefusalCounts;
@@ -230,7 +228,6 @@ export class WsQueueBoxServerCapacityCounts {
     getCounts(): WsQueueBoxServerCapacityCountsDto {
         const peaks = this.#peaks;
         return {
-            enforced: true,
             limits: this.limits,
             refused: { ...this.#refused },
             refusalNacks: { ...this.#refusalNacks },

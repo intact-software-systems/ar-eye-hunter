@@ -257,8 +257,7 @@ only counts; to stop refusals, raise the figures and restart, or deploy a revert
 The admin realtime read reports the counts as `almCapacity.counts`, process-local, since the
 process started; nothing resets them:
 
-- `enforced`: `true`, and `limits`, the figures the gates judge by. During a rolling deploy an
-  instance on a build from before enforcement reads `false` and refuses nothing.
+- `limits`: the figures the gates judge by.
 - `refused`: one count per refusal answered, under `frameRate`, `frameBytes`, `framesInFlight`,
   `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`, `liveBytes`, `tracks`,
   `deadlineHorizon` or `idLength`.
