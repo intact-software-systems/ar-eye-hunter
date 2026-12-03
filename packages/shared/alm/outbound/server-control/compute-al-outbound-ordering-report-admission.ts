@@ -10,7 +10,10 @@ import type {
     ALOutboundVersionedClientRecord
 } from '../admission/al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../admission/al-outbound-admission-validation.ts';
-import { computeALOutboundRoomSentFloorReport } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
+import {
+    computeALOutboundRoomSentFloorReport,
+    toALOutboundRoomSentFloorExpiryMs
+} from '../admission/sequencing/al-outbound-room-sent-floor.ts';
 
 /** What one origin holds about the message an ordering report names, read in one session. */
 export interface ALOutboundOrderingReportAdmissionSurface {
@@ -31,29 +34,54 @@ export function toALOrderingReportReachedPeerIds(report: ALOrderingReportPayload
     return report.audiencePeerIds.filter((peerId) => !report.droppedPeerIds.includes(peerId));
 }
 
+/** The rows a report's commit writes, and whether the commit fences the sender's version too. */
+export interface ALOutboundOrderingReportCommit {
+    readonly mutations: readonly ALOutboundAdmissionMutation[];
+    readonly fencesSender: boolean;
+}
+
 /**
  * The shared-head rows a report's commit writes: each recipient the server sent the sequence, moved to it as a
  * recording admission moves its own and never back, and the room-wide floor no longer waiting on it, so the other
  * carrier pair reads those recipients at their rows and everybody else at their own. A dropped session, and one outside
- * the audience, keeps its position. The rows live as long as the message the report names.
+ * the audience, keeps its position. The rows live as long as the message the report names, the floor as long as its
+ * longest wait. A report that moves nothing writes nothing.
+ *
+ * Only reports write the shared positions, as blind writes, so two reports of one track must never both commit over
+ * one read of them (ruling 15). Every report that moves a position writes the floor under its guard: one whose
+ * sequence the floor waits on changes it, and one whose sequence the floor dropped (`AL_OUTBOUND_MAX_PENDING_REPORT_SEQS`)
+ * writes it back unchanged. A report that changes the floor needs no sender fence: every other report of the track,
+ * and every WS-leg mint on it, writes that row too. Two reports whose sequences the floor both dropped change nothing
+ * there, so such a report keeps the sender fence, which every mint moves as well.
  */
-export function toALOutboundOrderingReportMutations(
+export function toALOutboundOrderingReportCommit(
     read: ALOutboundOrderingReportAdmissionRead
-): readonly ALOutboundAdmissionMutation[] {
+): ALOutboundOrderingReportCommit {
     const track = read.trackPositions;
     const expireAtTimestamp = read.stored?.reference.expiresAtMs;
     if (track === undefined || expireAtTimestamp === undefined) {
-        return [];
+        return { mutations: [], fencesSender: true };
     }
     const { trackKey, seq } = track.positions;
     const observed = track.roomFloor;
-    const value = computeALOutboundRoomSentFloorReport(observed, seq);
-    return [
-        ...toALOutboundSentPositionMutations(track.positions, expireAtTimestamp, 'ordering-head'),
-        ...(value === undefined
-            ? []
-            : [{ kind: 'set-room-sent-floor', trackKey, observed, value, expireAtTimestamp } as const])
-    ];
+    const reported = computeALOutboundRoomSentFloorReport(observed, seq);
+    const positions = toALOutboundSentPositionMutations(track.positions, expireAtTimestamp, 'ordering-head');
+    const value = reported ?? (positions.length > 0 ? observed : undefined);
+    return {
+        mutations: [
+            ...positions,
+            ...(value === undefined ? [] : [
+                {
+                    kind: 'set-room-sent-floor',
+                    trackKey,
+                    observed,
+                    value,
+                    expireAtTimestamp: toALOutboundRoomSentFloorExpiryMs(value, expireAtTimestamp)
+                } as const
+            ])
+        ],
+        fencesSender: reported === undefined
+    };
 }
 
 /**

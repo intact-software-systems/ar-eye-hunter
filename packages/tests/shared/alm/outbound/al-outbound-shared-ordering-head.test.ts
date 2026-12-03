@@ -14,13 +14,17 @@ import {
     type ALAckMode,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import { computeALOrderingObservation } from '@shared/alm/compute-al-ordering-observation.ts';
 import { IndexedDbAdmissionBackend } from '@shared/alm/indexed-db-admission-backend.ts';
 import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-database.ts';
 import type { ALOutboundCommitBundle } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
-import { AL_ORDERING_REPORT_WAIT_MS } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
+import {
+    AL_ORDERING_REPORT_WAIT_MS,
+    AL_OUTBOUND_MAX_PENDING_REPORT_SEQS
+} from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 import type {
     ALOutboundMessageRuntime,
     ALOutboundRuntimeStores
@@ -346,6 +350,48 @@ describe('one ordering head per session track, whichever carrier mints on it', (
 
         expect([next.ordering?.seq, next.ordering?.priorSeqByRecipient]).toEqual([3, {}]);
     });
+
+    it('moves nobody back when the report of a sequence the floor dropped commits over a later report\'s', async () => {
+        const stores = createSessionCarrierStores();
+        const ws = createCarrierRuntime(stores.ws);
+        const sent: ALMessage[] = [];
+        for (let index = 0; index <= AL_OUTBOUND_MAX_PENDING_REPORT_SEQS; index += 1) {
+            sent.push(await enqueueMinted(ws, createRoomBroadcast(`fallback-${index}`, 'none')));
+        }
+        const [dropped, kept] = [sent[0]!, sent.at(-1)!];
+        expect(await stores.ws.admissionStore.readPendingReportSeqs(toALOrderingTrackKey(dropped)!)).not.toContain(1);
+        const commits = holdReportCommitUntil(stores.ws, dropped);
+
+        const droppedReport = ws.acceptServerControl(createServerOrderingReport(dropped, ['b', 'c']));
+        await vi.waitFor(() => expect(commits.held).toBe(true));
+        expect(await ws.acceptServerControl(createServerOrderingReport(kept, ['b', 'c']))).toEqual({ kind: 'committed' });
+        commits.release();
+        await droppedReport;
+
+        expect(commits.statuses[0], 'the dropped sequence\'s report read before the later one committed').toBe('conflict');
+        expect(await readReportedPositions(stores.ws, sent[1]!, ['b', 'c'])).toEqual({ b: kept.ordering?.seq, c: kept.ordering?.seq });
+    });
+
+    it('moves nobody back when two reports of sequences the floor dropped commit over one read', async () => {
+        const stores = createSessionCarrierStores();
+        const ws = createCarrierRuntime(stores.ws);
+        const sent: ALMessage[] = [];
+        for (let index = 0; index <= AL_OUTBOUND_MAX_PENDING_REPORT_SEQS + 1; index += 1) {
+            sent.push(await enqueueMinted(ws, createRoomBroadcast(`fallback-${index}`, 'none')));
+        }
+        const [first, second] = [sent[0]!, sent[1]!];
+        expect(await stores.ws.admissionStore.readPendingReportSeqs(toALOrderingTrackKey(first)!)).not.toContain(2);
+        const commits = holdReportCommitUntil(stores.ws, first);
+
+        const firstReport = ws.acceptServerControl(createServerOrderingReport(first, ['b', 'c']));
+        await vi.waitFor(() => expect(commits.held).toBe(true));
+        expect(await ws.acceptServerControl(createServerOrderingReport(second, ['b', 'c']))).toEqual({ kind: 'committed' });
+        commits.release();
+        await firstReport;
+
+        expect(commits.statuses[0]).toBe('conflict');
+        expect(await readReportedPositions(stores.ws, sent[2]!, ['b', 'c'])).toEqual({ b: 2, c: 2 });
+    });
 });
 
 /** The WS carrier runtime and the RTC origin of one session, minting on one head per track, sending to b, c and d. */
@@ -369,6 +415,47 @@ async function sendOnRtc(
     await origin.manager.enqueueLegIfAbsent(createRoomMulticast(name), 'hand-over');
     await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(count), { timeout: timeoutMs });
     return origin.channels.b!.sent[count - 1]!;
+}
+
+/** Holds the commit of `message`'s ordering report until released, and records the status of each of its commits. */
+function holdReportCommitUntil(
+    stores: ALOutboundRuntimeStores<ALOutboundTransportMessage>,
+    message: ALMessage
+): { readonly held: boolean; readonly statuses: readonly string[]; release(): void; } {
+    const commit = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+    const released = Promise.withResolvers<void>();
+    const state = { held: false, statuses: [] as string[], release: () => released.resolve() };
+    vi.spyOn(stores.admissionStore, 'commitBundle').mockImplementation(async (bundle, observation) => {
+        if (bundle.message.msgId !== message.id.msgId) {
+            return await commit(bundle, observation);
+        }
+        if (state.statuses.length === 0) {
+            state.held = true;
+            await released.promise;
+        }
+        const status = await commit(bundle, observation);
+        state.statuses.push(status);
+        return status;
+    });
+    return state;
+}
+
+/** Each recipient's position on the track of `message`, as the shared head holds it for a report naming them. */
+async function readReportedPositions(
+    stores: ALOutboundRuntimeStores<ALOutboundTransportMessage>,
+    message: ALMessage,
+    recipientPeerIds: readonly string[]
+): Promise<Readonly<Record<string, number>> | undefined> {
+    const surface = await stores.admissionStore.readOrderingReportAdmission({
+        msgId: message.id.msgId,
+        originPeerId: message.id.senderId,
+        orderingKey: message.ordering!.orderingKey!,
+        seq: message.ordering!.seq!,
+        audiencePeerIds: recipientPeerIds,
+        droppedPeerIds: [],
+        observedAtEpochMs: Date.now()
+    });
+    return surface.trackPositions?.positions.priorSeqByRecipient;
 }
 
 /** Both carriers' durable pairs of the session over one backend, minting on one head per track. */

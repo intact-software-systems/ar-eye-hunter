@@ -445,7 +445,7 @@ export class ALOutboundAdmissionMutations {
      * The track's head and each recipient's sent position share the receivers' track retention, the repository TTL,
      * so a durable pair continues a track across a reload or a quiet hour for as long as a receiver keeps its position.
      * The sender-version fence serializes this pair's writers, so a position is a plain set, in the shared namespace
-     * too: only the WS leg's ordering reports write there. The head and the room-wide sent position are shared with the other
+     * too: only the WS leg's ordering reports write there, each over the floor it changes or with the sender fence. The head and the room-wide sent position are shared with the other
      * carrier pair of the session, so each is written only over the row the admission read.
      */
     private computeTrackPositionWrite(
@@ -641,19 +641,45 @@ export class ALOutboundAdmissionMutations {
 /**
  * A bundle writes the rows of its own message, which that message's version fences, and rows its sender's other
  * messages share -- a track's head, sent positions and room floor, a supersedence key's rows -- only with its sender
- * fence. A row of another message, or a shared row without the sender fence, would be written unfenced.
+ * fence, or, for an ordering report, over the room floor it changes. A row of another message, or a shared row outside
+ * both, would be written unfenced.
  */
 export function assertALOutboundBundleRows(
     bundle: Pick<ALOutboundCommitBundle<never>, 'message' | 'fencesSender' | 'mutations'>
 ): void {
+    const floorChangedTrackKeys = toALOutboundFloorChangedTrackKeys(bundle.mutations);
     const unfenced = bundle.mutations.find((mutation) =>
-        !isALOutboundRowFenced(toALOutboundMutationRow(mutation), bundle)
+        !isALOutboundRowFenced(toALOutboundMutationRow(mutation), bundle) &&
+        !isALOutboundFloorFencedRow(mutation, floorChangedTrackKeys)
     );
     if (unfenced !== undefined) {
         throw new TypeError(
             `An outbound bundle of ${bundle.message.msgId} writes a ${unfenced.kind} row outside its fences`
         );
     }
+}
+
+/**
+ * An ordering report's shared row: a shared sent position, or the room floor, of a track whose floor the bundle changes
+ * under its guard, so every other writer of the track's shared positions conflicts with the commit there.
+ */
+function isALOutboundFloorFencedRow(
+    mutation: ALOutboundAdmissionMutation,
+    floorChangedTrackKeys: ReadonlySet<string>
+): boolean {
+    return (mutation.kind === 'set-room-sent-floor' ||
+        (mutation.kind === 'set-sent-position' && mutation.namespace === 'ordering-head')) &&
+        floorChangedTrackKeys.has(mutation.trackKey);
+}
+
+function toALOutboundFloorChangedTrackKeys(mutations: readonly ALOutboundAdmissionMutation[]): ReadonlySet<string> {
+    return new Set(
+        mutations.flatMap((mutation) =>
+            mutation.kind === 'set-room-sent-floor' && !jsonEquals(mutation.observed, mutation.value)
+                ? [mutation.trackKey]
+                : []
+        )
+    );
 }
 
 /** The message a per-message row belongs to: its id, and its origin where the row's key names one. */

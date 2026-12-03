@@ -393,6 +393,43 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         expect(await fixture.readAdmissionState()).toBe(before);
     });
 
+    it('refuses a shared position without the sender fence over a floor the bundle writes back unchanged', async () => {
+        const fixture = await createFenceFixture(storage);
+        const message = await seedControlObligation(fixture.store);
+        const read = await fixture.store.readRepairMessage(message.id.msgId, (planned) => ({
+            msg: planned,
+            dropReasonCode: undefined,
+            lane: 'durable',
+            preparedMessages: []
+        }));
+        const floor = { pendingReportSeqs: [{ seq: 2, expiresAtMs: Date.now() + 30_000 }] };
+        const expireAtTimestamp = Date.now() + 30_000;
+        const before = await fixture.readAdmissionState();
+
+        await expect(fixture.store.commitBundle({
+            senderId: message.id.senderId,
+            ...toALOutboundReadCommitFences(toFenceReceipt(message), read),
+            fencesSender: false,
+            mutations: [
+                {
+                    kind: 'set-sent-position',
+                    namespace: 'ordering-head',
+                    trackKey: 'track',
+                    recipientPeerId: 'peer-1',
+                    seq: 1,
+                    expireAtTimestamp
+                },
+                { kind: 'set-room-sent-floor', trackKey: 'track', observed: floor, value: floor, expireAtTimestamp }
+            ],
+            durableEffects: [],
+            endedTimeoutEffectIds: []
+        })).rejects.toThrow(
+            `An outbound bundle of ${message.id.msgId} writes a set-sent-position row outside its fences`
+        );
+
+        expect(await fixture.readAdmissionState()).toBe(before);
+    });
+
     it('aborts a moved control effect without a write or a revision bump', async () => {
         const fixture = await createFenceFixture(storage);
         const control = createFenceControlAdmission(fixture);

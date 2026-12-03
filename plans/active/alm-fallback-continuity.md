@@ -578,23 +578,49 @@ Each question is recorded with the words it was asked in, the options offered, a
     - Cost if wrong: a consumer outside this repository that imports `newALReceiptControlMessage` from `@shared/mod.ts`
       no longer finds it. Restoring it is one exported function, which takes the file back to 12 exports.
 
-15. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
-    slice 2 (#1030), fix round. The ordering report's commit is fenced on the sender, so it conflicts with every
-    concurrent admission of the same sender on any track: at 50 ordered sends a second on IndexedDB it adds about 70
-    sender-fence conflicts per 100 sends and 1.5 ms to the sends' p95 admission. Its position rows are blind
-    forward-only writes computed from a fenced read; only the floor and the head are compare-and-set rows. Should the
-    report's commit keep its sender fence?"
+15. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed; corrected and
+    re-decided in the final small round the same day. Question: "T1 slice 2 (#1030). The ordering report's commit was
+    fenced on the sender, so it conflicted with every concurrent admission of the same sender on any track. Only
+    reports write the shared `ordering-head` sent positions (`compute-al-outbound-ordering-report-admission.ts`);
+    recording admissions write their pair's own namespace (`al-outbound-admission-mutations.ts`,
+    `toALOutboundOrderingTrackMutations`), so a position moved backwards only by two reports of one track that read it
+    before either commits. Two such reports already conflict on the `room-sent-floor` guard while the floor still waits
+    on their sequences; the sender fence added protection only for a report whose sequence has left the floor (the 64
+    cap, `AL_OUTBOUND_MAX_PENDING_REPORT_SEQS`). Should the report's commit keep its sender fence?"
     - Options:
-      - "Keep the sender fence (Recommended)": the positions stay forward-only because a conflicting commit re-reads;
-        the cost is the measured conflict rate, each a fresh read, and the sends themselves already fence the sender.
-      - "Guard each position row on its read value and drop the fence": a new `sent-position` guard in the admission
-        store's mutation vocabulary (browser and PostgreSQL stores alike), so only a report and a send that touch the
-        same recipient's row of the same track conflict.
-      - "Drop the fence alone": two reports, or a report and a recording admission, that read one recipient's row
-        before either commits can move it backwards, and a recipient then reads a sequence it was sent as a gap.
-    - Taken: "Keep the sender fence". The fence is needed while the position rows are blind writes; the guard is the
-      way to remove it, and is a store change beyond this fix round.
-    - Cost if wrong: the measured conflicts stay until a position guard is built; no correctness cost.
+      - "Fence the sender only for a report whose sequence the floor dropped (Recommended, taken)": every report that
+        moves a position writes the floor under its guard, changed when the floor waits on its sequence and written
+        back unchanged when the floor dropped it. A report that changes the floor commits without the sender fence:
+        every other report and every WS-leg mint of the track writes that row. A report whose sequence the floor
+        dropped keeps the sender fence, since two of them change nothing on the floor; every mint moves the sender
+        version, so it also sees a report whose sequence was minted after its read. `assertALOutboundBundleRows`
+        admits a shared position without the sender fence only beside a floor change of its track. No row shape, guard
+        kind or backend changes.
+      - "Drop the sender fence and have every report guard the floor row" (the review's (a)): rejected, it is not
+        correct. Two reports whose sequences the floor both dropped each write the floor back unchanged, so neither
+        guard sees the other's commit, and the later commit moves a recipient back (the second pin below fails under
+        it: the held report commits instead of conflicting).
+      - "Keep the sender fence on every report" (the previous choice): correct, at the measured cost below.
+      - "Guard each position row on its read value": a new `sent-position` guard kind in the admission store's mutation
+        vocabulary; not needed once the floor carries the guard.
+    - Measured (`npm run perf:alm:ordering-report-cost`, IndexedDB, 4 tracks, 50 ordered WS-leg sends a second, each
+      report 20 ms after its send, 3 runs each, load 4.3 to 5.3): sender fence on every report, 56, 69 and 58 report
+      conflicts and 19, 13 and 20 send conflicts per 100 sends, send admission p95 6.7, 6.1 and 6.1 ms; the floor
+      guard, 0 conflicts of either kind, p95 5.0, 4.9 and 5.0 ms; no reports at all, p95 5.1, 4.0 and 4.6 ms.
+    - Pinned in `al-outbound-shared-ordering-head.test.ts`: a report of a sequence the floor dropped, held after its
+      read while a later report of the track commits, conflicts and leaves the recipients at the later sequence; two
+      reports of sequences the floor both dropped do the same. `al-outbound-admission-fences.test.ts` pins that an
+      unfenced shared position beside a floor written back unchanged is refused.
+    - One effect of the change: an RTC recording admission that read the floor before a report committed no longer
+      conflicts with that report, so it stamps the floor as read (each reached recipient at the pending sequence), the
+      conservative record limit 2 already allows; before, its retry read the exact positions. The P2 wait keeps the
+      window to a report landing between that wait's last read and the admission's commit.
+    - Cost if wrong: if the floor guard misses a writer of the shared positions not named here, a recipient's position
+      moves back and it reads a sequence it was sent as a gap, held for at most D713's bound. Restoring the fence is
+      one field (`fencesSender: true`) in `toALOutboundOrderingReportCommit`.
+    - The benchmark is committed as `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`,
+      skipped unless `RALLAR_ORDERING_REPORT_COST_MEASUREMENT=1`; the unit lane selects it, so it needs no
+      `tests/manual-suites.json` entry (the registry owns only files no CI command selects).
 
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
@@ -753,8 +779,8 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
   report or the receipt admission by type.
   It reads the stored row of the report's message and refuses a sequence that row does not hold; it moves every
   audience member the report does not name dropped to the sequence in the shared namespace, forward only, and removes
-  the sequence from the floor, in one commit fenced on the sender; a conflict retries, then waits as pending-control
-  work. It takes a report for a message a terminal receipt already ended (W3).
+  the sequence from the floor, in one commit over the floor it read (fenced on the sender until the final small
+  round, ruling 15); a conflict retries, then waits as pending-control work. It takes a report for a message a terminal receipt already ended (W3).
 - **The wait (P2, ruling 3).** `ALOutboundOrderingReportWait`, which `WebRtcOverlayMulticastManager` runs around an RTC
   admission, reads the floor every 25 ms for an own sequenced room send, up to `AL_ORDERING_REPORT_WAIT_MS` (1 s) from
   its call. Since the fix round, a track's sends take turns through the wait and their admission, and a sequence is
@@ -954,8 +980,8 @@ Fix round after the final review (2026-12-03, on `f9a85c3b7`):
   `dropReasonCode` (absent for a refusal before any plan), and the ingress answers only `ordering-rejected`. The lane
   reads the snapshot under `runStoreOperation`. Both tests were red (a false terminal on a store blip; a thrown
   `QuotaExceededError`) and are green. Four test files that compared a plan refusal exactly now name its code.
-- **Ruling 13's cost is measured (finding 6)** and recorded under ruling 13. The report keeps its sender fence
-  (ruling 15): its position rows are blind forward-only writes.
+- **Ruling 13's cost is measured (finding 6)** and recorded under ruling 13. The report kept its sender fence
+  (ruling 15) in that round; the final small round replaces it with the floor guard.
 - **Nits.** A repeated report settles as `duplicate`; the floor's cap note and the outbound README state exactly what a
   dropped wait costs and every place a report is sent from; the dispatch plan's tracking translations of the RTC
   overlay, the WS client and the WS server are one module, `alm/outbound/tracking/to-al-outbound-tracking-plans.ts`

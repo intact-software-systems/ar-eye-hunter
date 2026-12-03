@@ -1256,8 +1256,10 @@ drops, or the local recipients a live-only fanout failed (`al.control.ordering-r
 control's `collectionEntries` (256) gets no report, and the origin's bounded wait covers it. The origin admits it beside receipts
 ([`al-outbound-ordering-report-admission.ts`](./server-control/al-outbound-ordering-report-admission.ts)): each audience member
 the report does not name dropped moves to the sequence in the shared namespace, forward only, and the floor stops
-waiting on it; a mint and a report write the floor under one compare-and-set on the value they read, the report's
-commit is fenced on the sender, and a conflict retries from a fresh read, then waits as pending-control work. A report
+waiting on it; a mint and a report write the floor under one compare-and-set on the value they read. Only reports
+write the shared positions, so that guard is the report's fence: a report whose sequence the floor dropped (its 64 cap)
+writes the floor back unchanged and fences the sender as well (ruling 15 of the plan). A conflict retries from a fresh
+read, then waits as pending-control work. A report
 for a message a terminal receipt already ended still moves the track, since it depends on no receipt phase. A
 recording admission reads each recipient's prior as the highest of its own carrier row, its shared row and the floor's
 highest live sequence (`toALOutboundSentPositionPriors`): the RTC record never lists a recipient behind a sequence the

@@ -16,9 +16,10 @@ import {
 import type { ALOutboundControlAdmissionResult } from '../control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundControlAdmissionDiagnostic } from '../control/write-al-outbound-control-admission-diagnostic.ts';
 import {
-    toALOutboundOrderingReportMutations,
+    toALOutboundOrderingReportCommit,
     validateALOutboundOrderingReportAdmission,
-    type ALOutboundOrderingReportAdmissionRead
+    type ALOutboundOrderingReportAdmissionRead,
+    type ALOutboundOrderingReportCommit
 } from './compute-al-outbound-ordering-report-admission.ts';
 
 export interface ALOutboundOrderingReportAdmissionDependencies<TPrepared> {
@@ -31,8 +32,9 @@ export interface ALOutboundOrderingReportAdmissionDependencies<TPrepared> {
 
 /**
  * The WS server's ordering report moving the shared head at a browser origin: the recipients it says the server sent
- * the sequence move to it, and the room-wide floor stops waiting on it. One conditional commit fenced on the origin's
- * version, which every admission of the track moves; a conflict starts a fresh read, and a report that runs out of
+ * the sequence move to it, and the room-wide floor stops waiting on it. One conditional commit over the floor it read,
+ * which every other report and WS-leg mint of the track moves (`toALOutboundOrderingReportCommit` states when it fences
+ * the origin's version as well); a conflict starts a fresh read, and a report that runs out of
  * attempts is retained as work and replayed until its message's deadline, since the other carrier would otherwise keep
  * stamping the floor.
  */
@@ -100,11 +102,11 @@ export class ALOutboundOrderingReportAdmission<TPrepared> {
         if (issues.length > 0) {
             return { kind: 'rejected', reason: issues.map((issue) => issue.message).join('; ') };
         }
-        const mutations = toALOutboundOrderingReportMutations(read);
-        if (mutations.length === 0) {
+        const commit = toALOutboundOrderingReportCommit(read);
+        if (commit.mutations.length === 0) {
             return { kind: 'duplicate', reason: 'AL ordering report moves no position of its track' };
         }
-        const status = await admissionStore.commitBundle(toOrderingReportCommitBundle(read, mutations));
+        const status = await admissionStore.commitBundle(toOrderingReportCommitBundle(read, commit));
         if (status === 'committed') {
             return { kind: 'committed' };
         }
@@ -114,15 +116,15 @@ export class ALOutboundOrderingReportAdmission<TPrepared> {
 
 function toOrderingReportCommitBundle<TPrepared>(
     read: ALOutboundOrderingReportAdmissionRead,
-    mutations: ALOutboundCommitBundle<TPrepared>['mutations']
+    commit: ALOutboundOrderingReportCommit
 ): ALOutboundCommitBundle<TPrepared> {
     const { report } = read;
     return {
         senderId: report.originPeerId,
         expectedVersion: read.clientRecord?.version,
-        fencesSender: true,
+        fencesSender: commit.fencesSender,
         message: toALOutboundMessageFence(report, read.messageVersion, read.stored?.reference.expiresAtMs),
-        mutations,
+        mutations: commit.mutations,
         durableEffects: [],
         endedTimeoutEffectIds: []
     };
