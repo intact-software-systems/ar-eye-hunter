@@ -5423,6 +5423,17 @@
             "timeoutMs": 2000
           },
           {
+            "kind": "wait",
+            "commandId": "alm-rtc-ordering-resync-sender-ordered-track-refill-held-gap",
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.black-box.alm.pause",
+              "sinceCommandIdPrefix": "alm-rtc-ordering-resync-sender-"
+            },
+            "absent": true,
+            "timeoutMs": 600
+          },
+          {
             "kind": "fault.inject",
             "commandId": "alm-rtc-ordering-resync-sender-hold-rtc",
             "faultId": "hold-rtc-alm.conformance.rtc.ordering-resync",
@@ -8898,6 +8909,17 @@
             "operator": "equals",
             "expected": "acknowledged",
             "timeoutMs": 2000
+          },
+          {
+            "kind": "wait",
+            "commandId": "alm-rtc-with-ws-fallback-ordering-resync-sender-ordered-track-refill-held-gap",
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.black-box.alm.pause",
+              "sinceCommandIdPrefix": "alm-rtc-with-ws-fallback-ordering-resync-sender-"
+            },
+            "absent": true,
+            "timeoutMs": 600
           },
           {
             "kind": "fault.inject",

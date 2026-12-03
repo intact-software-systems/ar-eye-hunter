@@ -1025,7 +1025,10 @@ A send that would pass a limit is refused before any carrier attempt: the
 handle ends `rejected` with `evidence.failure`
 `{ kind: 'refused', reason: 'capacity', limit }`, where `limit` names the
 limit it would pass (`'admissions'`, `'bytes'`, `'age'` or `'tracks'`), and no
-fallback is tried, because both carriers share the bound. A send passes the
+fallback is tried, because both carriers share the bound. `failure.limit` has
+two more sets of values: a publication stage limit (the `live` channel below)
+and `'ordered-track-rate'`, the rate of one hop-ordered track (Ordering,
+Repair And Resynchronization below). A send passes the
 count or the byte limit only when it would take both the total past the limit
 and the own pool past its share, so received messages alone never refuse the
 session's own sends: whatever the inbound rate, the session keeps its share,
@@ -1060,7 +1063,9 @@ ledger it states `repliesHeld`, the retained deliveries that hold a matched repl
 `beforeEntry`), the `ordering-position` events the connect's inbound admissions
 stated on either carrier, cumulative over the connect (see Ordering below). It
 counts events, not distinct copies: a repeated `before-entry` refusal or a
-duplicate `witnessed` counts again.
+duplicate `witnessed` counts again. `orderedTrackRate` (`{ sendsPerSecond,
+burst }`) states the rate one hop-ordered track is admitted at, so a page can
+pace itself without sending to learn it (see Ordering below).
 
 ```ts
 if (rallar.isConnected()) {
@@ -2349,6 +2354,7 @@ forwards without ordering.
 | Late joiner             | gets what arrives       | starts at the first message it gets                             | enters at a recorded position                                     |
 | Server work per message | the unordered path      | the unordered path, unchanged                                   | plus a per-track record of what the WS server sent each recipient |
 | Sender storage          | memory                  | memory                                                          | IndexedDB, forced                                                 |
+| Rate of one track       | not rated per track     | not rated per track                                             | 2 sends a second, burst 2; a faster send is refused at the call   |
 
 Use edge order for a stream where "what this sender did, in order" matters and
 the receivers are pages: chat, one player's moves and commands, collaborative
@@ -2423,6 +2429,29 @@ fixed. An RTC room send that states `seq` without a key orders on the room's
 default key; a WS send states its key beside a `seq` (`missing-ordering-key`),
 and a WS send outside a room, which no outbound sequences, states both or
 neither (`missing-seq`).
+
+**Rate of one track.** A browser session admits a hop-ordered track at 2
+sends a second, with a burst of 2 (`AL_ORDERED_TRACK_RATE_LIMITS`). A track
+is the sending session, the room the send names (none for a world broadcast)
+and its `orderingKey`; an RTC room send that states `seq` alone is on the
+room's default key. A session's own data send that names a key is charged to
+its track at its first admission, on every carrier: `ws`, `rtc`,
+`rtc-with-ws-fallback` and `ws-then-rtc`. A send the track cannot take ends
+`rejected` with `evidence.failure`
+`{ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }`, and
+`evidence.reason` states the figures and the wait until the next send. No
+carrier is attempted and no fallback is tried, because both carriers share
+the session's ledger. The refused send took no sequence: the track's next
+admitted send takes the one it would have. The refusal is retryable: offer
+the same send again once the track has refilled. A send that named no `seq`
+takes the next sequence then; a send that stated `seq` is sent again with the
+same `seq`. A send is charged once per message id, so a copy handed over to WS
+after its RTC admission, and the WS leg that follows an RTC leg refused at
+admission, spend nothing. Unordered sends, edge-ordered sends and controls are
+never charged. `readUsage().orderedTrackRate` states the figures. The figures
+are configuration, not a connect option. For a faster ordered stream, use edge
+order (`order: 'edge'`). The ceiling the figures rest on is in
+[ALM Limits, Ordering](./rallar-alm-limits.md#ordering).
 
 The receiver delivers a track's messages in sequence from the last contiguous
 one and buffers what arrives early. Three limits bound the buffer

@@ -3,6 +3,7 @@ import { beforeEach, expect, it } from 'vitest';
 import type { RallarMessagesUsage } from '@shared-web/browser/rallar-messages.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import { createALInboundOrderingCounters } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
+import { AL_ORDERED_TRACK_RATE_LIMITS } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toIdleALOutboundCongestionEpisodeFigures } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
 import { toIdleALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
@@ -30,7 +31,8 @@ const REPORT: RallarMessagesUsage = {
         heldDropped: 0,
         sendStreams: 1,
         openSends: 3
-    }
+    },
+    orderedTrackRate: AL_ORDERED_TRACK_RATE_LIMITS
 };
 
 const CONNECTION = {

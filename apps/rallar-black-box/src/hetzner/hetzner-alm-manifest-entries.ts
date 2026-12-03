@@ -74,6 +74,7 @@ import { roomRtcMissingProof } from '@shared-test/rallar-bb-test/conformance/alm
 import { serverOriginated } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/server-originated.ts';
 import { capacityAge } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/capacity-age.ts';
 import { capacityTracks } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/capacity-tracks.ts';
+import { orderedTrackRate } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/ordered-track-rate.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestRecipe,
@@ -171,6 +172,8 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     // The age and track bound cells' lane evidence is local and the hosted full read's; manifest 18 stays as recorded.
     { scenarioKey: 'capacity-age', carriers: capacityAge.carriers },
     { scenarioKey: 'capacity-tracks', carriers: capacityTracks.carriers },
+    // The ordered track rate's lane evidence is local, as the other ordering cells' is; manifest 18 stays as recorded.
+    { scenarioKey: 'ordered-track-rate', carriers: orderedTrackRate.carriers },
     // The congestion cells' lane evidence is local and the hosted full read's; manifest 18 stays as recorded.
     { scenarioKey: 'backpressure-hands-over', carriers: backpressureHandsOver.carriers },
     { scenarioKey: 'backpressure-refused', carriers: backpressureRefused.carriers },

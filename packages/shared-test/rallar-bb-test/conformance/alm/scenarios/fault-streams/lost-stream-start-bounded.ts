@@ -13,6 +13,7 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { toCueStep } from '../receipted-audience.ts';
 import {
     toCueListenCommands,
@@ -35,6 +36,7 @@ export const lostStreamStartBounded: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_RTC_ALONE_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toBoundedSenderCommands,
     toRecipientCommands: toBoundedReceiverCommands
 };

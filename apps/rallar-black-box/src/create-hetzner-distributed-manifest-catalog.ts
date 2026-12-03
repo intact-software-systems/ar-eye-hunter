@@ -37,6 +37,7 @@ import {
     createRtcRealtimeStability2Agent5sEntry,
     createRtcSmoke2AgentEntry
 } from './hetzner/hetzner-rtc-manifest-entries.ts';
+import { createPublicationWorkloadManifestEntries } from './hetzner/publication-workload-manifest-entries.ts';
 
 export function createHetznerDistributedManifestCatalog(): readonly HetznerDistributedManifestEntry[] {
     return [
@@ -62,6 +63,7 @@ export function createHetznerDistributedManifestCatalog(): readonly HetznerDistr
         createAlmConformance3AgentEntry(),
         createRtcMessagesPrincipal15Agent78m2hzTreeEntry(),
         createViewPushManifestEntry(),
+        ...createPublicationWorkloadManifestEntries(),
         ...createAlmScaleDiagnosticEntries(),
         createDiagnosticBarrierHealth2AgentEntry(),
         createDiagnosticExpectedFailure1AgentEntry(),

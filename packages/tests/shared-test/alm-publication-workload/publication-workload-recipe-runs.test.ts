@@ -33,11 +33,17 @@ import {
 
 const WINDOW_STARTED_AT_EPOCH_MS = 1_800_000_000_000;
 
+/** What a publisher's stage counted over its window: the values it staged, and of them those it handed to a carrier. */
+interface PublisherStageCounts {
+    readonly staged: number;
+    readonly admitted: number;
+}
+
 /**
- * The ALM usage of a page that is idle but for its publication stage: of the 60 values it staged, it handed
- * `admitted` to a carrier and let the others expire.
+ * The ALM usage of a page that is idle but for its publication stage: of the values it staged, it handed `admitted` to
+ * a carrier and let the others expire.
  */
-function toPublisherAlmUsage(admitted: number): RallarBlackBoxTestAlmUsage {
+function toPublisherAlmUsage({ staged, admitted }: PublisherStageCounts): RallarBlackBoxTestAlmUsage {
     const stage = toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS);
     return {
         usage: { admissions: 0, bytes: 0, oldestAgeMs: 0, tracks: 0 },
@@ -52,7 +58,7 @@ function toPublisherAlmUsage(admitted: number): RallarBlackBoxTestAlmUsage {
         publication: {
             ...stage,
             lanes: 1,
-            counters: { ...stage.counters, staged: 60, admitted, expired: 60 - admitted }
+            counters: { ...stage.counters, staged, admitted, expired: staged - admitted }
         },
         ordering: { entered: 0, omitted: 0, witnessed: 0, beforeEntry: 0 },
         congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
@@ -141,7 +147,7 @@ describe('the publisher\'s commands after the setup-complete barrier, run by the
      */
     async function runPublisherWindow(
         point: PublicationWorkloadParameters,
-        admittedByStage: number,
+        stageCounts: PublisherStageCounts,
         droppedSends: number
     ): Promise<PublisherWindowRun> {
         let now = WINDOW_STARTED_AT_EPOCH_MS;
@@ -151,7 +157,7 @@ describe('the publisher\'s commands after the setup-complete barrier, run by the
             sleep: async (ms) => {
                 now += ms;
             },
-            readAlmUsage: async () => toPublisherAlmUsage(admittedByStage),
+            readAlmUsage: async () => toPublisherAlmUsage(stageCounts),
             commandExecutor: (command, context) => {
                 const answer = toPublisherWindowAnswer(command, droppedSends);
                 if (answer !== undefined) {
@@ -175,7 +181,7 @@ describe('the publisher\'s commands after the setup-complete barrier, run by the
     }
 
     it('sends frame n as the number n stamped with the clock of its send, the last one in exactly the declared 256 bytes', async () => {
-        const run = await runPublisherWindow(POINT, 60, 0);
+        const run = await runPublisherWindow(POINT, { staged: 60, admitted: 60 }, 0);
 
         expect(run.ok).toBe(true);
         expect(run.sends.map((send) => isJsonRecordValue(send.payload) ? send.payload.seq : undefined))
@@ -189,14 +195,14 @@ describe('the publisher\'s commands after the setup-complete barrier, run by the
     });
 
     it('reads the publisher\'s stats one cadence and one lifetime after the last send: 100 ms and 5,000 ms', async () => {
-        const run = await runPublisherWindow(POINT, 60, 0);
+        const run = await runPublisherWindow(POINT, { staged: 60, admitted: 60 }, 0);
 
         expect(run.statsReadAtEpochMs).toBe(1_800_000_029_500 + 5_100);
     });
 
     it('passes when its stage handed 57 of the 60 frames to a carrier; with 56, though all 60 sends returned, it fails its own assert, and only after it read its stats and met the subscribers at the complete barrier', async () => {
-        const atThreshold = await runPublisherWindow(POINT, 57, 0);
-        const belowThreshold = await runPublisherWindow(POINT, 56, 0);
+        const atThreshold = await runPublisherWindow(POINT, { staged: 60, admitted: 57 }, 0);
+        const belowThreshold = await runPublisherWindow(POINT, { staged: 60, admitted: 56 }, 0);
 
         expect({ ok: atThreshold.ok, failedCommandIds: atThreshold.failedCommandIds })
             .toEqual({ ok: true, failedCommandIds: [] });
@@ -215,8 +221,8 @@ describe('the publisher\'s commands after the setup-complete barrier, run by the
     });
 
     it('passes when the release read 18 dropped sends; with 0 it fails its loss-acted assert alone, after it read its stats and met the subscribers at the complete barrier', async () => {
-        const acted = await runPublisherWindow(WS_LOSS_POINT, 60, 18);
-        const unacted = await runPublisherWindow(WS_LOSS_POINT, 60, 0);
+        const acted = await runPublisherWindow(WS_LOSS_POINT, { staged: 60, admitted: 60 }, 18);
+        const unacted = await runPublisherWindow(WS_LOSS_POINT, { staged: 60, admitted: 60 }, 0);
 
         expect({ ok: acted.ok, failedCommandIds: acted.failedCommandIds }).toEqual({ ok: true, failedCommandIds: [] });
         expect(unacted.sends).toHaveLength(60);
@@ -231,6 +237,21 @@ describe('the publisher\'s commands after the setup-complete barrier, run by the
             { commandId: 'publication-workload-publisher-complete', ok: true },
             { commandId: 'publication-workload-publisher-assert-accepted-sends', ok: true },
             { commandId: 'publication-workload-publisher-assert-loss-acted', ok: false }
+        ]);
+    });
+
+    it('gates a point sending every 50 ms at its 100 ms cadence on the 570 of 600 frames its stage staged, not on the 280 it admitted; with 569 staged it fails its own assert after the complete barrier', async () => {
+        const aboveCadence = { ...POINT, publishIntervalMs: 50, lateness: { kind: 'measured' } } as const;
+        const atThreshold = await runPublisherWindow(aboveCadence, { staged: 570, admitted: 280 }, 0);
+        const belowThreshold = await runPublisherWindow(aboveCadence, { staged: 569, admitted: 280 }, 0);
+
+        expect(atThreshold.sends).toHaveLength(600);
+        expect({ ok: atThreshold.ok, failedCommandIds: atThreshold.failedCommandIds })
+            .toEqual({ ok: true, failedCommandIds: [] });
+        expect(belowThreshold.ok).toBe(false);
+        expect(belowThreshold.ranCommands.slice(-2)).toEqual([
+            { commandId: 'publication-workload-publisher-complete', ok: true },
+            { commandId: 'publication-workload-publisher-assert-staged-sends', ok: false }
         ]);
     });
 });

@@ -22,6 +22,10 @@ export function resolveAlmConformancePrincipals(
     if (!text.includes('{principal:')) {
         return recipe;
     }
+    // Read before substitution: a principal may itself be a placeholder, as a hosted manifest names each agent's.
+    if (text.replace(PRINCIPAL_PLACEHOLDER_PATTERN, '').includes('{principal:')) {
+        throw new Error(`${recipe.recipeId} names a principal placeholder that is not {principal:<key>}.`);
+    }
     const resolved = text.replace(PRINCIPAL_PLACEHOLDER_PATTERN, (placeholder, key: string) => {
         const principalId = Object.hasOwn(principalIdsByKey, key) ? principalIdsByKey[key] : undefined;
         if (principalId === undefined) {
@@ -29,8 +33,5 @@ export function resolveAlmConformancePrincipals(
         }
         return principalId;
     });
-    if (resolved.includes('{principal:')) {
-        throw new Error(`${recipe.recipeId} names a principal placeholder that is not {principal:<key>}.`);
-    }
     return JSON.parse(resolved) as RallarBlackBoxTestRecipe;
 }

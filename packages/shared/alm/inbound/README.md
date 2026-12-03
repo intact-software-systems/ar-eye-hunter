@@ -883,6 +883,7 @@ bound and 0.72 and 0.86 s before it (two runs each, not told apart), against 0.4
 arriving on that lane waits for the track's batch; the code before the hand-on read 1.38 and 0.70 s, not told apart from
 either. How the code stood before, and the changes not built with what is known of each, are in `plans/backlog.md`
 ("What stays of the limit of one ordered track").
+The figure measured on `main` as merged, about 2 a second at +5 ms, and the browser's refusal of a faster track are in [ALM Limits, Ordering](../../../../docs/rallar-alm-limits.md#ordering).
 
 `validateALInboundControlAdmission` returns every reason an acknowledgement is
 inadmissible; the caller joins them into one rejection reason. Only an absent pending

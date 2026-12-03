@@ -229,6 +229,37 @@ describe('browser Rallar runtime bridge', () => {
         expect(forwarded.map((config) => config.rallar.almPublicationLimits)).toEqual([undefined, lowered]);
     });
 
+    it('decodes the lane-only ordered track rate of a connect, keeping the default when it names none and refusing any other shape with the decoder\'s issues', async () => {
+        const forwarded: BlackBoxRallarConnectionConfig[] = [];
+        vi.stubGlobal('window', {
+            __blackBoxRallar: {
+                connect: async (config: BlackBoxRallarConnectionConfig) => {
+                    forwarded.push(config);
+                    return config;
+                }
+            }
+        });
+        const bridge = createSpaBrowserRallarRuntime();
+        const input = { connection: 'alice', rallar: { apiBaseUrl: 'https://api.example.test' } };
+        const raised = { sendsPerSecond: 1_000, burst: 1_000 };
+
+        await bridge.connect(input);
+        await bridge.connect({ ...input, rallar: { ...input.rallar, almOrderedTrackRate: raised } });
+        await expect(bridge.connect({ ...input, rallar: { ...input.rallar, almOrderedTrackRate: { ...raised, maxTracks: 1 } } }))
+            .rejects.toThrow(new TypeError('$.almOrderedTrackRate.maxTracks: Expected only sendsPerSecond and burst.'));
+        await expect(bridge.connect({ ...input, rallar: { ...input.rallar, almOrderedTrackRate: { sendsPerSecond: 0 } } }))
+            .rejects.toThrow(
+                new TypeError(
+                    '$.almOrderedTrackRate.sendsPerSecond: Expected a positive safe integer. ' +
+                        '$.almOrderedTrackRate.burst: Expected a positive safe integer.'
+                )
+            );
+        await expect(bridge.connect({ ...input, rallar: { ...input.rallar, almOrderedTrackRate: 'fast' } }))
+            .rejects.toThrow(new TypeError('$.almOrderedTrackRate: Expected an ordered track rate limits object.'));
+        // Only the well-formed figures reached the native runtime; a connect naming none leaves the shipped default.
+        expect(forwarded.map((config) => config.rallar.almOrderedTrackRate)).toEqual([undefined, raised]);
+    });
+
     it('installs and restores the SPA browser event bridge', async () => {
         const previousEmitter = vi.fn();
         const fakeWindow: {

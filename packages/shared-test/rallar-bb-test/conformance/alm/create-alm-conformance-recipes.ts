@@ -150,6 +150,7 @@ import { unicastFallback } from './scenarios/unicast-fallback.ts';
 import { capacityAge } from './scenarios/volatile-bound/capacity-age.ts';
 import { capacityTracks } from './scenarios/volatile-bound/capacity-tracks.ts';
 import { capacity } from './scenarios/volatile-bound/capacity.ts';
+import { orderedTrackRate } from './scenarios/volatile-bound/ordered-track-rate.ts';
 import { volatileDefault } from './scenarios/volatile-default.ts';
 import { wsUnicastReceipt } from './scenarios/ws-unicast-receipt.ts';
 
@@ -285,6 +286,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     capacity,
     capacityAge,
     capacityTracks,
+    orderedTrackRate,
     replyCorrelated,
     replyTimeoutLate,
     replyUndelivered,
@@ -547,6 +549,9 @@ function toRoleCells(
             ...diagnostics,
             commands,
             roomTopology,
+            orderedTrackRate: definition.orderedTrackRate?.roles.includes(role) === true
+                ? definition.orderedTrackRate.figure
+                : undefined,
             receiptRoles: role === 'sender' ? definition.toReceiptRoles?.(input.carrier) : undefined,
             reloadCheckpoint: definition.toReloadCheckpoint?.(step),
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,

@@ -895,7 +895,7 @@ first send once and never the second. The verdict on the gapped send is asserted
 Over `rtc` and `rtc-with-ws-fallback` the receiver is that hop, and an RTC frame states each
 recipient's prior (`ordering.priorSeqByRecipient`), so a bare jump from seq 1 to seq 300 reads as an
 omission there. The RTC sender therefore observes seq 1 `acknowledged` (the receiver holds position 1),
-holds seq 299 by the message id its send returned and never releases it (a late copy would be an
+pauses 600 ms so the ordered track rate refuses neither of the next two sends, holds seq 299 by the message id its send returned and never releases it (a late copy would be an
 omission; it expires held), and sends seq 300, whose record names 299, a sequence the receiver never
 received, 298 past its position. The receiver waits for its own RTC `admission-outcome` refusing the
 send as `not-handled`/`resync-required`. Over `ws` the WS server
@@ -1234,7 +1234,24 @@ reading at a bound, as `own-share-under-inbound` reads its pools); the first two
 reconnects without the field. A received message never opens a counted track, so it needs no wait for the rejoin's
 state sync. Its receiver listens on the room's topic, so it runs no command of its own: it completes the room the
 sender's connect waits for. The three cells live in
-`conformance/alm/scenarios/volatile-bound/`.
+`conformance/alm/scenarios/volatile-bound/`, beside `ordered-track-rate` below.
+
+`ordered-track-rate` (`full` only, withheld from the hosted manifests) proves the browser's ordered track rate (R1) at
+the shipped figures, 2 sends a second with a burst of 2, over `ws`, `rtc` and `rtc-with-ws-fallback`, the carriers of
+the matrix row `ordered-track-past-its-rate`. A lane page keeps its session from cell to cell, so the sender's prologue
+closes and connects without `rallar.almOrderedTrackRate`. The sender offers three ordered room sends on one key at once,
+in one `parallel` command, each without a `seq`: the third ends `rejected` with `failure: { kind: 'refused', reason:
+'capacity', limit: 'ordered-track-rate' }` and no carrier attempt. After a 600 ms pause, one refill at the shipped
+figures and a margin, a fourth send is admitted at the sequence the refused one would have taken. The receiver reads
+the three admitted sends in send order and never the refused one, the sender admits no gap NACK, and the receiver
+omits nothing.
+
+Lane cells whose producers send past the shipped rate on one key by design (`buffered-track-drains`, the fault stream
+and range-repair cells, `granted-rtc-ordered-relay`, `relayed-gap-renewal` and the ordered topic-subscription cells)
+name `orderedTrackRate: { figure: 'raised' }` in their definition. Their producers' prologue closes and connects with
+`rallar.almOrderedTrackRate` at 1 000 sends a second, burst 1 000, a figure no cell's sends reach (ruling 6,
+2026-12-02). `ordering-resync` cannot raise it, so its RTC sender pauses 600 ms after seq 1's acknowledgement, before
+seq 299 and seq 300 (ruling 7, 2026-12-02).
 
 The same-context family runs, in the full scope, as the `same-context family over <carrier>` Playwright test. Its
 scenarios declare a fourth role, `successor`: a second page opened in the sender's own browser context, so it shares
@@ -1577,6 +1594,20 @@ example `$.almPublicationLimits.maxWindowMs: Expected only maxStreams, maxStaged
 page only and is a harness capability, never a `rallar.connect` option. A value it refuses at capacity settles its
 handle `rejected` with `failure.reason` `capacity` and `failure.limit` naming the limit, and writes a `refused`
 `publication-staging` diagnostic (`runtime-diagnostic-contract.md`).
+
+### The lane-only `rallar.almOrderedTrackRate` connect field
+
+`rtc.connect.rallar.almOrderedTrackRate` names `sendsPerSecond` and `burst`, each a positive safe integer, and nothing
+else. It sets the ordered track rate (R1) of the session this connect initialises the way `almPublicationLimits` sets
+the publication stage limits: the page holds the value and the browser session reads it once, when it initialises, so
+a recipe closes the connection before a connect that names the field. A connect that names none initialises its
+session with the shipped figures (`AL_ORDERED_TRACK_RATE_LIMITS`: 2 sends a second, burst 2). Any other shape fails the
+connect with each issue `decodeALOrderedTrackRateLimits` names (through the shared `decodePositiveIntegerLimits`), for
+example `$.almOrderedTrackRate.burst: Expected a positive safe integer.` or `$.almOrderedTrackRate.window: Expected
+only sendsPerSecond and burst.`; a value that is not an object fails with `$.almOrderedTrackRate: Expected an ordered
+track rate limits object.` It is validated in the page only and is a harness capability, never a `rallar.connect`
+option. A send past the rate settles its handle `rejected` with `failure.reason` `capacity` and `failure.limit`
+`ordered-track-rate`.
 
 ### The lane-only `rallar.recoveryOwner` connect field
 
