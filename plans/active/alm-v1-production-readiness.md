@@ -1077,7 +1077,7 @@ Notes on the rows that need them:
   ends only its sender's part of a receipt, read from the stored NACK history. Its design choices,
   taken under the overnight instruction of 2026-12-02, were confirmed by the maintainer on
   2026-12-03, who also ruled the two stored-row questions: a refused class in the receipt row is
-  approved and is built in the pull request that follows #1027, and a refusal counted in the
+  approved and is built in #1035, and a refusal counted in the
   receipt record is a stated limit for 1.0 (section 8, "R10, 2026-12-02"). On
   2026-11-28 the maintainer put the caps design first of the three (S7). Since 2026-12-02 queue
   item 11 also carries four leftovers of the triage, which #1027 does not build: a forwarded
@@ -3135,7 +3135,7 @@ and added one row to the matrix.
     of the enforced per-sender figures and printed then.
 11. **The two receipt rules of R10 (decision 10).** Built in #1027. Of its two stored-row
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
-    the pull request that follows #1027; the other is a stated limit (section 8, "R10,
+    #1035; the other is a stated limit (section 8, "R10,
     2026-12-02"). Unblocked by: nothing. Joined on 2026-12-02
     and still open on this item, not built by #1027: a forwarded hop-end lost on the way leaves its
     recipient unconfirmed until the deadline; the hint-dependent repair planner at the default
@@ -5168,8 +5168,20 @@ here; the controller session relayed the answers. Each is a stored-row change on
   rule's words, of one field on that row, written on that path, and of nothing else: the public
   refused lists on the acknowledgement fact and the receipt evidence, `hop-refused` naming every
   refusal, and the registry entry's row list restated. Any other stored change the build needs (a
-  new row, another path, another store) is asked before it is written. Built in the pull request
-  that follows #1027.
+  new row, another path, another store) is asked before it is written. Built in #1035, which needed
+  no other stored change. Two points of that build were put to the maintainer on 2026-12-03, each
+  alone, and the controller session relayed the answers. The form of the registry record, shown as
+  built (the exception `alm-outbound-admission/pending-ack-refused-list` with question A, its one
+  write, its paths and R1, R2 and R3 in full): options "Keep the exception (Recommended)" and "Row
+  list only"; answer "Keep the exception (Recommended)". After that, the final review corrected two
+  sentences of the exception, R1 (the refused list is written only into that row, and the NACK is
+  appended to the control history as every admitted NACK is) and the excluded paths (the server's
+  receipt settling the row is named); #1035's description quotes both before and after. The public
+  failure shape: options "Replace with `refusals` (Recommended)" and "Keep both"; answer "Replace
+  with `refusals` (Recommended)": `{ cause: 'hop-refused', hopPeerId, nackReason }` becomes `{
+  cause: 'hop-refused', refusals: [{ peerId, reason }] }`. Not asked, as they follow standing rules:
+  a `pending-ack` row of another build is a corrupt record (no legacy, no migration), and both
+  bundle budgets move to the smallest whole KiB above the measure.
 - **Question B, a refusal counted in the receipt record.** This writes outside AppInbox. It departs
   from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
   confirmation row of the receipt record (`alm-receipt-record`, under review; its one exception
