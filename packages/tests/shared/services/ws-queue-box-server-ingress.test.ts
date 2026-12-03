@@ -20,7 +20,7 @@ import { EntityStatus, type Key } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
-import { loseInboundWritesFromNowOn } from '../alm/inbound-runtime-test-fixture.ts';
+import { loseInboundWritesFromNowOn, toInboundTestCompetingCommit } from '../alm/inbound-runtime-test-fixture.ts';
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
 import {
     createIncomingMessage,
@@ -250,10 +250,7 @@ describe('WS server bounded and authorized admission', () => {
             });
             const commit = fixture.admissionStore.commitBundle.bind(fixture.admissionStore);
             vi.spyOn(fixture.admissionStore, 'commitBundle').mockImplementationOnce(async (bundle) => {
-                expect(await commit({ ...bundle, mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'), durableEffects: [] }))
-                    .toBe(
-                        'committed'
-                    );
+                expect(await commit(toInboundTestCompetingCommit(bundle))).toBe('committed');
                 const status = await commit(bundle);
                 expect(status).toBe('conflict');
                 return status;

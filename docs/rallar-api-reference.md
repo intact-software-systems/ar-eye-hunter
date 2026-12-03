@@ -2666,15 +2666,11 @@ deadline, as they do when the write that clears an ended predecessor's index
 row fails; a recipient that completes a buffered message without delivering it
 can still confirm it `delivered` in its answer to a later copy of it: when a
 later message of its `supersedenceKey` replaced it while it was held, when that
-later copy arrives over the other carrier, when a retried copy arrives after
-the copy that closed the gap was admitted and before a release that then
-delivers nothing, and when a retried copy arrives after the message's
-deadline while the recipient still keeps the message's dedup row: with identity
-dedup (the default) until the later of its admission plus the dedup window (60 s
-by default) and its deadline plus 30 s, that term at most the message-owner
-lifetime (60 min by default), and with `semantic-key` dedup for the window only,
-so a 60 s send with the default dedup is answered `delivered` up to about 30 s
-after its deadline and a 2 s send up to about 58 s after it; a copy a relay handed over while
+later copy arrives over the other carrier, and when a retried copy arrives
+after the copy that closed the gap was admitted and before a release that then
+delivers nothing (a retried copy that arrives after the message's deadline is
+answered nothing: its admission finds it expired before it writes); a copy a
+relay handed over while
 it was an authorized neighbour is delivered after that relay left the room or
 was removed or expelled, carrying its origin's proof. A server record that counts the RTC origin's
 sends is a later outcome.

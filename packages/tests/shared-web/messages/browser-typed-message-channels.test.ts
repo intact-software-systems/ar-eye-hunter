@@ -1025,7 +1025,7 @@ describe('Rallar typed message channel', () => {
         await carriers.idle();
 
         // Both carriers admit into the session's one inbound store pair, so the second copy is a duplicate there.
-        expect([overRtc.right, overWs.right]).toEqual([{ kind: 'admitted' }, { kind: 'duplicate' }]);
+        expect([overRtc.right, overWs.right]).toEqual([{ kind: 'admitted' }, { kind: 'duplicate', cause: 'dedup-row' }]);
         expect(received).toEqual(['rtc']);
     });
 
