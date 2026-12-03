@@ -511,6 +511,20 @@ Each question is recorded with the words it was asked in, the options offered, a
         receiver, which changes the matrix row a gate asserts; not decided overnight.
     - Taken: "A skipping send states no word". A hand-over mints nothing and keeps the word its RTC admission gave its
       sequence.
+12. 2026-12-03, the registry entry of slice 1 (#1006), put by the controller session to the maintainer. Numbered 16
+    because slice 2's branch already holds 12 to 15. Asked: "#1006 (T1 slice 1, fallback continuity) adds one entry to
+    docs/app-inbox-direct-write-registry.md and its pins: the row family `toALOutboundSentPositionTrackPrefix`, class
+    transport-direct, store alm-outbound-admission. Do you accept that registry entry? What I checked on its head
+    ce25559c6: the function is a key prefix for the `sent-position` rows, whose family is already on main
+    (`toALOutboundSentPositionKey`); it is used in one place, the admission reads (al-outbound-admission-reads.ts:876),
+    and in a key decoder, never in a write; `check:direct-writes` reports +1 −0 ~0, that entry alone, and fails without
+    it because the check records every exported key builder of the store. So by my reading this adds no new, moved or
+    widened write outside AppInbox; the check does not see everything, so that is a reading, not a proof."
+    - Options:
+      - "Accept the entry (Recommended)"
+      - "No entry: make it private"
+      - "Hold #1006"
+    - Answer: "Accept the entry (Recommended)".
 
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
