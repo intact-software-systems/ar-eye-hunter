@@ -321,7 +321,10 @@ describe('ALM conformance hosted lane families', () => {
             'lost-stream-start-bounded',
             'churn-bounded-tracks',
             'relayed-gap-renewal',
-            'relayed-unreceipted-gap-renewal'
+            'relayed-unreceipted-gap-renewal',
+            'hand-over-ws-leg-reorder',
+            'hand-over-track-order',
+            'hand-over-mid-stream'
         ]);
 
         const cells = toStartedCells(createAlmConformance2AgentEntry());
