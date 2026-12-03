@@ -52,7 +52,7 @@ export function groupGuestTransportEffects(computed: GroupMutationDomainWrite, r
     for (const { entry, value } of read.guestTransportRows) {
         const identity = { effectId: 'guest-transport:' + value.clientId, namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
             key: entry.key, expectedRevision: entry.revision };
-        if (computed.members.some(member => member.principalId === value.clientId && member.status !== 'active')) {
+        if (computed.members.some(member => member.principalId === value.clientId && (member.status !== 'active' || !member.guestLease))) {
             effects.push({ ...identity, operation: 'delete' });
             continue;
         }

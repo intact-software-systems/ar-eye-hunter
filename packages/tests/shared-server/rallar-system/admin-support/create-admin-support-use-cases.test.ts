@@ -885,6 +885,7 @@ function createGroupSnapshot(groupRef: GroupRef): GroupSnapshot {
             generationId: 'group-session-generation-1',
             connectionGenerationId: 'group-session-ws-generation-1',
             publicationKey: null,
+            drainingAtEpochMs: null,
             generationVersion: 1,
             status: 'active',
             disconnectedAtEpochMs: null,

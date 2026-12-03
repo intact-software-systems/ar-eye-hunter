@@ -2,7 +2,12 @@ import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 
 import { decodePositiveInteger } from '../../../runtime/decode-runtime-result-values.ts';
 
-/** Who of a room leaves and returns while the publishers stream: stated outright, so a point without churn names none. */
+import { toPublicationWorkloadIssue } from './to-publication-workload-issue.ts';
+
+/**
+ * Who of a room leaves and returns while the publishers stream, and what they leave: stated outright, so a point without
+ * churn names none.
+ */
 export type PublicationWorkloadChurn = PublicationWorkloadNoChurn | PublicationWorkloadChurnCycles;
 
 export interface PublicationWorkloadNoChurn {
@@ -10,12 +15,20 @@ export interface PublicationWorkloadNoChurn {
 }
 
 /**
- * `churnersPerRoom` subscribers of each room, once the window opens, each `cycleCount` times: stay `presentMs`, leave
- * the room, stay away `absentMs`, then join it again and wait for the room's layout to accept them. A room's other
- * subscribers stay throughout.
+ * What a churner leaves and returns to: the room itself, or, on a granted topic, its election to receive the topic,
+ * while it stays in the room.
+ */
+export type PublicationWorkloadChurnOf = 'membership' | 'subscription';
+
+/**
+ * `churnersPerRoom` subscribers of each room, once the window opens, each `cycleCount` times: stay `presentMs`, leave,
+ * stay away `absentMs`, then return. Of `membership`, a churner leaves the room and joins it again, and is back once
+ * the room's layout accepts it; of `subscription`, it unsubscribes and subscribes again, and is back once its election
+ * is active. A room's other subscribers stay throughout.
  */
 export interface PublicationWorkloadChurnCycles {
     readonly kind: 'cycles';
+    readonly of: PublicationWorkloadChurnOf;
     readonly churnersPerRoom: number;
     readonly cycleCount: number;
     readonly presentMs: number;
@@ -24,14 +37,17 @@ export interface PublicationWorkloadChurnCycles {
 
 /** The counts a churn is checked against, each only where the fields it comes from hold their own bounds. */
 export interface PublicationWorkloadChurnBounds {
-    /** One room's subscribers. */
+    /** One room's subscribers: on a granted topic, not the members it excludes. */
     readonly subscriberCount: number | undefined;
     readonly windowMs: number | undefined;
+    /** Whether the point's topic is granted, which only subscription churn needs. */
+    readonly grantedTopic: boolean;
 }
 
-type PublicationWorkloadChurnField = Exclude<keyof PublicationWorkloadChurnCycles, 'kind'>;
+type PublicationWorkloadChurnField = Exclude<keyof PublicationWorkloadChurnCycles, 'kind' | 'of'>;
 
 const PUBLICATION_WORKLOAD_CHURN_KINDS: readonly string[] = ['none', 'cycles'];
+const PUBLICATION_WORKLOAD_CHURN_OFS: readonly string[] = ['membership', 'subscription'];
 
 /** Every field is a positive whole number: a count, or milliseconds. */
 const CHURN_FIELD_ISSUES: Readonly<
@@ -53,7 +69,7 @@ export function validatePublicationWorkloadChurn(
     bounds: PublicationWorkloadChurnBounds
 ): readonly RallarValidationIssue[] {
     if (!PUBLICATION_WORKLOAD_CHURN_KINDS.includes(churn.kind)) {
-        return [toIssue(
+        return [toPublicationWorkloadIssue(
             '$.churn',
             'invalid-churn',
             `Expected a churn of kind ${PUBLICATION_WORKLOAD_CHURN_KINDS.join(' or ')}.`
@@ -63,12 +79,34 @@ export function validatePublicationWorkloadChurn(
         return [];
     }
     const fieldIssues = [
+        validateChurnOf(churn, bounds.grantedTopic),
         validateChurnersPerRoom(churn, bounds.subscriberCount),
         validateWholeField(churn, 'cycleCount'),
         validateWholeField(churn, 'presentMs'),
         validateWholeField(churn, 'absentMs')
     ].filter((issue) => issue !== undefined);
     return [...fieldIssues, ...validateChurnInsideWindow(churn, bounds.windowMs)];
+}
+
+/** A subscription churner ends and takes an election, which only a granted topic holds. */
+function validateChurnOf(
+    churn: PublicationWorkloadChurnCycles,
+    grantedTopic: boolean
+): RallarValidationIssue | undefined {
+    if (!PUBLICATION_WORKLOAD_CHURN_OFS.includes(churn.of)) {
+        return toPublicationWorkloadIssue(
+            '$.churn.of',
+            'invalid-churn-of',
+            `Expected a churn of ${PUBLICATION_WORKLOAD_CHURN_OFS.join(' or ')}.`
+        );
+    }
+    return churn.of === 'subscription' && !grantedTopic
+        ? toPublicationWorkloadIssue(
+            '$.churn.of',
+            'subscription-churn-needs-granted-topic',
+            'Expected a granted topic: the room topic holds no election for a churner to end.'
+        )
+        : undefined;
 }
 
 function validateChurnersPerRoom(
@@ -79,7 +117,7 @@ function validateChurnersPerRoom(
     if (ownIssue !== undefined || subscriberCount === undefined || churn.churnersPerRoom < subscriberCount) {
         return ownIssue;
     }
-    return toIssue(
+    return toPublicationWorkloadIssue(
         '$.churn.churnersPerRoom',
         'churners-leave-no-stable-subscriber',
         `Expected at most ${subscriberCount - 1}, so that one of the room's ${subscriberCount} subscribers stays.`
@@ -96,7 +134,7 @@ function validateChurnInsideWindow(
         return [];
     }
     const cyclesMs = churn.cycleCount * (churn.presentMs + churn.absentMs);
-    return cyclesMs < windowMs ? [] : [toIssue(
+    return cyclesMs < windowMs ? [] : [toPublicationWorkloadIssue(
         '$.churn',
         'churn-outside-window',
         `Expected cycles that end inside the window of ${windowMs} ms, so the last rejoin starts in it; ` +
@@ -109,9 +147,7 @@ function validateWholeField(
     field: PublicationWorkloadChurnField
 ): RallarValidationIssue | undefined {
     const { code, message } = CHURN_FIELD_ISSUES[field];
-    return decodePositiveInteger(churn[field]) === undefined ? toIssue(`$.churn.${field}`, code, message) : undefined;
-}
-
-function toIssue(path: string, code: string, message: string): RallarValidationIssue {
-    return { path, code, message };
+    return decodePositiveInteger(churn[field]) === undefined
+        ? toPublicationWorkloadIssue(`$.churn.${field}`, code, message)
+        : undefined;
 }

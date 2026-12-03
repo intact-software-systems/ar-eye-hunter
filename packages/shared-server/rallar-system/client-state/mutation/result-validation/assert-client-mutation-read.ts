@@ -44,7 +44,7 @@ export function assertClientMutationRead(
             'friendsPresence',
             'viewWatchCleanup',
             'audienceObservedAtEpochMs',
-            'audienceGroupSnapshots',
+            'audienceGroupMemberships',
             'audienceCoMemberSessions'
         ],
         'Client mutation read'
@@ -71,7 +71,7 @@ export function assertClientMutationRead(
     if (!Number.isSafeInteger(read.audienceObservedAtEpochMs) || read.audienceObservedAtEpochMs < 0) {
         throw new ClientMutationRejectedError('Client mutation audience observation time is invalid');
     }
-    assertClientMutationAudienceGroupScope(command, read.audienceGroupSnapshots);
+    assertClientMutationAudienceGroupScope(command, read.audienceGroupMemberships);
     assertClientMutationAudienceCoMemberSessions(command, read.audienceCoMemberSessions);
     assertClientMutationReadScope(command, read);
     assertClientMutationAudienceReadScope(command, read);
@@ -83,27 +83,27 @@ function assertClientMutationAudienceReadScope(
 ): void {
     if (
         resolveClientMutationAudienceReadScope(command, read) !== 'principal-audience' &&
-        (read.audienceGroupSnapshots.length > 0 || read.audienceCoMemberSessions.length > 0)
+        (read.audienceGroupMemberships.length > 0 || read.audienceCoMemberSessions.length > 0)
     ) {
         throw new ClientMutationRejectedError('Client mutation audience read is out of scope');
     }
 }
 
-/** The group-state read validated each audience snapshot when it assembled it; the client read adds its scope. */
+/** The group-state read validated each audience group and member row as it decoded it; the client read adds scope. */
 function assertClientMutationAudienceGroupScope(
     command: ClientMutationCommand,
-    snapshots: ClientMutationRead['audienceGroupSnapshots']
+    memberships: ClientMutationRead['audienceGroupMemberships']
 ): void {
-    if (!Array.isArray(snapshots)) {
-        throw new ClientMutationRejectedError('Client mutation audience group snapshots must be a list');
+    if (!Array.isArray(memberships)) {
+        throw new ClientMutationRejectedError('Client mutation audience group memberships must be a list');
     }
-    for (const snapshot of snapshots) {
+    for (const { group } of memberships) {
         if (
-            snapshot.group.applicationId !== command.aggregateRef.applicationId ||
-            snapshot.group.workspaceId !== command.aggregateRef.workspaceId
+            group.applicationId !== command.aggregateRef.applicationId ||
+            group.workspaceId !== command.aggregateRef.workspaceId
         ) {
             throw new ClientMutationRejectedError(
-                'Client mutation audience group snapshot is outside the requested scope'
+                'Client mutation audience group membership is outside the requested scope'
             );
         }
     }

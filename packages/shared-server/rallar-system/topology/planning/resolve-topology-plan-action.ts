@@ -15,7 +15,8 @@ import { isGroupAggregateTopologyActiveAt } from './select-group-topology-planni
  * follow-up — coalesced membership deltas, including the lifecycle
  * transitions' presence-summary follow-ups, plus RTT refreshes and
  * reconcile sweeps; `commanded` carries an application or operator intent
- * (the reconfigure family). `reconfigureGroup` marks its own follow-up
+ * (the reconfigure family) or a session's drain, whose relay waits on the
+ * layout without it. `reconfigureGroup` and the drain mark their own follow-up
  * commanded; the remaining lifecycle transitions ride the automatic channel
  * deliberately, so a `commanded` replanning policy holds their work (C7).
  */

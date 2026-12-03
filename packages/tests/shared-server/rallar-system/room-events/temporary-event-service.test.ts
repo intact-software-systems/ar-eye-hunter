@@ -8,7 +8,7 @@ import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persist
 import { decodeViewInvalidation } from '@shared/api/views/view-invalidation.ts';
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/event-room-access-effects.ts';
+import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import { createSqlServerAppInbox } from '../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../app-inbox/test-support/app-inbox-resource-fixtures.ts';

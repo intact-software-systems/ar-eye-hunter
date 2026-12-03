@@ -35,13 +35,14 @@ import {
 } from '../group-mutation-result.ts';
 
 interface CreateInitialGroupInput {
+    readonly eventBinding?: Group['eventRoom'];
     readonly command: Extract<GroupMutationCommand, { operation: 'createGroup'; }>;
     readonly audit: AuditStamp;
     readonly snapshotVersion: number;
 }
 
 export function createInitialGroup({
-    command,
+    eventBinding, command,
     audit,
     snapshotVersion
 }: CreateInitialGroupInput): Group {
@@ -57,7 +58,8 @@ export function createInitialGroup({
         maxMembers: command.input.maxMembers,
         maxSessionsPerMember: command.input.maxSessionsPerMember,
         metadata: {
-            ...structuredClone(command.input.metadata),
+            // An event owns its lobby and court lifetime together.
+            ...(!eventBinding && structuredClone(command.input.metadata)),
             ...(command.input.directoryListing === undefined
                 ? {}
                 : { [GROUP_DIRECTORY_LISTING_METADATA_KEY]: command.input.directoryListing })
@@ -72,7 +74,8 @@ export function createInitialGroup({
         updated: audit,
         archived: null,
         deleted: null,
-        ...(command.input.temporaryCreator && { temporaryPlayerRoom: true, guestInvitation: toRoomGuestInvitation(command.input.temporaryCreator.invitationVerifier, audit.atEpochMs) }),
+        ...(eventBinding && { eventRoom: eventBinding }),
+        ...(command.input.temporaryCreator && { ...(!eventBinding && { temporaryPlayerRoom: true as const }), guestInvitation: toRoomGuestInvitation(command.input.temporaryCreator.invitationVerifier, audit.atEpochMs) }),
         expiresAtEpochMs: command.input.temporaryCreator ? audit.atEpochMs + command.input.temporaryCreator.lifetimeMs : command.input.expiresAtEpochMs,
         emptySinceEpochMs: null,
         purgeAfterEpochMs: command.input.purgeAfterEpochMs,
@@ -192,7 +195,7 @@ export function computeCreate({ command, read, facts, eventBinding }: ComputeCre
         read.expiredGroupEntry,
         read.presenceSummary
     );
-    const initial = { ...createInitialGroup({ command, audit, snapshotVersion }), ...(eventBinding && { eventRoom: eventBinding }) };
+    const initial = createInitialGroup({ command, audit, snapshotVersion, eventBinding });
     const capacity = initial.maxMembers ?? facts.capacity.defaultMaxMembers;
     const eligible = initial.kind === 'room' && capacity !== null && capacity > 0;
     const policy = command.input.roomLobby === undefined && eligible ? facts.lobbyDefault : command.input.roomLobby;

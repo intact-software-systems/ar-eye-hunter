@@ -863,7 +863,7 @@ function clientMutationRead(
         snapshot: null,
         receiptEvent: null,
         audienceObservedAtEpochMs: command.facts.nowEpochMs,
-        audienceGroupSnapshots: [],
+        audienceGroupMemberships: [],
         partyMemberView: null,
         friendsPresence: null,
         viewWatchCleanup: null,

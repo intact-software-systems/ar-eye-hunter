@@ -5,7 +5,7 @@ import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persis
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { writeGuardedViewPublication } from '@shared-server/rallar-system/websocket/outbox/guarded-view-publication.ts';
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/event-room-access-effects.ts';
+import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { commitMutation, requireMutationWrite, prepareMutation, createRetentionDatabaseFixture, RETENTION_REF, seedRetentionRoom } from '../group-state/retention/group-retention-database-fixture.ts';
 

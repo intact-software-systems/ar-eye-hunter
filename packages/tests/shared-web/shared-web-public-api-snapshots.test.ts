@@ -18,6 +18,14 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
         expected: { values: ['GuestEventTransfer'], types: [], starExports: [], namespaceExports: [] }
     },
     {
+        filePath: 'packages/shared-web/browser/rooms/sessions/rallar-session-series.ts',
+        expected: { values: ['RallarSessionSeries'], types: [], starExports: [], namespaceExports: [] }
+    },
+    {
+        filePath: 'packages/shared-web/browser/rooms/sessions/seat-alert-notification.ts',
+        expected: { values: ['openedSeatOffer', 'seatAlertNotification'], types: [], starExports: [], namespaceExports: [] }
+    },
+    {
         filePath: 'packages/shared-web/browser/rooms/sessions/guest-session-booking.ts',
         expected: { values: ['GuestSessionBooking'], types: [], starExports: [], namespaceExports: [] }
     },
@@ -884,6 +892,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'CreateStateGroupBody',
                 'CreateStateGroupInviteBody',
                 'DisconnectStateGroupPresenceSessionBody',
+                'DrainStateGroupPresenceSessionBody',
                 'GrantStateGroupPublicationBody',
                 'HeartbeatStateClientSessionBody',
                 'HeartbeatStateGroupPresenceSessionBody',

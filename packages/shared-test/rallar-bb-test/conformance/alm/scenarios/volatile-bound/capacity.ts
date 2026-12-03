@@ -15,6 +15,7 @@ import {
 } from '../../alm-conformance-scenario-definition.ts';
 import { toStatsCommand } from '../../alm-conformance-session-commands.ts';
 import { toCommandId } from '../../alm-conformance-step-identities.ts';
+import { toLimitsReconnectResettle } from '../../to-limits-reconnect-commands.ts';
 import { toSettledStateCommands } from '../../to-settled-state-commands.ts';
 import {
     toBoundReconnectCommands,
@@ -43,7 +44,8 @@ const REFUSED_INDEX = 3;
 
 /**
  * D74 and D78: the sender reconnects under a lowered bound, sends up to it, and the next send ends `rejected` with
- * `refused`/`capacity` and no carrier attempt, so no fallback; the admitted sends are still acknowledged.
+ * `refused`/`capacity` and no carrier attempt, so no fallback; the admitted sends are still acknowledged. In the lane
+ * every page applies the room's head after the lowered reconnect before the sender's first send.
  */
 export const capacity: AlmConformanceScenarioDefinition = {
     scenarioId: 'capacity',
@@ -52,6 +54,7 @@ export const capacity: AlmConformanceScenarioDefinition = {
     carriers: ALM_CONFORMANCE_CARRIERS,
     roles: ['sender', 'receiver'],
     laneFamily: 'addressed',
+    resettles: [toLimitsReconnectResettle('sender', 'lowered')],
     toSenderCommands: toCapacitySenderCommands,
     toRecipientCommands: (receiver) => [
         toReconnectedArrivalsCommand(receiver, ADMITTED_INDEXES.length, REJOIN_SETTLE_MS + HEADROOM_TIMEOUT_MS)

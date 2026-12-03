@@ -1411,6 +1411,7 @@ function createGroupSession(
         generationId: overrides.generationId ?? `generation-${sessionId}`,
         connectionGenerationId: overrides.generationId ?? `generation-${sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: overrides.generationVersion ?? connectedAtEpochMs,
         connectedAtEpochMs,
         lastHeartbeatAtEpochMs: overrides.lastHeartbeatAtEpochMs ?? 20,

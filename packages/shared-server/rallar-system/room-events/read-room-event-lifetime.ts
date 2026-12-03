@@ -2,7 +2,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { GroupPresenceSummaryStoredRead } from '../group-state/persistence/group-state-repository-reads.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import type { GroupStateRepository } from '../group-state/persistence/group-state-repository.ts';
-import { lastGroupPresenceEnd } from '../group-state/retention/compute-empty-group-lifetime.ts';
+import { lastGroupPresenceEnd } from '../group-state/presence/last-group-presence-end.ts';
 
 interface RoomEventLifetime {
     readonly dueAt: number;

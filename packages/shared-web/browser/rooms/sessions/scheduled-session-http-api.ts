@@ -102,7 +102,9 @@ async function changeSession({ ref, request, session, signal }: RallarScheduledS
             body: {
                 action: request.action,
                 expectedScheduleRevision: request.expectedScheduleRevision,
-                startsAtEpochMs: request.startsAtEpochMs
+                startsAtEpochMs: request.startsAtEpochMs,
+                ...(request.offerRevision !== undefined && { offerRevision: request.offerRevision }),
+                ...(request.subscription && { subscription: request.subscription })
             },
             options: { authSession: session, signal: attemptSignal }
         });

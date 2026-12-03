@@ -23,3 +23,13 @@ it('only the named recipient can accept the current private offer before expiry'
     expect(() => change(replacement, 'sam', accept)).toThrow();
     expect(projectRoomEvent(change(event, 'alex', { action: 'remove', targetId: 'sam' }), 'alex').handover).toBeNull();
 });
+
+it('changes the private organizer controls for both browsers when the recipient accepts', () => {
+    const offered = change(initial, 'alex', { action: 'offer-handover', recipientId: 'sam' });
+    expect(projectRoomEvent(offered, 'alex').isOrganizer).toBe(true);
+    expect(projectRoomEvent(offered, 'sam').isOrganizer).toBe(false);
+    const accepted = change(offered, 'sam', { action: 'accept-handover', offerId: offered.handover!.offerId });
+    expect(projectRoomEvent(accepted, 'alex').isOrganizer).toBe(false);
+    expect(projectRoomEvent(accepted, 'sam').isOrganizer).toBe(true);
+    expect(projectRoomEvent(change(accepted, 'sam', { action: 'close' }), 'sam').isOrganizer).toBe(false);
+});

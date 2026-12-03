@@ -1,4 +1,8 @@
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
+import type {
+    DisconnectStateGroupPresenceSessionBody,
+    DrainStateGroupPresenceSessionBody
+} from '@shared-web/browser/api/state-mutation-http-contracts.ts';
 import { roomGroupStateHttpApi } from '@shared-web/browser/rooms/room-group-state-http-api.ts';
 import {
     toApiMutationWorkflowRequestId,
@@ -226,6 +230,33 @@ export async function leaveStateGroup(input: LeaveStateGroupInput): Promise<Grou
     return await leave.run();
 }
 
+/**
+ * A relay's drain before it leaves, carrying the departure's own presence identity. A refusal answers `undefined`, as a
+ * drain the server answers without marking the session does, so the relay leaves at once.
+ */
+export async function drainStateGroupPresence(input: LeaveStateGroupInput): Promise<StateGroupWorkflowValue> {
+    const requestId = toApiMutationWorkflowRequestId();
+    const request: DrainStateGroupPresenceSessionBody = toLeavingPresenceRequest(input);
+    return await new Command<StateGroupWorkflowValue>(async (signal) => {
+        input.assertCurrent?.();
+        try {
+            return await roomGroupStateHttpApi.drainPresence({
+                groupId: input.groupId,
+                sessionId: input.sessionId,
+                request,
+                options: { requestId, signal, authSession: input.authSession },
+                scope: input.scope ?? defaultStateScope()
+            });
+        }
+        catch (error) {
+            if (error instanceof ApiHttpError && error.status < 500) {
+                return undefined;
+            }
+            throw error;
+        }
+    }, { ...input.policies?.command, errorOnNull: false }).run();
+}
+
 function createLeavingMembershipCommand(
     input: LeaveStateGroupInput,
     requestId: string
@@ -261,12 +292,7 @@ function createLeavingPresenceCommand(
     input: LeaveStateGroupInput,
     requestId: string
 ): Command<StateGroupWorkflowValue> {
-    const request = toDisconnectRoomPresenceGroupStateRequest({
-        generationId: input.generationId,
-        principalId: input.principalId,
-        actorPrincipalId: input.principalId,
-        actorSessionId: input.sessionId
-    });
+    const request = toLeavingPresenceRequest(input);
     return new Command<StateGroupWorkflowValue>(async (signal) => {
         input.assertCurrent?.();
         try {
@@ -284,6 +310,15 @@ function createLeavingPresenceCommand(
                 : tolerateStateWorkflowNotFound(error, undefined);
         }
     }, { ...input.policies?.command, errorOnNull: false });
+}
+
+function toLeavingPresenceRequest(input: LeaveStateGroupInput): DisconnectStateGroupPresenceSessionBody {
+    return toDisconnectRoomPresenceGroupStateRequest({
+        generationId: input.generationId,
+        principalId: input.principalId,
+        actorPrincipalId: input.principalId,
+        actorSessionId: input.sessionId
+    });
 }
 
 /** A guest can address only its own seat, so a refusal there means the seat ended: a retried leave is complete. */

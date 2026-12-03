@@ -28,6 +28,8 @@ export function toPresenceMutationCommand(
             return toConnectPresenceCommand(descriptor, sessionId, randomId);
         case 'heartbeatPresence':
             return toHeartbeatPresenceCommand(descriptor, sessionId, randomId);
+        case 'drainPresence':
+            return toDrainPresenceCommand(descriptor, sessionId, randomId);
         case 'disconnectPresence':
             return toDisconnectPresenceCommand(descriptor, sessionId, randomId);
         default:
@@ -95,6 +97,26 @@ function toHeartbeatPresenceCommand(
             publicationKey: requirePublicationKey(request),
             lastHeartbeatAtEpochMs: request.lastHeartbeatAtEpochMs ?? null,
             expiresAtEpochMs: request.expiresAtEpochMs ?? null,
+            ...toGroupMutationActorInput(request)
+        }
+    };
+}
+
+function toDrainPresenceCommand(
+    descriptor: Extract<GroupMutationDescriptor, { readonly operation: 'drainPresence'; }>,
+    sessionId: string,
+    randomId: () => string
+): GroupMutationCommand {
+    const { request } = descriptor;
+    requireGenerationId(request.generationId);
+    return {
+        operation: 'drainPresence',
+        aggregateRef: { ...descriptor.scope, groupId: descriptor.groupId },
+        sessionId,
+        ...toGroupMutationIdentity(request.requestId, randomId),
+        input: {
+            principalId: request.principalId ?? null,
+            generationId: request.generationId,
             ...toGroupMutationActorInput(request)
         }
     };
@@ -213,12 +235,15 @@ function readGroupPresenceMutationRequest(
     descriptor: GroupMutationDescriptor
 ): GroupPresenceMutationRequest {
     const request = descriptor.request;
-    if (
-        !('generationId' in request) ||
-        typeof request.generationId !== 'string' ||
-        request.generationId.length === 0
-    ) {
+    if (!('generationId' in request)) {
         throw new NonRetryableException('Group presence generation id is required');
     }
+    requireGenerationId(request.generationId);
     return request;
+}
+
+function requireGenerationId(generationId: string): void {
+    if (typeof generationId !== 'string' || generationId.length === 0) {
+        throw new NonRetryableException('Group presence generation id is required');
+    }
 }

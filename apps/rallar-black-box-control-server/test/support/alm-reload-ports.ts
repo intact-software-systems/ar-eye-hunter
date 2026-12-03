@@ -232,6 +232,8 @@ export class AlmReloadPorts {
     checkpointHealth: PortCheckpointHealth = 'healthy';
     /** Whether a held fallback send's RTC leg hands it to WS at all. */
     handsOverHeldFallback = true;
+    /** Whether a cancel of a durable send stores its end, which the page then states. */
+    storesCancelledEnds = true;
     lastQuotaFaultId = '';
     readonly receiver: RallarBlackBoxTestRuntime;
     readonly recipientB: RallarBlackBoxTestRuntime;
@@ -538,6 +540,16 @@ export class AlmReloadPorts {
         const terminal = isALDeliveryTerminal(this.readDeliveryLifecycle(message));
         if (!terminal && !this.publicationLane.cancel(message.msgId) && !message.submitted) {
             message.state = 'cancelled';
+        }
+        // Only the durable lane's stored end is modelled: the one end a recipe waits for before its page closes.
+        const durable = message.command.durability === 'local-outbox' && message.durabilityDowngrade === undefined;
+        if (!terminal && durable && this.storesCancelledEnds) {
+            recordOutboundDiagnostic(this.sender, {
+                kind: 'message-end-stored',
+                msgId: message.msgId,
+                endedReason: 'cancelled',
+                landing: 'committed'
+            });
         }
         return {
             status: 'ok',

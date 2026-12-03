@@ -59,6 +59,7 @@ export type GroupStateTestService =
         connectPresenceSessionReceipt: GroupStateTestReceiptMethod;
         heartbeatPresenceSession: GroupStateTestMutationMethod;
         heartbeatPresenceSessionReceipt: GroupStateTestReceiptMethod;
+        drainPresenceSession: GroupStateTestMutationMethod;
         disconnectPresenceSession: GroupStateTestMutationMethod;
         disconnectPresenceSessionReceipt: GroupStateTestReceiptMethod;
         subscribeGroupTopicReceipt: GroupStateTestReceiptMethod;
@@ -382,6 +383,7 @@ const METHOD_OPERATION: Readonly<Record<string, GroupMutationDescriptor['operati
     connectPresenceSessionReceipt: 'connectPresence',
     heartbeatPresenceSession: 'heartbeatPresence',
     heartbeatPresenceSessionReceipt: 'heartbeatPresence',
+    drainPresenceSession: 'drainPresence',
     disconnectPresenceSession: 'disconnectPresence',
     disconnectPresenceSessionReceipt: 'disconnectPresence',
     subscribeGroupTopicReceipt: 'subscribeGroupTopic',
@@ -407,6 +409,7 @@ const SESSION_MUTATIONS = new Set([
     'connectPresenceSessionReceipt',
     'heartbeatPresenceSession',
     'heartbeatPresenceSessionReceipt',
+    'drainPresenceSession',
     'disconnectPresenceSession',
     'disconnectPresenceSessionReceipt',
     'subscribeGroupTopicReceipt',

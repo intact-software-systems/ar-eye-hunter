@@ -19,8 +19,6 @@ import { throwRallarValidationIssue } from '@shared-web/browser/rooms/rallar-roo
 import type { RallarAuthFacade } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { RallarStateSnapshotAcceptanceInput } from '@shared-web/browser/state-cache/rallar-state-store.ts';
 import { acceptAuthoritativeGroupSessionLeaseAdvance } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
-import { removeMissingRoomSnapshot, clearDeniedRoomIfUnchanged } from '../state-read/reconciliation.ts';
-import { watchRoomAccess, type RoomAccessObservation } from '../state-read/watch-room-access.ts';
 import {
     hydrateGroupTopologyOverlays,
     type GroupTopologyReadThroughOutcome
@@ -44,10 +42,11 @@ import {
     refreshGroupStateSnapshotIfUnchanged,
     waitForGroupStateSnapshotChangesIdle
 } from '@shared/repository/group-state-snapshots-repository.ts';
+import { clearDeniedRoomIfUnchanged, removeMissingRoomSnapshot } from '../state-read/reconciliation.ts';
+import { watchRoomAccess, type RoomAccessObservation } from '../state-read/watch-room-access.ts';
 
-import { createAndJoinRoom, createAndSwitchRoom } from './create-and-join-room.ts';
 import { createRoomDirectorOperations, type RoomDirectorOperations } from '../director/room-director-operations.ts';
-import { createRoomTimeOperations, type RoomTimeOperations } from './time/room-time-operations.ts';
+import { createAndJoinRoom, createAndSwitchRoom } from './create-and-join-room.ts';
 import type { RoomFormationServiceDependencies } from './formation/command-room-formation.ts';
 import { createRoomFormation } from './formation/create-room-formation.ts';
 import type { RallarRoomFormation } from './formation/rallar-room-formation-contracts.ts';
@@ -59,7 +58,7 @@ import {
     quickJoinRoom,
     type RoomPresenceDependencies
 } from './join-room.ts';
-import { leaveRoom } from './leave-room.ts';
+import { leaveRoom, leaveRoomToEnd } from './leave-room.ts';
 import type {
     RallarCreateRoomInput,
     RallarJoinRoomInput,
@@ -108,6 +107,7 @@ import { waitForRoomPresence } from './room-presence.ts';
 import { captureRoomSession } from './room-session-fence.ts';
 import { createRoomSession } from './room-session.ts';
 import type { RallarRoomStateStorePort } from './room-state-store.ts';
+import { createRoomTimeOperations, type RoomTimeOperations } from './time/room-time-operations.ts';
 import { grantRoomTopic, revokeRoomTopic } from './topic-grants/room-topic-grant-workflows.ts';
 import {
     archiveRoom,
@@ -139,7 +139,11 @@ export interface CreateBrowserRallarRoomsInput {
 }
 
 export interface BrowserRallarRooms extends RoomTimeOperations, RoomDirectorOperations {
-    watchAccess(room: GroupRef, listener: (access: RoomAccessObservation) => void, options?: { readonly signal?: AbortSignal }): RallarUnsubscribe;
+    watchAccess(
+        room: GroupRef,
+        listener: (access: RoomAccessObservation) => void,
+        options?: { readonly signal?: AbortSignal; }
+    ): RallarUnsubscribe;
     state(): RallarRoomState;
     list(): readonly RallarRoomSummary[];
     refresh(input?: StateScope | RallarScopedOperationOptions): Promise<RallarRoomState>;
@@ -373,7 +377,7 @@ function createRoomEntryOperations(
                     ...rooms,
                     newGroupId: input.newGroupId,
                     room,
-                    leaveRoom
+                    leaveRoomToEnd
                 })
             ),
         join,
