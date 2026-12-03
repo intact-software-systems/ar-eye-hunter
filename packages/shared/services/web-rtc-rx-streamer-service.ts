@@ -8,6 +8,7 @@ import {
 } from '../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
+import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import {
     ALInboundMessageRuntime,
     type ALInboundRuntimeStores,
@@ -175,7 +176,9 @@ export class WebRtcRxStreamerService {
                 },
                 onControlMessage: async (msg) => {
                     const admitted = await this.multicast.acceptControlMessage(msg);
-                    return admitted.kind === 'storage-unavailable' ? admitted : undefined;
+                    return admitted.kind === 'storage-unavailable' || isALControlIdentityConflict(admitted)
+                        ? admitted
+                        : undefined;
                 },
                 forwardMessage: async ({ msg, fromPeerId }) => {
                     await this.multicast.forwardIfRequired(msg, fromPeerId);

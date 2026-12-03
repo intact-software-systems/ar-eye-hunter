@@ -606,21 +606,6 @@ moved or changed test.
       }
     },
     {
-      "id": "alm-outbound-control-conflict-single-write",
-      "domain": "ALM outbound control admission conflict retention",
-      "owner": "Rallar shared maintainers",
-      "summary": "A control admission that loses its conditional write spends one backend attempt and retains replayable admit-control work instead of retrying inside the owner. Executable assertion: “answers pending-control for a backend conflict without an inner retry”.",
-      "semanticCoverage": "packages/tests/shared/alm/al-outbound-control-admission.test.ts#answers pending-control for a backend conflict without an inner retry",
-      "coverageRelation": "The test drives the real control owner over an in-memory admission backend whose write raises the typed conflict, then decodes the work row the owner retained through its queue port.",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "ALAdmissionWorkBackend.write called by ALOutboundControlAdmission.admit",
-        "observableEffect": "Each write submits one conditional control-history commit to the authoritative admission backend.",
-        "requiredConstraint": "One admit call spends exactly one backend write; a lost conditional write becomes retained admit-control work rather than an inner retry.",
-        "failureRationale": "The pending-control answer and the retained row are produced identically by an owner that silently retried its write first, so only the count excludes a hidden inner retry that would re-apply an accepted control under a stale fence."
-      }
-    },
-    {
       "id": "alm-outbound-control-write-free-no-batch",
       "domain": "ALM outbound control admission work wake",
       "owner": "Rallar shared maintainers",
@@ -9625,17 +9610,6 @@ moved or changed test.
       "owner": "Rallar shared maintainers",
       "rationale": "The absent reservation is the only witness that a write-free control started no batch; the queue contents and the admission result are identical either way.",
       "semanticCoverage": "packages/tests/shared/alm/al-outbound-control-admission.test.ts#starts a work batch only for a control admission that wrote"
-    },
-    {
-      "id": "test-structure-coupling-d58f46e97b581e00",
-      "path": "packages/tests/shared/alm/al-outbound-control-admission.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "alm-outbound-control-conflict-single-write",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Rallar shared maintainers",
-      "rationale": "The single write invocation is what forbids an inner optimistic retry; the pending-control answer and the retained work row both hold either way.",
-      "semanticCoverage": "packages/tests/shared/alm/al-outbound-control-admission.test.ts#answers pending-control for a backend conflict without an inner retry"
     },
     {
       "id": "test-structure-coupling-1dca6ab0819a3459",

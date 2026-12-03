@@ -130,7 +130,7 @@ it('reads a re-stated row once and claims it once before the batch\'s next claim
     expect(harness.log).toEqual(['run:in-flight', 'read:parked', 'run:parked']);
 });
 
-it('reads at most a page of expedited rows before the batch\'s next claim', async () => {
+it('reads at most a page of expedited rows before the batch\'s next claim, and runs them in the order they parked', async () => {
     const harness = createExpediteHarness(2);
     const open = await startBatchHeldOn(harness, 'in-flight');
 
@@ -139,7 +139,37 @@ it('reads at most a page of expedited rows before the batch\'s next claim', asyn
 
     await expect.poll(() => harness.log).toHaveLength(7);
     await harness.handler.dispose();
-    expect(harness.log).toEqual(['run:in-flight', 'read:a', 'read:b', 'run:a', 'read:c', 'run:c', 'run:b']);
+    expect(harness.log).toEqual(['run:in-flight', 'read:a', 'read:b', 'run:a', 'read:c', 'run:b', 'run:c']);
+});
+
+it('reruns an expedited row in its own place, ahead of a row parked after it, and both ahead of the selection', async () => {
+    const harness = createExpediteHarness(16);
+    let firstRuns = 0;
+    harness.answers.set('first', () => ({ status: (firstRuns += 1) === 1 ? 'retry' : 'completed' }));
+    const openFirst = harness.hold('first');
+    const openInFlight = harness.hold('a-in-flight');
+    await harness.port.retainIfAbsent(newWorkEntry('AL_TEST', 'a-in-flight'));
+    await harness.port.retainIfAbsent(newWorkEntry('AL_TEST', 'z-selected'));
+    harness.handler.committed(AL_WORK_UNDESCRIBED_COMMIT);
+    await expect.poll(() => harness.log).toContain('run:a-in-flight');
+
+    await retainExpedited(harness, ['first']);
+    openInFlight();
+    await expect.poll(() => harness.log).toContain('run:first');
+    await retainExpedited(harness, ['second']);
+    openFirst();
+
+    await expect.poll(() => harness.log).toContain('run:z-selected');
+    await harness.handler.dispose();
+    expect(harness.log).toEqual([
+        'run:a-in-flight',
+        'read:first',
+        'run:first',
+        'read:second',
+        'run:first',
+        'run:second',
+        'run:z-selected'
+    ]);
 });
 
 it('counts each row that joined the batch after its selection as expedited, and the claims it selected as not', async () => {
