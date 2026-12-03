@@ -2413,6 +2413,20 @@ and added one row to the matrix.
     frame lost behind a churner. Unblocked by: nothing. Meets: the RTC routing in
     `packages/shared/multicast/room-authority/` and the browser overlay, and the bundle budgets
     (P9); the design names the rest.
+    - **Rulings.** Eight, asked one at a time in #1011, recommended option first. The answers, word
+      for word: 1, "O1 drain, then leave (Recommended)"; 2, "At the drain's end (Recommended)"; 3,
+      "Half the overlap (Recommended)"; 4, "Presence session state (Recommended)"; 5, "State it as a
+      1.0 limit (Recommended)"; 6, "Drain passes the hold (Recommended)"; 7, "Switch waits for the
+      drain (Recommended)"; 8, "Only a relay may drain (Recommended)". On 2026-11-30: 1, O1, drain then leave; 2, `rooms.leave` resolves at the drain's
+      end; 3, the relay keeps relaying for half the overlap; 4, the mark is a presence session
+      state; 5, a relay that unloads or crashes is a stated 1.0 limit; 6, a drain passes a
+      commanded room's hold. On 2026-12-02: 7, a room switch waits for the drain; 8, only a relay
+      may drain.
+    - **Build.** In #1011: a relay's `rooms.leave` drains first, the server marks only a relay, the
+      planner leaves a draining session out, and the limits page states what remains. Accepted on
+      2026-12-02: eight local `six-agent-churn` runs over `rtc` in a row from `1d61f0de8` passed. In
+      five of them a stable subscriber sat behind a leaving churner, and none lost a frame. The
+      figures are in `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`.
 
 ### Notes for the maintainer, not queued
 

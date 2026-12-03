@@ -13,7 +13,17 @@ import { describe, expect, it } from 'vitest';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { createMutationCommand, createMutationFacts, createMutationRead } from '../group-state-concurrency-test-fixtures.ts';
 
-import { groupRef, groupSessionStorageKey, groupStorageKey, presenceFor, SCOPE, storagePart, storedEntry } from './group-mutation-test-runtime.ts';
+import {
+    createAcceptedLayoutRow,
+    createRelayAcceptedLayoutRow,
+    groupRef,
+    groupSessionStorageKey,
+    groupStorageKey,
+    presenceFor,
+    SCOPE,
+    storagePart,
+    storedEntry
+} from './group-mutation-test-runtime.ts';
 import { computeDescriptorMutation, GRANT_ROOM, requireWrite, seedGrantRoom } from './group-publication-grant-test-runtime.ts';
 import { SUBSCRIPTION_NOW_EPOCH_MS, writeClientSessionRow } from './group-topic-subscription-test-runtime.ts';
 
@@ -230,6 +240,199 @@ describe('heartbeat lease renewal classification', () => {
         expect(computed.outboxWrites).toHaveLength(1);
     });
 });
+
+describe('presence drain', () => {
+    const drain = (overrides: Partial<{ readonly principalId: string; readonly generationId: string; }> = {}) =>
+        createMutationCommand({
+            operation: 'drainPresence',
+            sessionId: 'alice-session',
+            input: {
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                reason: null,
+                principalId: overrides.principalId ?? 'alice',
+                generationId: overrides.generationId ?? 'generation-1'
+            }
+        });
+    const withStoredSession = (read: GroupMutationRead, session: GroupPresenceSession): GroupMutationRead => ({
+        ...read,
+        targetPresence: storedEntry(groupSessionStorageKey('alice-session'), session)
+    });
+
+    it('marks the caller\'s active session draining at the command\'s time and enqueues presence-summary work', () => {
+        const computed = requireWrite(computeGroupMutation({
+            command: drain(),
+            read: createRelayDrainRead(),
+            facts: createMutationFacts()
+        }));
+
+        expect(computed.guard.value).toEqual({
+            ...presenceFor('alice', 'alice-session', 'generation-1'),
+            drainingAtEpochMs: 2_000
+        });
+        expect(computed.event?.eventType).toBe('session-draining');
+        expect(computed.outboxWrites).toHaveLength(1);
+        expect(computed.receipt.outboxIds).toHaveLength(1);
+    });
+
+    // Ruling 8 of 2026-12-02: only a relay may drain, so a drain never re-plans a room around a session that relays nothing.
+    it.each(
+        [
+            ['a leaf, with one neighbour', { 'alice-session': ['bob-session'], 'bob-session': ['alice-session'] }],
+            ['a session the layout does not name', { 'bob-session': ['carol-session'], 'carol-session': ['bob-session'] }],
+            ['a member of a full mesh, whose neighbours are neighbours of each other', {
+                'alice-session': ['bob-session', 'carol-session'],
+                'bob-session': ['alice-session', 'carol-session'],
+                'carol-session': ['alice-session', 'bob-session']
+            }]
+        ] as const
+    )('answers a drain of %s in the accepted layout as a no-op', (name, nextHopsBySessionId) => {
+        const read = withAcceptedLayout(createHeartbeatRead(), nextHopsBySessionId);
+
+        const computed = computeGroupMutation({ command: drain(), read, facts: createMutationFacts() });
+
+        expect(computed.outcome, name).toBe('no-op');
+    });
+
+    it('answers a drain as a no-op while the room has no accepted layout, or one it removed', () => {
+        const removed = withAcceptedLayout(createHeartbeatRead(), createRelayDrainRead().acceptedLayoutRow!.snapshot.nextHopsBySessionId, 'removed');
+
+        for (const read of [createHeartbeatRead(), removed]) {
+            expect(computeGroupMutation({ command: drain(), read, facts: createMutationFacts() }).outcome).toBe('no-op');
+        }
+    });
+
+    it('answers a repeat on a draining session as a no-op that keeps the first instant', () => {
+        const read = createRelayDrainRead();
+        const draining = withStoredSession(read, { ...read.targetPresence!.value, drainingAtEpochMs: 1_500 });
+
+        const computed = computeGroupMutation({ command: drain(), read: draining, facts: createMutationFacts() });
+
+        expect(computed.outcome).toBe('no-op');
+    });
+
+    it('refuses a drain of a session that belongs to another principal', () => {
+        const read = createRelayDrainRead();
+        const bobs = withStoredSession(read, presenceFor('bob', 'alice-session', 'generation-1'));
+
+        expect(() => computeGroupMutation({ command: drain(), read: bobs, facts: createMutationFacts() }))
+            .toThrow(/target presence principal.*command|command slot identity/i);
+    });
+
+    it('writes nothing for a drain that names a stale generation', () => {
+        const computed = computeGroupMutation({
+            command: drain({ generationId: 'generation-0' }),
+            read: createRelayDrainRead(),
+            facts: createMutationFacts()
+        });
+
+        expect(computed.outcome).toBe('no-op');
+    });
+
+    it('writes nothing for a drain of a disconnected session', () => {
+        const read = createRelayDrainRead();
+        const disconnected = withStoredSession(read, {
+            ...read.targetPresence!.value,
+            status: 'disconnected',
+            disconnectedAtEpochMs: 1_500,
+            disconnectReason: 'closed'
+        });
+
+        const computed = computeGroupMutation({ command: drain(), read: disconnected, facts: createMutationFacts() });
+
+        expect(computed.outcome).toBe('no-op');
+    });
+
+    it('refuses a drain of a session that is not found, as the heartbeat does', () => {
+        const read: GroupMutationRead = { ...createRelayDrainRead(), targetPresence: null };
+
+        expect(() => computeGroupMutation({ command: drain(), read, facts: createMutationFacts() }))
+            .toThrow('Group presence session not found: alice-session');
+    });
+
+    it('keeps the drain instant across a heartbeat', () => {
+        const read = createHeartbeatRead();
+        const draining = withStoredSession(read, { ...read.targetPresence!.value, drainingAtEpochMs: 1_500 });
+        const heartbeat = createMutationCommand({
+            operation: 'heartbeatPresence',
+            sessionId: 'alice-session',
+            input: {
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                reason: null,
+                principalId: 'alice',
+                generationId: 'generation-1',
+                publicationKey: null,
+                lastHeartbeatAtEpochMs: 1_800,
+                expiresAtEpochMs: 12_000
+            }
+        });
+
+        const computed = requireWrite(computeGroupMutation({ command: heartbeat, read: draining, facts: createMutationFacts() }));
+
+        expect(computed.guard.value).toMatchObject({ drainingAtEpochMs: 1_500, lastHeartbeatAtEpochMs: 1_800 });
+    });
+
+    it.each(
+        [
+            ['keeps the drain across a re-PUT of the same generation', 'generation-1', null, 1_500],
+            ['clears the drain when a new generation connects', 'generation-2', 1_900, null]
+        ] as const
+    )('%s', (name, generationId, connectedAtEpochMs, drainingAtEpochMs) => {
+        const read = createHeartbeatRead();
+        // A connect reads the caller's live client sessions; none here admits its connection generation.
+        const draining: GroupMutationRead = {
+            ...withStoredSession(read, { ...read.targetPresence!.value, drainingAtEpochMs: 1_500 }),
+            targetClientSessions: []
+        };
+        const connect = createMutationCommand({
+            operation: 'connectPresence',
+            sessionId: 'alice-session',
+            input: {
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                reason: null,
+                principalId: 'alice',
+                generationId,
+                connectionGenerationId: `ws-${generationId}`,
+                publicationKey: null,
+                connectedAtEpochMs,
+                lastHeartbeatAtEpochMs: 1_950,
+                expiresAtEpochMs: 12_000
+            }
+        });
+
+        const computed = requireWrite(computeGroupMutation({ command: connect, read: draining, facts: createMutationFacts() }));
+
+        expect(computed.guard.value, name).toMatchObject({ status: 'active', generationId, drainingAtEpochMs });
+    });
+
+    it('answers a drain of a group that is no longer active as a no-op, so the leaver leaves at once', () => {
+        const read = createRelayDrainRead();
+        const expired: GroupMutationRead = {
+            ...read,
+            group: storedEntry(groupStorageKey(), { ...read.group!.value, expiresAtEpochMs: 1_500 })
+        };
+
+        const computed = computeGroupMutation({ command: drain(), read: expired, facts: createMutationFacts() });
+
+        expect(computed.outcome).toBe('no-op');
+    });
+});
+
+/** The heartbeat read with an accepted layout in which Alice's session relays. */
+function createRelayDrainRead(): GroupMutationRead {
+    return { ...createHeartbeatRead(), acceptedLayoutRow: createRelayAcceptedLayoutRow(groupRef('pure-room'), 'alice-session') };
+}
+
+function withAcceptedLayout(
+    read: GroupMutationRead,
+    nextHopsBySessionId: Readonly<Record<string, readonly string[]>>,
+    state: 'active' | 'removed' = 'active'
+): GroupMutationRead {
+    const row = createAcceptedLayoutRow(groupRef('pure-room'), nextHopsBySessionId);
+    return { ...read, acceptedLayoutRow: { ...row, snapshot: { ...row.snapshot, state } } };
+}
 
 function createHeartbeatRead(): GroupMutationRead {
     const base = createMutationRead();

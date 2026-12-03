@@ -310,10 +310,22 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks.
   - Removed by: Part of the one-lifecycle work above.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization). [T1]
-- **Change ruled; not started.** Over `rtc`, a member that relays live frames and leaves the room closes its lanes at once, and the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs. A live frame is not sent again. Make-before-break covers a planned re-plan, not a leave.
+- **Open: changed by #1011.** Over `rtc`, a member that relays live frames and leaves the room closes its lanes at once, and the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs. A live frame is not sent again. Make-before-break covers a planned re-plan, not a leave. #1011 makes `rooms.leave` of a relay drain first: the room re-plans without it while it still relays, and it departs half the overlap after its promotion, so a voluntary leave loses no live frame; the three entries below then remain.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
-  - Removed by: A fix designed first; the reproduction and design are open in #1011.
-  - Source: the membership-churn point of the publication workload family (#995); `packages/tests/shared/multicast/rtc-relay-leave-delivery.test.ts` in #1011. Ruled 2026-11-29: "Record it, queue a fix design (Recommended)". [P1, plan item 22]
+  - Removed by: The drain in #1011, accepted on 2026-12-02 in eight local `six-agent-churn` runs over `rtc`, five with a stable subscriber behind a leaving churner and no frame lost.
+  - Source: the membership-churn point of the publication workload family (#995); [plan item 22](../plans/active/alm-v1-production-readiness.md) and #1011. Ruled 2026-11-29: "Record it, queue a fix design (Recommended)"; ruled 2026-11-30: "O1 drain, then leave (Recommended)". [P1, plan item 22]
+- **Open: added by #1011.** A relay whose page unloads or crashes has no time to drain: the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
+  - Removed by: Nothing planned for 1.0.
+  - Source: [plan item 22](../plans/active/alm-v1-production-readiness.md) and #1011. Ruled 2026-11-30: "State it as a 1.0 limit (Recommended)". [plan item 22, ruling 5]
+- **Open: added by #1011.** A relay's departure that fails after its drain (a 5xx or a network failure) rejects `rooms.leave` and leaves the session marked draining, so the room keeps planning it out while it still relays over the layout it holds. It stays so until the app retries the leave, the page reconnects with a new presence generation, or the presence lease ends.
+  - Applies to: `rtc`; `rooms.leave` of a relay.
+  - Removed by: Nothing planned; retry the leave.
+  - Source: [API reference, `rooms.leave`](rallar-api-reference.md); `packages/tests/shared-web/rooms/leave-room-relay.test.ts`. [plan item 22]
+- **Open: added by #1011.** A drain's re-plan is frozen as any re-plan is while the room's lifecycle stage freezes topology work (`connecting`, `reconnecting`). The relay then sees no promotion, waits its 5 s cap and leaves as it did before the drain, so the members below it can lose live frames until the next layout. A drain the server does not mark because the room has already replaced the relay layout the browser holds leaves at once: the drain's answer names the newer accepted layout. A drain that fails (a 5xx after the retries, a timed-out command) leaves at once, as before the drain.
+  - Applies to: `rtc`; a relay that leaves while its room connects or reconnects.
+  - Removed by: Nothing planned.
+  - Source: `resolveGroupTopologyWorkDisposition` in [`resolve-group-topology-work-disposition.ts`](../packages/shared/api/group-lifecycle/resolve-group-topology-work-disposition.ts); `RELAY_DRAIN_PROMOTION_CAP_MS` in [`leave-room.ts`](../packages/shared-web/browser/rooms/leave-room.ts). [plan item 22]
 - **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed; for a send with no publisher proof that relay is the only witness of its content.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
@@ -458,7 +470,9 @@ Each line names the open pull request and the entries on this page it changes. N
   holds for every sender-chosen key.
 - #1010: how fast a lost server's closes run ([Delivery and repeats](#delivery-and-repeats), the
   presence entry): 1,000 sockets of one lost holder take about 94 s today, over the 90 s bound.
-- #1011: a relay that leaves ([Carriers](#carriers)); the reproduction and a fix design.
+- #1011: a relay that leaves ([Carriers](#carriers)): a relay's `rooms.leave` drains first, with
+  three limits it adds (a relay that unloads or crashes, a departure that fails after the drain, a
+  drain while the room's stage freezes re-plans).
 
 Built and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790), which
 the `durable-takeover` owner waits on after its cancel. Open and changing no entry here: #998 (lane

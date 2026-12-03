@@ -764,7 +764,7 @@ function createCoalescedReturnEntry(
     const common = {
         aggregateRef: returned.group,
         expireAtEpochMs: 10_000,
-        timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+        timing: { window: { debounceMs: 500, maxWaitMs: 5_000 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false, sessionDrainStarted: false },
         senderId: 'topology-service',
         origin: 'automatic',
         traceId: 'trace-compute-rtc-topology-work-write'

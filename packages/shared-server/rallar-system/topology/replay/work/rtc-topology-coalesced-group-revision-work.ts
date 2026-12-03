@@ -60,10 +60,20 @@ export interface TopologyReplanTiming {
     readonly replanNotBeforeEpochMs: number | null;
     /** This change brings the present members to the group's expected member count, so no arrival is left to coalesce (D288). */
     readonly expectedMembersArrived: boolean;
+    /** This change marks a present session draining: its relay waits on the layout without it, so nothing coalesces. */
+    readonly sessionDrainStarted: boolean;
 }
 
 /** The coalescing reason a series carries once its expected members have arrived; its due time no longer extends (D288). */
 export const TOPOLOGY_EXPECTED_MEMBERS_ARRIVED_REASON = 'expected-members-arrived';
+
+/** The coalescing reason a series carries once a session in it started draining; its due time no longer extends. */
+export const TOPOLOGY_SESSION_DRAINING_REASON = 'session-draining';
+
+const DUE_AT_ONCE_REASONS: readonly string[] = [
+    TOPOLOGY_EXPECTED_MEMBERS_ARRIVED_REASON,
+    TOPOLOGY_SESSION_DRAINING_REASON
+];
 
 export interface RtcTopologyCoalescedGroupRevisionInput {
     readonly aggregateRef: GroupRef;
@@ -89,9 +99,9 @@ export interface ComputeTopologyReplanDueAtInput {
 /**
  * The extending window keeps its coalescing benefit but cannot defer a replan
  * past the series' maximum wait (product decision 31). The change that brings
- * the expected members in is due at once, and later changes of that series no
- * longer extend it (D288). The layout-age floor is applied last because it is
- * short.
+ * the expected members in (D288), or that starts a session's drain, is due at
+ * once, and later changes of that series no longer extend it. The layout-age
+ * floor is applied last because it is short.
  */
 export function computeTopologyReplanDueAt(input: ComputeTopologyReplanDueAtInput): number {
     return Math.max(computeTopologyReplanWindowDueAt(input), input.timing.replanNotBeforeEpochMs ?? 0);
@@ -99,10 +109,10 @@ export function computeTopologyReplanDueAt(input: ComputeTopologyReplanDueAtInpu
 
 function computeTopologyReplanWindowDueAt(input: ComputeTopologyReplanDueAtInput): number {
     const { timing, previous } = input;
-    if (timing.expectedMembersArrived) {
+    if (timing.expectedMembersArrived || timing.sessionDrainStarted) {
         return Math.min(input.requestedAtEpochMs, previous?.dueAtEpochMs ?? input.requestedAtEpochMs);
     }
-    if (previous?.reasons.includes(TOPOLOGY_EXPECTED_MEMBERS_ARRIVED_REASON)) {
+    if (previous?.reasons.some((reason) => DUE_AT_ONCE_REASONS.includes(reason))) {
         return previous.dueAtEpochMs;
     }
     const windowOpenedAtEpochMs = previous?.windowOpenedAtEpochMs ?? input.requestedAtEpochMs;
@@ -177,11 +187,17 @@ function toFreshCoalescedGroupRevisionData(
                 previous: null,
                 timing: input.timing
             }),
-            reasons: input.timing.expectedMembersArrived
-                ? ['group-revision', TOPOLOGY_EXPECTED_MEMBERS_ARRIVED_REASON]
-                : ['group-revision']
+            reasons: toTopologyReplanReasons(input.timing)
         }
     };
+}
+
+function toTopologyReplanReasons(timing: TopologyReplanTiming): readonly string[] {
+    return [
+        'group-revision',
+        ...(timing.expectedMembersArrived ? [TOPOLOGY_EXPECTED_MEMBERS_ARRIVED_REASON] : []),
+        ...(timing.sessionDrainStarted ? [TOPOLOGY_SESSION_DRAINING_REASON] : [])
+    ];
 }
 
 function toMergedCoalescedGroupRevisionEntry(
@@ -547,6 +563,7 @@ function isValidTopologyReplanTiming(timing: TopologyReplanTiming): boolean {
     return isNonNegativeSafeInteger(window.debounceMs) &&
         isNonNegativeSafeInteger(window.maxWaitMs) &&
         typeof timing.expectedMembersArrived === 'boolean' &&
+        typeof timing.sessionDrainStarted === 'boolean' &&
         (timing.replanNotBeforeEpochMs === null || isNonNegativeSafeInteger(timing.replanNotBeforeEpochMs));
 }
 
