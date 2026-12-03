@@ -5,14 +5,15 @@ import { resolveRallarServerWsTopicDeclaration } from './resolve-rallar-server-w
 
 /**
  * Whether the payload resource's UTF-8 bytes exceed the limit of the declaration the message meets, else the given
- * limit. A declared limit binds every carrier; the WS server's own limit for an undeclared one is not advertised.
+ * limit: the WS server's own, which is not advertised, or none (`Infinity`) at a page, where only a declared limit
+ * binds. A limit that is not a number admits nothing, as the WS ingress always answered one.
  */
 export function isRallarServerWsOversizedPayload(
     topics: readonly Pick<RallarServerWsTopicDeclarations.Topic, 'topicId' | 'typeId' | 'maxPayloadBytes'>[],
     message: ALMessage,
-    undeclaredMaxPayloadBytes = Number.POSITIVE_INFINITY
+    undeclaredMaxPayloadBytes: number
 ): boolean {
     const maxPayloadBytes = resolveRallarServerWsTopicDeclaration(topics, message)?.maxPayloadBytes ??
         undeclaredMaxPayloadBytes;
-    return computeUtf8ByteLength(message.payload.resource) > maxPayloadBytes;
+    return !(computeUtf8ByteLength(message.payload.resource) <= maxPayloadBytes);
 }

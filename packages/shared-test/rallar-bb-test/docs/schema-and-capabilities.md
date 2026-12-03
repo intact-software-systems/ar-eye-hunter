@@ -824,8 +824,9 @@ No hosted manifest carries them.
   the send before it is staged: `rejected`, `failure: { kind: 'refused', reason: 'unsupported' }`, `attempts` 0. The
   receiver receives no copy.
 - `payload-over-declared-topic-limit`: the sender sends once (`ack: 'none'`) on `room.crdt` with type
-  `rallar.crdt.update.v1`, the one declaration the lane's API server states a `maxPayloadBytes` for (16 KiB), over the
-  cell's carrier, with a payload over that limit and under the page's own 64 KiB. The page refuses it at the origin:
+  `rallar.crdt.update.v1`, whose declaration on the lane's API server states a `maxPayloadBytes` of 16 KiB (its CRDT
+  sync types state 64 KiB, the page's own limit), over the cell's carrier, with a payload over that limit and under
+  the page's own 64 KiB. The page refuses it at the origin:
   `rejected`, `failure: { kind: 'refused', reason: 'oversized' }`, `attempts` 0, so no CRDT handler of the server sees
   it. The receiver only connects: the update topic's fanout is `none` and no receiver page opens its type, so it
   asserts no absence.

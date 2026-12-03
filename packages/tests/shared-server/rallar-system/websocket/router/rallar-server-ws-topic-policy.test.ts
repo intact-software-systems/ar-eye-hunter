@@ -121,6 +121,20 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
 });
 
 describe('decodeRallarServerWsTopicPolicy over the router\'s advertised policy', () => {
+    it('states no limit for a declaration whose limit is not a finite number, so the policy still decodes', () => {
+        const { router } = createPolicyFixture({});
+        router
+            .defineTopic({ topicId: 'app.open', participation: 'members', maxPayloadBytes: Number.POSITIVE_INFINITY })
+            .defineTopic({ topicId: 'app.broken', participation: 'members', maxPayloadBytes: Number.NaN });
+        const policy = router.getTopicPolicy();
+
+        expect(policy.topics.map((topic) => [topic.topicId, 'maxPayloadBytes' in topic])).toEqual([
+            ['app.open', false],
+            ['app.broken', false]
+        ]);
+        expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right).toStrictEqual(policy);
+    });
+
     it('decodes the policy the router reads, after a JSON round trip, to the same value', () => {
         const { router } = createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false });
         router
@@ -279,7 +293,8 @@ describe('the WS ingress and the shared payload-limit rule', () => {
         expect(await Promise.all(answers))
             .toEqual([undefined, 'overloaded', undefined, 'overloaded', undefined, 'overloaded']);
         // The advertised policy states the declared limits, so a page's answer is the server's on the first four.
-        expect(messages.map((message) => isRallarServerWsOversizedPayload(fixture.router.getTopicPolicy().topics, message)))
+        const advertised = fixture.router.getTopicPolicy().topics;
+        expect(messages.map((message) => isRallarServerWsOversizedPayload(advertised, message, Number.POSITIVE_INFINITY)))
             .toEqual([false, true, false, true, false, false]);
     });
 });

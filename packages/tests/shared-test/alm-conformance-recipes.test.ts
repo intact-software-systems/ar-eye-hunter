@@ -142,8 +142,8 @@ const TOPIC_POLICY_KEYS = [
 ] as const;
 
 /**
- * The topic-policy cell whose refused send names the CRDT update topic and type, the one declaration with a payload
- * limit the lane's server installs.
+ * The topic-policy cell whose refused send names the CRDT update topic and type, the declared payload limit of the
+ * lane's server that is under the page's own.
  */
 const DECLARED_LIMIT_KEY = 'payload-over-declared-topic-limit';
 

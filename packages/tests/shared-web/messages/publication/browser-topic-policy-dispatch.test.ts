@@ -285,6 +285,15 @@ describe('the send-time decision: the page asks the advertised topic policy befo
             expect(fixture.admitted).toEqual(['rtc']);
         });
 
+        it('hands to RTC a send whose topic the server does not carry, and no limit of another type of its id binds it there', async () => {
+            const policy = { ...LIMIT_POLICY, allowImplicitUserTopics: false };
+            const fixture = createTopicPolicyDispatchFixture({ policy, permissions: undefined });
+            const message = withResource(toRoomSend(fixture, 'room.typed-cap', 'other.v1'), `${AT_LIMIT}over`);
+
+            expect(await readDispatched(fixture, { message, leg: wsThenRtc, access: 'members' })).toMatchObject({ state: 'queued' });
+            expect(fixture.admitted).toEqual(['rtc']);
+        });
+
         it('does not hand to RTC a send over its topic\'s declared limit', async () => {
             const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
             const message = withResource(toRoomSend(fixture, 'room.capped-feed'), `${AT_LIMIT}o`);

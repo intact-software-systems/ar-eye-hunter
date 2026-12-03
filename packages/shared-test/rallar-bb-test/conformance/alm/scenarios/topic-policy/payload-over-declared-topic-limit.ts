@@ -13,8 +13,8 @@ import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolv
 import { toAlmCarrierOutcomeFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';
 
 /**
- * Over the 16 KiB the lane's API server declares for the CRDT update type on `room.crdt`, the only declaration with a
- * limit it installs, and under the page's own 64 KiB, which would refuse the send at its call instead.
+ * Over the 16 KiB the lane's API server declares for the CRDT update type on `room.crdt`, the one declared limit under
+ * the page's own 64 KiB (the CRDT sync types declare 64 KiB), which would refuse the send at its call instead.
  */
 const OVER_DECLARED_LIMIT_FILLER = 'x'.repeat(17_000);
 

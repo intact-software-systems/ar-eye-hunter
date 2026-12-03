@@ -363,7 +363,7 @@ export class BrowserRallarMessageDispatch {
         if (!carried && delivery.carrier === 'ws') {
             return toUnsupported('The WS server carries no such topic.');
         }
-        if (isRallarServerWsOversizedPayload(policy.topics, message)) {
+        if (isRallarServerWsOversizedPayload(policy.topics, message, Infinity)) {
             return { kind: 'refused', reason: 'oversized', detail: 'The payload is over its topic\'s declared limit.' };
         }
         // A connect that knows no server peer addresses no unicast to it.
