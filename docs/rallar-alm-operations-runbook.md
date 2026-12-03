@@ -264,7 +264,8 @@ process started; nothing resets them:
 - `refusalNacks`: what became of each refusal's NACK, summing to the `refused` total. `sent`:
   written to the sender's socket. `withheld`: held back by the connection's NACK budget.
   `unaddressed`: not sendable (a control or an undecodable frame, a frame claiming another sender,
-  or no open socket of the sender on this instance).
+  a closed connection, no open socket of the sender on this instance, or a NACK the control limits
+  refuse to build); none of these spends a token of the budget.
 - `peaks`: the most held for one connection or sender (frames and bytes in flight, live messages
   and bytes, tracks), each bucket's `deepestDraws`, and `farthestDeadlineAheadMs` for data and for
   an exempt signal.

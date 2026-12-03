@@ -21,7 +21,7 @@ export namespace WsQueueBoxServerCapacityNack {
         readonly newControlId: () => string;
         readonly liveDelivery: Pick<WsQueueBoxServerLiveDelivery, 'sendToResolvedPeer'>;
         readonly targetResolution: Pick<WsQueueBoxServerTargetResolution, 'resolvePeerIdForConnection'>;
-        readonly connectionCapacity: Pick<WsQueueBoxServerConnectionCapacity, 'admitRefusalNack'>;
+        readonly connectionCapacity: Pick<WsQueueBoxServerConnectionCapacity, 'holdsRefusalNack' | 'spendRefusalNack'>;
         readonly counts: WsQueueBoxServerCapacityCounts;
     }
 
@@ -69,7 +69,12 @@ export class WsQueueBoxServerCapacityNack {
         );
     }
 
-    /** A closed connection's budget is not opened again: its state left with it, and its NACK has no socket here. */
+    /**
+     * A token of the connection's budget is spent only for a NACK written: one the control limits refuse to build, or
+     * one no socket of the sender's here takes, spends nothing. A closed connection's budget is not opened again: its
+     * state left with it, and its NACK has no socket here. Every socket of the sender's here gets the NACK, under the
+     * budget of the connection the refused message came in.
+     */
     private sendNack(
         message: ALMessage,
         senderPeerId: string,
@@ -80,10 +85,6 @@ export class WsQueueBoxServerCapacityNack {
             return 'unaddressed';
         }
         const nowEpochMs = clock.nowMs();
-        // A replaced connection keeps its id, so the budget is keyed on the generation, as the connection gate is.
-        if (!connectionCapacity.admitRefusalNack(connection.generationId, nowEpochMs)) {
-            return 'withheld';
-        }
         const nack = toWsQueueBoxServerSenderNack({
             serverPeerId: this.#dependencies.serverPeerId,
             message,
@@ -92,9 +93,17 @@ export class WsQueueBoxServerCapacityNack {
             observedAtEpochMs: nowEpochMs,
             controlMsgId: this.#dependencies.newControlId()
         });
-        return nack.right !== undefined &&
-                liveDelivery.sendToResolvedPeer({ peerId: senderPeerId, message: nack.right }) > 0
-            ? 'sent'
-            : 'unaddressed';
+        if (nack.right === undefined) {
+            return 'unaddressed';
+        }
+        // A replaced connection keeps its id, so the budget is keyed on the generation, as the connection gate is.
+        if (!connectionCapacity.holdsRefusalNack(connection.generationId, nowEpochMs)) {
+            return 'withheld';
+        }
+        if (liveDelivery.sendToResolvedPeer({ peerId: senderPeerId, message: nack.right }) === 0) {
+            return 'unaddressed';
+        }
+        connectionCapacity.spendRefusalNack(connection.generationId, nowEpochMs);
+        return 'sent';
     }
 }

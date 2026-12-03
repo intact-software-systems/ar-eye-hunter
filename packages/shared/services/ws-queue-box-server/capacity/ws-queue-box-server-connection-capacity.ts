@@ -51,7 +51,7 @@ export class WsQueueBoxServerConnectionCapacity {
      * the sender gate refuses its message.
      */
     admitFrame(connectionKey: string, frame: WsQueueBoxServerFrame, nowEpochMs: number): WsQueueBoxServerFrameHold {
-        const state = this.#statesByConnectionKey.get(connectionKey) ?? this.createState(connectionKey, nowEpochMs);
+        const state = this.readState(connectionKey, nowEpochMs);
         const decision = computeWsQueueBoxServerFrameAdmission({
             limits: this.#limits,
             frame,
@@ -69,12 +69,16 @@ export class WsQueueBoxServerConnectionCapacity {
     }
 
     /**
-     * Spends one of the connection's refusal NACK tokens, when it holds one. It judges no frame: an outgoing NACK is
-     * not a frame the connection sent. A connection that has sent no frame yet starts its state here.
+     * Whether the connection's refusal NACK budget holds a token now, read without spending. It judges no frame: an
+     * outgoing NACK is not a frame the connection sent. A connection that has sent no frame yet starts its state here.
      */
-    admitRefusalNack(connectionKey: string, nowEpochMs: number): boolean {
-        const state = this.#statesByConnectionKey.get(connectionKey) ?? this.createState(connectionKey, nowEpochMs);
-        return state.refusalNacks.allowAt(nowEpochMs);
+    holdsRefusalNack(connectionKey: string, nowEpochMs: number): boolean {
+        return this.readState(connectionKey, nowEpochMs).refusalNacks.isAllowedAt(nowEpochMs);
+    }
+
+    /** Spends one token for a refusal NACK written to a socket, in the turn that read the budget holding it. */
+    spendRefusalNack(connectionKey: string, nowEpochMs: number): void {
+        this.readState(connectionKey, nowEpochMs).refusalNacks.allowAt(nowEpochMs);
     }
 
     /** A frame that settles after its connection closed releases the dropped state, never a later connection's. */
@@ -113,6 +117,10 @@ export class WsQueueBoxServerConnectionCapacity {
                 state.bytesInFlight -= frameBytes;
             }
         };
+    }
+
+    private readState(connectionKey: string, nowEpochMs: number): WsQueueBoxServerConnectionFrameState {
+        return this.#statesByConnectionKey.get(connectionKey) ?? this.createState(connectionKey, nowEpochMs);
     }
 
     private createState(connectionKey: string, nowEpochMs: number): WsQueueBoxServerConnectionFrameState {

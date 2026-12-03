@@ -6806,8 +6806,9 @@ components:
               type: integer
               minimum: 0
               description: >-
-                Not sendable: a control, an undecodable frame, a frame claiming another sender, or a sender with no
-                open socket in this process.
+                Not sendable: a control, an undecodable frame, a frame claiming another sender, a closed connection, a
+                sender with no open socket in this process, or a NACK the control limits refuse to build. None of
+                these spends a token of the connection's budget.
         peaks:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityPeaks'
         longestKeys:

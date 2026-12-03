@@ -309,7 +309,11 @@ answered, and neither is a connection that is no longer open, whose budget state
 is not started again. Each connection generation has a budget of refusal NACKs,
 `connection.refusalNackRate` (10 a second, burst 10), a third bucket in the
 connection gate's state, dropped with that state on close and on `dispose`. A
-refusal past the budget is still a refusal, answered with no NACK. On the direct
+refusal past the budget is still a refusal, answered with no NACK. A token is
+spent only for a NACK written: one the control limits refuse to build (an id
+long enough to fill the payload), or one no socket of the sender's here takes,
+spends nothing. A sender with two sockets here gets the NACK on both, under the
+one budget of the connection generation its refused message came in. On the direct
 path, which no frame started, the first refusal NACK starts the connection's
 state. A NACK the server writes is not a frame the connection gate judges.
 
