@@ -41,8 +41,8 @@ import {
     GROUP_GUEST_SEAT_DEADLINE_TOPIC,
     groupGuestSeatDeadlineRoute
 } from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
-import { toSessionSeatSettlement } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline.ts';
 import { GroupSessionDeadlineService } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline-service.ts';
+import { toSessionSeatSettlement } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline.ts';
 import { GroupSessionViewWatch } from '@shared-server/rallar-system/group-state/schedule/group-session-view-watch.ts';
 import {
     decodeGroupTimelineDeadline,
@@ -481,6 +481,7 @@ function createRuntimeTopology(
     input.backgroundTasks.register(rtcTopology.stop);
     const topology = createApiV1TopologyServices({
         pendingReplanReader: mutation.resourceInboxRepository.entries,
+        pendingPresenceSummaryWorkReader: mutation.resourceInboxRepository.entries,
         runtimeStateRepository: mutation.runtimeStateRepository,
         groupStateRepository: mutation.groupsRepository,
         groupStateService: mutation.groupStateService,
@@ -794,9 +795,13 @@ function startSessionDeadlines({ appInbox, runtime, mutation, input }: StartSess
         outboxQueueReader: runtime.outboxQueueReader,
         nowEpochMs: input.nowEpochMs,
         enqueue: async (command, traceId) => {
-            if (command.kind === 'seat-settlement') return await runtime.groupStateInboxService.enqueueSessionSeatSettlement({
-                command: toSessionSeatSettlement(command), atEpochMs: input.nowEpochMs(), traceId
-            });
+            if (command.kind === 'seat-settlement') {
+                return await runtime.groupStateInboxService.enqueueSessionSeatSettlement({
+                    command: toSessionSeatSettlement(command),
+                    atEpochMs: input.nowEpochMs(),
+                    traceId
+                });
+            }
             const admitted = await service.wake.enqueue({ command, traceId });
             if (admitted.left !== undefined) {
                 throw new Error(admitted.left.message);

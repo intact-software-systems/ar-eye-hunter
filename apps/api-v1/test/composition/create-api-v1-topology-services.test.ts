@@ -97,6 +97,9 @@ function createServicesInput(
             findByKey: () => Promise.reject(new Error('pending replan not read by construction test')),
             readPendingByTopicAndContextId: () => Promise.reject(new Error('pending replan not read by construction test'))
         },
+        pendingPresenceSummaryWorkReader: {
+            countPendingByTopicAndContextId: () => Promise.reject(new Error('pending presence-summary work not read by construction test'))
+        },
         runtimeStateRepository,
         groupStateRepository: new GroupStateRepository(
             runtimeStateRepository,

@@ -109,6 +109,8 @@ export interface ApiV1RouteInstallerTopology {
         }>;
     readonly readPlannedLayoutFingerprint:
         graphTopologyRoutes.GraphTopologyRouteDependencies['readPlannedLayoutFingerprint'];
+    readonly readPendingPresenceSummaryWorkCount:
+        graphTopologyRoutes.GraphTopologyRouteDependencies['readPendingPresenceSummaryWorkCount'];
 }
 
 export interface ApiV1RouteInstallerAdminServices {
@@ -386,6 +388,7 @@ function registerApiV1StateRoutes<
         adminClientIds: input.topology.adminClientIds,
         readLifecyclePolicy: (ref) => input.topology.groupStateRepository.readLifecyclePolicy(ref),
         readPlannedLayoutFingerprint: input.topology.readPlannedLayoutFingerprint,
+        readPendingPresenceSummaryWorkCount: input.topology.readPendingPresenceSummaryWorkCount,
         reshapeGates: input.runtime.rtcTopologyExecutionRepository,
         strictReadAuthorization: input.strictReadAuthorization,
         now: input.nowEpochMs

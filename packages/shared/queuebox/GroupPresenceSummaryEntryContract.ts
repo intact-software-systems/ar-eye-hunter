@@ -44,6 +44,11 @@ const WORK_KEYS = [
 ] as const;
 const RESOURCE_ENTRY_STATUSES = new Set<string>(Object.values(EntityStatus));
 
+/** The queue context every presence-summary work row of one group shares. */
+export function toGroupPresenceSummaryContextId(ref: GroupRef): string {
+    return JSON.stringify([ref.applicationId, ref.workspaceId, ref.groupId]);
+}
+
 export function computeGroupPresenceSummaryEntry(
     work: GroupPresenceSummaryWorkData,
     senderId: string,
@@ -57,11 +62,7 @@ export function computeGroupPresenceSummaryEntry(
         `presence=${work.acceptedCausalRevision.presenceRevision}`
     ].join(';');
     const resourceId = [work.commandId, work.effectKind, causalIdentity].join(':');
-    const contextId = JSON.stringify([
-        work.aggregateRef.applicationId,
-        work.aggregateRef.workspaceId,
-        work.aggregateRef.groupId
-    ]);
+    const contextId = toGroupPresenceSummaryContextId(work.aggregateRef);
     const key = toAppQueueKey({
         topicId: GROUP_PRESENCE_SUMMARY_TOPIC,
         resourceId,

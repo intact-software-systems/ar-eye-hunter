@@ -1,6 +1,6 @@
-import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
-import { readRoomGuestRequest, assertRoomGuestSeat } from '@shared-server/http/room-guest-request.ts';
+import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
+import { assertRoomGuestSeat, readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
 import type {
     GraphDiagnosticReadOptions,
@@ -35,6 +35,7 @@ import type {
 } from '@shared-server/rallar-system/topology/planning/group-topology-planning-authority.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
+import type { GroupStateRouteDependencies } from '../group-state/group-state-route-contracts.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 import { toApiMutationRouteFailure } from './api-mutation-route-failure.ts';
 import { readApiMutationRouteRequestId } from './api-mutation-route-ingress.ts';
@@ -47,7 +48,7 @@ import {
     toGraphTopologyErrorResponse as toErrorResponse,
     toGraphTopologyMutationErrorResponse as toMutationErrorResponse
 } from './graph-topology-route-errors.ts';
-import { readGroupFormationView } from './group-formation-view-read.ts';
+import { readGroupFormationView, type ReadGroupFormationViewDependencies } from './group-formation-view-read.ts';
 
 const GROUP_TOPOLOGY_PATH = '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology';
 
@@ -91,7 +92,7 @@ export interface GraphTopologyRoutePlanning {
 }
 
 export interface GraphTopologyRouteDependencies {
-    readonly isTemporaryGroupAvailable: import('../group-state/group-state-route-contracts.ts').GroupStateRouteDependencies['isTemporaryGroupAvailable'];
+    readonly isTemporaryGroupAvailable: GroupStateRouteDependencies['isTemporaryGroupAvailable'];
     readonly groupStateService: GraphTopologyGroupStateService;
     readonly graphDiagnostics: GraphTopologyRouteGraphDiagnostics;
     readonly topologyQuery: GraphTopologyRouteQuery;
@@ -104,6 +105,8 @@ export interface GraphTopologyRouteDependencies {
     readonly readLifecyclePolicy: (ref: GroupRef) => Promise<GroupLifecyclePolicyRead>;
     /** The planned slot's stored topology-input fingerprint; null before a planning cycle stored one. */
     readonly readPlannedLayoutFingerprint: (ref: GroupRef) => Promise<string | null>;
+    readonly readPendingPresenceSummaryWorkCount:
+        ReadGroupFormationViewDependencies['readPendingPresenceSummaryWorkCount'];
     readonly reshapeGates: Pick<RtcTopologyExecutionRepository, 'readTopologyReshapeGate'>;
     readonly strictReadAuthorization: boolean;
     readonly now: () => number;
@@ -164,10 +167,14 @@ export function registerGraphTopologyRoutes(
                 const guest = await readRoomGuestRequest(c.req, groupRef);
                 const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
                 if (guest) {
-                    if (!await availableGuestSnapshot(snapshot, deps.now(), deps.isTemporaryGroupAvailable)) throw authorizationDenied('Event access has ended.');
+                    if (!await availableGuestSnapshot(snapshot, deps.now(), deps.isTemporaryGroupAvailable)) {
+                        throw authorizationDenied('Event access has ended.');
+                    }
                     assertRoomGuestSeat(guest, snapshot, deps.now());
                 }
-                else await assertCanReadGroupSnapshot(c.req, deps, snapshot);
+                else {
+                    await assertCanReadGroupSnapshot(c.req, deps, snapshot);
+                }
                 return c.json(await deps.topologyQuery.readTopologyView(groupRef));
             }
             catch (error) {

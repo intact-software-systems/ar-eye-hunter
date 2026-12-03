@@ -416,6 +416,7 @@ function createTopology(): ApiV1RouteInstallerTopology {
         },
         adminClientIds: ['admin'],
         readPlannedLayoutFingerprint: () => Promise.resolve(null),
+        readPendingPresenceSummaryWorkCount: rejectUnusedOperation,
         groupStateRepository: {
             isTemporaryGroupAvailable: rejectUnusedOperation,
             readLobbyOccupancy: rejectUnusedOperation,

@@ -1,5 +1,9 @@
 import * as vivaldiService from '@shared-graph/vivaldi-service.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
+import {
+    readPendingGroupPresenceSummaryWorkCount,
+    type PendingGroupPresenceSummaryWorkReader
+} from '@shared-server/rallar-system/group-state/presence/read-pending-group-presence-summary-work-count.ts';
 import type {
     CachedGroupStateService
 } from '@shared-server/rallar-system/group-state/snapshot/cached-group-state-service.ts';
@@ -55,6 +59,8 @@ export interface ApiV1TopologyReplayMetrics {
 export interface CreateApiV1TopologyServicesInput {
     /** The durable queue-entry reader the coalesced pending-replan row lives in. */
     readonly pendingReplanReader: PendingTopologyReplanReader;
+    /** The durable queue-entry reader the group's presence-summary work rows live in. */
+    readonly pendingPresenceSummaryWorkReader: PendingGroupPresenceSummaryWorkReader;
     readonly runtimeStateRepository: RuntimeStateRepositoryLike;
     readonly groupStateRepository: GroupStateRepository;
     readonly groupStateService: Pick<CachedGroupStateService, 'readSnapshotAtLeast'>;
@@ -75,6 +81,7 @@ export interface ApiV1TopologyServices {
     readonly topologyQuery: GroupTopologyConfigQueryService;
     readonly topologyPlanning: GroupTopologyPlanningService;
     readonly readPlannedLayoutFingerprint: (ref: GroupRef) => Promise<string | null>;
+    readonly readPendingPresenceSummaryWorkCount: (ref: GroupRef) => Promise<number>;
     readonly topologyConfigMutation: GroupTopologyConfigMutationService;
     readonly topologyReconfigureMutation: GroupTopologyReconfigureMutation;
     readonly topologyMutationOwners: TopologyAppInboxMutationOwners;
@@ -218,6 +225,8 @@ export function createApiV1TopologyServices(
         topologyQuery: topologyRuntimeOwners.query,
         topologyPlanning: topologyRuntimeOwners.planning,
         readPlannedLayoutFingerprint: (ref: GroupRef) => plannedLayoutFingerprints.findFingerprint(ref),
+        readPendingPresenceSummaryWorkCount: (ref: GroupRef) =>
+            readPendingGroupPresenceSummaryWorkCount(input.pendingPresenceSummaryWorkReader, ref),
         topologyConfigMutation,
         topologyReconfigureMutation,
         topologyMutationOwners: {

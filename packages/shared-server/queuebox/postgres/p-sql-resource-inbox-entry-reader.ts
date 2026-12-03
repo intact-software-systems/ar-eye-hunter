@@ -109,17 +109,21 @@ export class PSqlResourceInboxEntryReader {
 
     /** The live rows of one topic and context that the queue will still attempt: waiting (NEW, RETRY) or executing. */
     async readPendingByTopicAndContextId(topicId: string, contextId: string): Promise<readonly ResourceEntry[]> {
-        const now = this.now();
-        const rows = await this.sql<ResourceInboxRow[]>`
-            select *
-            from resource_inbox
-            where fk_ext_bank_id = ${contextId}
-              and ri_topic_id = ${topicId}
-              and ri_status = any(${[...NOT_COMPLETED_RETRYABLE_STATUSES]}::text[])
-              and expire_ts > ${now}
+        const statement = PSqlFragment.of`
+            select * ${this.toPendingRowsOf(topicId, contextId)}
             order by ri_row_id
         `;
+        const rows = await this.sql<ResourceInboxRow[]>(...statement.toStatement());
         return rows.map(toDomain);
+    }
+
+    /** How many rows `readPendingByTopicAndContextId` would return, without reading them. */
+    async countPendingByTopicAndContextId(topicId: string, contextId: string): Promise<number> {
+        const statement = PSqlFragment.of`
+            select count(*)::int as pending_count ${this.toPendingRowsOf(topicId, contextId)}
+        `;
+        const [row] = await this.sql<{ pending_count: number; }[]>(...statement.toStatement());
+        return row.pending_count;
     }
 
     async findAllKeys(): Promise<Key[]> {
@@ -209,6 +213,16 @@ export class PSqlResourceInboxEntryReader {
             reads[Number(row.key_ordinal) - 1] = toResourceInboxStatusRead(row);
         }
         return reads;
+    }
+
+    private toPendingRowsOf(topicId: string, contextId: string): PSqlFragment {
+        return PSqlFragment.of`
+            from resource_inbox
+            where fk_ext_bank_id = ${contextId}
+              and ri_topic_id = ${topicId}
+              and ri_status = any(${[...NOT_COMPLETED_RETRYABLE_STATUSES]}::text[])
+              and expire_ts > ${this.now()}
+        `;
     }
 }
 

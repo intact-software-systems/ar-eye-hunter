@@ -9316,6 +9316,7 @@ components:
         - layoutStale
         - pending
         - heldReshape
+        - pendingPresenceSummaryWorkCount
         - maxFormationAttempts
         - condition
         - remediation
@@ -9369,6 +9370,14 @@ components:
           anyOf:
             - { $ref: '#/components/schemas/HeldTopologyReshape' }
             - { type: 'null' }
+        pendingPresenceSummaryWorkCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            How many of the group's presence-summary work rows the queue will still attempt (waiting, in a retry's
+            backoff or executing), counted at this read after the snapshot causalRevision names; 0 when no summary
+            delta is outstanding. A row that exhausted its attempts or expired is not counted.
         groupRef:
           $ref: '#/components/schemas/GroupRef'
         lifecycleState:

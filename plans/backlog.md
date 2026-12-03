@@ -598,11 +598,6 @@ and it has no status list.
   `RALLAR_BLACK_BOX_HISTORY_UNAVAILABLE` after the first eviction, because the runner keeps no record of each
   command's first event ordinal. Such a record would make the wait exact under `recent`; nothing needs it while every
   lane runs a `full` history.
-- No read states that a group's presence-summary work is outstanding, so a
-  page or a lane cannot tell a settled room from one whose summary delta is
-  still due. The formation view carries the group's causal revision and
-  nothing about summary work. Ruled its own slice (D642): the server exposes
-  it, as a read-time count on the formation read.
 - The nearest-rank percentile stays copied in four `.mjs` scripts
   (`apps/api-v1/scripts/perf/compare-api-v1-state-write-results.mjs`,
   `apps/api-v1/scripts/perf/pool-api-v1-state-write-results.mjs`,
@@ -1515,7 +1510,8 @@ and it has no status list.
   (D-6). Declaring the shape needs a director, with its re-plans and leader
   semantics, or a preferred source in the topology config.
 - The settle (D647) does not close these windows: an older presence-summary row
-  expanding after the barrier (D642's outstanding-work read), an `rtt-refresh`
+  expanding after the barrier (the formation read states it as
+  `pendingPresenceSummaryWorkCount`, which the settle does not wait on), an `rtt-refresh`
   promotion (`pending` never reports it), a heartbeat that drops or restores a
   session or the presence expiry reconciliation that runs every 60 s
   (`DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS`,
