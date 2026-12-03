@@ -539,8 +539,9 @@ and it has no status list.
   enqueues, within 90 s, a close dated at the lapse, recorded when it runs; a
   presence the generation policy admits, stamped after the recorded close,
   naming a generation older than the one the row records, as when two sockets of
-  one session close newer first; and a presence naming a generation whose close
-  row has been removed.
+  one session close newer first, as after a later socket of the session has
+  closed too; and a presence naming a generation whose close row has been
+  removed.
 - The measured pub/sub operating envelope: subscription and permission churn,
   and slow consumers.
 - The page snapshot read lists each group's publication grants after its three
