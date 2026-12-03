@@ -26,6 +26,7 @@ import { toALOutboundEndingRefusals } from '@shared/alm/outbound/control/to-al-o
 import type { ALOutboundFirstHopWaitSnapshot } from '@shared/alm/outbound/first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALOutboundFirstHopTimeoutEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import { computeALOutboundPeerRefusalWrite } from '@shared/alm/outbound/transition-al-outbound-pending-ack.ts';
+import { validateALOutboundControlAdmission } from '@shared/alm/outbound/validate-al-outbound-control-admission.ts';
 
 import {
     createDefaultOutboundTestRuntime,
@@ -796,6 +797,104 @@ describe('a terminal NACK while its receipt owes another recipient', () => {
         });
         expect(toALOutboundControlSettlements(candidate, 'trace')).toEqual([
             expect.objectContaining({ kind: 'acknowledgement', complete: true, outsideAudienceRecipientPeerIds: ['r2'] })
+        ]);
+    });
+});
+
+describe('an outside-audience answer for a recipient that refused, under `receiver`', () => {
+    const SENT: ALStoredOutboundMessage = {
+        msgId: 'm',
+        reference: {
+            key: { topicId: 'AL_OUTBOUND_MESSAGE', resourceId: 'scope', contextId: 'm' },
+            typeId: 'AL_OUTBOUND_MESSAGE',
+            scope: 'scope',
+            msgId: 'm',
+            senderId: 'self',
+            identity: 'm',
+            expiresAtMs: 60_000
+        },
+        supersedenceKey: undefined,
+        unicastPeerId: null,
+        orderingTrackKey: null,
+        orderingSeq: null,
+        sentPositions: null,
+        policy: {
+            persist: true,
+            ackTracking: { ...RECEIVER_TRACKING, expectedPeerIds: ['a', 'b', 'c'], nextHopPeerIds: ['a', 'b'] },
+            retryTracking: null,
+            repairTracking: null,
+            supersedenceTracking: null
+        },
+        creationExpiry: 'creation-expiry',
+        ended: false
+    };
+    /** `a` confirmed, `b` refused with `stale`, `c` still owed. */
+    const REFUSED_B: ALOutboundPendingAckSnapshot = {
+        ...toReceipt('receiver', ['a']),
+        refusedPeers: [{ peerId: 'b', reason: 'stale' }]
+    };
+
+    function admit(parsed: ALControlAdmissionRead['parsed']) {
+        const candidate = computeALOutboundControlAdmission({
+            parsed,
+            source: 'peer',
+            carrier: 'rtc',
+            hopPeerIds: undefined,
+            targetMsgId: 'm',
+            nowMs: 1_000,
+            owner: 'self',
+            messageVersion: { msgId: 'm', version: 4 },
+            sent: SENT,
+            unreceiptedRepairAudience: undefined,
+            isRoomRepairedRelayedGapNack: false,
+            pending: REFUSED_B,
+            history: parsed.type === 'ack' ? { kind: 'acks', values: [] } : { kind: 'nacks', values: [] },
+            acknowledgements: [],
+            recipientProof: 'carrier-authenticated'
+        }, normalizeALRuntimeStoreRetention());
+        return { candidate, issues: validateALOutboundControlAdmission(candidate) };
+    }
+
+    function hopEndOfB(fromPeerId: string) {
+        return {
+            type: 'ack',
+            payload: toTestALAckPayload({
+                ackedMsgId: 'm',
+                fromPeerId,
+                toPeerId: 'self',
+                logicalRecipientPeerId: 'b',
+                status: 'subtree-complete-not-subscribed'
+            })
+        } as const;
+    }
+
+    const B_OUTSIDE = expect.objectContaining({ ackedPeerIds: ['a'], outsideAudiencePeerIds: ['b'], refusedPeers: [] });
+
+    it.each(
+        [
+            { name: 'its own hop-end that confirms nobody', parsed: hopEndOfB('b') },
+            { name: 'its hop-end forwarded by relay `a`', parsed: hopEndOfB('a') },
+            {
+                name: 'its explicit not-subscribed NACK',
+                parsed: {
+                    type: 'nack',
+                    payload: toTestALNackPayload({ msgId: 'm', fromPeerId: 'b', toPeerId: 'self', reason: 'not-subscribed' })
+                }
+            }
+        ] as const
+    )('$name is admitted and moves it outside, taking its refusal out', ({ parsed }) => {
+        const { candidate, issues } = admit(parsed);
+
+        expect(issues).toEqual([]);
+        expect(candidate.pending).toEqual({ kind: 'set', value: B_OUTSIDE });
+        expect(toALOutboundControlSettlements(candidate, 'trace')).toEqual([
+            expect.objectContaining({
+                kind: 'acknowledgement',
+                unconfirmedRecipientPeerIds: ['c'],
+                refusedRecipientPeerIds: [],
+                outsideAudienceRecipientPeerIds: ['b'],
+                complete: false
+            })
         ]);
     });
 });

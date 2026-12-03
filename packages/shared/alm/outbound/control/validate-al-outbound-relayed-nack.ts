@@ -6,7 +6,7 @@ import {
     isALOutboundUnreceiptedRepairRecipient
 } from './is-al-outbound-expected-repair-peer.ts';
 import { toALOutboundRefusalIssue, type ALOutboundControlIssue } from './read-al-outbound-recipient-proof.ts';
-import { toALOutboundReceiptClasses } from './to-al-outbound-receipt-classes.ts';
+import { toALOutboundUnsettledPeerIds } from './to-al-outbound-receipt-classes.ts';
 
 /**
  * A NACK that speaks for its logical recipient: it comes from a peer a repair may come from, or from a next hop of the
@@ -15,8 +15,8 @@ import { toALOutboundReceiptClasses } from './to-al-outbound-receipt-classes.ts'
  * receipted send's tracking. A send that tracks no receipt has no receipt to owe and no next hop to know: its relay
  * is the requester the repair authority planned a repair to, and the NACK names a recipient the send may be repaired
  * for (6c). A room send's gap NACK may also come from a relay the message never
- * went through, a new parent after a reshape: the repair authority planned a repair to it, and the receipt still owes
- * its recipient (6d). Under `hop` and `subtree` only the recipient's own NACK speaks for it, so one hop cannot speak
+ * went through, a new parent after a reshape: the repair authority planned a repair to it, and its recipient is one the
+ * receipt still owes or holds refused (6d). Under `hop` and `subtree` only the recipient's own NACK speaks for it, so one hop cannot speak
  * for another.
  */
 export function validateALOutboundRelayedNack(
@@ -24,9 +24,10 @@ export function validateALOutboundRelayedNack(
     nack: ALNackPayload
 ): readonly ALOutboundControlIssue[] {
     const unreceipted = read.unreceiptedRepairAudience !== undefined;
-    const owed = unreceipted
+    const unsettled = unreceipted
         ? isALOutboundUnreceiptedRepairRecipient(read, nack.logicalRecipientPeerId)
-        : read.pending !== undefined && isUnsettledRecipient(read.pending, nack.logicalRecipientPeerId);
+        : read.pending !== undefined &&
+            toALOutboundUnsettledPeerIds(read.pending).includes(nack.logicalRecipientPeerId);
     const fromExpectedPeer = unreceipted || read.isRoomRepairedRelayedGapNack ||
         isALOutboundRecipientControlSender(read, nack.fromPeerId);
     const ownWord = read.pending === undefined || isALReceiptModeOwnWord(read.pending.mode, nack);
@@ -34,7 +35,7 @@ export function validateALOutboundRelayedNack(
         ...(fromExpectedPeer
             ? []
             : [toALOutboundRefusalIssue(`AL ${nack.reason} NACK comes from no hop or recipient of this message`)]),
-        ...(owed
+        ...(unsettled
             ? []
             : [toALOutboundRefusalIssue(
                 unreceipted
@@ -45,13 +46,4 @@ export function validateALOutboundRelayedNack(
             ? []
             : [toALOutboundRefusalIssue(`AL ${nack.reason} NACK speaks for another recipient under a hop receipt`)])
     ];
-}
-
-/** Neither confirmed nor outside the audience: still owed, or refused. */
-function isUnsettledRecipient(
-    pending: NonNullable<ALControlAdmissionRead['pending']>,
-    recipientPeerId: string
-): boolean {
-    const classes = toALOutboundReceiptClasses(pending);
-    return classes.unconfirmedPeerIds.includes(recipientPeerId) || classes.refusedPeerIds.includes(recipientPeerId);
 }

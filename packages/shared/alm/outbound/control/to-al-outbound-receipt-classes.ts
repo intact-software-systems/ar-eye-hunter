@@ -33,6 +33,17 @@ export function toALOutboundReceiptClasses(receipt: ALOutboundReceiptPeers): ALO
 }
 
 /**
+ * The expected peers an outside-audience answer may still move outside: those the receipt still owes, and those that
+ * refused it, since an outside answer outranks a refusal. A confirmed peer stays confirmed, and one outside stays so.
+ * The explicit outside-audience NACK, a relayed NACK and the hop-end that stands for a `not-subscribed` NACK all ask
+ * this one question.
+ */
+export function toALOutboundUnsettledPeerIds(receipt: ALOutboundReceiptPeers): readonly string[] {
+    const classes = toALOutboundReceiptClasses(receipt);
+    return [...classes.unconfirmedPeerIds, ...classes.refusedPeerIds];
+}
+
+/**
  * The row's refusals that still stand: each of an expected peer that is neither acked nor outside the audience, the
  * first of each peer. Every writer of the row keeps its refused list to these.
  */

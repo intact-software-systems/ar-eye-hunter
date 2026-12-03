@@ -260,6 +260,24 @@ describe('a terminal NACK from one of three expected recipients', () => {
         expect(fixture.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
     });
 
+    it('moves a refused recipient outside the audience on its later hop-end that confirms nobody, and completes when the others confirm', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        await admitAll(fixture, [expiredNack(fixture.msg, 'b'), notSubscribedHopEnd(fixture.msg, 'b')]);
+
+        expect(await readReceipt(fixture)).toMatchObject({ outsideAudiencePeerIds: ['b'], refusedPeers: [] });
+
+        await admitAll(fixture, [recipientAck(fixture.msg, 'a'), recipientAck(fixture.msg, 'c')]);
+
+        expect(readReceiptFacts(fixture).at(-1)).toEqual(expect.objectContaining({
+            kind: 'acknowledgement',
+            confirmedRecipientPeerIds: ['a', 'c'],
+            refusedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: ['b'],
+            complete: true
+        }));
+        expect(fixture.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([]);
+    });
+
     it('takes the refusal out when the recipient that refused confirms afterwards, and completes as the other two confirm', async () => {
         const fixture = await createTerminalNackFixture('receiver');
         await admitAll(fixture, [expiredNack(fixture.msg, 'a'), recipientAck(fixture.msg, 'a')]);
@@ -530,6 +548,23 @@ function notSubscribedNack(msg: ALMessage, recipientPeerId: string): ALMessage {
             toPeerId: 'self',
             logicalRecipientPeerId: recipientPeerId,
             reason: 'not-subscribed',
+            observedAtEpochMs: Date.now()
+        })
+    );
+}
+
+/** The recipient's own hop-end that delivered nothing, which stands for its `not-subscribed` NACK. */
+function notSubscribedHopEnd(msg: ALMessage, recipientPeerId: string): ALMessage {
+    return newALAckControlMessage(
+        { v: 4, msgId: `hop-end-${recipientPeerId}`, ts: Date.now(), senderId: recipientPeerId, traceId: TRACE_ID },
+        toTestALAckPayload({
+            ackedMsgId: msg.id.msgId,
+            fromPeerId: recipientPeerId,
+            toPeerId: 'self',
+            originPeerId: 'self',
+            logicalRecipientPeerId: recipientPeerId,
+            carrier: 'ws',
+            status: 'subtree-complete-not-subscribed',
             observedAtEpochMs: Date.now()
         })
     );

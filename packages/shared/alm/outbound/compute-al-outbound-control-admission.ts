@@ -35,7 +35,7 @@ import {
 import { toALOutboundControlRepairHint } from './control/to-al-outbound-control-repair-hint.ts';
 import {
     isSameALOutboundReceiptClasses,
-    toALOutboundReceiptClasses
+    toALOutboundUnsettledPeerIds
 } from './control/to-al-outbound-receipt-classes.ts';
 import {
     toALOutboundEndingRefusals,
@@ -335,8 +335,7 @@ function computeAcknowledgedPendingAckWrite(read: ALControlAdmissionRead, ack: A
     if (current === undefined || accepted === undefined) {
         return { kind: 'remove' };
     }
-    const owedPeerIds = toALOutboundReceiptClasses(accepted).unconfirmedPeerIds;
-    const next = isALOutboundImpliedNotSubscribedAck(accepted.mode, ack, owedPeerIds)
+    const next = isALOutboundImpliedNotSubscribedAck(accepted.mode, ack, toALOutboundUnsettledPeerIds(accepted))
         ? acceptALOutboundOutsideAudienceNack(accepted, ack.logicalRecipientPeerId)
         : accepted;
     const movesHopLists = isALLogicalReceiptMode(current.mode) && completesHop(read.acknowledgements, ack);
