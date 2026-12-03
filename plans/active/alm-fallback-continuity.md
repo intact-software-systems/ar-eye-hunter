@@ -624,7 +624,7 @@ Fix round 6 (the ready run's hosted ALM observation, run 46987143070 at `90f7cc5
   hosted run saw send 4 taken. Sends 1 and 6, which nothing higher reaches WS before, stay exact, as do `from: rtc`,
   `to: ws` on all four and the recipients' in-order reading. `hand-over-track-order` already asserts its live send's
   legs alone, and `hand-over-ws-leg-reorder` asserts only its highest send.
-- The facade measured 341.7 of 342 KiB and the headless agent 444.5 of 445 KiB after this round.
+- The facade measured 341.6 of 342 KiB and the headless agent 444.4 of 445 KiB after this round.
 
 Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
 dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
@@ -634,8 +634,8 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
 changes browser code measures both bundle budgets after merging `main`:
 
-- the facade `browser/rallar.ts` measured 341.7 of 342 KiB after slice 1's sixth fix round (main's budget is 340);
-- the headless agent measured 444.5 of 445 KiB after the same round (main's budget is 443).
+- the facade `browser/rallar.ts` measured 341.6 of 342 KiB after slice 1's sixth fix round (main's budget is 340);
+- the headless agent measured 444.4 of 445 KiB after the same round (main's budget is 443).
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 
