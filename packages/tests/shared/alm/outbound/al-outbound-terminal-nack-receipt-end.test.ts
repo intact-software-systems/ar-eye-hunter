@@ -148,6 +148,27 @@ describe('a terminal NACK from one of three expected recipients', () => {
         }
     );
 
+    it.each([
+        { name: 'its own', logicalRecipientPeerId: 'b' },
+        { name: 'one naming the refused recipient', logicalRecipientPeerId: 'a' }
+    ])(
+        'ends the receipt on a confirmed recipient\'s terminal NACK ($name) and names the refusal that ends it',
+        async ({ logicalRecipientPeerId }) => {
+            const fixture = await createTerminalNackFixture('receiver');
+            await admitAll(fixture, [expiredNack(fixture.msg, 'a'), recipientAck(fixture.msg, 'b'), recipientAck(fixture.msg, 'c')]);
+            const settledBefore = fixture.settlements.length;
+
+            expect(await fixture.runtime.acceptControlMessage(staleNack(fixture.msg, 'b', logicalRecipientPeerId), 'peer'))
+                .toEqual({ kind: 'committed' });
+
+            expect(await readReceipt(fixture)).toBeUndefined();
+            expect(fixture.settlements.slice(settledBefore).filter(isReceiptFact)).toEqual([
+                toExpectedAcknowledgement(fixture.msg, 'receiver', ['b', 'c'], ['a']),
+                toExpectedExhaustion(fixture.msg, { mode: 'receiver', confirmedPeerIds: ['b', 'c'], unconfirmedPeerIds: ['a'], refuserPeerId: 'a' })
+            ]);
+        }
+    );
+
     it('ends the receipt at the third refusal when all three refuse', async () => {
         const fixture = await createTerminalNackFixture('receiver');
         await admitAll(fixture, [expiredNack(fixture.msg, 'a'), expiredNack(fixture.msg, 'b')]);
@@ -327,6 +348,21 @@ function expiredNack(msg: ALMessage, recipientPeerId: string): ALMessage {
             toPeerId: 'self',
             logicalRecipientPeerId: recipientPeerId,
             reason: 'expired',
+            observedAtEpochMs: Date.now()
+        })
+    );
+}
+
+/** A `stale` terminal NACK from `fromPeerId` that speaks for `logicalRecipientPeerId`. */
+function staleNack(msg: ALMessage, fromPeerId: string, logicalRecipientPeerId: string): ALMessage {
+    return newALNackControlMessage(
+        { v: 4, msgId: `stale-${fromPeerId}-${logicalRecipientPeerId}`, ts: Date.now(), senderId: fromPeerId, traceId: TRACE_ID },
+        toTestALNackPayload({
+            msgId: msg.id.msgId,
+            fromPeerId,
+            toPeerId: 'self',
+            logicalRecipientPeerId,
+            reason: 'stale',
             observedAtEpochMs: Date.now()
         })
     );

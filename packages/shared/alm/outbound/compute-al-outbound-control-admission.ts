@@ -38,7 +38,10 @@ import {
     toALOutboundOwedPeerIds,
     toALOutboundReceiptClasses
 } from './control/to-al-outbound-receipt-classes.ts';
-import { toALOutboundHopRefusedFact } from './control/to-al-outbound-receipt-exhausted-fact.ts';
+import {
+    resolveALOutboundRemovingRefusal,
+    toALOutboundHopRefusedFact
+} from './control/to-al-outbound-receipt-exhausted-fact.ts';
 import { toALOutboundEndedTimeoutEffectIds } from './control/write-al-outbound-timeout-completions.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from './first-hop/compute-al-outbound-first-hop-wait.ts';
 import { toALOutboundControlMessageEnd } from './message-end/to-al-outbound-control-message-end.ts';
@@ -232,19 +235,23 @@ export function toALOutboundControlSettlements(
         complete: isALOutboundReceiptComplete(snapshot),
         traceId
     });
-    const refused = toRefusedReceiptFact(read, snapshot, traceId);
+    const refused = toRefusedReceiptFact(candidate, snapshot, traceId);
     return refused === undefined ? [acknowledgement] : [acknowledgement, refused];
 }
 
-/** A terminal NACK removed a receipt that is not complete: its hop will never confirm it. */
+/** A terminal NACK removed a receipt that is not complete: the fact names the refusal that ends it. */
 function toRefusedReceiptFact(
-    read: ALControlAdmissionRead,
+    { read, history }: ALControlAdmissionCandidate,
     receipt: ALOutboundPendingAckSnapshot,
     traceId: string
 ): ALOutboundSettlementFact | undefined {
     return read.parsed.type === 'nack' && isALTerminalNackReason(read.parsed.payload.reason) &&
             !isALOutboundReceiptComplete(receipt)
-        ? toALOutboundHopRefusedFact(receipt, read.parsed.payload, traceId)
+        ? toALOutboundHopRefusedFact(
+            receipt,
+            resolveALOutboundRemovingRefusal({ nack: read.parsed.payload, source: read.source }, receipt, history),
+            traceId
+        )
         : undefined;
 }
 

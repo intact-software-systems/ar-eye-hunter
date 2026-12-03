@@ -778,6 +778,84 @@ describe('a terminal NACK while its receipt owes another recipient', () => {
     });
 });
 
+describe('the refusal a terminal NACK that removes an unconfirmed receipt names', () => {
+    const SENT: ALStoredOutboundMessage = {
+        msgId: 'm',
+        reference: {
+            key: { topicId: 'AL_OUTBOUND_MESSAGE', resourceId: 'scope', contextId: 'm' },
+            typeId: 'AL_OUTBOUND_MESSAGE',
+            scope: 'scope',
+            msgId: 'm',
+            senderId: 'self',
+            identity: 'm',
+            expiresAtMs: 60_000
+        },
+        supersedenceKey: undefined,
+        unicastPeerId: null,
+        orderingTrackKey: null,
+        orderingSeq: null,
+        sentPositions: null,
+        policy: { persist: true, ackTracking: RECEIVER_TRACKING, retryTracking: null, repairTracking: null, supersedenceTracking: null },
+        creationExpiry: 'creation-expiry',
+        ended: false
+    };
+    /** `b` confirmed and `a` refused with `stale`: the receipt owes nobody but waits for its ACK timeout. */
+    const REFUSED_A: ALOutboundPendingAckSnapshot = { ...toReceipt('receiver', ['b']), expectedPeerIds: ['a', 'b'] };
+    const A_STALE = toTestALNackPayload({ msgId: 'm', fromPeerId: 'a', toPeerId: 'self', logicalRecipientPeerId: 'a', reason: 'stale' });
+
+    function toRefusedFacts(
+        nack: { fromPeerId: string; logicalRecipientPeerId: string; },
+        receipt: ALOutboundPendingAckSnapshot,
+        source: ALControlAdmissionRead['source'] = 'peer'
+    ) {
+        const candidate = computeALOutboundControlAdmission({
+            parsed: { type: 'nack', payload: toTestALNackPayload({ msgId: 'm', toPeerId: 'self', reason: 'expired', ...nack }) },
+            source,
+            carrier: 'rtc',
+            hopPeerIds: undefined,
+            targetMsgId: 'm',
+            nowMs: 1_000,
+            owner: 'self',
+            messageVersion: { msgId: 'm', version: 4 },
+            sent: SENT,
+            unreceiptedRepairAudience: undefined,
+            isRoomRepairedRelayedGapNack: false,
+            pending: receipt,
+            history: { kind: 'nacks', values: receipt === REFUSED_A ? [A_STALE] : [] },
+            acknowledgements: [],
+            recipientProof: 'carrier-authenticated'
+        }, normalizeALRuntimeStoreRetention());
+        expect(candidate.pending).toEqual({ kind: 'remove' });
+        return toALOutboundControlSettlements(candidate, 'trace').filter((fact) => fact.kind === 'receipt-exhausted');
+    }
+
+    it('names the earlier refusal, not a confirmed recipient\'s own terminal NACK, which refuses nobody', () => {
+        expect(toRefusedFacts({ fromPeerId: 'b', logicalRecipientPeerId: 'b' }, REFUSED_A)).toEqual([
+            expect.objectContaining({ cause: 'hop-refused', hopPeerId: 'a', nackReason: 'stale', detail: 'Hop a refused the message: stale.' })
+        ]);
+    });
+
+    it('names the refused recipient\'s own earlier reason, not that of a NACK another peer sent naming it', () => {
+        expect(toRefusedFacts({ fromPeerId: 'b', logicalRecipientPeerId: 'a' }, REFUSED_A)).toEqual([
+            expect.objectContaining({ cause: 'hop-refused', hopPeerId: 'a', nackReason: 'stale' })
+        ]);
+    });
+
+    it('names the trusted server on its terminal NACK, which ends the whole send, whatever peer refused before it', () => {
+        expect(toRefusedFacts({ fromPeerId: 'server', logicalRecipientPeerId: 'server' }, REFUSED_A, 'trusted-server')).toEqual([
+            expect.objectContaining({ cause: 'hop-refused', hopPeerId: 'server', nackReason: 'expired' })
+        ]);
+    });
+
+    it('names the arriving NACK on a receipt whose every recipient is outside the audience, which holds no refusal', () => {
+        const allOutside = { ...REFUSED_A, ackedPeerIds: [], outsideAudiencePeerIds: ['a', 'b'] };
+
+        expect(toRefusedFacts({ fromPeerId: 'a', logicalRecipientPeerId: 'a' }, allOutside)).toEqual([
+            expect.objectContaining({ cause: 'hop-refused', hopPeerId: 'a', nackReason: 'expired' })
+        ]);
+    });
+});
+
 describe('the refusals of a receipt, read from its NACK history', () => {
     function refusal(fromPeerId: string, reason: 'expired' | 'stale' | 'gap' | 'not-subscribed', logicalRecipientPeerId = fromPeerId) {
         return toTestALNackPayload({ msgId: 'm', fromPeerId, toPeerId: 'self', logicalRecipientPeerId, reason });
