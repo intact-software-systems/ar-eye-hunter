@@ -8,6 +8,7 @@ import {
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import type { ALQosEffectivePolicy, ALQosInputProvider } from '../../al-contracts/al-policy.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-stores.ts';
+import { isALControlIdentityConflict } from '../../alm/delivery/al-control-identity-conflict.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type {
     ALOutboundDispatchPlan,
@@ -334,20 +335,23 @@ export class WsQueueBoxServerReceiptAggregation {
      * is ended; a losing `end` is routine, since the last two ACKs of a message often both read a complete set, and
      * the winner's ended work delivers the receipt.
      */
-    async acceptControlMessage(message: ALMessage): Promise<void> {
+    async acceptControlMessage(message: ALMessage): Promise<ALOutboundControlAdmissionResult | undefined> {
         const control = decodeALControlMessage(message).right;
         const { serverPeerId } = this.#dependencies;
         if (
             control?.type === 'ack' &&
             (control.payload.toPeerId !== serverPeerId || isWsQueueBoxServerCountableAck(control.payload, serverPeerId))
         ) {
-            await this.acceptAck(message, control.payload);
-            return;
+            return await this.acceptAck(message, control.payload);
         }
-        await this.#dependencies.acceptServerControl(message);
-        if (control?.type === 'nack' && isWsQueueBoxServerOwnOutsideAudienceNack(control.payload, serverPeerId)) {
+        const admitted = await this.#dependencies.acceptServerControl(message);
+        if (
+            control?.type === 'nack' && !isALControlIdentityConflict(admitted) &&
+            isWsQueueBoxServerOwnOutsideAudienceNack(control.payload, serverPeerId)
+        ) {
             await this.writeOutsideAudienceNack(control.payload);
         }
+        return admitted;
     }
 
     /**
@@ -424,15 +428,18 @@ export class WsQueueBoxServerReceiptAggregation {
         return (await this.#record.read(view.head.opening)).right;
     }
 
-    private async acceptAck(message: ALMessage, ack: ALAckPayload): Promise<void> {
+    /** Undefined for an ACK the record counted or refused; the outbound owner's answer for one it left to that owner. */
+    private async acceptAck(
+        message: ALMessage,
+        ack: ALAckPayload
+    ): Promise<ALOutboundControlAdmissionResult | undefined> {
         const countAtEpochMs = this.nowMs();
         const counted = await this.writeConfirmation(ack);
         if (counted === 'own-not-sent-unproven') {
-            return;
+            return undefined;
         }
         if (counted === 'outbound-owner') {
-            await this.#dependencies.acceptServerControl(message);
-            return;
+            return await this.#dependencies.acceptServerControl(message);
         }
         this.recordDroppedCount(counted);
         try {
@@ -443,6 +450,7 @@ export class WsQueueBoxServerReceiptAggregation {
         finally {
             this.recordCountObservation({ control: message.id, ack, counted, countAtEpochMs });
         }
+        return undefined;
     }
 
     private async readRecordRefusal(
@@ -547,8 +555,9 @@ export class WsQueueBoxServerReceiptAggregation {
 
     /**
      * A recipient that answers a server publication with an outside-audience NACK alone is outside its receipt: the
-     * server's pending row naming it outside proves it, whatever this admission answered, and the record, which ends
-     * the receipt, counts it outside. An ended message's kept row proves nothing, as for a session's ACK.
+     * server's pending row naming it outside proves it, whatever this admission answered short of refusing it, and the
+     * record, which ends the receipt, counts it outside. A NACK the owner refused counts nothing, and an ended message's
+     * kept row proves nothing, as for a session's ACK.
      */
     private async writeOutsideAudienceNack(nack: ALNackPayload): Promise<void> {
         const own = await this.#dependencies.readOwnPendingReceipt(nack.msgId);

@@ -9,6 +9,7 @@ import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '../al-
 import { createDefaultInMemoryALOutboundRuntimeStores } from '../al-runtime-stores.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK, type ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
 import type { ALOutboundPreparedMessageDecoder } from './admission/al-outbound-admission-store.ts';
+import type { ALOrderedTrackRate } from './admission/sequencing/al-ordered-track-rate.ts';
 import {
     ALOutboundMessageRuntime,
     type ALCheckpointOutboundRuntimeStores,
@@ -23,6 +24,8 @@ export interface DefaultALOutboundRuntimeResourceInput<TPrepared> {
     readonly volatileStores?: ALVolatileOutboundRuntimeStores<TPrepared>;
     /** The memory pair a browser carrier routes checkpointed admissions to; absent, they go to `stores`. */
     readonly checkpointStores?: ALCheckpointOutboundRuntimeStores<TPrepared>;
+    /** The browser session's per-track rate a carrier charges its own ordered sends to; absent, nothing is charged. */
+    readonly orderedTrackRate?: ALOrderedTrackRate;
     readonly canonicalQueue?: QueueBoxResourceEntryRepository;
     readonly nowMs?: () => number;
     readonly workNowMs?: () => number;
@@ -131,6 +134,7 @@ export function createDefaultALOutboundRuntimeResources<TPrepared>(
         storageRecovery: stores.storageRecovery,
         volatileStores: input.volatileStores,
         checkpointStores: input.checkpointStores,
+        orderedTrackRate: input.orderedTrackRate,
         effectWorkerId: `al-outbound:${crypto.randomUUID()}`,
         clock: { nowMs },
         workClock: { nowMs: workNowMs },

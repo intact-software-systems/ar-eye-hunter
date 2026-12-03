@@ -1,8 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
-import { createRoomSnapshot, getRoomWorkflowMocks, resetRoomWorkflowTestRuntime, seedRoomSnapshots } from './room-workflow-test-runtime.ts';
+import {
+    createRoomSnapshot,
+    getRoomWorkflowMocks,
+    holdRelayLayout,
+    resetRoomWorkflowTestRuntime,
+    seedRoomSnapshots,
+    toRoomLeaveStep
+} from './room-workflow-test-runtime.ts';
 
 interface HttpRequest {
     readonly url: string;
@@ -168,6 +176,35 @@ describe('room creation through the browser facade and HTTP workflow', () => {
             joinedRoom: created,
             previousRoomRef: previous.group
         });
+        expect(facade.rooms.current()).toEqual(created);
+    });
+
+    // The leave departs although the abort ended its drain, so the switch answers the abort, not an un-left room.
+    it('rejects a relay\'s switch with the abort\'s reason once the leave the abort cut short has still departed', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const previous = createRoomSnapshot('old-room', ['session-1', 'peer-a', 'peer-c']);
+        const created = createRoomSnapshot('new-room', ['session-1']);
+        seedRoomSnapshots([previous]);
+        await holdRelayLayout(previous.group);
+        const facade = createRallarFacade();
+        const abort = new AbortController();
+        const reason = new Error('switch aborted while draining');
+        respond((request) => {
+            if (!request.url.includes('/old-room/')) {
+                return json(created);
+            }
+            if (request.url.includes('/drain/')) {
+                abort.abort(reason);
+                return json(toDrainingGroupSnapshot(previous, 'session-1', 1));
+            }
+            return json(createRoomSnapshot('old-room', []));
+        });
+
+        await expect(facade.rooms.createAndSwitch({ groupId: 'new-room', displayName: 'Friends', scope, signal: abort.signal }))
+            .rejects.toBe(reason);
+
+        expect(requests.filter((request) => request.url.includes('/old-room/')).map((request) => toRoomLeaveStep(request.url)))
+            .toEqual(['drain', 'disconnect', 'leave']);
         expect(facade.rooms.current()).toEqual(created);
     });
 

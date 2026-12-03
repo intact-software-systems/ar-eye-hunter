@@ -552,6 +552,7 @@ function createGroupSnapshot(groupId: string, sessionIds: readonly string[]): Gr
             generationId: 'generation-1',
             connectionGenerationId: 'ws-generation-1',
             publicationKey: null,
+            drainingAtEpochMs: null,
             generationVersion: 1,
             status: 'active',
             disconnectedAtEpochMs: null,

@@ -9,6 +9,7 @@ import type {
     ALDeliverySkippedReason,
     ALDeliveryUnroutableReason
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALOrderedTrackRateLimit } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageUnavailableCause } from '@shared/alm/storage/al-storage-unavailable.ts';
 import type { ALVolatileSessionLimit } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -36,14 +37,17 @@ export function isAlmRefusalReason(value: string): value is ALDeliveryRefusalRea
     return Object.hasOwn(ALM_REFUSAL_REASONS, value);
 }
 
-const ALM_CAPACITY_LIMIT_NAMES: Readonly<Record<ALVolatileSessionLimit | ALPublicationStageLimit, true>> = {
+const ALM_CAPACITY_LIMIT_NAMES: Readonly<
+    Record<ALVolatileSessionLimit | ALPublicationStageLimit | ALOrderedTrackRateLimit, true>
+> = {
     admissions: true,
     bytes: true,
     age: true,
     tracks: true,
     streams: true,
     'staged-values': true,
-    'staged-bytes': true
+    'staged-bytes': true,
+    'ordered-track-rate': true
 };
 
 const ALM_SKIPPED_REASONS: Readonly<Record<ALDeliverySkippedReason, true>> = {
@@ -98,7 +102,8 @@ const ALM_NACK_REASONS: Readonly<Record<ALNackReason, true>> = {
     unsupported: true,
     'no-publish-grant': true,
     'not-subscribed': true,
-    'before-entry': true
+    'before-entry': true,
+    'identity-conflict': true
 };
 
 /** Keyed by every failure kind, so a new kind fails to compile here instead of decoding as invalid. */

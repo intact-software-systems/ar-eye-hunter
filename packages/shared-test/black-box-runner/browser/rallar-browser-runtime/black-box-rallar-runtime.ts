@@ -8,6 +8,7 @@ import {
     createBlackBoxBrowserRallarRuntimeDependency
 } from './browser-rallar-runtime-composition.ts';
 import { BlackBoxRallarConnectionRuntime } from './connection/black-box-rallar-connection-runtime.ts';
+import { BlackBoxRallarOrderedTrackRate } from './connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from './connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from './connection/black-box-rallar-volatile-limits.ts';
 export type {
@@ -76,13 +77,16 @@ export function installBlackBoxRallarRuntime(
 ): BlackBoxRallarRuntime {
     const volatileLimits = new BlackBoxRallarVolatileLimits();
     const publicationLimits = new BlackBoxRallarPublicationLimits();
+    const orderedTrackRate = new BlackBoxRallarOrderedTrackRate();
     const installation = new BlackBoxRallarConnectionRuntime({
         facade: createBlackBoxBrowserRallarRuntimeDependency({
             readVolatileSessionLimits: volatileLimits.get,
-            readPublicationStageLimits: publicationLimits.get
+            readPublicationStageLimits: publicationLimits.get,
+            readOrderedTrackRateLimits: orderedTrackRate.get
         }),
         volatileLimits,
         publicationLimits,
+        orderedTrackRate,
         targetWindow,
         clock: { now: Date.now },
         readDocument: () => ({

@@ -210,6 +210,7 @@ function createGroupPresenceSession(group: Group, sessionId: string): GroupPrese
         generationId: `generation-${sessionId}`,
         connectionGenerationId: `ws-generation-${sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: group.rosterVersion,
         status: 'active',
         connectedAtEpochMs: group.rosterVersion,

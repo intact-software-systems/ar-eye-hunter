@@ -87,6 +87,7 @@ function createPresenceSession(generationId: string, sessionId = 'reused-session
         generationId,
         connectionGenerationId: generationId,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion,
         connectedAtEpochMs: generationVersion,
         lastHeartbeatAtEpochMs: 2,

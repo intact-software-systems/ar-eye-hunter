@@ -12,6 +12,7 @@ import type {
     CreateStateGroupBody,
     CreateStateGroupInviteBody,
     DisconnectStateGroupPresenceSessionBody,
+    DrainStateGroupPresenceSessionBody,
     GrantStateGroupPublicationBody,
     HeartbeatStateGroupPresenceSessionBody,
     JoinStateGroupBody,
@@ -85,6 +86,8 @@ export interface ConnectStateGroupPresenceSessionHttpInput
     extends RoomPresenceRequestInput<ConnectStateGroupPresenceSessionBody> {}
 export interface HeartbeatStateGroupPresenceSessionHttpInput
     extends RoomPresenceRequestInput<HeartbeatStateGroupPresenceSessionBody> {}
+export interface DrainStateGroupPresenceSessionHttpInput
+    extends RoomPresenceRequestInput<DrainStateGroupPresenceSessionBody> {}
 export interface DisconnectStateGroupPresenceSessionHttpInput
     extends RoomPresenceRequestInput<DisconnectStateGroupPresenceSessionBody> {}
 
@@ -245,6 +248,15 @@ async function heartbeatStateGroupPresenceSession(
     );
 }
 
+async function drainStateGroupPresenceSession(
+    input: DrainStateGroupPresenceSessionHttpInput
+): Promise<GroupSnapshot> {
+    return await postRoomGroupState(
+        input,
+        `/sessions/${encodeURIComponent(input.sessionId)}/drain`
+    );
+}
+
 async function disconnectStateGroupPresenceSession(
     input: DisconnectStateGroupPresenceSessionHttpInput
 ): Promise<GroupSnapshot> {
@@ -320,6 +332,7 @@ export const roomGroupStateHttpApi = Object.freeze({
     upsertMember: upsertStateGroupMember,
     connectPresence: connectStateGroupPresenceSession,
     heartbeatPresence: heartbeatStateGroupPresenceSession,
+    drainPresence: drainStateGroupPresenceSession,
     disconnectPresence: disconnectStateGroupPresenceSession,
     commandLifecycle: commandStateGroupLifecycle
 });

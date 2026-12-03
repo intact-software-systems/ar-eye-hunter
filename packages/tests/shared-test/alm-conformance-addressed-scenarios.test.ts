@@ -347,6 +347,59 @@ describe('the addressed-send family (C11)', () => {
         }
     });
 
+    it('offers three ordered room sends on one key at once at the shipped rate, refuses the third ordered-track-rate with no attempt, and admits a fourth after one refill', () => {
+        for (const carrier of ALM_CONFORMANCE_CARRIERS) {
+            const scenario = scenarioOf(carrier, 'ordered-track-rate');
+            const connectAt = scenario.sender.commands.findIndex((command) => command.kind === 'rtc.connect');
+            const connect = scenario.sender.commands[connectAt];
+            const body = bodyOf(scenario.sender);
+
+            // A cell before this one may have left the page at a raised figure, so the prologue closes it and connects
+            // at the shipped one, naming none.
+            expect(scenario.sender.commands[connectAt - 1], carrier).toMatchObject({
+                kind: 'close',
+                commandId: `alm-${carrier}-ordered-track-rate-sender-close-before-ordered-track-rate`
+            });
+            expect(connect?.kind === 'rtc.connect' ? connect.rallar : undefined, carrier).not.toHaveProperty('almOrderedTrackRate');
+            expect(body.map(shapeOf), carrier).toEqual([
+                'parallel',
+                ...['messages.observe', 'assert'],
+                ...['messages.observe', 'assert'],
+                ...['messages.observe', 'assert', 'assert', 'assert', 'assert'],
+                'wait:diagnostic:absent',
+                ...['messages.send', 'messages.observe', 'assert'],
+                'wait:diagnostic:absent'
+            ]);
+            expect(assertionsOf(scenario.sender), carrier).toEqual([
+                ADMITTED,
+                ADMITTED,
+                ...REFUSED_AT_THE_BOUND('ordered-track-rate').slice(1),
+                ADMITTED
+            ]);
+            // The burst: one parallel group per send, so no admission commit stands between the three charges.
+            const burst = body[0];
+            const burstSends = burst?.kind === 'parallel' ? burst.groups.flatMap((group) => group.commands) : [];
+            expect(
+                burstSends.filter(isRallarBlackBoxTestMessagesSendCommand).map((send) => [send.orderingKey, send.seq, send.payload]),
+                carrier
+            ).toEqual([1, 2, 3].map((index) => [
+                `alm-${carrier}-ordered-track-rate`,
+                undefined,
+                { marker: 'ordered-track-rate', carrier, index }
+            ]));
+            // One refill at the shipped figures, 500 ms, and a margin, before the fourth send; then no gap NACK.
+            expect(body[10], carrier).toMatchObject({
+                commandId: `alm-${carrier}-ordered-track-rate-sender-ordered-track-refill-refused`,
+                timeoutMs: 600
+            });
+            expect(body[11], carrier).toMatchObject({ orderingKey: `alm-${carrier}-ordered-track-rate`, payload: { index: 4 } });
+            expect(body.at(-1), carrier).toMatchObject({ match: { contains: `"nackReason":"gap","nackOrderingKey":"alm-${carrier}-ordered-track-rate:` } });
+            expect(bodyOf(scenario.receiver).map(shapeOf), carrier).toEqual(['received:3', 'received:4:absent', 'wait:diagnostic:absent']);
+            // The two burst sends mint in commit order, so the receiver claims no order of their indexes.
+            expect(bodyOf(scenario.receiver)[0], carrier).not.toHaveProperty('ascendingBy');
+        }
+    });
+
     it('fills the track bound with ordered world broadcasts over the carriers whose page can author one, refuses the third capacity/tracks with no attempt, reads the ledger at the bound, and restores it', () => {
         // Since D529 every ordered room send is minted on the durable lane and a peer send carries no ordering, so
         // only an ordered world broadcast reaches the outbound volatile track bound; an RTC page sends no world send.

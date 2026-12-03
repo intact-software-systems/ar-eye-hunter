@@ -13,7 +13,7 @@ export async function verifyPausedGroupAdmission(
     const now = ingress.facts.attemptAtEpochMs;
     const playerOperation = ingress.facts.internalAuthority === 'none' || ingress.facts.internalAuthority === 'guest-redemption';
     if (read.group.value.eventRoom || read.group.value.temporaryPlayerRoom) {
-        if (playerOperation && operation !== 'disconnectPresence' &&
+        if (playerOperation && operation !== 'disconnectPresence' && operation !== 'drainPresence' &&
             !await repository.isTemporaryGroupAvailable(read.group.value, now, read.group.entry.revision)) {
             throw new GroupMutationRejectedError('This temporary room or event is no longer available.');
         }

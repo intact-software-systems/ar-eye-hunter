@@ -3378,6 +3378,52 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{sessionId}/drain/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Drain self group presence session
+      description: >
+        Marks the caller's own active session draining before it leaves: the session stays an active
+        member that relays and delivers, and the room re-plans without it. Only a relay may drain: the
+        session is marked only when the room's accepted layout forwards through it (two of its neighbours
+        are not neighbours of each other, so a full mesh member is no relay), and any
+        other drain writes nothing and queues no re-plan. The first drain sets `drainingAtEpochMs` to the
+        server's time; a repeat keeps that instant and writes nothing, and a drain of a session of another
+        generation, or one no longer active, writes nothing. An unknown
+        group is refused `400` `group-mutation-rejected` ("Group not found"), and a session with no
+        presence row in the group `400` `group-mutation-rejected` ("Group presence session not found").
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/SessionId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrainGroupPresenceSessionRequest'
+      responses:
+        '200':
+          description: Updated group snapshot.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupSnapshot'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{sessionId}/disconnect/requests/{requestId}:
     post:
       tags: [Group State]
@@ -7260,9 +7306,9 @@ components:
     AdminOperationsAlmInboundLosses:
       type: object
       description: >-
-        The pending admissions the WS server's inbound runtime lost in this process since it started, counted in its
-        memory whether or not an inbound diagnostics sink is wired.
-      required: [lostParks]
+        What the WS server's inbound runtime lost in this process since it started, counted in its memory whether or
+        not an inbound diagnostics sink is wired.
+      required: [lostParks, droppedIdentityConflictNacks]
       properties:
         lostParks:
           type: integer
@@ -7273,6 +7319,13 @@ components:
             delivery. It can over-count: a write whose call fails after its row committed is counted though the row
             exists, and a park a later call saves (the sender's retry, or the next lost-write retention) was counted
             once per failed call before it.
+        droppedIdentityConflictNacks:
+          type: integer
+          minimum: 0
+          description: >-
+            The `identity-conflict` NACKs this instance dropped: each answers a control refused because a parked
+            control of other content holds its identity, and is sent live only, so with no socket of the control's
+            sender here it is dropped and counted, and no row is written for it.
 
     AdminOperationsAlmReceiptEntry:
       type: object
@@ -9487,6 +9540,7 @@ components:
         - generationVersion
         - connectionGenerationId
         - publicationKey
+        - drainingAtEpochMs
         - connectedAtEpochMs
         - lastHeartbeatAtEpochMs
         - expiresAtEpochMs
@@ -9534,6 +9588,16 @@ components:
           oneOf:
             - $ref: '#/components/schemas/GroupPresencePublicationKey'
             - type: 'null'
+        drainingAtEpochMs:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 1
+          description: >
+            When the session asked to drain before it leaves; `null` until then. A connect of a new
+            generation clears it; a re-PUT of the same generation keeps it.
+            A draining session stays an active member that relays and delivers.
         connectedAtEpochMs:
           type: integer
           format: int64
@@ -9783,6 +9847,7 @@ components:
             - publication-grant-changed
             - session-connected
             - session-heartbeat
+            - session-draining
             - session-disconnected
         snapshotVersion:
           type: integer
@@ -11081,12 +11146,28 @@ components:
           format: int64
         reason:
           type: string
+    DrainGroupPresenceSessionRequest:
+      type: object
+      required: [generationId]
+      properties:
+        generationId:
+          type: string
+        principalId:
+          type: string
+          minLength: 1
+          description: The caller's principal; the server writes the authenticated principal in its place.
+        reason:
+          type: string
     DisconnectGroupPresenceSessionRequest:
       type: object
       required: [generationId]
       properties:
         generationId:
           type: string
+        principalId:
+          type: string
+          minLength: 1
+          description: The caller's principal; the server writes the authenticated principal in its place.
         disconnectedAtEpochMs:
           type: integer
           format: int64

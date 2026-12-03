@@ -4,6 +4,7 @@ import {
     type BlackBoxRallarRuntimeInstallationTarget
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
 import { createBlackBoxBrowserRallarRuntimeDependency } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/browser-rallar-runtime-composition.ts';
+import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
 import { readIndexedDbRequest, waitForIndexedDbTransaction } from '@shared/persistence/indexed-db-request.ts';
@@ -275,14 +276,17 @@ describe('shared rallar black-box control client', () => {
         );
         const volatileLimits = new BlackBoxRallarVolatileLimits();
         const publicationLimits = new BlackBoxRallarPublicationLimits();
+        const orderedTrackRate = new BlackBoxRallarOrderedTrackRate();
         const targetWindow: EventTarget & BlackBoxRallarRuntimeInstallationTarget = new EventTarget();
         const page = createBlackBoxRallarRuntime({
             facade: createBlackBoxBrowserRallarRuntimeDependency({
                 readVolatileSessionLimits: volatileLimits.get,
-                readPublicationStageLimits: publicationLimits.get
+                readPublicationStageLimits: publicationLimits.get,
+                readOrderedTrackRateLimits: orderedTrackRate.get
             }),
             volatileLimits,
             publicationLimits,
+            orderedTrackRate,
             targetWindow,
             clock: { now: Date.now },
             readDocument: () => ({ timeOrigin: 1, origin: 'https://test.invalid' }),

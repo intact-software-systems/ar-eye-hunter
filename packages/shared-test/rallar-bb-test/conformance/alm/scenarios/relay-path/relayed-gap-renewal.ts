@@ -179,6 +179,7 @@ function toRelayedGapRenewal(statement: RelayedGapRenewalStatement): AlmConforma
         carriers: ALM_CONFORMANCE_RTC_ALONE_CARRIERS,
         roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
         laneFamily: 'three-agent',
+        orderedTrackRate: { figure: 'raised', roles: ORIGINS },
         connect: { minReadyPeers: 1 },
         relayedGapRenewalOrigins: { roles: ORIGINS, requestNumber: statement.requestNumber },
         toRecipeRunExtensionMs: (step) =>

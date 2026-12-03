@@ -221,6 +221,7 @@ function grantedSnapshot(room: GroupRef): GroupSnapshot {
             generationId: `generation-${sessionId}`,
             connectionGenerationId: `ws-generation-${sessionId}`,
             publicationKey: null,
+            drainingAtEpochMs: null,
             generationVersion: 1,
             status: 'active',
             connectedAtEpochMs: 1,

@@ -1,5 +1,6 @@
 import type { ALNackReason } from '../../al-contracts/al-control.ts';
 import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-publication-stage-limits.ts';
+import type { ALOrderedTrackRateLimit } from '../outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageUnavailableCause } from '../storage/al-storage-unavailable.ts';
 import type { ALVolatileSessionLimit } from '../volatile-budget/al-volatile-session-budget.ts';
 import type {
@@ -18,12 +19,14 @@ export type ALDeliveryReceiptExhaustedCause = ALDeliveryReceiptExhaustion['cause
 
 export type ALDeliveryFailure =
     /**
-     * `limit` names the session volatile bound (D179) or the publication stage limit (D477) a `capacity` refusal
-     * passed; absent on every other refusal.
+     * `limit` names the session volatile bound (D179), the publication stage limit (D477) or the ordered track's rate
+     * (R1) a `capacity` refusal passed; absent on every other refusal.
      */
-    | Readonly<
-        { kind: 'refused'; reason: ALDeliveryRefusalReason; limit?: ALVolatileSessionLimit | ALPublicationStageLimit; }
-    >
+    | Readonly<{
+        kind: 'refused';
+        reason: ALDeliveryRefusalReason;
+        limit?: ALVolatileSessionLimit | ALPublicationStageLimit | ALOrderedTrackRateLimit;
+    }>
     | Readonly<{ kind: 'relay-rejected'; rejection: ALDeliveryRelayRejection; }>
     | Readonly<{ kind: 'admission-failed'; }>
     | Readonly<{ kind: 'storage-unavailable'; cause: ALStorageUnavailableCause; }>

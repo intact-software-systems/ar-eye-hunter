@@ -17,7 +17,7 @@ import { computeGroupMutationWriteResult, requireGroup } from '../group-mutation
 
 interface ComputeGroupPresenceWriteInput {
     readonly command: Extract<GroupMutationCommand, {
-        operation: 'connectPresence' | 'heartbeatPresence' | 'disconnectPresence';
+        operation: 'connectPresence' | 'heartbeatPresence' | 'drainPresence' | 'disconnectPresence';
     }>;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;

@@ -7,6 +7,7 @@ import {
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
+import { RAISED_SENDER_ORDERED_TRACK_RATE } from '../../to-ordered-track-rate-commands.ts';
 import { STREAM_SENDS, toOrderedStreamReceiverCommands, toSequences } from './ordered-stream.ts';
 import { toLossDroppedAssertion, toSeededLossCommand } from './seeded-loss-stream.ts';
 
@@ -25,6 +26,7 @@ export const seededLossUnreceiptedStream: AlmConformanceScenarioDefinition = {
     carriers: resolveAlmCarrierMatrixCellCarriers('seeded-loss-unreceipted-stream'),
     roles: ['sender', 'receiver'],
     laneFamily: 'two-agent',
+    orderedTrackRate: RAISED_SENDER_ORDERED_TRACK_RATE,
     toSenderCommands: toSeededLossUnreceiptedStreamSenderCommands,
     toRecipientCommands: toOrderedStreamReceiverCommands
 };

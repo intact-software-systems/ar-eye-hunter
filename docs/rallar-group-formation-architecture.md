@@ -194,7 +194,15 @@ planned layout is floored at the layout's last write plus the queued-replan floo
 `GROUP_MINIMUM_LAYOUT_AGE_MS` (1 000 ms), decided when the change is queued. The change that brings the present members up to the group's expected
 member count — its `maxMembers`, or the consulted policy's `admission.untilMemberCount` when that
 closes first — is due at once, and its series carries the `expected-members-arrived` reason so later
-changes of that series no longer extend it (D288); the server's default bound is 4 500 ms. RTT refreshes are the machinery's own work and are queued directly as
+changes of that series no longer extend it (D288); the server's default bound is 4 500 ms. The change
+that marks a present session draining is due at once in the same way, under the `session-draining`
+reason, and its `session-draining` event carries `{ topologyReplanOrigin: 'commanded' }`, so it also passes the
+hold of a group whose replanning policy is `commanded` (the `match` preset); the departure that follows stays
+automatic work. The planner, its RTT pairs and its input fingerprint leave a draining session out
+(`toTopologyPlanningGroup`), while authorization still counts it a member. A layout is delivered to
+the sessions it names, so the draining session sees the layout without it only as the group's
+`acceptedLayoutIdentity`; it keeps the layout it holds and routes over it until it leaves
+(`reconcileGroupSnapshotAcceptedLayout`, `isRoutedRoomLayoutOverlay`). RTT refreshes are the machinery's own work and are queued directly as
 new rows, outside this window. A separate, longer age governs them: the RTT re-plan minimum layout
 age `topology.planning.rttReplanMinimumLayoutAgeMs` (15 000 ms by default, the browser overlay
 transition grace; `RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS`). An RTT refresh whose
