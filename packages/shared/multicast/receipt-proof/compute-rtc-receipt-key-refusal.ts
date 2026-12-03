@@ -28,10 +28,10 @@ export interface ComputeRtcReceiptKeyRefusalInput {
  * cached snapshot yet is not judged, nor one that counts nobody, which is complete at admission.
  *
  * Only a message's first dispatch is judged, as only it states the keys its sent row keeps: a first admission or a
- * hand-over (a non-stored stage) of any target mode, and the stored plan of a frozen multicast that was never sent --
- * one that freezes its audience now, or one frozen before it was held whose stored frame carries no proof yet, since
- * the dispatch that first sends a room send signs it and stores that proof (D756). A stored plan of a signed frame, or
- * of a unicast, is left alone.
+ * hand-over (a non-stored stage) of any target mode, and the stored plan of a frozen multicast whose row is not signed
+ * yet -- one that freezes its audience now, or one frozen before it was held whose stored frame carries no proof: a
+ * dispatch signs a room send only on a plan this refusal let through, and stores that proof (D756, D762). A stored plan
+ * of a signed frame, or of a unicast, is left alone.
  */
 export function computeRtcReceiptKeyRefusal(
     input: ComputeRtcReceiptKeyRefusalInput
