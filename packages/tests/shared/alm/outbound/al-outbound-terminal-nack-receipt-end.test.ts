@@ -9,9 +9,13 @@ import {
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage, newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALAdmissionControlValue } from '@shared/alm/al-admission-value-validation.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import { toALOutboundControlHistoryKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
+import {
+    toALOutboundControlHistoryKey,
+    toALOutboundOriginMessageKey
+} from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundAckTrackingPlan, ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 
@@ -294,6 +298,43 @@ describe('a terminal NACK from one of three expected recipients', () => {
         expect(await readRepairAttempt(fixture)).toEqual(repairAttempt);
         expect((await readReceipt(fixture))?.deadlineAtMs).toBe(deadlineAtMs);
         expect(await peekOutboundWorkReadyAt(fixture.stores.workQueue, fixture.stores.admissionStore.namespace)).toBe(deadlineAtMs);
+    });
+});
+
+// No migration and no reader of the old shape: a row an earlier build wrote is a corrupt record to every reader.
+describe('a receipt row written before the refused list existed', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('is a corrupt record: a control for its message throws, its ACK timer ends for good, and the sender is told nothing more', async () => {
+        const fixture = await createTerminalNackFixture('receiver');
+        const corruptRecords = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const receiptRef = { originPeerId: 'self', msgId: fixture.msg.id.msgId };
+        const { refusedPeers: _omitted, ...earlierRow } = (await readReceipt(fixture))!;
+        await fixture.stores.backend.write(async (transaction) => {
+            await transaction.set(
+                toALOutboundOriginMessageKey({ row: 'pending-ack', namespace: fixture.stores.admissionStore.namespace, ...receiptRef }),
+                earlierRow,
+                Date.now() + 60_000
+            );
+        });
+
+        await expect(fixture.stores.admissionStore.readPendingAck(receiptRef)).rejects.toThrow(ALAdmissionCorruptionError);
+        await expect(fixture.runtime.acceptControlMessage(recipientAck(fixture.msg, 'b'), 'peer')).rejects.toThrow(ALAdmissionCorruptionError);
+
+        await vi.advanceTimersByTimeAsync(ACK_TIMEOUT_MS * 10);
+
+        expect(corruptRecords).toHaveBeenCalledWith(
+            'ALM work ended on a corrupt record',
+            expect.stringContaining('ack-timeout'),
+            expect.any(ALAdmissionCorruptionError)
+        );
+        expect(fixture.replannedFor).toEqual([]);
+        expect(fixture.sent).toHaveLength(1);
+        expect(readReceiptFacts(fixture)).toEqual([]);
+        expect(fixture.settlements.filter((settlement) => settlement.kind === 'expired')).toEqual([]);
+        expect((await fixture.stores.admissionStore.readStoredMessage(fixture.msg.id.msgId))?.ended).toBe(false);
     });
 });
 

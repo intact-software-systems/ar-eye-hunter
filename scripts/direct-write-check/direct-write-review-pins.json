@@ -36,6 +36,25 @@
       ]
     },
     {
+      "id": "alm-outbound-admission/pending-ack-refused-list",
+      "store": "alm-outbound-admission",
+      "state": "approved",
+      "openConditions": [],
+      "writes": [
+        {
+          "owner": "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.writePendingAckChange",
+          "callers": [
+            "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.applyControlAdmission"
+          ],
+          "selfCalls": [],
+          "portCalls": {
+            "remove": 1,
+            "set": 1
+          }
+        }
+      ]
+    },
+    {
       "id": "alm-receipt-record/confirmation-row",
       "store": "alm-receipt-record",
       "state": "approved",

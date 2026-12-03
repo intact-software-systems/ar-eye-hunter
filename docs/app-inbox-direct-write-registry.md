@@ -127,10 +127,11 @@ to this file as an entry's is, including whether any entry or exception moved to
 `DIRECT_WRITE_EXCEPTION_STATES` changed together. A write that widens beyond what an exception records needs the
 maintainer's ruling first, put as "This writes outside AppInbox"; an earlier exception never covers a new write.
 
-| Exception                              | State      | Open conditions | Approval and rulings, answered 2026-11-28 unless dated                                                                                                                  |
-| -------------------------------------- | ---------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `alm-receipt-record/confirmation-row`  | `approved` | none            | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
-| `alm-inbound-admission/parked-message` | `approved` | none            | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"; on 2026-11-29, "Keep it under the approved store (Recommended)"          |
+| Exception                                         | State      | Open conditions | Approval and rulings, answered 2026-11-28 unless dated                                                                                                                  |
+| ------------------------------------------------- | ---------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `alm-receipt-record/confirmation-row`             | `approved` | none            | "A, a written exception (Recommended)"; scope "Yes, cover all three paths (Recommended)"; question 3 of the review "State it as a limit, always count it (Recommended)" |
+| `alm-inbound-admission/parked-message`            | `approved` | none            | "Written exception, fix the order (Recommended)"; scope "Yes, cover both paths (Recommended)"; on 2026-11-29, "Keep it under the approved store (Recommended)"          |
+| `alm-outbound-admission/pending-ack-refused-list` | `approved` | none            | on 2026-12-03, question A of R10, "Widen the row (Recommended)"                                                                                                         |
 
 The parked message's question was asked twice. The second asking, which names both paths and offers "Move it into
 AppInbox", supersedes the first answer and is the exception's approval. Its scope ruling ("Park scope") was asked
@@ -500,7 +501,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "construction": "packages/shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts#createPSqlALOutboundRuntimeStores",
       "namespace": "toALOutboundAdmissionNamespace(input.namespace)",
       "rows": [
-        "runtime_state_store rows named by the key builders of al-outbound-admission-keys.ts and al-outbound-ordering-track-keys.ts (listed under rowFamilies): message owner, versions, sent message, origin message, repair attempt, first-hop wait, retry, supersedence and control history rows, and per ordering track the head, messages, sent positions and room sent floor.",
+        "runtime_state_store rows named by the key builders of al-outbound-admission-keys.ts and al-outbound-ordering-track-keys.ts (listed under rowFamilies): message owner, versions, sent message, origin message, repair attempt, first-hop wait, retry, supersedence and control history rows, and per ordering track the head, messages, sent positions and room sent floor. The origin message rows include the pending-ack row (toALOutboundOriginMessageKey, row 'pending-ack'; packages/shared/alm/al-runtime-state-stores.ts#ALOutboundPendingAckSnapshot), the receipt of a receipted send: its expected, acknowledged and outside-audience peers, its refused list (refusedPeers, each refused peer with its terminal NACK reason, set by an incoming NACK through ALOutboundControlAdmission.admit, widened by the exception alm-outbound-admission/pending-ack-refused-list), its timeout, attempts and deadline.",
         "resource_inbox work rows of the topics AL_OUTBOUND, AL_OUTBOUND_MESSAGE and AL_OUTBOUND_IDENTITY, and rows of type WS_OUTBOX, written in the commits of PSqlAdmissionWorkBackend.write; AL_OUTBOUND work rows are also written by workPort.retainIfAbsent through the backend's own queue (outbound/control/al-outbound-control-admission.ts, outbound/message-end/al-outbound-lane-message-end.ts), outside those commits."
       ],
       "incomingPaths": [
@@ -541,7 +542,120 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         "answer": "1. (d) Keep them, as a named second mutation path in the doctrine with written requirements, a registry, a contract test and a guard (recommended by the review).",
         "answeredOn": "2026-11-29"
       },
-      "exceptions": []
+      "exceptions": [
+        {
+          "id": "alm-outbound-admission/pending-ack-refused-list",
+          "state": "approved",
+          "rows": [
+            "runtime_state_store: the pending-ack row of a receipted send in the outbound admission namespace, keyed by toALOutboundOriginMessageKey with row 'pending-ack' (packages/shared/alm/al-runtime-state-stores.ts#ALOutboundPendingAckSnapshot), widened by one field, refusedPeers: each expected peer that refused the message in its own word with its terminal NACK reason, one entry per peer, the first refusal standing. It is written by ALOutboundControlAdmission.writePendingAckChange in the transaction PSqlAdmissionWorkBackend.write opens; its first guard is the message's owner and version fence the control's commit checks first."
+          ],
+          "rowFamilies": [
+            "packages/shared/alm/outbound/admission/al-outbound-admission-keys.ts#toALOutboundOriginMessageKey"
+          ],
+          "surfaces": [
+            "admissionBackendWrites packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.writeControlAdmission",
+            "transactionOpeners packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts#PSqlAdmissionWorkBackend.write",
+            "nonTransactionHandleFeeds packages/shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts#writePSqlAdmissionCommit"
+          ],
+          "writes": [
+            {
+              "owner": "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.writePendingAckChange",
+              "callers": [
+                "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.applyControlAdmission"
+              ],
+              "selfCalls": [],
+              "portCalls": {
+                "remove": 1,
+                "set": 1
+              }
+            }
+          ],
+          "incomingPaths": [
+            "An incoming NACK control addressed to the WS server: packages/shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts#WsQueueBoxServerReceiptAggregation.acceptControlMessage -> acceptServerControl (ws-queue-box-server-service.ts) -> outboundRuntime.acceptControlMessage(message, 'peer') -> packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.acceptControlMessage -> packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.admit -> .writeControlAdmission -> .applyControlAdmission -> .writePendingAckChange, in the store's own transaction; the same NACK, parked after three lost commits, replays through ALOutboundRepairAdmission.replayControlAdmission -> ALOutboundControlAdmission.admit."
+          ],
+          "excludedPaths": [
+            "The other writes of the pending-ack row (the dispatch's set-pending-ack through ProviderBackedALOutboundAdmissionStore.writeCommit, the ACK-timeout window, and an ACK or outside-audience NACK through the same control commit): covered by the store's approval of 2026-11-29; they carry the refused list forward or take a peer's entry out, and never add one.",
+            "The trusted server's terminal NACK and a relay's rejection: they remove the row, as before, and record no refusal.",
+            "The receipt record (alm-receipt-record) and the server's receipt control ALReceiptPayload: not widened; question B was answered \"Stated limit for 1.0 (Recommended)\".",
+            "A browser's IndexedDB receipt row (an RTC origin's, or a WS client's from the server's receipt, whose refused list is always empty): a browser's own local record, outside the rule, which is about the server's database."
+          ],
+          "criteria": [
+            "One field on an existing row: no new row, key, work kind, store, write call or incoming path (packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.writePendingAckChange).",
+            "Only a peer's own-word terminal NACK, while the receipt owes that peer, adds an entry (packages/shared/alm/outbound/transition-al-outbound-pending-ack.ts#computeALOutboundPeerRefusalWrite).",
+            "The decoder requires the list and fails closed on any other shape (packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts#decodeALOutboundPendingAck).",
+            "What AppInbox would cost is not measured (approval.costOfAppInbox)."
+          ],
+          "conditions": [
+            {
+              "id": "R1",
+              "statement": "A refusal is written only into the pending-ack row, by the control's own conditional commit, and ends the receipt at the commit that leaves it owing nobody but refused peers.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/alm/outbound/al-outbound-terminal-nack-receipt-end.test.ts",
+                  "name": "ends the receipt at the third refusal when all three refuse"
+                },
+                {
+                  "path": "packages/tests/shared/alm/outbound/al-outbound-terminal-nack-receipt-end.test.ts",
+                  "name": "keeps the repair-attempt row and the ACK timer through a refusal that ends nothing"
+                }
+              ]
+            },
+            {
+              "id": "R2",
+              "statement": "No migration and no reader of the old shape: a row written before the refused list existed fails closed as a corrupt record.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/alm/outbound/admission/al-outbound-admission-validation.test.ts",
+                  "name": "refuses a row written before the refused list existed as a corrupt row"
+                },
+                {
+                  "path": "packages/tests/shared/alm/outbound/al-outbound-terminal-nack-receipt-end.test.ts",
+                  "name": "is a corrupt record: a control for its message throws, its ACK timer ends for good, and the sender is told nothing more"
+                }
+              ]
+            },
+            {
+              "id": "R3",
+              "statement": "On the WS server a session's refusal stays in the server's own row: the other sessions are still retransmitted to, and the origin's receipt is unchanged.",
+              "state": "met",
+              "tests": [
+                {
+                  "path": "packages/tests/shared/services/ws-queue-box-server-terminal-nack-receipt-end.test.ts",
+                  "name": "retransmits to the other session alone at the ACK timeout once one answered a terminal NACK"
+                }
+              ]
+            }
+          ],
+          "endTriggers": [
+            "Any other stored change for the refused class: a new row, key, work kind, store, write call or incoming path, or a widened receipt record or receipt control, is asked first under \"Writes outside AppInbox\".",
+            "The write widens: writePendingAckChange gains a caller, a self call or a port call (direct-write.exception-changed)."
+          ],
+          "approval": {
+            "question": "Rule 2 of decision 10 is built from the stored NACK history, with four stated limits. Keeping the refusal in the receipt row removes three of them: the receipt ends at the last confirmation's commit, a refusal cannot fall out of a bounded history, and the public receipt can list every refused recipient. It widens the `pending-ack` row of the WS server's outbound store by one field, written on an incoming NACK outside AppInbox. Which do you choose?",
+            "options": [
+              {
+                "label": "Widen the row (Recommended)",
+                "description": "the field, the public refused lists on the acknowledgement fact and the receipt evidence, and `hop-refused` naming every refusal, with the registry entry's row list restated"
+              },
+              {
+                "label": "Keep the history reading",
+                "description": "nothing stored changes and the four limits stand for 1.0"
+              },
+              {
+                "label": "Move the receipt row's writes behind AppInbox",
+                "description": "a redesign of the server's control path, cost not measured"
+              }
+            ],
+            "recommended": "Widen the row (Recommended)",
+            "costOfAppInbox": "not measured",
+            "answer": "Widen the row (Recommended)",
+            "answeredOn": "2026-12-03"
+          },
+          "rulings": []
+        }
+      ]
     },
     {
       "id": "alm-receipt-record",
