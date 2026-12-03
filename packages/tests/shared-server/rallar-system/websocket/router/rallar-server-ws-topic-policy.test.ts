@@ -9,6 +9,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { decodeRallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/decode-rallar-server-ws-topic-policy.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
+import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
@@ -46,7 +47,7 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
         ).toStrictEqual({ defaultFanout: 'outbox', allowImplicitUserTopics: false, topics: [], proxyRoutes: [] });
     });
 
-    it('states each declared topic as plain data with its resolved fanout, and a type id only where it names one', () => {
+    it('states each declared topic as plain data with its resolved fanout, and a type id and a payload limit only where it names one', () => {
         const { router } = createPolicyFixture({ defaultFanout: 'none' });
         router
             .defineTopic({ topicId: 'app.chat', participation: 'members' })
@@ -78,7 +79,7 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
 
         expect(router.getTopicPolicy().topics).toStrictEqual([
             { topicId: 'app.chat', participation: 'members', fanout: 'none' },
-            { topicId: 'app.stored', typeId: 'stored.v1', participation: 'members', fanout: 'outbox' },
+            { topicId: 'app.stored', typeId: 'stored.v1', participation: 'members', fanout: 'outbox', maxPayloadBytes: 1_024 },
             { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', fanout: 'live-only' },
             { topicId: 'rallar.room.authority', participation: 'server', fanout: 'live-only' }
         ]);
@@ -123,7 +124,7 @@ describe('decodeRallarServerWsTopicPolicy over the router\'s advertised policy',
     it('decodes the policy the router reads, after a JSON round trip, to the same value', () => {
         const { router } = createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false });
         router
-            .defineTopic({ topicId: 'app.chat', participation: 'members' })
+            .defineTopic({ topicId: 'app.chat', participation: 'members', maxPayloadBytes: 2_048 })
             .defineTopic({
                 topicId: 'room.feed',
                 typeId: 'feed.v1',
@@ -262,20 +263,24 @@ describe('the WS ingress and the shared payload-limit rule', () => {
         fixture.router
             .defineTopic({ topicId: 'app.small', participation: 'members', maxPayloadBytes: 4 })
             .defineTopic({ topicId: 'app.large', typeId: 'large.v1', participation: 'members', maxPayloadBytes: 8 });
-        const answers = [
+        const messages = [
             ['app.small', 'a.v1', '"ab"'],
             ['app.small', 'a.v1', '"abc"'],
             ['app.large', 'large.v1', '"abcdef"'],
             ['app.large', 'large.v1', '"abcdefg"'],
             ['app.large', 'other.v1', '"abcd"'],
             ['app.large', 'other.v1', '"abcde"']
-        ].map(async ([topicId, typeId, resource], index) => {
+        ].map(([topicId, typeId, resource], index) => {
             const message = createCommand(`payload-${index}`, topicId, typeId);
-            return await readIngressNackReason(fixture, { ...message, payload: { ...message.payload, resource } });
+            return { ...message, payload: { ...message.payload, resource } };
         });
+        const answers = messages.map(async (message) => await readIngressNackReason(fixture, message));
 
         expect(await Promise.all(answers))
             .toEqual([undefined, 'overloaded', undefined, 'overloaded', undefined, 'overloaded']);
+        // The advertised policy states the declared limits, so a page's answer is the server's on the first four.
+        expect(messages.map((message) => isRallarServerWsOversizedPayload(fixture.router.getTopicPolicy().topics, message)))
+            .toEqual([false, true, false, true, false, false]);
     });
 });
 
