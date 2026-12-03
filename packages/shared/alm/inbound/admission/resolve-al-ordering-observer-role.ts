@@ -59,6 +59,10 @@ export interface ComputeALOrderingMissingSpanInput {
     readonly priorSeq: number | undefined;
     readonly lastContiguousSeq: number;
     readonly expectedSeq: number;
+    /** The track's buffered sequences above the position. */
+    readonly bufferedSeqs: ReadonlySet<number>;
+    /** Each buffered copy's own prior at this observer, by its sequence; a copy without one is absent. */
+    readonly bufferedPriorSeqs: Readonly<Record<number, number>>;
 }
 
 /** The sequences a gap asks for, `from` through `through`, buffered ones aside. */
@@ -71,16 +75,37 @@ export interface ALOrderingMissingSpan {
  * What a copy above the position says is missing: everything from the position up to the record's prior, or up to the
  * copy where its prior says nothing. At the WS server a WS-leg copy's carrier prior names the one sequence it is owed,
  * `0` or one at the position naming none: the sequences below it went over either carrier, and its own copy names the
- * next one down.
+ * next one down (`computeALCarrierPriorMissingSpan`).
  */
 export function computeALOrderingMissingSpan(input: ComputeALOrderingMissingSpanInput): ALOrderingMissingSpan {
     const carrierPrior = input.observer === 'every-track' && input.msg.ordering?.carrierPriorSeq !== undefined;
     if (carrierPrior && input.priorSeq !== undefined) {
-        return { from: input.priorSeq, through: input.priorSeq };
+        return computeALCarrierPriorMissingSpan(input, input.priorSeq);
     }
     const prior = { priorSeq: input.priorSeq, lastContiguousSeq: input.lastContiguousSeq, seq: input.seq };
     return {
         from: input.expectedSeq,
         through: isALOrderingInformativePrior(prior) ? prior.priorSeq : input.seq - 1
     };
+}
+
+/**
+ * The WS send a carrier prior is owed. Where the server already buffers the send it names, the copy waits behind that
+ * one, so it asks for what that one still waits for, down a chain of buffered copies each naming its own prior: a gap
+ * always names a send it lacks. A chain that reaches a copy naming no prior, or one at the position, asks from the
+ * position up to that copy, as a copy with no carrier prior does; the position's next sequence is never buffered.
+ */
+function computeALCarrierPriorMissingSpan(
+    input: ComputeALOrderingMissingSpanInput,
+    priorSeq: number
+): ALOrderingMissingSpan {
+    let owedSeq = priorSeq;
+    while (input.bufferedSeqs.has(owedSeq)) {
+        const belowSeq = input.bufferedPriorSeqs[owedSeq];
+        if (belowSeq === undefined || belowSeq <= input.lastContiguousSeq) {
+            return { from: input.expectedSeq, through: owedSeq - 1 };
+        }
+        owedSeq = belowSeq;
+    }
+    return { from: owedSeq, through: owedSeq };
 }

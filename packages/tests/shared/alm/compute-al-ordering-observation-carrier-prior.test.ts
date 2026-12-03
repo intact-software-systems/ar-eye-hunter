@@ -68,6 +68,32 @@ describe('the WS server\'s gate on a browser origin\'s track, whose sequences th
         expect(acceptance.observation).toMatchObject({ status: 'omitted', releasableSeqs: [6], lastContiguousSeq: 6 });
     });
 
+    it('asks, behind a buffered carrier prior, for the WS send that buffered copy still waits for', () => {
+        // 4 arrived first and waits for 3; 5 names 4, which the server already holds.
+        const held = observeAt('every-track', positionAt(2), wsLegCopy(4, 3)).nextSnapshot;
+
+        const acceptance = observeAt('every-track', held, wsLegCopy(5, 4), { 4: 3 });
+
+        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 3 }] });
+        expect(acceptance.nextSnapshot).toMatchObject({ lastContiguousSeq: 2, bufferedSeqs: [4, 5] });
+    });
+
+    it('follows a chain of buffered carrier priors down to the WS send none of them holds', () => {
+        const snapshot = { ...positionAt(2), bufferedSeqs: [5, 7] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(8, 7), { 5: 3, 7: 5 });
+
+        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 3 }] });
+    });
+
+    it('asks from its position up to a buffered copy that names no carrier prior, as that copy asked', () => {
+        const snapshot = { ...positionAt(2), bufferedSeqs: [5] };
+
+        const acceptance = observeAt('every-track', snapshot, wsLegCopy(6, 5));
+
+        expect(acceptance.observation).toMatchObject({ status: 'gap', missingRanges: [{ from: 3, to: 4 }] });
+    });
+
     it('reads a carrier prior below its own position as its position: the origin forgot sends the server holds', () => {
         const acceptance = observeAt('every-track', positionAt(3), wsLegCopy(6, 1));
 
