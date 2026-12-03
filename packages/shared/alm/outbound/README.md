@@ -1253,7 +1253,9 @@ next RTC send first). The WS leg asks for that report wherever it states the ori
 row: after the row's dequeue published it, from every instance that receives the row's cluster notice (whichever holds
 the origin's socket delivers it), and at ingress for a live-only room publication, which has no row. It names the
 audience the route captured, the origin left out, and the sessions the server sent nothing: the dequeue's re-check
-drops, or the local recipients a live-only fanout failed (`al.control.ordering-report.v1`). An audience past a
+drops, or every audience session a live-only fanout sent nothing: a failed write, a position past the sequence, or no
+socket on the instance. That fanout runs only without the live notice transport, so no other instance sends the copy;
+with the transport the report names no drops (limit 1) (`al.control.ordering-report.v1`). An audience past a
 control's `collectionEntries` (256) gets no report, and the origin's bounded wait covers it. The origin admits it beside receipts
 ([`al-outbound-ordering-report-admission.ts`](./server-control/al-outbound-ordering-report-admission.ts)): each audience member
 the report does not name dropped moves to the sequence in the shared namespace, forward only, and the floor stops
