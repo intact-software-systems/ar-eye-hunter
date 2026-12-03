@@ -25,6 +25,17 @@ import type { WsCapturedRecipientEligibilityFilter } from '@shared/services/ws-q
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
+import {
+    connect,
+    countCopies,
+    createBridgeBus,
+    createClusterInstance,
+    createReceiptClusterState,
+    createReceiptInstanceStores,
+    roomMessage,
+    settleQueueEngine
+} from './ws-queue-box-server-receipt-fixture.ts';
+
 import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
@@ -176,6 +187,78 @@ describe('the WS server\'s answer to a WS-leg copy below its position (ruling 8)
         })).toEqual([]);
     });
 });
+
+describe('the WS server answers a stale WS-leg copy through its real ingress (ruling 8)', () => {
+    it('answers the origin live with a complete receipt naming the audience outside and a report naming everybody dropped', async () => {
+        const cluster = await createStaleCopyCluster();
+        const nowMs = Date.now();
+        for (const seq of [1, 2]) {
+            const admitted = await cluster.instance.service.acceptIncomingMessage(createWsLegCopy(`ordered-${seq}`, seq, nowMs), 'origin');
+            expect(admitted.right?.kind).toBe('admitted');
+        }
+        const before = cluster.origin.sent.length;
+
+        // A WS-leg copy of 1 under another id: the server's position on the track already passed it.
+        const stale = await cluster.instance.service.acceptIncomingMessage(createWsLegCopy('ordered-late-1', 1, nowMs), 'origin');
+
+        expect(stale.right?.kind).toBe('not-admitted');
+        const answers = cluster.origin.sent.slice(before).map(decodeSent)
+            .filter((control) => parseALControlMessage(control) !== undefined)
+            .filter((control) => readServerControlMsgId(control) === 'ordered-late-1');
+        expect(answers.map((control) => control.payload.typeId)).toEqual([
+            'al.control.receipt.v1',
+            'al.control.ordering-report.v1'
+        ]);
+        expect(readReceipt(answers[0]!)).toMatchObject({
+            phase: 'complete',
+            confirmedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: ['peer', 'other']
+        });
+        expect(readReport(answers[1]!)).toMatchObject({
+            seq: 1,
+            audiencePeerIds: ['peer', 'other'],
+            droppedPeerIds: ['peer', 'other']
+        });
+        cluster.instance.engine.start();
+        await expect.poll(() => countCopies(cluster.peer, 'ordered-2')).toBe(1);
+        await settleQueueEngine(cluster.instance.engine);
+        expect(['ordered-1', 'ordered-late-1'].map((msgId) => countCopies(cluster.peer, msgId))).toEqual([1, 0]);
+    });
+});
+
+/** One WS server instance over memory stores whose room is the origin, peer and other, each connected. */
+async function createStaleCopyCluster() {
+    const engine = new InboxOutboxEngine();
+    const instance = await createClusterInstance({
+        name: 'server',
+        outboundStores: createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage }),
+        ...createReceiptInstanceStores(createReceiptClusterState(Date.now), Date.now),
+        inboundVolatileStores: undefined,
+        receiptObserver: undefined,
+        roomView: { inSync: true },
+        bus: createBridgeBus(),
+        publisherId: 'server',
+        engine,
+        roomPeerIds: ['origin', 'peer', 'other']
+    });
+    const origin = await connect(instance, 'origin');
+    const peer = await connect(instance, 'peer');
+    await connect(instance, 'other');
+    return { instance, origin, peer };
+}
+
+/** A receipted room send's WS-leg copy as a browser origin sends it: the origin's word and the report ask. */
+function createWsLegCopy(msgId: string, seq: number, nowMs: number): ALMessage {
+    return {
+        ...roomMessage({ msgId, originPeerId: 'origin', nowMs, lifetimeMs: 30_000 }),
+        ordering: { orderingKey: 'chat', seq, originPriorSeqByRecipient: {}, carrierPriorSeq: 0, reportAudience: true }
+    };
+}
+
+function readServerControlMsgId(control: ALMessage): string | undefined {
+    const parsed = parseALControlMessage(control);
+    return parsed?.type === 'receipt' || parsed?.type === 'ordering-report' ? parsed.payload.msgId : undefined;
+}
 
 function readReceipt(control: ALMessage): ALReceiptPayload {
     const parsed = parseALControlMessage(control);
