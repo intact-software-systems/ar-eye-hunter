@@ -310,6 +310,15 @@ const LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN = {
         'A live publication on a topic the advertised policy fans out to `outbox` ends `rejected` `unsupported` with no attempt and admits on neither carrier, whichever carrier it starts on.'
 } as const satisfies AlmCarrierProof;
 
+/** A7 payload limit: a declared limit binds every carrier at the origin, and the WS-first strategy hands nothing over. */
+const PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH = {
+    kind: 'unit-test',
+    testFile: BROWSER_TOPIC_POLICY_DISPATCH_TEST,
+    testName: 'refuses a send over its topic\'s declared limit as oversized, on every carrier, with no hand-over',
+    because:
+        'A send whose payload is over the `maxPayloadBytes` of the declaration its topic and type meet ends `rejected` `oversized` with no attempt and admits on neither carrier, whichever carrier it starts on.'
+} as const satisfies AlmCarrierProof;
+
 /** A7 row 5: the page refuses a WS leg on a topic the WS server does not carry, and an RTC leg carries it. */
 const TOPIC_WS_DOES_NOT_CARRY_DISPATCH = {
     kind: 'unit-test',
@@ -1322,6 +1331,27 @@ export const ALM_CARRIER_MATRIX = {
                     { kind: 'lane-cell', scenarioKey: 'live-publication-on-outbox-topic' },
                     LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN
                 ]
+            }
+        }
+    },
+    'payload-over-declared-topic-limit': {
+        statement:
+            'A send whose payload is over the `maxPayloadBytes` its topic\'s declaration states is refused by the sender\'s page before any carrier takes it.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH]
             }
         }
     },
