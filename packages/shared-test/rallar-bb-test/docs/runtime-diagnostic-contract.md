@@ -948,8 +948,8 @@ publication succeed. The event's `data` is the event itself:
 - `lane`, on `effect-drain`, `claim-settled` and `rotation-alive`: `durable` for
   the owner over the IndexedDB pair, `volatile` for the one over the session's
   memory pair (worker id `…/volatile`)
-- `admission-outcome` carries `msgId`, `typeId`, `carrier`, `outcome` and
-  `reason` when decodable ingress reaches the diagnostic path after the business
+- `admission-outcome` carries `msgId`, `typeId`, `carrier`, `outcome`,
+  `reason` and `fromPeerId` when decodable ingress reaches the diagnostic path after the business
   call returns and guarded projection/publication succeeds. Disposed ingress, a
   value that never decodes, or a thrown business path can emit none; disabled or
   failed diagnostics can also lose this event. Its absence does not establish an
@@ -1006,6 +1006,11 @@ publication succeed. The event's `data` is the event itself:
   `rejected` with `membership-fenced: Room sender is not an active member of
   the room roster`, or `membership-fenced: Room sender has no live session in a
   roster beyond its stamp`, and its hop NACKs it `membership-fenced`
+- `fromPeerId` is the hop the message arrived from: the RTC peer of an
+  `rtc-peer` source, the WS peer of a `ws-client` connection, and the sender
+  itself for a `trusted-server` source. It follows `reason`, before `traceId`.
+  It is `null` on a retained control's replay, whose row keeps only the carrier
+  it arrived on
 - a raw control a recipe submits through `messages.control` is decided by its
   addressee's ingress like any control. When this event is captured, it carries
   the recipe's authored `msgId`: a retired `al.control.ack.v2` reads

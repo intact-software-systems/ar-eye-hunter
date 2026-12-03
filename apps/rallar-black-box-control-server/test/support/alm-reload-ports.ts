@@ -1179,6 +1179,7 @@ export class AlmReloadPorts {
             carrier: 'ws',
             outcome: handedOver.outcome,
             reason: handedOver.reason,
+            fromPeerId: 'server-peer',
             ...toPortMessageTrace(message)
         });
     }
@@ -1210,6 +1211,7 @@ export class AlmReloadPorts {
             carrier: 'rtc',
             outcome: 'rejected',
             reason: 'not-yet-in-sync: Awaiting the required room snapshot version',
+            fromPeerId: 'sender',
             ...toPortMessageTrace(message)
         });
     }
@@ -1323,6 +1325,7 @@ export class AlmReloadPorts {
             carrier: 'rtc',
             outcome: 'not-handled',
             reason: 'resync-required',
+            fromPeerId: 'sender',
             ...toPortMessageTrace(message)
         });
         if (this.recoveryOwnerInstalled) {
@@ -1364,6 +1367,7 @@ export class AlmReloadPorts {
             carrier: replay.carrier,
             outcome: 'not-handled',
             reason: 'duplicate',
+            fromPeerId: replay.carrier === 'rtc' ? 'sender' : 'server-peer',
             ...toPortMessageTrace(original)
         });
         return {

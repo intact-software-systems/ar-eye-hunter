@@ -45,7 +45,7 @@ import {
     toALInboundClaimTrace,
     toOldestFirstALInboundDeferredEffects
 } from '../al-inbound-runtime-diagnostics.ts';
-import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
+import { toALDeliveryCarrier, toALInboundSourcePeerId } from '../al-inbound-source-validation.ts';
 import {
     AL_INBOUND_HAND_ON_BATCH_AGE_MS,
     AL_INBOUND_WORK_LEASE_MS,
@@ -532,6 +532,7 @@ export class ALInboundStoreLane {
                 workerId: this.input.runtime.effectWorkerId,
                 msg: pending.msg,
                 carrier: toALDeliveryCarrier(pending.source),
+                fromPeerId: toALInboundSourcePeerId(pending.source, pending.msg),
                 admitted
             });
         }
@@ -649,6 +650,7 @@ export class ALInboundStoreLane {
                 workerId: this.input.runtime.effectWorkerId,
                 msg: payload.msg,
                 carrier: payload.carrier,
+                fromPeerId: null,
                 admitted: Either.ofLeft(rejection)
             });
             return { status: 'completed' };

@@ -27,7 +27,7 @@ import {
     recordALInboundAdmissionOutcome,
     type ALInboundRuntimeDiagnosticsSink
 } from './al-inbound-runtime-diagnostics.ts';
-import { toALDeliveryCarrier } from './al-inbound-source-validation.ts';
+import { toALDeliveryCarrier, toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-acknowledgement-evidence.ts';
 import type { ALInboundControlAdmissionResult } from './control/al-inbound-control-admission.ts';
 import { isALOriginAcknowledgement } from './control/is-al-origin-acknowledgement.ts';
@@ -406,6 +406,7 @@ export class ALInboundMessageRuntime {
             workerId: this.dependencies.effectWorkerId,
             msg,
             carrier: toALDeliveryCarrier(source),
+            fromPeerId: toALInboundSourcePeerId(source, msg),
             admitted
         });
     }
