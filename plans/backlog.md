@@ -1217,12 +1217,6 @@ and it has no status list.
   against 8 ms. Option: a due-ordered read in
   `in-memory-queue-work-index.ts`, its own change (the store file sits at 108
   of 110 cognitive load).
-- `packages/tests/shared/alm/work/al-durable-work-ownership.test.ts` ("takes
-  over … reports restored") races a running batch: it waits only for the
-  send, which happens mid-batch, and `hasReadyWork` answers false without a
-  probe while a batch runs. The race predates D671 (identical before it). Fix:
-  `await other.runtime.ready()` before `executeOnce()`, as the sibling test
-  does.
 - A receiver that holds a position on a latest-wins ordered track stalls on a
   sequence its sender superseded before sending: the sender's record counts it
   sent, the receiver asks the gap, and the repair settles it `superseded` and

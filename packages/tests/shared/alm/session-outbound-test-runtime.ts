@@ -73,11 +73,13 @@ export function createOutboundTestSession(): OutboundTestSession {
 /**
  * One runtime of the session on an engine of its own: a message whose resource id starts with
  * `durable` goes to the IndexedDB lane, one starting with `checkpoint` to the checkpoint lane, any
- * other to the runtime's memory lane.
+ * other to the runtime's memory lane. A carrier send records its message, then answers once `sendGate` settles, so a
+ * test can hold the batch that sends it.
  */
 export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWorkOwnership>(
     session: OutboundTestSession,
-    ownership: TOwnership
+    ownership: TOwnership,
+    sendGate: Promise<void> = Promise.resolve()
 ): SessionOutboundTestRuntime<TOwnership> {
     const engine = new InboxOutboxEngine();
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
@@ -111,6 +113,7 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
             }),
             sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
                 sent.push(lifecycle.canonicalMessage.route.resourceId);
+                await sendGate;
                 return { status: 'sent', submissionAttempted: true };
             },
             diagnostics: (event) => diagnostics.push(event)
