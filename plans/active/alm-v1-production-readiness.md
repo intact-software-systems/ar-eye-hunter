@@ -1616,9 +1616,9 @@ Notes on the rows that need them:
   2026-12-03, raised it to 342 KiB, and #1028 to 343. #1027 changes neither budget line: #1026,
   on `main` since 2026-12-03, set the headless budget to 446 KiB, the figure #1027 had also reached;
   #1027's measures are in section 8, "R10, 2026-12-02", decision 12. #1035, the refused class in the
-  receipt row, moves both lines by one KiB: merged with `main` `e3d77ca42` it measures 351,348 bytes
-  (343.113 KiB) for `browser/rallar.ts` against 351,201 (342.970 KiB) on that `main`, so 344, and
-  456,878 bytes (446.170 KiB) for the headless agent against 456,331 (445.636 KiB), so 447; each is
+  receipt row, moves both lines by one KiB: merged with `main` `e3d77ca42` it measures 351,304 bytes
+  (343.070 KiB) for `browser/rallar.ts` against 351,201 (342.970 KiB) on that `main`, so 344, and
+  456,818 bytes (446.111 KiB) for the headless agent against 456,331 (445.636 KiB), so 447; each is
   the smallest whole KiB above the measure.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
