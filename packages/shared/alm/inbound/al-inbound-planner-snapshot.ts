@@ -35,6 +35,7 @@ import type {
     ReadALInboundMessageInput
 } from './al-inbound-admission-store.ts';
 import type { ALInboundStoredMessageRetention } from './al-inbound-canonical-message.ts';
+import { toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import type { ALInboundOrderedDeliveryRead } from './al-inbound-durable-effect-store.ts';
 import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts';
 import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
@@ -323,7 +324,7 @@ export function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput
         msg,
         selfPeerId,
         orderingObserver,
-        fromPeerId: source.kind === 'trusted-server' ? msg.id.senderId : source.peerId,
+        fromPeerId: toALInboundSourcePeerId(source, msg),
         source,
         prePlan,
         nowMs,

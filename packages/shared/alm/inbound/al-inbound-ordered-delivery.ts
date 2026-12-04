@@ -18,7 +18,11 @@ import {
 } from './al-inbound-planner-snapshot.ts';
 import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import type { ALInboundDispatchDisposition } from './al-inbound-runtime-diagnostics.ts';
-import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
+import {
+    isAuthorizedStoredWsClientDelivery,
+    toALDeliveryCarrier,
+    toALInboundSourcePeerId
+} from './al-inbound-source-validation.ts';
 import {
     prepareALInboundCommitBundle,
     readALInboundEffectFacts
@@ -413,7 +417,7 @@ function toResyncRequiredNackEffect(
         carrier: toALDeliveryCarrier(read.source),
         payload: {
             kind: 'send-nack',
-            toPeerId: read.source.kind === 'trusted-server' ? msg.id.senderId : read.source.peerId,
+            toPeerId: toALInboundSourcePeerId(read.source, msg),
             msgId: msg.id.msgId,
             reason: 'resync-required',
             ordering,

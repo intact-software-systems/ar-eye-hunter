@@ -33,6 +33,7 @@ import {
     type ALInboundConsumerInvocation,
     type ALInboundRuntimeDiagnosticsSink
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
+import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALOrderedTrackRate } from '../alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
@@ -342,7 +343,7 @@ export class WsQueueBoxClientService {
         source: ALInboundMessageRuntime.Source,
         observations: ALMessagePlanningObservations
     ): ALMessageHandlingPlan {
-        const fromPeerId = source.kind === 'trusted-server' ? msg.id.senderId : source.peerId;
+        const fromPeerId = toALInboundSourcePeerId(source, msg);
         const normalizationInput = resolveALQosNormalizationInput(
             msg,
             { direction: 'inbound', selfPeerId: this.sessionId, fromPeerId, connectedPeerIds: [this.sessionId] },
