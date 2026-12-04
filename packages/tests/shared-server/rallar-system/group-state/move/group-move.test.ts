@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeGroupMoveExpiry, validateGroupMoveExpiry } from '@shared-server/rallar-system/group-state/move/compute-group-move-mutation.ts';
+import { computeGroupMoveDeadline, validateGroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/compute-group-move-mutation.ts';
 import { computeGroupMove } from '@shared-server/rallar-system/group-state/move/compute-group-move.ts';
 import { groupMoveClaimSlots } from '@shared-server/rallar-system/group-state/move/group-move-claims.ts';
 import type { GroupMoveDepartureDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
@@ -216,7 +216,7 @@ function storedMoveEntry(key: string, value: object): RuntimeStateEntry {
     return { key, value: JSON.stringify(value), expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP, updatedTimestamp: '1', revision: 3 };
 }
 
-function departureRead(move: GroupMove, command: GroupMoveDepartureDeadline, nowEpochMs = 5_000): GroupMoveService.ExpiryRead {
+function departureRead(move: GroupMove, command: GroupMoveDepartureDeadline, nowEpochMs = 5_000): GroupMoveService.DeadlineRead {
     const identity = { source: move.source, moveId: move.moveId };
     const record = { move, credentials: [] };
     const claims = groupMoveClaimSlots(identity, move.participants).map((slot) => {
@@ -243,8 +243,8 @@ function invalidatedPrincipals(computed: GroupMoveService.Computed): string[] {
 describe('group move cancel on a pinned participant departure', () => {
     it.each(['alice', 'bob'])('cancels for everyone when the pinned generation of %s ended', (principalId) => {
         const read = departureRead(applyMove(null, 'propose'), departureOf(principalId));
-        const computed = computeGroupMoveExpiry(read);
-        expect(validateGroupMoveExpiry(read, computed)).toEqual([]);
+        const computed = computeGroupMoveDeadline(read);
+        expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
         expect(computed).toMatchObject({
             kind: 'participant-departure',
             result: { status: 'cancelled', reason: 'source-roster-changed', completedAtEpochMs: 5_000 }
@@ -263,24 +263,24 @@ describe('group move cancel on a pinned participant departure', () => {
         ['a session that is not pinned', departureOf('carol')]
     ])('writes nothing for %s', (_case, departure) => {
         const proposal = applyMove(null, 'propose');
-        expect(computeGroupMoveExpiry(departureRead(proposal, departure)))
+        expect(computeGroupMoveDeadline(departureRead(proposal, departure)))
             .toEqual({ kind: 'participant-departure', result: proposal, mutation: null });
     });
 
     it('writes nothing once the move is terminal', () => {
         const committed = applyMove(readyMove(), 'commit');
-        expect(computeGroupMoveExpiry(departureRead(committed, departureOf('bob'))))
+        expect(computeGroupMoveDeadline(departureRead(committed, departureOf('bob'))))
             .toEqual({ kind: 'participant-departure', result: committed, mutation: null });
     });
 
     it('leaves a proposal past its expiry to the expiry command', () => {
         const proposal = applyMove(null, 'propose');
-        expect(computeGroupMoveExpiry(departureRead(proposal, departureOf('bob'), proposal.expiresAtEpochMs)))
+        expect(computeGroupMoveDeadline(departureRead(proposal, departureOf('bob'), proposal.expiresAtEpochMs)))
             .toEqual({ kind: 'participant-departure', result: proposal, mutation: null });
     });
 
     it('writes nothing when the move is gone', () => {
         const read = { ...departureRead(applyMove(null, 'propose'), departureOf('bob')), storage: null };
-        expect(computeGroupMoveExpiry(read)).toEqual({ kind: 'participant-departure', result: null, mutation: null });
+        expect(computeGroupMoveDeadline(read)).toEqual({ kind: 'participant-departure', result: null, mutation: null });
     });
 });

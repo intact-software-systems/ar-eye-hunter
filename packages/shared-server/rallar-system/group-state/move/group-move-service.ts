@@ -70,7 +70,7 @@ export namespace GroupMoveService {
         readonly participantAuthorityLive: boolean;
         readonly admissions: readonly GroupCohortAdmissionParticipant[];
     }
-    export interface ExpiryRead {
+    export interface DeadlineRead {
         readonly serviceId: string;
         readonly finishedRetentionMs: number;
         readonly command: GroupMoveDeadline;
@@ -78,7 +78,7 @@ export namespace GroupMoveService {
         readonly nowEpochMs: number;
         readonly storage: GroupMoveRepository.Read | null;
     }
-    export type ExpiryComputed =
+    export type DeadlineComputed =
         | {
             readonly kind: 'proposal-expiry' | 'participant-departure';
             readonly result: GroupMove | null;
@@ -333,7 +333,7 @@ export class GroupMoveService {
         await writeAppOutboxInserts(transaction, computed.outbox);
     }
 
-    async readExpiry(command: GroupMoveDeadline, traceId: string): Promise<GroupMoveService.ExpiryRead> {
+    async readDeadline(command: GroupMoveDeadline, traceId: string): Promise<GroupMoveService.DeadlineRead> {
         const readsMove = !('kind' in command) || command.kind === 'participant-departure';
         const previous = readsMove ? await this.dependencies.moves.find(command) : null;
         const matches = previous !== null && (!('expiresAtEpochMs' in command) ||
@@ -348,7 +348,7 @@ export class GroupMoveService {
         };
     }
 
-    async writeExpiry(transaction: PSqlSql, computed: GroupMoveService.ExpiryComputed): Promise<void> {
+    async writeDeadline(transaction: PSqlSql, computed: GroupMoveService.DeadlineComputed): Promise<void> {
         if (computed.kind === 'terminal-retention') {
             await writeGuardedViewPublication(transaction, computed.publication);
         }

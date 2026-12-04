@@ -7,9 +7,9 @@ import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimisti
 import type { RallarTimingSink } from '../../observability/timing.ts';
 import { timeGroupStatePhase, type GroupStatePhaseTiming } from '../inbox/time-group-state-phase.ts';
 import {
-    computeGroupMoveExpiry,
+    computeGroupMoveDeadline,
     computeGroupMoveMutation,
-    validateGroupMoveExpiry,
+    validateGroupMoveDeadline,
     validateGroupMoveMutation
 } from './compute-group-move-mutation.ts';
 
@@ -110,7 +110,7 @@ export function registerGroupMoveInbox(registry: AppInboxHandlerRegistry, input:
     registry.registerHandler({
         type: AppInboxType.GROUP_MOVE_EXPIRE,
         decodeCommand: decodeGroupMoveDeadline,
-        encodeResult: (result: GroupMove | null) => encodeAppInboxResult(result, 'Group move expiry result'),
+        encodeResult: (result: GroupMove | null) => encodeAppInboxResult(result, 'Group move deadline result'),
         handle: (command, context) => writeQueuedGroupMoveDeadline(input, command, context)
     });
     registry.registerHandler({
@@ -127,22 +127,22 @@ async function writeQueuedGroupMoveDeadline(
     context: AppInboxMessageContext<GroupMove | null>
 ): Promise<GroupMove | null> {
     const timing = groupMoveTiming(input, command, context);
-    const authority = requireRecord(context.enqueue.authority, 'Group move expiry authority');
-    requireExactKeys(authority, ['command', 'serviceId'], 'Group move expiry authority');
-    requireString(authority.serviceId, 'Group move expiry service');
+    const authority = requireRecord(context.enqueue.authority, 'Group move deadline authority');
+    requireExactKeys(authority, ['command', 'serviceId'], 'Group move deadline authority');
+    requireString(authority.serviceId, 'Group move deadline service');
     if (
         !jsonEquals(command, authority.command) ||
-        !jsonEquals(context.enqueue, toGroupMoveExpiryEnqueue(command, authority.serviceId))
+        !jsonEquals(context.enqueue, toGroupMoveDeadlineEnqueue(command, authority.serviceId))
     ) {
-        throw new TypeError('Group move expiry queue identity differs');
+        throw new TypeError('Group move deadline queue identity differs');
     }
     const read = await timeGroupStatePhase(
         timing,
         'read',
-        () => input.service.readExpiry(command, context.message.id.traceId)
+        () => input.service.readDeadline(command, context.message.id.traceId)
     );
-    const computed = await timeGroupStatePhase(timing, 'compute', () => computeGroupMoveExpiry(read));
-    const issue = (await timeGroupStatePhase(timing, 'validate', () => validateGroupMoveExpiry(read, computed)))[0];
+    const computed = await timeGroupStatePhase(timing, 'compute', () => computeGroupMoveDeadline(read));
+    const issue = (await timeGroupStatePhase(timing, 'validate', () => validateGroupMoveDeadline(read, computed)))[0];
     if (issue) {
         throw issue.cause;
     }
@@ -160,7 +160,7 @@ async function writeQueuedGroupMoveDeadline(
         input.transactionWriter.writeComputedMutation(
             context,
             completion,
-            (transaction) => input.service.writeExpiry(transaction, computed)
+            (transaction) => input.service.writeDeadline(transaction, computed)
         ));
     input.wakeQueue?.();
     return result;
@@ -230,15 +230,15 @@ function groupMoveTiming(
     };
 }
 
-export function toGroupMoveExpiryEnqueue(command: GroupMoveDeadline, serviceId: string): AppInboxEnqueue {
+export function toGroupMoveDeadlineEnqueue(command: GroupMoveDeadline, serviceId: string): AppInboxEnqueue {
     return {
         type: AppInboxType.GROUP_MOVE_EXPIRE,
         topicId: GROUP_STATE_APP_INBOX_TOPIC,
         resourceId: `gm-exp-${computeSha256CanonicalJson(command).slice(7, 34)}`,
         contextId: groupStateGroupStorageKey(command.source),
         senderId: serviceId,
-        authority: encodeAppInboxCommand({ command, serviceId }, 'Group move expiry ingress'),
-        data: encodeAppInboxCommand(command, 'Group move expiry command')
+        authority: encodeAppInboxCommand({ command, serviceId }, 'Group move deadline ingress'),
+        data: encodeAppInboxCommand(command, 'Group move deadline command')
     };
 }
 

@@ -1,7 +1,7 @@
 import {
-    computeGroupMoveExpiry,
+    computeGroupMoveDeadline,
     computeGroupMoveMutation,
-    validateGroupMoveExpiry,
+    validateGroupMoveDeadline,
     validateGroupMoveMutation
 } from '@shared-server/rallar-system/group-state/move/compute-group-move-mutation.ts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -289,10 +289,13 @@ describe('group move service', () => {
         const fixture = await database();
         const move = await fixture.act('propose');
         fixture.advance(120_000);
-        const read = await fixture.moveService.readExpiry({ source: move.source, moveId: move.moveId, expiresAtEpochMs: move.expiresAtEpochMs }, 'expiry-test');
-        const computed = computeGroupMoveExpiry(read);
-        expect(validateGroupMoveExpiry(read, computed)).toEqual([]);
-        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, computed));
+        const read = await fixture.moveService.readDeadline(
+            { source: move.source, moveId: move.moveId, expiresAtEpochMs: move.expiresAtEpochMs },
+            'expiry-test'
+        );
+        const computed = computeGroupMoveDeadline(read);
+        expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
+        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computed));
         expect((await fixture.moves.listForPrincipal(DESTINATION, 'bob'))[0].status).toBe('expired');
     });
 
@@ -307,24 +310,24 @@ describe('group move service', () => {
         expect(deadline!.entry.dequeueAudit.nextTs?.epochMilliseconds).toBe(dueAtEpochMs);
         await fixture.storage.sql.begin((transaction) => fixture.moveService.write(transaction, cancelled));
         expect((await fixture.moves.listForPrincipal(DESTINATION, 'bob'))[0].status).toBe('cancelled');
-        const early = await fixture.moveService.readExpiry(command, 'too-early');
-        expect(() => computeGroupMoveExpiry(early)).toThrow('not due');
+        const early = await fixture.moveService.readDeadline(command, 'too-early');
+        expect(() => computeGroupMoveDeadline(early)).toThrow('not due');
         const old = (await fixture.moves.find(cancelled.result))!;
         fixture.advance(86_400_000);
         await fixture.storage.sql`delete from runtime_state_store where store_namespace in ('group_moves','group_move_participant_lookup')`;
         expect(await fixture.moves.listForPrincipal(DESTINATION, 'bob')).toEqual([]);
         const replacement = await recreateMoveForAnotherCohort(fixture, { key: old.entry.key, original: cancelled.result, atEpochMs: dueAtEpochMs });
         const oldProposal = { source: cancelled.result.source, moveId: cancelled.result.moveId, expiresAtEpochMs: cancelled.result.expiresAtEpochMs };
-        expect(computeGroupMoveExpiry(await fixture.moveService.readExpiry(oldProposal, 'reused-proposal')).result).toBeNull();
-        const read = await fixture.moveService.readExpiry(command, 'retained-history-expired');
-        const computed = computeGroupMoveExpiry(read);
-        expect(validateGroupMoveExpiry(read, computed)).toEqual([]);
+        expect(computeGroupMoveDeadline(await fixture.moveService.readDeadline(oldProposal, 'reused-proposal')).result).toBeNull();
+        const read = await fixture.moveService.readDeadline(command, 'retained-history-expired');
+        const computed = computeGroupMoveDeadline(read);
+        expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
         if (computed.kind !== 'terminal-retention') {
             throw new Error('Expected retained-history publication');
         }
-        expect(validateGroupMoveExpiry(read, { ...computed, publication: { ...computed.publication, outbox: [] } })).not.toEqual([]);
+        expect(validateGroupMoveDeadline(read, { ...computed, publication: { ...computed.publication, outbox: [] } })).not.toEqual([]);
         await assertHistoryOutboxRollback(fixture, computed);
-        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, computed));
+        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computed));
         expect((await fixture.moves.find(replacement))!.value.move).toEqual(replacement);
         const rows = await fixture.storage.sql<{ ri_resource: string; }[]>`select ri_resource from resource_inbox where ri_topic_id='view.invalidated'`;
         const recipients = rows.map(({ ri_resource }) => JSON.parse(ri_resource)).filter((notice) => notice.id.traceId === 'retained-history-expired')
@@ -337,25 +340,25 @@ describe('group move service', () => {
         const move = await fixture.act('propose');
         fixture.advance(120000);
         const deadline = { source: move.source, moveId: move.moveId, expiresAtEpochMs: move.expiresAtEpochMs };
-        const staleRead = await fixture.moveService.readExpiry(deadline, 'expiry-race');
-        const stale = computeGroupMoveExpiry(staleRead);
+        const staleRead = await fixture.moveService.readDeadline(deadline, 'expiry-race');
+        const stale = computeGroupMoveDeadline(staleRead);
         fixture.advance(-120000);
         await fixture.act('cancel');
-        await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, stale)))
+        await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, stale)))
             .rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
         fixture.advance(120000);
-        const retryRead = await fixture.moveService.readExpiry(deadline, 'expiry-retry');
-        const retry = computeGroupMoveExpiry(retryRead);
+        const retryRead = await fixture.moveService.readDeadline(deadline, 'expiry-retry');
+        const retry = computeGroupMoveDeadline(retryRead);
         expect(retry).toMatchObject({ result: { status: 'cancelled' }, mutation: null });
     });
 
     it('cancels on a pinned departure, releases every claim and tells every participant', async () => {
         const fixture = await database();
         const move = await fixture.act('propose');
-        const read = await fixture.moveService.readExpiry(departureOf(move, 'bob', fixture.nowEpochMs), 'bob-left');
-        const computed = computeGroupMoveExpiry(read);
-        expect(validateGroupMoveExpiry(read, computed)).toEqual([]);
-        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, computed));
+        const read = await fixture.moveService.readDeadline(departureOf(move, 'bob', fixture.nowEpochMs), 'bob-left');
+        const computed = computeGroupMoveDeadline(read);
+        expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
+        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computed));
         expect(await fixture.moves.listForPrincipal(DESTINATION, 'alice')).toEqual([
             { ...move, status: 'cancelled', reason: 'source-roster-changed', completedAtEpochMs: fixture.nowEpochMs }
         ]);
@@ -374,16 +377,16 @@ describe('group move service', () => {
             const fixture = await database();
             const move = await fixture.act('propose');
             const departure = departureOf(move, 'alice', fixture.nowEpochMs);
-            const early = computeGroupMoveExpiry(await fixture.moveService.readExpiry(departure, 'departure-race'));
+            const early = computeGroupMoveDeadline(await fixture.moveService.readDeadline(departure, 'departure-race'));
             fixture.advance(120_000);
             const expiry = { source: move.source, moveId: move.moveId, expiresAtEpochMs: move.expiresAtEpochMs };
-            const late = computeGroupMoveExpiry(await fixture.moveService.readExpiry(expiry, 'expiry-race'));
+            const late = computeGroupMoveDeadline(await fixture.moveService.readDeadline(expiry, 'expiry-race'));
             const [first, second] = winner === 'expiry' ? [late, early] : [early, late];
-            await fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, first));
-            await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, second)))
+            await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, first));
+            await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, second)))
                 .rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
-            const retried = computeGroupMoveExpiry(
-                await fixture.moveService.readExpiry(winner === 'expiry' ? departure : expiry, 'race-retry')
+            const retried = computeGroupMoveDeadline(
+                await fixture.moveService.readDeadline(winner === 'expiry' ? departure : expiry, 'race-retry')
             );
             const decided = winner === 'expiry' ? 'expired' : 'cancelled';
             expect(retried).toMatchObject({ result: { status: decided }, mutation: null });
@@ -484,13 +487,13 @@ async function recreateMoveForAnotherCohort(fixture: GroupMoveServiceFixture, { 
     return move;
 }
 
-async function assertHistoryOutboxRollback(fixture: GroupMoveServiceFixture, computed: GroupMoveService.ExpiryComputed): Promise<void> {
+async function assertHistoryOutboxRollback(fixture: GroupMoveServiceFixture, computed: GroupMoveService.DeadlineComputed): Promise<void> {
     const proofs = () =>
         fixture.storage.sql<{ count: number; }[]>`select count(*)::integer as count from runtime_state_store where store_namespace='ws-outbox-provenance'`;
     const before = await proofs();
     await fixture.storage.sql`create function reject_move_notice() returns trigger language plpgsql as 'begin return null; end'`;
     await fixture.storage.sql`create trigger reject_move_notice before insert on resource_inbox for each row execute function reject_move_notice()`;
-    await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, computed))).rejects.toThrow();
+    await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computed))).rejects.toThrow();
     expect(await proofs()).toEqual(before);
     await fixture.storage.sql`drop trigger reject_move_notice on resource_inbox`;
 }

@@ -108,7 +108,7 @@ describe('group moves through AppInbox', () => {
             principalIds: ['owner']
         };
         async function deliver(traceId: string): Promise<void> {
-            await harness.service.enqueueGroupMoveExpiry(deadline, traceId);
+            await harness.service.enqueueGroupMoveDeadline(deadline, traceId);
             await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
         }
         await deliver('first-retirement');
@@ -135,7 +135,7 @@ describe('group moves through AppInbox', () => {
         const invalidations = () => [...harness.database.outboxEntries.values()].filter((entry) => entry.key.topicId === 'view.invalidated');
         const before = invalidations().length;
         async function deliver(traceId: string): Promise<void> {
-            await harness.service.enqueueGroupMoveExpiry(departure, traceId);
+            await harness.service.enqueueGroupMoveDeadline(departure, traceId);
             await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
         }
         await deliver('organizer-left');

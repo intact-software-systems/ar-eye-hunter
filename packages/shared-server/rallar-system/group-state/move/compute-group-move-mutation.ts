@@ -155,7 +155,7 @@ export function validateGroupMoveMutation(
     return validateComputedEitherProjection(computeGroupMoveMutation(read), computed, 'group move');
 }
 
-export function computeGroupMoveExpiry(read: GroupMoveService.ExpiryRead): GroupMoveService.ExpiryComputed {
+export function computeGroupMoveDeadline(read: GroupMoveService.DeadlineRead): GroupMoveService.DeadlineComputed {
     const { command } = read;
     if (!('kind' in command)) {
         return computeProposalExpiry(read, command);
@@ -166,9 +166,9 @@ export function computeGroupMoveExpiry(read: GroupMoveService.ExpiryRead): Group
 }
 
 function computeProposalExpiry(
-    read: GroupMoveService.ExpiryRead,
+    read: GroupMoveService.DeadlineRead,
     command: GroupMoveProposalDeadline
-): GroupMoveService.ExpiryComputed {
+): GroupMoveService.DeadlineComputed {
     const previous = read.storage?.record?.value;
     if (
         !previous || previous.move.createdAtEpochMs !== command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
@@ -193,9 +193,9 @@ function computeProposalExpiry(
 
 /** Any pinned participant, not only the organizer: the pinned cohort broke, so the move can no longer commit. */
 function computeDepartureCancel(
-    read: GroupMoveService.ExpiryRead,
+    read: GroupMoveService.DeadlineRead,
     command: GroupMoveDepartureDeadline
-): GroupMoveService.ExpiryComputed {
+): GroupMoveService.DeadlineComputed {
     const move = read.storage?.record?.value.move ?? null;
     const pinned = move?.participants.some((participant) =>
         participant.sessionId === command.sessionId && participant.generationId === command.generationId &&
@@ -213,7 +213,7 @@ function computeDepartureCancel(
     return { kind: 'participant-departure', result, mutation: computeTerminalWrite(read, result) };
 }
 
-function computeTerminalWrite(read: GroupMoveService.ExpiryRead, result: GroupMove): GroupMoveService.Computed {
+function computeTerminalWrite(read: GroupMoveService.DeadlineRead, result: GroupMove): GroupMoveService.Computed {
     const storage = computeGroupMoveStorage({
         read: read.storage!,
         record: { move: result, credentials: [] },
@@ -244,9 +244,9 @@ function computeTerminalWrite(read: GroupMoveService.ExpiryRead, result: GroupMo
 }
 
 function computeHistoryExpiry(
-    read: GroupMoveService.ExpiryRead,
+    read: GroupMoveService.DeadlineRead,
     command: GroupMoveHistoryDeadline
-): GroupMoveService.ExpiryComputed {
+): GroupMoveService.DeadlineComputed {
     if (read.nowEpochMs < command.dueAtEpochMs) {
         throw new Error('Group move history removal is not due');
     }
@@ -274,11 +274,11 @@ function computeHistoryExpiry(
     };
 }
 
-export function validateGroupMoveExpiry(
-    read: GroupMoveService.ExpiryRead,
-    computed: GroupMoveService.ExpiryComputed
+export function validateGroupMoveDeadline(
+    read: GroupMoveService.DeadlineRead,
+    computed: GroupMoveService.DeadlineComputed
 ): readonly ComputedDataValidationIssue[] {
-    return validateComputedProjection(computeGroupMoveExpiry(read), computed, 'group move expiry');
+    return validateComputedProjection(computeGroupMoveDeadline(read), computed, 'group move deadline');
 }
 
 function nextRecord(read: GroupMoveService.Read, move: GroupMove): GroupMoveRecord {
