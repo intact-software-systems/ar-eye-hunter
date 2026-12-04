@@ -136,6 +136,24 @@ test('the admin realtime read reports an outbox row of the composed reader that 
     }
 });
 
+test('the admin realtime read reports the room publications the WS server admitted to no recipient', async () => {
+    const server = await createPGliteTracedRallarServer();
+    try {
+        server.rallar.runtime.groupFormationMetrics.wsDelivery({ kind: 'room-publication-no-recipient' });
+        const admin = await issueTracedTestSession(server.rallar.runtime, 'admin');
+
+        const response = await server.app.request('/api/admin/operations/realtime', {
+            headers: { authorization: `Bearer ${admin.accessToken}`, 'x-client-id': admin.clientId }
+        });
+
+        assert.equal(response.status, 200);
+        assert.equal((await response.json()).groupFormation.metrics.wsRoomPublicationNoRecipientCount, 1);
+    }
+    finally {
+        await server.stop();
+    }
+});
+
 const EXHAUSTING_TYPE = 'test.exhausting-work';
 
 /** The server's own outbox policy allows 20 attempts over minutes; this pass's own policy makes its attempt the last. */

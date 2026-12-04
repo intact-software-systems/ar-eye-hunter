@@ -7726,6 +7726,7 @@ components:
         - wsOutboxRecipientCountByTopicId
         - wsEgressBytesByTopicId
         - wsOutboxNoLocalRecipientCount
+        - wsRoomPublicationNoRecipientCount
         - wsOutboundRejectedWorkCount
         - rttAcceptedWriteCount
         - rttTopologyEffectCount
@@ -7879,6 +7880,14 @@ components:
         wsOutboxNoLocalRecipientCount:
           type: integer
           minimum: 0
+        wsRoomPublicationNoRecipientCount:
+          type: integer
+          minimum: 0
+          description: >-
+            Live room publications whose audience, when the WS server read it, named no session but the sender's own,
+            so they reached nobody. Non-zero in normal use (a member alone in a room sends to nobody), so it explains a
+            missing delivery after the fact; it is not an alarm. Counted only where the API publishes live notices
+            (`database.pubSub` `postgres`). The admin metrics reset's `group-formation` category resets it.
         wsOutboundRejectedWorkCount:
           type: integer
           minimum: 0
