@@ -118,7 +118,7 @@ export async function createReconfigureGroupStateTransactionBoundaryHarness(
     );
     const seedContext = await createReservedContext(storage.queue, seedIngress);
     transactionWriter.begin(seedContext, UNBOUNDED_TEST_DEADLINE);
-    await handler.processGroupStateMutation(seedContext);
+    await handler.writeQueuedGroupStateMutation(seedContext);
     storage.reachedStages.length = 0;
 
     const ingress = await groupState.service.captureMutationIngress(

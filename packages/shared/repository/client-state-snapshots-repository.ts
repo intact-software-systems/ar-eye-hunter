@@ -13,8 +13,7 @@ import {
 } from '@shared/cache/observable/observable-latest-repository.ts';
 import {
     ObservableValueEventType,
-    type ObservableKeyedValueEvent,
-    type ReadableKeyedValues
+    type ObservableKeyedValueEvent
 } from '@shared/cache/RepositoryInterfaces.ts';
 import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
@@ -92,12 +91,6 @@ function requireClientStateSnapshotRepository(
     manager?: RepositoryManager
 ): ObservableLatestRepository<string, ClientSnapshot> {
     return requireObservableLatestRepository(clientStateSnapshotRepositoryToken, manager);
-}
-
-export function readableClientStateSnapshotCache(
-    manager?: RepositoryManager
-): ReadableKeyedValues<string, ClientSnapshot> {
-    return requireClientStateSnapshotRepository(manager).readable();
 }
 
 export function findClientStateSnapshotByPrincipalId(

@@ -273,7 +273,9 @@ and it has no status list.
   and the room limit cannot newly refuse one: the room limit since the audience
   freezes once, the keyless freeze since a sent row is signed and a signed row
   is not judged (#1047); no concrete trigger was found for the other five
-  `unsupported` producers.
+  `unsupported` producers. Ruled a stated limit on 2026-12-04, "Keep as a stated
+  limit (Recommended)" (plan item 26 (c)); `docs/rallar-alm-limits.md` states it
+  under "Delivery and repeats". No step is planned.
 - A held send frozen before it was held whose room arrives between its
   admission's plan and its sign is signed unjudged (#1047, D585): the admission
   plans before its store read and reuses that plan
@@ -1104,14 +1106,21 @@ and it has no status list.
   none for an ended message, and `message-ended` is an admission reason, not an
   outcome. Open decision: an attempt outcome for an ended message, or a
   `message-ended` diagnostic at the guard.
-- No path states `expired` for a held send's lapsed row: the row is never
-  claimed past its expiry, so the lane states nothing, and a handle reads
-  `expired` only because the browser registry applies the deadline when it is
-  read (D693). No step ruled; for the maintainer.
+- A held send's lapsed row is stated `expired` by the lane that released it held
+  or for a retry, from memory, in a browser, once per message, apart from a copy
+  the lane never held that is released after the statement (#1057, D693).
+  Still not stated: a row that lapses while no lane of a running page watches it
+  (the page closed; it turned hidden or froze, or its API was unreachable for
+  about 30 s, which disposes its lanes; or its lane never claimed the row), a
+  hold past the lane's bound of 1,024 work rows, and any row of the WS server's
+  lane. For these, and for a sent message that is never answered, a handle reads
+  `expired` only when it is read.
 - The handle's deadline and the store's can differ: the registry takes it only
   from `constraints.expiresAtMs`, the store the earlier of that and
   `qos.expiry`, so a caller's earlier `qos.expiry` is honoured by the store and
-  not by the handle, which reads `submitted` until the TTL (D693). It predates
+  not by the handle, which reads `submitted` until the TTL (D693). A send a
+  browser lane holds to the store's earlier deadline now settles `expired` there
+  (#1057); any other send still reads `submitted` until the TTL. It predates
   the slice; part D widens it to every held first frame, bounded by the TTL.
   Next step: the registry takes its deadline from `resolveALMessageExpireAtMs`
   (`al-policy.ts`).
@@ -1510,3 +1519,13 @@ and it has no status list.
   cell's failure. The late event shows as a wait that passes on an
   earlier cell's event: a wait's history opens at its cell's first event, and
   every event after it is a candidate, tagged or not.
+- Topology replay discovery (`discoverPublishers` and `initializeConsumer` in
+  `p-sql-rtc-topology-replay-repository.ts`) creates a cursor on every lapsed,
+  empty stream, and the next maintenance run on any server releases it
+  (`releaseSafePublisherCursors`), so each kept dead stream costs every live
+  consumer a cursor insert per discovery and a delete per run for about a day.
+  Skipping those streams in discovery narrows two registered timer-driven
+  writes; what would justify it is a measured cost of that cursor churn. It
+  would not remove the need for the capture's `released` answer, since a
+  publisher can still lapse, be released or be retired between a discovery and
+  its capture.

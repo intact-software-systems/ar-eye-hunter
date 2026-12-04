@@ -3,7 +3,14 @@ import { expect } from 'vitest';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { toWsConnectionHolderRecordKey } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record.ts';
 import { CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE } from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
-import { RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-policy.ts';
+import {
+    RTC_TOPOLOGY_REPLAY_ANTI_ENTROPY_INTERVAL_MS,
+    RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE,
+    RTC_TOPOLOGY_REPLAY_MAX_ENTRIES_PER_TURN,
+    RTC_TOPOLOGY_REPLAY_MAX_PAGES_PER_TURN,
+    RTC_TOPOLOGY_REPLAY_PAGE_SIZE
+} from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-policy.ts';
+import { RtcTopologyReplayService } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-service.ts';
 import { PSqlRtcTopologyReplayRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts';
 import { API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT } from '../../../../../../../../apps/api-v1/src/composition/create-api-v1-ws-connection-holder-leases.ts';
 import {
@@ -144,6 +151,61 @@ export function describeRtcTopologyDeliveryStreamRetirementContract(
 
             expect(await readRemainingStreams(sql, [publisher])).toEqual([]);
             expect(await readCursorPublishers(sql, consumer)).not.toContain(publisher);
+        });
+    });
+
+    input.test('starts a consumer whose cursor a run releases between its discovery and its capture', async () => {
+        await withStreams(input, async ({ sql, stream: publisher, other: consumer }) => {
+            await lapseTestRtcTopologyDeliveryStream(sql, publisher, UNDER_FLOOR_SECONDS);
+            const replay = new PSqlRtcTopologyReplayRepository(sql);
+            const service = new RtcTopologyReplayService({
+                consumerStreamId: consumer,
+                repository: {
+                    initializeConsumer: (consumerInput) => replay.initializeConsumer(consumerInput),
+                    discoverPublishers: async (consumerInput) => {
+                        const cursors = await replay.discoverPublishers(consumerInput);
+                        await retireStreams(sql);
+                        return cursors;
+                    },
+                    capturePage: (pageInput) => replay.capturePage(pageInput),
+                    compareAndSetCursor: (casInput) => replay.compareAndSetCursor(casInput)
+                },
+                entryHandler: { handle: async () => ({ status: 'delivered' }) },
+                hydrateGap: async () => undefined,
+                policy: {
+                    antiEntropyIntervalMs: RTC_TOPOLOGY_REPLAY_ANTI_ENTROPY_INTERVAL_MS,
+                    pageSize: RTC_TOPOLOGY_REPLAY_PAGE_SIZE,
+                    maxPagesPerTurn: RTC_TOPOLOGY_REPLAY_MAX_PAGES_PER_TURN,
+                    maxEntriesPerTurn: RTC_TOPOLOGY_REPLAY_MAX_ENTRIES_PER_TURN
+                },
+                scheduler: { nowMs: () => performance.now(), repeat: () => () => undefined, yield: async () => undefined },
+                onHealthFailure: (error) => {
+                    throw error;
+                }
+            });
+
+            await expect(service.start()).resolves.toBeUndefined();
+            expect(await readRemainingStreams(sql, [publisher])).toEqual([publisher]);
+            await service.stop();
+        });
+    });
+
+    input.test('answers released for a capture after a run released the cursor, and after a run retired the stream', async () => {
+        await withStreams(input, async ({ sql, stream: publisher, other: consumer }) => {
+            const replay = new PSqlRtcTopologyReplayRepository(sql);
+            const capture = { consumerStreamId: consumer, publisherStreamId: publisher, pageSize: RTC_TOPOLOGY_REPLAY_PAGE_SIZE };
+
+            await lapseTestRtcTopologyDeliveryStream(sql, publisher, UNDER_FLOOR_SECONDS);
+            await replay.discoverPublishers({ consumerStreamId: consumer });
+            await retireStreams(sql);
+            await expect(replay.capturePage(capture)).resolves.toEqual({ status: 'released' });
+            expect(await readRemainingStreams(sql, [publisher])).toEqual([publisher]);
+
+            await lapseTestRtcTopologyDeliveryStream(sql, publisher, PAST_FLOOR_SECONDS);
+            await replay.discoverPublishers({ consumerStreamId: consumer });
+            await retireStreams(sql);
+            expect(await readRemainingStreams(sql, [publisher])).toEqual([]);
+            await expect(replay.capturePage(capture)).resolves.toEqual({ status: 'released' });
         });
     });
 }

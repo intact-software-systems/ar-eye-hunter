@@ -1,9 +1,10 @@
-import type {
-    ClientEvent,
-    ClientInstance,
-    ClientPrincipal,
-    ClientSession,
-    ClientSnapshot
+import {
+    toClientCoMemberView,
+    type ClientEvent,
+    type ClientInstance,
+    type ClientPrincipal,
+    type ClientSession,
+    type ClientSnapshot
 } from '@shared/api/client-types.ts';
 import { computeRuntimeStateObservations } from '../../../../runtime-state/observation/runtime-state-observation.ts';
 import { computeWsOutboxInsert } from '../../../app-outbox/app-outbox-insert.ts';
@@ -15,7 +16,8 @@ import {
 } from '../../../state-sync/state-sync-entry-computation.ts';
 import {
     computePrincipalStateSyncAudience,
-    toPrincipalAudienceSessions
+    toPrincipalAudienceSessions,
+    type PrincipalStateSyncAudience
 } from '../../../state-sync/state-sync-principal-audience.ts';
 import { computeViewWatchSessionCleanup } from '../../../view-watch/view-watch-session-cleanup.ts';
 import { combineGuardedViewPublications } from '../../../websocket/outbox/guarded-view-publication.ts';
@@ -62,14 +64,14 @@ export function computeClientMutationResult(
         session,
         stateRevision
     });
-    const stateSync = toClientStateSync(command, snapshot, event);
-    const principalAudienceSessionIds = computePrincipalStateSyncAudience({
+    const audience = computePrincipalStateSyncAudience({
         principalRef: command.aggregateRef,
         ownSessions: toPrincipalAudienceSessions(snapshot.principal, snapshot.activeSessions),
         coMemberSessions: read.audienceCoMemberSessions,
         groupMemberships: read.audienceGroupMemberships,
         nowEpochMs: read.audienceObservedAtEpochMs
     });
+    const stateSync = toClientStateSync({ command, snapshot, event, audience });
     const stateSyncEntries = stateSync.flatMap((computed) => computeClientStateSyncEntries(computed, facts.serviceId));
     const outbox = stateSyncEntries.map(({ entry, message }) => ({
         write: computeWsOutboxInsert({
@@ -78,7 +80,7 @@ export function computeClientMutationResult(
             provenance: toClientSnapshotProvenanceFacts({
                 message,
                 principalRef: snapshot.principal,
-                principalAudienceSessionIds,
+                audience,
                 expiresAtMs: entry.audit.expiryTs.epochMilliseconds
             })
         }),
@@ -118,7 +120,8 @@ export function computeClientMutationResult(
         viewWatchCleanup: computeViewWatchSessionCleanup(read.viewWatchCleanup),
         stateSync,
         outbox,
-        principalAudienceSessionIds
+        ownAudienceSessionIds: audience.ownSessionIds,
+        coMemberAudienceSessionIds: audience.coMemberSessionIds
     };
     return { ...computed, persistence: computeClientPersistence(computed, facts) };
 }
@@ -248,11 +251,16 @@ function applySessionCandidate(
     }
 }
 
-function toClientStateSync(
-    command: ClientMutationCommand,
-    snapshot: ClientSnapshot,
-    event: ClientEvent
-): readonly ComputedClientStateSync[] {
+interface ClientStateSyncInput {
+    readonly command: ClientMutationCommand;
+    readonly snapshot: ClientSnapshot;
+    readonly event: ClientEvent;
+    readonly audience: PrincipalStateSyncAudience;
+}
+
+/** The own snapshot and event always; the co-member view only when a co-member session can receive it. */
+function toClientStateSync(input: ClientStateSyncInput): readonly ComputedClientStateSync[] {
+    const { command, snapshot, event, audience } = input;
     const common = {
         commandId: command.commandId,
         aggregateRef: command.aggregateRef,
@@ -276,7 +284,16 @@ function toClientStateSync(
             ...common,
             acceptedCausalRevision: event.snapshotVersion,
             effects: [{ effectKind: 'principal-state', payloadKind: 'event', payload: event }]
-        }
+        },
+        ...(audience.coMemberSessionIds.length === 0 ? [] : [{
+            ...common,
+            acceptedCausalRevision: snapshot.stateRevision,
+            effects: [{
+                effectKind: 'principal-state' as const,
+                payloadKind: 'co-member-view' as const,
+                payload: toClientCoMemberView(snapshot)
+            }]
+        }])
     ];
 }
 

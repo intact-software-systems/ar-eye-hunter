@@ -13,6 +13,10 @@ import {
     defaultRtcTopologyReplayScheduler,
     type RtcTopologyReplayServiceScheduler
 } from './rtc-topology-replay-scheduler.ts';
+import {
+    RTC_TOPOLOGY_REPLAY_FAILURE_LOG_POLICY,
+    RtcTopologyReplayTurnFailureLog
+} from './rtc-topology-replay-turn-failure-log.ts';
 
 export namespace RtcTopologyReplayService {
     export interface Dependencies {
@@ -34,6 +38,7 @@ export class RtcTopologyReplayService {
     readonly #scheduler: RtcTopologyReplayServiceScheduler;
     readonly #onHealthFailure: (error: Error) => void;
     readonly #diagnostics: RtcTopologyReplayDiagnosticsSink | undefined;
+    readonly #failureLog: RtcTopologyReplayTurnFailureLog;
     readonly #drain: RtcTopologyReplayDrain;
     readonly #abort = new AbortController();
     #startPromise: Promise<void> | undefined;
@@ -50,11 +55,17 @@ export class RtcTopologyReplayService {
         this.#scheduler = dependencies.scheduler ?? defaultRtcTopologyReplayScheduler;
         this.#onHealthFailure = dependencies.onHealthFailure;
         this.#diagnostics = dependencies.diagnostics;
+        const scheduler = this.#scheduler;
+        this.#failureLog = new RtcTopologyReplayTurnFailureLog({
+            ...RTC_TOPOLOGY_REPLAY_FAILURE_LOG_POLICY,
+            nowMs: () => scheduler.nowMs()
+        });
         const pageProcessor = new RtcTopologyReplayPageProcessor({
             consumerStreamId: dependencies.consumerStreamId,
             repository: dependencies.repository,
             entryHandler: dependencies.entryHandler,
             hydrateGap: dependencies.hydrateGap,
+            failureLog: this.#failureLog,
             diagnostics: dependencies.diagnostics
         });
         this.#drain = new RtcTopologyReplayDrain({
@@ -62,6 +73,7 @@ export class RtcTopologyReplayService {
             repository: dependencies.repository,
             pageProcessor,
             policy: dependencies.policy,
+            failureLog: this.#failureLog,
             diagnostics: dependencies.diagnostics
         });
     }
@@ -113,9 +125,12 @@ export class RtcTopologyReplayService {
             () => this.wake('poll'),
             this.#policy.antiEntropyIntervalMs
         );
-        const outcome = await this.#drain.runTurn(this.#abort.signal);
+        const turn = await this.#drain.runTurn(this.#abort.signal);
+        if (turn.left) {
+            throw turn.left.error;
+        }
         this.#initialized = true;
-        if (outcome === 'more') {
+        if (turn.right === 'more') {
             this.#wakePending = true;
         }
         if (this.#wakePending) {
@@ -138,18 +153,19 @@ export class RtcTopologyReplayService {
     async #runRequestedTurns(): Promise<void> {
         while (this.#wakePending && !this.#stopped) {
             this.#wakePending = false;
-            try {
-                const outcome = await this.#drain.runTurn(this.#abort.signal);
-                if (outcome === 'more' && !this.#stopped) {
-                    this.#wakePending = true;
-                    await this.#scheduler.yield();
+            const turn = await this.#drain.runTurn(this.#abort.signal);
+            if (turn.left?.error instanceof RtcTopologyDeliveryLeaseLostError) {
+                this.#stopAfterLeaseLoss(turn.left.error);
+                return;
+            }
+            if (turn.left) {
+                if (!this.#abort.signal.aborted) {
+                    this.#failureLog.writeTurnFailure(turn.left);
                 }
             }
-            catch (error) {
-                if (error instanceof RtcTopologyDeliveryLeaseLostError) {
-                    this.#stopAfterLeaseLoss(error);
-                    return;
-                }
+            else if (turn.right === 'more' && !this.#stopped) {
+                this.#wakePending = true;
+                await this.#scheduler.yield();
             }
         }
     }

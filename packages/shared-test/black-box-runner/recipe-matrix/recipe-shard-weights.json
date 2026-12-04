@@ -20,6 +20,7 @@
     "api-v1-idempotency-contract": 12,
     "api-v1-group-admission-approval": 12,
     "api-v1-group-activation-partial-coverage": 10,
-    "api-v1-group-manager-succession": 10
+    "api-v1-group-manager-succession": 10,
+    "api-v1-co-member-client-view": 9
   }
 }

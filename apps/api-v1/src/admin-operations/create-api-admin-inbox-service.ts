@@ -83,7 +83,7 @@ export function createApiAdminInboxService(
         wakeQueue: input.wakeQueueEngine
     });
     input.outboxQueueReader.onOutboxMessageDo(AppInboxType.ADMIN_PRUNE_EXPIRED, {
-        onMessage: async (_message, entry) => await pageWork.processReservedEntry(entry)
+        onMessage: async (_message, entry) => await pageWork.writeReservedEntry(entry)
     }, [ADMIN_PRUNE_APP_OUTBOX_TOPIC]);
     return new AppAdminInboxService(
         {

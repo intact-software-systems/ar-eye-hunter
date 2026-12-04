@@ -169,6 +169,9 @@ export async function moveConsentRecoveryJourney(host: Page, guest: Page, game: 
     await expect(hostMove.getByRole('status')).toContainText('cancelled');
     await hostMove.getByRole('button', { name: 'Propose move', exact: true }).click();
     await hostMove.getByRole('button', { name: 'Confirm move', exact: true }).click();
+    // The organizer's confirm must be answered before it departs. A confirm the server reads after the
+    // departure cancels the move itself, so the guest's late confirm below would never be offered.
+    await expect(hostMove.getByRole('button', { name: 'Withdraw confirmation', exact: true })).toBeVisible();
     await expect(guestMove.getByRole('status')).toContainText('proposed');
     await host.getByRole('button', { name: 'Logout', exact: true }).click();
     await registerDifferentAccount(host);

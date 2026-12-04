@@ -91,6 +91,10 @@ vi.mock(import('@shared/repository/client-state-snapshots-repository.ts'), () =>
     getAllClientStateSnapshots: vi.fn(() => [])
 }));
 
+vi.mock(import('@shared-web/browser/state-cache/client-co-member-views-repository.ts'), () => ({
+    getAllClientCoMemberViews: vi.fn(() => [])
+}));
+
 vi.mock(import('@shared/repository/group-state-snapshots-repository.ts'), () => ({
     findFirstGroupStateSnapshotRefSessionIdIsIn: roomEventMocks.findFirstGroupStateSnapshotRefSessionIdIsIn,
     findGroupStateSnapshotByRef: roomEventMocks.findGroupStateSnapshotByRef,

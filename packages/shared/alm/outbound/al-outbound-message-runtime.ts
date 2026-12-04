@@ -56,6 +56,7 @@ import type { ALOutboundRecipientAuthentication } from './control/read-al-outbou
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
 import { admitALOutboundVolatileBudget } from './lane/admit-al-outbound-volatile-budget.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
+import type { ALOutboundMessageDeadlineKind } from './lane/al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
 import {
     ALOutboundSendControls,
@@ -373,6 +374,20 @@ export interface ALOutboundRelayForwardDiagnostic extends ALMessageTrace {
     readonly limit?: ALVolatileSessionLimit | ALPublicationStageLimit | ALOrderedTrackRateLimit;
 }
 
+/**
+ * A send its browser lane released held (`not-ready`) reached the message deadline before the lane claimed it again, so
+ * the lane stated it `expired` from memory: the row itself is never claimed once expired. Only a lane whose rows no
+ * other process claims states it; the WS server's lane never does.
+ */
+export interface ALOutboundHeldSendExpiredDiagnostic extends ALMessageTrace {
+    readonly kind: 'held-send-expired';
+    readonly lane: ALStoreDurability;
+    readonly msgId: string;
+    /** The work the lane held: a prepared copy, a retained admission or a dequeued row. */
+    readonly effectKind: ALOutboundMessageDeadlineKind;
+    readonly deadlineAtMs: number;
+}
+
 /** A new high of the bytes an RTC data channel of the session held queued when a submission read it. */
 export interface ALOutboundRtcQueuedBytesHighWater {
     readonly kind: 'rtc-queued-bytes-high-water';
@@ -460,6 +475,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         & ALMessageTrace
     )
     | ALOutboundRelayForwardDiagnostic
+    | ALOutboundHeldSendExpiredDiagnostic
     | Readonly<{
         kind: 'effect-drain';
         lane: ALStoreDurability;
@@ -653,6 +669,11 @@ export namespace ALOutboundMessageRuntime {
         readonly ownsQueueEngine: boolean;
         /** Which runtime of the session drains the durable pair; only the durable lane's work follows it. */
         readonly durableWorkOwnership: ALDurableWorkOwnership;
+        /**
+         * Whether another process claims the durable pair's rows too (the WS server's instances over one PostgreSQL
+         * store): its lane cannot know what became of a row it released, so it states no held send's lapse.
+         */
+        readonly sharesDurableWork: boolean;
     }
 
     /** What a committed dequeue hands its after-admission beside the row. */

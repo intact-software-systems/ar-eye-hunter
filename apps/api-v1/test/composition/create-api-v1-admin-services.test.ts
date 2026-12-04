@@ -145,7 +145,7 @@ function createInput(
             writeCrdtAdminMutation: () => Promise.reject(new Error('mutation not used'))
         },
         topologyInboxService: {
-            processAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
+            writeAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
         }
     };
 }

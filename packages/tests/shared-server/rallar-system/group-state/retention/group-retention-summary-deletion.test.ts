@@ -38,7 +38,7 @@ describe('retirement fences queued presence summaries', () => {
         vi.spyOn(repository, 'readRetirementEntries').mockImplementationOnce(async (ref) => {
             inventoryStarted = true;
             const children = await readChildren(ref);
-            await producer.worker.processReservedEntry(producer.message, producer.entry);
+            await producer.worker.writeReservedEntry(producer.message, producer.entry);
             inserted.resolve();
             return children;
         });
@@ -78,7 +78,7 @@ describe('retirement fences queued presence summaries', () => {
         );
         const current = fixture;
         if (order === 'summary-first') {
-            await producer.worker.processReservedEntry(producer.message, producer.entry);
+            await producer.worker.writeReservedEntry(producer.message, producer.entry);
             await expect(commitRetention(fixture, computed)).rejects.toMatchObject({ code: 'runtime-state-write-conflict' });
         }
         else {
@@ -90,7 +90,7 @@ describe('retirement fences queued presence summaries', () => {
                 return observed;
             });
             const outcomes = await Promise.allSettled([
-                producer.worker.processReservedEntry(producer.message, producer.entry),
+                producer.worker.writeReservedEntry(producer.message, producer.entry),
                 readDone.promise.then(() => commitRetention(current, computed))
             ]);
             expect(outcomes.some((outcome) => outcome.status === 'fulfilled')).toBe(true);
@@ -125,10 +125,10 @@ describe('retirement fences queued presence summaries', () => {
             return observed;
         });
 
-        expect(await producer.worker.processReservedEntry(producer.message, producer.entry)).toBeInstanceOf(ResourceInboxHandlerRetryableConflict);
+        expect(await producer.worker.writeReservedEntry(producer.message, producer.entry)).toBeInstanceOf(ResourceInboxHandlerRetryableConflict);
         expect(await fixture.repository.findPresenceSummaryEntry(producer.ref)).toBeUndefined();
         expect(await fixture.repository.findGroup(producer.ref)).toBeUndefined();
-        await expect(producer.worker.processReservedEntry(producer.message, producer.entry)).resolves.toBeUndefined();
+        await expect(producer.worker.writeReservedEntry(producer.message, producer.entry)).resolves.toBeUndefined();
         expect(await fixture.repository.findPresenceSummaryEntry(producer.ref)).toBeUndefined();
     }, 30_000);
 });

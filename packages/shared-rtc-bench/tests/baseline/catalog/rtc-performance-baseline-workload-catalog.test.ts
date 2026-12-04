@@ -57,7 +57,6 @@ RTC-B04/multicast-serialization/peers-100-payload-65536	3/15	packages/shared-rtc
 RTC-B04/multicast-serialization/peers-1000-payload-4096	3/15	packages/shared-rtc-bench/workloads/multicast/rtc-multicast-serialization-bench.ts	peers|--rtc-peers|nonnegative-integer|1000|-|-;payloadBytes|--rtc-payload-bytes|nonnegative-integer|4096|-|-;innerRuns|--rtc-inner-runs|nonnegative-integer|5|-|-
 RTC-B04/multicast-serialization/peers-1000-payload-65536	3/15	packages/shared-rtc-bench/workloads/multicast/rtc-multicast-serialization-bench.ts	peers|--rtc-peers|nonnegative-integer|1000|-|-;payloadBytes|--rtc-payload-bytes|nonnegative-integer|65536|-|-;innerRuns|--rtc-inner-runs|nonnegative-integer|5|-|-
 RTC-B04/group-cache-fallback/fixed	3/15	packages/shared-rtc-bench/workloads/group-coordination/webrtc-group-cache-fallback-bench.ts	snapshots|--rtc-snapshots|nonnegative-integer|20000|-|-;matchingVersions|--rtc-matching-versions|nonnegative-integer|5000|-|-;lookups|--rtc-lookups|nonnegative-integer|500|-|-;innerRuns|--rtc-inner-runs|nonnegative-integer|5|-|-
-RTC-B04/group-manager-state/fixed	3/15	packages/shared-rtc-bench/workloads/group-coordination/webrtc-group-manager-state-bench.ts	clients|--rtc-clients|nonnegative-integer|5000|-|-;desired|--rtc-desired|nonnegative-integer|1000|-|-;lookups|--rtc-lookups|nonnegative-integer|20|-|-;innerRuns|--rtc-inner-runs|nonnegative-integer|5|-|-
 RTC-B04/group-manager-peer-owners/fixed	3/15	packages/shared-rtc-bench/workloads/group-coordination/webrtc-group-manager-peer-owners-bench.ts	groups|--rtc-groups|nonnegative-integer|1000|-|-;peersPerGroup|--rtc-peers-per-group|nonnegative-integer|10|-|-;lookups|--rtc-lookups|nonnegative-integer|1000|-|-;innerRuns|--rtc-inner-runs|nonnegative-integer|5|-|-
 RTC-B04/heartbeat-callback-churn/fixed	3/15	packages/shared-rtc-bench/workloads/group-coordination/webrtc-heartbeat-callback-churn-bench.ts	channels|--rtc-channels|nonnegative-integer|10000|-|-;innerRuns|--rtc-inner-runs|nonnegative-integer|5|-|-
 `);
@@ -104,7 +103,6 @@ RTC-B04/multicast-serialization/peers-100-payload-65536	packages/shared-rtc-benc
 RTC-B04/multicast-serialization/peers-1000-payload-4096	packages/shared-rtc-bench/workloads/multicast/rtc-multicast-serialization-bench.ts
 RTC-B04/multicast-serialization/peers-1000-payload-65536	packages/shared-rtc-bench/workloads/multicast/rtc-multicast-serialization-bench.ts
 RTC-B04/group-cache-fallback/fixed	packages/shared-rtc-bench/workloads/group-coordination/webrtc-group-cache-fallback-bench.ts
-RTC-B04/group-manager-state/fixed	packages/shared-rtc-bench/workloads/group-coordination/webrtc-group-manager-state-bench.ts
 RTC-B04/group-manager-peer-owners/fixed	packages/shared-rtc-bench/workloads/group-coordination/webrtc-group-manager-peer-owners-bench.ts
 RTC-B04/heartbeat-callback-churn/fixed	packages/shared-rtc-bench/workloads/group-coordination/webrtc-heartbeat-callback-churn-bench.ts
 `);

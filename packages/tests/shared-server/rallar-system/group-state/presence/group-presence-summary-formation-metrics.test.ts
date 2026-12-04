@@ -71,7 +71,7 @@ describe('GroupPresenceSummaryWork formation metrics', () => {
         vi.spyOn(worker, 'validate').mockReturnValue([]);
         vi.spyOn(worker, 'write').mockResolvedValue(undefined);
 
-        await worker.processReservedEntry(message, entry);
+        await worker.writeReservedEntry(message, entry);
 
         expect(formationEvents).toEqual([
             {
@@ -110,7 +110,7 @@ describe('GroupPresenceSummaryWork formation metrics', () => {
         vi.spyOn(worker, 'validate').mockReturnValue([]);
         vi.spyOn(worker, 'write').mockResolvedValue(undefined);
 
-        await worker.processReservedEntry(message, entry);
+        await worker.writeReservedEntry(message, entry);
 
         expect(formationEvents).toEqual([{ downstreamTopicIds: [AppTopics.groupStateEvent] }]);
     });
@@ -137,7 +137,7 @@ describe('GroupPresenceSummaryWork formation metrics', () => {
         vi.spyOn(worker, 'validate').mockReturnValue([]);
         vi.spyOn(worker, 'write').mockResolvedValue(undefined);
 
-        await expect(worker.processReservedEntry(message, entry)).rejects.toThrow('Presence-summary reservation changed before commit');
+        await expect(worker.writeReservedEntry(message, entry)).rejects.toThrow('Presence-summary reservation changed before commit');
         expect(formationEvents).toEqual([]);
     });
 });

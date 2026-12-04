@@ -1,8 +1,16 @@
+import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
 import { RtcTopologyDeliveryLeaseLostError } from '../delivery/rtc-topology-delivery-stream-service.ts';
-import type { RtcTopologyReplayPort, RtcTopologyReplayServicePolicy } from './rtc-topology-replay-contracts.ts';
+import type {
+    RtcTopologyReplayPort,
+    RtcTopologyReplayServicePolicy,
+    RtcTopologyReplayTurnFailure
+} from './rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
 import { RtcTopologyReplayPageProcessor } from './rtc-topology-replay-page-processor.ts';
 import { rotateRtcTopologyReplayPublishers } from './rtc-topology-replay-scheduler.ts';
+import type { RtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
 
 export type RtcTopologyReplayDrainTurnOutcome = 'caught-up' | 'more' | 'failed';
 
@@ -18,6 +26,7 @@ export namespace RtcTopologyReplayDrain {
         readonly repository: Pick<RtcTopologyReplayPort, 'discoverPublishers' | 'capturePage'>;
         readonly pageProcessor: RtcTopologyReplayPageProcessor;
         readonly policy: RtcTopologyReplayServicePolicy;
+        readonly failureLog: RtcTopologyReplayTurnFailureLog;
         readonly diagnostics?: RtcTopologyReplayDiagnosticsSink;
     }
 }
@@ -27,24 +36,30 @@ export class RtcTopologyReplayDrain {
     readonly #repository: Pick<RtcTopologyReplayPort, 'discoverPublishers' | 'capturePage'>;
     readonly #pageProcessor: RtcTopologyReplayPageProcessor;
     readonly #policy: RtcTopologyReplayServicePolicy;
+    readonly #failureLog: RtcTopologyReplayTurnFailureLog;
     readonly #diagnostics: RtcTopologyReplayDiagnosticsSink | undefined;
     #rotation = 0;
+    #readingPublisherStreamId: string | null = null;
 
     constructor(dependencies: RtcTopologyReplayDrain.Dependencies) {
         this.#consumerStreamId = dependencies.consumerStreamId;
         this.#repository = dependencies.repository;
         this.#pageProcessor = dependencies.pageProcessor;
         this.#policy = dependencies.policy;
+        this.#failureLog = dependencies.failureLog;
         this.#diagnostics = dependencies.diagnostics;
     }
 
-    async runTurn(signal: AbortSignal): Promise<RtcTopologyReplayDrainTurnOutcome> {
+    async runTurn(
+        signal: AbortSignal
+    ): Promise<Either<RtcTopologyReplayTurnFailure, RtcTopologyReplayDrainTurnOutcome>> {
         const startedAt = performance.now();
         const observation: MutableRtcTopologyReplayDrainObservation = {
             pageCount: 0,
             entryCount: 0,
             maxLagEntries: 0
         };
+        this.#readingPublisherStreamId = null;
         try {
             const outcome = await this.#drainPublishers(observation, signal);
             this.#recordDrain(
@@ -52,7 +67,7 @@ export class RtcTopologyReplayDrain {
                 performance.now() - startedAt,
                 observation
             );
-            return outcome;
+            return Either.ofRight(outcome);
         }
         catch (error) {
             this.#recordDrain(
@@ -60,7 +75,7 @@ export class RtcTopologyReplayDrain {
                 performance.now() - startedAt,
                 observation
             );
-            throw error;
+            return Either.ofLeft({ publisherStreamId: this.#readingPublisherStreamId, error: toError(error) });
         }
     }
 
@@ -71,6 +86,7 @@ export class RtcTopologyReplayDrain {
         const snapshots = await this.#repository.discoverPublishers({
             consumerStreamId: this.#consumerStreamId
         });
+        this.#failureLog.clearFailure(null);
         if (snapshots.length === 0) {
             return 'caught-up';
         }
@@ -109,12 +125,14 @@ export class RtcTopologyReplayDrain {
                 break;
             }
             const publisherStreamId = publisherStreamIds[index]!;
+            this.#readingPublisherStreamId = publisherStreamId;
             const result = await this.#repository.capturePage({
                 consumerStreamId: this.#consumerStreamId,
                 publisherStreamId,
                 pageSize: this.#policy.pageSize
             });
-            if (result.status === 'caught-up') {
+            if (result.status === 'caught-up' || result.status === 'released') {
+                this.#failureLog.clearFailure(publisherStreamId);
                 continue;
             }
             observation.pageCount += 1;
@@ -131,6 +149,9 @@ export class RtcTopologyReplayDrain {
             }
             if (outcome === 'failed') {
                 failed = true;
+            }
+            else {
+                this.#failureLog.clearFailure(publisherStreamId);
             }
         }
         return { remainingPublisherStreamIds, failed };

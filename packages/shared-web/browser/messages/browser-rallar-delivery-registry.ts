@@ -328,7 +328,7 @@ export class BrowserRallarDeliveryRegistry {
         notifyObservationListeners(observation, next);
     }
 
-    /** No owner emits the deadline, so a read applies it before answering. */
+    /** A lane states the deadline only for a send it held; a sent, unanswered message lapses here, when read. */
     private readLifecycle(observation: DeliveryObservation): ALDeliveryLifecycle {
         if (isALDeliveryTerminal(observation.lifecycle)) {
             return observation.lifecycle;

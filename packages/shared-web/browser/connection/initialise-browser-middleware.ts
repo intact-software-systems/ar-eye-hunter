@@ -84,7 +84,6 @@ import { Command, type CommandOptions } from '@shared/cache/Command.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
-import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { pairKey } from '@shared/repository/rtt-repository.ts';
@@ -866,7 +865,6 @@ function createBrowserGroupPeerLedger(input: InitialiseBrowserRtcTransportInput)
         localSessionId: input.clientData.sessionId,
         repositories: {
             groupCache: groupStateSnapshotsRepository.readableGroupStateSnapshotCache(),
-            clientCache: clientStateSnapshotsRepository.readableClientStateSnapshotCache(),
             plannedOverlayCache: overlaysRepository.readablePlannedOverlayCache(),
             acceptedOverlayCache: overlaysRepository.readableAcceptedOverlayCache()
         },

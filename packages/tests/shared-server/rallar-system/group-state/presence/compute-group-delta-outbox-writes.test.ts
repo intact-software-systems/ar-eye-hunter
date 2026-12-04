@@ -38,7 +38,7 @@ interface GroupDeltaReceiverFixture {
 describe('group presence delta producer provenance', () => {
     it('delivers a real committed presence-summary delta on a foreign API dequeue', async () => {
         const producer = await createGroupDeltaProducer();
-        await producer.worker.processReservedEntry(producer.message, producer.entry);
+        await producer.worker.writeReservedEntry(producer.message, producer.entry);
         const rows = await producer.database<ResourceInboxRow[]>`select * from resource_inbox where ri_type_id = ${EnqueuedType.WS_OUTBOX}`;
         expect(rows).toHaveLength(1);
         const entry = toDomain(rows[0]!);
@@ -80,7 +80,7 @@ describe('group presence delta producer provenance', () => {
             hash.mockRestore();
             transaction.mockRestore();
         });
-        await expect(producer.worker.processReservedEntry(producer.message, producer.entry)).rejects.toThrow('Injected commit failure');
+        await expect(producer.worker.writeReservedEntry(producer.message, producer.entry)).rejects.toThrow('Injected commit failure');
         expect(proofWritten).toBe(true);
         expect(await producer.repository.findAllEntries(WS_OUTBOX_PROVENANCE_NAMESPACE)).toEqual([]);
         expect(await producer.repository.findAllEntries(PRESENCE_SUMMARIES_NAMESPACE)).toEqual(before);
@@ -107,7 +107,7 @@ describe('group presence delta producer provenance', () => {
                 expireAtTimestamp: producer.now + 60_000
             });
         }
-        await expect(producer.worker.processReservedEntry(producer.message, producer.entry)).rejects.toBeDefined();
+        await expect(producer.worker.writeReservedEntry(producer.message, producer.entry)).rejects.toBeDefined();
         expect(await producer.repository.findAllEntries(PRESENCE_SUMMARIES_NAMESPACE)).toEqual(before);
         expect(await producer.database`select * from resource_inbox where ri_type_id = ${EnqueuedType.WS_OUTBOX}`).toEqual([]);
         const proofs = await producer.repository.findAllEntries(WS_OUTBOX_PROVENANCE_NAMESPACE);
@@ -116,7 +116,7 @@ describe('group presence delta producer provenance', () => {
 
     it('proves a no-op summary delta and refuses duplicate reservation replay without additional rows', async () => {
         const producer = await createGroupDeltaProducer();
-        await producer.worker.processReservedEntry(producer.message, producer.entry);
+        await producer.worker.writeReservedEntry(producer.message, producer.entry);
         const before = await producer.repository.findAllEntries(PRESENCE_SUMMARIES_NAMESPACE);
         const original = producer.worker.compute;
         const computed = vi.spyOn(producer.worker, 'compute').mockImplementation(function (expansion) {
@@ -135,10 +135,10 @@ describe('group presence delta producer provenance', () => {
         );
         const second = { ...queued, status: EntityStatus.RESERVED, dequeueAudit: producer.entry.dequeueAudit };
         await producer.resources.entries.write(second);
-        await producer.worker.processReservedEntry(decodePersistedALMessage(second.resource), second);
+        await producer.worker.writeReservedEntry(decodePersistedALMessage(second.resource), second);
         expect(await producer.repository.findAllEntries(PRESENCE_SUMMARIES_NAMESPACE)).toEqual(before);
         expect(await producer.repository.findAllEntries(WS_OUTBOX_PROVENANCE_NAMESPACE)).toHaveLength(2);
-        await expect(producer.worker.processReservedEntry(decodePersistedALMessage(second.resource), second)).rejects.toBeDefined();
+        await expect(producer.worker.writeReservedEntry(decodePersistedALMessage(second.resource), second)).rejects.toBeDefined();
         expect(await producer.repository.findAllEntries(WS_OUTBOX_PROVENANCE_NAMESPACE)).toHaveLength(2);
         expect(await producer.database`select * from resource_inbox where ri_type_id = ${EnqueuedType.WS_OUTBOX}`).toHaveLength(2);
         computed.mockRestore();
@@ -153,7 +153,7 @@ describe('group presence delta producer provenance', () => {
                     await producer.repository.deleteByKey(SESSIONS_NAMESPACE, session.key);
                 }
             }
-            await producer.worker.processReservedEntry(producer.message, producer.entry);
+            await producer.worker.writeReservedEntry(producer.message, producer.entry);
             const rows = await producer.database<ResourceInboxRow[]>`select * from resource_inbox where ri_type_id = ${EnqueuedType.WS_OUTBOX}`;
             const entry = toDomain(rows[0]!);
             const receiver = createGroupDeltaReceiver(producer);

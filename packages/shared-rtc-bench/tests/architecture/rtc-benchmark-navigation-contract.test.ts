@@ -19,7 +19,6 @@ const executablePaths = [
     'workloads/topology/rtc-rtt-repository-filter-bench.ts',
     'workloads/multicast/rtc-multicast-serialization-bench.ts',
     'workloads/group-coordination/webrtc-group-cache-fallback-bench.ts',
-    'workloads/group-coordination/webrtc-group-manager-state-bench.ts',
     'workloads/group-coordination/webrtc-group-manager-peer-owners-bench.ts',
     'workloads/group-coordination/webrtc-heartbeat-callback-churn-bench.ts',
     'workloads/browser-lifecycle/rtc-data-channel-browser-soak.mjs',

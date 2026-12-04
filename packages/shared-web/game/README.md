@@ -49,7 +49,12 @@ are grouped by the owner that makes each runtime decision:
    (`stale-director` as `no-director`). Without a `readSnapshot`, `sent` means
    only that `onSyncRequest` ran. That snapshot comes from the relay's
    `readSnapshot`, so it is sent only while the director's session holds a
-   non-spectator role in the room.
+   non-spectator role in the room. A `requestSync` made while the match knows
+   no fresh director returns `no-director` and is held: the match sends the
+   latest held request on the next director status that shows a fresh
+   director, without waiting for a peer. A member that reloads more than one
+   heartbeat TTL after the appointment meets this case, because its director
+   looks stale until the first heartbeat reaches its relay.
 2. `match/rallar-game-match-status-runtime.ts` owns lifecycle flags, director
    freshness recovery, egress state, and status observers.
 3. Director-owned input is handled locally or relayed by

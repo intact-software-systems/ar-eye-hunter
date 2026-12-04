@@ -72,7 +72,8 @@ describe('client mutation transaction convergence', () => {
 
         expect(written.result?.event?.eventType).toBe('principal-created');
         const persisted = await outboxFor(runtime, ['stop-after-commit']);
-        expect(persisted).toHaveLength(2);
+        // A principal with no live session and no co-member publishes its event alone.
+        expect(persisted).toHaveLength(1);
         expect(persisted.every((entry) => entry.typeId === 'WS_OUTBOX')).toBe(true);
     });
 

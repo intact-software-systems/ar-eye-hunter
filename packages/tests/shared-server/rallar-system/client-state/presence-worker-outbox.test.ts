@@ -22,7 +22,7 @@ import {
 } from './client-mutation-compute-test-fixtures.ts';
 
 it.each(['client-heartbeat', 'client-reconnect', 'client-disconnect'] as const)(
-    'checks receipt-linked broadcast, live unicast and event rows for %s',
+    'checks receipt-linked live unicast and event rows for %s',
     async (operation) => {
         const connectedCommand = connectCommand();
         const connected = requireWrite(computeClientMutation({ command: connectedCommand, read: emptyRead(connectedCommand) }));
@@ -34,14 +34,11 @@ it.each(['client-heartbeat', 'client-reconnect', 'client-disconnect'] as const)(
         const computed = requireWrite(computeClientMutation({ command, read: readAfterWrite(command, connected) }));
         const messages = computed.outbox.map(({ write }) => decodePersistedALMessage(write.entry.resource));
         const snapshots = messages.filter((message) => message.route.topicId === AppTopics.clientStateSnapshot);
+        // The full snapshot goes only to the principal's own live sessions; without a co-member there is no view row.
         expect(snapshots.map((message) => message.targets)).toEqual(
-            operation === 'client-disconnect'
-                ? [{ mode: 'broadcast', scope: 'principal', principalRef: command.aggregateRef }]
-                : [
-                    { mode: 'broadcast', scope: 'principal', principalRef: command.aggregateRef },
-                    { mode: 'unicast', toPeerId: 'session-1' }
-                ]
+            operation === 'client-disconnect' ? [] : [{ mode: 'unicast', toPeerId: 'session-1' }]
         );
+        expect(messages.filter((message) => message.route.topicId === AppTopics.clientStateCoMemberView)).toEqual([]);
         expect(computed.snapshot.activeSessions.map((session) => session.sessionId))
             .toEqual(operation === 'client-disconnect' ? [] : ['session-1']);
         for (const snapshot of snapshots) {
@@ -72,12 +69,17 @@ it.each(['client-heartbeat', 'client-reconnect', 'client-disconnect'] as const)(
         };
         expectCompactWorkerOutput(output);
         const sql = createOutboxReadback(computed);
-        const input = { sql, outputs: [output], kind: 'client' as const, effects: ['principal-state:snapshot', 'principal-state:event'] as const };
+        const input = { sql, outputs: [output], kind: 'client' as const, effects: ['principal-state:event'] as const };
         await expectPendingWorkerOutboxes(input);
         await expect(expectPendingWorkerOutboxes({ ...input, outputs: [{ ...output, outboxIds: output.outboxIds.slice(1) }] }))
             .rejects.toThrow();
-        await expect(expectPendingWorkerOutboxes({ ...input, outputs: [{ ...output, outboxIds: [...output.outboxIds].reverse() }] }))
-            .rejects.toThrow();
+        // A disconnect writes its event alone: one row has no other order and no other row to repeat.
+        const reorderable = output.outboxIds.length > 1;
+        expect(reorderable).toBe(operation !== 'client-disconnect');
+        if (reorderable) {
+            await expect(expectPendingWorkerOutboxes({ ...input, outputs: [{ ...output, outboxIds: [...output.outboxIds].reverse() }] }))
+                .rejects.toThrow();
+        }
         const [first, ...remaining] = computed.outbox;
         if (!first) {
             throw new Error('Expected a snapshot write');
@@ -98,10 +100,12 @@ it.each(['client-heartbeat', 'client-reconnect', 'client-disconnect'] as const)(
         };
         await expect(expectPendingWorkerOutboxes({ ...input, sql: createOutboxReadback(corrupted) }))
             .rejects.toThrow('canonical key');
-        await expect(
-            expectPendingWorkerOutboxes({ ...input, outputs: [{ ...output, outboxIds: output.outboxIds.map(() => first.write.entry.key.resourceId) }] })
-        )
-            .rejects.toThrow();
+        if (reorderable) {
+            await expect(
+                expectPendingWorkerOutboxes({ ...input, outputs: [{ ...output, outboxIds: output.outboxIds.map(() => first.write.entry.key.resourceId) }] })
+            )
+                .rejects.toThrow();
+        }
     }
 );
 

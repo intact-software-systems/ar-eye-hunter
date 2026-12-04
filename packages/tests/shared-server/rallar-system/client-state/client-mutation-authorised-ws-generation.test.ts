@@ -186,7 +186,8 @@ async function expectGenerationReceiptOutbox(
         'authorised-ws:disconnect:ws-session-1:ws-generation-1'
     ];
     const outbox = getClientStateTestOutbox(runtimeRepository);
-    expect(outbox).toHaveLength(11);
+    // Each connect: its event and its own-session snapshot page; the disconnect: its event alone. No co-member exists.
+    expect(outbox).toHaveLength(7);
     for (const commandId of commandIds) {
         const receipt = await repository.findIdempotentClientMutationReceipt(
             toClientPrincipalRef('alice'),
@@ -196,7 +197,8 @@ async function expectGenerationReceiptOutbox(
         const messages = commandEntries.map((entry) => decodePersistedALMessage(entry.resource));
         expect(messages.filter((message) => message.route.topicId === 'client-state.event')).toHaveLength(1);
         expect(messages.filter((message) => message.route.topicId === 'client-state.snapshot'))
-            .toHaveLength(commandId.includes(':connect:') ? 2 : 1);
+            .toHaveLength(commandId.includes(':connect:') ? 1 : 0);
+        expect(messages.filter((message) => message.route.topicId === 'client-state.co-member-view')).toEqual([]);
         expect(messages.filter((message) => message.targets?.mode === 'unicast').map((message) => message.targets))
             .toEqual(commandId.includes(':connect:') ? [{ mode: 'unicast', toPeerId: 'ws-session-1' }] : []);
         expect(receipt?.receipt.outboxIds).toEqual(commandEntries.map((entry) => entry.key.resourceId));

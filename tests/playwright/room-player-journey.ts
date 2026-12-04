@@ -22,11 +22,20 @@ export async function prepareRoomPlayers(host: Page, guest: Page, game: 'arena' 
     else {
         await expect(host.locator('.lobby-party-row')).toHaveCount(0);
         await expect(guest.locator('.lobby-party-row')).toHaveCount(0);
-        for (const page of [host, guest]) {
-            await page.getByRole('button', { name: /Join as/ }).click();
-        }
-        await expect(host.locator('.lobby-party-row')).toHaveCount(2);
+        await joinRelicHuntersWithKeeper(host, guest);
     }
+}
+
+/**
+ * Joins two hunters to an empty Relic expedition roster so that `keeper` leads it.
+ * The server makes the first admitted hunter Keeper, and only the Keeper sees the start control.
+ * A click only sends the join, so the second hunter joins once the first is shown as Keeper.
+ */
+export async function joinRelicHuntersWithKeeper(keeper: Page, hunter: Page): Promise<void> {
+    await keeper.getByRole('button', { name: /Join as/ }).click();
+    await expect(keeper.locator('.lobby-party-row.local .lobby-role-badge')).toHaveText('KEEPER');
+    await hunter.getByRole('button', { name: /Join as/ }).click();
+    await expect(keeper.locator('.lobby-party-row')).toHaveCount(2);
 }
 
 /**

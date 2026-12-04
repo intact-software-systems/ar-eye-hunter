@@ -44,6 +44,7 @@ import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } fr
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { drainUntil } from '../../shared/advance-until.ts';
 import {
     acknowledgeAtOrigin,
     createOriginSnapshot,
@@ -272,7 +273,8 @@ describe('the receipt an RTC send tracks reaches its handle (R-S3a-4)', () => {
             }
         }));
 
-        await vi.advanceTimersByTimeAsync(0);
+        // The admission signs the room send with real WebCrypto, which fake time does not run.
+        await drainUntil(() => handle.lifecycle().evidence.admittedAtMs !== undefined);
 
         expect(handle.lifecycle().evidence.admittedAtMs).toBeDefined();
         expect(handle.lifecycle()).toMatchObject({ receiptAlgo: 'hop' });

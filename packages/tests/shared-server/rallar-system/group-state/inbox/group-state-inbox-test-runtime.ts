@@ -199,7 +199,7 @@ export async function createRoom(
     displayName: string
 ): Promise<GroupStateWritten> {
     const owner = harness.sessions.owner;
-    const created = await processAuthenticated({
+    const created = await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: owner,
@@ -232,17 +232,17 @@ export async function createRoom(
     return written;
 }
 
-interface ProcessAuthenticatedInput {
+interface WriteAuthenticatedInput {
     readonly service: GroupStateInboxService;
     readonly reader: InboxQueueReader;
     readonly authority: IssuedAuthSession;
     readonly input: AuthenticatedGroupMutationEnqueue;
 }
 
-export async function processAuthenticated(
-    request: ProcessAuthenticatedInput
-): ReturnType<GroupStateInboxService['processAuthenticatedGroupEntryUntilCompletion']> {
-    const pending = request.service.processAuthenticatedGroupEntryUntilCompletion(
+export async function writeAuthenticated(
+    request: WriteAuthenticatedInput
+): ReturnType<GroupStateInboxService['writeAuthenticatedGroupEntryUntilCompletion']> {
+    const pending = request.service.writeAuthenticatedGroupEntryUntilCompletion(
         request.input,
         request.authority
     );

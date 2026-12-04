@@ -190,7 +190,7 @@ function hasExactGroupRouteSubmission(handler: MutationRoutingAstNode, operation
         return false;
     }
     const submissions = calls.filter(
-        (call) => readMemberName(asNode(call.callee)) === 'processGroupAppInbox'
+        (call) => readMemberName(asNode(call.callee)) === 'writeGroupAppInbox'
     );
     if (submissions.length !== 1) {
         return false;

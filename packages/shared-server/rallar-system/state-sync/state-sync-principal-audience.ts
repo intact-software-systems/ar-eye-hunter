@@ -49,26 +49,40 @@ export function computeAudiencePrincipalIds(input: AudiencePrincipalIdsInput): R
     return principalIds;
 }
 
-/** Computes the full principal audience before publication; callers own the durable read. */
+/** The live sessions a principal's state-sync rows freeze: its own, and those of its full-visibility co-members. */
+export interface PrincipalStateSyncAudience {
+    readonly ownSessionIds: readonly string[];
+    readonly coMemberSessionIds: readonly string[];
+}
+
+/** Computes the principal audience before publication; callers own the durable read. */
 export function computePrincipalStateSyncAudience(
     input: PrincipalStateSyncAudienceInput
-): readonly string[] {
+): PrincipalStateSyncAudience {
     const { principalRef, ownSessions, coMemberSessions, groupMemberships, nowEpochMs } = input;
     const principalIds = computeAudiencePrincipalIds({ principalRef, memberships: groupMemberships, nowEpochMs });
-    const audience = new Set<string>();
-    for (const sessions of [ownSessions, ...coMemberSessions]) {
-        if (
-            !sameScope(sessions.principalRef, principalRef) ||
-            !principalIds.has(sessions.principalRef.principalId) ||
-            (sessions !== ownSessions && sessions.principalRef.principalId === principalRef.principalId)
-        ) {
-            continue;
-        }
-        for (const session of sessions.activeSessions) {
-            if (isClientSnapshotSessionLive(session, nowEpochMs)) {
-                audience.add(session.sessionId);
-            }
-        }
-    }
-    return [...audience].sort();
+    const coMemberSessionIds = coMemberSessions
+        .filter((sessions) =>
+            sameScope(sessions.principalRef, principalRef) &&
+            principalIds.has(sessions.principalRef.principalId) &&
+            sessions.principalRef.principalId !== principalRef.principalId
+        )
+        .flatMap((sessions) => toLiveSessionIds(sessions, nowEpochMs));
+    return {
+        ownSessionIds: sameScope(ownSessions.principalRef, principalRef) &&
+                principalIds.has(ownSessions.principalRef.principalId)
+            ? toSortedUnique(toLiveSessionIds(ownSessions, nowEpochMs))
+            : [],
+        coMemberSessionIds: toSortedUnique(coMemberSessionIds)
+    };
+}
+
+function toLiveSessionIds(sessions: PrincipalAudienceSessions, nowEpochMs: number): readonly string[] {
+    return sessions.activeSessions
+        .filter((session) => isClientSnapshotSessionLive(session, nowEpochMs))
+        .map((session) => session.sessionId);
+}
+
+function toSortedUnique(sessionIds: readonly string[]): readonly string[] {
+    return [...new Set(sessionIds)].sort();
 }

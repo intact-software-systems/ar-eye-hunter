@@ -54,7 +54,7 @@ describe('retired room creation through AppInbox', () => {
                 }
             }
         };
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion(command, harness.sessions.owner);
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion(command, harness.sessions.owner);
         await waitForQueueEntry(harness.queue);
         const [entry] = await harness.queueEntries();
         const resilience = createResilience();
@@ -73,7 +73,7 @@ describe('retired room creation through AppInbox', () => {
             status: EntityStatus.FAILED,
             dequeueAudit: { attempts: 1 }
         });
-        expect(await harness.service.processAuthenticatedGroupEntryUntilCompletion(command, harness.sessions.owner))
+        expect(await harness.service.writeAuthenticatedGroupEntryUntilCompletion(command, harness.sessions.owner))
             .toEqual(result);
         expect(await harness.results.findByKey(entry.key)).toEqual(terminalResult);
         expect((await harness.runtimeRepository.findEntry(GROUPS_NAMESPACE, key))?.value).toBe(retiredValue);

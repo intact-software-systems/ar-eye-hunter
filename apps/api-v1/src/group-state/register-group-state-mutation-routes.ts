@@ -37,7 +37,7 @@ function registerCreateGroupRoute(
                 requireGuestBookingApplication(dependencies, scope.applicationId, request.guestBooking === true);
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'create-group',
@@ -74,7 +74,7 @@ function registerUpdateGroupRoute(
                 await authorization.assertCanUpdateGroup(authSession.clientId, { ...scope, groupId }, request);
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'update-group',
@@ -111,7 +111,7 @@ function registerAppointGroupDirectorRoute(
                 const groupId = context.req.param('groupId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'appoint-group-director',
