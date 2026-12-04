@@ -1,4 +1,7 @@
-import { browserStateCacheLifecycle } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
+import {
+    browserStateCacheLifecycle,
+    type StateCacheChange
+} from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
 import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import { adoptGroupSnapshotsFromHeartbeat } from '@shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts';
 import { createPagedSnapshotReceiver } from './browser-state-cache-lifecycle-fixtures.ts';
@@ -217,7 +220,7 @@ describe('browser state cache lifecycle scope filtering', () => {
                     releaseReconcile = resolve;
                 })
         };
-        const published: unknown[] = [];
+        const published: StateCacheChange[] = [];
         const unsubscribe = browserStateCacheLifecycle.onChange((change) => {
             published.push(change);
         });
