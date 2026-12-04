@@ -273,7 +273,9 @@ and it has no status list.
   and the room limit cannot newly refuse one: the room limit since the audience
   freezes once, the keyless freeze since a sent row is signed and a signed row
   is not judged (#1047); no concrete trigger was found for the other five
-  `unsupported` producers.
+  `unsupported` producers. Ruled a stated limit on 2026-12-04, "Keep as a stated
+  limit (Recommended)" (plan item 26 (c)); `docs/rallar-alm-limits.md` states it
+  under "Delivery and repeats". No step is planned.
 - A held send frozen before it was held whose room arrives between its
   admission's plan and its sign is signed unjudged (#1047, D585): the admission
   plans before its store read and reuses that plan
@@ -1104,10 +1106,12 @@ and it has no status list.
   none for an ended message, and `message-ended` is an admission reason, not an
   outcome. Open decision: an attempt outcome for an ended message, or a
   `message-ended` diagnostic at the guard.
-- No path states `expired` for a held send's lapsed row: the row is never
-  claimed past its expiry, so the lane states nothing, and a handle reads
-  `expired` only because the browser registry applies the deadline when it is
-  read (D693). No step ruled; for the maintainer.
+- A held send's lapsed row is stated `expired` by the lane that released it,
+  from memory, in a browser (#NNNN, D693). Still not stated: a row no lane of a
+  running page released held (it lapsed while no page was open, while its lane
+  did not run, or it was never claimed), and any row of the WS server's lane.
+  For these, and for a sent message that is never answered, a handle reads
+  `expired` only when it is read.
 - The handle's deadline and the store's can differ: the registry takes it only
   from `constraints.expiresAtMs`, the store the earlier of that and
   `qos.expiry`, so a caller's earlier `qos.expiry` is honoured by the store and

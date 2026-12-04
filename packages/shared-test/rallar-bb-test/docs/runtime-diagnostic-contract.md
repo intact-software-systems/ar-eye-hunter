@@ -438,7 +438,7 @@ every session the page opens. The event's `data` is the event itself:
 - `kind`: `commit-phases`, `effect-drain-started`, `effect-drain`, `readiness-probe`, `control-admission`,
   `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
   `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`, `message-end-stored`,
-  `publication-staging` or `publication-opportunity` (the last two are described under
+  `held-send-expired`, `publication-staging` or `publication-opportunity` (the last two are described under
   **Publication stage diagnostics** below). `track-index-end` is the WS server's: the
   index end of a tracked row that ended unrecorded answered other than `deleted`. It
   carries `msgId`, `trackKey`, `seq` and `outcome` — `absent`, `other-message`,
@@ -459,9 +459,15 @@ every session the page opens. The event's `data` is the event itself:
   `runAdmissionUnlessEnding` skipped never stored it); a run that conflicts states
   nothing. "The durable lane" is the lane the runtime composes as durable, IndexedDB in
   the browser; a runtime composed without stores gets a memory-backed durable lane, which
-  states the event for an end that does not outlive the runtime
+  states the event for an end that does not outlive the runtime. `held-send-expired` is a
+  browser lane's statement that a send it released held (`not-ready`) reached the message
+  deadline before the lane claimed it again, so the lane stated it `expired` from memory: an
+  expired row is never claimed. It carries `lane`, `msgId`, `effectKind` (`send-prepared`,
+  `admit-message` or `dequeue-message`) and `deadlineAtMs`, then the trace pair, and no
+  payload. A message the page cancelled or handed over states none, and the WS server's lane
+  never states it
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored` and the two
+  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
   below, and `control-admission` is a verdict, not a phase. On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
@@ -476,7 +482,7 @@ every session the page opens. The event's `data` is the event itself:
   with any `run`),
   `relay-forward-not-enqueued`,
   `receipt-confirmation`,
-  `congestion`, `rtc-ack-submission` and `track-index-end`. `publication-staging` is the one
+  `congestion`, `rtc-ack-submission`, `track-index-end` and `held-send-expired`. `publication-staging` is the one
   message-scoped kind without the pair: it carries the value's `traceId` before
   `atMs` and no `corrId`, and `publication-opportunity` names no message.
   `traceId` is the message's envelope

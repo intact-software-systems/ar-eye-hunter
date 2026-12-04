@@ -1672,6 +1672,29 @@ settlement at or after that deadline completes physical work without sending or 
 an acknowledgement. Cancellation ends the attempt directly. Submission
 remains separate from receiver acknowledgement and application completion.
 
+A held row can lapse unclaimed: a `not-ready` release is clamped to the row's expiry, and an
+expired row is never claimed again, so no claim is there to state its end. Each browser lane
+therefore watches, in memory, the deadline of every message-deadline row it released `not-ready`
+(a prepared send, a retained admission, a dequeued row, including a dequeue claim that was held
+and then released), in
+[`ALOutboundHeldSendDeadlines`](./lane/al-outbound-held-send-deadlines.ts). A later claim of the
+row forgets it; a claim that leaves the row held watches it again. At the deadline the lane states
+the `expired` settlement, whose detail names the hold, and the `held-send-expired` outbound
+diagnostic, unless the page cancelled or handed the message over. So a handle settles and its
+listeners hear `expired` at the deadline with nothing read. Every lane of a browser runtime keeps
+the watch: its durable work is drained by one runtime of the session, and a memory pair belongs to
+its runtime. A runtime whose durable rows another process claims too (`sharesDurableWork`, the WS
+server, whose instances share one PostgreSQL store) keeps none on its durable lane, because it
+cannot know what became of a row it released. The watch holds at most
+`AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT` sends per lane; a hold past it is not watched and reads
+`expired` only when its handle is read, as before. A claim reserved just before the deadline and
+run just after it can state `expired` a second time; the handle keeps the first and counts the
+second as a late settlement, and nothing is sent after either. A hidden tab's throttled timers can
+state it late; the handle's own read still answers at the deadline. Still stated by nobody: a row
+that lapses while no page holds it (the page closed, its lane did not run, or the lane never
+claimed it), and every row of the WS server's lane; for these, and for a sent message that is
+never answered, the handle reads `expired` only when it is read.
+
 A replacement's own admission commit states `superseded` for every predecessor it newly
 marks replaced -- one `ALDeliverySettlement` per predecessor, stated by
 [`ALOutboundDispatchAdmission`](./al-outbound-dispatch-admission.ts)'s private
