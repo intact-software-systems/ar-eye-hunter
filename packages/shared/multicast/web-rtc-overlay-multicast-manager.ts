@@ -1172,7 +1172,22 @@ export class WebRtcOverlayMulticastManager {
             ingressPeerId,
             msg.forwarding?.nextHopPeerIds?.[0]
         );
-        if (admission.kind === 'pending' || this.isOwnOriginHeldAtEdge(admission, ingressPeerId, lifecycle)) {
+        return this.toAdmissionSendRefusal(admission, ingressPeerId, lifecycle) ?? this.submission.send(msg, lifecycle);
+    }
+
+    private toAdmissionSendRefusal(
+        admission: RtcRoomSnapshotAdmission,
+        ingressPeerId: string | null,
+        lifecycle: ALOutboundMessageRuntime.SendLifecycle
+    ): ALOutboundPreparedSendResult | undefined {
+        // An admitted origin keeps its captured edge until its own deadline. Current topology
+        // still denies native submission; a later attempt must pass this same authority check.
+        if (
+            admission.kind === 'pending' ||
+            (admission.kind === 'unauthorized' && admission.cause === 'edge-unavailable' &&
+                ingressPeerId === null &&
+                lifecycle.canonicalMessage.id.senderId === this.connectionService.input.sessionId)
+        ) {
             return {
                 status: 'not-ready',
                 submissionAttempted: false,
@@ -1183,21 +1198,7 @@ export class WebRtcOverlayMulticastManager {
         if (admission.kind === 'unauthorized') {
             return { status: 'no-targets', submissionAttempted: false, reason: admission.reason };
         }
-        return this.submission.send(msg, lifecycle);
-    }
-
-    /**
-     * An admitted origin keeps its captured edge until its own deadline. Current topology
-     * still denies native submission; a later attempt must pass this same authority check.
-     */
-    private isOwnOriginHeldAtEdge(
-        admission: RtcRoomSnapshotAdmission,
-        ingressPeerId: string | null,
-        lifecycle: ALOutboundMessageRuntime.SendLifecycle
-    ): boolean {
-        return admission.kind === 'unauthorized' && admission.cause === 'edge-unavailable' &&
-            ingressPeerId === null &&
-            lifecycle.canonicalMessage.id.senderId === this.connectionService.input.sessionId;
+        return undefined;
     }
 
     private readPendingAdmissionAuthority(
