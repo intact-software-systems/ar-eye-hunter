@@ -1,4 +1,4 @@
-import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/require-rallar-crdt-update.ts';
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
 import type { RallarCrdtUpdateRefusal } from '@shared-web/browser/rallar-crdt.ts';
 import { rallarCrdtBatch, type RallarCrdtUpdateEnvelope } from '@shared/crdt/mod.ts';
 import { Either } from '@shared/resilience/Either.ts';

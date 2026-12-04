@@ -1,4 +1,4 @@
-import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/require-rallar-crdt-update.ts';
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
 import type { RallarBlackBoxTestState } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { CRDT_EDITOR_TRANSPORTS, crdtEditorOperationGroupId, type CrdtEditorTransport } from '../../../crdt-editor.ts';

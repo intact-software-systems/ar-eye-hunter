@@ -2,7 +2,7 @@
 
 import '../../setup-browser-indexeddb.ts';
 
-import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/require-rallar-crdt-update.ts';
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
 import { DEFAULT_RALLAR_CRDT_DB_NAME, RALLAR_CRDT_LOCAL_STORE_NAMES } from '@shared-web/browser/crdt/browser-crdt-local-store.ts';
 import { createRallarCrdtFacade } from '@shared-web/browser/rallar-crdt.ts';
 import { createRallarDataFacade, type RallarDataScope } from '@shared-web/browser/rallar-data.ts';

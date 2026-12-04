@@ -1,4 +1,4 @@
-import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/require-rallar-crdt-update.ts';
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
 import type { RallarBlackBoxTestSeverity } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import type {
     RallarCrdtDocumentHealth,

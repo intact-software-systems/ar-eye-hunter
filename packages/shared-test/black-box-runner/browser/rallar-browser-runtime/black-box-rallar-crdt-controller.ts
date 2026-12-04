@@ -33,6 +33,7 @@ import type {
 } from './black-box-rallar-operation-contracts.ts';
 import type { BlackBoxRallarScopeDiagnostics } from './black-box-rallar-operation-policy.ts';
 import type { BlackBoxBrowserRallarRuntimeDependency } from './browser-rallar-runtime-composition.ts';
+import { requireRallarCrdtUpdate } from './crdt/require-rallar-crdt-update.ts';
 import {
     decodeBlackBoxRallarCrdtApplyInput,
     decodeBlackBoxRallarCrdtHandle,
@@ -43,7 +44,6 @@ import {
 } from './decode-black-box-rallar-crdt-input.ts';
 import { matchesBlackBoxRallarCrdtWaitCondition } from './matches-black-box-rallar-crdt-wait-condition.ts';
 import type { BlackBoxRallarGenerationPort } from './ports.ts';
-import { requireRallarCrdtUpdate } from './require-rallar-crdt-update.ts';
 
 const DEFAULT_WORKSPACE_ID = 'default';
 
