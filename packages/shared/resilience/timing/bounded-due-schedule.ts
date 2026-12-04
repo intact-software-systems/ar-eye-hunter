@@ -54,15 +54,18 @@ export class BoundedDueSchedule<T> {
         if (earliest === undefined || earliest.dueAtMs > nowMs) {
             return undefined;
         }
-        this.entries.delete(earliest.key);
-        const ownerCount = this.countByOwner.get(earliest.owner) ?? 0;
-        if (ownerCount <= 1) {
-            this.countByOwner.delete(earliest.owner);
-        }
-        else {
-            this.countByOwner.set(earliest.owner, ownerCount - 1);
-        }
+        this.deleteEntry(earliest);
         return earliest;
+    }
+
+    /** Removes the entry `key` holds, freeing its slot and its owner's; answers whether one was held. */
+    remove(key: string): boolean {
+        const entry = this.entries.get(key);
+        if (entry === undefined) {
+            return false;
+        }
+        this.deleteEntry(entry);
+        return true;
     }
 
     getNextDueAtMs(): number | undefined {
@@ -72,6 +75,17 @@ export class BoundedDueSchedule<T> {
     clear(): void {
         this.entries.clear();
         this.countByOwner.clear();
+    }
+
+    private deleteEntry(entry: BoundedDueSchedule.Entry<T>): void {
+        this.entries.delete(entry.key);
+        const ownerCount = this.countByOwner.get(entry.owner) ?? 0;
+        if (ownerCount <= 1) {
+            this.countByOwner.delete(entry.owner);
+        }
+        else {
+            this.countByOwner.set(entry.owner, ownerCount - 1);
+        }
     }
 
     private getEarliest(): BoundedDueSchedule.Entry<T> | undefined {

@@ -78,6 +78,27 @@ describe('bounded due schedule', () => {
         expect(takeAllDue(schedule, 100)).toEqual(['k-1', 'k-2']);
     });
 
+    it('removing a scheduled key frees its slot and its owner\'s', () => {
+        const schedule = new BoundedDueSchedule<string>({ capacity: 2, capacityPerOwner: 1 });
+        schedule.schedule(entry('k-1', 'o-1', 100));
+        schedule.schedule(entry('k-2', 'o-2', 100));
+
+        expect(schedule.remove('k-1')).toBe(true);
+        expect(schedule.schedule(entry('k-3', 'o-1', 200))).toBe('scheduled');
+        expect(takeAllDue(schedule, 200)).toEqual(['k-2', 'k-3']);
+    });
+
+    it('removing an absent key changes nothing', () => {
+        const schedule = new BoundedDueSchedule<string>({ capacity: 2, capacityPerOwner: 2 });
+        schedule.schedule(entry('k-1', 'o-1', 300));
+        schedule.schedule(entry('k-2', 'o-1', 200));
+
+        expect(schedule.remove('absent')).toBe(false);
+        expect(schedule.getNextDueAtMs()).toBe(200);
+        expect(schedule.schedule(entry('k-3', 'o-2', 100))).toBe('full');
+        expect(takeAllDue(schedule, 300)).toEqual(['k-2', 'k-1']);
+    });
+
     it('reports its next due time, none when empty, and nothing after it is cleared', () => {
         const schedule = new BoundedDueSchedule<string>({ capacity: 2, capacityPerOwner: 2 });
         expect(schedule.getNextDueAtMs()).toBeUndefined();
