@@ -24,7 +24,6 @@ import type {
     StateScope,
     UpdateStateGroupBody
 } from '@shared-web/browser/rooms/room-group-state-translation.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { QuickJoinGroupRequest } from '@shared/api/mutation/group-quick-join.ts';
 
@@ -53,7 +52,6 @@ export interface RallarRoomMember {
     readonly isOwner: boolean;
     readonly isOnline: boolean;
     readonly sessionIds: readonly string[];
-    readonly client?: ClientSnapshot;
     /** The member's effective permission on each topic its grant row names; `{}` without a row. */
     readonly topicGrants: Readonly<Record<string, RallarRoomTopicGrant>>;
 }

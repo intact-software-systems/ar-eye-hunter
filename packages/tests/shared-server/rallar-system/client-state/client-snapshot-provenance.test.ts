@@ -23,16 +23,20 @@ import { clientStateSessionStorageKey } from '@shared-server/rallar-system/clien
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { GROUPS_NAMESPACE, MEMBERS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { groupStateMemberStorageKey } from '@shared-server/rallar-system/group-state/persistence/membership/group-membership-storage-key.ts';
+import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
 import {
     WS_OUTBOX_PROVENANCE_NAMESPACE,
     WsOutboxProvenanceReader
 } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { EnqueuedType } from '@shared/api/api-config.ts';
+import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
+import { validateAuthoritativeClientSnapshot } from '@shared/api/authoritative-state-validation.ts';
+import { decodeClientCoMemberView } from '@shared/api/client-types.ts';
 import type { GroupMember } from '@shared/api/group-types.ts';
-import { computeStateSnapshotPages, decodeStateSnapshotPage } from '@shared/api/state-snapshot-page.ts';
+import { computeStateSnapshotPages, decodeStateSnapshotPage, type StateSnapshotPage } from '@shared/api/state-snapshot-page.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import {
@@ -100,7 +104,7 @@ interface ForeignReceiverFixture {
 }
 
 describe('client snapshot producer provenance', () => {
-    it('delivers the committed principal broadcast to a foreign co-group session', async () => {
+    it('delivers only the co-member view to a foreign co-group session', async () => {
         const producer = createProducer();
         await seedClient(producer, 'bob');
         requireRightSnapshot(await connectClient(producer, 'bob'));
@@ -120,40 +124,78 @@ describe('client snapshot producer provenance', () => {
                 }
             })
         );
-        const entries = [...producer.database.outboxEntries].filter(([key]) => !before.has(key))
+        const added = [...producer.database.outboxEntries].filter(([key]) => !before.has(key))
             .map(([, entry]) => toStoredEntry(entry))
-            .filter((entry) => {
-                const targets = decodePersistedALMessage(entry.resource).targets;
-                return targets?.mode === 'broadcast' && targets.scope === 'principal';
-            });
-        expect(entries).toHaveLength(2);
+            .map((entry) => ({ entry, message: decodePersistedALMessage(entry.resource) }));
         const foreign = createForeignReceiver(producer.repository, 'bob-session');
-        for (const entry of entries) {
-            expect(await foreign.reader.readProducerProvenance(decodePersistedALMessage(entry.resource), entry))
-                .toEqual({ admittedAudience: ['alice-session', 'bob-session'], recipientScope: SCOPE });
-            await foreign.stores.workQueue.enqueue(entry);
+        const admittedToBob = [];
+        for (const row of added) {
+            const provenance = await foreign.reader.readProducerProvenance(row.message, row.entry);
+            if (provenance?.admittedAudience?.includes('bob-session')) {
+                admittedToBob.push({ ...row, provenance });
+            }
+        }
+        expect(admittedToBob.map(({ message }) => message.route.topicId)).toEqual([AppTopics.clientStateCoMemberView]);
+        const [view] = admittedToBob;
+        expect(view!.provenance).toEqual({ admittedAudience: ['bob-session'], recipientScope: SCOPE });
+        const viewPage = requireSnapshotPage(view!.message);
+        expect(viewPage.count).toBe(1);
+        const resource: object = JSON.parse(viewPage.chunk);
+        expect(Object.keys(resource).sort()).toEqual([
+            'applicationId',
+            'displayName',
+            'isOnline',
+            'lastSeenAtEpochMs',
+            'principalId',
+            'stateRevision',
+            'username',
+            'workspaceId'
+        ]);
+        expect(decodeClientCoMemberView(resource)).toMatchObject({ ...SCOPE, principalId: 'alice', displayName: 'Updated', isOnline: true });
+        for (const identity of [view!.message.id.msgId, view!.entry.key.resourceId, viewPage.transferId, viewPage.originalMessageId]) {
+            for (const secret of ['alice-session', 'browser', 'co-group-update']) {
+                expect(identity).not.toContain(secret);
+            }
+        }
+        const event = added.find(({ message }) => message.route.topicId === AppTopics.clientStateEvent)!;
+        expect(view!.message.id.traceId).not.toBe(event.message.id.traceId);
+        expect(view!.message.id.traceId).toBe(computeSha256CanonicalJson({ traceId: event.message.id.traceId }));
+        const ownSnapshots = added.filter(({ message }) =>
+            message.route.topicId === AppTopics.clientStateSnapshot &&
+            message.targets?.mode === 'unicast' && message.targets.toPeerId === 'alice-session'
+        );
+        expect(ownSnapshots).toHaveLength(1);
+        expect(() => validateAuthoritativeClientSnapshot(JSON.parse(requireSnapshotPage(ownSnapshots[0]!.message).chunk))).not.toThrow();
+        for (const { entry, message } of added) {
+            if (message.targets?.mode === 'broadcast') {
+                await foreign.stores.workQueue.enqueue(entry);
+            }
         }
         await foreign.engine.executeOnce();
-        await expect.poll(() => foreign.native.sent.length).toBe(2);
+        await expect.poll(() => foreign.native.sent.length).toBe(1);
+        expect(foreign.native.sent[0]).toContain(AppTopics.clientStateCoMemberView);
     });
 
-    it('delivers committed principal snapshot and event broadcasts to the own foreign session', async () => {
+    it('delivers the committed snapshot by unicast and the event broadcast to the own foreign session', async () => {
         const producer = createProducer();
         await seedClient(producer);
         const before = new Set(producer.database.outboxEntries.keys());
         requireRightSnapshot(await connectClient(producer));
         const entries = [...producer.database.outboxEntries].filter(([key]) => !before.has(key))
-            .map(([, entry]) => toStoredEntry(entry)).filter((entry) => {
-                const targets = decodePersistedALMessage(entry.resource).targets;
-                return targets?.mode === 'broadcast' && targets.scope === 'principal';
-            });
-        expect(entries).toHaveLength(2);
+            .map(([, entry]) => toStoredEntry(entry));
+        const messages = entries.map((entry) => decodePersistedALMessage(entry.resource));
+        expect(messages.map((message) => [message.route.topicId, message.targets?.mode])).toEqual([
+            [AppTopics.clientStateSnapshot, 'unicast'],
+            [AppTopics.clientStateEvent, 'broadcast']
+        ]);
         const foreign = createForeignReceiver(producer.repository);
         for (const entry of entries) {
             await foreign.stores.workQueue.enqueue(entry);
         }
         await foreign.engine.executeOnce();
         await expect.poll(() => foreign.native.sent.length).toBe(2);
+        expect(foreign.native.sent.some((frame) => frame.includes(AppTopics.clientStateSnapshot))).toBe(true);
+        expect(foreign.native.sent.some((frame) => frame.includes(AppTopics.clientStateEvent))).toBe(true);
     });
 
     it.each(['wrong-scope', 'late-session', 'expired-proof', 'replaced-session'] as const)(
@@ -310,8 +352,9 @@ describe('client snapshot producer provenance', () => {
         const principalProofs = added.map((proof) => JSON.parse(proof.value))
             .filter((proof) => proof.target.kind === 'scoped-principal-broadcast');
         expect(clock.calls).toBe(1);
-        expect(principalProofs).toHaveLength(2);
-        expect(principalProofs.map((proof) => proof.target.admittedAudience)).toEqual([[], []]);
+        // The event is the one principal broadcast: no co-member session is read, so no co-member view row exists.
+        expect(principalProofs).toHaveLength(1);
+        expect(principalProofs.map((proof) => proof.target.admittedAudience)).toEqual([[]]);
     });
 
     it.each(['wrong-scope', 'replaced-session', 'expired-proof'] as const)('prevents foreign delivery for %s', async (kind) => {
@@ -436,6 +479,7 @@ describe('client snapshot provenance computation', () => {
         });
 
         // Every page build re-serializes the whole principal snapshot; one build per compute is the cost contract.
+        // A co-member view, when a co-member session is read, adds one build of its eight fields.
         expect(computeStateSnapshotPages).toHaveBeenCalledTimes(1);
         // Every state-sync envelope the mutation publishes carries the trace of the queued command.
         const outbox = computed.outcome === 'completed' && computed.mutation.outcome === 'write'
@@ -459,12 +503,8 @@ describe('client snapshot provenance computation', () => {
                 digest: JSON.parse(provenance.value).digest
             }]
         );
+        // No co-member session is in the read audience, so no co-member view row: the own unicast and the event remain.
         expect(sidecarWrites).toEqual([
-            {
-                resourceId: '--snapshot-page----------13yvi54kepr',
-                targetKind: 'scoped-principal-broadcast',
-                digest: '3003c5f5836a1ee487193682082a234126ae4d13125cf623c61184f5e3a1c3a9'
-            },
             {
                 resourceId: '--snapshot-page--------1snftlganx6hm',
                 targetKind: 'scoped-unicast',
@@ -477,9 +517,15 @@ describe('client snapshot provenance computation', () => {
             }
         ]);
         expect(createHash('sha256').update(JSON.stringify(outboxWrites.map(({ provenance }) => provenance))).digest('hex'))
-            .toBe('e15d6cc8a99f0e3932edfee70ad5137305664e4853b7b5e943c18be21c3bf5e5');
+            .toBe('1bd3ef232c6ace75102d83adb51bb4cab7c0fdcc7fd1203fc3a8ee672ac65681');
     });
 });
+
+function requireSnapshotPage(message: ALMessage): StateSnapshotPage {
+    return decodeStateSnapshotPage(message, SCOPE).fold((issue) => {
+        throw new Error(issue.message);
+    }, (page) => page);
+}
 
 function readUnicastEntries(producer: SnapshotProducerFixture): ResourceEntry[] {
     return [...producer.database.outboxEntries.values()].map(toStoredEntry)

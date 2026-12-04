@@ -1553,7 +1553,7 @@ function createFakeRoomsFacade(input: FakeRallarAssembly): RallarGameRallarFacad
 function createFakePeopleFacade(input: FakeRallarAssembly): RallarGameRallarFacade['people'] {
     return {
         ...input.baseFacade.people,
-        state: (): RallarPeopleState => ({ people: [], clients: [] }),
+        state: (): RallarPeopleState => ({ people: [] }),
         onChange: (handler: RallarStateListener<RallarPeopleState>) => {
             input.handlers.peopleChangeHandlers.push(handler);
             return () => remove(input.handlers.peopleChangeHandlers, handler);

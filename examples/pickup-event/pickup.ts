@@ -95,11 +95,6 @@ async function mountEvent({ lobby, invitationSecret }: PickupInvitation): Promis
             renderHost(view);
             renderPickupEvent({ state: resource.getState(), opened: clicked.current(), serverTime: rallar.deadlineAfter(0), alerts: !!alerts, inCourt });
         }
-        resource.onChange(render);
-        await resource.start();
-        await clicked.refresh();
-        render();
-        if (alerts) showInstalledAlertSupport(notice, lifetime.signal);
         bind(retry, () => resource.retry());
         bind(queue, async () => {
             await resource.act({ action:'propose', partyId:crypto.randomUUID(), players:[access.clientId] });
@@ -117,6 +112,11 @@ async function mountEvent({ lobby, invitationSecret }: PickupInvitation): Promis
             await disableCourtReadyNotifications(resource, alerts!.registration.pushManager);
             notice.textContent = 'Court alerts are off for this event.';
         });
+        resource.onChange(render);
+        await resource.start();
+        await clicked.refresh();
+        render();
+        if (alerts) showInstalledAlertSupport(notice, lifetime.signal);
     }
     if (await transfer.savedAccess()) {
         if (!await recovery.restore(controls.recover)) {

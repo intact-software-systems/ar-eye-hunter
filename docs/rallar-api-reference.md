@@ -954,17 +954,25 @@ The lower-level browser API helpers are
 
 ### People
 
-`people.state()` returns derived people/client state.
+`people.state()` returns `{ people }`: the caller and every known co-member.
 
-`people.list()` returns known people.
+`people.list()` returns known people. A `RallarPerson` carries `principalId`, `username`, `displayName`,
+`isOnline` and `lastSeenAtEpochMs`, and nothing else.
 
-`people.refresh(input?)` fetches the complete client and group snapshot collections from the API and updates local caches.
+The browser keeps its own principal's full client snapshot. Another principal reaches it only as a
+co-member view on the `client-state.co-member-view` snapshot topic: the scoped principal identity,
+`stateRevision`, `username`, `displayName`, `isOnline` and `lastSeenAtEpochMs`. The server sends a
+view to the live sessions of principals that share a group with the changed principal; it sends the
+full snapshot and the `client-state.event` only to the principal's own sessions.
+
+`people.refresh(input?)` fetches the complete client and group snapshot collections from the API and updates local caches;
+another principal's snapshot from that read is cached as its co-member view.
 
 `people.get(principalId)` returns one known person.
 
 `people.onChange(listener, options?)` subscribes to derived people state.
 
-`people.onEvent(listener, options?)` subscribes to client state-sync events received over WS.
+`people.onEvent(listener, options?)` subscribes to the caller's own client state-sync events received over WS.
 
 `people.listEvents(principalId, options?)`, `people.listEventPage(...)`, and `people.replayEvents(...)` read persisted client events.
 

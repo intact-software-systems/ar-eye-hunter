@@ -1,5 +1,6 @@
 import { readGroupVisibility } from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
 import type { ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
@@ -55,11 +56,14 @@ function resolveStateSyncPayloadRecipients(
             }
             const scope = payload.page.scope;
             if (scope.kind === 'principal') {
-                return resolvePrincipalRecipients(webSocketServer, {
+                const principalRef = {
                     applicationId: scope.applicationId,
                     workspaceId: scope.workspaceId,
                     principalId: scope.resourceId
-                }, options);
+                };
+                return payload.page.topicId === AppTopics.clientStateCoMemberView
+                    ? resolveCoMemberRecipients(webSocketServer, principalRef, options)
+                    : resolveOwnRecipients(webSocketServer, principalRef, options);
             }
             const ref = {
                 applicationId: scope.applicationId,
@@ -74,7 +78,7 @@ function resolveStateSyncPayloadRecipients(
                 : [];
         }
         case 'client-event':
-            return resolvePrincipalRecipients(
+            return resolveOwnRecipients(
                 webSocketServer,
                 payload.event,
                 options
@@ -88,24 +92,38 @@ function resolveStateSyncPayloadRecipients(
 }
 
 /**
- * Scope 'principal' resolves at delivery time to the principal's own live
- * sessions plus live sessions of groups the principal is an active member of.
- * It never falls through to every open connection.
+ * Scope 'principal' resolves at delivery time by topic: the full snapshot and the event to the principal's own live
+ * sessions, the co-member view to live sessions of groups the principal is an active member of. It never falls
+ * through to every open connection.
  */
-function resolvePrincipalRecipients(
+function resolveOwnRecipients(
     webSocketServer: JsonWebSocketServer,
     principalRef: ClientPrincipalRef,
     options: StateSyncRoutingOptions
 ): readonly WsServerResolvedRecipient[] {
-    const ownRecipients = readScopedClientSnapshots([principalRef], options)
-        .filter((snapshot) =>
-            sameScope(snapshot.principal, principalRef) &&
-            snapshot.principal.principalId === principalRef.principalId
-        )
-        .flatMap((snapshot) => toOpenClientSessionRecipients(webSocketServer, snapshot, options));
+    return dedupRecipients(
+        readScopedClientSnapshots([principalRef], options)
+            .flatMap((snapshot) => toOpenClientSessionRecipients(webSocketServer, snapshot, options))
+    );
+}
+
+function resolveCoMemberRecipients(
+    webSocketServer: JsonWebSocketServer,
+    principalRef: ClientPrincipalRef,
+    options: StateSyncRoutingOptions
+): readonly WsServerResolvedRecipient[] {
+    return resolveCoGroupRecipients(webSocketServer, principalRef, options)
+        .filter((recipient) => recipient.peerId !== principalRef.principalId);
+}
+
+function resolveCoGroupRecipients(
+    webSocketServer: JsonWebSocketServer,
+    principalRef: ClientPrincipalRef,
+    options: StateSyncRoutingOptions
+): readonly WsServerResolvedRecipient[] {
     const groupSnapshots = options.readGroupSnapshots?.() ??
         groupStateSnapshotsRepository.getAllGroupStateSnapshots();
-    const coGroupRecipients = groupSnapshots
+    return groupSnapshots
         .filter((snapshot) =>
             sameScope(snapshot.group, principalRef) &&
             snapshot.members.some((member) =>
@@ -114,7 +132,6 @@ function resolvePrincipalRecipients(
             )
         )
         .flatMap((snapshot) => resolveGroupRecipients(webSocketServer, snapshot, options));
-    return dedupRecipients([...ownRecipients, ...coGroupRecipients]);
 }
 
 function resolveGroupRecipients(

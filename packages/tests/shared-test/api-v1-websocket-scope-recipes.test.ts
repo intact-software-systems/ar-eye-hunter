@@ -51,6 +51,7 @@ const recipes = [
     { name: 'group-formation-churn-large', applicationId: 'formation-churn-large-scope-run', workspaceId: 'default' },
     { name: 'group-state-reconnect-resync', applicationId: 'api-v1-black-box-scope-run-reconnect', workspaceId: 'workspace-reconnect-scope-run' },
     { name: 'cross-principal-client-state-isolation', applicationId: 'api-v1-black-box-scope-run-cpi', workspaceId: 'workspace-cpi-scope-run' },
+    { name: 'co-member-client-view', applicationId: 'api-v1-black-box-scope-run-cmv', workspaceId: 'workspace-cmv-scope-run' },
     { name: 'rtc-topology-convergence', applicationId: 'api-v1-topology-scope-run', workspaceId: 'cluster-scope-run' },
     { name: 'group-topology-late-joiner', applicationId: 'api-v1-black-box-scope-run-latejoin', workspaceId: 'workspace-latejoin-scope-run' },
     { name: 'group-lifecycle-transitions', applicationId: 'group-transitions-scope-run', workspaceId: 'default-scope-run' },

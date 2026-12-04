@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ClientInfo, OverlayInfo } from '@shared/api/api-config.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
@@ -12,7 +12,6 @@ import { createTestGroupPeerLedger } from './web-rtc-group-manager-test-fixture.
 describe('WebRtcGroupManager overlay roles', () => {
     it('uses planned topology for RTT evidence and dials both layouts while active', async () => {
         const groupCache = new LatestRepository<string, GroupSnapshot>();
-        const clientCache = new LatestRepository<string, ClientInfo>();
         const plannedOverlayCache = new LatestRepository<string, OverlayInfo>();
         const acceptedOverlayCache = new LatestRepository<string, OverlayInfo>();
         const rtc = createSimulatedRtcConnections('local').service;
@@ -22,15 +21,11 @@ describe('WebRtcGroupManager overlay roles', () => {
             rtc,
             createTestGroupPeerLedger(rtc.input.sessionId, {
                 groupCache,
-                clientCache,
                 plannedOverlayCache,
                 acceptedOverlayCache
             }, { maxPeerConnections: 10, overlayTransitionGraceMs: 0 }),
             { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {} }
         );
-        for (const peerId of ['peer-accepted', 'peer-planned']) {
-            clientCache.set(peerId, createClientInfo(peerId));
-        }
         plannedOverlayCache.set(
             overlayId,
             createOverlayInfo(group, ['peer-planned'], 2)
@@ -48,14 +43,6 @@ describe('WebRtcGroupManager overlay roles', () => {
         expect(manager.readDiagnostics()).toMatchObject({ connectAttemptCount: 2, connectFailureCount: 0 });
     });
 });
-
-function createClientInfo(sessionId: string): ClientInfo {
-    return {
-        clientId: sessionId,
-        sessionId,
-        isOnline: true
-    };
-}
 
 function createGroupSnapshot(): GroupSnapshot {
     const group = createTestGroup({
