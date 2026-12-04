@@ -455,7 +455,10 @@ describe('rooms and clients controller preservation', () => {
             rooms: {
                 refresh: async (options: RallarBlackBoxTestRecord) => {
                     facadeCalls.push({ refresh: options });
-                    return { rooms: [{ snapshot: roomA }], members: [{ client: selfClient }] };
+                    return {
+                        rooms: [{ snapshot: roomA }],
+                        members: [{ principalId: 'client', username: 'user', isOnline: true, sessionIds: ['session'] }]
+                    };
                 },
                 create: async (options: RallarBlackBoxTestRecord) => {
                     facadeCalls.push({ create: options });
@@ -480,7 +483,7 @@ describe('rooms and clients controller preservation', () => {
             feedback: feedback(),
             promoted: globalChanges,
             groups: view.groupRows.map((row) => row.groupId),
-            clients: view.clientRows.map((row) => row.principalId),
+            clients: view.clientRows.map((row) => [row.principalId, row.username, row.online]),
             events: runtimeEvents.map((event) => [event.topic, (event.payload as RallarBlackBoxTestRecord).action])
         }).toEqual({
             facadeCalls: [
@@ -492,7 +495,7 @@ describe('rooms and clients controller preservation', () => {
             feedback: { state: 'success', label: `Direct room ${roomAction}`, target: 'room-a', status: 'ok', message: 'Rallar facade action completed.' },
             promoted,
             groups: roomAction === 'refresh' ? ['room-a'] : roomAction === 'leave' ? [] : ['room-joined'],
-            clients: roomAction === 'refresh' ? ['client'] : [],
+            clients: roomAction === 'refresh' ? [['client', 'user', 'online']] : [],
             events: [[`rallar.direct.rooms.${roomAction}.completed`, roomAction]]
         });
     });

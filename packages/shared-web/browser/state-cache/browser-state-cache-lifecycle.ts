@@ -1,5 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ClientInfo } from '@shared/api/api-config.ts';
+import { toClientCoMemberView, type ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
@@ -12,6 +13,7 @@ import {
     type StateScope
 } from '@shared/api/state-types.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
+import * as clientCoMemberViewsRepository from '@shared/repository/client-co-member-views-repository.ts';
 import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import type { GroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
@@ -38,7 +40,8 @@ import { dispatchStateEventMessage } from './state-event-message-dispatch.ts';
 import { dispatchStateSnapshotMessage } from './state-snapshot-message-dispatch.ts';
 
 export interface StateCacheChange {
-    readonly clients: readonly ClientSnapshot[];
+    /** The changed people: the caller's own snapshot as its view, or another principal's co-member view. */
+    readonly clients: readonly ClientCoMemberView[];
     readonly groups: readonly GroupSnapshot[];
 }
 
@@ -142,6 +145,7 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
                 const scope = this.readActiveStateCacheScope(initialScope);
                 const lifecycleDispatch = {
                     scope,
+                    ownPrincipalId: myOwnClientData.clientId,
                     rereadGroupSnapshots: this.#observerContext?.rereadGroupSnapshots,
                     waitForLifecycleObservers: async () => await this.waitForStateRepositoryObserverTasks()
                 };
@@ -188,7 +192,7 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
             rereadGroupSnapshots: options.rereadGroupSnapshots,
             groupStateDiagnostics: input.groupStateDiagnostics
         });
-        acceptClientStateSnapshots(clientSnapshots, scope);
+        acceptClientStateSnapshots(clientSnapshots, scope, clientData.clientId);
         await acceptGroupStateSnapshotsOrRecompute(
             groupSnapshots,
             scope,
@@ -196,6 +200,7 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
         );
         await Promise.all([
             clientStateSnapshotsRepository.waitForClientStateSnapshotChangesIdle(),
+            clientCoMemberViewsRepository.waitForClientCoMemberViewChangesIdle(),
             groupStateSnapshotsRepository.waitForGroupStateSnapshotChangesIdle()
         ]);
         await this.waitForStateRepositoryObserverTasks();
@@ -218,10 +223,12 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
         this.#observerContext = next;
 
         const unsubscribeClient = this.observeClientStateChanges(webRtcGroupManager);
+        const unsubscribeCoMembers = this.observeClientCoMemberViewChanges(webRtcGroupManager);
         const unsubscribeGroup = this.observeGroupStateChanges(next);
 
         this.#observersUnsubscribe = () => {
             unsubscribeClient();
+            unsubscribeCoMembers();
             unsubscribeGroup();
             if (this.#observerContext !== undefined && isSameObserverConnection(this.#observerContext, next)) {
                 this.#observerContext = undefined;
@@ -256,11 +263,29 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
                 return;
             }
 
-            return this.trackStateRepositoryObserverTask((async () => {
-                await webRtcGroupManager.notifyClientPresenceChanged();
-                await this.notifyStateCacheChange({ clients: [snapshot], groups: [] });
-            })());
+            return this.trackClientChange(webRtcGroupManager, toClientCoMemberView(snapshot));
         });
+    }
+
+    private observeClientCoMemberViewChanges(
+        webRtcGroupManager: Pick<BrowserStateCacheLifecycle.RtcGroupPort, 'notifyClientPresenceChanged'>
+    ): () => void {
+        return clientCoMemberViewsRepository.onClientCoMemberViewChange((change) => {
+            if (change.kind === ObservableValueEventType.Refreshed || change.manager !== undefined || !change.view) {
+                return;
+            }
+            return this.trackClientChange(webRtcGroupManager, change.view);
+        });
+    }
+
+    private trackClientChange(
+        webRtcGroupManager: Pick<BrowserStateCacheLifecycle.RtcGroupPort, 'notifyClientPresenceChanged'>,
+        view: ClientCoMemberView
+    ): Promise<void> {
+        return this.trackStateRepositoryObserverTask((async () => {
+            await webRtcGroupManager.notifyClientPresenceChanged();
+            await this.notifyStateCacheChange({ clients: [view], groups: [] });
+        })());
     }
 
     private observeGroupStateChanges(context: BrowserStateCacheLifecycle.ObserverContext): () => void {

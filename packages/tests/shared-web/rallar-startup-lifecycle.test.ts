@@ -153,6 +153,10 @@ vi.mock(
     })
 );
 
+vi.mock(import('@shared/repository/client-co-member-views-repository.ts'), () => ({
+    getAllClientCoMemberViews: vi.fn(() => [])
+}));
+
 vi.mock(
     import('@shared/repository/group-state-snapshots-repository.ts'),
     (): Partial<typeof GroupStateSnapshotsRepositoryModule> => ({
@@ -258,7 +262,7 @@ describe('Rallar startup lifecycle behavior', () => {
         expect(result.roomState?.rooms.map((room) => room.roomId)).toEqual([
             'match-1'
         ]);
-        expect(result.peopleState?.clients).toEqual([]);
+        expect(result.peopleState?.people).toEqual([]);
         expect(mocks.initialiseMiddleware).toHaveBeenCalledWith(
             mocks.apiMiddleware.session,
             expect.any(String),
@@ -340,7 +344,7 @@ describe('Rallar startup lifecycle behavior', () => {
         expect(started.connected).toBe(true);
         expect(started.session).toEqual(mocks.apiMiddleware.session);
         expect(started.roomState?.rooms.map((room) => room.roomId)).toEqual(selection.refreshRooms ? ['startup-room'] : undefined);
-        expect(started.peopleState?.clients).toEqual(selection.refreshPeople ? [] : undefined);
+        expect(started.peopleState?.people).toEqual(selection.refreshPeople ? [] : undefined);
         expect(facade.isConnected()).toBe(true);
         expect(facade.rtcCapture()).toMatchObject({
             configuration: selection.expectedConfiguration,

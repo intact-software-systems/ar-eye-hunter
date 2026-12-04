@@ -1,7 +1,9 @@
+import type { ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
+import * as clientCoMemberViews from '@shared/repository/client-co-member-views-repository.ts';
 import * as clientSnapshots from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupSnapshots from '@shared/repository/group-state-snapshots-repository.ts';
 
@@ -10,6 +12,7 @@ import { emitBrowserStateReadDiagnostic } from './diagnostics.ts';
 
 export type StateSnapshotCollectionObservations = Readonly<{
     clients: readonly ClientSnapshot[];
+    coMemberViews: readonly ClientCoMemberView[];
     groups: readonly GroupSnapshot[];
 }>;
 
@@ -19,6 +22,9 @@ export function captureStateSnapshotCollectionObservations(
     return {
         clients: readConfiguredSnapshots(clientSnapshots.getAllClientStateSnapshots).filter(
             (snapshot) => isScope(snapshot.principal, scope)
+        ),
+        coMemberViews: readConfiguredSnapshots(clientCoMemberViews.getAllClientCoMemberViews).filter(
+            (view) => isScope(view, scope)
         ),
         groups: readConfiguredSnapshots(groupSnapshots.getAllGroupStateSnapshots).filter((snapshot) =>
             isScope(snapshot.group, scope)
@@ -43,6 +49,14 @@ export function reconcileCompleteStateSnapshotCollections(
             emitReconciliation(
                 'client',
                 clientSnapshots.removeClientStateSnapshotIfUnchanged(observed.principal, observed)
+            );
+        }
+    }
+    for (const observed of observations.coMemberViews) {
+        if (!currentClientIds.has(observed.principalId)) {
+            emitReconciliation(
+                'client',
+                clientCoMemberViews.removeClientCoMemberViewIfUnchanged(observed, observed)
             );
         }
     }
@@ -76,11 +90,17 @@ function isScope(
 }
 
 export async function clearDeniedRoomIfUnchanged(
-    store: RallarRoomStateStorePort, room: GroupRef, observed: GroupSnapshot | undefined
+    store: RallarRoomStateStorePort,
+    room: GroupRef,
+    observed: GroupSnapshot | undefined
 ): Promise<boolean> {
-    if (groupSnapshots.findGroupStateSnapshotByRef(room) !== observed) return false;
+    if (groupSnapshots.findGroupStateSnapshotByRef(room) !== observed) {
+        return false;
+    }
     store.clearCurrentRoomIfMatches(room, true);
-    if (observed) await removeMissingRoomSnapshot(room, observed);
+    if (observed) {
+        await removeMissingRoomSnapshot(room, observed);
+    }
     return true;
 }
 

@@ -4,6 +4,7 @@ import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-cont
 import { resolveBrowserRoomTransportTarget, toRallarRoomState, toRallarRoomSummary } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import { toClientCoMemberView } from '@shared/api/client-co-member-view.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
@@ -55,7 +56,7 @@ describe('room state projection translation', () => {
 
         const state = toRallarRoomState({
             groupSnapshots: [selected, archived, alpha],
-            clientSnapshots: [bob, alice],
+            clientViews: [bob, alice].map(toClientCoMemberView),
             sessionId: 'session-1',
             currentRoomRef: selected.group,
             currentRoom: selected
@@ -91,7 +92,6 @@ describe('room state projection translation', () => {
                 isOwner: false,
                 isOnline: false,
                 sessionIds: [],
-                client: bob,
                 topicGrants: {}
             },
             {
@@ -103,13 +103,12 @@ describe('room state projection translation', () => {
                 isOwner: true,
                 isOnline: true,
                 sessionIds: ['session-1', 'session-2'],
-                client: alice,
                 topicGrants: {}
             }
         ]);
         const crossScope = toRallarRoomState({
             groupSnapshots: [alpha],
-            clientSnapshots: [bob, alice],
+            clientViews: [bob, alice].map(toClientCoMemberView),
             currentRoomRef: selected.group,
             currentRoom: selected
         });
@@ -133,7 +132,7 @@ describe('room state projection translation', () => {
 
         const state = toRallarRoomState({
             groupSnapshots: [granted],
-            clientSnapshots: [],
+            clientViews: [],
             sessionId: 'session-1',
             currentRoomRef: granted.group,
             currentRoom: granted

@@ -45,6 +45,13 @@ vi.mock('@shared/repository/client-state-snapshots-repository.ts', () => ({
     }
 }));
 
+vi.mock('@shared/repository/client-co-member-views-repository.ts', () => ({
+    getAllClientCoMemberViews: () => {
+        requireConfiguredRepositories();
+        return [];
+    }
+}));
+
 vi.mock('@shared/repository/group-state-snapshots-repository.ts', () => ({
     findFirstGroupStateSnapshotRefSessionIdIsIn: (sessionId: string) => {
         requireConfiguredRepositories();
@@ -114,7 +121,6 @@ describe('room state store current-room projection', () => {
                 isOwner: false,
                 isOnline: false,
                 sessionIds: [],
-                client: bobClient,
                 topicGrants: {}
             },
             {
@@ -126,7 +132,6 @@ describe('room state store current-room projection', () => {
                 isOwner: false,
                 isOnline: false,
                 sessionIds: [],
-                client: undefined,
                 topicGrants: {}
             },
             {
@@ -138,7 +143,6 @@ describe('room state store current-room projection', () => {
                 isOwner: true,
                 isOnline: true,
                 sessionIds: ['session-1'],
-                client: aliceClient,
                 topicGrants: {}
             }
         ]);
@@ -179,20 +183,17 @@ describe('room state store current-room projection', () => {
             expect.objectContaining({
                 principalId: 'alice',
                 username: 'alice',
-                displayName: undefined,
-                client: undefined
+                displayName: undefined
             }),
             expect.objectContaining({
                 principalId: 'charlie',
                 username: 'charlie',
-                displayName: undefined,
-                client: undefined
+                displayName: undefined
             }),
             expect.objectContaining({
                 principalId: 'bob',
                 username: 'Alpha Username',
-                displayName: 'Default Bob',
-                client: higherRevisionDefaultBob
+                displayName: 'Default Bob'
             })
         ]);
     });

@@ -356,7 +356,7 @@ export class RoomsClientsActions implements RoomsClientsOperations {
             this.input.setBodies((current) => ({
                 ...current,
                 groupsBody: recordArray(roomState.rooms).map((row) => row.snapshot ?? row),
-                clientsBody: recordArray(roomState.members).map((row) => row.client ?? row)
+                clientsBody: recordArray(roomState.members)
             }));
         }
         else if (body !== undefined) {

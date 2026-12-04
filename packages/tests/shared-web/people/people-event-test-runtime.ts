@@ -53,6 +53,7 @@ const peopleEventMocks = await vi.hoisted(async () => {
         })),
         findClientStateSnapshotByPrincipalId: vi.fn(() => undefined),
         getAllClientStateSnapshots: vi.fn(() => []),
+        getAllClientCoMemberViews: vi.fn(() => []),
         findFirstGroupStateSnapshotRefSessionIdIsIn: vi.fn(() => undefined),
         findGroupStateSnapshotByRef: vi.fn(() => undefined),
         getAllGroupStateSnapshots: vi.fn(() => [])
@@ -94,6 +95,10 @@ vi.mock(import('@shared/api/auth.ts'), () => ({
 vi.mock(import('@shared/repository/client-state-snapshots-repository.ts'), () => ({
     findClientStateSnapshotByPrincipalId: peopleEventMocks.findClientStateSnapshotByPrincipalId,
     getAllClientStateSnapshots: peopleEventMocks.getAllClientStateSnapshots
+}));
+
+vi.mock(import('@shared/repository/client-co-member-views-repository.ts'), () => ({
+    getAllClientCoMemberViews: peopleEventMocks.getAllClientCoMemberViews
 }));
 
 vi.mock(import('@shared/repository/group-state-snapshots-repository.ts'), () => ({

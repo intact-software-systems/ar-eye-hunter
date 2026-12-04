@@ -2,7 +2,7 @@ import { DEFAULT_STATE_HEARTBEAT_TTL_MSECS } from '@shared-web/browser/session/r
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import type { ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
 import {
     isGroupActive,
     isSessionInGroup,
@@ -12,19 +12,19 @@ import {
 import { ROOM_CLOCKS_METADATA_KEY } from '@shared/api/group-deadlines/room-clock.ts';
 import { ROOM_DEADLINES_METADATA_KEY } from '@shared/api/group-deadlines/room-deadline.ts';
 import { GROUP_DIRECTORY_LISTING_METADATA_KEY } from '@shared/api/group-directory/group-directory-listing.ts';
-import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
-import { GROUP_SESSION_SCHEDULE_METADATA_KEY } from '@shared/api/group-sessions/group-session-schedule.ts';
-import { GROUP_SPECTATOR_CAPACITY_METADATA_KEY } from '@shared/api/group-spectating.ts';
-import { ROOM_DIRECTOR_SUCCESSION_METADATA_KEY } from '@shared/api/room-directors/room-director-succession-record.ts';
-import { ROOM_LOBBY_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
-import { ROOM_LOBBY_REGISTRATION_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-registration.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupLifecycleCommand } from '@shared/api/group-lifecycle/group-lifecycle-commands.ts';
 import type {
     GroupTopologyReconfigureLanding,
     GroupTransportState
 } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
+import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
+import { GROUP_SESSION_SCHEDULE_METADATA_KEY } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { GROUP_SPECTATOR_CAPACITY_METADATA_KEY } from '@shared/api/group-spectating.ts';
 import type { GroupPresencePublicationKey, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { ROOM_DIRECTOR_SUCCESSION_METADATA_KEY } from '@shared/api/room-directors/room-director-succession-record.ts';
+import { ROOM_LOBBY_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
+import { ROOM_LOBBY_REGISTRATION_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-registration.ts';
 import { isAcceptedRoomLayoutOverlay } from '@shared/repository/is-accepted-room-layout-overlay.ts';
 import { toOverlayLayoutIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
 
@@ -224,7 +224,7 @@ export interface ToRallarRoomSummaryInput {
 
 export interface ToRallarRoomStateInput {
     readonly groupSnapshots: readonly GroupSnapshot[];
-    readonly clientSnapshots: readonly ClientSnapshot[];
+    readonly clientViews: readonly ClientCoMemberView[];
     readonly sessionId?: string;
     readonly currentRoomRef?: GroupRef;
     readonly currentRoom?: GroupSnapshot;
@@ -500,13 +500,13 @@ export function toRallarRoomState(input: ToRallarRoomStateInput): RallarRoomStat
         currentRoomId: input.currentRoomRef?.groupId,
         currentRoomRef: input.currentRoomRef,
         currentRoom: input.currentRoom,
-        members: toRallarRoomMembers(input.currentRoom, input.clientSnapshots)
+        members: toRallarRoomMembers(input.currentRoom, input.clientViews)
     };
 }
 
 function toRallarRoomMembers(
     currentRoom: GroupSnapshot | undefined,
-    clients: readonly ClientSnapshot[]
+    clientViews: readonly ClientCoMemberView[]
 ): RallarRoomState['members'] {
     if (!currentRoom) {
         return [];
@@ -520,20 +520,17 @@ function toRallarRoomMembers(
     const grantByPrincipalId = new Map(currentRoom.publicationGrants.map((grant) => [grant.principalId, grant]));
     return currentRoom.members
         .map((member) => {
-            const client = clients.find(
-                (candidate) => candidate.principal.principalId === member.principalId
-            );
+            const view = clientViews.find((candidate) => candidate.principalId === member.principalId);
             const sessionIds = sessionIdsByPrincipalId.get(member.principalId) ?? [];
             return {
                 principalId: member.principalId,
-                username: client?.principal.username ?? member.principalId,
-                displayName: client?.principal.displayName ?? undefined,
+                username: view?.username ?? member.principalId,
+                displayName: view?.displayName ?? undefined,
                 role: member.role,
                 status: member.status,
                 isOwner: member.role === 'owner',
                 isOnline: sessionIds.length > 0,
                 sessionIds,
-                client,
                 topicGrants: toRoomTopicGrants(member, grantByPrincipalId.get(member.principalId))
             };
         })

@@ -5,7 +5,7 @@ import type {
 } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef, isSameGroupScope, toGroupRefFromScope } from '@shared/api/api-type-utils.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import type { ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
 import { isGroupActive, isSessionInGroup, readGroupVersion } from '@shared/api/group-client-views.ts';
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
@@ -88,7 +88,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         const currentRoom = this.findGroupSnapshot(currentRoomRef);
         return toRallarRoomState({
             groupSnapshots: this.readGroupSnapshots(),
-            clientSnapshots: this.readCurrentRoomClientSnapshots(currentRoom),
+            clientViews: this.readCurrentRoomClientViews(currentRoom),
             sessionId,
             currentRoomRef,
             currentRoom
@@ -238,13 +238,13 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         return toGroupRefFromScope(roomId, this.input.runtime.resolveOperationScope(scope));
     }
 
-    private readCurrentRoomClientSnapshots(currentRoom: GroupSnapshot | undefined): ClientSnapshot[] {
+    private readCurrentRoomClientViews(currentRoom: GroupSnapshot | undefined): ClientCoMemberView[] {
         if (!currentRoom) {
             return [];
         }
         return currentRoom.members.flatMap((member) => {
-            const snapshot = this.input.stateCache.findClientSnapshot(member.principalId);
-            return snapshot && this.isInDefaultScope(snapshot.principal) ? [snapshot] : [];
+            const view = this.input.stateCache.findClientView(member.principalId);
+            return view && this.isInDefaultScope(view) ? [view] : [];
         });
     }
 

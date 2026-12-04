@@ -94,6 +94,7 @@ export function rowsFromGroupSnapshots(value: unknown): readonly RoomStateRow[] 
     });
 }
 
+/** Rows from full client snapshots, co-member views or room members; only a full snapshot carries status, sessions and audit times. */
 export function rowsFromClientSnapshots(value: unknown): readonly ClientStateRow[] {
     return recordArray(value).map((snapshot, index) => {
         const principal = optionalRecord(snapshot.principal);
@@ -127,7 +128,7 @@ export function rowsFromClientSnapshots(value: unknown): readonly ClientStateRow
             rowId: `${principalId}-${index}`,
             principalId,
             username: stringOrDash(
-                principal.username ?? principal.displayName ?? principalId
+                principal.username ?? snapshot.username ?? principal.displayName ?? snapshot.displayName ?? principalId
             ),
             status: stringOrDash(principal.status),
             online: snapshot.isOnline === true ? 'online' : 'offline',

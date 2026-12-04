@@ -49,6 +49,13 @@ vi.mock('@shared/repository/client-state-snapshots-repository.ts', () => ({
     }
 }));
 
+vi.mock('@shared/repository/client-co-member-views-repository.ts', () => ({
+    getAllClientCoMemberViews: () => {
+        requireConfiguredRepositories();
+        return [];
+    }
+}));
+
 vi.mock('@shared/repository/group-state-snapshots-repository.ts', () => ({
     findFirstGroupStateSnapshotRefSessionIdIsIn: (sessionId: string) => {
         requireConfiguredRepositories();

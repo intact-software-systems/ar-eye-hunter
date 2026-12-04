@@ -266,12 +266,13 @@ class BrowserStateHeartbeatRuntime {
 
     /** Cache expiry loses renewal targets, not membership. Re-read authority without admitting any room. */
     private async recoverGroupSnapshots(signal?: AbortSignal): Promise<void> {
-        const observations = { clients: [], groups: this.readJoinedGroups() };
+        const observations = { clients: [], coMemberViews: [], groups: this.readJoinedGroups() };
         const guestRoom = this.#options.authSession?.guestRoom;
         const snapshots = await new Command(
             async (signal) => {
                 const options = { signal, authSession: this.#options.authSession ?? null };
-                return guestRoom ? [await findStateGroup(guestRoom.groupId, guestRoom, options)]
+                return guestRoom
+                    ? [await findStateGroup(guestRoom.groupId, guestRoom, options)]
                     : await listStateGroups(this.#scope, options);
             },
             {

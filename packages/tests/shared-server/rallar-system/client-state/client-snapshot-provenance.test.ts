@@ -131,7 +131,7 @@ describe('client snapshot producer provenance', () => {
         const admittedToBob = [];
         for (const row of added) {
             const provenance = await foreign.reader.readProducerProvenance(row.message, row.entry);
-            if (provenance?.admittedAudience.includes('bob-session')) {
+            if (provenance?.admittedAudience?.includes('bob-session')) {
                 admittedToBob.push({ ...row, provenance });
             }
         }

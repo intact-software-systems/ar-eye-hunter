@@ -6,7 +6,9 @@ import {
 } from 'vitest';
 
 import { captureStateSnapshotCollectionObservations, reconcileCompleteStateSnapshotCollections } from '@shared-web/browser/state-read/reconciliation.ts';
+import { toClientCoMemberView } from '@shared/api/client-co-member-view.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import * as clientCoMemberViews from '@shared/repository/client-co-member-views-repository.ts';
 import * as clientSnapshots from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupSnapshots from '@shared/repository/group-state-snapshots-repository.ts';
 
@@ -53,5 +55,15 @@ describe('browser complete snapshot reconciliation', () => {
 
         groupSnapshots.setGroupStateSnapshots([observed]);
         expect(groupSnapshots.findGroupStateSnapshotByRef(observed.group)).toBe(observed);
+    });
+
+    it('removes a co-member view the complete client collection omits and keeps one it lists', () => {
+        const omitted = toClientCoMemberView(createClientSnapshotFixture({ ...scope, principalId: 'bob' }));
+        const listed = createClientSnapshotFixture({ ...scope, principalId: 'carol' });
+        clientCoMemberViews.setClientCoMemberViews([omitted, toClientCoMemberView(listed)]);
+
+        reconcileCompleteStateSnapshotCollections(captureStateSnapshotCollectionObservations(scope), [listed], []);
+
+        expect(clientCoMemberViews.getAllClientCoMemberViews()).toEqual([toClientCoMemberView(listed)]);
     });
 });

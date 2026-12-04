@@ -52,6 +52,7 @@ import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { ReadableKeyedValues } from '@shared/cache/RepositoryInterfaces.ts';
 import { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 import { WebRtcOverlayMulticastService } from '@shared/multicast/web-rtc-overlay-multicast-service.ts';
+import { configureClientCoMemberViewRepository } from '@shared/repository/client-co-member-views-repository.ts';
 import { configureClientStateSnapshotRepository } from '@shared/repository/client-state-snapshots-repository.ts';
 import {
     configureGroupStateSnapshotRepository,
@@ -1012,6 +1013,8 @@ function assembleLeaseObservation(snapshot: GroupSnapshot, lastHeartbeatAtEpochM
 async function refreshNormalRoom(): Promise<void> {
     const clients = configureClientStateSnapshotRepository({ ttlMs: 60_000 });
     onTestFinished(() => clients.dispose());
+    const coMembers = configureClientCoMemberViewRepository({ ttlMs: 60_000 });
+    onTestFinished(() => coMembers.dispose());
     configureOverlayRepositories({ plannedOverlays: { ttlMs: 60_000 }, acceptedOverlays: { ttlMs: 60_000 }, nowEpochMs: Date.now });
     const context = createDefaultApiMiddlewareTestDouble({
         session: { clientId: 'sender', sessionId: 'sender', username: 'sender', expiresAtEpochMs: 300_000 },

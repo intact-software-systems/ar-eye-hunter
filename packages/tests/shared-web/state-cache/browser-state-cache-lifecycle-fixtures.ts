@@ -414,8 +414,11 @@ export function createPagedSnapshotReceiver(receive: (message: ALMessage) => Pro
 export function toSnapshotPageMessages(message: ALMessage): readonly ALMessage[] {
     const payload = decodeFixtureRecord(JSON.parse(message.payload.resource));
     const topology = message.payload.typeId === AppTopics.overlayTopology;
-    const principal = message.payload.typeId === AppTopics.clientStateSnapshot;
-    const identity = decodeFixtureRecord(payload[topology ? 'groupRef' : principal ? 'principal' : 'group']);
+    const coMemberView = message.payload.typeId === AppTopics.clientStateCoMemberView;
+    const principal = coMemberView || message.payload.typeId === AppTopics.clientStateSnapshot;
+    const identity = coMemberView
+        ? payload
+        : decodeFixtureRecord(payload[topology ? 'groupRef' : principal ? 'principal' : 'group']);
     const scope = {
         kind: principal ? 'principal' as const : 'group' as const,
         applicationId: String(identity.applicationId),

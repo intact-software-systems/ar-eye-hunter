@@ -131,6 +131,10 @@ vi.mock(import('@shared/repository/client-state-snapshots-repository.ts'), () =>
     getAllClientStateSnapshots: vi.fn(() => [])
 }));
 
+vi.mock(import('@shared/repository/client-co-member-views-repository.ts'), () => ({
+    getAllClientCoMemberViews: vi.fn(() => [])
+}));
+
 vi.mock(import('@shared/repository/overlays-repository.ts'), async (importOriginal) => {
     const actual = await importOriginal();
     const { isRepositoryNotFoundError } = await import('@shared/cache/RepositoryManager.ts');
