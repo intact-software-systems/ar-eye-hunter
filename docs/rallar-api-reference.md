@@ -316,8 +316,8 @@ as the differences between consecutive statuses: a bootstrap or tombstoned slot 
 layout that appears and disappears before the browser observes it raises no event, and
 `layoutAccepted` fires once the accepted slot and the snapshot name the same layout.
 `formation.readView(options?)` fetches the server's `GroupFormationView` (readiness, managers,
-`layoutStale`, `pending`, `heldReshape`, the attempt budget, both status axes, the coverage basis and
-the group's `causalRevision` that `layoutStale` and `condition` were derived at) and decodes
+`layoutStale`, `pending`, `heldReshape`, `pendingPresenceSummaryWorkCount`, the attempt budget, both status axes,
+the coverage basis and the group's `causalRevision` that `layoutStale` and `condition` were derived at) and decodes
 it against the bound room, rejecting a body that is malformed or names another group. `pending`
 reports any queued group-revision replan of the group: the coalesced head, a replan parked behind a
 settled head, an explicit reconfigure or a topology-config write. Its `dueAtEpochMs` is the earliest
@@ -328,7 +328,12 @@ and neither is a row other than the head that does not decode. `heldReshape` is 
 room is `active` and its reshape gate holds a reshape. It then carries the `wantedReasons`
 (`kind-change`, `leader-rooting`) and `opensAtEpochMs`, the instant the gate opens. The reshape
 follows at the next work that plans the room, so the instant can lie in the past: briefly where the
-policy plans automatically, and until the next command in a `commanded` room. Readiness
+policy plans automatically, and until the next command in a `commanded` room.
+`pendingPresenceSummaryWorkCount` counts the group's presence-summary work rows the queue will still
+attempt (waiting, in a retry's backoff or executing), read after the snapshot `causalRevision` names:
+`0` means no presence-summary work of a write up to that revision is still queued, though the deltas
+that work wrote may still be in delivery. A row that exhausted its
+attempts or expired is not counted. Readiness
 for application traffic stays `rtc.waitForRoom(...)` and `realtime.room().wait()`, which follow
 the accepted layout only.
 
@@ -1370,7 +1375,9 @@ succeeded within the lease); `wait()` settles when the status first leaves
 `pending`, and `unsubscribe()` detaches the handler. A members channel, or one
 without a `roomRef`, throws the `unsupported` issue; a room session's
 `message(...)` binds its `roomRef`. One owner per tab counts
-tokens per room and topic: the first token subscribes and the last one
+tokens per room and topic: the first token subscribes, each later token asks
+the server again (tokens taken while a request waits share it), so a grant given
+back after a revoke resumes delivery at the next `subscribe`, and the last one
 unsubscribes, the held subscriptions renew on the owner's own timer at the 20 s
 session heartbeat cadence and
 re-subscribe under the new connection generation whenever the socket reopens, a
@@ -1386,7 +1393,11 @@ write. A room the page is still a member of but has not selected keeps the
 closed presence until the page enters it again. While the session holds a live
 socket, a presence connect that names a connection generation none of its live
 sockets holds is refused `403 stale-generation`, which ends that socket's
-restore; the next reopen starts a new one.
+restore; the next reopen starts a new one. Otherwise, a presence connect
+naming the generation of the session's recorded socket close (the newest-started
+socket of the session in that application and workspace whose close is
+recorded) writes no presence, whatever instant it carries, and answers `200`
+with the room's current snapshot.
 REST errors become statuses and never throw.
 
 ```ts
@@ -1767,11 +1778,13 @@ A topic's fanout and participation are declared on the WS server
 and proxy rules; see Server Application). The server states those declarations
 as `wsTopicPolicy` in the `/api/config` response: `defaultFanout`,
 `allowImplicitUserTopics`, `topics` (each `topicId`, `typeId` where the
-declaration names one, `participation` and its resolved `fanout`) and
-`proxyRoutes` (each a selector `from`, its own `fanout` where it names one, and
-`suppressDefaultFanout`). No callback, producer list, payload limit or scope is
-stated. The page reads the response at every connect and refuses a response
-without a valid `wsTopicPolicy`.
+declaration names one, `participation`, its resolved `fanout`, and
+`maxPayloadBytes` where the declaration names one) and `proxyRoutes` (each a
+selector `from`, its own `fanout` where it names one, and
+`suppressDefaultFanout`). No callback, producer list or scope is stated, nor
+the router's own payload limit for a topic that declares none. The page reads
+the response at every connect and refuses a response without a valid
+`wsTopicPolicy`.
 
 Before each carrier leg the page asks that policy the questions the server's
 ingress asks, with the same functions (`packages/shared/api/ws-topic-policy/`),
@@ -1779,6 +1792,12 @@ so `ws`, `rtc` and `rtc-with-ws-fallback` give one answer. A refusal settles
 the handle `rejected` with a `refused` failure and no attempt, and is not
 handed to the other carrier:
 
+- a send whose payload is over the `maxPayloadBytes` its topic's declaration
+  states: `oversized`, on every carrier. The page counts what the server's
+  ingress counts, the UTF-8 bytes of the payload resource, with the same
+  function. A declaration that names a type binds that type only; a topic that
+  declares no limit, and a topic the server does not carry, are bound by the
+  page's own payload limit alone;
 - a live publication on a topic whose effective fanout is `outbox`:
   `unsupported`, on every carrier;
 - a send on a topic the policy declares `granted` without `publish` in the
@@ -1797,8 +1816,18 @@ handed to the other carrier:
 Two differences stay by design. A fanout says what the WS server does with its
 own copy, so a send on a topic whose fanout is `none` still reaches the room's
 peers over RTC. And the page does not know a topic's `validate` or `authorize`
-callback, its `maxPayloadBytes` or its `scope`: the server answers those after
-the send, as before.
+callback, its `scope`, or the router's own payload limit for a topic that
+declares none: the server answers those after the send, as before.
+
+A declared limit binds a peer-to-peer send that no server would have carried.
+The CRDT topics declare one (16 KiB for an update, 64 KiB for a sync frame), so
+a CRDT update over 16 KiB, which peers used to receive over RTC while the
+server refused it, is now refused at the origin on both carriers and stays
+pending on the page that made it. `applyLocal` returns the update as before,
+and the application learns of it only from the document's `health()`
+(`lastLiveSendStatus: 'failed'`, the refusal in `lastSyncError`), until CRDT
+states the refusal to its caller (ruled 2026-12-03, not built). A peer that
+asks for a sync still receives the update inside a sync response.
 
 **Limits:** the policy is the one the page read at its last connect.
 Declarations change only when the server is deployed; a page that stays
@@ -1813,7 +1842,9 @@ no answer (`no-publish-grant`). A page that only receives on
 a channel declared `granted` whose topic the server does not declare granted
 gets no signal: it receives the topic as a `members` topic, on both carriers. A
 page from this build cannot connect to a server that predates `wsTopicPolicy`:
-it refuses the `/api/config` response.
+it refuses the `/api/config` response. A policy that states no
+`maxPayloadBytes`, as a server from before the field does, binds no payload:
+the server's `overloaded` NACK answers after the send, as before.
 
 ### Replies
 
@@ -2349,6 +2380,15 @@ settles an older send that has not left `superseded`. The receiver's inbound
 admission drops an older copy that arrives after a newer one, with the code
 `superseded`. Such a copy is not reported as a `late` arrival and is not
 counted in `lateDrops`, which counts only the copies that reach the sorter.
+
+**A supersedence key is its sender's.** Latest-wins compares a message only
+with earlier messages of the same sender under the same `supersedenceKey`: two
+senders naming one key keep two streams, neither supersedes the other, and a
+`replacesMsgId` reaches only the sender's own messages. Every store keys the
+stream by the message's sender id. The WS server proves that id for a client's
+send; a browser takes it from the server over WS; over RTC the publisher proof
+every room send carries proves it, and any other RTC copy must arrive over its
+sender's own channel (see [ALM limits](rallar-alm-limits.md#carriers)).
 
 **An acknowledged message can still be skipped.** This is a narrow case. Once
 every recipient has acknowledged a send, from its next send on, the sender says

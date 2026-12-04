@@ -64,6 +64,7 @@ function publishAlmEvents(ports: RallarDiagnosticsPortsInput): void {
         carrier: 'rtc',
         outcome: 'unauthorized',
         reason: 'unauthorized',
+        fromPeerId: 'sender-1',
         traceId: 'trace-msg-1',
         corrId: 'msg-1'
     });

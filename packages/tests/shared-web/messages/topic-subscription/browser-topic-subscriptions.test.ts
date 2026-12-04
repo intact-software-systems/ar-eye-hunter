@@ -96,16 +96,134 @@ describe('browser topic subscriptions', () => {
         expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
     });
 
-    it('two tokens on one key send one subscribe and the first unsubscribe sends nothing', async () => {
+    it('tokens that hold one key in one tick share its one subscribe, and the first unsubscribe sends nothing', async () => {
         const owner = createAttachedOwner();
         const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
         const second = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
-        await Promise.all([first.wait(), second.wait()]);
+        const third = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await Promise.all([first.wait(), second.wait(), third.wait()]);
+        await vi.advanceTimersByTimeAsync(0);
 
         await first.unsubscribe();
+        await vi.advanceTimersByTimeAsync(0);
 
         expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
-        expect([first.status(), second.status()]).toEqual(['lapsed', 'active']);
+        expect([first.status(), second.status(), third.status()]).toEqual(['lapsed', 'active', 'active']);
+    });
+
+    it('tokens that join while a subscribe is in flight send one more subscribe after it, not one each', async () => {
+        const firstAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
+        answer = async () => calls.length === 1 ? await firstAnswer.promise : { outcome: 'subscribed' };
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        const joined = [1, 2, 3].map(() => owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' }));
+        await vi.advanceTimersByTimeAsync(0);
+        const callsWhileFirstPending = calls.length;
+        firstAnswer.resolve({ outcome: 'subscribed' });
+        await Promise.all([first.wait(), ...joined.map((token) => token.wait())]);
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(callsWhileFirstPending).toBe(1);
+        expect(calls).toEqual([
+            subscribeCall('room.feed', 'generation-1', 'request-1'),
+            subscribeCall('room.feed', 'generation-1', 'request-2')
+        ]);
+    });
+
+    it('an assert queued before a second attach runs under the connection attached when it starts', async () => {
+        const firstAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
+        answer = async () => calls.length === 1 ? await firstAnswer.promise : { outcome: 'subscribed' };
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+        const joined = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+
+        owner.attach(createContext({
+            read: async () => Either.ofRight('generation-2'),
+            readKnown: () => 'generation-2'
+        }));
+        firstAnswer.resolve({ outcome: 'subscribed' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(calls).toEqual([
+            subscribeCall('room.feed', 'generation-1', 'request-1'),
+            subscribeCall('room.feed', 'generation-2', 'request-2')
+        ]);
+        expect([first.status(), joined.status()]).toEqual(['active', 'active']);
+    });
+
+    it('a token that joins while a subscribe is in flight ends refused with it, and its unsubscribe sends nothing', async () => {
+        const firstAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
+        answer = async () => await firstAnswer.promise;
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+        const joined = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+
+        firstAnswer.reject(toPolicyDenial('no-subscribe-grant'));
+        await vi.advanceTimersByTimeAsync(0);
+        await joined.unsubscribe();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([first.status(), joined.status()]).toEqual(['refused', 'refused']);
+        expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
+    });
+
+    it('tokens that join a key held before attach send nothing until the attach, then one subscribe', async () => {
+        const owner = createOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        const joined = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+        const callsBeforeAttach = calls.length;
+
+        owner.attach(createContext());
+
+        expect([callsBeforeAttach, await first.wait(), await joined.wait()]).toEqual([0, 'active', 'active']);
+        expect(calls).toEqual([subscribeCall('room.feed', 'generation-1', 'request-1')]);
+    });
+
+    it('tokens that hold one key after the tab was replaced send nothing', async () => {
+        const owner = createAttachedOwner();
+        closeSocket(1000, 'connection-replaced');
+
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        const joined = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect([calls, first.status(), joined.status()]).toEqual([[], 'pending', 'pending']);
+    });
+
+    it('a token joining a held key asserts it at once, before the next renewal', async () => {
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await first.wait();
+
+        const second = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        const statusAtJoin = second.status();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([statusAtJoin, first.status(), second.status()]).toEqual(['active', 'active', 'active']);
+        expect(calls).toEqual([
+            subscribeCall('room.feed', 'generation-1', 'request-1'),
+            subscribeCall('room.feed', 'generation-1', 'request-2')
+        ]);
+    });
+
+    it('a joining token whose assert the server refuses ends every token of the key refused', async () => {
+        const owner = createAttachedOwner();
+        const first = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await first.wait();
+        answer = async () => {
+            throw toPolicyDenial('no-subscribe-grant');
+        };
+
+        const second = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([first.status(), second.status()]).toEqual(['refused', 'refused']);
+        expect(owner.isSubscriptionActive(ROOM_REF, 'room.feed')).toBe(false);
     });
 
     it('the last unsubscribe releases with the current generation', async () => {
@@ -370,6 +488,20 @@ describe('browser topic subscriptions', () => {
 
         expect([callsWhileFirstPending, await second.wait()]).toEqual([['subscribe'], 'active']);
         expect(calls.map((call) => call.call)).toEqual(['subscribe', 'unsubscribe', 'subscribe']);
+    });
+
+    it('a subscribe in flight for one topic does not delay a topic whose id extends it past a colon', async () => {
+        const feedAnswer = Promise.withResolvers<GroupTopicSubscriptionResult>();
+        answer = async (request) => request.body.topicId === 'room.feed' ? await feedAnswer.promise : { outcome: 'subscribed' };
+        const owner = createAttachedOwner();
+        const feed = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        const extended = owner.hold({ roomRef: ROOM_REF, topicId: 'room.feed:x' });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([feed.status(), extended.status()]).toEqual(['pending', 'active']);
+        expect(calls.map((call) => call.topicId)).toEqual(['room.feed', 'room.feed:x']);
     });
 
     it('a connection-replaced close while a subscribe is in flight sends no stale-generation retry', async () => {

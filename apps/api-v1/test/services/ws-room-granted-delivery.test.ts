@@ -439,7 +439,7 @@ test('a granted row whose publisher\'s session left before dequeue reaches nobod
     });
 });
 
-test('a granted row of a room archived before dequeue reaches nobody', async () => {
+test('a granted row of a room archived before dequeue reaches nobody and completes', async () => {
     await withHarness({ fanout: 'outbox' }, async (harness) => {
         const frames = addAudience(harness.server);
         const authority = createAuthority(GRANTS, { snapshotVersion: 4 });
@@ -453,8 +453,10 @@ test('a granted row of a room archived before dequeue reaches nobody', async () 
 
         await harness.service.acceptIncomingMessage(message, 'alice');
         await waitFor(() => harness.readCount() >= 4);
+        await waitFor(async () => (await readRelayRows(harness, message))[0]?.status === EntityStatus.COMPLETED);
         await settle();
 
+        assert.equal((await readRelayRows(harness, message))[0]?.status, EntityStatus.COMPLETED);
         assert.equal(readDelivered(frames.bob, message), 0);
         assert.equal(readDelivered(frames.carol, message), 0);
     });

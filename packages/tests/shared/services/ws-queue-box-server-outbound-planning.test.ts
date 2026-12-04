@@ -17,7 +17,12 @@ import {
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
-import type { WsServerResolvedRecipient } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
+import type {
+    WsDeliveryDiagnosticsEvent,
+    WsOutboxDeliveryOutcome,
+    WsServerResolvedRecipient,
+    WsServerTargetResolver
+} from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import { WsQueueBoxServerDeliveryReporting } from '@shared/services/ws-queue-box-server/ws-queue-box-server-delivery-reporting.ts';
 import {
     WsQueueBoxServerOutboundPlanning,
@@ -189,7 +194,8 @@ describe('WS server outbound planning', () => {
             phase: 'dequeue',
             clusterPublisherRegistered: true,
             admittedAudience: ['a', 'c'],
-            admittedConnectionGenerationIds: undefined
+            admittedConnectionGenerationIds: undefined,
+            audienceJudged: true
         });
 
         expect(plan.ackTracking).toMatchObject({ mode: 'leader', expectedPeerIds: ['c'] });
@@ -223,7 +229,8 @@ describe('WS server outbound planning', () => {
                 phase: 'dequeue',
                 clusterPublisherRegistered: false,
                 admittedAudience,
-                admittedConnectionGenerationIds: undefined
+                admittedConnectionGenerationIds: undefined,
+                audienceJudged: admittedAudience !== undefined
             });
 
         // The captured sessions stay expected: the awaited-connection hold or the retry's re-check decides them.
@@ -233,6 +240,99 @@ describe('WS server outbound planning', () => {
             ackTracking: { mode: 'receiver', expectedPeerIds: ['b'] }
         });
         expect(planWith(undefined).dropReasonCode).toBe('no-route');
+    });
+
+    it('plans no recipient at dequeue for a frozen-audience row whose audience no re-check judged, and reports it', () => {
+        const outcomes: WsOutboxDeliveryOutcome[] = [];
+        const diagnostics: WsDeliveryDiagnosticsEvent[] = [];
+        const planning = createFrozenAudiencePlanning(['b'], {
+            outboundOutcome: (outcome) => outcomes.push(outcome),
+            diagnostics: (event) => diagnostics.push(event)
+        });
+        const message = toTrackedRoomSend('unjudged-frozen');
+        const planWith = (audienceJudged: boolean) =>
+            planning.planOutboundMessage({
+                message,
+                phase: 'dequeue',
+                clusterPublisherRegistered: false,
+                admittedAudience: ['b'],
+                admittedConnectionGenerationIds: undefined,
+                audienceJudged,
+                referenceKey: message.route
+            });
+
+        const unjudged = planWith(false);
+        const reported = { outcomes: [...outcomes], diagnostics: [...diagnostics] };
+        const judged = planWith(true);
+
+        // The row completes having sent nobody, reported as the judged nobody-here path reports it.
+        expect(unjudged).toMatchObject({ dropReasonCode: undefined, preparedMessages: [] });
+        expect(unjudged.recordsSentPositions).toBeUndefined();
+        expect(reported).toEqual({
+            outcomes: [{ status: 'no-current-recipient', messageId: message.id.msgId }],
+            diagnostics: [{ kind: 'no-local-recipient', topicId: 'room.chat' }]
+        });
+        expect(judged.preparedMessages).toMatchObject([{ peerId: 'b' }]);
+        expect(outcomes).toHaveLength(1);
+        expect(judged.recordsSentPositions).toEqual(['b']);
+    });
+
+    it('plans no recipient at dequeue for an unjudged frozen-audience row whose targets carry its audience', () => {
+        const planning = createFrozenAudiencePlanning(['b']);
+        const unfrozen = toTrackedRoomSend('unjudged-frozen-targets');
+        const message = { ...unfrozen, targets: { ...unfrozen.targets!, recipientPeerIds: ['b'], snapshotVersion: 3 } };
+
+        const plan = planning.planOutboundMessage({
+            message,
+            phase: 'dequeue',
+            clusterPublisherRegistered: false,
+            admittedAudience: undefined,
+            admittedConnectionGenerationIds: undefined,
+            audienceJudged: false
+        });
+
+        expect(plan).toMatchObject({ dropReasonCode: undefined, preparedMessages: [] });
+    });
+
+    it('leaves an unjudged dequeue as it was for a row with no frozen audience and for a cluster publication', () => {
+        const message = toTrackedRoomSend('unjudged-unfrozen');
+        const request = {
+            message,
+            phase: 'dequeue' as const,
+            admittedAudience: ['b'],
+            admittedConnectionGenerationIds: undefined,
+            audienceJudged: false
+        };
+
+        const unfrozen = createSocketPlanning(['b'], {
+            requiresFrozenAudience: () => false,
+            resolveGroupRecipients: () => [{ peerId: 'b', connectionId: 'b' }]
+        }).planOutboundMessage({ ...request, clusterPublisherRegistered: false });
+        const published = createFrozenAudiencePlanning(['b'])
+            .planOutboundMessage({ ...request, clusterPublisherRegistered: true });
+
+        expect(unfrozen.preparedMessages).toMatchObject([{ peerId: 'b' }]);
+        expect(published.preparedMessages).toMatchObject([{ kind: 'cluster-local-complete' }]);
+        expect(published.ackTracking).toMatchObject({ mode: 'receiver', expectedPeerIds: ['b'] });
+    });
+
+    it('repairs a frozen-audience row only to an audience a re-check judged', () => {
+        const planning = createFrozenAudiencePlanning(['b']);
+        const message = toTrackedRoomSend('unjudged-frozen-repair');
+        const repairWith = (audienceJudged: boolean) =>
+            planning.planRepairMessage(message, {
+                trigger: 'ack-timeout',
+                failedPeerIds: ['b'],
+                refusedPeerIds: [],
+                completedHopPeerIds: [],
+                missingRanges: [],
+                repair: { enabled: true, algo: 'retransmit', maxAttempts: 3 },
+                admittedAudience: ['b'],
+                audienceJudged
+            });
+
+        expect(repairWith(false)).toBeUndefined();
+        expect(repairWith(true)?.preparedMessages).toMatchObject([{ peerId: 'b' }]);
     });
 
     it('mints the sequence of its own keyed publication and leaves a relayed keyed send unsequenced', async () => {
@@ -295,7 +395,8 @@ describe('WS server outbound planning', () => {
                 phase,
                 clusterPublisherRegistered: false,
                 admittedAudience: ['b'],
-                admittedConnectionGenerationIds: undefined
+                admittedConnectionGenerationIds: undefined,
+                audienceJudged: phase === 'dequeue'
             });
 
         expect(planAt('dequeue').mintsSequence).toBeUndefined();
@@ -330,6 +431,7 @@ describe('WS server outbound planning', () => {
                 clusterPublisherRegistered: false,
                 admittedAudience: ['server', 'b'],
                 admittedConnectionGenerationIds: undefined,
+                audienceJudged: true,
                 referenceKey
             });
 
@@ -365,6 +467,7 @@ describe('WS server outbound planning', () => {
                 clusterPublisherRegistered: false,
                 admittedAudience,
                 admittedConnectionGenerationIds: undefined,
+                audienceJudged: phase === 'dequeue' && admittedAudience !== undefined,
                 referenceKey: message.route
             });
 
@@ -401,7 +504,8 @@ describe('WS server outbound planning', () => {
                 phase: 'immediate',
                 clusterPublisherRegistered: false,
                 admittedAudience: ['b'],
-                admittedConnectionGenerationIds: undefined
+                admittedConnectionGenerationIds: undefined,
+                audienceJudged: false
             });
 
         const plan = planOf({ ...message, proof });
@@ -438,7 +542,8 @@ describe('WS server outbound planning', () => {
             phase: 'immediate',
             clusterPublisherRegistered: false,
             admittedAudience: undefined,
-            admittedConnectionGenerationIds: undefined
+            admittedConnectionGenerationIds: undefined,
+            audienceJudged: false
         });
 
         expect(plan).toMatchObject({ dropReasonCode: undefined, lane: 'durable', preparedMessages: [] });
@@ -480,7 +585,8 @@ describe('WS server outbound planning', () => {
                 completedHopPeerIds: [],
                 missingRanges: [],
                 repair: { enabled: true, algo: 'retransmit', maxAttempts: 3 },
-                admittedAudience: ['b']
+                admittedAudience: ['b'],
+                audienceJudged: true
             });
 
         expect(repairRequestedBy('late-joiner')).toBeUndefined();
@@ -517,7 +623,8 @@ describe('WS server outbound planning', () => {
             completedHopPeerIds: [],
             missingRanges: [],
             repair: { enabled: true, algo: 'retransmit', maxAttempts: 3 },
-            admittedAudience: ['b', 'c']
+            admittedAudience: ['b', 'c'],
+            audienceJudged: true
         });
 
         expect(repair?.ackTracking).toMatchObject({
@@ -527,6 +634,48 @@ describe('WS server outbound planning', () => {
         });
     });
 });
+
+/** A planner whose resolver freezes every message's audience, with an open socket for each session named. */
+function createFrozenAudiencePlanning(
+    openSessionIds: readonly string[],
+    reporting: WsQueueBoxServerDeliveryReporting.Dependencies = {}
+): WsQueueBoxServerOutboundPlanning {
+    return createSocketPlanning(openSessionIds, { requiresFrozenAudience: () => true }, reporting);
+}
+
+function createSocketPlanning(
+    openSessionIds: readonly string[],
+    targetResolver: WsServerTargetResolver,
+    reporting: WsQueueBoxServerDeliveryReporting.Dependencies = {}
+): WsQueueBoxServerOutboundPlanning {
+    const socket = new JsonWebSocketServer();
+    for (const sessionId of openSessionIds) {
+        const native = new TestWebSocket(`ws://${sessionId}`);
+        native.open();
+        attachTestWebSocket(socket, new ConnectionContext({ id: sessionId, socket: native }));
+    }
+    return new WsQueueBoxServerOutboundPlanning({
+        serverPeerId: 'server',
+        qosProvider: toALCarrierQosInputProvider(AL_WS_SERVER_CAPABILITIES, undefined),
+        targetResolution: new WsQueueBoxServerTargetResolution({ socket, targetResolver }),
+        deliveryReporting: new WsQueueBoxServerDeliveryReporting(reporting)
+    });
+}
+
+/** A receipted room send from `a` at a sequence of its track, so a dequeue that sends it records positions. */
+function toTrackedRoomSend(resourceId: string): ALMessage {
+    return newALMulticastMessage(
+        {
+            createdAtEpochMs: Date.now(),
+            senderId: 'a',
+            route: { topicId: 'room.chat', contextId: ROOM.groupId, resourceId },
+            groupRef: ROOM,
+            typeId: 'chat.message.v1',
+            resource: {},
+            options: { ttlMs: 30_000, reliability: 'at-least-once', ack: 'receiver', orderingKey: 'game-1', seq: 3 }
+        }
+    );
+}
 
 interface PlanningFixture {
     readonly backend: InMemoryAdmissionBackend;

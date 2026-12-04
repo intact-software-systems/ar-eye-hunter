@@ -20,8 +20,10 @@ import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendC
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import {
     createALInboundAdmissionStore,
+    type ALInboundAdmissionMutation,
     type ALInboundAdmissionStore,
-    type ALInboundControlOwnerIndex
+    type ALInboundControlOwnerIndex,
+    type ALInboundMessageOwner
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
@@ -115,7 +117,7 @@ interface SeededRelayRow {
 }
 
 async function seedRelayRow(admissionStore: ALInboundAdmissionStore, seeded: SeededRelayRow): Promise<void> {
-    const { controlOwners, source } = seeded;
+    const { source } = seeded;
     const expireAtTimestamp = Date.now() + 60_000;
     const nowMs = Date.now();
     const read = await admissionStore.readIncomingMessage({
@@ -131,44 +133,53 @@ async function seedRelayRow(admissionStore: ALInboundAdmissionStore, seeded: See
             admissionExpiresAtMs: null,
             senderId: message.id.senderId,
             observations: read.observations,
-            mutations: [{
-                kind: 'set-msg-owner',
-                value: {
-                    msgId: message.id.msgId,
-                    senderId: message.id.senderId,
-                    source,
-                    supersedenceKey: null,
-                    deliveredLocally: true
-                },
-                expireAtTimestamp
-            }, {
-                kind: 'set-control-pending',
-                msgId: message.id.msgId,
-                senderId: message.id.senderId,
-                value: {
-                    kind: 'pending',
-                    value: {
-                        toPeerId: 'upstream',
-                        status: 'subtree-complete',
-                        localReady: true,
-                        expectedFromPeerIds: ['receiver'],
-                        ackedFromPeerIds: [],
-                        outsideAudiencePeerIds: [],
-                        expireAtTimestamp,
-                        carrier: 'ws',
-                        ...seeded.row
-                    }
-                },
-                expireAtTimestamp
-            }, {
-                kind: 'set-control-owners',
-                msgId: message.id.msgId,
-                value: controlOwners,
-                expireAtTimestamp
-            }],
+            mutations: toSeededRelayMutations(seeded, expireAtTimestamp),
             durableEffects: []
         })
     ).toBe('committed');
+}
+
+function toSeededRelayMutations(
+    seeded: SeededRelayRow,
+    expireAtTimestamp: number
+): readonly ALInboundAdmissionMutation[] {
+    const { controlOwners, source } = seeded;
+    return [{
+        kind: 'set-msg-owner',
+        value: {
+            msgId: message.id.msgId,
+            senderId: message.id.senderId,
+            source,
+            supersedenceKey: null,
+            deliveredLocally: true
+        },
+        expireAtTimestamp
+    }, {
+        kind: 'set-control-pending',
+        msgId: message.id.msgId,
+        senderId: message.id.senderId,
+        value: { kind: 'pending', value: toSeededRelayPending(seeded, expireAtTimestamp) },
+        expireAtTimestamp
+    }, {
+        kind: 'set-control-owners',
+        msgId: message.id.msgId,
+        value: controlOwners,
+        expireAtTimestamp
+    }];
+}
+
+function toSeededRelayPending(seeded: SeededRelayRow, expireAtTimestamp: number): ALPendingAckSnapshot {
+    return {
+        toPeerId: 'upstream',
+        status: 'subtree-complete',
+        localReady: true,
+        expectedFromPeerIds: ['receiver'],
+        ackedFromPeerIds: [],
+        outsideAudiencePeerIds: [],
+        expireAtTimestamp,
+        carrier: 'ws',
+        ...seeded.row
+    };
 }
 
 function createAcknowledgement(fromPeerId: string, originPeerId: string = message.id.senderId): ALMessage {
@@ -341,7 +352,7 @@ describe('inbound control admission', () => {
         const replayed = await control.replay(payload);
 
         expect(replayed.outcome).toEqual({ status: 'completed' });
-        expect(replayed.acceptance?.handled).toBe(true);
+        expect(replayed.admitted).toMatchObject({ kind: 'committed', acceptance: { handled: true } });
         const state = await readAcknowledgements(backend, admissionStore);
         expect(state.acks.map((ack) => ack.fromPeerId)).toEqual(['receiver']);
         expect(state.pendingAck?.ackedFromPeerIds).toEqual(['receiver']);
@@ -778,15 +789,7 @@ function admitRelayAcknowledgements(
     arrivals: readonly ALAckPayload[]
 ): RelayAcknowledgementTrace {
     const nowMs = 1_800_000_000_000;
-    let pending: ALPendingAckSnapshot | undefined = {
-        toPeerId: row.toPeerId,
-        status: 'subtree-complete',
-        localReady: true,
-        expectedFromPeerIds: row.expectedFromPeerIds,
-        ackedFromPeerIds: [],
-        outsideAudiencePeerIds: [],
-        carrier: 'rtc'
-    };
+    let pending: ALPendingAckSnapshot | undefined = toRelayPending(row);
     let acks: readonly ALAckPayload[] = [];
     const upward: ALAckPayload[] = [];
     const completedAfter: boolean[] = [];
@@ -796,13 +799,7 @@ function admitRelayAcknowledgements(
             namespace: 'inbound',
             ack: { ...ack, toPeerId: row.selfPeerId },
             controlOwners: TRACKED_CONTROL_OWNERS,
-            owner: {
-                msgId: message.id.msgId,
-                senderId: message.id.senderId,
-                source: { kind: 'rtc-peer', peerId: row.toPeerId },
-                supersedenceKey: null,
-                deliveredLocally: true
-            },
+            owner: toRelayArrivalOwner(row),
             pending,
             acks,
             nacks: [],
@@ -818,6 +815,28 @@ function admitRelayAcknowledgements(
         upward.push(...candidate.upwardEffects.flatMap((effect) => toSentAck(effect.payload)));
     }
     return { upward, completedAfter };
+}
+
+function toRelayPending(row: RelayAcknowledgementRow): ALPendingAckSnapshot {
+    return {
+        toPeerId: row.toPeerId,
+        status: 'subtree-complete',
+        localReady: true,
+        expectedFromPeerIds: row.expectedFromPeerIds,
+        ackedFromPeerIds: [],
+        outsideAudiencePeerIds: [],
+        carrier: 'rtc'
+    };
+}
+
+function toRelayArrivalOwner(row: RelayAcknowledgementRow): ALInboundMessageOwner {
+    return {
+        msgId: message.id.msgId,
+        senderId: message.id.senderId,
+        source: { kind: 'rtc-peer', peerId: row.toPeerId },
+        supersedenceKey: null,
+        deliveredLocally: true
+    };
 }
 
 function toSentAck(payload: { readonly kind: string; readonly msg?: ALMessage; }): readonly ALAckPayload[] {

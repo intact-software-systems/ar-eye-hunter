@@ -37,6 +37,7 @@ describe('the dispatch plan of a dequeued row whose authority re-checked its aud
         );
 
         expect(planned.map((authority) => authority?.admittedAudience)).toEqual([['bob', 'carol']]);
+        expect(planned.map((authority) => authority?.audienceJudged)).toEqual([true]);
         expect(plan.admittedAudience).toEqual(['alice', 'bob', 'carol']);
         expect(plan.ackTracking?.expectedPeerIds).toEqual(['alice', 'bob', 'carol']);
     });
@@ -63,6 +64,33 @@ describe('the dispatch plan of a dequeued row whose authority re-checked its aud
         );
 
         expect(planned.map((authority) => authority?.admittedAudience)).toEqual([['alice', 'bob', 'carol']]);
+        expect(planned.map((authority) => authority?.audienceJudged)).toEqual([false]);
+    });
+
+    it('tells the planner the audience is unjudged when the authority read for the row passed it through', () => {
+        const message = roomMessage();
+        const planned: (ALOutboundPlanningAuthority | undefined)[] = [];
+
+        computeALOutboundDispatchPlan(
+            {
+                msg: message,
+                intent: 'dequeue',
+                stampsAppliedSupersedence: false,
+                observedCanonicalEntry: {
+                    ...QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_OUTBOX, Temporal.Now.instant()),
+                    key: CANONICAL_KEY
+                },
+                dequeueAuthority: { admittedAudience: ['alice', 'bob', 'carol'], audienceJudged: false, recipientScope: undefined },
+                planner: (msg, authority) => {
+                    planned.push(authority);
+                    return { msg, lane: 'durable', dropReasonCode: undefined, preparedMessages: [] };
+                }
+            },
+            undefined,
+            storedMessage(message, CANONICAL_KEY)
+        );
+
+        expect(planned.map((authority) => authority?.audienceJudged)).toEqual([false]);
     });
 });
 

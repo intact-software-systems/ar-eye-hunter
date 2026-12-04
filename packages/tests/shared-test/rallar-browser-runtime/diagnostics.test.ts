@@ -26,7 +26,8 @@ import {
 } from '@shared-web/browser/state-read/diagnostics.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
@@ -599,6 +600,7 @@ it('records an AL inbound admission diagnostics event into the agent event log',
         carrier: 'rtc',
         outcome: 'unauthorized',
         reason: 'unauthorized',
+        fromPeerId: 'sender-7',
         traceId: 'trace-msg-7',
         corrId: 'msg-7'
     });
@@ -615,6 +617,7 @@ it('records an AL inbound admission diagnostics event into the agent event log',
                 carrier: 'rtc',
                 outcome: 'unauthorized',
                 reason: 'unauthorized',
+                fromPeerId: 'sender-7',
                 traceId: 'trace-msg-7',
                 corrId: 'msg-7'
             }
@@ -853,18 +856,20 @@ it.each([undefined, true, false])('preserves real terminal ACK acceptance with A
     const diagnostics = facade.records.defaultWrites.at(-1)?.diagnosticsPorts?.inboundDiagnostics;
     expect(diagnostics?.acknowledgementCapture !== undefined).toBe(almDiagnostics !== false);
     const accepted: string[] = [];
-    const inbound = createDefaultALInboundMessageRuntime({
+    const inbound = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'origin',
+            queueEngine: new InboxOutboxEngine(),
+            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
         isLayoutChildPeer: () => false,
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
-        selfPeerId: 'origin',
         carrier: 'ws',
         diagnostics,
-        queueEngine: new InboxOutboxEngine(),
-        toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
         planIncomingMessage: (msg, _source, observations) => planALMessageHandling(msg, { ...observations, selfPeerId: 'origin' }),
         dispatchInboxEntry: async () => {},
         sendControlMessages: async () => {

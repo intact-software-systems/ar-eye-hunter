@@ -38,7 +38,7 @@ export function validateALOutboundDispatch<TPrepared>(
     for (const mutation of bundle.mutations) {
         if (
             mutation.kind === 'set-supersedence-latest' &&
-            (mutation.supersedenceKey !== read.supersedence.key ||
+            (mutation.senderId !== read.msg.id.senderId || mutation.supersedenceKey !== read.supersedence.key ||
                 !jsonEquals(mutation.expected, read.supersedence.latest))
         ) {
             issues.push({

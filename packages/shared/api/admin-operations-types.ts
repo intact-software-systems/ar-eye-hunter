@@ -195,6 +195,12 @@ export type AdminOperationsRealtimeResponse =
         }>;
         caches: AdminOperationsCacheSizes & Readonly<{ processLocal: boolean; }>;
         /**
+         * `exhaustedRowsByType`: the outbox rows this process released `FAILED` after their last attempt failed, since
+         * it started, by the type of work they carry. A row whose lease lapses on its last attempt stays `RESERVED` and
+         * is not counted. A restart resets it, and in a cluster each server counts only its own.
+         */
+        appOutbox: Readonly<{ exhaustedRowsByType: Readonly<Record<string, number>>; processLocal: boolean; }>;
+        /**
          * `deliveredMarkers`: the unexpired delivered markers the WS server's shared inbound store holds, read from the
          * store when asked; uncapped, each marker leaves at its expiry.
          */

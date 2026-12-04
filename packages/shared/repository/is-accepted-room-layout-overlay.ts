@@ -4,7 +4,11 @@ import { isGroupSessionDraining } from '@shared/api/group-client-views.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
-import { isOverlayIdentity } from './to-overlay-layout-identity.ts';
+import {
+    compareOverlayLayoutIdentity,
+    isOverlayIdentity,
+    toOverlayLayoutIdentity
+} from './to-overlay-layout-identity.ts';
 
 /**
  * A slot holds whatever the classifier last wrote under the overlay id; only a
@@ -20,6 +24,17 @@ export function isRoomLayoutOverlay(
         overlay.state === 'active' &&
         isSameGroupRef(overlay.groupRef, roomRef)
     );
+}
+
+/**
+ * Whether the planned layout still counts beside the accepted slot: it dominates the accepted layout, or the slot holds
+ * no live layout of its room. A planned layout the accepted one has reached or passed, or one incomparable with it,
+ * stops counting at once rather than when the planned slot is next replaced or removed.
+ */
+export function isPlannedLayoutAheadOfAccepted(planned: OverlayInfo, accepted: OverlayInfo | undefined): boolean {
+    return !isRoomLayoutOverlay(accepted, planned.groupRef) ||
+        compareOverlayLayoutIdentity(toOverlayLayoutIdentity(planned), toOverlayLayoutIdentity(accepted)) ===
+            'dominates';
 }
 
 /** The accepted slot counts only while it holds the exact layout the room names as accepted. */

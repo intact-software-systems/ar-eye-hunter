@@ -3,7 +3,7 @@ import { FULL_TAGS, type AlmConformanceScenarioDefinition } from '../../alm-conf
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toRewritingPublisherCommands, UNRECEIPTED_DELIVERY } from '../granted-rtc/rtc-publication-commands.ts';
-import { toRefusingMemberCommands } from './to-refusing-member-commands.ts';
+import { REFUSING_MEMBERS, toRefusingMemberCommands } from './to-refusing-member-commands.ts';
 
 /**
  * An ordinary room send, on the members topic with no grant, asking no receipt: once the sender's snapshot names its
@@ -18,7 +18,13 @@ export const roomRtcMissingProof: AlmConformanceScenarioDefinition = {
     roles: ALM_CONFORMANCE_THREE_AGENT_ROLES,
     laneFamily: 'three-agent',
     principalRoles: ['sender'],
-    toSenderCommands: (sender) => toRewritingPublisherCommands(sender, 'strip-proof', UNRECEIPTED_DELIVERY),
+    toSenderCommands: (sender) =>
+        toRewritingPublisherCommands({
+            publisher: sender,
+            rewrite: 'strip-proof',
+            delivery: UNRECEIPTED_DELIVERY,
+            watchers: REFUSING_MEMBERS
+        }),
     toRecipientCommands: (recipient) =>
         toRefusingMemberCommands(recipient, ALM_CARRIER_MATRIX['frame-without-proof'].cells.rtc.outcome.code)
 };

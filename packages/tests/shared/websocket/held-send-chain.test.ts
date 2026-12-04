@@ -81,6 +81,20 @@ describe('HeldSendChain', () => {
         await vi.waitFor(() => expect(started).toEqual(['a:0', 'b:0']));
     });
 
+    it('keeps a session whose id extends another\'s by a colon independent of it', async () => {
+        const chain = new HeldSendChain();
+        const holds = createHolds('a', 'a:b');
+        const started: string[] = [];
+        holdSends(chain, holds, { id: 'a', deferreds: [Promise.withResolvers<void>()], started });
+        holdSends(chain, holds, { id: 'a:b', deferreds: [Promise.withResolvers<void>()], started });
+
+        holds.open({ id: 'a', generationId: 'generation' });
+        await vi.waitFor(() => expect(started).toEqual(['a:0']));
+        holds.open({ id: 'a:b', generationId: 'generation' });
+
+        await vi.waitFor(() => expect(started).toEqual(['a:0', 'a:b:0']));
+    });
+
     it('returns the holds\' counts', () => {
         const chain = new HeldSendChain();
         const holds = createHolds('awaited');

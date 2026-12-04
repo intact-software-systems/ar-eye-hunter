@@ -302,6 +302,10 @@ export class PSqlResourceInboxEntryRepository {
         return await this.reader.readPendingByTopicAndContextId(topicId, contextId);
     }
 
+    async countPendingByTopicAndContextId(topicId: string, contextId: string): Promise<number> {
+        return await this.reader.countPendingByTopicAndContextId(topicId, contextId);
+    }
+
     async findAllKeys(): Promise<Key[]> {
         return await this.reader.findAllKeys();
     }
