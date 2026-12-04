@@ -413,7 +413,7 @@ On the server:
   `wsRoomPublicationNoRecipientCount` counts the room publications on a live-only topic whose
   audience, when the WS server read it, named no session but the sender's own, so they reached
   nobody else; only a server with `database.pubSub` `postgres` publishes live notices and counts
-  them, and a room publication on an outbox topic is never counted. It is non-zero in normal use,
+  them, and a room publication sent on the outbox is never counted. It is non-zero in normal use,
   as a member alone in a room sends to nobody else, so it explains a missing delivery after the
   fact and is no alarm.
 - The middleware accepts an inbound diagnostics sink (`wsInboundDiagnostics` in

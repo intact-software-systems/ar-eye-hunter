@@ -1408,7 +1408,8 @@
           "x-client-id": "{adminClientId}"
         },
         "outputs": {
-          "secondaryRepublished": "body.groupFormation.metrics.wsLiveResend.republished"
+          "secondaryRepublished": "body.groupFormation.metrics.wsLiveResend.republished",
+          "secondaryRoomPublicationsToNobody": "body.groupFormation.metrics.wsRoomPublicationNoRecipientCount"
         }
       },
       "expect": {
@@ -1419,7 +1420,8 @@
             "metrics": {
               "wsLiveResend": {
                 "republished": "integer"
-              }
+              },
+              "wsRoomPublicationNoRecipientCount": "integer"
             }
           }
         }
@@ -1437,7 +1439,8 @@
           "x-client-id": "{adminClientId}"
         },
         "outputs": {
-          "tertiaryRepublished": "body.groupFormation.metrics.wsLiveResend.republished"
+          "tertiaryRepublished": "body.groupFormation.metrics.wsLiveResend.republished",
+          "tertiaryRoomPublicationsToNobody": "body.groupFormation.metrics.wsRoomPublicationNoRecipientCount"
         }
       },
       "expect": {
@@ -1448,7 +1451,8 @@
             "metrics": {
               "wsLiveResend": {
                 "republished": "integer"
-              }
+              },
+              "wsRoomPublicationNoRecipientCount": "integer"
             }
           }
         }
@@ -1489,16 +1493,34 @@
       }
     },
     {
-      "name": "assertThePrimaryCountedAlicesLoneSend",
+      "name": "deriveRoomPublicationsToNobodyAcrossTheCluster",
+      "type": "set",
+      "output": "roomPublicationsToNobodyAcrossTheCluster",
+      "transform": {
+        "add": [
+          {
+            "path": "outputs.primaryRoomPublicationsToNobody"
+          },
+          {
+            "path": "outputs.secondaryRoomPublicationsToNobody"
+          },
+          {
+            "path": "outputs.tertiaryRoomPublicationsToNobody"
+          }
+        ]
+      }
+    },
+    {
+      "name": "assertTheClusterCountedAlicesLoneSend",
       "type": "assert",
       "actual": {
-        "primaryRoomPublicationsToNobody": "{primaryRoomPublicationsToNobody}"
+        "roomPublicationsToNobodyAcrossTheCluster": "{roomPublicationsToNobodyAcrossTheCluster}"
       },
       "expect": {
         "missingActualValue": "MISSING",
         "comparators": [
           {
-            "path": "primaryRoomPublicationsToNobody",
+            "path": "roomPublicationsToNobodyAcrossTheCluster",
             "gte": 1
           }
         ]
