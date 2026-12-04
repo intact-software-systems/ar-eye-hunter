@@ -252,10 +252,10 @@ describe('the held-send deadlines', () => {
     });
 });
 
-function recordConsoleErrors(): unknown[][] {
-    const logged: unknown[][] = [];
-    vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
-        logged.push(args);
+function recordConsoleErrors(): [string, Error][] {
+    const logged: [string, Error][] = [];
+    vi.spyOn(console, 'error').mockImplementation((message: string, error: Error) => {
+        logged.push([message, error]);
     });
     return logged;
 }
