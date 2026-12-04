@@ -170,29 +170,27 @@ function computeProposalExpiry(
     read: GroupMoveService.DeadlineRead,
     command: GroupMoveProposalDeadline
 ): GroupMoveService.DeadlineComputed {
-    const storage = read.storage;
-    const stored = storage?.record ?? null;
-    const previous = stored?.value;
+    const target = resolveStoredMove(read);
+    const previous = target?.stored.value.move;
     if (
-        storage === null || stored === null || !previous ||
-        previous.move.createdAtEpochMs !== command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
-        previous.move.expiresAtEpochMs !== command.expiresAtEpochMs
+        target === null || previous?.createdAtEpochMs !== command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
+        previous.expiresAtEpochMs !== command.expiresAtEpochMs
     ) {
         return { kind: 'proposal-expiry', result: null, mutation: null };
     }
-    if (previous.move.status !== 'proposed') {
-        return { kind: 'proposal-expiry', result: previous.move, mutation: null };
+    if (previous.status !== 'proposed') {
+        return { kind: 'proposal-expiry', result: previous, mutation: null };
     }
-    if (read.nowEpochMs < previous.move.expiresAtEpochMs) {
+    if (read.nowEpochMs < previous.expiresAtEpochMs) {
         throw new Error('Group move deadline is not due; retry after the deadline');
     }
     const result: GroupMove = {
-        ...previous.move,
+        ...previous,
         status: 'expired',
         reason: 'proposal-expired',
         completedAtEpochMs: read.nowEpochMs
     };
-    return { kind: 'proposal-expiry', result, mutation: computeTerminalWrite({ read, storage, stored, result }) };
+    return { kind: 'proposal-expiry', result, mutation: computeTerminalWrite({ read, target, result }) };
 }
 
 /** Any pinned participant, not only the organizer: the pinned cohort broke, so the move can no longer commit. */
@@ -200,17 +198,13 @@ function computeDepartureCancel(
     read: GroupMoveService.DeadlineRead,
     command: GroupMoveDepartureDeadline
 ): GroupMoveService.DeadlineComputed {
-    const storage = read.storage;
-    const stored = storage?.record ?? null;
-    const move = stored?.value.move ?? null;
+    const target = resolveStoredMove(read);
+    const move = target?.stored.value.move;
     const pinned = move?.participants.some((participant) =>
         participant.sessionId === command.sessionId && participant.generationId === command.generationId &&
         participant.generationVersion === command.generationVersion
     );
-    if (
-        storage === null || stored === null || move === null || move.status !== 'proposed' ||
-        read.nowEpochMs >= move.expiresAtEpochMs || !pinned
-    ) {
+    if (target === null || move?.status !== 'proposed' || read.nowEpochMs >= move.expiresAtEpochMs || !pinned) {
         return { kind: 'participant-departure', result: null, mutation: null };
     }
     const result: GroupMove = {
@@ -219,17 +213,27 @@ function computeDepartureCancel(
         reason: 'source-roster-changed',
         completedAtEpochMs: read.nowEpochMs
     };
-    return { kind: 'participant-departure', result, mutation: computeTerminalWrite({ read, storage, stored, result }) };
+    return { kind: 'participant-departure', result, mutation: computeTerminalWrite({ read, target, result }) };
+}
+
+interface StoredMove {
+    readonly storage: GroupMoveRepository.Read;
+    readonly stored: RuntimeStateEntryValue<GroupMoveRecord>;
+}
+
+function resolveStoredMove(read: GroupMoveService.DeadlineRead): StoredMove | null {
+    const storage = read.storage;
+    return storage?.record ? { storage, stored: storage.record } : null;
 }
 
 interface TerminalWriteInput {
     readonly read: GroupMoveService.DeadlineRead;
-    readonly storage: GroupMoveRepository.Read;
-    readonly stored: RuntimeStateEntryValue<GroupMoveRecord>;
+    readonly target: StoredMove;
     readonly result: GroupMove;
 }
 
-function computeTerminalWrite({ read, storage, stored, result }: TerminalWriteInput): GroupMoveService.Computed {
+function computeTerminalWrite({ read, target, result }: TerminalWriteInput): GroupMoveService.Computed {
+    const { storage, stored } = target;
     const terminal = computeGroupMoveStorage({
         read: storage,
         record: { move: result, credentials: [] },

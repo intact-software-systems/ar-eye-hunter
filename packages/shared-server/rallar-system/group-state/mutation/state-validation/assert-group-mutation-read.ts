@@ -30,7 +30,8 @@ import { validateGroupExpiredStateAuthority } from '../../presence/group-expired
 import { canonicalStoredGroupSessionReservations } from '../../schedule/reservations/group-session-reservation-storage.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 import { groupMutationIdempotencyKey } from '../group-mutation-idempotency-key.ts';
-import { readsGroupSessionReservations, readsTargetMoveClaim } from '../read/group-mutation-read-scope.ts';
+import { readsTargetMoveClaim } from '../presence/compute-group-presence-move-departure.ts';
+import { readsGroupSessionReservations } from '../read/group-mutation-read-scope.ts';
 import { resolveGroupMutationReadIdentities } from '../read/resolve-group-mutation-read-identities.ts';
 import { assertGroupMutationAuthorityReads } from './assert-group-mutation-authority-reads.ts';
 import { assertGroupMutationMemberReads } from './assert-group-mutation-member-reads.ts';

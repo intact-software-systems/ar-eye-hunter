@@ -38,11 +38,8 @@ import type {
 import { assertGroupGuestPermission } from './mutation/membership/assert-group-guest-permission.ts';
 import { readGroupGuestTransportRows } from './mutation/membership/group-guest-transport-lifecycle.ts';
 import { computeGroupMutation } from './mutation/orchestration/compute-group-mutation.ts';
-import {
-    readsAcceptedLayoutRow,
-    readsPlannedLayoutRow,
-    readsTargetMoveClaim
-} from './mutation/read/group-mutation-read-scope.ts';
+import { readsTargetMoveClaim } from './mutation/presence/compute-group-presence-move-departure.ts';
+import { readsAcceptedLayoutRow, readsPlannedLayoutRow } from './mutation/read/group-mutation-read-scope.ts';
 import { readGroupMutation, readGroupMutationWithSnapshot } from './mutation/read/read-group-mutation.ts';
 import { validateGroupMutation } from './mutation/state-validation/validate-group-mutation.ts';
 import { writeGroupMutation } from './mutation/write/write-group-mutation.ts';

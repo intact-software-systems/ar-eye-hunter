@@ -1,5 +1,6 @@
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { toExpiryCommand, toSessionCleanupCommand } from '@shared-server/rallar-system/group-state/group-presence-mutation-command.ts';
+import { decodeGroupMoveDeadline, type GroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
 import type {
     GroupMutationCommand,
     GroupMutationComputed,
@@ -7,7 +8,7 @@ import type {
     GroupMutationRead
 } from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
 import { computeGroupMutation } from '@shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts';
-import { readsTargetMoveClaim } from '@shared-server/rallar-system/group-state/mutation/read/group-mutation-read-scope.ts';
+import { readsTargetMoveClaim } from '@shared-server/rallar-system/group-state/mutation/presence/compute-group-presence-move-departure.ts';
 import { validateGroupMutation } from '@shared-server/rallar-system/group-state/mutation/state-validation/validate-group-mutation.ts';
 import { decodePersistedALMessageRow } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
@@ -575,7 +576,7 @@ function createEndedGenerationRead(): GroupMutationRead {
 }
 
 interface DepartureSignal {
-    readonly deadline: unknown;
+    readonly deadline: GroupMoveDeadline;
     readonly createdAtEpochMs: number;
 }
 
@@ -585,7 +586,7 @@ function departureSignals(computed: GroupMutationComputed): readonly DepartureSi
     }
     return computed.outboxWrites.map((write) => decodePersistedALMessageRow(write.entry))
         .filter((message) => message.payload.typeId === 'GROUP_MOVE_DEADLINE')
-        .map((message) => ({ deadline: JSON.parse(message.payload.resource), createdAtEpochMs: message.id.ts }));
+        .map((message) => ({ deadline: decodeGroupMoveDeadline(JSON.parse(message.payload.resource)), createdAtEpochMs: message.id.ts }));
 }
 
 /** The heartbeat read with an accepted layout in which Alice's session relays. */

@@ -5,6 +5,7 @@ import {
     GROUP_MOVE_PARTICIPANT_CLAIMS_NAMESPACE,
     groupMovePrincipalKey
 } from '@shared-server/rallar-system/group-state/move/group-move-claims.ts';
+import { decodeGroupMoveDeadline, type GroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
 import { toGroupMutationAttemptFacts } from '@shared-server/rallar-system/group-state/mutation/to-group-mutation-attempt-facts.ts';
 import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { SESSIONS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
@@ -210,7 +211,7 @@ describe('a socket close that ends a pinned move participant', () => {
 
 interface SocketCloseOutbox {
     readonly rooms: string[];
-    readonly departures: readonly unknown[];
+    readonly departures: readonly GroupMoveDeadline[];
 }
 
 /** The per-room read and compute of one socket close, as the session cleanup command runs them before its write. */
@@ -225,7 +226,7 @@ async function computeBobSocketClose(runtime: GroupBarrierRepository, closedAt: 
         reason: 'socket-closed'
     });
     const rooms: string[] = [];
-    const departures: unknown[] = [];
+    const departures: GroupMoveDeadline[] = [];
     for (const ingress of ingresses) {
         const command = {
             ...ingress,
@@ -235,7 +236,9 @@ async function computeBobSocketClose(runtime: GroupBarrierRepository, closedAt: 
         rooms.push(command.command.aggregateRef.groupId);
         const messages = computed.outcome === 'write' ? computed.outboxWrites.map((write) => decodePersistedALMessageRow(write.entry)) : [];
         departures.push(
-            ...messages.filter((message) => message.payload.typeId === 'GROUP_MOVE_DEADLINE').map((message) => JSON.parse(message.payload.resource))
+            ...messages.filter((message) => message.payload.typeId === 'GROUP_MOVE_DEADLINE').map((message) =>
+                decodeGroupMoveDeadline(JSON.parse(message.payload.resource))
+            )
         );
     }
     return { rooms, departures };
