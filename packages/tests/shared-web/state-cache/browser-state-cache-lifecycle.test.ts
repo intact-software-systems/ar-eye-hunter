@@ -209,10 +209,18 @@ describe('browser state cache lifecycle scope filtering', () => {
     });
 
     it('reconciles every RTC group before publishing a changed own snapshot or co-member view', async () => {
-        const manager = createWebRtcGroupManager();
+        let reconcileCount = 0;
+        const reconcileCountAtEachPublish: number[] = [];
+        const manager = {
+            ...createWebRtcGroupManager(),
+            ensureAllGroupsConnected: async () => {
+                reconcileCount += 1;
+            }
+        };
         const clientData: ClientInfo = { clientId: 'alice', sessionId: 'session-a', isOnline: true };
-        const listener = vi.fn();
-        const unsubscribe = browserStateCacheLifecycle.onChange(listener);
+        const unsubscribe = browserStateCacheLifecycle.onChange(() => {
+            reconcileCountAtEachPublish.push(reconcileCount);
+        });
         const scope = { applicationId: DEFAULT_STATE_APPLICATION_ID, workspaceId: DEFAULT_STATE_WORKSPACE_ID };
         const own = createClientSnapshot({ principalId: 'alice', sessionId: 'session-a', ...scope, snapshotVersion: 1 });
         const coMember = createClientSnapshot({ principalId: 'bob', sessionId: 'session-b', ...scope, snapshotVersion: 1 });
@@ -225,10 +233,9 @@ describe('browser state cache lifecycle scope filtering', () => {
             groupSnapshots: []
         });
 
-        expect(manager.ensureAllGroupsConnected).toHaveBeenCalledTimes(2);
-        expect(listener).toHaveBeenCalledTimes(2);
-        expect(manager.ensureAllGroupsConnected.mock.invocationCallOrder[1]!)
-            .toBeLessThan(listener.mock.invocationCallOrder[1]!);
+        expect(reconcileCount).toBe(2);
+        expect(reconcileCountAtEachPublish).toHaveLength(2);
+        expect(reconcileCountAtEachPublish.map((count, index) => count > index)).toEqual([true, true]);
         unsubscribe();
     });
 

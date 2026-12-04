@@ -126,9 +126,8 @@ export function rowsFromClientSnapshots(value: unknown): readonly ClientStateRow
         return {
             rowId: `${principalId}-${index}`,
             principalId,
-            // A full snapshot names its principal inside it; a room member or co-member view carries the name itself.
             username: stringOrDash(
-                principal.username ?? principal.displayName ?? snapshot.username ?? snapshot.displayName ?? principalId
+                principal.username ?? principal.displayName ?? principalId
             ),
             status: stringOrDash(principal.status),
             online: snapshot.isOnline === true ? 'online' : 'offline',
