@@ -24,7 +24,7 @@ import type { ALOutboundDurableEffectKind } from './settle-al-outbound-claim.ts'
 export const AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT = 1_024;
 
 /** The longest a pass waits while the clock reads one value: the delay doubles from the remaining one up to this. */
-const STALLED_CLOCK_MAX_REARM_MS = 1_000;
+const STALLED_CLOCK_MAX_REARM_MS = 250;
 
 /** The work kinds that carry the message's own deadline, and so may state the message expired. */
 export type ALOutboundMessageDeadlineKind = Extract<
@@ -90,6 +90,12 @@ export namespace ALOutboundHeldSendDeadlines {
     export type HoldResult = 'held' | 'full' | 'disposed';
 }
 
+/** A pass that found nothing due: the clock's reading and the delay armed after it. */
+interface ALOutboundHeldSendIdlePass {
+    readonly nowMs: number;
+    readonly delayMs: number;
+}
+
 /** A watched row under an attempt; `stated` once its message's lapse was stated while the attempt ran. */
 interface ALOutboundHeldSendAttempt {
     readonly heldSend: ALOutboundHeldSend;
@@ -101,7 +107,8 @@ interface ALOutboundHeldSendAttempt {
  * lands at or near its deadline is never claimed again, and an expired row is never claimed, so without this watch no
  * owner states its lapse. A watched row stays watched through its next attempt: the watch does not state it while the
  * attempt runs, and an `expired` the attempt itself states gets the diagnostic. A message is stated once, whichever of
- * its copies lapses first. Only a lane whose rows no other process claims may use it: a row another process claimed
+ * its copies lapses first, but for the exceptions the outbound README lists: a copy never watched, or one whose
+ * attempt outlived its work lease, released after the statement is held anew and stated again. Only a lane whose rows no other process claims may use it: a row another process claimed
  * and sent would be stated expired here too.
  */
 export class ALOutboundHeldSendDeadlines {
@@ -110,8 +117,8 @@ export class ALOutboundHeldSendDeadlines {
     /** Watched rows under an attempt, by work key; every claim's settle, thrown or answered, removes its own. */
     private readonly attempts = new Map<string, ALOutboundHeldSendAttempt>();
     private cancelTimer: (() => void) | undefined;
-    /** The last pass that found nothing due: the clock's reading and the delay armed after it. */
-    private idlePass: Readonly<{ nowMs: number; delayMs: number; }> | undefined;
+    /** The last pass, when it found nothing due. */
+    private idlePass: ALOutboundHeldSendIdlePass | undefined;
     private disposed = false;
 
     constructor(input: ALOutboundHeldSendDeadlines.Input) {
@@ -195,7 +202,7 @@ export class ALOutboundHeldSendDeadlines {
             heldSend === undefined && outcome.status === 'completed' &&
             this.input.timers.nowMs() >= watched.deadlineAtMs
         ) {
-            // The claim found the row past its deadline before it decoded and ended it silently.
+            // The claim ended the row silently past its deadline: before its work decoded, or with no canonical message.
             this.stateLapse(watched);
         }
     }
@@ -204,16 +211,12 @@ export class ALOutboundHeldSendDeadlines {
      * Every hold arms the timer again from the clock as it reads now, so a page whose timers fell behind its clock
      * states a lapse at the next hold. A timer still armed for a row an attempt took finds nothing due.
      */
-    private arm(minDelayMs = 0): void {
+    private arm(notBeforeAtMs = 0): void {
         this.cancelTimer?.();
         const nextDueAtMs = this.heldSends.getNextDueAtMs();
         this.cancelTimer = nextDueAtMs === undefined
             ? undefined
-            : scheduleAtDeadline(
-                this.input.timers,
-                minDelayMs === 0 ? nextDueAtMs : Math.max(nextDueAtMs, this.input.timers.nowMs() + minDelayMs),
-                () => this.stateDue()
-            );
+            : scheduleAtDeadline(this.input.timers, Math.max(nextDueAtMs, notBeforeAtMs), () => this.stateDue());
     }
 
     /** A statement that throws ends the pass; the timer armed after it states the rest. */
@@ -231,29 +234,12 @@ export class ALOutboundHeldSendDeadlines {
         if (this.disposed) {
             return;
         }
-        const stalledDelayMs = this.computeStalledDelayMs(takenCount, nowMs);
-        this.contain(() => this.arm(stalledDelayMs));
-    }
-
-    /**
-     * A clock that stopped (a closed server-clock session, until its lanes are disposed) answers the same remaining
-     * delay on every pass, so a pass that finds nothing due at the reading the last idle pass found waits twice as long
-     * as that one did, up to `STALLED_CLOCK_MAX_REARM_MS`. A live clock moves between passes and never meets it; a clock
-     * that stood still and moves again is stated within about as long as it stood still, at most that bound.
-     */
-    private computeStalledDelayMs(takenCount: number, nowMs: number | undefined): number {
-        const previous = this.idlePass;
-        this.idlePass = undefined;
         const nextDueAtMs = this.heldSends.getNextDueAtMs();
-        if (takenCount > 0 || nowMs === undefined || nextDueAtMs === undefined) {
-            return 0;
-        }
-        const remainingMs = nextDueAtMs - nowMs;
-        const delayMs = previous?.nowMs === nowMs
-            ? Math.min(2 * Math.max(previous.delayMs, remainingMs), STALLED_CLOCK_MAX_REARM_MS)
-            : 0;
-        this.idlePass = { nowMs, delayMs: Math.max(delayMs, remainingMs) };
-        return delayMs;
+        this.idlePass = takenCount === 0 && nowMs !== undefined && nextDueAtMs !== undefined
+            ? computeALOutboundHeldSendIdlePass(this.idlePass, nowMs, nextDueAtMs)
+            : undefined;
+        const notBeforeAtMs = this.idlePass === undefined ? 0 : this.idlePass.nowMs + this.idlePass.delayMs;
+        this.contain(() => this.arm(notBeforeAtMs));
     }
 
     private stateLapse(heldSend: ALOutboundHeldSend): void {
@@ -338,6 +324,25 @@ function toALOutboundHeldSendExpiredDiagnostic(
         traceId: heldSend.traceId,
         corrId: heldSend.corrId
     };
+}
+
+/**
+ * A clock that stopped (a closed server-clock session, until its lanes are disposed) answers the same remaining delay
+ * on every pass, so a pass that finds nothing due at the reading the last idle pass found waits twice as long as that
+ * one did, up to `STALLED_CLOCK_MAX_REARM_MS`. A live clock moves between passes and arms at the remaining delay; a
+ * clock that stood still and moves again is stated within about as long as it stood still, at most that bound.
+ */
+function computeALOutboundHeldSendIdlePass(
+    previous: ALOutboundHeldSendIdlePass | undefined,
+    nowMs: number,
+    nextDueAtMs: number
+): ALOutboundHeldSendIdlePass {
+    const remainingMs = nextDueAtMs - nowMs;
+    if (previous?.nowMs !== nowMs) {
+        return { nowMs, delayMs: remainingMs };
+    }
+    const doubledMs = Math.min(2 * Math.max(previous.delayMs, remainingMs), STALLED_CLOCK_MAX_REARM_MS);
+    return { nowMs, delayMs: Math.max(doubledMs, remainingMs) };
 }
 
 /** A lane's statement that the message lapsed: its own `expired`, or an admission that answered the `expired` verdict. */

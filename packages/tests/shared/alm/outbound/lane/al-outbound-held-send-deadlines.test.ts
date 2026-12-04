@@ -336,7 +336,7 @@ describe('the held-send deadlines', () => {
 
         await vi.advanceTimersByTimeAsync(1_000);
 
-        // At the remaining 10 ms the watch would pass about 100 times; doubling, it passes 7.
+        // At the remaining 10 ms the watch would pass about 100 times; doubling to a quarter second, about 10.
         expect(stated).toEqual([]);
         expect(clockReads).toBeLessThan(40);
     });
@@ -355,6 +355,22 @@ describe('the held-send deadlines', () => {
         await vi.advanceTimersByTimeAsync(100);
 
         expect(stated).toEqual(['resumed']);
+    });
+
+    it('a clock that stood still for seconds and moves again is stated within a quarter second', async () => {
+        let nowMs = Date.now();
+        const timers = createDefaultTimers();
+        const { deadlines, stated } = createDeadlines({
+            capacity: 4,
+            timers: { nowMs: () => nowMs, schedule: (run, delayMs) => timers.schedule(run, delayMs) }
+        });
+        deadlines.hold(toHeldSend('long-stall', nowMs + 10));
+
+        await vi.advanceTimersByTimeAsync(3_000);
+        nowMs += 3_000;
+        await vi.advanceTimersByTimeAsync(250);
+
+        expect(stated).toEqual(['long-stall']);
     });
 
     it('a hold whose row an attempt took and a hold of a message the page ended state nothing', async () => {
