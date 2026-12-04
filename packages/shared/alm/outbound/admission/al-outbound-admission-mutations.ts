@@ -12,9 +12,11 @@ import type {
     ALOutboundSentMessageSnapshot
 } from '../../al-runtime-state-stores.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
-import type {
-    ALLatestSupersedenceValue,
-    ALReplacementSupersedenceValue
+import {
+    toALSupersedenceLatestKey,
+    toALSupersedenceReplacementKey,
+    type ALLatestSupersedenceValue,
+    type ALReplacementSupersedenceValue
 } from '../../compute-al-supersedence-observation.ts';
 import { computeALReceiptRetentionExpiryMs } from '../../delivery/compute-al-receipt-retention-expiry-ms.ts';
 import type { ALOutboundMessageReference } from '../al-outbound-canonical-message.ts';
@@ -24,9 +26,7 @@ import {
     toALOutboundMessageOwnerKey,
     toALOutboundOriginMessageKey,
     toALOutboundRepairAttemptKey,
-    toALOutboundSentMessageKey,
-    toALOutboundSupersedenceLatestKey,
-    toALOutboundSupersedenceReplacementKey
+    toALOutboundSentMessageKey
 } from './al-outbound-admission-keys.ts';
 import type {
     ALOutboundCommitBundle,
@@ -146,12 +146,14 @@ export type ALOutboundAdmissionMutation =
     }>
     | Readonly<{
         kind: 'set-supersedence-latest';
+        senderId: string;
         supersedenceKey: string;
         expected: ALLatestSupersedenceValue | undefined;
         value: ALLatestSupersedenceValue;
     }>
     | Readonly<{
         kind: 'set-supersedence-replacement';
+        senderId: string;
         msgId: string;
         value: ALReplacementSupersedenceValue;
         /** The predecessor's row this admission read before writing; undefined when it read none. */
@@ -614,14 +616,18 @@ export class ALOutboundAdmissionMutations {
         switch (mutation.kind) {
             case 'set-supersedence-latest':
                 return {
-                    key: toALOutboundSupersedenceLatestKey(this.supersedenceNamespace, mutation.supersedenceKey),
+                    key: toALSupersedenceLatestKey(
+                        this.supersedenceNamespace,
+                        mutation.senderId,
+                        mutation.supersedenceKey
+                    ),
                     value: mutation.value,
                     expireAtTimestamp: mutation.value.updatedAtMs + this.supersedenceTrackTtlMs,
                     guard: { kind: 'supersedence-latest', expected: mutation.expected }
                 };
             case 'set-supersedence-replacement':
                 return {
-                    key: toALOutboundSupersedenceReplacementKey(this.namespace, mutation.msgId),
+                    key: toALSupersedenceReplacementKey(this.namespace, mutation.senderId, mutation.msgId),
                     value: mutation.value,
                     expireAtTimestamp: mutation.value.updatedAtMs + this.supersedenceTrackTtlMs,
                     guard: undefined

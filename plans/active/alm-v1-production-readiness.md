@@ -1328,7 +1328,7 @@ Notes on the rows that need them:
 | S5 | Granted payloads are readable by relays                                      | D520                   | Should  |
 | S6 | Revocation reaches RTC peers in 20 to 60 s                                   | D515, D498             | Should  |
 | S7 | The WS server's inbound stores are not capped; rate limits are unmarked      | product description    | Blocker |
-| S8 | A reconnect's generation decision is not fenced at commit                    | D531                   | Should  |
+| S8 | A reconnect's generation decision is not fenced at commit                    | D531, D793             | Should  |
 | S9 | Native hosts cannot sign a granted publication                               | D513                   | Later   |
 
 - **S1, S2.** `ack: none`, `hop` and `subtree` sends carry no publisher proof. A forged copy that
@@ -1422,12 +1422,30 @@ Notes on the rows that need them:
   Since 2026-12-02 item 10 also carries the WS server's memory pair, which has no budget of its
   own: when enforcement lands, its bound is stated as a product of the enforced per-sender figures
   and printed then (5.9).
-- **S8.** The generation decision is read in the AppInbox read and not fenced at commit, so a
-  connect read before its socket closed and committed after that socket's cleanup stays active
-  under the dead generation until its lease expires (the backlog). Read on 2026-12-02, not run: the
-  client-state write guards on `expectedRevision`, which does not catch a cleanup that found no row
-  to change, and the connect compares generations at compute only. Queued as item 33, inside
-  AppInbox.
+
+  A sender supersedes only its own streams ("Own streams only (Recommended)", 2026-11-30), and #1019
+  builds it as its design was ruled on 2026-12-02: both admission stores key the latest-wins and
+  replacement rows by the message's sender.
+- **S8.** Built in #1039 (item 33, D793). It is the room presence connect (`connectPresence`) under
+  a closing socket, measured on PostgreSQL on 2026-12-03 and red on `main` in three orderings. The
+  decision was fenced at commit, contrary to this plan's reading of 2026-12-02: the group high-water
+  connect guard fences the commit, and a fresh attempt decided the same, because the time rule
+  admits a presence stamped after the close's instant. Now, once a socket's close is recorded, a
+  presence connect that every existing check admits and that names that socket's generation is
+  answered `inactive` (`200` with the current snapshot, no presence written), whatever its time.
+  Every existing answer is unchanged, including `403 stale-generation` while a live socket of
+  another generation is held. A replay of an already-recorded command or a no-op of that generation
+  completes `inactive` too (the same `200` and snapshot; the stored result and the metric differ).
+  The client connect was already fenced; a PostgreSQL test now pins it. Three cases stay open, read
+  and not measured, each ended by presence expiry and each in the backlog: a presence naming the
+  generation, stamped after the close's instant, that commits before the close is recorded (a
+  survivor enqueues, within 90 s, a close dated at the lapse, recorded when it runs); a presence the
+  generation policy admits, stamped after the recorded close, naming a generation older than the one
+  the row records, as when two sockets of one session close newer first, or after a later socket of
+  the session has closed too; and a generation whose close row has been removed. The maintainer was
+  asked on 2026-12-03 "Confirm the S8 rule: refuse a presence connect naming the recorded closed
+  generation?" with the options "Yes, that rule" and "Keep as limit", after the amendment (every
+  existing answer kept) had been reported, and answered "Yes, that rule".
 
 ### 5.3 Scale, performance and overload
 
@@ -2433,15 +2451,15 @@ Product and receipt behaviour:
 | The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Queued: item 11                                                     |
 | A witnessing session resynchronizes at its next delivered copy (`backlog`, D528)              | read                                      | Limit: Preview capabilities                                         |
 | A re-subscribe on one connection counts as one subscription (`backlog`, D503)                 | read                                      | Limit: Preview capabilities                                         |
-| A revoked election stays `active` until the next renewal (`backlog`)                          | read                                      | Queued: item 25; the revoke's delay a limit, Preview capabilities   |
+| A revoked election stays `active` until the next renewal (`backlog`)                          | read                                      | Closed: #1045, the re-grant; the revoke's delay a limit, Preview    |
 | A declared publication grant for joiners (`backlog`, D494)                                    | read                                      | After 1.0                                                           |
 | A grants-only `publicationVersion` floor (`backlog`, D484)                                    | read                                      | After 1.0                                                           |
 | Batched subscription renewal (`backlog`, D489)                                                | read                                      | Dropped: an optimisation waiting on a measurement, not a defect     |
-| The outbound planner has no frozen bit (`backlog`)                                            | read                                      | Queued: item 25                                                     |
-| The held-send chain keys on a colon path (`backlog`)                                          | read; whether an id holds a colon, not    | Queued: item 25                                                     |
+| The outbound planner has no frozen bit (`backlog`)                                            | read                                      | Closed: #1045, by the dequeue's judged flag, no stored bit          |
+| The held-send chain keys on a colon path (`backlog`)                                          | read; whether an id holds a colon, not    | Closed: #1045                                                       |
 | Two held-send chains (`backlog`)                                                              | read                                      | Dropped: one process never runs both chains                         |
-| The every-branch refusal lives only in the default resolver (`backlog`)                       | read                                      | Queued: item 25                                                     |
-| The archived-room test asserts only that nothing was delivered (`backlog`)                    | read                                      | Queued: item 25                                                     |
+| The every-branch refusal lives only in the default resolver (`backlog`)                       | read                                      | Closed: #1045                                                       |
+| The archived-room test asserts only that nothing was delivered (`backlog`)                    | read                                      | Closed: #1045                                                       |
 | A conflicted control replays on the generic backoff (`backlog`, D670)                         | read; not proven by a test                | Queued: item 18                                                     |
 | The first-hop `early` branch re-arms under the running timer's id (`backlog`)                 | read; the store's answer not checked      | Queued: item 26                                                     |
 | A first-hop attempt charged with no frame written (`backlog`)                                 | read                                      | Queued: item 11; meanwhile "Stated; not ruled", Receipts            |
@@ -2570,7 +2588,7 @@ triage, with its class now and where it ends:
 | S4  | Closed | Closed as a limit: Receipts (relay-side verification declined)                                               |
 | S5  | Should | Limit: Carriers and Outside 1.0 (by design; encryption after 1.0)                                            |
 | S6  | Should | Limit: Carriers (by design)                                                                                  |
-| S8  | Should | Queued: item 33                                                                                              |
+| S8  | Should | Built in #1039 (D793); three open cases in `backlog`                                                         |
 | P3  | Should | Queued: item 4                                                                                               |
 | P4  | Should | Queued: items 1 and 18                                                                                       |
 | P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                         |
@@ -2715,7 +2733,7 @@ all.
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                            |
 | B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                    |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003).                                 |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                                      |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                   |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                    |
 | F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35. |
 
@@ -3133,11 +3151,12 @@ and added one row to the matrix.
     ruled (#1018 builds the live-id refusal); a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
     first, its store-write change put to the maintainer in the AppInbox rule's words; then
     enforcement. The refusal is built in #1018, a draft, and own-stream supersedence in #1019,
-    ready, each with its write put in the AppInbox rule's words and approved. R1's ruling 4 (2026-11-29, "A caps limit, in caps work (Recommended)") adds one
-    limit to the caps' sender gate: a send rate per sender track, its figure configuration
-    (default 2 a second, burst 2), counted first and then refused with the caps' one `overloaded`
-    NACK, built after #994; over RTC it stays a stated limit. Unblocked by: nothing.
-    Meets: the WS server's socket ingress owner of #978,
+    ready, each with its write put in the AppInbox rule's words and approved; #1019 builds the
+    own-streams supersedence, its design ruled on 2026-12-02. R1's ruling 4 (2026-11-29, "A caps
+    limit, in caps work (Recommended)") adds one limit to the caps' sender gate: a send rate per
+    sender track, its figure configuration (default 2 a second, burst 2), counted first and then
+    refused with the caps' one `overloaded` NACK, built after #994; over RTC it stays a stated
+    limit. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
     changed, and the shared inbound admission's planning. Joined on 2026-12-02: the WS server's
     memory pair has no budget of its own; when enforcement lands, its bound is stated as a product
@@ -3318,23 +3337,24 @@ and added one row to the matrix.
     writes outside AppInbox" is put to the maintainer in the rule's words; it is not decided here.
     Meets: `packages/shared/alm/outbound/message-end/`,
     `packages/shared/alm/outbound/control/al-outbound-control-admission.ts` and the first-hop wait.
-25. **Granted-topic hardening.** Ruled on 2026-12-02: "Harden now, state two (Recommended)". One
-    pull request with five small fixes: a new token that joins an entry the page already holds
-    queues an assert, so a re-grant resumes before the next renewal; the WS server's outbound
-    planner plans no recipient for a frozen-audience row whose audience it did not re-check; the
-    generic resolver refuses every branch for a topic that requires a frozen audience, as the
-    default resolver does; the held-send chain keys on a colon-free encoding of the session id
-    (whether a session id can hold a colon is not established); and the archived-room test also
-    waits for its row's COMPLETED (#1011, now on `main`, changed only a fixture field in the same
-    test file, not that test).
-    The two the ruling states are printed as preview limits, and a page still reads a revoked grant
-    only at its next renewal, up to 20 s later. Unblocked by: nothing. Meets:
-    `packages/shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts`, with
-    the shared-web snapshot and bundle checks, `ws-queue-box-server-outbound-planning.ts`,
-    `ws-queue-box-server-target-resolution.ts`, `packages/shared/websocket/held-send-chain.ts` and
-    `apps/api-v1/test/services/ws-room-granted-delivery.test.ts`. No write outside AppInbox.
-    Granted topics ship as preview (decision 4); these are open items of their promotion, done now
-    by ruling.
+25. **Granted-topic hardening. Done: #1045.** Ruled on 2026-12-02: "Harden now, state two
+    (Recommended)". The five fixes, each with a test that was red before it: a token that joins a
+    topic the page already holds asks the server again, so a grant given back resumes at that
+    `subscribe`, not at the next renewal (tokens taken while a request waits share it); the WS
+    server's outbound planner plans nobody for a frozen-audience row whose audience no re-check
+    judged at that attempt, at a dequeue with no cluster publisher (with one, each instance's send
+    re-checks) and at every repair, read from the dequeue authority's `audienceJudged` and stored
+    nowhere; the generic resolver resolves nobody
+    on every branch for a topic that requires a frozen audience; the held-send chain and the
+    topic's remote calls key on a colon-free segment (whether a session id can hold a colon is
+    still not established); and the archived-room test also waits for its row's COMPLETED.
+    The two limits the ruling states are printed as preview limits, and a page still reads a
+    revoked grant only at its next renewal, up to 20 s later, or at a joining `subscribe`. What the
+    planner's rule ends differently: a granted row whose dequeue authority was read for another
+    row (a canonical row that won) completed having sent its captured audience unchecked, and now
+    completes having sent nobody, reported `no-current-recipient`; no flow that writes such a pair
+    on a granted topic was found. No write outside AppInbox. Granted topics ship as preview
+    (decision 4); these were open items of their promotion.
 26. **The small fixes the triage found.** Each test first, each its own commit; one or several pull
     requests as the files allow.
     - (a) Built in #1042: the due lanes of one pass submit concurrently (P12); a submit held across
@@ -3444,11 +3464,19 @@ and added one row to the matrix.
     `packages/shared/services/group-dial/`,
     `packages/shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts` and the bundle
     budgets.
-33. **A connect's generation decision is fenced at commit (S8).** A red PostgreSQL test (connect
-    read, socket close and cleanup, connect commit), then the connect's commit observes the
-    client-state row as view-watch does. Unblocked by: nothing. Meets
-    `packages/shared-server/rallar-system/client-state/mutation/`. Inside AppInbox; no write
-    outside it.
+33. **A connect's generation decision is fenced at commit (S8).** Built in #1039 (D793). The
+    PostgreSQL test this item named (connect read, socket close and cleanup, connect commit) was
+    green on `main` for the client connect, whose commit the client-scope close high-water guard
+    already fences, and red for the room presence connect, with and without the interleaving: the
+    time rule admits a presence stamped after the close's instant. The fix this item named,
+    observing the client-state row at the connect's commit, does not change that answer. So the
+    presence connect gains one pure check, last in order, confirmed by the maintainer on 2026-12-03
+    ("Yes, that rule"): a connect that every existing check admits and that names the generation the
+    session's group close high-water row records as closed is answered `inactive`. Three open cases
+    stay in the backlog (S8's note in 5.2). Meets
+    `packages/shared-server/rallar-system/group-state/presence/group-presence-service.ts` and
+    `packages/shared-server/rallar-system/websocket/ws-session-generation-computation.ts`. Inside
+    AppInbox; no write outside it.
 34. **The formation read says when presence-summary work is outstanding.** Ruled its own slice by
     D642 and never queued. A read-time count of a group's due presence-summary rows on the formation
     read; a REST change, so OpenAPI, the shared-web contract with its public API snapshot, a Bun
@@ -4356,6 +4384,74 @@ an item's note holds the detail, the line names the item.
   key."; "Pin it, ask again": "Write the test that shows what the stores and a recipient see when
   one member names another's stream key, change nothing, and bring this question back with that
   evidence." Answer: "Own streams only (Recommended)" (S7, queue item 10).
+- **The caps (S7), own-streams-only supersedence's design, 2026-12-02.** Asked one at a time by the
+  caps session after the pin on branch `claude/alm-supersedence-own-streams` (`0e81ba9d7`); #1019
+  builds it. Question 1, the store write, in the AppInbox rule's words: "This writes outside
+  AppInbox. It departs from the rule "AppInbox is mandatory for every incoming database mutation".
+  To carry out your 2026-11-30 ruling "Own streams only", the latest-wins row the WS server's
+  inbound admission store writes for an admitted frame, `<namespace>:supersedence:latest:<key>`, is
+  written instead as `<namespace>:supersedence:latest:<senderId>:<key>`, where `<senderId>` is the
+  sender the origin check proved. The row is written in the same commit, on the same incoming path
+  (a WebSocket data frame through `WsQueueBoxServerSocketIngress` →
+  `inboundRuntime.admitIncomingMessage` → `PSqlAdmissionWorkBackend.write`), by the approved store
+  `alm-inbound-admission`. If you also answer yes to the replacement and outbound questions, the
+  replacement row becomes `<namespace>:supersedence:replacement:<senderId>:<msgId>`, and the same
+  two shapes apply in the approved store `alm-outbound-admission` for a relayed durable frame. Old
+  rows are not migrated; they expire by their 5-minute TTL. What AppInbox would cost instead: not
+  measured. Which do you choose? 1. Re-key the rows within the approved stores, on the same paths
+  and commit, and record the new key shapes in the registry entries and the inbound README's stored
+  keys (Recommended). 2. (c) Move every ALM runtime write behind AppInbox, a redesign of the
+  server's transport. 3. Do not change the stored rows: the ruling waits, and the pin's `it.fails`
+  tests stay as they are." Answer: "Re-key in approved stores (Recommended)" (option 1 above,
+  labelled "Re-key in approved stores (Recommended)": "Re-key the rows within the approved stores,
+  on the same paths and commit, and record the new key shapes in the registry entries and the
+  inbound README's stored keys.").
+  - Question 2: "Own-streams-only supersedence: where does the sender enter the latest-wins key?"
+    Options: "At the store row key (Recommended)": "At the store's row key, so the plan, the wire
+    key, the owner row and diagnostics keep the application's key:
+    `supersedence:latest:<senderId>:<key>`, inbound and outbound."; "In resolveSupersedenceKey":
+    "In `resolveSupersedenceKey`, which returns `<senderId>:<key>` to all four callers. The scoped
+    key then reaches the wire through the applied-supersedence default, the owner rows and
+    diagnostics." Answer: "At the store row key (Recommended)".
+  - Question 3: "Own-streams-only supersedence: which sender id scopes the latest-wins row?"
+    Options: "msg.id.senderId (Recommended)": "`msg.id.senderId`, the same for every copy and
+    carrier. It is proven at the WS server, at a browser over WS through the server, and over RTC
+    for proof-verified copies."; "The hop's fromPeerId": "The hop's proven peer (`fromPeerId`). It
+    is proven at every hop, but splits one stream per carrier and per relay, against the
+    cross-carrier sharing of supersedence rows." Answer: "msg.id.senderId (Recommended)".
+  - Question 4: "Own-streams-only supersedence: the replacement row
+    `supersedence:replacement:<msgId>` is keyed by message id alone, so another sender's
+    `replacesMsgId` can mark a seen message replaced. Key it by sender too?" Options: "Key it by
+    sender (Recommended)": "Key it `supersedence:replacement:<senderId>:<msgId>` as well, so a
+    sender's `replacesMsgId` reaches only its own messages."; "Leave it by msgId": "Leave it keyed
+    by message id alone. Another sender can then still mark a seen message replaced, through
+    `replacesMsgId`." Answer: "Key it by sender (Recommended)".
+  - Question 5: "Own-streams-only supersedence: the outbound latest and replacement rows are shared
+    across senders too, at the WS server's relays on the durable lane and at an RTC relay's
+    forwards. Scope them the same way?" Options: "Scope outbound too (Recommended)": "Scope the
+    outbound latest and replacement rows the same way: the WS server's relays on the durable lane
+    and an RTC relay's forwards share them across senders today."; "Inbound only": "Inbound only.
+    Relayed durable streams then stay cross-sender at the relay's outbound store." Answer: "Scope
+    outbound too (Recommended)".
+  - Decided without asking: the rows written before the deploy are not migrated and expire by their
+    5-minute TTL, by the maintainer's standing rule "no migration"; the sender-chosen stamps do not
+    change, since once streams are per sender a sender can only harm its own stream.
+- **The caps (S7), #1019's registry change, 2026-12-03.** Asked: "#1019 (supersedence: own
+  streams only) changes docs/app-inbox-direct-write-registry.md as your 2026-12-02 ruling Q1 said it
+  would ("Re-key in approved stores (Recommended)": re-key the rows within the approved stores and
+  record the new key shapes in the registry entries). Do you accept the registry change as written
+  on head 3a001ab16? It adds two rowFamilies entries, `toALSupersedenceLatestKey` and
+  `toALSupersedenceReplacementKey` (transport-direct, stores alm-inbound-admission and
+  alm-outbound-admission); removes the outbound store's former pair
+  `toALOutboundSupersedenceLatestKey` and `toALOutboundSupersedenceReplacementKey`; and adds one
+  sentence to each store's `rows` text with the new shapes
+  `<ns>:supersedence:latest:<senderId>:<key>` and `<ns>:supersedence:replacement:<senderId>:<msgId>`.
+  No entry changes class; no store or exception changes state. The rows are re-keyed, not added, on
+  the same paths and commits. Stated risks: old rows are not migrated (your no-migration rule), so
+  for one 5-minute TTL after a deploy a stream's first value is judged against no latest row and one
+  stale copy can be delivered once; during a rolling deploy old and new instances guard only within
+  their own population." Options: "Accept as written (Recommended)"; "Accept, deploy all at once";
+  "Hold #1019". Answer: "Accept as written (Recommended)".
 - **The caps (S7), the live id and its own dedup window, 2026-12-02.** Asked: "Caps slice 5 (#1018),
   the live-id refusal you ruled (an id is live "While owner row lives", about an hour): implemented
   that way, it also makes a copy under its OWN dedup key a duplicate after that key's dedup window,
