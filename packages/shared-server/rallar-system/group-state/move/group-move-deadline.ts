@@ -40,14 +40,15 @@ export function decodeGroupMoveDeadline(value: unknown): GroupMoveDeadline {
     const record = requireRecord(value, 'Group move deadline');
     const claim = decodeGroupMoveClaim({ source: record.source, moveId: record.moveId });
     if (!Object.hasOwn(record, 'kind')) {
-        return decodeProposalDeadline(record, claim);
+        return decodeProposalDeadline(value, claim);
     }
     return record.kind === 'participant-departure'
-        ? decodeDepartureDeadline(record, claim)
-        : decodeHistoryDeadline(record, claim);
+        ? decodeDepartureDeadline(value, claim)
+        : decodeHistoryDeadline(value, claim);
 }
 
-function decodeProposalDeadline(record: Record<string, unknown>, claim: GroupMoveClaim): GroupMoveProposalDeadline {
+function decodeProposalDeadline(value: unknown, claim: GroupMoveClaim): GroupMoveProposalDeadline {
+    const record = requireRecord(value, 'Group move proposal deadline');
     requireExactKeys(record, ['source', 'moveId', 'expiresAtEpochMs'], 'Group move proposal deadline');
     requireEpoch(record.expiresAtEpochMs, 'Move proposal expiry');
     if (record.expiresAtEpochMs === 0) {
@@ -56,7 +57,8 @@ function decodeProposalDeadline(record: Record<string, unknown>, claim: GroupMov
     return { ...claim, expiresAtEpochMs: record.expiresAtEpochMs };
 }
 
-function decodeHistoryDeadline(record: Record<string, unknown>, claim: GroupMoveClaim): GroupMoveHistoryDeadline {
+function decodeHistoryDeadline(value: unknown, claim: GroupMoveClaim): GroupMoveHistoryDeadline {
+    const record = requireRecord(value, 'Group move history deadline');
     requireExactKeys(record, [
         'kind',
         'source',
@@ -93,7 +95,8 @@ function decodeHistoryDeadline(record: Record<string, unknown>, claim: GroupMove
     };
 }
 
-function decodeDepartureDeadline(record: Record<string, unknown>, claim: GroupMoveClaim): GroupMoveDepartureDeadline {
+function decodeDepartureDeadline(value: unknown, claim: GroupMoveClaim): GroupMoveDepartureDeadline {
+    const record = requireRecord(value, 'Group move departure');
     requireExactKeys(record, [
         'kind',
         'source',
