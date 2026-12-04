@@ -3,7 +3,6 @@ import { isALControlTypeId } from '../al-contracts/al-control-type-ids.ts';
 import { decodePersistedALMessage } from '../al-contracts/al-message-persistence-validation.ts';
 import {
     ALMessageHandlingPlan,
-    ALQosEffectivePolicy,
     ALQosInputProvider,
     ALQosNormalizationInput,
     ALQosNormalizationResult,
@@ -11,7 +10,6 @@ import {
     planALMessageHandling,
     resolveALOutboundStoreDurability,
     resolveALQosNormalizationInput,
-    resolveSupersedenceKey,
     shouldAwaitALRoute,
     type ALMessagePlanningObservations
 } from '../al-contracts/al-policy.ts';
@@ -31,8 +29,6 @@ import {
     ALOutboundMessageRuntime,
     ALOutboundRepairRequest,
     ALOutboundRepairTrackingPlan,
-    ALOutboundRetryTrackingPlan,
-    ALOutboundSupersedenceTrackingPlan,
     toALOutboundCongestionDrop,
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundCancelOutcome,
@@ -44,7 +40,6 @@ import {
 import {
     decodeALOutboundTransportMessage,
     reconstructALOutboundTransportMessage,
-    toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
@@ -123,6 +118,14 @@ import { toALOutboundDropReasonCodeFromHandlingPlan } from './to-al-outbound-dro
 import { toRtcAckTrackingPlan } from './to-rtc-ack-tracking-plan.ts';
 import { toRtcControlHandoffError } from './to-rtc-control-handoff-error.ts';
 import { toRtcNoRouteDispatchPlan } from './to-rtc-no-route-dispatch-plan.ts';
+import {
+    toRtcNoDispatchReason,
+    toRtcPlannedOutboundDispatch,
+    toRtcRepairTrackingPlan,
+    toRtcRetryTrackingPlan,
+    toRtcSupersedenceTrackingPlan,
+    toRtcUnaddressedDispatchPlan
+} from './to-rtc-planned-outbound-dispatch.ts';
 import { toRtcSentPositionRecordingPlan } from './to-rtc-sent-position-recording-plan.ts';
 import {
     computeRtcBroadcastScopeRefusal,
@@ -904,7 +907,7 @@ export class WebRtcOverlayMulticastManager {
         const alreadyOwned = stage === 'dequeue';
         const context = availability.kind === 'available' ? availability.context : undefined;
         if (!msg.targets) {
-            return this.toUnaddressedDispatchPlan(msg, this.readOutgoingQosPolicy(msg, context).effective);
+            return toRtcUnaddressedDispatchPlan(msg, this.readOutgoingQosPolicy(msg, context).effective);
         }
         if (msg.targets.mode === 'unicast') {
             return this.planOutboundDispatch(msg, this.planDirectDispatch(msg));
@@ -1021,9 +1024,9 @@ export class WebRtcOverlayMulticastManager {
             preparedMessages: [],
             dropReasonCode: undefined,
             ackTracking: toRtcAckTrackingPlan(handling.effective, []),
-            retryTracking: this.toRetryTrackingPlan(handling.effective),
-            repairTracking: this.toRepairTrackingPlan(handling.effective),
-            supersedenceTracking: this.toSupersedenceTrackingPlan(handling.effective, msg)
+            retryTracking: toRtcRetryTrackingPlan(handling.effective),
+            repairTracking: toRtcRepairTrackingPlan(handling.effective),
+            supersedenceTracking: toRtcSupersedenceTrackingPlan(handling.effective, msg)
         };
     }
 
@@ -1040,30 +1043,6 @@ export class WebRtcOverlayMulticastManager {
             { ...context, nowMs: this.clock.nowMs() },
             resolveALQosNormalizationInput(msg, { ...context, direction: 'outbound' }, this.qosProvider)
         );
-    }
-
-    private toUnaddressedDispatchPlan(
-        msg: ALMessage,
-        effective: ALQosEffectivePolicy
-    ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        if (!msg.forwarding?.nextHopPeerIds?.length) {
-            return {
-                dropReason: `Skipping RTC outbound message ${msg.id.msgId} without targets or next hop`,
-                dropReasonCode: 'no-route',
-                lane: 'volatile',
-                msg,
-                preparedMessages: []
-            };
-        }
-        return {
-            dropReasonCode: undefined,
-            lane: resolveALOutboundStoreDurability(effective.durability.algo),
-            msg,
-            preparedMessages: [toALOutboundTransportMessage(msg)],
-            ackTracking: toRtcAckTrackingPlan(effective, msg.forwarding.nextHopPeerIds),
-            repairTracking: this.toRepairTrackingPlan(effective),
-            supersedenceTracking: this.toSupersedenceTrackingPlan(effective, msg)
-        };
     }
 
     private planOutboundDispatch(
@@ -1083,7 +1062,7 @@ export class WebRtcOverlayMulticastManager {
 
         if (plan.transportMessages.length === 0) {
             return {
-                dropReason: this.describeNoDispatchReason(plan),
+                dropReason: toRtcNoDispatchReason(plan),
                 // A repair request has a real (if unimplemented) route; only the no-transport default is routeless.
                 dropReasonCode: plan.handlingPlan.repair.enabled ? 'planner-drop' : 'no-route',
                 lane: 'volatile',
@@ -1103,34 +1082,7 @@ export class WebRtcOverlayMulticastManager {
             };
         }
 
-        return this.toPlannedOutboundDispatch(msg, plan);
-    }
-
-    private toPlannedOutboundDispatch(
-        msg: ALMessage,
-        plan: OverlayMulticastDispatchPlan
-    ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        return {
-            dropReasonCode: undefined,
-            lane: resolveALOutboundStoreDurability(plan.handlingPlan.effective.durability.algo),
-            msg,
-            preparedMessages: plan.transportMessages.map(toALOutboundTransportMessage),
-            receiptNextHopPeerIds: plan.transportMessages.flatMap((message) =>
-                message.forwarding?.nextHopPeerIds ?? []
-            ),
-            ackTracking: toRtcAckTrackingPlan(
-                plan.handlingPlan.effective,
-                plan.transportMessages
-                    .map((message) => message.forwarding?.nextHopPeerIds?.[0])
-                    .filter((peerId): peerId is string => peerId !== undefined)
-            ),
-            retryTracking: this.toRetryTrackingPlan(plan.handlingPlan.effective),
-            repairTracking: this.toRepairTrackingPlan(plan.handlingPlan.effective),
-            supersedenceTracking: this.toSupersedenceTrackingPlan(
-                plan.handlingPlan.effective,
-                plan.transportMessages[0]
-            )
-        };
+        return toRtcPlannedOutboundDispatch(msg, plan);
     }
 
     private readMissingImmediatePeer(plan: OverlayMulticastDispatchPlan): string | undefined {
@@ -1140,15 +1092,6 @@ export class WebRtcOverlayMulticastManager {
         return plan.transportMessages
             .map((message) => message.forwarding?.nextHopPeerIds?.[0])
             .find((peerId) => peerId !== undefined && !this.connectionService.readPeer(peerId)?.channel);
-    }
-
-    private describeNoDispatchReason(plan: OverlayMulticastDispatchPlan): string {
-        if (plan.handlingPlan.repair.enabled) {
-            return `Repair requested via ${plan.handlingPlan.repair.algo} but not implemented in RTC multicast manager: ` +
-                `${plan.handlingPlan.repair.reason ?? 'No reason provided'}`;
-        }
-
-        return 'Skipping RTC outbound dispatch without planned transport messages';
     }
 
     private async sendPreparedMessage(
@@ -1248,49 +1191,6 @@ export class WebRtcOverlayMulticastManager {
             }
         }
         return computeRtcRoomSnapshotAdmission({ ...observation, fromPeerId: undefined, recipientPeerId });
-    }
-
-    private toRetryTrackingPlan(
-        effective: ALQosEffectivePolicy
-    ): ALOutboundRetryTrackingPlan | undefined {
-        if (effective.retry.algo === 'none') {
-            return undefined;
-        }
-
-        return {
-            enabled: true,
-            maxAttempts: effective.retry.opts.maxAttempts
-        };
-    }
-
-    private toRepairTrackingPlan(
-        effective: ALQosEffectivePolicy
-    ): ALOutboundRepairTrackingPlan | undefined {
-        if (effective.repair.algo === 'none') {
-            return undefined;
-        }
-
-        return {
-            enabled: true,
-            algo: effective.repair.algo,
-            maxAttempts: effective.repair.opts.maxRepairs
-        };
-    }
-
-    private toSupersedenceTrackingPlan(
-        effective: ALQosEffectivePolicy,
-        msg: ALMessage
-    ): ALOutboundSupersedenceTrackingPlan | undefined {
-        if (effective.supersedence.algo === 'none') {
-            return undefined;
-        }
-
-        return {
-            enabled: true,
-            algo: effective.supersedence.algo,
-            key: resolveSupersedenceKey(msg, effective),
-            replacesMsgId: effective.supersedence.opts.replacesMsgId
-        };
     }
 
     private planRepairMessage(
