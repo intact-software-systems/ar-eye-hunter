@@ -31,3 +31,9 @@ roomBrowserTest('a guest recovers a booking after a lost response and enters the
         roomBrowserTest.setTimeout(180_000);
         await guestSessionBookingJourney({ page, guest, browser, game: 'relic' });
     });
+
+roomBrowserTest('starting gameplay closes live standby on the host action', async ({ page, guest }) => {
+    roomBrowserTest.skip(process.env.RELIC_HUNTERS_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
+    roomBrowserTest.setTimeout(180_000);
+    await scheduledSessionPlayJourney(page, guest, 'relic', true);
+});

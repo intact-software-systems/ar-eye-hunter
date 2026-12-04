@@ -1,3 +1,4 @@
+import { SessionChangeReview } from './session-change-review.ts';
 import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts';
@@ -43,6 +44,7 @@ export namespace RallarScheduledSessions {
         readonly startsAtEpochMs: number;
         readonly maxPlayers: number;
         readonly guestBooking?: boolean;
+        readonly liveStandby?: boolean;
     }
     export interface CreateRequest extends Create {
         readonly groupId: string;
@@ -109,6 +111,7 @@ export class RallarScheduledSessions {
     });
     private subscriptions: SubscriptionScope | null = null;
     private accountKey: string | null = null;
+    private review = new SessionChangeReview();
     private selectedRef: GroupRef | null = null;
     private pageCount = 1;
     private state: RallarScheduledSessions.State = {
@@ -203,6 +206,7 @@ export class RallarScheduledSessions {
         }
         finally {
             this.resource.stop();
+            this.review = new SessionChangeReview();
             this.releasePreviewWatch();
             this.selectedRef = null;
             this.pageCount = 1;
@@ -263,18 +267,12 @@ export class RallarScheduledSessions {
         return this.resource.act({ kind: 'create', groupId: this.dependencies.createId(), create: input });
     }
 
-    public act(action: GroupSessionChange['action'], startsAtEpochMs: number | null = null): Promise<void> {
-        const selected = this.state.selected;
-        if (selected === null || this.operationPending) {
+    public act(action: GroupSessionChange['action'], startsAtEpochMs: number | null = null, selected = this.state.selected): Promise<void> {
+        if (!selected || this.operationPending) {
             return Promise.resolve();
         }
-        if (action === 'accept-offer' && !selected.offer) return Promise.resolve();
-        return this.resource.act({
-            kind: 'change',
-            roomRef: selected.roomRef,
-            change: { action, startsAtEpochMs, expectedScheduleRevision: selected.schedule.revision,
-                ...(action === 'accept-offer' && selected.offer && { offerRevision: selected.offer.revision }) }
-        });
+        const change = this.review.change({ state: this.state, reviewed: selected, action, startsAtEpochMs });
+        return change ? this.resource.act({ kind: 'change', roomRef: selected.roomRef, change }) : Promise.resolve();
     }
 
     public async setAlerts(subscription: EventPushSubscription | null): Promise<void> {
@@ -295,6 +293,7 @@ export class RallarScheduledSessions {
     }
 
     private async readView(attempt: AuthenticatedResource.ReadInput): Promise<ScheduledSessionsView> {
+        const review = this.review;
         const selectedRef = this.selectedRef;
         const pageCount = this.pageCount;
         const read = {
@@ -315,6 +314,7 @@ export class RallarScheduledSessions {
         catch (error) {
             previewError = toError(error).message;
         }
+        review.observe(page.sessions, selected.preview);
         return {
             sessions: page.sessions,
             hasMore: page.nextKey !== null,
@@ -385,6 +385,7 @@ export class RallarScheduledSessions {
             return;
         }
         this.accountKey = key;
+        this.review = new SessionChangeReview();
         this.releasePreviewWatch();
         this.selectedRef = null;
         this.pageCount = 1;

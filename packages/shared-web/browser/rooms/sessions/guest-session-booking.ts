@@ -22,7 +22,7 @@ export class GuestSessionBooking {
     constructor(room: GroupRef) {
         this.room = room;
         this.path = toStateGroupHttpPath(room, room.groupId) + '/session/guest';
-        this.guest = new GuestRoomRequests(room);
+        this.guest = new GuestRoomRequests(room, 'booking');
     }
 
     watch(invalidate: () => void): () => void {
@@ -40,12 +40,20 @@ export class GuestSessionBooking {
         }
     }
 
-    async change(action: 'reserve' | 'withdraw' | 'wait' | 'reconfirm', revision: number, signal?: AbortSignal): Promise<void> {
+    async change(action: 'reserve' | 'withdraw' | 'wait' | 'reconfirm' | 'start-session', revision: number, signal?: AbortSignal): Promise<void> {
         await this.decide(action, revision, signal);
     }
 
     async acceptOffer(revision: number, offerRevision: number, signal?: AbortSignal): Promise<void> {
         await this.decide('accept-offer', revision, signal, { offerRevision });
+    }
+
+    async confirmStandby(revision: number, previousStandbyRoom?: GroupRef, signal?: AbortSignal): Promise<void> {
+        await this.decide('confirm-standby', revision, signal, previousStandbyRoom ? { previousStandbyRoom } : {});
+    }
+
+    async acceptStandby(revision: number, offerRevision: number, previousSeatRoom?: GroupRef, signal?: AbortSignal): Promise<void> {
+        await this.decide('accept-standby', revision, signal, { offerRevision, ...(previousSeatRoom && { previousSeatRoom }) });
     }
 
     async setAlerts(revision: number, subscription: EventPushSubscription | null, signal?: AbortSignal): Promise<void> {
@@ -66,8 +74,8 @@ export class GuestSessionBooking {
 
     /** The encrypted pending decision survives a lost response. A different choice supersedes the previous retry. */
     private async decide(action: GroupSessionChange['action'] | GuestTransferCommand['action'], revision: number, signal?: AbortSignal,
-        decision: Pick<GroupSessionChange, 'offerRevision' | 'subscription'> = {}, code = ''): Promise<string> {
-        const reviewed = decision.offerRevision !== undefined || decision.subscription ? JSON.stringify(decision) : '';
+        decision: Pick<GroupSessionChange, 'offerRevision' | 'subscription' | 'previousSeatRoom' | 'previousStandbyRoom'> = {}, code = ''): Promise<string> {
+        const reviewed = Object.keys(decision).length ? JSON.stringify(decision) : '';
         const { key, attempt, requestId, transferCode } = await this.guest.decide('.decision.' + revision, action, code, reviewed);
         const fields = { action, expectedScheduleRevision: revision, ...decision, ...(transferCode && { transferCode }) };
         const result = await this.guest.request(this.path, key, attempt, requestId, fields, signal);

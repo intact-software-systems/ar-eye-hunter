@@ -81,15 +81,26 @@ function SessionList({ state, owner, disabled }: SessionListProps) {
         <div className="stack" aria-label="Your scheduled sessions">
             {state.sessions.length === 0 && <p>No scheduled sessions saved for this account.</p>}
             {state.sessions.map((session) => (
+                <div key={session.roomRef.groupId}>
                 <button
                     type="button"
-                    key={session.roomRef.groupId}
                     disabled={disabled}
                     onClick={() => void owner.select(session.roomRef)}
                 >
                     {session.displayName} · {formatInstant(session.schedule.startsAtEpochMs)}
                     {session.timing.phase === 'cancelled' ? ' · Cancelled' : ''}
                 </button>
+                {state.selected?.roomRef.groupId !== session.roomRef.groupId && session.standbyOpen && session.participation === 'waiting' && <>
+                    {session.previousStandbyRoom && <p>Confirming releases your standby place in {session.previousStandbyRoom.groupId}.</p>}
+                    <button type="button" disabled={disabled} onClick={() => void owner.act('confirm-standby', null, session)}>
+                        Confirm standby for {session.displayName}
+                    </button>
+                </>}
+                {state.selected?.roomRef.groupId !== session.roomRef.groupId && session.participation === 'standby-offered' &&
+                    <button type="button" disabled={disabled} onClick={() => void owner.select(session.roomRef)}>
+                        Review seat offer for {session.displayName}
+                    </button>}
+                </div>
             ))}
             {state.hasMore && (
                 <button type="button" disabled={disabled} onClick={() => void owner.loadMore()}>
@@ -108,13 +119,15 @@ function ScheduleForm({ owner, disabled, defaultName, maxPlayers }: ScheduleForm
     const [name, setName] = useState('');
     const [date, setDate] = useState(() => toLocalDateInput(Date.now() + 3_600_000));
     const [capacity, setCapacity] = useState(maxPlayers);
+    const [liveStandby, setLiveStandby] = useState(false);
     const [guestBooking, setGuestBooking] = useState(false);
     const startsAtEpochMs = new Date(date).getTime();
     const valid = Number.isFinite(startsAtEpochMs) && startsAtEpochMs > Date.now();
     const submit = (event: FormEvent) => {
         event.preventDefault();
         if (valid && !disabled) {
-            void owner.create({ displayName: `${defaultName}: ${name.trim()}`, startsAtEpochMs, maxPlayers: capacity, ...(guestBooking && { guestBooking: true }) });
+            void owner.create({ displayName: `${defaultName}: ${name.trim()}`, startsAtEpochMs, maxPlayers: capacity,
+                ...(liveStandby && { liveStandby: true }), ...(guestBooking && { guestBooking: true }) });
         }
     };
     return (
@@ -152,6 +165,7 @@ function ScheduleForm({ owner, disabled, defaultName, maxPlayers }: ScheduleForm
                         onChange={(event) => setCapacity(event.target.valueAsNumber)}
                     />
                 </label>
+                <label><input type="checkbox" checked={liveStandby} onChange={event => setLiveStandby(event.target.checked)} />Allow live standby</label>
                 <label><input type="checkbox" checked={guestBooking} onChange={event => setGuestBooking(event.target.checked)} />Allow guest reservations</label>
                 <p>Your seat is included. Creating this unlisted room keeps you in your current game.</p>
                 <button
@@ -179,7 +193,8 @@ function SessionCard({ session, owner, disabled }: SessionCardProps) {
             <p>{session.availableSeats} of {session.maxPlayers} player seats available.</p>
             <p role="status">{sessionStatus(session)}</p>
             <SessionShareLink roomRef={session.roomRef} />
-            <ScheduledBookingActions setAlerts={subscription => owner.setAlerts(subscription)} session={session} busy={disabled} decide={action => void owner.act(action)} />
+            <ScheduledBookingActions setAlerts={subscription => owner.setAlerts(subscription)} session={session} busy={disabled} decide={action => action === 'confirm-standby' || action === 'accept-standby' ?
+                void owner.act(action, null, session) : void owner.act(action)} />
             <button type="button" disabled={disabled || !session.canEnter} onClick={() => void owner.enterLobby()}>
                 Enter lobby
             </button>

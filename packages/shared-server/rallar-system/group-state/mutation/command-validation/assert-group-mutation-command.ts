@@ -472,7 +472,7 @@ const GROUP_MUTATION_INPUT_KEYS: Readonly<Record<GroupMutationCommand['operation
         'invitedByPrincipalId',
         'invitationExpiresAtEpochMs'
     ],
-    changeGroupSession: [...ACTOR_INPUT_KEYS, 'action', 'expectedScheduleRevision', 'offerRevision', 'subscription', 'startsAtEpochMs', 'groupCreatedAtEpochMs', 'dueAtEpochMs', 'transferDigest', 'windowMs'],
+    changeGroupSession: [...ACTOR_INPUT_KEYS, 'action', 'expectedScheduleRevision', 'offerRevision', 'previousSeatRoom', 'previousStandbyRoom', 'subscription', 'startsAtEpochMs', 'groupCreatedAtEpochMs', 'dueAtEpochMs', 'lobbyActivationId', 'transferDigest', 'windowMs'],
     rotateGroupJoinCode: [...ACTOR_INPUT_KEYS, 'joinCode', 'expiresAtEpochMs'],
     connectPresence: [
         ...ACTOR_INPUT_KEYS,

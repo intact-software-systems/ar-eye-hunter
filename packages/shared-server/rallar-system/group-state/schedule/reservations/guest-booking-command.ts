@@ -1,3 +1,4 @@
+import type { GroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventPushSubscription } from '@shared/api/room-events/room-event-alerts.ts';
 import { isGuestTransferCommand, type GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
@@ -6,6 +7,7 @@ import type { GroupMutationCommand } from '../../mutation/group-mutation-contrac
 import type { GroupGuestAdmission } from '../../mutation/membership/group-guest-admission.ts';
 
 export type GuestBookingCommand =
+    & Pick<GroupSessionChange, 'previousSeatRoom' | 'previousStandbyRoom'>
     & {
         readonly roomRef: GroupRef;
         readonly principalId: string;
@@ -14,9 +16,9 @@ export type GuestBookingCommand =
     }
     & (
         | GuestTransferCommand
-        | { readonly action: 'reserve' | 'withdraw' | 'wait' | 'reconfirm' | 'disable-seat-alerts'; }
+        | { readonly action: 'reserve' | 'withdraw' | 'wait' | 'reconfirm' | 'confirm-standby' | 'start-session' | 'disable-seat-alerts'; }
         | { readonly action: 'enable-seat-alerts'; readonly subscription: EventPushSubscription; }
-        | { readonly action: 'accept-offer'; readonly offerRevision: number; }
+        | { readonly action: 'accept-offer' | 'accept-standby'; readonly offerRevision: number; }
         | { readonly action: 'claim'; readonly guestTransport: GroupGuestAdmission.Transport; }
     );
 
@@ -49,7 +51,7 @@ export function toGuestBookingCommand(booking: GuestBookingCommand): GroupMutati
         ? { action: booking.action, transferDigest: booking.transferDigest }
         : booking.action === 'enable-seat-alerts'
         ? { action: booking.action, subscription: booking.subscription }
-        : booking.action === 'accept-offer'
+        : booking.action === 'accept-offer' || booking.action === 'accept-standby'
         ? { action: booking.action, offerRevision: booking.offerRevision }
         : { action: booking.action };
     return {
@@ -58,6 +60,8 @@ export function toGuestBookingCommand(booking: GuestBookingCommand): GroupMutati
         input: {
             ...actor,
             ...decision,
+            ...(booking.previousSeatRoom && { previousSeatRoom: booking.previousSeatRoom }),
+            ...(booking.previousStandbyRoom && { previousStandbyRoom: booking.previousStandbyRoom }),
             startsAtEpochMs: null,
             expectedScheduleRevision: booking.expectedScheduleRevision,
             actorPrincipalId: booking.principalId
@@ -70,7 +74,7 @@ export function assertGuestBookingCommand(command: GroupMutationCommand): void {
         command.operation !== 'changeGroupSession' || command.input.actorSessionId !== null ||
         !/^guest-[a-f0-9]{64}$/.test(command.input.actorPrincipalId ?? '') ||
         (!isGuestTransferCommand(command.input.action) &&
-            !['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'reconfirm', 'wait', 'accept-offer']
+            !['enable-seat-alerts', 'disable-seat-alerts', 'reserve', 'withdraw', 'reconfirm', 'wait', 'accept-offer', 'confirm-standby', 'accept-standby', 'start-session']
                 .includes(command.input.action))
     ) {
         throw new TypeError('A guest booking requires a scoped identity and reservation decision.');

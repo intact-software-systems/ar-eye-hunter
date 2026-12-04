@@ -1,3 +1,5 @@
+import { readStandbyLobbySeats } from './schedule/standby/read-standby-lobby-seats.ts';
+import { readStandbySwitch } from './schedule/standby/read-standby-switch.ts';
 import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
@@ -437,6 +439,8 @@ async function readGroupMutationFences(
         ? await readGroupSessionViewAudience(runtime, command.aggregateRef, ingress.facts.attemptAtEpochMs)
         : null;
     const guestTransportRows = await readGroupGuestTransportRows(owners.authSessions, command, initialRead);
+    const standbyLobbySeats = await readStandbyLobbySeats({ repository: owners.repository, runtime, command, read: initialRead, now: ingress.facts.attemptAtEpochMs });
+    const standbySwitch = await readStandbySwitch({ repository: owners.repository, runtime, command, read: initialRead, now: ingress.facts.attemptAtEpochMs });
     // Read after the group row so the fence's staleness window ends
     // close to compute; the write transaction re-asserts the planned
     // row's revision, so a replan landing after this read conflicts
@@ -448,6 +452,8 @@ async function readGroupMutationFences(
     ]);
     return {
         ...initialRead,
+        ...(standbyLobbySeats && { standbyLobbySeats }),
+        ...(standbySwitch && { standbySwitch }),
         connectTriggerLatch,
         sessionViewAudience,
         guestTransportRows,

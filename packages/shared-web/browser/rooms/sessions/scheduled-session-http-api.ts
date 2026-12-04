@@ -80,6 +80,7 @@ async function createSession(
                 maxMembers: request.maxPlayers,
                 maxSpectators: 16,
                 scheduledStartAtEpochMs: request.startsAtEpochMs,
+                ...(request.liveStandby && { liveStandby: true }),
                 ...(request.guestBooking && { guestBooking: true }),
                 createdByPrincipalId: session.clientId
             },
@@ -104,7 +105,9 @@ async function changeSession({ ref, request, session, signal }: RallarScheduledS
                 expectedScheduleRevision: request.expectedScheduleRevision,
                 startsAtEpochMs: request.startsAtEpochMs,
                 ...(request.offerRevision !== undefined && { offerRevision: request.offerRevision }),
-                ...(request.subscription && { subscription: request.subscription })
+                ...(request.subscription && { subscription: request.subscription }),
+                ...(request.previousSeatRoom && { previousSeatRoom: request.previousSeatRoom }),
+                ...(request.previousStandbyRoom && { previousStandbyRoom: request.previousStandbyRoom })
             },
             options: { authSession: session, signal: attemptSignal }
         });

@@ -160,3 +160,56 @@ it('enrols only the guest and reviewed schedule for seat alerts and withdraws co
     expect(changes[0]).toMatchObject({ action: 'enable-seat-alerts', subscription, expectedScheduleRevision: 3 });
     expect(changes[1]).toMatchObject({ action: 'disable-seat-alerts', expectedScheduleRevision: 3 });
 });
+
+it('a guest reviews the exact prior queue or seat before switching and preserves the offer revision', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'standby' };
+    const old = { ...room, groupId: 'other-room' };
+    const requests: object[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        requests.push(JSON.parse(String(init.body)));
+        return Response.json({ accepted: true });
+    });
+    const booking = new GuestSessionBooking(room);
+    await booking.confirmStandby(1, old);
+    await booking.acceptStandby(1, 9, old);
+    expect(requests).toMatchObject([
+        { action: 'confirm-standby', previousStandbyRoom: old, expectedScheduleRevision: 1 },
+        { action: 'accept-standby', previousSeatRoom: old, offerRevision: 9, expectedScheduleRevision: 1 }
+    ]);
+});
+
+it('retries the reviewed standby choice after reopening and sends a fresh request when the previous room is cleared', async () => {
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'standby-retry' };
+    const previous = { ...room, groupId: 'court.a' };
+    const urls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        urls.push(url);
+        if (JSON.parse(String(init.body)).previousStandbyRoom) {
+            throw new TypeError('response lost');
+        }
+        return Response.json({ accepted: true });
+    });
+
+    await expect(new GuestSessionBooking(room).confirmStandby(1, previous)).rejects.toThrow('response lost');
+    const reopened = new GuestSessionBooking(room);
+    await expect(reopened.confirmStandby(1, previous)).rejects.toThrow('response lost');
+    await reopened.confirmStandby(1);
+
+    expect(urls[1]).toBe(urls[0]);
+    expect(urls[2]).toEqual(expect.any(String));
+    expect(urls[2]).not.toBe(urls[1]);
+});
+
+it('identifies one anonymous booking player per application and workspace while keeping room decisions distinct', async () => {
+    const ref = { applicationId: 'club', workspaceId: 'scoped', groupId: 'a' };
+    const proofs: string[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        proofs.push(JSON.parse(String(init.body)).guestSecret);
+        return Response.json({ accepted: true });
+    });
+    for (const room of [ref, { ...ref, groupId: 'b' }, { ...ref, workspaceId: 'other' }]) {
+        await new GuestSessionBooking(room).confirmStandby(1);
+    }
+    expect(proofs[0] === proofs[1]).toBe(true);
+    expect(proofs[0] === proofs[2]).toBe(false);
+});

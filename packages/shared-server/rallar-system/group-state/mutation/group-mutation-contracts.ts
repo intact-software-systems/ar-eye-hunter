@@ -1,3 +1,4 @@
+import type { StandbyLobbySeatsRead } from '../schedule/standby/read-standby-lobby-seats.ts';
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth-session.ts';
 import type { GroupGuestAdmission } from './membership/group-guest-admission.ts';
@@ -81,6 +82,30 @@ export type GroupPublicationGrantOperation = 'grantGroupPublication' | 'revokeGr
 
 export type GroupTopicSubscriptionOperation = 'subscribeGroupTopic' | 'unsubscribeGroupTopic';
 
+export interface GroupUpdateCommand extends GroupMutationCommandBase {
+    readonly operation: 'updateGroup';
+    readonly input:
+        & NullableActorInput
+        & Pick<UpdateGroupRequest, 'roomDeadline' | 'roomClock' | 'roomLobby' | 'guestInvitationVerifier'>
+        & Readonly<{
+            slug: string | null;
+            displayName: string | null;
+            description: string | null;
+            kind: Group['kind'] | null;
+            status: GroupStatus | null;
+            joinMode: GroupJoinMode | null;
+            /** Sparse listing intent; omission preserves the current stored setting. */
+            directoryListing?: GroupDirectoryListing;
+            maxMembers: number | null;
+            maxSpectators: number | null;
+            maxSessionsPerMember: number | null;
+            metadata: Readonly<Group['metadata']> | null;
+            expiresAtEpochMs: number | null;
+            emptySinceEpochMs: number | null;
+            purgeAfterEpochMs: number | null;
+        }>;
+}
+
 export type GroupMutationCommand =
     | (GroupMutationCommandBase & {
         readonly operation: 'settleTimeline';
@@ -96,7 +121,7 @@ export type GroupMutationCommand =
         & Readonly<{
             operation: 'changeGroupSession';
             input: NullableActorInput & (GroupSessionChange | {
-                readonly action: 'settle-waitlist'; readonly groupCreatedAtEpochMs: number; readonly dueAtEpochMs: number;
+                readonly action: 'settle-waitlist'; readonly lobbyActivationId?: string; readonly groupCreatedAtEpochMs: number; readonly dueAtEpochMs: number;
                 readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number;
             } | GuestTransferCommand & { readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number });
         }>
@@ -134,32 +159,7 @@ export type GroupMutationCommand =
                 }>;
         }>
     )
-    | (
-        & GroupMutationCommandBase
-        & Readonly<{
-            operation: 'updateGroup';
-            input:
-                & NullableActorInput
-                & Pick<UpdateGroupRequest, 'roomDeadline' | 'roomClock' | 'roomLobby' | 'guestInvitationVerifier'>
-                & Readonly<{
-                    slug: string | null;
-                    displayName: string | null;
-                    description: string | null;
-                    kind: Group['kind'] | null;
-                    status: GroupStatus | null;
-                    joinMode: GroupJoinMode | null;
-                    /** Sparse listing intent; omission preserves the current stored setting. */
-                    directoryListing?: GroupDirectoryListing;
-                    maxMembers: number | null;
-                    maxSpectators: number | null;
-                    maxSessionsPerMember: number | null;
-                    metadata: Readonly<Group['metadata']> | null;
-                    expiresAtEpochMs: number | null;
-                    emptySinceEpochMs: number | null;
-                    purgeAfterEpochMs: number | null;
-                }>;
-        }>
-    )
+    | GroupUpdateCommand
     | (
         & GroupMutationCommandBase
         & Readonly<{
@@ -519,6 +519,8 @@ export interface GroupMutationIdempotencyRecord {
 }
 
 export interface GroupMutationRead {
+    readonly standbyLobbySeats?: StandbyLobbySeatsRead;
+    readonly standbySwitch?: import('../schedule/standby/read-standby-switch.ts').StandbySwitchRead;
     readonly guestTransportRows?: readonly RuntimeStateEntryValue<PersistedAuthSession>[];
     readonly sessionViewAudience: GroupSessionViewAudience | null;
     readonly sessionIntent: RuntimeStateEntryValue<StoredGroupSessionIntent> | null;
@@ -774,7 +776,11 @@ export interface GroupMutationPersistence {
 
 export type GroupMutationComputedWrite =
     & GroupMutationDomainWrite
-    & Readonly<{ persistence: GroupMutationPersistence; }>;
+    & Readonly<{
+        persistence: GroupMutationPersistence;
+        standbyReleases?: readonly GroupMutationComputedWrite[];
+        retiredStandbyObservations?: import('../../../runtime-state/observation/runtime-state-observation.ts').RuntimeStateObservations;
+    }>;
 
 export type GroupMutationComputed =
     | Readonly<{

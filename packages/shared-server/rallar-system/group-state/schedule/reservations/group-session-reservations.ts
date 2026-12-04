@@ -3,12 +3,14 @@ import {
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { allocateLiveStandby } from './live-standby-allocation.ts';
+import { changeStandbyPlace } from './change-standby-place.ts';
 import { countGroupSessionOccupiedSeats } from './count-group-session-occupied-seats.ts';
 import { MAX_SCHEDULED_PLACES, requireCurrentReservations } from './decode-group-session-reservations.ts';
 
 import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import {
-    allocateScheduledSeats,
+    allocateAdvanceSeats,
     replaceSessionWaitlist,
     type SessionAllocation,
     type SessionWaiter
@@ -16,6 +18,7 @@ import {
 
 /** Private account intent, never included in group snapshots or public events. */
 export interface GroupSessionReservations {
+    readonly standbyPriorityUntilEpochMs?: number;
     readonly waitlist?: readonly SessionWaiter[];
     readonly offerWindows?: SessionOfferWindows;
     readonly scheduleRevision: number;
@@ -23,7 +26,7 @@ export interface GroupSessionReservations {
 }
 
 export interface GroupSessionReservationInput extends SessionAllocation {
-    readonly action: 'reserve' | 'withdraw' | 'wait' | 'accept-offer' | 'reconfirm';
+    readonly action: 'reserve' | 'withdraw' | 'wait' | 'accept-offer' | 'reconfirm' | 'confirm-standby' | 'accept-standby';
     readonly eligibleUntilEpochMs?: number;
     readonly offerRevision?: number;
     readonly principalId: string;
@@ -36,6 +39,7 @@ export type GroupSessionReservationResult =
     | Readonly<{
         outcome: 'denied';
         reason:
+            | 'standby-unavailable'
             | 'full'
             | 'schedule-changed'
             | 'cancelled'
@@ -43,6 +47,14 @@ export type GroupSessionReservationResult =
             | 'offer-unavailable'
             | 'reconfirmation-unavailable';
     }>;
+
+/** Claims, withdrawals, admissions, transfers and deadline delivery settle the same capacity. */
+export function allocateScheduledSeats(input: SessionAllocation): GroupSessionReservations {
+    if (input.schedule.liveStandby && input.nowEpochMs >= toGroupSessionTiming(input.schedule,input.nowEpochMs).lobbyOpensAtEpochMs) {
+        return allocateLiveStandby(input).reservations;
+    }
+    return allocateAdvanceSeats(input);
+}
 
 export function computeGroupSessionReservation(
     reservation: GroupSessionReservationInput
@@ -67,6 +79,14 @@ export function computeGroupSessionReservation(
         outcome: 'accepted',
         reservations: allocateScheduledSeats({ ...reservation, reservations: next })
     });
+    if (action === 'accept-standby' && !reservation.reservations.waitlist?.some(row =>
+        row.principalId === principalId && row.state === 'standby-offered' && row.revision === reservation.offerRevision
+    )) {
+        return {outcome:'denied',reason:'offer-unavailable'};
+    }
+    if (action === 'confirm-standby' || action === 'accept-standby') {
+        return changeStandbyPlace({ ...reservation, reservations }, mine, action);
+    }
     if (action === 'withdraw') {
         return accepted(
             replaceSessionWaitlist({
@@ -131,6 +151,9 @@ export function computeGroupSessionReservation(
             return { outcome: 'denied', reason: 'full' };
         }
         others = others.filter((row) => row !== expired);
+    }
+    if ((action === 'reserve' || action === 'wait') && reservation.schedule.liveStandby && phase !== 'upcoming') {
+        return { outcome: 'denied', reason: 'standby-unavailable' };
     }
     if (action === 'wait') {
         if (mine && mine.state !== 'expired') {

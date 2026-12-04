@@ -11,6 +11,7 @@ import {
     decodeStoredGroupStateKey,
     decodeStoredGroupStateValue
 } from '../../persistence/group-state-persistence-contracts.ts';
+import { transferableSessionPrincipals } from './group-session-waitlist.ts';
 import { decodeGroupSessionReservations } from './decode-group-session-reservations.ts';
 import type { GroupSessionReservations } from './group-session-reservations.ts';
 
@@ -68,7 +69,7 @@ function decodeStoredGroupSessionReservations(value: JsonWireValue): StoredGroup
     requireExactOptionalKeys({
         value: stored,
         required: ['applicationId', 'workspaceId', 'groupId', 'scheduleRevision', 'principalIds'],
-        optional: ['alerts', 'pendingTransfers', 'waitlist', 'offerWindows'],
+        optional: ['alerts', 'pendingTransfers', 'waitlist', 'offerWindows', 'standbyPriorityUntilEpochMs'],
         label: 'Stored session reservations'
     });
     requireString(stored.applicationId, 'Reservation application');
@@ -78,6 +79,7 @@ function decodeStoredGroupSessionReservations(value: JsonWireValue): StoredGroup
         throw new TypeError('Expected a list of scheduled alert devices.');
     }
     const reservations = decodeGroupSessionReservations({
+        ...(stored.standbyPriorityUntilEpochMs !== undefined && {standbyPriorityUntilEpochMs:stored.standbyPriorityUntilEpochMs}),
         scheduleRevision: stored.scheduleRevision,
         principalIds: stored.principalIds,
         ...(stored.waitlist !== undefined && { waitlist: stored.waitlist }),
@@ -91,11 +93,7 @@ function decodeStoredGroupSessionReservations(value: JsonWireValue): StoredGroup
         ...(Array.isArray(stored.alerts) && { alerts: stored.alerts.map(decodeEventAlertConsent) }),
         ...(stored.pendingTransfers !== undefined &&
             {
-                pendingTransfers: decodePendingTransfers(stored.pendingTransfers, [
-                    ...reservations.principalIds,
-                    ...(reservations.waitlist ?? []).filter((row) => row.state === 'waiting' || row.state === 'offered')
-                        .map((row) => row.principalId)
-                ])
+                pendingTransfers: decodePendingTransfers(stored.pendingTransfers, transferableSessionPrincipals(reservations, -1))
             })
     };
 }

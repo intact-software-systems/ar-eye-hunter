@@ -1,4 +1,4 @@
-import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
+import { toBookingGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import type { GroupSessionDirectory } from '@shared-server/rallar-system/group-state/schedule/group-session-directory.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { SessionViewObservers } from '@shared/services/ws-queue-box-server/session-view-observers.ts';
@@ -75,7 +75,7 @@ class GuestBookingSocket {
         }
         this.received = true;
         try {
-            const { clientId } = await toRoomGuestCredential(this.room, proof);
+            const { clientId } = await toBookingGuestCredential(this.room, proof);
             const view = await this.input.directory.read(this.room, clientId, 'guest-booking');
             if (this.closed) return;
             if (!view?.schedule.guestBooking) {

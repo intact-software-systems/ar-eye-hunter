@@ -1,3 +1,4 @@
+import { readRuntimeStateObservationsCurrent } from '../../../../runtime-state/postgres/read-runtime-state-observations-current.ts';
 import type { PSqlSql } from '../../../../postgres/p-sql-sql.ts';
 import type { RuntimeStateGuardedBatchWrite } from '../../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { RuntimeStateWriteConflictError } from '../../../../runtime-state/optimistic-runtime-state-write.ts';
@@ -13,7 +14,7 @@ import type {
 
 export async function writeGroupMutation(
     transaction: PSqlSql,
-    computed: Pick<GroupMutationComputedWrite, 'persistence' | 'outboxWrites' | 'receipt'>
+    computed: Pick<GroupMutationComputedWrite, 'persistence' | 'outboxWrites' | 'receipt' | 'standbyReleases' | 'retiredStandbyObservations'>
 ): Promise<GroupMutationReceipt> {
     await executeGuardedGroupMutationBatch(transaction, computed.persistence.guardedBatch);
     if (computed.persistence.lifecyclePolicyWrite) {
@@ -25,6 +26,10 @@ export async function writeGroupMutation(
     for (const outboxWrite of computed.outboxWrites) {
         await writeAppOutboxInsert(transaction, outboxWrite);
     }
+    if (computed.retiredStandbyObservations && !await readRuntimeStateObservationsCurrent(transaction,computed.retiredStandbyObservations)) {
+        throw new RuntimeStateWriteConflictError();
+    }
+    for (const release of computed.standbyReleases ?? []) await writeGroupMutation(transaction, release);
     return computed.receipt;
 }
 

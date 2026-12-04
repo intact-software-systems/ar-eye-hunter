@@ -19,7 +19,7 @@ export function decodeGroupSessionReservations(value: unknown): GroupSessionRese
     requireExactOptionalKeys({
         value: reservations,
         required: ['scheduleRevision', 'principalIds'],
-        optional: ['waitlist', 'offerWindows'],
+        optional: ['waitlist', 'offerWindows', 'standbyPriorityUntilEpochMs'],
         label: 'Session reservations'
     });
     requirePositiveInteger(reservations.scheduleRevision, 'Reservation schedule revision');
@@ -37,7 +37,10 @@ export function decodeGroupSessionReservations(value: unknown): GroupSessionRese
     if ((reservations.waitlist === undefined) !== (reservations.offerWindows === undefined)) {
         throw new TypeError('Scheduled waiters require their offer windows.');
     }
+    const {standbyPriorityUntilEpochMs} = reservations;
+    if (standbyPriorityUntilEpochMs !== undefined) requireEpoch(standbyPriorityUntilEpochMs, 'Standby priority deadline');
     return {
+        ...(standbyPriorityUntilEpochMs !== undefined && {standbyPriorityUntilEpochMs}),
         scheduleRevision: Number(reservations.scheduleRevision),
         principalIds,
         ...(reservations.waitlist !== undefined && {
@@ -65,12 +68,17 @@ function decodeSessionWaitlist(value: unknown, booked: readonly string[]): Sessi
         }
         const eligibility = eligibleUntilEpochMs !== undefined ? { eligibleUntilEpochMs } : {};
         const { principalId, state } = row;
-        if (state === 'waiting' || state === 'expired') {
+        if (state === 'standby-waiting') {
+            requireExactKeys(fields,['principalId','state','scheduled'],'Confirmed standby waiter');
+            if (typeof row.scheduled !== 'boolean') throw new TypeError('Standby priority must be explicit.');
+            return {...eligibility,principalId,state,scheduled:row.scheduled};
+        }
+        if (state === 'waiting' || state === 'expired' || state === 'standby-invited') {
             requireExactKeys(fields, ['principalId', 'state'], 'Scheduled waiter');
             return { ...eligibility, principalId, state };
         }
         requireEpoch(row.expiresAtEpochMs, 'Scheduled seat deadline');
-        if (state === 'offered') {
+        if (state === 'offered' || state === 'standby-offered') {
             requireExactKeys(fields, ['principalId', 'state', 'revision', 'expiresAtEpochMs'], 'Scheduled seat offer');
             requirePositiveInteger(row.revision, 'Scheduled seat offer revision');
             return {
@@ -81,7 +89,7 @@ function decodeSessionWaitlist(value: unknown, booked: readonly string[]): Sessi
                 expiresAtEpochMs: row.expiresAtEpochMs
             };
         }
-        if (state !== 'reconfirm-waiter' && state !== 'reconfirm-holder') {
+        if (state !== 'reconfirm-waiter' && state !== 'reconfirm-holder' && state !== 'standby-accepted') {
             throw new TypeError('Unknown scheduled waitlist state.');
         }
         requireExactKeys(fields, ['principalId', 'state', 'expiresAtEpochMs'], 'Scheduled reconfirmation');
@@ -91,6 +99,7 @@ function decodeSessionWaitlist(value: unknown, booked: readonly string[]): Sessi
 
 export function requireCurrentReservations(reservation: GroupSessionSeatCountInput): GroupSessionReservations {
     const reservations = decodeGroupSessionReservations({
+        ...(reservation.reservations.standbyPriorityUntilEpochMs !== undefined && {standbyPriorityUntilEpochMs:reservation.reservations.standbyPriorityUntilEpochMs}),
         scheduleRevision: reservation.reservations.scheduleRevision,
         principalIds: reservation.reservations.principalIds,
         ...(reservation.reservations.waitlist &&

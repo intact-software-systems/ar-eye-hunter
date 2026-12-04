@@ -33,6 +33,7 @@ export async function prepareSeriesOccurrence(input: OccurrenceWriteInput) {
     const descriptor = action === 'create' ? mutationDescriptor({ ...identity, operation: 'createGroup', request: {
         ...actor, groupId: date.roomRef.groupId, createdByPrincipalId: mutation.actor.principalId, displayName: view.displayName,
         kind: 'room', joinMode: 'open', directoryListing: 'unlisted', maxMembers: view.capacity, guestBooking: true,
+        ...(view.liveStandby && { liveStandby: true }),
         retention: { mode: 'temporary' }, scheduledStartAtEpochMs: date.startsAtEpochMs
     } }) : action === 'accept-host' ? mutationDescriptor({ ...identity, operation: 'updateGroup', request: actor })
         : mutationDescriptor({ ...identity, operation: 'changeGroupSession', request: {
