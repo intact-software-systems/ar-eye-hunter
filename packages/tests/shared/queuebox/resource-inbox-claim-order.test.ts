@@ -1,7 +1,11 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
-import { compareResourceEntriesByDue } from '@shared/queuebox/resource-inbox/resource-inbox-claim-order.ts';
+import {
+    compareResourceEntriesByDue,
+    toResourceEntryDueEpochNanoseconds,
+    toResourceEntryDueInstant
+} from '@shared/queuebox/resource-inbox/resource-inbox-claim-order.ts';
 import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 const NOW = Temporal.Instant.from('2026-11-18T12:00:00Z');
@@ -24,6 +28,24 @@ describe('compareResourceEntriesByDue', () => {
 
     it('ties an undated row with a dated row due at its creation instant', () => {
         expect(compareResourceEntriesByDue(createEntry({ createdAt: NOW }), createEntry({ nextTs: NOW }))).toBe(0);
+    });
+});
+
+describe('toResourceEntryDueEpochNanoseconds', () => {
+    it('answers the due instant of a dated row and of an undated row, to the nanosecond', () => {
+        // The memory store orders by this number and IndexedDB by the instant: a difference would be two due orders.
+        const rows = [createEntry({ nextTs: NOW.add({ nanoseconds: 500 }) }), createEntry({ createdAt: NOW })];
+
+        expect(rows.map(toResourceEntryDueEpochNanoseconds))
+            .toEqual(rows.map((row) => toResourceEntryDueInstant(row).epochNanoseconds));
+    });
+
+    it('places an undated row whose creation time is not a time before every other row', () => {
+        // The memory queue is given such a row by the tests that fence a corrupt current row; it must still hold it.
+        const readable = createEntry({ createdAt: Temporal.Instant.fromEpochMilliseconds(0) });
+        const unreadable = { ...readable, audit: { ...readable.audit, createdTs: readable.audit.createdTs.toString() as never } };
+
+        expect(toResourceEntryDueEpochNanoseconds(unreadable)).toBeLessThan(toResourceEntryDueEpochNanoseconds(readable));
     });
 });
 

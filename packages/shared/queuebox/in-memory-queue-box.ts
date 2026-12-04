@@ -19,6 +19,10 @@ import {
 } from './compute-resource-inbox-release.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from './dequeue/dequeue-controller.ts';
 import { InMemoryQueueWorkIndex } from './in-memory-queue-work-index.ts';
+import {
+    readInMemoryQueueDueClaimEntries,
+    readInMemoryQueueDuePage
+} from './in-memory/in-memory-queue-due-read.ts';
 import { matchesQueueBoxCompletedRetention, type QueueBoxCompletedRetention } from './queue-box-completed-retention.ts';
 import {
     isIdempotentHandlerFinalizedRelease,
@@ -50,7 +54,6 @@ import {
     toResourceEntrySnapshot
 } from './resource-entry-observations.ts';
 import {
-    compareResourceEntriesByDue,
     resolveResourceInboxClaimOrder,
     toCreationOrderedEntries
 } from './resource-inbox/resource-inbox-claim-order.ts';
@@ -126,10 +129,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
             throw validated.left;
         }
         if (request.order === 'due') {
-            const now = this.now();
-            const entries = this.getDueOrderedEntries(new Set([request.typeId]), new Set([request.status]))
-                .filter((entry) => !isExpiredResourceEntry(entry, now));
-            return { entries: entries.slice(0, request.maxToRead).map(toResourceEntrySnapshot), nextCursor: null };
+            return readInMemoryQueueDuePage({ index: this.workIndex, entries: this.data, now: this.now() }, request);
         }
         const page = this.workIndex.read(request);
         return {
@@ -425,7 +425,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         const now = this.now();
         const claimedContexts = contextClaim === undefined ? undefined : new ResourceInboxClaimedContexts(contextClaim);
 
-        for (const candidate of observations?.values() ?? this.getClaimCandidates(typeIds, statusIds)) {
+        for (const candidate of observations?.values() ?? this.getClaimCandidates(typeIds, statusIds, now)) {
             if (reserved.size >= maxToReserve) {
                 break;
             }
@@ -644,26 +644,19 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     /** The rows a claim looks at, in its claim order; ties in either order keep arrival order. */
     private getClaimCandidates(
         typeIds: ReadonlySet<string>,
-        statusIds: ReadonlySet<EntityStatus>
+        statusIds: ReadonlySet<EntityStatus>,
+        now: Temporal.Instant
     ): Iterable<ResourceEntry> {
         if (resolveResourceInboxClaimOrder(statusIds) === 'due') {
-            return this.getDueOrderedEntries(typeIds, statusIds);
+            return readInMemoryQueueDueClaimEntries(
+                { index: this.workIndex, entries: this.data, now },
+                { typeIds, statusIds }
+            );
         }
         return toCreationOrderedEntries(
             this.getEntriesOf(typeIds, statusIds),
             (entry) => entry.audit.createdTs
         );
-    }
-
-    /**
-     * The key index holds no arrival order, and due ties fall to arrival, so due order is read from the entry map,
-     * whose iteration order is arrival order.
-     */
-    private getDueOrderedEntries(
-        typeIds: ReadonlySet<string>,
-        statusIds: ReadonlySet<EntityStatus>
-    ): ResourceEntry[] {
-        return this.getEntriesOf(typeIds, statusIds).sort(compareResourceEntriesByDue);
     }
 
     private getEntriesOf(typeIds: ReadonlySet<string>, statusIds: ReadonlySet<EntityStatus>): ResourceEntry[] {

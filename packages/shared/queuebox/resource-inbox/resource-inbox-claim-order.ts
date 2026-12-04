@@ -32,6 +32,24 @@ export function toResourceEntryDueInstant(entry: ResourceEntry): Temporal.Instan
         Temporal.Instant.fromEpochMilliseconds(toCreatedAtEpochMs(entry.audit.createdTs));
 }
 
+const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
+const UNREADABLE_CREATION_DUE_EPOCH_NANOSECONDS = BigInt(Number.MIN_SAFE_INTEGER);
+
+/**
+ * `toResourceEntryDueInstant` in epoch nanoseconds, for an order kept in numbers as rows are written. The memory store
+ * holds whatever row it is given, so it holds an undated row whose creation time is not a time: no instant can be made
+ * of it, and it is placed before every other row rather than refused.
+ */
+export function toResourceEntryDueEpochNanoseconds(entry: ResourceEntry): bigint {
+    if (entry.dequeueAudit.nextTs !== undefined) {
+        return entry.dequeueAudit.nextTs.epochNanoseconds;
+    }
+    const createdAtMs = toCreatedAtEpochMs(entry.audit.createdTs);
+    return Number.isInteger(createdAtMs)
+        ? BigInt(createdAtMs) * NANOSECONDS_PER_MILLISECOND
+        : UNREADABLE_CREATION_DUE_EPOCH_NANOSECONDS;
+}
+
 /** Due order as the IndexedDB and memory stores keep it: by `toResourceEntryDueInstant`; 0 on a tie. */
 export function compareResourceEntriesByDue(left: ResourceEntry, right: ResourceEntry): number {
     return Temporal.Instant.compare(toResourceEntryDueInstant(left), toResourceEntryDueInstant(right));

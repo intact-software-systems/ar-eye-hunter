@@ -1,172 +1,251 @@
+import type { Temporal } from '@js-temporal/polyfill';
+
+import {
+    getPersistentOrderedTreeItem,
+    getPersistentOrderedTreeItemsAfter,
+    insertPersistentOrderedTreeItem,
+    removePersistentOrderedTreeItem,
+    type PersistentOrderedTree
+} from './in-memory/persistent-ordered-tree.ts';
 import type { ResourceInboxWorkPage } from './queue-box-types.ts';
-import type { ResourceEntry } from './ResourceEntry.ts';
+import { toResourceEntryDueEpochNanoseconds } from './resource-inbox/resource-inbox-claim-order.ts';
+import type { EntityStatus, ResourceEntry } from './ResourceEntry.ts';
 
 export namespace InMemoryQueueWorkIndex {
-    export interface Node {
-        readonly key: string;
-        readonly height: number;
-        readonly left: Node | null;
-        readonly right: Node | null;
-    }
-
     export interface Page {
         readonly keys: readonly string[];
         readonly nextCursor: ResourceInboxWorkPage.Cursor | null;
     }
+
+    /** A key's place in the due order of its type and status. */
+    export interface Placement {
+        readonly key: string;
+        /** The key's turn in the entry map's insertion order: kept while the index holds the key, new after a removal. */
+        readonly arrival: number;
+        /** The row's due instant in epoch nanoseconds (`toResourceEntryDueEpochNanoseconds`). */
+        readonly dueAtEpochNs: bigint;
+        /** Whether the row carries a next time. */
+        readonly dated: boolean;
+    }
+
+    export interface DueRead {
+        readonly typeIds: Iterable<string>;
+        readonly statusIds: Iterable<EntityStatus>;
+        /** A row whose next time is later is not read; null reads every row. A row with no next time is always read. */
+        readonly nextTimeAtOrBefore: Temporal.Instant | null;
+    }
 }
 
-/** An index of queue-owned keys; message values remain in InMemoryQueueBox. */
+type PlacementTree = PersistentOrderedTree.Node<InMemoryQueueWorkIndex.Placement> | null;
+
+/**
+ * One type and status's keys three times over: in key order, and in due order with the rows that carry a next time
+ * apart from those that do not. A claim takes an undated row whatever its creation instant, so a read bounded by a
+ * next time stops in the dated tree alone.
+ */
+interface QueueWorkScope {
+    readonly byKey: PlacementTree;
+    readonly dated: PlacementTree;
+    readonly undated: PlacementTree;
+}
+
+interface DueStreamHead {
+    readonly stream: Iterator<InMemoryQueueWorkIndex.Placement>;
+    placement: InMemoryQueueWorkIndex.Placement;
+}
+
+const EMPTY_SCOPE: QueueWorkScope = { byKey: null, dated: null, undated: null };
+
+/**
+ * An index of queue-owned keys; message values remain in InMemoryQueueBox. Every tree is persistent, so a copy holds
+ * the roots and no write copies the keys it does not move.
+ */
 export class InMemoryQueueWorkIndex {
-    private readonly rootsByTypeAndStatus = new Map<string, InMemoryQueueWorkIndex.Node>();
+    private readonly scopes = new Map<string, QueueWorkScope>();
+    private nextArrival = 0;
 
     clone(): InMemoryQueueWorkIndex {
         const copy = new InMemoryQueueWorkIndex();
-        for (const [scope, root] of this.rootsByTypeAndStatus) {
-            copy.rootsByTypeAndStatus.set(scope, root);
+        for (const [scopeId, scope] of this.scopes) {
+            copy.scopes.set(scopeId, scope);
         }
+        copy.nextArrival = this.nextArrival;
         return copy;
     }
 
     /** Reads in key order; the caller validates the request. */
     read(request: ResourceInboxWorkPage.Request): InMemoryQueueWorkIndex.Page {
-        const root = this.rootsByTypeAndStatus.get(JSON.stringify([request.typeId, request.status])) ?? null;
-        const selected = readQueueWorkKeys(root, request.cursor?.position, request.maxToRead);
+        const scope = this.scopes.get(toScopeId(request.typeId, request.status)) ?? EMPTY_SCOPE;
+        const after = request.cursor?.position;
+        const keys: string[] = [];
+        for (const placement of getPersistentOrderedTreeItemsAfter(scope.byKey, locateKeyAfter(after))) {
+            keys.push(placement.key);
+            if (keys.length === request.maxToRead) {
+                break;
+            }
+        }
         return {
-            keys: selected,
-            nextCursor: selected.length === request.maxToRead
-                ? { typeId: request.typeId, status: request.status, position: selected[selected.length - 1] }
+            keys,
+            nextCursor: keys.length === request.maxToRead
+                ? { typeId: request.typeId, status: request.status, position: keys[keys.length - 1] }
                 : null
         };
     }
 
+    /**
+     * The keys of these types and statuses in due order, ties in arrival order, read one at a time from the index
+     * as it is now: a later write does not change what the read answers.
+     */
+    readDue(read: InMemoryQueueWorkIndex.DueRead): Iterable<InMemoryQueueWorkIndex.Placement> {
+        const lastEpochNs = read.nextTimeAtOrBefore?.epochNanoseconds;
+        const statusIds = [...read.statusIds];
+        const scopes = [...read.typeIds].flatMap((typeId) =>
+            statusIds.flatMap((status) => this.scopes.get(toScopeId(typeId, status)) ?? [])
+        );
+        return mergeDueOrderedPlacements(scopes.flatMap((scope) => [
+            readDatedPlacements(scope.dated, lastEpochNs),
+            getPersistentOrderedTreeItemsAfter(scope.undated, locateFirst)
+        ]));
+    }
+
+    /**
+     * `previous` names the type and status the key is held under; the key's arrival and due place are the index's
+     * own, so a row whose next time moves is re-placed and a key the index does not hold arrives now.
+     */
     replace(key: string, previous: ResourceEntry | undefined, entry: ResourceEntry): void {
-        if (previous?.typeId === entry.typeId && previous?.status === entry.status) {
+        const held = this.getPlacement(key, previous);
+        const placement = toPlacement(key, entry, held?.arrival ?? this.nextArrival);
+        if (held === undefined) {
+            this.nextArrival += 1;
+        }
+        else if (
+            previous?.typeId === entry.typeId && previous.status === entry.status &&
+            held.dated === placement.dated && compareDuePlacements(held, placement) === 0
+        ) {
             return;
         }
         this.remove(key, previous);
-        const scope = JSON.stringify([entry.typeId, entry.status]);
-        const root = this.rootsByTypeAndStatus.get(scope) ?? null;
-        this.rootsByTypeAndStatus.set(scope, insertQueueWorkKey(root, key));
+        const scopeId = toScopeId(entry.typeId, entry.status);
+        this.scopes.set(scopeId, toScopeWith(this.scopes.get(scopeId) ?? EMPTY_SCOPE, placement));
     }
 
     remove(key: string, entry: ResourceEntry | undefined): void {
-        if (entry === undefined) {
+        const held = this.getPlacement(key, entry);
+        if (entry === undefined || held === undefined) {
             return;
         }
-        const scope = JSON.stringify([entry.typeId, entry.status]);
-        const root = removeQueueWorkKey(this.rootsByTypeAndStatus.get(scope) ?? null, key);
-        if (root === null) {
-            this.rootsByTypeAndStatus.delete(scope);
+        const scopeId = toScopeId(entry.typeId, entry.status);
+        const scope = toScopeWithout(this.scopes.get(scopeId) ?? EMPTY_SCOPE, held);
+        if (scope.byKey === null) {
+            this.scopes.delete(scopeId);
         }
         else {
-            this.rootsByTypeAndStatus.set(scope, root);
+            this.scopes.set(scopeId, scope);
         }
     }
+
+    private getPlacement(
+        key: string,
+        entry: ResourceEntry | undefined
+    ): InMemoryQueueWorkIndex.Placement | undefined {
+        const scope = entry === undefined ? undefined : this.scopes.get(toScopeId(entry.typeId, entry.status));
+        return getPersistentOrderedTreeItem(scope?.byKey ?? null, locateKey(key));
+    }
 }
 
-/** AVL updates rebuild only the search path; unrelated queue keys never move. */
-function insertQueueWorkKey(root: InMemoryQueueWorkIndex.Node | null, key: string): InMemoryQueueWorkIndex.Node {
-    if (root === null) {
-        return createQueueWorkNode(key, null, null);
-    }
-    if (key === root.key) {
-        return root;
-    }
-    return balanceQueueWorkNode(
-        key < root.key
-            ? createQueueWorkNode(root.key, insertQueueWorkKey(root.left, key), root.right)
-            : createQueueWorkNode(root.key, root.left, insertQueueWorkKey(root.right, key))
-    );
+function toScopeId(typeId: string, status: EntityStatus): string {
+    return JSON.stringify([typeId, status]);
 }
 
-function removeQueueWorkKey(root: InMemoryQueueWorkIndex.Node | null, key: string): InMemoryQueueWorkIndex.Node | null {
-    if (root === null) {
-        return null;
-    }
-    if (key < root.key) {
-        return balanceQueueWorkNode(createQueueWorkNode(root.key, removeQueueWorkKey(root.left, key), root.right));
-    }
-    if (key > root.key) {
-        return balanceQueueWorkNode(createQueueWorkNode(root.key, root.left, removeQueueWorkKey(root.right, key)));
-    }
-    if (root.left === null || root.right === null) {
-        return root.left ?? root.right;
-    }
-    let successor = root.right;
-    while (successor.left !== null) {
-        successor = successor.left;
-    }
-    return balanceQueueWorkNode(
-        createQueueWorkNode(successor.key, root.left, removeQueueWorkKey(root.right, successor.key))
-    );
+function toPlacement(key: string, entry: ResourceEntry, arrival: number): InMemoryQueueWorkIndex.Placement {
+    return {
+        key,
+        arrival,
+        dueAtEpochNs: toResourceEntryDueEpochNanoseconds(entry),
+        dated: entry.dequeueAudit.nextTs !== undefined
+    };
 }
 
-function createQueueWorkNode(
-    key: string,
-    left: InMemoryQueueWorkIndex.Node | null,
-    right: InMemoryQueueWorkIndex.Node | null
-): InMemoryQueueWorkIndex.Node {
-    return { key, left, right, height: 1 + Math.max(left?.height ?? 0, right?.height ?? 0) };
+function toScopeWith(scope: QueueWorkScope, placement: InMemoryQueueWorkIndex.Placement): QueueWorkScope {
+    const dueOrder = placement.dated ? 'dated' : 'undated';
+    return {
+        ...scope,
+        byKey: insertPersistentOrderedTreeItem(scope.byKey, placement, locateKey(placement.key)),
+        [dueOrder]: insertPersistentOrderedTreeItem(scope[dueOrder], placement, locateDue(placement))
+    };
 }
 
-function balanceQueueWorkNode(root: InMemoryQueueWorkIndex.Node): InMemoryQueueWorkIndex.Node {
-    const difference = (root.left?.height ?? 0) - (root.right?.height ?? 0);
-    if (difference > 1) {
-        const left = root.left!;
-        return rotateQueueWorkRight(
-            (left.left?.height ?? 0) >= (left.right?.height ?? 0)
-                ? root
-                : createQueueWorkNode(root.key, rotateQueueWorkLeft(left), root.right)
+function toScopeWithout(scope: QueueWorkScope, placement: InMemoryQueueWorkIndex.Placement): QueueWorkScope {
+    const dueOrder = placement.dated ? 'dated' : 'undated';
+    return {
+        ...scope,
+        byKey: removePersistentOrderedTreeItem(scope.byKey, locateKey(placement.key)),
+        [dueOrder]: removePersistentOrderedTreeItem(scope[dueOrder], locateDue(placement))
+    };
+}
+
+function locateKey(key: string): PersistentOrderedTree.Locate<InMemoryQueueWorkIndex.Placement> {
+    return (held) => key < held.key ? -1 : key > held.key ? 1 : 0;
+}
+
+/** The position after `after`, so the read starts at the next key; absent, the position before every key. */
+function locateKeyAfter(after: string | undefined): PersistentOrderedTree.Locate<InMemoryQueueWorkIndex.Placement> {
+    return after === undefined ? locateFirst : (held) => after < held.key ? -1 : 1;
+}
+
+function locateFirst(): number {
+    return -1;
+}
+
+function locateDue(
+    placement: InMemoryQueueWorkIndex.Placement
+): PersistentOrderedTree.Locate<InMemoryQueueWorkIndex.Placement> {
+    return (held) => compareDuePlacements(placement, held);
+}
+
+function compareDuePlacements(
+    left: InMemoryQueueWorkIndex.Placement,
+    right: InMemoryQueueWorkIndex.Placement
+): number {
+    if (left.dueAtEpochNs === right.dueAtEpochNs) {
+        return left.arrival - right.arrival;
+    }
+    return left.dueAtEpochNs < right.dueAtEpochNs ? -1 : 1;
+}
+
+function* readDatedPlacements(
+    dated: PlacementTree,
+    lastEpochNs: bigint | undefined
+): Generator<InMemoryQueueWorkIndex.Placement> {
+    for (const placement of getPersistentOrderedTreeItemsAfter(dated, locateFirst)) {
+        if (lastEpochNs !== undefined && placement.dueAtEpochNs > lastEpochNs) {
+            return;
+        }
+        yield placement;
+    }
+}
+
+/** Every stream is in due order; the earliest head is read next, and only the stream it came from reads on. */
+function* mergeDueOrderedPlacements(
+    streams: readonly Iterator<InMemoryQueueWorkIndex.Placement>[]
+): Generator<InMemoryQueueWorkIndex.Placement> {
+    const heads = streams.flatMap(toDueStreamHead);
+    while (heads.length > 0) {
+        const earliest = heads.reduce((left, right) =>
+            compareDuePlacements(right.placement, left.placement) < 0 ? right : left
         );
+        yield earliest.placement;
+        const next = earliest.stream.next();
+        if (next.done === true) {
+            heads.splice(heads.indexOf(earliest), 1);
+        }
+        else {
+            earliest.placement = next.value;
+        }
     }
-    if (difference < -1) {
-        const right = root.right!;
-        return rotateQueueWorkLeft(
-            (right.right?.height ?? 0) >= (right.left?.height ?? 0)
-                ? root
-                : createQueueWorkNode(root.key, root.left, rotateQueueWorkRight(right))
-        );
-    }
-    return root;
 }
 
-function rotateQueueWorkLeft(root: InMemoryQueueWorkIndex.Node): InMemoryQueueWorkIndex.Node {
-    const right = root.right!;
-    return createQueueWorkNode(right.key, createQueueWorkNode(root.key, root.left, right.left), right.right);
-}
-
-function rotateQueueWorkRight(root: InMemoryQueueWorkIndex.Node): InMemoryQueueWorkIndex.Node {
-    const left = root.left!;
-    return createQueueWorkNode(left.key, left.left, createQueueWorkNode(root.key, left.right, root.right));
-}
-
-function readQueueWorkKeys(
-    root: InMemoryQueueWorkIndex.Node | null,
-    after: string | undefined,
-    maxToRead: number
-): readonly string[] {
-    const path: InMemoryQueueWorkIndex.Node[] = [];
-    const keys: string[] = [];
-    let current = root;
-    while (current !== null || path.length > 0) {
-        while (current !== null) {
-            if (after === undefined || current.key > after) {
-                path.push(current);
-                current = current.left;
-            }
-            else {
-                current = current.right;
-            }
-        }
-        const next = path.pop();
-        if (next === undefined) {
-            break;
-        }
-        keys.push(next.key);
-        if (keys.length === maxToRead) {
-            break;
-        }
-        current = next.right;
-    }
-    return keys;
+function toDueStreamHead(stream: Iterator<InMemoryQueueWorkIndex.Placement>): DueStreamHead[] {
+    const next = stream.next();
+    return next.done === true ? [] : [{ stream, placement: next.value }];
 }
