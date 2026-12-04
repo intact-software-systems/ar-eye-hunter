@@ -1,14 +1,6 @@
-import type { Timers } from '../../resilience/timers.ts';
+import type { Timers } from './timers.ts';
 
-/**
- * How long any one step of the runner that is not running turns -- a claim with its successor claim, an expedited
- * claim, the finalize sweep and selection, or the release flush -- may hold the turns waiting before they run at once.
- * It bounds each step, not a turn's wait in all: a chain of steps can hold a turn for a multiple of it. The slowest single claim measured on a slow runner, a repair-hint claim of
- * 2.4 s, finishes inside it, so turns run beside a batch only behind an outlier claim.
- */
-export const AL_WORK_TURN_MAX_WAIT_MS = 3_000;
-
-export namespace ALWorkTurnQueue {
+export namespace BoundedTurnQueue {
     export interface Config {
         /** At most this many turns wait; one offered past it is refused. */
         readonly maxWaiting: number;
@@ -26,8 +18,8 @@ export namespace ALWorkTurnQueue {
  * turns counts toward no bound, so a turn never leaves for waiting behind other turns. Closing starts every waiting
  * turn at once, so none waits for a runner that will not come back to the queue. Each turn runs once.
  */
-export class ALWorkTurnQueue {
-    private readonly config: ALWorkTurnQueue.Config;
+export class BoundedTurnQueue {
+    private readonly config: BoundedTurnQueue.Config;
     /** Each waiting turn's run, which settles its caller's answer and never rejects. */
     private readonly waiting: Array<() => Promise<void>> = [];
     private accepting = false;
@@ -35,7 +27,7 @@ export class ALWorkTurnQueue {
     private overdue = false;
     private cancelStepBound: () => void = () => {};
 
-    constructor(config: ALWorkTurnQueue.Config) {
+    constructor(config: BoundedTurnQueue.Config) {
         if (!Number.isSafeInteger(config.maxWaiting) || config.maxWaiting < 1) {
             throw new RangeError('A bounded turn queue takes at least one turn');
         }
