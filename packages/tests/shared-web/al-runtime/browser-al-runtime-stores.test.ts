@@ -71,8 +71,8 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 
 import {
+    createFirstServerReceipt,
     createOutboundTestRuntimeFor,
-    createServerReceipt,
     createWsClientMintingPlanner,
     readOutboundTestAdmission
 } from '../../shared/alm/outbound-runtime-test-fixture.ts';
@@ -1006,7 +1006,7 @@ async function sendReceiptedRoomBroadcast(
     );
     const sent = await ws.enqueueIfAbsent(message);
     expect(sent.verdict.kind, sent.reason).toBe('admitted');
-    expect(await ws.acceptReceipt(createServerReceipt(sent.message, 'admitted', recipientPeerIds)))
+    expect(await ws.acceptReceipt(createFirstServerReceipt({ message: sent.message, phase: 'admitted', expectedRecipientPeerIds: recipientPeerIds })))
         .toEqual({ kind: 'committed' });
     return sent.message;
 }

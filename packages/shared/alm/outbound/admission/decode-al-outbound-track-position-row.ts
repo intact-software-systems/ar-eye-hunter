@@ -18,8 +18,9 @@ export function decodeALOutboundTrackPositionRow(value: unknown): ALOutboundTrac
 }
 
 /**
- * The recipients' positions a sent row's first recording read, `0` for one never sent the track; an absent field is
- * `null`, as a row written before positions were kept reads.
+ * The recipients' positions a sent row's first recording read, `0` for one never sent the track. Nothing recorded
+ * reads `null`: a stored row or payload omits the field, and an effect payload not yet stored holds `null`, which the
+ * effect store decodes before it writes.
  */
 export function decodeALOutboundSentPositionRecord(value: unknown): Readonly<Record<string, number>> | null {
     return value === undefined || value === null
