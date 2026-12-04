@@ -9,7 +9,7 @@ import type {
     RtcTopologyReplayPort
 } from './rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
-import { writeRtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
+import type { RtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
 
 export type RtcTopologyReplayPublisherPageOutcome = 'done' | 'more' | 'failed';
 
@@ -19,6 +19,7 @@ export namespace RtcTopologyReplayPageProcessor {
         readonly repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
         readonly entryHandler: RtcTopologyReplayEntryHandler;
         readonly hydrateGap: (signal: AbortSignal) => Promise<void>;
+        readonly failureLog: RtcTopologyReplayTurnFailureLog;
         readonly diagnostics?: RtcTopologyReplayDiagnosticsSink;
     }
 
@@ -34,6 +35,7 @@ export class RtcTopologyReplayPageProcessor {
     readonly #repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
     readonly #entryHandler: RtcTopologyReplayEntryHandler;
     readonly #hydrateGap: (signal: AbortSignal) => Promise<void>;
+    readonly #failureLog: RtcTopologyReplayTurnFailureLog;
     readonly #diagnostics: RtcTopologyReplayDiagnosticsSink | undefined;
 
     constructor(dependencies: RtcTopologyReplayPageProcessor.Dependencies) {
@@ -41,6 +43,7 @@ export class RtcTopologyReplayPageProcessor {
         this.#repository = dependencies.repository;
         this.#entryHandler = dependencies.entryHandler;
         this.#hydrateGap = dependencies.hydrateGap;
+        this.#failureLog = dependencies.failureLog;
         this.#diagnostics = dependencies.diagnostics;
     }
 
@@ -101,7 +104,7 @@ export class RtcTopologyReplayPageProcessor {
                     lastHandledSequence
                 });
                 if (!signal.aborted) {
-                    writeRtcTopologyReplayTurnFailureLog({ publisherStreamId, error: toError(error) });
+                    this.#failureLog.writeEntryFailure(publisherStreamId, toError(error));
                 }
                 return 'failed';
             }

@@ -10,10 +10,14 @@ import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-dia
 import { RtcTopologyReplayDrain } from './rtc-topology-replay-drain.ts';
 import { RtcTopologyReplayPageProcessor } from './rtc-topology-replay-page-processor.ts';
 import {
+    RTC_TOPOLOGY_REPLAY_FAILURE_LOG_INTERVAL_MS,
+    RTC_TOPOLOGY_REPLAY_FAILURE_LOG_MAX_PUBLISHERS
+} from './rtc-topology-replay-policy.ts';
+import {
     defaultRtcTopologyReplayScheduler,
     type RtcTopologyReplayServiceScheduler
 } from './rtc-topology-replay-scheduler.ts';
-import { writeRtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
+import { RtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
 
 export namespace RtcTopologyReplayService {
     export interface Dependencies {
@@ -35,6 +39,7 @@ export class RtcTopologyReplayService {
     readonly #scheduler: RtcTopologyReplayServiceScheduler;
     readonly #onHealthFailure: (error: Error) => void;
     readonly #diagnostics: RtcTopologyReplayDiagnosticsSink | undefined;
+    readonly #failureLog: RtcTopologyReplayTurnFailureLog;
     readonly #drain: RtcTopologyReplayDrain;
     readonly #abort = new AbortController();
     #startPromise: Promise<void> | undefined;
@@ -51,11 +56,18 @@ export class RtcTopologyReplayService {
         this.#scheduler = dependencies.scheduler ?? defaultRtcTopologyReplayScheduler;
         this.#onHealthFailure = dependencies.onHealthFailure;
         this.#diagnostics = dependencies.diagnostics;
+        const scheduler = this.#scheduler;
+        this.#failureLog = new RtcTopologyReplayTurnFailureLog({
+            nowMs: () => scheduler.nowMs(),
+            intervalMs: RTC_TOPOLOGY_REPLAY_FAILURE_LOG_INTERVAL_MS,
+            maxPublishers: RTC_TOPOLOGY_REPLAY_FAILURE_LOG_MAX_PUBLISHERS
+        });
         const pageProcessor = new RtcTopologyReplayPageProcessor({
             consumerStreamId: dependencies.consumerStreamId,
             repository: dependencies.repository,
             entryHandler: dependencies.entryHandler,
             hydrateGap: dependencies.hydrateGap,
+            failureLog: this.#failureLog,
             diagnostics: dependencies.diagnostics
         });
         this.#drain = new RtcTopologyReplayDrain({
@@ -63,6 +75,7 @@ export class RtcTopologyReplayService {
             repository: dependencies.repository,
             pageProcessor,
             policy: dependencies.policy,
+            failureLog: this.#failureLog,
             diagnostics: dependencies.diagnostics
         });
     }
@@ -149,7 +162,7 @@ export class RtcTopologyReplayService {
             }
             if (turn.left) {
                 if (!this.#abort.signal.aborted) {
-                    writeRtcTopologyReplayTurnFailureLog(turn.left);
+                    this.#failureLog.writeTurnFailure(turn.left);
                 }
             }
             else if (turn.right === 'more' && !this.#stopped) {

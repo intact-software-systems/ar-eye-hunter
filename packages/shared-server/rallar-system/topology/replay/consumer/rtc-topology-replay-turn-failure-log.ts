@@ -1,16 +1,55 @@
+import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { toErrorSummaryLine } from '@shared/resilience/to-error.ts';
 
-export interface RtcTopologyReplayTurnFailure {
-    /** The publisher stream the turn was reading when it failed; null when it failed discovering publishers. */
-    readonly publisherStreamId: string | null;
-    readonly error: Error;
+import type { RtcTopologyReplayTurnFailure } from './rtc-topology-replay-contracts.ts';
+
+export namespace RtcTopologyReplayTurnFailureLog {
+    export interface Dependencies {
+        readonly nowMs: () => number;
+        readonly intervalMs: number;
+        readonly maxPublishers: number;
+    }
 }
 
-export function writeRtcTopologyReplayTurnFailureLog(failure: RtcTopologyReplayTurnFailure): void {
-    const reading = failure.publisherStreamId === null
-        ? 'before reading any publisher stream'
-        : `reading publisher stream ${failure.publisherStreamId}`;
-    console.warn(
-        `RTC topology replay turn failed ${reading}; the next turn retries it. ${toErrorSummaryLine(failure.error)}`
-    );
+/**
+ * One warning line per publisher stream per interval, the no-publisher case (a failed discovery) keyed as null. A
+ * publisher whose turn succeeds is cleared, so its next failure logs at once.
+ */
+export class RtcTopologyReplayTurnFailureLog {
+    readonly #nowMs: () => number;
+    readonly #writtenAtByPublisher: LatestRepository<string | null, number>;
+
+    constructor(dependencies: RtcTopologyReplayTurnFailureLog.Dependencies) {
+        this.#nowMs = dependencies.nowMs;
+        this.#writtenAtByPublisher = new LatestRepository({
+            ttlMs: dependencies.intervalMs,
+            maxEntries: dependencies.maxPublishers
+        });
+    }
+
+    writeTurnFailure(failure: RtcTopologyReplayTurnFailure): void {
+        const activity = failure.publisherStreamId === null
+            ? 'before reading any publisher stream'
+            : `reading publisher stream ${failure.publisherStreamId}`;
+        this.#write(failure.publisherStreamId, activity, failure.error);
+    }
+
+    writeEntryFailure(publisherStreamId: string, error: Error): void {
+        this.#write(publisherStreamId, `handling an entry from publisher stream ${publisherStreamId}`, error);
+    }
+
+    clearFailure(publisherStreamId: string | null): void {
+        this.#writtenAtByPublisher.delete(publisherStreamId);
+    }
+
+    #write(publisherStreamId: string | null, activity: string, error: Error): void {
+        const nowMs = this.#nowMs();
+        if (this.#writtenAtByPublisher.readAt(publisherStreamId, nowMs) !== undefined) {
+            return;
+        }
+        this.#writtenAtByPublisher.acceptAt({ key: publisherStreamId, value: nowMs, nowEpochMs: nowMs });
+        console.warn(
+            `RTC topology replay turn failed ${activity}; the next turn retries it. ${toErrorSummaryLine(error)}`
+        );
+    }
 }

@@ -266,6 +266,7 @@ function operationCountingScheduler(
     operations: MutableOperationCounts
 ): RtcTopologyReplayServiceScheduler {
     return {
+        nowMs: () => Date.now(),
         repeat: () => () => undefined,
         yield: () => {
             operations.yieldedTurns += 1;

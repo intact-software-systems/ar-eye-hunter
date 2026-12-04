@@ -2,6 +2,7 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 export interface RtcTopologyReplayServiceScheduler {
+    nowMs(): number;
     repeat(task: () => void, intervalMs: number): () => void;
     yield(): Promise<void>;
 }
@@ -19,6 +20,7 @@ export function rotateRtcTopologyReplayPublishers<T>(
 const timers = createDefaultTimers();
 
 export const defaultRtcTopologyReplayScheduler: RtcTopologyReplayServiceScheduler = {
+    nowMs: () => timers.nowMs(),
     repeat: (task, intervalMs) => startRepeating({ timers, intervalMs, firstRun: 'after-interval', run: task }),
     yield: () => new Promise<void>((resolve) => timers.schedule(resolve, 0))
 };

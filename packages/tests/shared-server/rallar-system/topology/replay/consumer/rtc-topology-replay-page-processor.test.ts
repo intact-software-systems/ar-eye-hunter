@@ -5,13 +5,16 @@ import { computeRtcTopologyPublicationOutbox } from '@shared-server/rallar-syste
 import type { RtcTopologyReplayDiagnosticsEvent } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-diagnostics.ts';
 import { RtcTopologyReplayEntryHandlerService } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.ts';
 import { RtcTopologyReplayPageProcessor } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-page-processor.ts';
+import { RtcTopologyReplayTurnFailureLog } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-turn-failure-log.ts';
 import type { RtcTopologyDeliveryLogEntry } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isKeysEqual, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
+    afterEach,
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import { FakeRuntimeStateRepository } from '../../../../runtime-state/test-support/fake-runtime-state-repository.ts';
@@ -25,6 +28,10 @@ const PUBLISHER_STREAM_ID = '00000000-0000-4000-8000-000000000007';
 const DATABASE_NOW_EPOCH_MS = 100;
 
 describe('RtcTopologyReplayPageProcessor', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('advances past an expired retention entry as a gap, re-hydrates, and moves the cursor over the later rows', async () => {
         const replay = await createReplayPage('expired-retention');
 
@@ -42,6 +49,7 @@ describe('RtcTopologyReplayPageProcessor', () => {
 
     it('stalls on a malformed v4 publication row as corruption without hydrating', async () => {
         const replay = await createReplayPage('malformed-v4');
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
         await expect(replay.processor.process(replay.input)).resolves.toBe('failed');
 
@@ -50,6 +58,9 @@ describe('RtcTopologyReplayPageProcessor', () => {
             { kind: 'entry', outcome: 'current-repair' },
             { kind: 'cursor', outcome: 'advanced' }
         ]);
+        expect(warn.mock.calls).toHaveLength(1);
+        expect(warn.mock.calls[0]).toHaveLength(1);
+        expect(warn.mock.calls[0]![0]).toContain(`handling an entry from publisher stream ${PUBLISHER_STREAM_ID}`);
     });
 });
 
@@ -100,6 +111,7 @@ async function createReplayPage(secondRow: 'expired-retention' | 'malformed-v4')
                 }
             }
         }),
+        failureLog: new RtcTopologyReplayTurnFailureLog({ nowMs: () => 1_000, intervalMs: 60_000, maxPublishers: 10 }),
         hydrateGap: async () => {
             timeline.push('hydrate');
         },
