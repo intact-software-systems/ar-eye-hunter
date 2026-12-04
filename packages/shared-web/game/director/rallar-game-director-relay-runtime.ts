@@ -63,6 +63,8 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
             RallarGameEnvelope<TSnapshot>
         >
         | undefined;
+    /** The latest sync request made while no fresh director was known; the next fresh director receives it. */
+    private heldSyncPayload: object | undefined;
 
     constructor(
         input: RallarGameDirectorRelayRuntime.Input<TInput, TIntent, TSnapshot, TEvent, TPresence>
@@ -77,6 +79,7 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
     stop(): void {
         this.relay?.stop();
         this.relay = undefined;
+        this.heldSyncPayload = undefined;
     }
 
     /** The director's own intent is routed here and claims nothing: only the WS server arbitrates a claim. */
@@ -132,12 +135,14 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
             return stoppedResult();
         }
 
+        const syncPayload = payload ?? {};
         const director = this.input.readFreshDirectorStatus();
         if (!director) {
-            return noDirectorResult();
+            this.heldSyncPayload = syncPayload;
+            return heldSyncResult();
         }
 
-        const syncPayload = payload ?? {};
+        this.heldSyncPayload = undefined;
         const envelope = this.input.createEnvelope('sync-request', syncPayload, {
             directorEpoch: director.appointment.epoch
         });
@@ -154,6 +159,27 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
             }
         }
         return { status: 'sent', transport: 'local' };
+    }
+
+    /**
+     * Called on every director status change, so a sync request made before a fresh director was known reaches the
+     * director once one is, without waiting for a peer. It is started, not awaited, like a gap's sync request.
+     */
+    startHeldSync(): void {
+        const payload = this.heldSyncPayload;
+        if (payload === undefined) {
+            return;
+        }
+        this.heldSyncPayload = undefined;
+        const { config } = this.input;
+        void this.requestSync(payload).catch((error) => {
+            console.error(
+                `Failed to send the held sync request for Rallar Game match ${
+                    config.matchId ?? '(no match id)'
+                } (${config.protocol}):`,
+                error
+            );
+        });
     }
 
     private async readSnapshot(): Promise<RallarGameEnvelope<TSnapshot> | undefined> {
@@ -283,6 +309,13 @@ function toRelaySendResult(relay: RallarDirectorRelaySendResult): RallarGameSend
 
 function stoppedResult(): RallarGameSendResult {
     return { status: 'stopped', reason: 'Rallar Game match is stopped.' };
+}
+
+function heldSyncResult(): RallarGameSendResult {
+    return {
+        status: 'no-director',
+        reason: 'No fresh director is available; the sync request is sent when one is.'
+    };
 }
 
 function noDirectorResult(): RallarGameSendResult {
