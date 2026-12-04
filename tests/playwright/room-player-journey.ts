@@ -22,9 +22,11 @@ export async function prepareRoomPlayers(host: Page, guest: Page, game: 'arena' 
     else {
         await expect(host.locator('.lobby-party-row')).toHaveCount(0);
         await expect(guest.locator('.lobby-party-row')).toHaveCount(0);
-        for (const page of [host, guest]) {
-            await page.getByRole('button', { name: /Join as/ }).click();
-        }
+        // The server makes the first admitted hunter Keeper, and only the Keeper sees the start
+        // control. A click only sends the join, so the guest joins once the host is shown as Keeper.
+        await host.getByRole('button', { name: /Join as/ }).click();
+        await expect(host.locator('.lobby-party-row.local')).toContainText('KEEPER');
+        await guest.getByRole('button', { name: /Join as/ }).click();
         await expect(host.locator('.lobby-party-row')).toHaveCount(2);
     }
 }
