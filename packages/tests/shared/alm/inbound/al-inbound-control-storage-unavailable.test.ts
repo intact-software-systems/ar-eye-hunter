@@ -9,7 +9,7 @@ import {
 } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALAckControlMessage, type ALPendingAckSnapshot } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -258,18 +258,7 @@ async function seedPendingAcknowledgement(stores: ALInboundRuntimeStores): Promi
             msgId: 'acked-msg',
             senderId: 'peer-1',
             expireAtTimestamp,
-            value: {
-                kind: 'pending',
-                value: {
-                    toPeerId: 'peer-1',
-                    status: 'subtree-complete',
-                    localReady: false,
-                    expectedFromPeerIds: ['peer-2'],
-                    ackedFromPeerIds: [],
-                    outsideAudiencePeerIds: [],
-                    carrier: 'ws'
-                }
-            }
+            value: { kind: 'pending', value: createAwaitedAcknowledgement() }
         }, {
             kind: 'set-control-owners',
             msgId: 'acked-msg',
@@ -278,6 +267,19 @@ async function seedPendingAcknowledgement(stores: ALInboundRuntimeStores): Promi
         }],
         durableEffects: []
     });
+}
+
+/** The receiver's row toward `peer-1`, still waiting on `peer-2`'s acknowledgement. */
+function createAwaitedAcknowledgement(): ALPendingAckSnapshot {
+    return {
+        toPeerId: 'peer-1',
+        status: 'subtree-complete',
+        localReady: false,
+        expectedFromPeerIds: ['peer-2'],
+        ackedFromPeerIds: [],
+        outsideAudiencePeerIds: [],
+        carrier: 'ws'
+    };
 }
 
 function createRelayedMessage(): ALMessage {
