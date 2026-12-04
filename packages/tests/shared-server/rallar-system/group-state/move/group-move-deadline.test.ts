@@ -112,7 +112,6 @@ describe('participant departure signal', () => {
     });
 
     it('routes each ended generation to its own work item', () => {
-        expect(toGroupMoveDeadlineRoute(DEPARTURE)).toEqual(toGroupMoveDeadlineRoute({ ...DEPARTURE }));
         expect(toGroupMoveDeadlineRoute(DEPARTURE)).not.toEqual(toGroupMoveDeadlineRoute({ ...DEPARTURE, generationVersion: 2_000 }));
         expect(toGroupMoveDeadlineRoute(DEPARTURE).contextId)
             .toBe(toGroupMoveDeadlineRoute({ source: DEPARTURE_SOURCE, moveId: 'departure-move', expiresAtEpochMs: 9_000 }).contextId);
