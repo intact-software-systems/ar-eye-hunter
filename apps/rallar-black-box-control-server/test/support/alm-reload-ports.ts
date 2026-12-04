@@ -877,7 +877,9 @@ export class AlmReloadPorts {
         if (message.checkpoint === 'unsaved' && quotaHeld) {
             this.reportCheckpointLag(message);
         }
-        this.supersedePriorRevisions(command.typeId, command.payload.revision);
+        if (command.payload.revision === 'replacement') {
+            this.supersedeOldRevisions(command.typeId);
+        }
         this.route(message, rejected);
         return {
             status: 'ok',
@@ -897,15 +899,13 @@ export class AlmReloadPorts {
     }
 
     /** A replacement revision supersedes every older revision of its type. */
-    private supersedePriorRevisions(typeId: RallarBlackBoxTestMessagesSendCommand['typeId'], revision: unknown): void {
-        if (revision === 'replacement') {
-            for (const prior of this.messages) {
-                if (
-                    prior.command.typeId === typeId && isJsonRecordValue(prior.command.payload) &&
-                    prior.command.payload.revision === 'old'
-                ) {
-                    prior.state = 'superseded';
-                }
+    private supersedeOldRevisions(typeId: RallarBlackBoxTestMessagesSendCommand['typeId']): void {
+        for (const prior of this.messages) {
+            if (
+                prior.command.typeId === typeId && isJsonRecordValue(prior.command.payload) &&
+                prior.command.payload.revision === 'old'
+            ) {
+                prior.state = 'superseded';
             }
         }
     }
