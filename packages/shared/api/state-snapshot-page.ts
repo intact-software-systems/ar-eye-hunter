@@ -65,7 +65,11 @@ export interface CompletedStateSnapshot {
 
 export function isStateSnapshotTopic(topicId: string): boolean {
     return topicId === AppTopics.groupStateSnapshot || topicId === AppTopics.groupDirectorySnapshot ||
-        topicId === AppTopics.clientStateSnapshot || topicId === AppTopics.overlayTopology;
+        isPrincipalStateSnapshotTopic(topicId) || topicId === AppTopics.overlayTopology;
+}
+
+function isPrincipalStateSnapshotTopic(topicId: string): boolean {
+    return topicId === AppTopics.clientStateSnapshot || topicId === AppTopics.clientStateCoMemberView;
 }
 
 export function decodeGroupSnapshotPageRevision(
@@ -293,7 +297,7 @@ function snapshotPageMatchesEnvelope(page: StateSnapshotPage, message: ALMessage
     ) {
         return false;
     }
-    if ((page.typeId === AppTopics.clientStateSnapshot) !== (page.scope.kind === 'principal')) {
+    if (isPrincipalStateSnapshotTopic(page.typeId) !== (page.scope.kind === 'principal')) {
         return false;
     }
     if (
