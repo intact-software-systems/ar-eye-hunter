@@ -9,6 +9,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { decodeRallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/decode-rallar-server-ws-topic-policy.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
+import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
@@ -46,7 +47,7 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
         ).toStrictEqual({ defaultFanout: 'outbox', allowImplicitUserTopics: false, topics: [], proxyRoutes: [] });
     });
 
-    it('states each declared topic as plain data with its resolved fanout, and a type id only where it names one', () => {
+    it('states each declared topic as plain data with its resolved fanout, and a type id and a payload limit only where it names one', () => {
         const { router } = createPolicyFixture({ defaultFanout: 'none' });
         router
             .defineTopic({ topicId: 'app.chat', participation: 'members' })
@@ -78,7 +79,7 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
 
         expect(router.getTopicPolicy().topics).toStrictEqual([
             { topicId: 'app.chat', participation: 'members', fanout: 'none' },
-            { topicId: 'app.stored', typeId: 'stored.v1', participation: 'members', fanout: 'outbox' },
+            { topicId: 'app.stored', typeId: 'stored.v1', participation: 'members', fanout: 'outbox', maxPayloadBytes: 1_024 },
             { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', fanout: 'live-only' },
             { topicId: 'rallar.room.authority', participation: 'server', fanout: 'live-only' }
         ]);
@@ -120,10 +121,24 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
 });
 
 describe('decodeRallarServerWsTopicPolicy over the router\'s advertised policy', () => {
+    it('states no limit for a declaration whose limit is not a finite number, so the policy still decodes', () => {
+        const { router } = createPolicyFixture({});
+        router
+            .defineTopic({ topicId: 'app.open', participation: 'members', maxPayloadBytes: Number.POSITIVE_INFINITY })
+            .defineTopic({ topicId: 'app.broken', participation: 'members', maxPayloadBytes: Number.NaN });
+        const policy = router.getTopicPolicy();
+
+        expect(policy.topics.map((topic) => [topic.topicId, 'maxPayloadBytes' in topic])).toEqual([
+            ['app.open', false],
+            ['app.broken', false]
+        ]);
+        expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right).toStrictEqual(policy);
+    });
+
     it('decodes the policy the router reads, after a JSON round trip, to the same value', () => {
         const { router } = createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false });
         router
-            .defineTopic({ topicId: 'app.chat', participation: 'members' })
+            .defineTopic({ topicId: 'app.chat', participation: 'members', maxPayloadBytes: 2_048 })
             .defineTopic({
                 topicId: 'room.feed',
                 typeId: 'feed.v1',
@@ -256,6 +271,34 @@ describe('the WS ingress and the shared topic-policy rules over the advertised p
     });
 });
 
+describe('the WS ingress and the shared payload-limit rule', () => {
+    it('refuses a payload over its declared topic\'s limit, else over the router\'s own, as overloaded', async () => {
+        const fixture = createPolicyFixture({ maxPayloadBytes: 6 });
+        fixture.router
+            .defineTopic({ topicId: 'app.small', participation: 'members', maxPayloadBytes: 4 })
+            .defineTopic({ topicId: 'app.large', typeId: 'large.v1', participation: 'members', maxPayloadBytes: 8 });
+        const messages = [
+            ['app.small', 'a.v1', '"ab"'],
+            ['app.small', 'a.v1', '"abc"'],
+            ['app.large', 'large.v1', '"abcdef"'],
+            ['app.large', 'large.v1', '"abcdefg"'],
+            ['app.large', 'other.v1', '"abcd"'],
+            ['app.large', 'other.v1', '"abcde"']
+        ].map(([topicId, typeId, resource], index) => {
+            const message = createCommand(`payload-${index}`, topicId, typeId);
+            return { ...message, payload: { ...message.payload, resource } };
+        });
+        const answers = messages.map(async (message) => await readIngressNackReason(fixture, message));
+
+        expect(await Promise.all(answers))
+            .toEqual([undefined, 'overloaded', undefined, 'overloaded', undefined, 'overloaded']);
+        // The advertised policy states the declared limits, so a page's answer is the server's on the first four.
+        const advertised = fixture.router.getTopicPolicy().topics;
+        expect(messages.map((message) => isRallarServerWsOversizedPayload(advertised, message, Number.POSITIVE_INFINITY)))
+            .toEqual([false, true, false, true, false, false]);
+    });
+});
+
 function declareTieTopics(router: RallarServerWsRouter): void {
     router
         .defineTopic({ topicId: 'app.stored', participation: 'members', fanout: 'outbox' })
@@ -323,7 +366,7 @@ function readNackReason(socket: TestWebSocket, msgId: string): string | undefine
 }
 
 function createPolicyFixture(
-    options: Pick<RallarServerWsRouterOptions, 'defaultFanout' | 'allowImplicitUserTopics'>
+    options: Pick<RallarServerWsRouterOptions, 'defaultFanout' | 'allowImplicitUserTopics' | 'maxPayloadBytes'>
 ): PolicyFixture {
     const socketServer = new JsonWebSocketServer();
     const sockets = { origin: new TestWebSocket('ws://origin'), receiver: new TestWebSocket('ws://receiver') };
