@@ -1243,7 +1243,7 @@ export class WebRtcOverlayMulticastManager {
                 preparedMessages: []
             };
         }
-        return this.toTargetedRepairDispatch(msg, peerId, repair);
+        return this.planTargetedRepairCopy(msg, peerId, repair);
     }
 
     private readTargetedRepairAdmission(msg: ALMessage, peerId: string): RtcRoomSnapshotAdmission {
@@ -1262,7 +1262,7 @@ export class WebRtcOverlayMulticastManager {
         });
     }
 
-    private toTargetedRepairDispatch(
+    private planTargetedRepairCopy(
         msg: ALMessage,
         peerId: string,
         repair: ALOutboundRepairTrackingPlan
