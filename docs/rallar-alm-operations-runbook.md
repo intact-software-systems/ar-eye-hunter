@@ -433,9 +433,9 @@ any later batch runs first (#999, D790). An end that found nothing to end states
 does a memory lane's. A runtime composed without stores has a memory-backed durable lane, which
 states it for an end that does not outlive the runtime.
 
-`held-send-expired` (outbound) is stated by a browser lane when a send it released held reached the
-message deadline before the lane could claim it again; the handle settles `expired` with the same
-detail. Check what held it: the carrier that answered `not-ready` (an RTC channel not open, a WS
+`held-send-expired` (outbound) is stated once per message by a browser lane when a send it released
+held, or for a retry, reached the message deadline, before the lane claimed it again or during the
+attempt of that claim; the handle settles `expired`. Check what held it: the carrier that answered `not-ready` (an RTC channel not open, a WS
 socket not ready) or the authority that was not ready (`effectKind` `admit-message` or
 `dequeue-message`). The WS server's lane never states it.
 

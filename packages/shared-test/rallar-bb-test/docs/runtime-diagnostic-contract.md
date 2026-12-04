@@ -460,12 +460,15 @@ every session the page opens. The event's `data` is the event itself:
   nothing. "The durable lane" is the lane the runtime composes as durable, IndexedDB in
   the browser; a runtime composed without stores gets a memory-backed durable lane, which
   states the event for an end that does not outlive the runtime. `held-send-expired` is a
-  browser lane's statement that a send it released held (`not-ready`) reached the message
-  deadline before the lane claimed it again, so the lane stated it `expired` from memory: an
-  expired row is never claimed. It carries `lane`, `msgId`, `effectKind` (`send-prepared`,
-  `admit-message` or `dequeue-message`) and `deadlineAtMs`, then the trace pair, and no
-  payload. A message the page cancelled or handed over states none, and the WS server's lane
-  never states it
+  browser lane's statement that a send it released held (`not-ready`) or for a retry reached the
+  message deadline: before the lane claimed it again, so the lane stated it `expired` from memory
+  (an expired row is never claimed), or during the attempt of its next claim, which stated it
+  `expired` itself. It is written once per message. It carries `lane`, `msgId`, `effectKind`
+  (`send-prepared`, `admit-message` or `dequeue-message`) and `deadlineAtMs`, then the trace pair,
+  and no payload. A message the page cancelled or handed over states none, and the WS server's lane
+  never states it. The lane knows only its own page's cancel and hand-over, so a message superseded,
+  cancelled from another tab, or completed by its receipt while a copy was still held can be stated
+  too
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
   `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves

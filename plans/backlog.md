@@ -1106,16 +1106,20 @@ and it has no status list.
   none for an ended message, and `message-ended` is an admission reason, not an
   outcome. Open decision: an attempt outcome for an ended message, or a
   `message-ended` diagnostic at the guard.
-- A held send's lapsed row is stated `expired` by the lane that released it,
-  from memory, in a browser (#NNNN, D693). Still not stated: a row no lane of a
-  running page released held (it lapsed while no page was open, while its lane
-  did not run, or it was never claimed), and any row of the WS server's lane.
-  For these, and for a sent message that is never answered, a handle reads
+- A held send's lapsed row is stated `expired` by the lane that released it held
+  or for a retry, from memory, in a browser, once per message (#1057, D693).
+  Still not stated: a row that lapses while no lane of a running page watches it
+  (the page closed; it turned hidden or froze, or its API was unreachable for
+  about 30 s, which disposes its lanes; or its lane never claimed the row), a
+  hold past the lane's bound of 1,024 work rows, and any row of the WS server's
+  lane. For these, and for a sent message that is never answered, a handle reads
   `expired` only when it is read.
 - The handle's deadline and the store's can differ: the registry takes it only
   from `constraints.expiresAtMs`, the store the earlier of that and
   `qos.expiry`, so a caller's earlier `qos.expiry` is honoured by the store and
-  not by the handle, which reads `submitted` until the TTL (D693). It predates
+  not by the handle, which reads `submitted` until the TTL (D693). A send a
+  browser lane holds to the store's earlier deadline now settles `expired` there
+  (#1057); any other send still reads `submitted` until the TTL. It predates
   the slice; part D widens it to every held first frame, bounded by the TTL.
   Next step: the registry takes its deadline from `resolveALMessageExpireAtMs`
   (`al-policy.ts`).
