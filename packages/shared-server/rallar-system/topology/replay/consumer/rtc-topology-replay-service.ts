@@ -9,12 +9,14 @@ import type {
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
 import { RtcTopologyReplayDrain } from './rtc-topology-replay-drain.ts';
 import { RtcTopologyReplayPageProcessor } from './rtc-topology-replay-page-processor.ts';
-import { RTC_TOPOLOGY_REPLAY_FAILURE_LOG_POLICY } from './rtc-topology-replay-policy.ts';
 import {
     defaultRtcTopologyReplayScheduler,
     type RtcTopologyReplayServiceScheduler
 } from './rtc-topology-replay-scheduler.ts';
-import { RtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
+import {
+    RTC_TOPOLOGY_REPLAY_FAILURE_LOG_POLICY,
+    RtcTopologyReplayTurnFailureLog
+} from './rtc-topology-replay-turn-failure-log.ts';
 
 export namespace RtcTopologyReplayService {
     export interface Dependencies {

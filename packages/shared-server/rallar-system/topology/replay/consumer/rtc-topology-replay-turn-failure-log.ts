@@ -3,6 +3,12 @@ import { toErrorSummaryLine } from '@shared/resilience/to-error.ts';
 
 import type { RtcTopologyReplayTurnFailure } from './rtc-topology-replay-contracts.ts';
 
+/**
+ * A publisher stream that keeps failing logs its first failure at once, then at most one line per interval. Past
+ * `maxPublishers` failing streams the oldest note goes, so that publisher may log again sooner.
+ */
+export const RTC_TOPOLOGY_REPLAY_FAILURE_LOG_POLICY = { intervalMs: 60_000, maxPublishers: 1_000 } as const;
+
 export namespace RtcTopologyReplayTurnFailureLog {
     export interface Dependencies {
         readonly nowMs: () => number;
