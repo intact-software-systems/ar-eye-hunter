@@ -10,11 +10,11 @@ import { createDefaultInMemoryALOutboundRuntimeStores } from '../al-runtime-stor
 import { ALWAYS_OWNED_AL_DURABLE_WORK, type ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
 import type { ALOutboundPreparedMessageDecoder } from './admission/al-outbound-admission-store.ts';
 import type { ALOrderedTrackRate } from './admission/sequencing/al-ordered-track-rate.ts';
-import {
+import type {
+    ALCheckpointOutboundRuntimeStores,
     ALOutboundMessageRuntime,
-    type ALCheckpointOutboundRuntimeStores,
-    type ALOutboundRuntimeStores,
-    type ALVolatileOutboundRuntimeStores
+    ALOutboundRuntimeStores,
+    ALVolatileOutboundRuntimeStores
 } from './al-outbound-message-runtime.ts';
 
 export interface DefaultALOutboundRuntimeResourceInput<TPrepared> {
@@ -35,37 +35,6 @@ export interface DefaultALOutboundRuntimeResourceInput<TPrepared> {
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
 }
 
-export interface CreateDefaultALOutboundMessageRuntimeDependencies<TPrepared>
-    extends
-        Omit<DefaultALOutboundRuntimeResourceInput<TPrepared>, 'decodePrepared'>,
-        Pick<
-            ALOutboundMessageRuntime.Dependencies<TPrepared>,
-            | 'carrier'
-            | 'recipientAuthentication'
-            | 'toOutboxEntry'
-            | 'readMessageFromEntry'
-            | 'planOutgoingMessage'
-            | 'sendPreparedMessage'
-            | 'decodePreparedMessage'
-        >,
-        Partial<
-            Pick<
-                ALOutboundMessageRuntime.Dependencies<TPrepared>,
-                | 'planDequeuedMessage'
-                | 'afterDequeueAdmission'
-                | 'planRepairMessage'
-                | 'hopPeerIds'
-                | 'diagnostics'
-                | 'dequeueTiming'
-                | 'readDequeueAuthority'
-                | 'settlements'
-                | 'signAdmittedMessage'
-            >
-        > {
-    readonly outbox: QueueBoxResourceEntryRepository;
-    readonly dequeue?: ALOutboundMessageRuntime.DequeueSource;
-}
-
 const DEQUEUE_CIRCUIT_OPEN_MS = 10_000;
 const DEQUEUE_MAX_CONSECUTIVE_FAILURES = 10;
 
@@ -80,30 +49,6 @@ export function createDefaultALOutboundDequeueResilience(): ResourceInboxResilie
             duration
         )
     );
-}
-
-export function createDefaultALOutboundMessageRuntime<TPrepared>(
-    dependencies: CreateDefaultALOutboundMessageRuntimeDependencies<TPrepared>
-): ALOutboundMessageRuntime<TPrepared> {
-    return new ALOutboundMessageRuntime({
-        ...dependencies,
-        ...createDefaultALOutboundRuntimeResources({
-            ...dependencies,
-            decodePrepared: dependencies.decodePreparedMessage,
-            canonicalQueue: dependencies.outbox
-        }),
-        dequeue: dependencies.dequeue ??
-            { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-        planDequeuedMessage: dependencies.planDequeuedMessage ?? dependencies.planOutgoingMessage,
-        afterDequeueAdmission: dependencies.afterDequeueAdmission,
-        planRepairMessage: dependencies.planRepairMessage,
-        hopPeerIds: dependencies.hopPeerIds,
-        recipientAuthentication: dependencies.recipientAuthentication,
-        diagnostics: dependencies.diagnostics,
-        dequeueTiming: dependencies.dequeueTiming,
-        readDequeueAuthority: dependencies.readDequeueAuthority,
-        settlements: dependencies.settlements
-    });
 }
 
 export function createDefaultALOutboundRuntimeResources<TPrepared>(

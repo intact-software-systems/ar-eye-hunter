@@ -3301,7 +3301,11 @@ paths:
         While the session holds a live client-state session,
         `connectionGenerationId` must be one of its live connection
         generations; a closed socket's generation is refused `403`
-        (`stale-generation`).
+        (`stale-generation`). Otherwise, a connect naming the generation of
+        the session's recorded socket close (the newest-started socket of the
+        session in that application and workspace whose close is recorded)
+        writes no presence, whatever its `connectedAtEpochMs`, and answers
+        `200` with the group's current snapshot.
         An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found").
       security:
@@ -8230,8 +8234,8 @@ components:
       type: object
       description: >-
         The WebSocket server's topic policy as declared when this response was answered: its defaults, each declared
-        topic's participation and fanout, and each proxy route's selector and fanout, with no callback, producer list,
-        payload limit or scope. A client reads it at every connect and asks the server's own topic-policy rules of it
+        topic's participation, fanout and payload limit, and each proxy route's selector and fanout, with no callback,
+        producer list or scope. A client reads it at every connect and asks the server's own topic-policy rules of it
         before it sends, so it can refuse at the origin a send the server would refuse. The server stays the authority:
         its refusal after the send still answers a client that holds an older policy, as across a deploy. A browser
         refuses a body without it.
@@ -8275,6 +8279,12 @@ components:
           enum: [members, granted, server]
         fanout:
           $ref: '#/components/schemas/WsTopicFanout'
+        maxPayloadBytes:
+          type: number
+          description: >-
+            The payload resource's UTF-8 byte limit the declaration names, binding every carrier: a client refuses at
+            the origin a larger send on WS and on RTC alike. Absent: the declaration names none, and the server's own
+            limit, which it does not state, applies on WS.
       additionalProperties: false
 
     WsTopicPolicyProxyRoute:

@@ -19,7 +19,9 @@ export function decodeRallarServerWsTopicPolicy(value: ApiJsonValue): Either<str
     const topics = decodeEach(value.topics, decodeTopic);
     const proxyRoutes = decodeEach(value.proxyRoutes, decodeProxyRoute);
     if (topics === undefined) {
-        return Either.ofLeft('The WS topic policy states a topic without a topic id, a participation or a fanout.');
+        return Either.ofLeft(
+            'The WS topic policy states a topic without a topic id, a participation or a fanout, or with a non-number limit.'
+        );
     }
     if (proxyRoutes === undefined) {
         return Either.ofLeft('The WS topic policy states a proxy route without a selector or suppressDefaultFanout.');
@@ -40,12 +42,14 @@ function decodeEach<T>(values: ApiJsonValue, decode: (value: ApiJsonValue) => T 
 function decodeTopic(value: ApiJsonValue): RallarServerWsTopicPolicy.Topic | undefined {
     const selector = decodeSelector(value);
     return isApiJsonObject(value) && !!selector?.topicId &&
-            isOneOf(RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS, value.participation) && isFanout(value.fanout)
+            isOneOf(RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS, value.participation) && isFanout(value.fanout) &&
+            (value.maxPayloadBytes === undefined || typeof value.maxPayloadBytes === 'number')
         ? {
             ...selector,
             topicId: selector.topicId,
             participation: value.participation,
-            fanout: value.fanout
+            fanout: value.fanout,
+            ...(value.maxPayloadBytes === undefined ? {} : { maxPayloadBytes: value.maxPayloadBytes })
         }
         : undefined;
 }

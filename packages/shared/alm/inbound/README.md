@@ -8,7 +8,7 @@ separate application evidence.
 
 ## Construction and registration
 
-[`createDefaultALInboundRuntimeResources`](./create-default-al-inbound-message-runtime.ts)
+[`createDefaultALInboundRuntimeResources`](./create-default-al-inbound-runtime-resources.ts)
 assembles the store, clock, entry construction port, worker identity, and existing
 QueueBox engine. The WS client and server construct the runtime in
 [`WsQueueBoxClientService`](../../services/ws-queue-box-client-service.ts) and

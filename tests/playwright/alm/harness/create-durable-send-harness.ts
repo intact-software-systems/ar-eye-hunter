@@ -14,22 +14,23 @@ import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-con
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_CHANNEL_SEND_DEFAULTS } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
-import type {
-    ALOutboundDispatchPlan,
-    ALOutboundEnqueueResult,
-    ALOutboundMessageRuntime
+import {
+    ALOutboundMessageRuntime,
+    type ALOutboundDispatchPlan,
+    type ALOutboundEnqueueResult
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
     toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { toWsQueueBoxClientDispatchPlan } from '@shared/services/ws-queue-box-client/to-ws-queue-box-client-dispatch-plan.ts';
 import { acceptWsQueueBoxClientControlMessage } from '@shared/services/ws-queue-box-client/ws-queue-box-client-receipt-tracking.ts';
 
+import { createOutboundTestDequeueDependencies } from '../../../../packages/tests/shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import {
     DURABLE_SEND_PLAN_BATCH_ENDS,
     type DurableSendHarness,
@@ -307,9 +308,12 @@ export async function createDurableSendHarness(
         toBrowserWsClientALRuntimeStoreId(sessionId),
         { dbName: toBrowserALRuntimeDbName(defaultStateScope()), canonicalScope: `browser-session:${sessionId}` }
     );
-    const runtime = createDefaultALOutboundMessageRuntime<ALOutboundTransportMessage>({
-        stores,
-        outbox: stores.workQueue,
+    const runtime = new ALOutboundMessageRuntime<ALOutboundTransportMessage>({
+        ...createDefaultALOutboundRuntimeResources({
+            stores,
+            decodePrepared: decodeALOutboundTransportMessage
+        }),
+        ...createOutboundTestDequeueDependencies(shape.planOutgoingMessage),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
         decodePreparedMessage: decodeALOutboundTransportMessage,

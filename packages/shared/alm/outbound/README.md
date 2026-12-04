@@ -178,7 +178,7 @@ no negative delivery fact, and producer clocks are not synchronized across proce
 WS client, WS server, and RTC multicast composition supply a completed admission
 store, queue, clock, engine, worker identity, transport planner, and prepared
 message decoder before constructing `ALOutboundMessageRuntime`;
-[`createDefaultALOutboundRuntimeResources`](./create-default-al-outbound-message-runtime.ts)
+[`createDefaultALOutboundRuntimeResources`](./create-default-al-outbound-runtime-resources.ts)
 is the named composition root that resolves the optional resources once. The
 constructor builds its `ALWorkQueuePort`, asks the admission store for the scope's
 [`ALOutboundControlAdmission`](./control/al-outbound-control-admission.ts), then
@@ -1146,8 +1146,8 @@ answers with the stored message. The head row keeps the receivers' track retenti
 `max(deadline, repositoryTtlMs, controlHistoryTtlMs)` past the mint, and a receiver's ordering-track TTL defaults to
 the repository TTL (60 minutes), so a receiver remembers a track as long as its sender keeps the head. Two limits
 remain: sequences follow commit order, so under contention two publications of one track can commit out of publish order
-(a first-in-first-out mint per track is a follow-up), and a track silent for over an hour restarts at 1 on both sides.
-Each browser carrier marks the first admission of its own room send that names an ordering key
+(a first-in-first-out mint per track would remove it; none is planned), and a track silent for over an hour restarts at
+1 on both sides. Each browser carrier marks the first admission of its own room send that names an ordering key
 (`toALOutboundMintingPlan`): a key alone takes the next sequence, and a stated `seq` at or below the head is refused
 `unsupported` while one above it moves the head (`computeALOutboundSequenceMint`). Both carriers' durable pairs of one
 session keep one head per track under the pair input `orderingHeadNamespace` (the session's
@@ -1261,8 +1261,8 @@ reads in the receipt's `outsideAudienceRecipientPeerIds`. A server publication's
 the pending row that would prove it and writes nothing; the row and the record expect only the judged audience. The
 read records
 whenever the stored row holds no positions yet, and stamps nothing on the stored canonical: the full priors live on
-the sent row (`ALStoredOutboundMessage.sentPositions`, `null` when nothing was recorded, which a row written before
-reads as) and on every `send-prepared` payload, and the WS server derives each recipient's copy from them
+the sent row (`ALStoredOutboundMessage.sentPositions`, `null` when nothing was recorded, which the stored row writes
+by omitting the key) and on every `send-prepared` payload, and the WS server derives each recipient's copy from them
 ([`toWsQueueBoxServerRecipientCopy`](../../services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts):
 that recipient's entry, or nothing when its position is already past the sequence). No copy carries the origin's
 proof, and a copy of a row no dequeue recorded (a live-only hand-over) carries no record either. Members of one
@@ -1533,7 +1533,10 @@ round, whose readiness probes include the durable lanes' storage reads, and hand
 lane's boundary.
 
 The stage registers one task on the session's `InboxOutboxEngine`; its `isWork` is "a lane is due" on the injected
-`Clock`, and its opportunities run one at a time whichever path started them. Each due lane runs one opportunity:
+`Clock`, and its passes run one at a time whichever path started them. Each due lane of a pass runs one opportunity,
+and the due lanes submit concurrently, so one lane's slow or failing `submit` holds no other lane of the same pass
+(P12); the pass ends once every lane has settled, so a submit held past a sibling's cadence still delays that
+sibling's next pass:
 [`computeALPublicationSelection`](./publication/compute-al-publication-selection.ts) settles the values whose
 deadline passed `expired`, then takes the streams from the lane's cursor (`startIndex`), each oldest first, until the
 next value would pass `drain.messages` or `drain.bytes`; the rest wait, and the lane's cursor moves to the returned
@@ -1838,16 +1841,25 @@ the RTC carrier applies
 [`computeRtcRepairRefusal`](../../multicast/publication/compute-rtc-repair-refusal.ts) before every
 repair, re-plan and dequeue of a signed message, and a re-plan it refuses `no-publish-grant` ends the message
 ([`resolveALOutboundReplanRefusalSettlement`](./control/resolve-al-outbound-replan-refusal-settlement.ts)): the
-ack-timeout retry deletes the pending receipt under the version its decision read, the dequeue and the retransmit end
-it inside the dispatch's own commit, a conflicting commit decides again from a fresh read, and the handle settles
-`rejected` with nothing handed to WS. Only a revoke the snapshot shows ends it: with no readable snapshot the room's
-own planning decides, as for any stored send. A dequeue also ends an `unsupported` re-plan, as it ends `no-publish-grant`
-(S8ii-R2): a held send its carrier cannot take at its freezing dequeue (a keyless counted recipient, a room past the RTC
-room limit, or any other `unsupported` refusal met there) settles `rejected`, its receipt deleted in the dequeue's own
-commit, and the fallback does not take it, since no fallback-capable leg is ever held. The site is the re-plan's own
-(`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an `unsupported` re-plan,
-so the receipt still runs on to `receipt-exhausted`, which the fallback takes, and an `unauthorized` re-plan keeps its
-silent drop at every site.
+ack-timeout retry ends the message under the version its decision read, keeping the receipt row as its final snapshot,
+the dequeue and the retransmit end it inside the dispatch's own commit, a conflicting commit decides again from a fresh
+read, and the handle settles `rejected` with nothing handed to WS. Only a revoke the snapshot shows ends it: with no
+readable snapshot the room's own planning decides, as for any stored send. A dequeue also ends an `unsupported` re-plan,
+as it ends `no-publish-grant` (S8ii-R2): a held send its carrier cannot take at its freezing dequeue (a keyless counted
+recipient, a room past the RTC room limit, or any other `unsupported` refusal met there) settles `rejected`, ended in
+the dequeue's own commit, and the fallback does not take it, since no fallback-capable leg is ever held. The site is the
+re-plan's own (`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an
+`unsupported` re-plan, so the receipt still runs on to `receipt-exhausted`, which the fallback takes, and an
+`unauthorized` re-plan keeps its silent drop at every site. A dequeue whose read holds the message's open receipt row
+(`dequeue-open-receipt`,
+[`resolveALOutboundDispatchReplanSite`](./control/resolve-al-outbound-replan-refusal-settlement.ts)) also keeps its
+silent drop of an `unsupported` re-plan: only a dispatch that committed copies of the message (its commit holds their
+`send-prepared` effects), or the trusted server's receipt for it, opens that row, so such a dequeue re-plans a message
+already sent, as when the claimed row's completion was lost after the sending commit, and its receipt runs on. A row the
+dispatch opened runs on under its `ack-timeout` work; a row the server's receipt opened has no local timer: the server's
+terminal receipt ends it, or else it lapses with the message's deadline. A message with no receipt row at the re-claim
+(one that tracks no receipt, or a WS client's `receiver` or `leader` send before the server's first receipt) leaves its
+re-claimed dequeue nothing to tell it from a first one, so that dequeue still ends an `unsupported` re-plan `rejected`.
 
 A receipt that a control ends -- a complete ACK or a terminal NACK -- completes the send's `ack-timeout`
 work row in the commit that ends it, so no timeout batch runs for it; a row a batch already leased is

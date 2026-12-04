@@ -17,9 +17,9 @@ import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER, AL_GAP_NACK_RELAY_HOP_LIMIT } from
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { toALInboundMessageReference } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
-import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { toALInboundWorkKey } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { toALInboundGapRenewalEffectId } from '@shared/alm/inbound/gap-renewal/compute-al-inbound-gap-renewal.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { EntityStatus, type Key, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -129,7 +129,13 @@ function createStores(sql: PostgresSql, name: string): ALInboundRuntimeStores {
 
 /** The server's inbound owner: it orders every track it admits, and its renewal stretch is drawn as 1. */
 function createRuntime(stores: ALInboundRuntimeStores, controls: ALMessage[]): ALInboundMessageRuntime {
-    const runtime = createDefaultALInboundMessageRuntime({
+    const runtime = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: SERVER_PEER_ID,
+            stores,
+            random: () => 0,
+            toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -137,16 +143,12 @@ function createRuntime(stores: ALInboundRuntimeStores, controls: ALMessage[]): A
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'every-track',
         carrier: 'ws',
-        selfPeerId: SERVER_PEER_ID,
-        stores,
-        random: () => 0,
         planIncomingMessage: (message, source, observations) =>
             planALMessageHandling(message, {
                 selfPeerId: SERVER_PEER_ID,
                 fromPeerId: source.kind === 'trusted-server' ? message.id.senderId : source.peerId,
                 ...observations
             }),
-        toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'inbox', Temporal.Now.instant()),
         dispatchInboxEntry: async () => {},
         sendControlMessages: async (messages) => {
             controls.push(...messages);
