@@ -6,7 +6,7 @@ import type { ALInboundControlAdmissionResult, ALInboundControlReplayResult } fr
  * What a control's admission states, at ingress and on its replay alike: a control its inbound store, or its
  * outbound owner's hand-over, could not persist reads as unpersisted; any other is handled only once committed.
  */
-export function toALInboundControlAdmission(
+export function toALInboundRuntimeAdmissionFromControl(
     admitted: ALInboundControlAdmissionResult,
     handedOver: ALInboundMessageRuntime.UnpersistedControl | undefined
 ): ALInboundMessageRuntime.Admission {
@@ -20,12 +20,12 @@ export function toALInboundControlAdmission(
 }
 
 /** A replay states its admission as its ingress would; past its deadline, before it ran, it reads expired. */
-export function toALInboundControlReplayAdmission(
+export function toALInboundRuntimeAdmissionFromControlReplay(
     admitted: ALInboundControlReplayResult['admitted'],
     handedOver: void | ALInboundMessageRuntime.UnpersistedControl | ALControlIdentityConflict
 ): ALInboundMessageRuntime.Admission {
     if (admitted.kind === 'expired') {
         return { kind: 'not-admitted', reason: 'expired' };
     }
-    return toALInboundControlAdmission(admitted, handedOver?.kind === 'storage-unavailable' ? handedOver : undefined);
+    return toALInboundRuntimeAdmissionFromControl(admitted, handedOver?.kind === 'storage-unavailable' ? handedOver : undefined);
 }

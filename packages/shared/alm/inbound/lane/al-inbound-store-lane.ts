@@ -64,7 +64,7 @@ import {
 } from '../control/al-inbound-control-admission.ts';
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
-import { toALInboundControlReplayAdmission } from '../control/to-al-inbound-control-admission.ts';
+import { toALInboundRuntimeAdmissionFromControlReplay } from '../control/to-al-inbound-runtime-admission-from-control.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import type { ALInboundReceiver } from '../read-al-inbound-message-authorization.ts';
@@ -663,7 +663,7 @@ export class ALInboundStoreLane {
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
         this.recordReplayedControl(
             payload,
-            Either.ofRight(toALInboundControlReplayAdmission(replayed.admitted, handedOver))
+            Either.ofRight(toALInboundRuntimeAdmissionFromControlReplay(replayed.admitted, handedOver))
         );
         return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
     }

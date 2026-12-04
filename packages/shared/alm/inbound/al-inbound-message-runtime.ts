@@ -32,7 +32,7 @@ import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-ackn
 import type { ALInboundControlAdmissionResult } from './control/al-inbound-control-admission.ts';
 import { isALOriginAcknowledgement } from './control/is-al-origin-acknowledgement.ts';
 import { sendALInboundIdentityConflictNack } from './control/send-al-inbound-identity-conflict-nack.ts';
-import { toALInboundControlAdmission } from './control/to-al-inbound-control-admission.ts';
+import { toALInboundRuntimeAdmissionFromControl } from './control/to-al-inbound-runtime-admission-from-control.ts';
 import { admitALInboundVolatileBudget } from './lane/admit-al-inbound-volatile-budget.ts';
 import type { ALInboundParkLosses } from './lane/al-inbound-park-losses.ts';
 import { ALInboundStoreLane } from './lane/al-inbound-store-lane.ts';
@@ -480,7 +480,7 @@ export class ALInboundMessageRuntime {
             const handedOver = admitted.kind === 'pending-control' || admitted.kind === 'storage-unavailable'
                 ? undefined
                 : await this.handOverControl(msg, admitted);
-            result = toALInboundControlAdmission(admitted, handedOver);
+            result = toALInboundRuntimeAdmissionFromControl(admitted, handedOver);
             return result;
         }
         finally {
