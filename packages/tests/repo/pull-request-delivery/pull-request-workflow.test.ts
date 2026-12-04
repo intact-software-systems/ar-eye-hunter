@@ -226,36 +226,18 @@ describe('pull-request release workflow', () => {
         ].map(readSource);
         const source = sources.join('\n');
 
-        expect(source).not.toMatch(/merge_group|pull_request_target|source approval/iu);
+        expect(source).not.toMatch(/merge_group|source approval/iu);
         expect(source).not.toMatch(/GOVERNANCE_APP|APP_PRIVATE_KEY|governance:decide/iu);
         expect(source).not.toMatch(/gh\s+pr\s+(?:comment|edit)|git\s+(?:add|commit|push)/iu);
         expect(source).not.toMatch(/plans\/|governance\/decisions|pr-human-review/iu);
     });
 
-    it('starts no workflow that can write the lane setup cache from pull_request_target', () => {
-        // A pull_request_target run writes the base branch's cache scope, which every later run of main restores.
+    it('starts no workflow from pull_request_target', () => {
+        // Such a run writes the base branch's cache scope, which every later run of main restores.
         const workflowFiles = readdirSync(path.join(repoRoot, '.github/workflows')).filter((file) => /\.ya?ml$/u.test(file));
-        const cacheWriters = new Set(workflowFiles.filter((file) => readSource(`.github/workflows/${file}`).includes('./.github/actions/release-gate-setup')));
-        let added = true;
-        while (added) {
-            added = false;
-            for (const file of workflowFiles) {
-                const source = readSource(`.github/workflows/${file}`);
-                if (!cacheWriters.has(file) && [...cacheWriters].some((writer) => source.includes(`./.github/workflows/${writer}`))) {
-                    cacheWriters.add(file);
-                    added = true;
-                }
-            }
-        }
 
-        expect([...cacheWriters]).toEqual(expect.arrayContaining([
-            'alm-conformance-observation.yml',
-            'branch-release-gate.yml',
-            'deploy.yml',
-            'github-free-distributed-recipe.yml',
-            'release-gate.yml'
-        ]));
-        for (const file of cacheWriters) {
+        expect(workflowFiles.length).toBeGreaterThan(0);
+        for (const file of workflowFiles) {
             expect(readSource(`.github/workflows/${file}`), file).not.toMatch(/pull_request_target/u);
         }
     });
