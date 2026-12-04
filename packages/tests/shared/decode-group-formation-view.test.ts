@@ -117,6 +117,25 @@ describe('group formation view decoding', () => {
         expect(issuePaths(JSON.stringify({ ...view, heldReshape: {} }))).toEqual(['heldReshape']);
     });
 
+    it('requires the pending presence-summary work count as a non-negative integer', () => {
+        const view = createFormationView(groupRef, { pendingPresenceSummaryWorkCount: 3 });
+        const { pendingPresenceSummaryWorkCount: _count, ...withoutCount } = view;
+
+        expect(decodeGroupFormationView(JSON.parse(JSON.stringify(withoutCount)), groupRef).left).toEqual([
+            {
+                path: 'pendingPresenceSummaryWorkCount',
+                code: 'missing-field',
+                message: 'Formation view is missing pendingPresenceSummaryWorkCount'
+            }
+        ]);
+        expect(decodeGroupFormationView(JSON.parse(JSON.stringify(view)), groupRef).right?.pendingPresenceSummaryWorkCount)
+            .toBe(3);
+        for (const count of [-1, 1.5, null, '2']) {
+            expect(issuePaths(JSON.stringify({ ...view, pendingPresenceSummaryWorkCount: count })))
+                .toEqual(['pendingPresenceSummaryWorkCount']);
+        }
+    });
+
     it('joins every issue into one TypeError naming the group', () => {
         const error = toGroupFormationViewError('room-1', [
             { path: 'condition', code: 'invalid-value', message: 'condition is not a known value' },

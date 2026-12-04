@@ -2502,7 +2502,7 @@ Roadmap and D642 leftovers:
 
 | Leftover                                                                            | Checked                   | Outcome                                                          |
 | ----------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------- |
-| The formation read says when presence-summary work is outstanding (D642, `backlog`) | read                      | Queued: item 34                                                  |
+| The formation read says when presence-summary work is outstanding (D642, `backlog`) | read                      | Built in #1041                                                   |
 | The session-store port of `auth.ts` (D642, D610, `backlog`)                         | read                      | Outside ALM: backlog                                             |
 | Delete the `reset-blocked` and `schema-id-mismatch` vocabulary (D642)               | read                      | Dropped: deleted by #841                                         |
 | The WS ticket consumed in the connect item (roadmap D255)                           | read                      | Dropped: built by #670 (D269)                                    |
@@ -3483,8 +3483,14 @@ and added one row to the matrix.
 34. **The formation read says when presence-summary work is outstanding.** Ruled its own slice by
     D642 and never queued. A read-time count of a group's due presence-summary rows on the formation
     read; a REST change, so OpenAPI, the shared-web contract with its public API snapshot, a Bun
-    route test and a black-box recipe travel with it. Unblocked by: nothing; #1011, which changed the
-    same presence-summary effects file, is on `main` since 2026-12-03, and #998, its first consumer,
+    route test and a black-box recipe travel with it. Built in #1041: the read counts the group's
+    pending rows on the presence-summary topic (new, retrying or reserved, and not expired) under
+    the context the queue stores them under, after it reads the authority; zero means no summary
+    work is pending, not that its deltas are delivered. No index is added: measured on PostgreSQL
+    with 103.5 thousand rows the count ran in about 1 ms with no sequential scan, and one leg of its
+    plan reads every pending row of the queue, so its cost grows with the whole queue's pending
+    rows; an index is the maintainer's call. Unblocked by: nothing; #1011, which changed the same
+    presence-summary effects file, is on `main` since 2026-12-03, and #998, its first consumer,
     since 2026-12-02. Meets:
     `packages/shared/api/group-lifecycle/group-formation-view.ts`, its decoder and
     `apps/api-v1/src/routes/group-formation-view-read.ts`. A read; no database write.

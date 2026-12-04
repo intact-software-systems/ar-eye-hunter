@@ -12,6 +12,7 @@ import {
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { AppOutboxType } from '@shared-server/rallar-system/app-outbox/app-outbox-type.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
+import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { requiresClientWrite } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import { createClientStateService } from '@shared-server/rallar-system/client-state/client-state-service.ts';
 import { toClientMutationIssuedSessionAuthority } from '@shared-server/rallar-system/client-state/mutation/client-mutation-authority.ts';
@@ -25,6 +26,7 @@ import { createGroupStateService } from '@shared-server/rallar-system/group-stat
 import { GroupStateInboxService } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-service.ts';
 import { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts';
+import { readPendingGroupPresenceSummaryWorkCount } from '@shared-server/rallar-system/group-state/presence/read-pending-group-presence-summary-work-count.ts';
 import { groupStateEventWorkspaceKey } from '@shared-server/rallar-system/state-events/postgres/group-state-event-workspace-key.ts';
 import { PSqlClientStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-client-state-event-repository.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
@@ -33,6 +35,7 @@ import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgre
 import { assertClientMutationMatchesRecompute } from '@shared-test/shared-server/assert-client-mutation-matches-recompute.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { GROUP_PRESENCE_SUMMARY_TOPIC } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
@@ -401,7 +404,19 @@ test(
                 ).length,
                 3
             );
-            const notified = beforeSummary.filter(row => row.ri_type_id === 'WS_OUTBOX').map(row => {
+            // The raw context `["vertical-app","main","vertical-group"]` is longer than the queue's 35-character
+            // context column, so the queue stores these rows under its bounded hash; the formation read must count
+            // them there.
+            const pendingSummaryRowCount = beforeSummary.filter((row) =>
+                row.ri_topic_id === GROUP_PRESENCE_SUMMARY_TOPIC &&
+                row.ri_status === EntityStatus.NEW
+            ).length;
+            assert.ok(pendingSummaryRowCount > 0);
+            assert.equal(
+                await readPendingGroupPresenceSummaryWorkCount(resourceInbox.entries, ref),
+                pendingSummaryRowCount
+            );
+            const notified = beforeSummary.filter((row) => row.ri_type_id === 'WS_OUTBOX').map((row) => {
                 assert.equal(row.ri_topic_id, AppTopics.viewInvalidated);
                 assert.equal(row.ri_status, EntityStatus.NEW);
                 const notice = decodeViewInvalidationMessage(decodePersistedALMessage(row.ri_resource));
@@ -433,6 +448,7 @@ test(
                 assert.equal(entry.status, EntityStatus.COMPLETED);
                 assert.ok(entry.dequeueAudit.endTs!.epochNanoseconds >= entry.dequeueAudit.startTs!.epochNanoseconds);
             }
+            assert.equal(await readPendingGroupPresenceSummaryWorkCount(resourceInbox.entries, ref), 0);
             const afterSummary = await sql<ResourceInboxLifecycleRow[]>`
       select ri_resource_id, ri_topic_id, ri_type_id, ri_status, ri_resource
       from resource_inbox order by ri_row_id
@@ -563,13 +579,14 @@ test(
                 workspaceId: 'main',
                 groupId: 'fence-group'
             };
-            const readDownstream = () => sql<ResourceInboxLifecycleRow[]>`
+            const readDownstream = () =>
+                sql<ResourceInboxLifecycleRow[]>`
                 select ri_resource_id, ri_topic_id, ri_type_id, ri_status, ri_resource from resource_inbox
                 where ri_type_id in ('WS_OUTBOX', 'APP_OUTBOX') and ri_topic_id <> ${GROUP_PRESENCE_SUMMARY_TOPIC}
                 order by ri_row_id
             `;
             const priorDownstream = await readDownstream();
-            assert.deepEqual(priorDownstream.map(row => [row.ri_type_id, row.ri_topic_id]), [['WS_OUTBOX', AppTopics.viewInvalidated]]);
+            assert.deepEqual(priorDownstream.map((row) => [row.ri_type_id, row.ri_topic_id]), [['WS_OUTBOX', AppTopics.viewInvalidated]]);
             const summaryBefore = await groups.findPresenceSummaryEntry(ref);
             const work = new GroupPresenceSummaryWork({
                 outboxQueueReader: new OutboxQueueReader(
@@ -729,32 +746,7 @@ test(
                     expiresAtEpochMs: FUTURE_MS
                 } as const;
                 await authSessions.putSession(authority);
-                const input = toUpsertClientPrincipalMutationInput({
-                    scope,
-                    principalId,
-                    request: {
-                        username: principalId,
-                        displayName: principalId,
-                        actorPrincipalId: principalId,
-                        actorSessionId: authority.sessionId,
-                        requestId: commandId
-                    },
-                    defaultCommandId: commandId
-                });
-                const command = toClientMutationCommand(
-                    input,
-                    {
-                        traceId: 'trace-pglite-group-state-and-auth',
-                        nowEpochMs: 2_000,
-                        serviceId: 'pglite-client-service',
-                        wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
-                        eventId: `${commandId}-event`,
-                        attemptCount: 1,
-                        expireAtEpochMs: FUTURE_MS,
-                        disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
-                    },
-                    toClientMutationIssuedSessionAuthority(authority, scope, 'upsertPrincipal')
-                );
+                const command = toClientUpsertTestCommand(authority, scope, commandId);
                 const read = await service.read(command);
                 const computed = computeClientMutation({ command, read });
                 assertClientMutationMatchesRecompute({ command, read, computed });
@@ -804,3 +796,36 @@ test(
         });
     }
 );
+
+function toClientUpsertTestCommand(
+    authority: IssuedAuthSession,
+    scope: StateScope,
+    commandId: string
+): ReturnType<typeof toClientMutationCommand> {
+    const input = toUpsertClientPrincipalMutationInput({
+        scope,
+        principalId: authority.clientId,
+        request: {
+            username: authority.clientId,
+            displayName: authority.clientId,
+            actorPrincipalId: authority.clientId,
+            actorSessionId: authority.sessionId,
+            requestId: commandId
+        },
+        defaultCommandId: commandId
+    });
+    return toClientMutationCommand(
+        input,
+        {
+            traceId: 'trace-pglite-group-state-and-auth',
+            nowEpochMs: 2_000,
+            serviceId: 'pglite-client-service',
+            wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
+            eventId: `${commandId}-event`,
+            attemptCount: 1,
+            expireAtEpochMs: FUTURE_MS,
+            disconnectedSessionRetentionMs: TEST_DISCONNECTED_SESSION_RETENTION_MS
+        },
+        toClientMutationIssuedSessionAuthority(authority, scope, 'upsertPrincipal')
+    );
+}
