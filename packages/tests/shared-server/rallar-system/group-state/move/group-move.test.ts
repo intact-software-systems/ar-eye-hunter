@@ -13,6 +13,7 @@ import type { GroupMove } from '@shared/api/mutation/group-move.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
 import { createGroupAuthorityRead, groupRef, presenceFor } from '../mutation/group-mutation-test-runtime.ts';
+import { toGroupMoveDeparture } from './group-move-departure-fixture.ts';
 
 function sourceRoom(): GroupSnapshot {
     const read = createGroupAuthorityRead({ activeMemberCount: 2 }, {
@@ -197,21 +198,6 @@ describe('group move consent and lifecycle', () => {
     });
 });
 
-function departureOf(
-    principalId: string,
-    generation: Partial<Pick<GroupMoveDepartureDeadline, 'generationId' | 'generationVersion'>> = {}
-): GroupMoveDepartureDeadline {
-    return {
-        kind: 'participant-departure',
-        source: groupRef('pure-room'),
-        moveId: 'move-1',
-        sessionId: `${principalId}-session`,
-        generationId: generation.generationId ?? `${principalId}-generation`,
-        generationVersion: generation.generationVersion ?? 1_000,
-        departedAtEpochMs: 5_000
-    };
-}
-
 function storedMoveEntry(key: string, value: object): RuntimeStateEntry {
     return { key, value: JSON.stringify(value), expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP, updatedTimestamp: '1', revision: 3 };
 }
@@ -242,7 +228,8 @@ function invalidatedPrincipals(computed: GroupMoveService.Computed): string[] {
 
 describe('group move cancel on a pinned participant departure', () => {
     it.each(['alice', 'bob'])('cancels for everyone when the pinned generation of %s ended', (principalId) => {
-        const read = departureRead(applyMove(null, 'propose'), departureOf(principalId));
+        const proposal = applyMove(null, 'propose');
+        const read = departureRead(proposal, toGroupMoveDeparture(proposal, principalId, 5_000));
         const computed = computeGroupMoveDeadline(read);
         expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
         expect(computed).toMatchObject({
@@ -258,29 +245,31 @@ describe('group move cancel on a pinned participant departure', () => {
     });
 
     it.each([
-        ['another generation id', departureOf('bob', { generationId: 'bob-reloaded' })],
-        ['another generation version', departureOf('bob', { generationVersion: 2_000 })],
-        ['a session that is not pinned', departureOf('carol')]
-    ])('writes nothing for %s', (_case, departure) => {
+        ['another generation id', { generationId: 'bob-reloaded' }],
+        ['another generation version', { generationVersion: 2_000 }],
+        ['a session that is not pinned', { sessionId: 'carol-session' }]
+    ])('writes nothing for %s', (_case, unpinned) => {
         const proposal = applyMove(null, 'propose');
+        const departure = { ...toGroupMoveDeparture(proposal, 'bob', 5_000), ...unpinned };
         expect(computeGroupMoveDeadline(departureRead(proposal, departure)))
             .toEqual({ kind: 'participant-departure', result: null, mutation: null });
     });
 
     it('writes nothing once the move is terminal', () => {
         const committed = applyMove(readyMove(), 'commit');
-        expect(computeGroupMoveDeadline(departureRead(committed, departureOf('bob'))))
+        expect(computeGroupMoveDeadline(departureRead(committed, toGroupMoveDeparture(committed, 'bob', 5_000))))
             .toEqual({ kind: 'participant-departure', result: null, mutation: null });
     });
 
     it('leaves a proposal past its expiry to the expiry command', () => {
         const proposal = applyMove(null, 'propose');
-        expect(computeGroupMoveDeadline(departureRead(proposal, departureOf('bob'), proposal.expiresAtEpochMs)))
+        expect(computeGroupMoveDeadline(departureRead(proposal, toGroupMoveDeparture(proposal, 'bob', 5_000), proposal.expiresAtEpochMs)))
             .toEqual({ kind: 'participant-departure', result: null, mutation: null });
     });
 
     it('writes nothing when the move is gone', () => {
-        const read = { ...departureRead(applyMove(null, 'propose'), departureOf('bob')), storage: null };
+        const proposal = applyMove(null, 'propose');
+        const read = { ...departureRead(proposal, toGroupMoveDeparture(proposal, 'bob', 5_000)), storage: null };
         expect(computeGroupMoveDeadline(read)).toEqual({ kind: 'participant-departure', result: null, mutation: null });
     });
 });

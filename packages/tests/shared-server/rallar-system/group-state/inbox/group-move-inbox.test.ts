@@ -1,7 +1,4 @@
-import type {
-    GroupMoveDepartureDeadline,
-    GroupMoveHistoryDeadline
-} from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
+import type { GroupMoveHistoryDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { describe, expect, it } from 'vitest';
 
@@ -11,6 +8,7 @@ import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-
 import type { GroupMove, GroupMoveRequest } from '@shared/api/mutation/group-move.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
+import { toGroupMoveDeparture } from '../move/group-move-departure-fixture.ts';
 import {
     createAuthorityHarness,
     createResilience,
@@ -122,16 +120,7 @@ describe('group moves through AppInbox', () => {
         const harness = await createAuthorityHarness(['owner']);
         const act = await connectOwnerToSource(harness);
         const proposal = await act('propose');
-        const [organizer] = proposal.participants;
-        const departure: GroupMoveDepartureDeadline = {
-            kind: 'participant-departure',
-            source: proposal.source,
-            moveId: proposal.moveId,
-            sessionId: organizer.sessionId,
-            generationId: organizer.generationId,
-            generationVersion: organizer.generationVersion,
-            departedAtEpochMs: harness.nowEpochMs
-        };
+        const departure = toGroupMoveDeparture(proposal, proposal.participants[0].principalId, harness.nowEpochMs);
         const invalidations = () => [...harness.database.outboxEntries.values()].filter((entry) => entry.key.topicId === 'view.invalidated');
         const before = invalidations().length;
         async function deliver(traceId: string): Promise<void> {

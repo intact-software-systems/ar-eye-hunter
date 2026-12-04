@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
-import { decodeGroupMoveDeadline, type GroupMoveDepartureDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
+import { decodeGroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
 import { GroupMoveRepository } from '@shared-server/rallar-system/group-state/move/group-move-repository.ts';
 import { GroupMoveService } from '@shared-server/rallar-system/group-state/move/group-move-service.ts';
 import { computeGroupMutation } from '@shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts';
@@ -24,6 +24,7 @@ import type { GroupMove, GroupMoveAction } from '@shared/api/mutation/group-move
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
 import { createTestAuthSession } from '../group-state-test-runtime.ts';
+import { toGroupMoveDeparture } from './group-move-departure-fixture.ts';
 import { createGroupMoveTestDatabase, DESTINATION, type GroupMoveTestDatabase } from './group-move-test-database.ts';
 
 const TARGET = { ...DESTINATION, groupId: 'target' };
@@ -355,7 +356,7 @@ describe('group move service', () => {
     it('cancels on a pinned departure, releases every claim and tells every participant', async () => {
         const fixture = await database();
         const move = await fixture.act('propose');
-        const read = await fixture.moveService.readDeadline(departureOf(move, 'bob', fixture.nowEpochMs), 'bob-left');
+        const read = await fixture.moveService.readDeadline(toGroupMoveDeparture(move, 'bob', fixture.nowEpochMs), 'bob-left');
         const computed = computeGroupMoveDeadline(read);
         expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
         await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computed));
@@ -376,7 +377,7 @@ describe('group move service', () => {
         for (const winner of ['expiry', 'departure'] as const) {
             const fixture = await database();
             const move = await fixture.act('propose');
-            const departure = departureOf(move, 'alice', fixture.nowEpochMs);
+            const departure = toGroupMoveDeparture(move, 'alice', fixture.nowEpochMs);
             const early = computeGroupMoveDeadline(await fixture.moveService.readDeadline(departure, 'departure-race'));
             fixture.advance(120_000);
             const expiry = { source: move.source, moveId: move.moveId, expiresAtEpochMs: move.expiresAtEpochMs };
@@ -440,19 +441,6 @@ describe('group move service', () => {
         expect((await fixture.repository.readSnapshot(TARGET))?.memberCount).toBe(1);
     });
 });
-
-function departureOf(move: GroupMove, principalId: string, departedAtEpochMs: number): GroupMoveDepartureDeadline {
-    const participant = move.participants.find((candidate) => candidate.principalId === principalId)!;
-    return {
-        kind: 'participant-departure',
-        source: move.source,
-        moveId: move.moveId,
-        sessionId: participant.sessionId,
-        generationId: participant.generationId,
-        generationVersion: participant.generationVersion,
-        departedAtEpochMs
-    };
-}
 
 interface ReplacementMoveInput {
     readonly key: string;
