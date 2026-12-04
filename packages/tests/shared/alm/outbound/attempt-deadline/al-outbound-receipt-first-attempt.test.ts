@@ -148,7 +148,7 @@ describe('a receipt waits for its first frame', () => {
     );
 
     it.each(STORES)(
-        'on %s, a message whose deadline passes while its first frame is held lapses with no frame, no exhaustion and no settlement of its own',
+        'on %s, a message whose deadline passes while its first frame is held lapses with no frame and no exhaustion, stated expired once by its lane',
         async (store) => {
             const fixture = await createHeldSendFixture(store, { hold: 'all', ttlMs: 5_000 });
             await advanceTo(fixture, 4_999);
@@ -161,9 +161,18 @@ describe('a receipt waits for its first frame', () => {
             expect(framesOf(fixture)).toEqual([]);
             expect(terminalFactsOf(fixture)).toEqual([]);
             expect(await pendingWorkOf(fixture)).toEqual([]);
-            // The held copy's row lapses unclaimed at the deadline, which has no settlement of its own: an observer
-            // applies it when it reads (`computeALDeliveryDeadline`).
-            expect(fixture.settlements.filter((settlement) => settlement.kind === 'expired')).toEqual([]);
+            // The held copy's row lapses unclaimed; the lane that held it states the lapse at the deadline. The
+            // fixture fakes only `Date`, so the lane's timer runs on real time: its last hold armed it at most one
+            // `not-ready` retry (50 ms) before the deadline.
+            await vi.waitFor(() =>
+                expect(fixture.settlements.filter((settlement) => settlement.kind === 'expired')).toEqual([
+                    expect.objectContaining({
+                        kind: 'expired',
+                        msgId: fixture.message.id.msgId,
+                        detail: 'The message deadline passed while its send was held or waiting to retry.'
+                    })
+                ])
+            );
         }
     );
 

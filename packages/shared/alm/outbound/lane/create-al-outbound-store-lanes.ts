@@ -2,6 +2,7 @@ import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
     ALOutboundMessageRuntime,
+    ALOutboundSettlementEmitter,
     ALOutboundSettlementFact,
     ALVolatileOutboundRuntimeStores
 } from '../al-outbound-message-runtime.ts';
@@ -9,6 +10,10 @@ import {
     AL_OUTBOUND_CANONICAL_HANDOFF_LIMIT,
     ALOutboundCanonicalHandoff
 } from './al-outbound-canonical-handoff.ts';
+import {
+    createDefaultALOutboundHeldSendDeadlines,
+    type ALOutboundHeldSendDeadlines
+} from './al-outbound-held-send-deadlines.ts';
 import type { ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import { ALOutboundStoreLane } from './al-outbound-store-lane.ts';
 
@@ -27,7 +32,8 @@ export interface ALOutboundStoreLanes<TPrepared> {
 
 /**
  * Only the durable lane admits foreign dequeue rows, follows the session's work ownership and hands canonicals over;
- * each memory lane sweeps its own expired rows under its own worker id.
+ * each memory lane sweeps its own expired rows under its own worker id. Every lane watches the deadlines of the sends
+ * it released held, except a durable lane whose rows another process claims too.
  */
 export function createALOutboundStoreLanes<TPrepared>(
     input: CreateALOutboundStoreLanesInput<TPrepared>
@@ -41,8 +47,10 @@ export function createALOutboundStoreLanes<TPrepared>(
 }
 
 function createDurableLane<TPrepared>(
-    { dependencies, sendControls, settlements }: CreateALOutboundStoreLanesInput<TPrepared>
+    input: CreateALOutboundStoreLanesInput<TPrepared>
 ): ALOutboundStoreLane<TPrepared> {
+    const { dependencies, sendControls } = input;
+    const { settlements, heldSendDeadlines } = createLaneSettlements(input, 'durable', !dependencies.sharesDurableWork);
     return new ALOutboundStoreLane({
         lane: 'durable',
         stores: dependencies,
@@ -57,15 +65,18 @@ function createDurableLane<TPrepared>(
         }),
         runtime: dependencies,
         sendControls,
-        settlements: (fact) => settlements(fact, 'durable'),
-        storedEndDiagnostics: dependencies.diagnostics
+        settlements,
+        storedEndDiagnostics: dependencies.diagnostics,
+        heldSendDeadlines
     });
 }
 
 function createVolatileLane<TPrepared>(
-    { dependencies, sendControls, settlements }: CreateALOutboundStoreLanesInput<TPrepared>,
+    input: CreateALOutboundStoreLanesInput<TPrepared>,
     stores: ALVolatileOutboundRuntimeStores<TPrepared>
 ): ALOutboundStoreLane<TPrepared> {
+    const { dependencies, sendControls } = input;
+    const { settlements, heldSendDeadlines } = createLaneSettlements(input, 'volatile', true);
     return new ALOutboundStoreLane({
         lane: 'volatile',
         stores,
@@ -77,16 +88,19 @@ function createVolatileLane<TPrepared>(
         canonicalHandoff: undefined,
         runtime: dependencies,
         sendControls,
-        settlements: (fact) => settlements(fact, 'volatile'),
-        storedEndDiagnostics: undefined
+        settlements,
+        storedEndDiagnostics: undefined,
+        heldSendDeadlines
     });
 }
 
 /** Admits from memory in every runtime of the session; the pair's checkpoint was built under the connect's claim. */
 function createCheckpointLane<TPrepared>(
-    { dependencies, sendControls, settlements }: CreateALOutboundStoreLanesInput<TPrepared>,
+    input: CreateALOutboundStoreLanesInput<TPrepared>,
     stores: ALCheckpointOutboundRuntimeStores<TPrepared>
 ): ALOutboundStoreLane<TPrepared> {
+    const { dependencies, sendControls } = input;
+    const { settlements, heldSendDeadlines } = createLaneSettlements(input, 'checkpoint', true);
     return new ALOutboundStoreLane({
         lane: 'checkpoint',
         stores,
@@ -98,7 +112,43 @@ function createCheckpointLane<TPrepared>(
         canonicalHandoff: undefined,
         runtime: dependencies,
         sendControls,
-        settlements: (fact) => settlements(fact, 'checkpoint'),
-        storedEndDiagnostics: undefined
+        settlements,
+        storedEndDiagnostics: undefined,
+        heldSendDeadlines
     });
+}
+
+interface ALOutboundLaneSettlements {
+    readonly settlements: ALOutboundSettlementEmitter;
+    readonly heldSendDeadlines: ALOutboundHeldSendDeadlines | undefined;
+}
+
+/**
+ * The lane's emitter, stamped with the lane, and its watch. The watch states through the stamped emitter, and the lane
+ * states through one that also shows the watch each fact, so an `expired` the lane states for a watched row gets its
+ * diagnostic.
+ */
+function createLaneSettlements<TPrepared>(
+    { dependencies, sendControls, settlements }: CreateALOutboundStoreLanesInput<TPrepared>,
+    lane: ALStoreDurability,
+    watchesHeldSends: boolean
+): ALOutboundLaneSettlements {
+    const stamped: ALOutboundSettlementEmitter = (fact) => settlements(fact, lane);
+    if (!watchesHeldSends) {
+        return { settlements: stamped, heldSendDeadlines: undefined };
+    }
+    const heldSendDeadlines = createDefaultALOutboundHeldSendDeadlines({
+        lane,
+        workClock: dependencies.workClock,
+        sendControls,
+        settlements: stamped,
+        diagnostics: dependencies.diagnostics
+    });
+    return {
+        settlements: (fact) => {
+            stamped(fact);
+            heldSendDeadlines.recordSettlement(fact);
+        },
+        heldSendDeadlines
+    };
 }

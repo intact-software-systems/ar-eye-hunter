@@ -1184,7 +1184,8 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
         decodePrepared: decodeWsQueueBoxServerPreparedMessage,
         canonicalQueue: input.outbox,
         stores: input.outboundStores,
-        queueEngine: input.queueEngine
+        queueEngine: input.queueEngine,
+        sharesDurableWork: true
     });
     return new WsQueueBoxServerService({
         creationNow,

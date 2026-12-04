@@ -4365,6 +4365,21 @@
             "timeoutMs": 2000
           },
           {
+            "kind": "wait",
+            "commandId": "alm-rtc-deadline-expiry-sender-held-send-expired-1",
+            "match": {
+              "kind": "diagnostic",
+              "topic": "rallar.browser.alm.outbound_diagnostics",
+              "payloadPath": "data",
+              "contains": "\"msgId\":\"{resultCache.alm-rtc-deadline-expiry-sender-send-1.value.msgId}\"",
+              "payloadFields": {
+                "data.kind": "held-send-expired"
+              },
+              "sinceCommandIdPrefix": "alm-rtc-deadline-expiry-sender-"
+            },
+            "timeoutMs": 27000
+          },
+          {
             "kind": "fault.inject",
             "commandId": "alm-rtc-deadline-expiry-sender-release-rtc",
             "faultId": "drop-rtc-alm.conformance.rtc.deadline-expiry",
