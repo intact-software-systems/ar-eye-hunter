@@ -1,8 +1,12 @@
+import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
 import { RtcTopologyDeliveryLeaseLostError } from '../delivery/rtc-topology-delivery-stream-service.ts';
 import type { RtcTopologyReplayPort, RtcTopologyReplayServicePolicy } from './rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
 import { RtcTopologyReplayPageProcessor } from './rtc-topology-replay-page-processor.ts';
 import { rotateRtcTopologyReplayPublishers } from './rtc-topology-replay-scheduler.ts';
+import type { RtcTopologyReplayTurnFailure } from './rtc-topology-replay-turn-failure-log.ts';
 
 export type RtcTopologyReplayDrainTurnOutcome = 'caught-up' | 'more' | 'failed';
 
@@ -10,6 +14,7 @@ interface MutableRtcTopologyReplayDrainObservation {
     pageCount: number;
     entryCount: number;
     maxLagEntries: number;
+    publisherStreamId: string | null;
 }
 
 export namespace RtcTopologyReplayDrain {
@@ -38,12 +43,15 @@ export class RtcTopologyReplayDrain {
         this.#diagnostics = dependencies.diagnostics;
     }
 
-    async runTurn(signal: AbortSignal): Promise<RtcTopologyReplayDrainTurnOutcome> {
+    async runTurn(
+        signal: AbortSignal
+    ): Promise<Either<RtcTopologyReplayTurnFailure, RtcTopologyReplayDrainTurnOutcome>> {
         const startedAt = performance.now();
         const observation: MutableRtcTopologyReplayDrainObservation = {
             pageCount: 0,
             entryCount: 0,
-            maxLagEntries: 0
+            maxLagEntries: 0,
+            publisherStreamId: null
         };
         try {
             const outcome = await this.#drainPublishers(observation, signal);
@@ -52,7 +60,7 @@ export class RtcTopologyReplayDrain {
                 performance.now() - startedAt,
                 observation
             );
-            return outcome;
+            return Either.ofRight(outcome);
         }
         catch (error) {
             this.#recordDrain(
@@ -60,7 +68,7 @@ export class RtcTopologyReplayDrain {
                 performance.now() - startedAt,
                 observation
             );
-            throw error;
+            return Either.ofLeft({ publisherStreamId: observation.publisherStreamId, error: toError(error) });
         }
     }
 
@@ -109,6 +117,7 @@ export class RtcTopologyReplayDrain {
                 break;
             }
             const publisherStreamId = publisherStreamIds[index]!;
+            observation.publisherStreamId = publisherStreamId;
             const result = await this.#repository.capturePage({
                 consumerStreamId: this.#consumerStreamId,
                 publisherStreamId,

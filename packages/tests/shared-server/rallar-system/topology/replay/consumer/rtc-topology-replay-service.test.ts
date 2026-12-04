@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
     RtcTopologyReplayCursorCasInput,
@@ -35,6 +35,14 @@ const REPLAY_POLICY = {
 } as const;
 
 describe('RtcTopologyReplayService', () => {
+    let warnings: ReturnType<typeof captureWarnings>;
+    beforeEach(() => {
+        warnings = captureWarnings();
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('keeps duplicate notification and local-commit wakes single-flight', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const send = deferredEntryHandling();
@@ -165,6 +173,9 @@ describe('RtcTopologyReplayService', () => {
         await service.whenIdle();
 
         expect(repository.cursor(PUBLISHER_A)).toBe(0);
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain(PUBLISHER_A);
+        expect(warnings.lines()[0]).toContain('corrupt durable reference');
         await service.stop();
     });
 
@@ -257,6 +268,80 @@ describe('RtcTopologyReplayService', () => {
 
         expect(healthFailures).toEqual([repository.captureFailure]);
         expect(scheduler.cancelled()).toBe(true);
+        expect(warnings.lines()).toEqual([]);
+    });
+
+    it('logs one line naming the publisher and the error when a later turn fails, and the next wake runs a turn', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [], [PUBLISHER_B]: [] });
+        const service = replayService(repository);
+        await service.start();
+        repository.publish(PUBLISHER_B, entries(PUBLISHER_B, 1));
+        repository.captureFailures.set(PUBLISHER_B, new Error('capture refused'));
+
+        service.wake('notification');
+        await service.whenIdle();
+
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain(PUBLISHER_B);
+        expect(warnings.lines()[0]).toContain('capture refused');
+        expect(warnings.lines()[0]).not.toContain(PUBLISHER_A);
+        expect(repository.cursor(PUBLISHER_B)).toBe(0);
+
+        repository.captureFailures.clear();
+        service.wake('poll');
+        await service.whenIdle();
+
+        expect(repository.cursor(PUBLISHER_B)).toBe(1);
+        expect(warnings.lines()).toHaveLength(1);
+        await service.stop();
+    });
+
+    it('logs a failed publisher discovery as one line that names no publisher', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const service = replayService(repository);
+        await service.start();
+        repository.discoverFailure = new Error('discovery refused');
+
+        service.wake('poll');
+        await service.whenIdle();
+
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain('before reading any publisher stream');
+        expect(warnings.lines()[0]).toContain('discovery refused');
+        expect(warnings.lines()[0]).not.toContain(PUBLISHER_A);
+        await service.stop();
+    });
+
+    it('rejects start with the first turn error and logs nothing', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: entries(PUBLISHER_A, 1) });
+        const failure = new Error('first capture refused');
+        repository.captureFailures.set(PUBLISHER_A, failure);
+        const service = replayService(repository);
+
+        await expect(service.start()).rejects.toBe(failure);
+
+        expect(warnings.lines()).toEqual([]);
+        await service.stop();
+    });
+
+    it('logs nothing for a turn that shutdown aborts', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const hydrationStarted = deferred<void>();
+        const service = replayService(repository, {
+            hydrateGap: async (signal) => {
+                hydrationStarted.resolve();
+                await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
+                throw new Error('hydration aborted');
+            }
+        });
+        await service.start();
+        repository.setGap(PUBLISHER_A, { cursorSequence: 0, retainedFromSequence: 4, headSequence: 5 });
+        service.wake('poll');
+        await hydrationStarted.promise;
+
+        await service.stop();
+
+        expect(warnings.lines()).toEqual([]);
     });
 
     it('aborts and drains in-flight entry handling before shutdown completes', async () => {
@@ -353,7 +438,9 @@ function replayService(
 class FakeReplayRepository implements RtcTopologyReplayPort {
     readonly pagePublishers: string[] = [];
     readonly releasedPublishers = new Set<string>();
+    readonly captureFailures = new Map<string, Error>();
     captureFailure: Error | undefined;
+    discoverFailure: Error | undefined;
     cursorCasConflictsRemaining = 0;
     initializationBarrier = Promise.resolve();
     discoverPublisherCallCount = 0;
@@ -379,6 +466,9 @@ class FakeReplayRepository implements RtcTopologyReplayPort {
 
     discoverPublishers(): Promise<readonly RtcTopologyReplayCursorSnapshot[]> {
         this.discoverPublisherCallCount += 1;
+        if (this.discoverFailure) {
+            return Promise.reject(this.discoverFailure);
+        }
         return Promise.resolve(this.snapshots());
     }
 
@@ -386,8 +476,9 @@ class FakeReplayRepository implements RtcTopologyReplayPort {
         if (this.releasedPublishers.has(input.publisherStreamId)) {
             return Promise.resolve({ status: 'released' });
         }
-        if (this.captureFailure) {
-            return Promise.reject(this.captureFailure);
+        const failure = this.captureFailures.get(input.publisherStreamId) ?? this.captureFailure;
+        if (failure) {
+            return Promise.reject(failure);
         }
         const gap = this.#gaps.get(input.publisherStreamId);
         if (gap) {
@@ -498,6 +589,13 @@ function entries(publisherStreamId: string, count: number): readonly RtcTopology
         retainUntilEpochMs: 86_401_000,
         insertedAtEpochMs: 1_000
     }));
+}
+
+function captureWarnings() {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    return {
+        lines: () => warn.mock.calls.map((call) => call.join(' '))
+    };
 }
 
 function fakeScheduler(): RtcTopologyReplayServiceScheduler & {

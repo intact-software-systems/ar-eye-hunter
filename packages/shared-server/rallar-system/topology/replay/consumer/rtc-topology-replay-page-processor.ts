@@ -1,3 +1,5 @@
+import { toError } from '@shared/resilience/to-error.ts';
+
 import { RtcTopologyDeliveryLeaseLostError } from '../delivery/rtc-topology-delivery-stream-service.ts';
 import { RtcTopologyDeliveryCorruptionError } from '../delivery/rtc-topology-delivery-validation.ts';
 import type {
@@ -7,6 +9,7 @@ import type {
     RtcTopologyReplayPort
 } from './rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
+import { writeRtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
 
 export type RtcTopologyReplayPublisherPageOutcome = 'done' | 'more' | 'failed';
 
@@ -97,6 +100,9 @@ export class RtcTopologyReplayPageProcessor {
                     expectedSequence: result.expectedCursorSequence,
                     lastHandledSequence
                 });
+                if (!signal.aborted) {
+                    writeRtcTopologyReplayTurnFailureLog({ publisherStreamId, error: toError(error) });
+                }
                 return 'failed';
             }
         }

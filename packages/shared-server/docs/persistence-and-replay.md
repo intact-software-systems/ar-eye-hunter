@@ -375,6 +375,12 @@ repository reruns at once, up to three attempts: at start the insert statement,
 in discovery its whole transaction (lease check, insert and cursor read). A
 violation that outlasts them refuses with the database's own error.
 
+A failure in the first turn rejects the service's start. A later turn that fails
+logs one warning with the error and the publisher stream it was reading, or says
+it failed before reading one, and writes nothing; the next wake or poll runs the
+next turn. An entry handler failure that stalls a publisher logs the same line.
+A lost lease stops the service instead, through the health failure.
+
 ### Gaps and reconnects
 
 `retained_from_sequence` is the first retained physical sequence. If a cursor

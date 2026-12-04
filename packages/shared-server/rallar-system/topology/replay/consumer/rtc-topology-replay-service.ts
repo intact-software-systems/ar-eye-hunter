@@ -13,6 +13,7 @@ import {
     defaultRtcTopologyReplayScheduler,
     type RtcTopologyReplayServiceScheduler
 } from './rtc-topology-replay-scheduler.ts';
+import { writeRtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
 
 export namespace RtcTopologyReplayService {
     export interface Dependencies {
@@ -113,9 +114,12 @@ export class RtcTopologyReplayService {
             () => this.wake('poll'),
             this.#policy.antiEntropyIntervalMs
         );
-        const outcome = await this.#drain.runTurn(this.#abort.signal);
+        const turn = await this.#drain.runTurn(this.#abort.signal);
+        if (turn.left) {
+            throw turn.left.error;
+        }
         this.#initialized = true;
-        if (outcome === 'more') {
+        if (turn.right === 'more') {
             this.#wakePending = true;
         }
         if (this.#wakePending) {
@@ -138,18 +142,19 @@ export class RtcTopologyReplayService {
     async #runRequestedTurns(): Promise<void> {
         while (this.#wakePending && !this.#stopped) {
             this.#wakePending = false;
-            try {
-                const outcome = await this.#drain.runTurn(this.#abort.signal);
-                if (outcome === 'more' && !this.#stopped) {
-                    this.#wakePending = true;
-                    await this.#scheduler.yield();
+            const turn = await this.#drain.runTurn(this.#abort.signal);
+            if (turn.left?.error instanceof RtcTopologyDeliveryLeaseLostError) {
+                this.#stopAfterLeaseLoss(turn.left.error);
+                return;
+            }
+            if (turn.left) {
+                if (!this.#abort.signal.aborted) {
+                    writeRtcTopologyReplayTurnFailureLog(turn.left);
                 }
             }
-            catch (error) {
-                if (error instanceof RtcTopologyDeliveryLeaseLostError) {
-                    this.#stopAfterLeaseLoss(error);
-                    return;
-                }
+            else if (turn.right === 'more' && !this.#stopped) {
+                this.#wakePending = true;
+                await this.#scheduler.yield();
             }
         }
     }
