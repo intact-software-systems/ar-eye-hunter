@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES } from '@shared-server/rallar-system/crdt/realtime/rallar-crdt-server-contracts.ts';
+import { RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
+import { RALLAR_CRDT_ROOM_TOPIC_ID, RALLAR_CRDT_UPDATE_TYPE_ID } from '@shared/crdt/crdt-types.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+
 import { ALM_CONFORMANCE_CARRIERS, type AlmConformanceCarrier } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
 import {
     createAlmConformanceRecipes,
@@ -155,5 +160,58 @@ describe('a live publication on the granted topic, whose fanout is outbox', () =
 
         expect(toCommandNames(receiver)).toEqual([...PROLOGUE, 'received-1', ...EPILOGUE]);
         expect(receiver.commands.find((command) => command.kind === 'messages.received')).toMatchObject({ count: 1, absent: true });
+    });
+});
+
+describe('a send over the payload limit its topic declares', () => {
+    const scenarioId = 'payload-over-declared-topic-limit';
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('runs over %s in the full scope on the two-agent pages, naming no principal', (carrier) => {
+        const { laneFamily, roles, tags } = requireCell(scenarioId, carrier);
+
+        expect({ laneFamily, roles, tags }).toEqual({ laneFamily: 'two-agent', roles: ['sender', 'receiver'], tags: ['full'] });
+    });
+
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'over %s sends once on the CRDT update topic and type as a member, over their declared limit and under the page\'s own, and reads the refusal',
+        (carrier) => {
+            const { sender } = requireCell(scenarioId, carrier);
+            const send = requireSend(sender);
+
+            expect(toCommandNames(sender)).toEqual([
+                ...PROLOGUE,
+                'storage-counters-connected',
+                'send-1',
+                'observe-rejected-1',
+                'assert-refused-1',
+                'assert-oversized-1',
+                'assert-no-attempt-1',
+                ...EPILOGUE
+            ]);
+            expect(sender.commands.find((command) => command.commandId?.endsWith('-connect'))).not.toHaveProperty('rallar.messageSelector');
+            expect(send).toMatchObject({ carrier, topicId: RALLAR_CRDT_ROOM_TOPIC_ID, typeId: RALLAR_CRDT_UPDATE_TYPE_ID, ack: 'none' });
+            expect(send).not.toHaveProperty('observe');
+            const payloadBytes = computeUtf8ByteLength(JSON.stringify('payload' in send ? send.payload : null));
+            expect(payloadBytes).toBeGreaterThan(RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES);
+            expect(payloadBytes).toBeLessThanOrEqual(RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES);
+            expectValidCommands(requireCell(scenarioId, carrier));
+        }
+    );
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s passes only on the origin\'s oversized refusal, with no attempt', async (carrier) => {
+        const { sender } = requireCell(scenarioId, carrier);
+        const refused = { ...REFUSED_WITHOUT_ATTEMPT, failure: { kind: 'refused', reason: 'oversized' } };
+
+        expect(await runVerdict(sender, refused)).toBe(true);
+        expect(await runVerdict(sender, { ...refused, failure: { kind: 'refused', reason: 'unsupported' } })).toBe(false);
+        expect(await runVerdict(sender, { ...refused, attempts: 1 })).toBe(false);
+        expect(await runVerdict(sender, { ...refused, failure: { kind: 'relay-rejected', reason: 'oversized' } })).toBe(false);
+    });
+
+    // The CRDT update topic's fanout is `none`, and no receiver page opens its type, so no absence there could fail.
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s has the receiver only connect', (carrier) => {
+        const { receiver } = requireCell(scenarioId, carrier);
+
+        expect(toCommandNames(receiver)).toEqual([...PROLOGUE, ...EPILOGUE]);
     });
 });
