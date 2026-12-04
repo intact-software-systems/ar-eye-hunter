@@ -1627,9 +1627,9 @@ Notes on the rows that need them:
   344 KiB and 447 KiB, the figures #1035 had also reached. Merged with `main` `e3d77ca42`, #1035
   measured 351,304 bytes (343.070 KiB) for `browser/rallar.ts` against 351,201 (342.970 KiB) on
   that `main`, and 456,818 bytes (446.111 KiB) for the headless agent against 456,331 (445.636
-  KiB); merged with `main` `984686015` (#1040), with the cross-tab channel at version 2, it
-  measures 352,024 bytes (343.773 KiB), 232 bytes under the 344 KiB line, and 457,388 bytes
-  (446.668 KiB), 340 bytes under the 447 KiB line.
+  KiB); merged with `main` `d3c6abf17` (#1034), with the cross-tab channel at version 2, it
+  measures 352,100 bytes (343.848 KiB), 156 bytes under the 344 KiB line, and 457,650 bytes
+  (446.924 KiB), 78 bytes under the 447 KiB line.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
