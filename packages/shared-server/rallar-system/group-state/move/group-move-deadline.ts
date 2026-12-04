@@ -159,10 +159,10 @@ export function groupMoveDeadlineDueAt(command: GroupMoveDeadline): number {
     return command.kind === 'terminal-retention' ? command.dueAtEpochMs : command.departedAtEpochMs;
 }
 
-/** A departure is due at the instant it was committed; every other deadline lies after its commit. */
-export function isGroupMoveDeadlineDueAsCommitted(command: GroupMoveDeadline, committedAtEpochMs: number): boolean {
+/** A departure is due at its row's creation stamp; every other deadline lies after it. */
+export function isGroupMoveDeadlineDueAsCommitted(command: GroupMoveDeadline, createdAtEpochMs: number): boolean {
     const dueAtEpochMs = groupMoveDeadlineDueAt(command);
     return 'kind' in command && command.kind === 'participant-departure'
-        ? dueAtEpochMs === committedAtEpochMs
-        : dueAtEpochMs > committedAtEpochMs;
+        ? dueAtEpochMs === createdAtEpochMs
+        : dueAtEpochMs > createdAtEpochMs;
 }
