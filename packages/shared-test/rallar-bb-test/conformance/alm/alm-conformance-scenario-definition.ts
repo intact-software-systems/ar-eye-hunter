@@ -145,6 +145,7 @@ export type AlmConformanceScenarioId =
     | 'granted-topic-send-without-grant'
     | 'leader-confirms'
     | 'live-publication-on-outbox-topic'
+    | 'payload-over-declared-topic-limit'
     | 'leader-outside-list'
     | 'lost-stream-start'
     | 'lost-stream-start-bounded'
