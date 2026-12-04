@@ -4,7 +4,6 @@ export * from './al-contracts/al-control-type-ids.ts';
 export * from './al-contracts/al-control.ts';
 export * from './al-contracts/al-policy.ts';
 export * from './al-contracts/al-runtime.ts';
-export * from './al-contracts/al-validation.ts';
 export * from './api/authoritative-state-validation.ts';
 
 export * from './api/admin-operations-types.ts';
@@ -77,7 +76,7 @@ export * from './alm/inbound/transition-al-pending-ack.ts';
 
 export * from './alm/outbound/admission/al-outbound-admission-store.ts';
 export * from './alm/outbound/al-outbound-message-runtime.ts';
-export * from './alm/outbound/create-default-al-outbound-message-runtime.ts';
+export * from './alm/outbound/create-default-al-outbound-runtime-resources.ts';
 export * from './alm/storage/al-browser-locks.ts';
 export * from './alm/work/al-durable-work-ownership.ts';
 export * from './services/group-dial/web-rtc-group-peer-ledger.ts';

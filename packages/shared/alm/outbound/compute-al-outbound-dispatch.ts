@@ -24,6 +24,7 @@ import type {
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
 import {
+    resolveALOutboundDispatchReplanSite,
     resolveALOutboundReplanRefusalSettlement,
     toALOutboundReplanRefusalComputed
 } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
@@ -469,7 +470,7 @@ export function toALOutboundCommitSettlements<TPrepared>(
     const refusal = resolveALOutboundReplanRefusalSettlement(
         input.msg,
         toALOutboundAdmissionVerdict(input.read.plan),
-        input.intent
+        resolveALOutboundDispatchReplanSite(input.intent, input.read)
     );
     return [...superseded, completion, refusal].filter((fact) => fact !== undefined);
 }

@@ -33,7 +33,7 @@ import {
     type ALInboundConsumerInvocation,
     type ALInboundRuntimeDiagnosticsSink
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
-import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALOrderedTrackRate } from '../alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
@@ -57,7 +57,7 @@ import {
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '../alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '../alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALDurableWorkOwnership } from '../alm/work/al-durable-work-ownership.ts';
 import { AppTopics, EnqueuedType } from '../api/api-config.ts';
 import { decodeViewInvalidationMessage } from '../api/views/view-invalidation.ts';
