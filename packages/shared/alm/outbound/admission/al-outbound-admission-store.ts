@@ -147,6 +147,8 @@ export interface ALOutboundPlanningAuthority {
     readonly sessionInvalidation: ALOutboundDequeueAuthority['sessionInvalidation'] | undefined;
     readonly accountView?: ALOutboundDequeueAuthority['accountView'];
     readonly admittedAudience: readonly string[] | undefined;
+    /** Whether this attempt's dequeue authority re-checked `admittedAudience`; false: it is the captured audience. */
+    readonly audienceJudged: boolean;
     /** The captured generations of a granted topic's row; undefined for every other row. */
     readonly admittedConnectionGenerationIds: Readonly<Record<string, string>> | undefined;
     readonly recipientScope: StateScope | undefined;

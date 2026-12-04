@@ -347,7 +347,8 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
         expect(accepted).toEqual(['captured immutable facts']);
     });
 
-    postgresIt('rejects a cross-sender decision computed before another connection fills its shared slot', async () => {
+    // A latest-wins row is keyed by its sender (ruled 2026-12-02), so the slot two connections share is one sender's.
+    postgresIt('rejects a sender\'s stale decision computed before another connection fills its shared slot', async () => {
         const { backend, other, entry, ownedKeys } = await createStorage();
         const settings = {
             nowMs: Date.now,
@@ -367,7 +368,7 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
             backend: other
         });
         const older = createSupersedingMessage('sender-a', 1);
-        const newer = createSupersedingMessage('sender-b', 2);
+        const newer = createSupersedingMessage('sender-a', 2);
         const oldDecision = await readSupersedenceDecision({ store: first, message: older, nowMs: Date.now });
         const newDecision = await readSupersedenceDecision({ store: second, message: newer, nowMs: Date.now });
         ownedKeys.push(

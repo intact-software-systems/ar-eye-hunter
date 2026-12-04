@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ExclusionKeyedAdmission } from '@shared/resilience/exclusion-keyed-admission.ts';
+import { ExclusionKeyedAdmission, toExclusionKeySegment } from '@shared/resilience/exclusion-keyed-admission.ts';
 
 interface GatedRuns {
     readonly started: string[];
@@ -8,6 +8,33 @@ interface GatedRuns {
     readonly finish: (name: string) => void;
     readonly fail: (name: string, error: Error) => void;
 }
+
+describe('an exclusion key segment', () => {
+    it('keeps values apart that differ only in a colon or in its escape, and holds no colon', () => {
+        const segments = ['a', 'a:b', 'a%3Ab', 'a%253Ab'].map(toExclusionKeySegment);
+
+        expect(new Set(segments).size).toBe(4);
+        expect(segments.join('')).not.toContain(':');
+        expect(toExclusionKeySegment('plain-value_1')).toBe('plain-value_1');
+    });
+
+    it('takes a lone surrogate without throwing', () => {
+        expect(toExclusionKeySegment('\ud800:x')).toBe('\ud800%3Ax');
+    });
+
+    it('lets a value with its own colons run beside the value it extends', async () => {
+        const admission = new ExclusionKeyedAdmission({ maxConcurrent: 4, keyedChainsFirst: false });
+        const runs = createGatedRuns();
+
+        const first = admission.admit(toExclusionKeySegment('a'), runs.run('a'));
+        const extended = admission.admit(toExclusionKeySegment('a:b'), runs.run('a:b'));
+
+        await vi.waitFor(() => expect(runs.started).toEqual(['a', 'a:b']));
+        runs.finish('a');
+        runs.finish('a:b');
+        await Promise.all([first, extended]);
+    });
+});
 
 describe('exclusion keyed admission', () => {
     it('runs a keyed run after every earlier run whose key equals, prefixes or extends its own', async () => {

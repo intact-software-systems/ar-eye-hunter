@@ -9,7 +9,7 @@ import {
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { ExclusionKeyedAdmission } from '@shared/resilience/exclusion-keyed-admission.ts';
+import { ExclusionKeyedAdmission, toExclusionKeySegment } from '@shared/resilience/exclusion-keyed-admission.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -43,6 +43,8 @@ interface HeldTopic {
     readonly tokens: Set<BrowserTopicSubscriptionToken>;
     status: 'pending' | 'active';
     lastActiveAtMs: number | undefined;
+    /** An assert of this key waits to start: a join, a tick or a reopen behind it adds none. */
+    assertQueued: boolean;
 }
 
 interface AttachedConnection {
@@ -56,7 +58,8 @@ const SOCKET_CALLBACK_ID = 'rallar:topic-subscriptions';
 
 /**
  * The tab's elections to receive granted topics: tokens count per (GroupRef, topicId); the first token subscribes,
- * the last one releases, and the held keys renew on the heartbeat cadence and re-assert on every socket reopen.
+ * each later one asserts the key again, the last one releases, and the held keys renew on the heartbeat cadence and
+ * re-assert on every socket reopen. A key has at most one assert in flight and one waiting behind it.
  */
 export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, RtcTopicSubscriptionReader {
     public readonly id = 'topic-subscriptions';
@@ -76,9 +79,17 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
         this.#input = input;
     }
 
+    /**
+     * A token that joins a held key asserts it again: the page may still read `active` an election the server dropped
+     * with a revoked grant, and a grant given back resumes delivery only once the session subscribes again.
+     */
     public hold(hold: BrowserTopicSubscriptions.Hold): RallarTopicSubscription {
         const key = toHeldTopicKey(hold.roomRef, hold.topicId);
-        const held = this.#held.get(key) ?? this.#startHolding(key, hold);
+        const joined = this.#held.get(key);
+        const held = joined ?? this.#startHolding(key, hold);
+        if (joined !== undefined) {
+            this.#queueAssert(joined);
+        }
         const token = new BrowserTopicSubscriptionToken((released) => this.#release(held, released));
         held.tokens.add(token);
         token.settle(held.status);
@@ -133,7 +144,14 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
     }
 
     #startHolding(key: string, hold: BrowserTopicSubscriptions.Hold): HeldTopic {
-        const held: HeldTopic = { key, hold, tokens: new Set(), status: 'pending', lastActiveAtMs: undefined };
+        const held: HeldTopic = {
+            key,
+            hold,
+            tokens: new Set(),
+            status: 'pending',
+            lastActiveAtMs: undefined,
+            assertQueued: false
+        };
         this.#held.set(key, held);
         this.#queueAssert(held);
         return held;
@@ -160,16 +178,27 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
         }
     }
 
+    /** The queued run asserts under the connection attached when it starts: an attach behind it queues none. */
     #queueAssert(held: HeldTopic): void {
-        const connection = this.#connection;
-        if (connection !== undefined && !this.#remoteCallsStopped) {
-            void this.#queueRemoteCall(held.key, async () => await this.#assert(held, connection));
+        if (this.#connection === undefined || this.#remoteCallsStopped || held.assertQueued) {
+            return;
         }
+        held.assertQueued = true;
+        void this.#queueRemoteCall(held.key, async () => {
+            held.assertQueued = false;
+            const connection = this.#connection;
+            if (connection !== undefined) {
+                await this.#assert(held, connection);
+            }
+        });
     }
 
-    /** A failed call is logged and the key's later calls still run. */
+    /**
+     * A failed call is logged and the key's later calls still run. The admission reads a colon as a path separator, so
+     * the key goes in as one segment: a raw one would order topic `t:x` behind topic `t` of the same room.
+     */
     #queueRemoteCall(key: string, run: () => Promise<void>): Promise<void> {
-        return this.#remoteCalls.admit(key, run)
+        return this.#remoteCalls.admit(toExclusionKeySegment(key), run)
             .catch((error: Error) => console.warn(`Topic subscription call for ${key} failed:`, error));
     }
 

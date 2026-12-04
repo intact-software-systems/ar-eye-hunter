@@ -102,7 +102,12 @@ export function toALInboundDeliveryMutations(
     const plan = read.plan;
     const mutations = plan.localDelivery.deferred
         ? []
-        : [...toALInboundSupersedenceMutations(read.supersedenceAcceptance, plan.supersedence.key)];
+        : [
+            ...toALInboundSupersedenceMutations(read.supersedenceAcceptance, {
+                senderId: read.msg.id.senderId,
+                supersedenceKey: plan.supersedence.key
+            })
+        ];
     if (
         (!plan.localDelivery.enabled && !plan.localDelivery.deferred) ||
         plan.orderingRuntime.trackKey === undefined || plan.orderingRuntime.seq === undefined
@@ -140,17 +145,25 @@ export function toALInboundDeliveryMutations(
     return mutations;
 }
 
+/** The stream a message's supersedence rows belong to: its sender's, under the key its plan names. */
+export interface ALInboundSupersedenceStream {
+    readonly senderId: string;
+    readonly supersedenceKey: string | undefined;
+}
+
 export function toALInboundSupersedenceMutations(
     acceptance: ALInboundMessageReadDto['supersedenceAcceptance'],
-    supersedenceKey: string | undefined
+    stream: ALInboundSupersedenceStream
 ): readonly ALInboundAdmissionMutation[] {
+    const { senderId, supersedenceKey } = stream;
     if (!acceptance?.latestWrite || !supersedenceKey) {
         return [];
     }
     return [
-        { kind: 'set-supersedence-latest', supersedenceKey, value: acceptance.latestWrite },
+        { kind: 'set-supersedence-latest', senderId, supersedenceKey, value: acceptance.latestWrite },
         ...acceptance.replacementWrites.map((replacement): ALInboundAdmissionMutation => ({
             kind: 'set-supersedence-replacement',
+            senderId,
             msgId: replacement.msgId,
             value: replacement.value
         }))

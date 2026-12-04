@@ -1370,7 +1370,9 @@ succeeded within the lease); `wait()` settles when the status first leaves
 `pending`, and `unsubscribe()` detaches the handler. A members channel, or one
 without a `roomRef`, throws the `unsupported` issue; a room session's
 `message(...)` binds its `roomRef`. One owner per tab counts
-tokens per room and topic: the first token subscribes and the last one
+tokens per room and topic: the first token subscribes, each later token asks
+the server again (tokens taken while a request waits share it), so a grant given
+back after a revoke resumes delivery at the next `subscribe`, and the last one
 unsubscribes, the held subscriptions renew on the owner's own timer at the 20 s
 session heartbeat cadence and
 re-subscribe under the new connection generation whenever the socket reopens, a
@@ -1386,7 +1388,11 @@ write. A room the page is still a member of but has not selected keeps the
 closed presence until the page enters it again. While the session holds a live
 socket, a presence connect that names a connection generation none of its live
 sockets holds is refused `403 stale-generation`, which ends that socket's
-restore; the next reopen starts a new one.
+restore; the next reopen starts a new one. Otherwise, a presence connect
+naming the generation of the session's recorded socket close (the newest-started
+socket of the session in that application and workspace whose close is
+recorded) writes no presence, whatever instant it carries, and answers `200`
+with the room's current snapshot.
 REST errors become statuses and never throw.
 
 ```ts
@@ -2375,6 +2381,15 @@ settles an older send that has not left `superseded`. The receiver's inbound
 admission drops an older copy that arrives after a newer one, with the code
 `superseded`. Such a copy is not reported as a `late` arrival and is not
 counted in `lateDrops`, which counts only the copies that reach the sorter.
+
+**A supersedence key is its sender's.** Latest-wins compares a message only
+with earlier messages of the same sender under the same `supersedenceKey`: two
+senders naming one key keep two streams, neither supersedes the other, and a
+`replacesMsgId` reaches only the sender's own messages. Every store keys the
+stream by the message's sender id. The WS server proves that id for a client's
+send; a browser takes it from the server over WS; over RTC the publisher proof
+every room send carries proves it, and any other RTC copy must arrive over its
+sender's own channel (see [ALM limits](rallar-alm-limits.md#carriers)).
 
 **An acknowledged message can still be skipped.** This is a narrow case. Once
 every recipient has acknowledged a send, from its next send on, the sender says
