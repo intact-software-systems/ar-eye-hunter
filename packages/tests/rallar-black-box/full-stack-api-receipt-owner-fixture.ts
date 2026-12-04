@@ -11,14 +11,14 @@ import { decodeALControlMessage, newALAckControlMessage } from '../../shared/al-
 import { decodePersistedALMessage } from '../../shared/al-contracts/al-message-persistence-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '../../shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '../../shared/alm/ALStoreRetention.ts';
-import { createDefaultALInboundRuntimeResources } from '../../shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '../../shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { ALInboundParkLosses } from '../../shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import { createALOutboundAdmissionStore, type ALOutboundAdmissionStore } from '../../shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '../../shared/alm/outbound/control/al-outbound-control-admission.ts';
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '../../shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '../../shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { toALOutboundEffectId } from '../../shared/alm/outbound/to-al-outbound-effect-id.ts';
 import { createInMemoryALReceiptRecordStores } from '../../shared/alm/receipt-record/al-receipt-record-stores.ts';
 import { decodeALReceiptRecordWorkEntry } from '../../shared/alm/receipt-record/al-receipt-record-work-entry.ts';

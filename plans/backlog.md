@@ -145,14 +145,6 @@ and it has no status list.
   `createDefaultBrowserSessionQosInputs` (D620). A shared test fixture for the
   browser session defaults lets the leaf-module tests stop importing the
   composition root.
-- Production builds its ALM runtimes with `new ALInboundMessageRuntime(` and
-  `new ALOutboundMessageRuntime(`, while `createDefaultALInboundMessageRuntime`,
-  `createDefaultALOutboundMessageRuntime` and
-  `createDefaultInMemoryALInboundRuntimeStores` serve tests only (S9-i hygiene
-  survey): converge production on them, or delete them.
-- `validateALMessageInput` and `assertValidALMessageInput`
-  (`packages/shared/al-contracts/al-validation.ts`) are public with no
-  production caller: adopt or delete.
 - The typed-channel validators
   (`packages/shared-web/browser/messages/validate-rallar-typed-channel-policy.ts`,
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`)
@@ -179,11 +171,10 @@ and it has no status list.
   `writeCarrierOutboxAdmission` and skips the admission of a send already
   terminal, so a cancel that lands while the carrier is admitting the value
   stops that admission instead of reading `cancelled` while the carrier sends.
-- Run the publication stage's due lanes independently on one engine pass
-  (S1-ii, branch review M3): `runDueOpportunities` awaits each due lane's
-  `submit` in turn, so run the due lanes' submits concurrently or stop
-  awaiting `submit` inside the opportunity, and one slow carrier admission no
-  longer delays sibling lanes' boundaries.
+- The publication stage's passes still run one at a time and a pass ends only
+  once every due lane's `submit` settled (`al-outbound-publication-stage.ts`),
+  so a submit held past a sibling lane's cadence delays that sibling's later
+  boundaries. The lanes of one pass submit concurrently since item 26 (P12).
 - The control server's ALM reload fixture records a hop-ACK diagnostic for
   every rtc send, including `ack: 'none'` and live sends
   (`apps/rallar-black-box-control-server/test/support/alm-reload-ports.ts`,
@@ -269,12 +260,23 @@ and it has no status list.
   forward the origin refuses. The origin counts only what verifies.
   Relay-side verification, which S8ii-R1 declined, would close the rest at one
   verify per forwarded control per level.
-- The dequeue settle's residual risk (S8-ii, D597): a dequeue can re-plan a
-  message that was already sent (a reload between the dispatch commit and the
-  queue row's completion), and a re-plan refused `unsupported` there now ends
-  the handle `rejected`. The keyless freeze and the room limit cannot newly
-  refuse one, since the audience and its keys freeze once; no concrete trigger
-  was found for the other five `unsupported` producers.
+- The dequeue settle's residual risk (S8-ii, D597), for a send with no receipt
+  row at the re-claim: one that tracks no receipt, or a WS client's `receiver`
+  or `leader` send until the server's first receipt arrives. A held send's
+  dequeue commits its copies, the claimed queue row's completion is lost (a
+  reload between that commit and the completion), and the re-claimed dequeue
+  re-plans the message; refused `unsupported` there, it ends the message, so
+  the sender's handle settles `rejected` while the recipients already hold the
+  copy. A send with an open receipt row, which a dispatch that committed copies
+  of it or the trusted server's receipt for it opens, is told apart since item
+  26 (`dequeue-open-receipt`, silent): its receipt runs on, under its
+  `ack-timeout` work when the dispatch opened it, or, when the server's receipt
+  opened it, with no local timer: the server's terminal receipt ends it, or else
+  it lapses with the message's deadline. With no row nothing the dequeue reads
+  marks the send, and its first-hop wait is not read there. The keyless freeze
+  and the room limit cannot newly refuse one, since the audience and its keys
+  freeze once; no concrete trigger was found for the other five `unsupported`
+  producers.
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the
   origin's `control-admission` diagnostic reads `duplicate` for an honest
   repeat since the relay statement rules (D707, "Origin only"), but a relay's
@@ -1137,11 +1139,7 @@ and it has no status list.
   (`al-policy.ts`).
 - A complete receipt row is called a final snapshot, but a leased `ack-timeout`
   that runs after the ACK re-arms on it and `commitClearPendingAck` then
-  deletes it. And the stored sent row writes `sentPositions` only once a
-  recording kept them, "as an older build wrote it"
-  (`ALStoredOutboundMessageRow`), a shape kept for a previous build. Both
-  predate the slice. No step ruled; for the maintainer (the second meets the
-  no-legacy rule).
+  deletes it. It predates the slice. No step ruled; for the maintainer.
 - The IndexedDB `creation`-order claim (a claim of NEW rows without RETRY)
   reads the first sixteen rows of each type and status by key and only then
   asks which are due, so sixteen rows due later hide a due one, as the `due`
@@ -1212,15 +1210,22 @@ and it has no status list.
 - The memory queue (`InMemoryQueueBox`) filters its whole map and sorts it for
   every `due` page and claim (`in-memory-queue-box.ts`). It is a production
   store: ALM's volatile and checkpoint lanes (`al-runtime-stores.ts`) and
-  the default in-memory ALM runtimes
-  (`create-default-al-inbound-message-runtime.ts`,
-  `create-default-al-outbound-message-runtime.ts`). Measured in the final
+  the default in-memory ALM runtime resources
+  (`create-default-al-inbound-runtime-resources.ts`,
+  `create-default-al-outbound-runtime-resources.ts`). Measured in the final
   review: 2 000 rows with 200 pending, a `due` probe 1.3 ms against 0.01 ms
   for the key probe before D671, a claim taking nothing 1.1 ms against 0.7
   ms; 20 000 rows with 2 000 pending, 25 ms against 0.004 ms and 28 ms
   against 8 ms. Option: a due-ordered read in
   `in-memory-queue-work-index.ts`, its own change (the store file sits at 108
   of 110 cognitive load).
+- `okRallarValidation` (`packages/shared/api/rallar-validation.ts`) is still
+  exported, and re-exported by `packages/shared/mod.ts`, but nothing outside
+  its file calls it since item 26 deleted its one outside caller,
+  `validateALMessageInput` (`al-validation.ts`). It was not unexported there:
+  any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
+  the changed-range style gate, whose fix renames public validators. Unexport
+  it with that rewrite.
 - `packages/tests/shared/alm/work/al-durable-work-ownership.test.ts` ("takes
   over … reports restored") races a running batch: it waits only for the
   send, which happens mid-batch, and `hasReadyWork` answers false without a
