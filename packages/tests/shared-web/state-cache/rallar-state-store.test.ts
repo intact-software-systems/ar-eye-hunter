@@ -1,12 +1,14 @@
 import { BrowserFacadeRuntimeState } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { RoomStateStore } from '@shared-web/browser/rooms/room-state-store.ts';
+import { setClientCoMemberViews } from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import {
     createRallarStateCacheReadPort,
     RallarStateStore,
     type RallarStateCacheReadPort
 } from '@shared-web/browser/state-cache/rallar-state-store.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { toClientCoMemberView } from '@shared/api/client-types.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
 import { setClientStateSnapshots } from '@shared/repository/client-state-snapshots-repository.ts';
 import { createPassThroughGroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
@@ -115,6 +117,38 @@ describe('Rallar state store', () => {
             snapshot: joined,
             previous: undefined
         })]);
+    });
+
+    it('lists the own snapshot and the co-member views as people with the view facts only', () => {
+        const scope = { applicationId: 'app-1', workspaceId: 'workspace-1' };
+        const own = createClientSnapshotFixture({ ...scope, principalId: 'alice' });
+        const coMember = toClientCoMemberView({
+            ...createClientSnapshotFixture({ ...scope, principalId: 'bob' }),
+            lastSeenAtEpochMs: 42
+        });
+        setClientStateSnapshots([own]);
+        setClientCoMemberViews([coMember]);
+        const { stateStore } = createStateStoreFixture();
+
+        expect(stateStore.peopleState()).toEqual({
+            people: [
+                {
+                    principalId: 'alice',
+                    username: own.principal.username,
+                    displayName: own.principal.displayName ?? undefined,
+                    isOnline: own.isOnline,
+                    lastSeenAtEpochMs: own.lastSeenAtEpochMs
+                },
+                {
+                    principalId: 'bob',
+                    username: coMember.username,
+                    displayName: coMember.displayName ?? undefined,
+                    isOnline: coMember.isOnline,
+                    lastSeenAtEpochMs: 42
+                }
+            ]
+        });
+        expect(stateStore.person('bob')).toEqual(stateStore.peopleState().people[1]);
     });
 
     it('emits room, people, then derived state observers', () => {
@@ -259,7 +293,7 @@ describe('Rallar state store', () => {
                 }
                 return [];
             },
-            readClientSnapshots: () => {
+            readClientViews: () => {
                 if (fault) {
                     throw fault;
                 }
@@ -290,11 +324,11 @@ describe('Rallar state store', () => {
                 }
                 return stateCache.readGroupSnapshots();
             },
-            readClientSnapshots: () => {
+            readClientViews: () => {
                 if (!configured) {
                     throw new Error('Repository not found: shared.repository.client-state-snapshots');
                 }
-                return stateCache.readClientSnapshots();
+                return stateCache.readClientViews();
             }
         });
         const events: string[] = [];
@@ -377,8 +411,8 @@ function createFailingCacheReads(message: string): Partial<RallarStateCacheReadP
         readGroupSnapshots: fail,
         findGroupSnapshotByRef: fail,
         findFirstGroupRefForSession: fail,
-        readClientSnapshots: fail,
-        findClientSnapshot: fail
+        readClientViews: fail,
+        findClientView: fail
     };
 }
 

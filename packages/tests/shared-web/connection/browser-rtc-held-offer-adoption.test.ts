@@ -13,7 +13,7 @@ import {
 } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
-import type { ClientInfo, OverlayInfo } from '@shared/api/api-config.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
@@ -126,7 +126,6 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
     const acceptedOverlays = new LatestRepository<string, OverlayInfo>();
     const groupPeerLedger = createTestGroupPeerLedger(SELF, {
         groupCache: new LatestRepository<string, GroupSnapshot>(),
-        clientCache: new LatestRepository<string, ClientInfo>(),
         plannedOverlayCache: new LatestRepository<string, OverlayInfo>(),
         acceptedOverlayCache: acceptedOverlays
     });

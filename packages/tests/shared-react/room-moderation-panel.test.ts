@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { RoomModerationPanel } from '@shared-react/room-moderation-panel.tsx';
 import type { RoomModerationPanelProps } from '@shared-react/room-moderation-panel.tsx';
-import type { RoomAccessObservation } from '@shared-web/browser/state-read/watch-room-access.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { toRallarRoomState } from '@shared-web/browser/rooms/room-group-state-translation.ts';
+import type { RoomAccessObservation } from '@shared-web/browser/state-read/watch-room-access.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { act, createElement, StrictMode } from 'react';
@@ -119,7 +119,7 @@ it('discards an old confirmation and delayed outcome when the selected room chan
     }
 });
 
-it.each(['banned', 'removed'] as const)('shows a pushed %s denial while the selected room is idle', async reason => {
+it.each(['banned', 'removed'] as const)('shows a pushed %s denial while the selected room is idle', async (reason) => {
     vi.useFakeTimers();
     const fixture = createModerationFixture();
     const view = await renderModeration(fixture.props);
@@ -127,7 +127,8 @@ it.each(['banned', 'removed'] as const)('shows a pushed %s denial while the sele
         await act(async () => vi.advanceTimersByTimeAsync(15_000));
         await act(async () => fixture.access({ status: 'denied', reason }));
         expect(view.container.textContent).toContain(`You were ${reason}`);
-    } finally {
+    }
+    finally {
         await view.close();
         vi.useRealTimers();
     }
@@ -143,7 +144,8 @@ it('recovers the reason when collection repair drops the room before the access 
         await act(async () => fixture.access({ status: 'denied', reason: 'removed' }));
         expect(view.container.textContent).toContain('You were removed');
         expect(fixture.watching()).toBe(false);
-    } finally {
+    }
+    finally {
         await view.close();
     }
 });
@@ -159,7 +161,8 @@ it('keeps the pending authoritative denial when cache eviction clears the select
         await act(async () => inFlight?.({ status: 'denied', reason: 'banned' }));
         expect(view.container.textContent).toContain('You were banned');
         expect(fixture.watching()).toBe(false);
-    } finally {
+    }
+    finally {
         await view.close();
     }
 });
@@ -172,7 +175,8 @@ it('ignores a departed-room result after switching rooms and cancels observation
         await act(async () => fixture.publish({ ...fixture.snapshot, group: { ...fixture.snapshot.group, groupId: 'next-room' } }));
         await act(async () => old?.({ status: 'denied', reason: 'banned' }));
         expect(view.container.textContent).not.toContain('You were');
-    } finally {
+    }
+    finally {
         await view.close();
     }
     expect(fixture.watching()).toBe(false);
@@ -270,7 +274,7 @@ function createModerationFixture() {
     const snapshot = createGroupSnapshotFixture({ applicationId: 'game', workspaceId: 'default', groupId: 'room', sessionIds: ['host', 'guest'] });
     let state = toRallarRoomState({
         groupSnapshots: [snapshot],
-        clientSnapshots: [],
+        clientViews: [],
         sessionId: 'host',
         currentRoomRef: snapshot.group,
         currentRoom: snapshot
@@ -284,7 +288,11 @@ function createModerationFixture() {
         rooms: {
             watchAccess: (_room, listener, options) => {
                 accessListener = listener;
-                const stop = () => { if (accessListener === listener) accessListener = undefined; };
+                const stop = () => {
+                    if (accessListener === listener) {
+                        accessListener = undefined;
+                    }
+                };
                 options?.signal?.addEventListener('abort', stop, { once: true });
                 return stop;
             },
@@ -301,13 +309,13 @@ function createModerationFixture() {
         lastWatch: () => accessListener,
         access: (access: RoomAccessObservation) => accessListener?.(access),
         clearSelection() {
-            state = toRallarRoomState({ groupSnapshots: [], clientSnapshots: [], sessionId: 'host' });
+            state = toRallarRoomState({ groupSnapshots: [], clientViews: [], sessionId: 'host' });
             notifications.publishLatest(state);
         },
         publish(next: GroupSnapshot, selected = true) {
             state = toRallarRoomState({
                 groupSnapshots: [next],
-                clientSnapshots: [],
+                clientViews: [],
                 sessionId: 'host',
                 currentRoomRef: selected ? next.group : undefined,
                 currentRoom: selected ? next : undefined

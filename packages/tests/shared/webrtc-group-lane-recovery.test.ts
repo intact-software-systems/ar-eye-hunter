@@ -6,7 +6,7 @@ import {
     it
 } from 'vitest';
 
-import type { ClientInfo, OverlayInfo } from '@shared/api/api-config.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
@@ -62,7 +62,6 @@ async function createConnectedGroup(): Promise<ConnectedGroup> {
         connection.service,
         createTestGroupPeerLedger(connection.service.input.sessionId, {
             groupCache: new LatestRepository<string, GroupSnapshot>(),
-            clientCache: new LatestRepository<string, ClientInfo>(),
             acceptedOverlayCache
         }),
         { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {} }

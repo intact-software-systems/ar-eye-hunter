@@ -91,7 +91,7 @@ describe('client mutation result validation', () => {
     });
 
     it('rejects altered outbox values, page membership, and receipt identities', () => {
-        const command = principalCommand();
+        const command = connectCommand();
         const read = emptyRead(command);
         const computed = requireWrite(computeClientMutation({ command, read }));
         const [first, ...remaining] = computed.outbox;
@@ -247,14 +247,16 @@ describe('client mutation operation validation', () => {
             throw new Error('Expected completed mutation');
         }
         const mutation = computed.mutation;
+        // With no live session the event is the only row; an unordered unicast copy of it must not pass beside it.
+        expect(mutation.outbox).toHaveLength(1);
         const first = mutation.outbox[0]!;
-        const message = decodePersistedALMessage(first.write.entry.resource);
+        const { ordering: _ordering, ...message } = decodePersistedALMessage(first.write.entry.resource);
         const unexpectedMessage = { ...message, targets: { mode: 'unicast', toPeerId: 'late-session' } } as const;
         const unexpectedUnicast = {
             write: computeAppOutboxInsert({ ...first.write.entry, resource: JSON.stringify(unexpectedMessage) }),
             message: unexpectedMessage
         };
-        const forgedMutation = { ...mutation, outbox: [unexpectedUnicast, ...mutation.outbox.slice(1)] };
+        const forgedMutation = { ...mutation, outbox: [...mutation.outbox, unexpectedUnicast] };
         expect(() =>
             assertClientMutationOperation({
                 ...input,

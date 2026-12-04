@@ -7,7 +7,7 @@ import {
     vi
 } from 'vitest';
 
-import type { ClientInfo, OverlayInfo } from '@shared/api/api-config.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import {
@@ -102,7 +102,6 @@ async function createManagedSide(sessionId: string, remoteSessionId: string): Pr
         connection.service,
         createTestGroupPeerLedger(connection.service.input.sessionId, {
             groupCache: new LatestRepository<string, GroupSnapshot>(),
-            clientCache: new LatestRepository<string, ClientInfo>(),
             acceptedOverlayCache
         }),
         { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {} }

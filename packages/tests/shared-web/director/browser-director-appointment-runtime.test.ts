@@ -40,10 +40,10 @@ class AppointedRoomCache implements RallarStateCacheReadPort {
     wasGroupSnapshotObserved(): boolean {
         return true;
     }
-    readClientSnapshots() {
+    readClientViews() {
         return [];
     }
-    findClientSnapshot() {
+    findClientView() {
         return undefined;
     }
     onCacheChange() {

@@ -210,12 +210,15 @@ request-ID receipt. Each operation projects its validated receipt's command and
 request identity, command hash, aggregate reference, revision, snapshot version,
 and event identity so the persisted public result cannot be substituted from a
 different command. Production effect IDs and kinds are projected without
-inventing evidence: principal snapshot/event effects for profile-instance,
+inventing evidence: the principal event for profile-instance, plus snapshot pages
+only for the principal's own live sessions (the benchmark's principals have no
+co-member sessions: a co-member view row is not modelled, and a receipt listing one fails as an
+effect without its exact ResourceInbox row),
 `group-presence-summary` for group mutations, the private `room-access` notification for
 each measured membership grant, and `rtc-topology-recompute` for topology-source. Receipt linkage records the command-specific immutable identity:
 physical ResourceInbox keys for client/group receipts and outer envelope
 `id.msgId` for topology receipts. Intermediate mutation-intent evidence is forbidden.
-Snapshot receipts enumerate every page and audience carrier. Capture uses the
+Snapshot receipts enumerate every page carrier. Capture uses the
 canonical AL envelope and snapshot-page decoders, checks the page's source
 message, scope, and revision against its operation receipt, and distinguishes
 the source route key from the physical page key. Receipt order does not classify
