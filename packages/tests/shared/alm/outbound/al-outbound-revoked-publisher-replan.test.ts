@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestALOutboundWorkPort } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import type {
+    ALOutboundCommitBundle,
+    ALOutboundPlanner
+} from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
 import { ALOutboundDispatchAdmission } from '@shared/alm/outbound/al-outbound-dispatch-admission.ts';
 import type {
     ALOutboundDropReasonCode,
@@ -21,6 +25,7 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import {
     createDefaultOutboundTestRuntime,
     createDefaultOutboundTestStores,
+    createFirstServerReceipt,
     createOutboundMessage,
     readOutboundTestAdmission,
     type OutboundTestStores
@@ -172,7 +177,207 @@ describe('a re-plan of a stored own message its sender may no longer publish', (
             stated ? [expect.objectContaining(toRefusedFact(message, code))] : []
         );
     });
+
+    it('a held send whose first dequeue sent it with a receipt, re-claimed after its completion was lost, keeps an unsupported re-plan silent and its receipt running', async () => {
+        const outcome = await runResentHeldSend({ name: 'held-tracked-then-unsupported', ackTracking: RECEIVER_TRACKING, serverReceipt: false });
+
+        expect(outcome.sent).toEqual([outcome.message.id.msgId]);
+        expect(outcome.admissionSettlements).toEqual([]);
+        expect(outcome.ended).toBe(false);
+        expect(outcome.receipt).toBeDefined();
+    });
+
+    it('a held send with no receipt, re-claimed after its sending dequeue lost its completion, still ends rejected on an unsupported re-plan', async () => {
+        // The stated residual, not the wanted answer: plans/backlog.md, "The dequeue settle's residual risk (S8-ii, D597)".
+        const outcome = await runResentHeldSend({ name: 'held-untracked-then-unsupported', ackTracking: undefined, serverReceipt: false });
+
+        expect(outcome.sent).toEqual([outcome.message.id.msgId]);
+        expect(outcome.admissionSettlements).toEqual([
+            expect.objectContaining(toRefusedFact(outcome.message, 'unsupported'))
+        ]);
+        expect(outcome.ended).toBe(true);
+    });
+
+    it('a held send whose receipt row the server\'s first receipt opened, re-claimed after its completion was lost, keeps an unsupported re-plan silent and its receipt running', async () => {
+        const outcome = await runResentHeldSend({
+            name: 'held-server-receipt-then-unsupported',
+            ackTracking: SERVER_OPENED_TRACKING,
+            serverReceipt: true
+        });
+
+        expect(outcome.sent).toEqual([outcome.message.id.msgId]);
+        expect(outcome.receiptsAtLoss).toEqual([undefined, expect.objectContaining({ msgId: outcome.message.id.msgId })]);
+        expect(outcome.admissionSettlements).toEqual([]);
+        expect(outcome.ended).toBe(false);
+        expect(outcome.receipt).toBeDefined();
+    });
+
+    it('a held receiver send the server has not yet receipted, re-claimed after its completion was lost, still ends rejected on an unsupported re-plan', async () => {
+        // The stated residual, as for an untracked send: no row marks the earlier dispatch until the server's first receipt.
+        const outcome = await runResentHeldSend({
+            name: 'held-unreceipted-then-unsupported',
+            ackTracking: SERVER_OPENED_TRACKING,
+            serverReceipt: false
+        });
+
+        expect(outcome.sent).toEqual([outcome.message.id.msgId]);
+        expect(outcome.receiptsAtLoss).toEqual([undefined]);
+        expect(outcome.admissionSettlements).toEqual([
+            expect.objectContaining(toRefusedFact(outcome.message, 'unsupported'))
+        ]);
+        expect(outcome.ended).toBe(true);
+    });
 });
+
+const RECEIVER_TRACKING = {
+    enabled: true,
+    timeoutMs: 20_000,
+    maxAttempts: 3,
+    expectedPeerIds: ['peer-1'],
+    nextHopPeerIds: ['peer-1'],
+    mode: 'receiver' as const
+};
+
+/**
+ * A WS client's `receiver` receipt before the server's first receipt: it expects nobody and names no next hop yet, so
+ * its dispatch opens no row, and only the WS server's receipt opens it.
+ */
+const SERVER_OPENED_TRACKING: typeof RECEIVER_TRACKING = { ...RECEIVER_TRACKING, expectedPeerIds: [], nextHopPeerIds: [] };
+
+interface ResentHeldSendInput {
+    readonly name: string;
+    readonly ackTracking: typeof RECEIVER_TRACKING | undefined;
+    /** Whether the server's first receipt for the send is admitted between its dispatch commit and the re-claim. */
+    readonly serverReceipt: boolean;
+}
+
+interface ResentHeldSendOutcome {
+    readonly message: ReturnType<typeof createOutboundMessage>;
+    readonly sent: readonly string[];
+    readonly admissionSettlements: readonly ALDeliverySettlement[];
+    readonly ended: boolean | undefined;
+    readonly receipt: Awaited<ReturnType<typeof readReceipt>>;
+    /** The receipt row when the completion was lost, and again after the server's receipt when one is admitted. */
+    readonly receiptsAtLoss: readonly Awaited<ReturnType<typeof readReceipt>>[];
+}
+
+/**
+ * A held send's first dequeue sends it and commits, its claimed row's completion is lost, and the row's re-claim
+ * re-plans the message, now refused `unsupported`.
+ */
+async function runResentHeldSend(input: ResentHeldSendInput): Promise<ResentHeldSendOutcome> {
+    const outbox = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(Date.now()));
+    const settlements: ALDeliverySettlement[] = [];
+    const sent: string[] = [];
+    const message = createOutboundMessage(input.name);
+    const stores = createDefaultOutboundTestStores(outbox);
+    const receiptsAtLoss: Awaited<ReturnType<typeof readReceipt>>[] = [];
+    const afterLoss = async (): Promise<void> => {
+        receiptsAtLoss.push(await readReceipt(stores, message));
+        if (input.serverReceipt) {
+            await admitServerReceipt(outbox, stores, message);
+            receiptsAtLoss.push(await readReceipt(stores, message));
+        }
+    };
+    const runtime = createDefaultOutboundTestRuntime({
+        outbox,
+        stores,
+        dequeue: { types: new Set(['outbox']), resilience: createDequeueResilience() },
+        settlements: (settlement) => settlements.push(settlement),
+        planOutgoingMessage: createHeldThenResentPlanner(stores, input.ackTracking, afterLoss),
+        sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
+            sent.push(lifecycle.canonicalMessage.id.msgId);
+            return { status: 'sent', submissionAttempted: true };
+        }
+    });
+
+    await runtime.enqueueIfAbsent(message);
+    await runtime.ready();
+    await vi.waitFor(async () => expect(await readOutboxRowStatus(stores, message)).toBe(EntityStatus.COMPLETED));
+
+    return {
+        message,
+        sent,
+        admissionSettlements: settlements.filter((settlement) => settlement.kind === 'admission'),
+        ended: (await stores.admissionStore.readStoredMessage(message.id.msgId))?.ended,
+        receipt: await readReceipt(stores, message),
+        receiptsAtLoss
+    };
+}
+
+/** Admits the WS server's first receipt for `message` through a second runtime over the same stores that claims no queue type. */
+async function admitServerReceipt(
+    outbox: InMemoryQueueBox,
+    stores: OutboundTestStores,
+    message: ReturnType<typeof createOutboundMessage>
+): Promise<void> {
+    const receiver = createDefaultOutboundTestRuntime({
+        outbox,
+        stores,
+        planOutgoingMessage: toRefusingPlanner('unsupported'),
+        sendPreparedMessage: async () => {
+            throw new Error('The receipt runtime sends nothing');
+        }
+    });
+    await receiver.acceptReceipt(createFirstServerReceipt({ message, phase: 'admitted', expectedRecipientPeerIds: ['peer-1'] }));
+}
+
+/**
+ * Holds the send at its admission and sends it at its first dequeue. Arranges on `stores` the loss of that dequeue's
+ * completion, after which `afterLoss` runs and every dequeue refuses the send `unsupported`.
+ */
+function createHeldThenResentPlanner(
+    stores: OutboundTestStores,
+    ackTracking: typeof RECEIVER_TRACKING | undefined,
+    afterLoss: () => Promise<void>
+): ALOutboundPlanner<OutboundTestPayload> {
+    let dequeuePlanner: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
+        msg,
+        dropReasonCode: undefined,
+        lane: 'durable',
+        preparedMessages: [{ peer: 'receiver' }],
+        ackTracking
+    });
+    loseFirstDequeueCompletion(stores, async () => {
+        dequeuePlanner = toRefusingPlanner('unsupported');
+        await afterLoss();
+    });
+    return (msg, authority) =>
+        authority === undefined
+            ? { msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [], ackTracking }
+            : dequeuePlanner(msg, authority);
+}
+
+/**
+ * The first dequeue commit lands and its runner is lost before it completes the claimed row, so the row is claimed
+ * again; `afterLoss` runs between the two.
+ */
+function loseFirstDequeueCompletion(stores: OutboundTestStores, afterLoss: () => Promise<void>): void {
+    const store = stores.admissionStore;
+    const commitBundle = store.commitBundle.bind(store);
+    const commitBundles = store.commitBundles.bind(store);
+    let lost = false;
+    const loseOnce = async (
+        bundles: readonly ALOutboundCommitBundle<OutboundTestPayload>[],
+        result: 'committed' | 'conflict' | 'expired'
+    ): Promise<typeof result> => {
+        if (!lost && result === 'committed' && bundles.some((bundle) => bundle.claimedCanonical !== undefined)) {
+            lost = true;
+            await afterLoss();
+            throw new Error('Lost between the dispatch commit and the claimed row\'s completion');
+        }
+        return result;
+    };
+    vi.spyOn(store, 'commitBundle').mockImplementation(async (bundle, observation) => await loseOnce([bundle], await commitBundle(bundle, observation)));
+    vi.spyOn(store, 'commitBundles').mockImplementation(async (bundles) => await loseOnce(bundles, await commitBundles(bundles)));
+}
+
+async function readOutboxRowStatus(
+    stores: OutboundTestStores,
+    message: ReturnType<typeof createOutboundMessage>
+): Promise<EntityStatus | undefined> {
+    return (await stores.workQueue.getItem(toALOutboundCanonicalKey(stores.admissionStore.canonicalScope, message)))?.status;
+}
 
 /** A same-sender commit, as a completing ACK writes, lands between the retry's read and its own commit. */
 function completeReceiptAfterNextRead(stores: OutboundTestStores, message: ReturnType<typeof createOutboundMessage>): void {

@@ -273,9 +273,14 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             return await write(operation, executionExpiresAtMs);
         });
 
-        const receipt = createServerReceipt(message, 'admitted', ['peer-1'], {
-            controlMsgId: `receipt-admitted-${message.id.msgId}`,
-            confirmedRecipientPeerIds: ['peer-1']
+        const receipt = createServerReceipt({
+            message,
+            phase: 'admitted',
+            expectedRecipientPeerIds: ['peer-1'],
+            answer: {
+                controlMsgId: `receipt-admitted-${message.id.msgId}`,
+                confirmedRecipientPeerIds: ['peer-1']
+            }
         });
         expect(await receipts.admit(receipt)).toEqual({ kind: 'committed' });
 
@@ -995,9 +1000,14 @@ function toFenceMessageVersionKey(bundle: ALOutboundCommitBundle<OutboundTestPay
 
 /** The WS server's receipt control `controlMsgId` to the origin of one message, as its aggregation builds it. */
 function createFenceReceiptControl(controlMsgId: string): ALMessage {
-    const receipt = createServerReceipt(createOutboundMessage('receipt-subject'), 'admitted', ['peer-1'], {
-        controlMsgId,
-        confirmedRecipientPeerIds: []
+    const receipt = createServerReceipt({
+        message: createOutboundMessage('receipt-subject'),
+        phase: 'admitted',
+        expectedRecipientPeerIds: ['peer-1'],
+        answer: {
+            controlMsgId,
+            confirmedRecipientPeerIds: []
+        }
     });
     return { ...receipt, constraints: { expiresAtMs: Date.now() + 30_000 } };
 }

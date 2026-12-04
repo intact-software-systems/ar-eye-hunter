@@ -343,7 +343,7 @@ export type ALOutboundDurableEffect<TPrepared> =
         phase: ALOutboundDispatchPhase;
         /**
          * The positions the message's recording read, from which each copy's entry is derived; `null` when nothing
-         * recorded them. The row omits a `null` (`toALOutboundStoredEffectPayload`), as an older build wrote it.
+         * recorded them. The stored row omits a `null` (`toALOutboundStoredEffectPayload`).
          */
         sentPositions: Readonly<Record<string, number>> | null;
     }>
