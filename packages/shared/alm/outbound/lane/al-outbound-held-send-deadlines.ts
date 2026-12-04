@@ -18,8 +18,8 @@ import type { ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import type { ALOutboundDurableEffectKind } from './settle-al-outbound-claim.ts';
 
 /**
- * The held sends one lane watches at once. A hold past it is not watched: its message reads `expired` only when its
- * handle is read at the deadline, as every held send did before the watch.
+ * The work rows one lane watches at once; a message holds one row per prepared copy. A hold past it is not watched:
+ * its message reads `expired` only when its handle is read at the deadline, as every held send did before the watch.
  */
 export const AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT = 1_024;
 
@@ -29,7 +29,7 @@ export type ALOutboundMessageDeadlineKind = Extract<
     'send-prepared' | 'admit-message' | 'dequeue-message'
 >;
 
-/** A message admission or transmission its lane released `not-ready`, and the deadline it can lapse at. */
+/** A message admission or transmission its lane released `not-ready` or for a retry, and the deadline it can lapse at. */
 export interface ALOutboundHeldSend extends ALMessageTrace {
     /** The work row's queue key, the one the lane's next claim of it names. */
     readonly workKey: string;
@@ -68,28 +68,44 @@ export function toALOutboundExpiredFact(heldSend: ALOutboundHeldSend, detail: st
 
 export namespace ALOutboundHeldSendDeadlines {
     export interface Input {
-        /** The lane's clock and a one-shot timer; the clock is the one a claim compares a deadline with. */
+        /**
+         * The lane's work clock and a one-shot timer. The work clock reads the time a claim's settlement is judged by
+         * and, unlike the expiry clock, still reads while the runtime retires.
+         */
         readonly timers: Timers;
+        /** The most work rows watched at once. */
         readonly capacity: number;
         /** Whether the page cancelled or handed over the message, which then owes no expiry. */
         readonly isEnded: (msgId: string) => boolean;
-        readonly stateExpiry: (heldSend: ALOutboundHeldSend) => void;
+        /** States the message `expired` to the lane's settlements. */
+        readonly writeExpired: (heldSend: ALOutboundHeldSend) => void;
+        /** Writes the `held-send-expired` diagnostic. */
+        readonly writeDiagnostic: (heldSend: ALOutboundHeldSend) => void;
     }
 
     /** `full`: the bound refused the hold, which is then not watched. */
     export type HoldResult = 'held' | 'full' | 'disposed';
 }
 
+/** A watched row under an attempt; `stated` once its message's lapse was stated while the attempt ran. */
+interface ALOutboundHeldSendAttempt {
+    readonly heldSend: ALOutboundHeldSend;
+    stated: boolean;
+}
+
 /**
- * The deadlines of the held sends one lane released `not-ready`, in memory. A held row whose release lands at or near
- * its deadline is never claimed again, and an expired row is never claimed, so without this watch no owner states its
- * lapse. The lane forgets a held send when it claims its row again; at the deadline the watch states the expiry of
- * every held send whose message the page did not end. Only a lane whose rows no other process claims may use it: a
- * row another process claimed and sent would be stated expired here too.
+ * The deadlines of the message work one lane released `not-ready` or for a retry, in memory. A held row whose release
+ * lands at or near its deadline is never claimed again, and an expired row is never claimed, so without this watch no
+ * owner states its lapse. A watched row stays watched through its next attempt: the watch does not state it while the
+ * attempt runs, and an `expired` the attempt itself states gets the diagnostic. A message is stated once, whichever of
+ * its copies lapses first. Only a lane whose rows no other process claims may use it: a row another process claimed
+ * and sent would be stated expired here too.
  */
 export class ALOutboundHeldSendDeadlines {
     private readonly input: ALOutboundHeldSendDeadlines.Input;
     private readonly heldSends: BoundedDueSchedule<ALOutboundHeldSend>;
+    /** Watched rows under an attempt, by work key; at most as many as the lane's claims in flight. */
+    private readonly attempts = new Map<string, ALOutboundHeldSendAttempt>();
     private cancelTimer: (() => void) | undefined;
     private disposed = false;
 
@@ -115,32 +131,45 @@ export class ALOutboundHeldSendDeadlines {
         return scheduled === 'scheduled' ? 'held' : 'full';
     }
 
-    /**
-     * Holds message work whose claim settled `not-ready`, or whose retained attempt later does. The work handler owns
-     * a retained attempt's failure; the watch only reads its answer.
-     */
-    holdWhenNotReady(heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void {
-        if (heldSend === undefined) {
-            return;
-        }
-        if (outcome.status === 'not-ready') {
-            this.hold(heldSend);
-        }
-        else if (outcome.status === 'retained') {
-            outcome.settled.then(
-                (settled) => {
-                    if (settled.status === 'not-ready') {
-                        this.hold(heldSend);
-                    }
-                },
-                () => undefined
-            );
+    /** A claim took the work row again: while its attempt runs, the attempt decides the row's fate. */
+    startAttempt(workKey: string): void {
+        const watched = this.heldSends.take(workKey);
+        if (watched !== undefined) {
+            this.attempts.set(workKey, { heldSend: watched.value, stated: false });
         }
     }
 
-    /** Forgets the work row a claim took again: that claim decides its fate. */
-    release(workKey: string): void {
-        this.heldSends.remove(workKey);
+    /**
+     * Ends a claim's attempt: message work it released `not-ready` or for a retry is watched to its deadline. A retained
+     * attempt is followed to its answer, which the work handler owns, so a failed answer only ends the attempt here.
+     */
+    settleAttempt(workKey: string, heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void {
+        if (outcome.status === 'retained') {
+            outcome.settled.then(
+                (settled) => this.contain(() => this.settleAttempt(workKey, heldSend, settled)),
+                () => this.attempts.delete(workKey)
+            );
+            return;
+        }
+        const attempt = this.attempts.get(workKey);
+        this.attempts.delete(workKey);
+        if (heldSend === undefined || attempt?.stated === true) {
+            return;
+        }
+        if (outcome.status === 'not-ready' || outcome.status === 'retry') {
+            this.hold(heldSend);
+        }
+    }
+
+    /** An `expired` the lane states itself, on a claim of a watched row, gets the diagnostic its lapse is owed. */
+    recordSettlement(fact: ALOutboundSettlementFact): void {
+        if (fact.kind !== 'expired' || this.disposed) {
+            return;
+        }
+        const owed = this.forgetMessage(fact.msgId);
+        if (owed !== undefined) {
+            this.contain(() => this.input.writeDiagnostic(owed));
+        }
     }
 
     dispose(): void {
@@ -148,11 +177,12 @@ export class ALOutboundHeldSendDeadlines {
         this.cancelTimer?.();
         this.cancelTimer = undefined;
         this.heldSends.clear();
+        this.attempts.clear();
     }
 
     /**
      * Every hold arms the timer again from the clock as it reads now, so a page whose timers fell behind its clock
-     * (a suspended tab) states a lapse at the next hold. A timer still armed for a released hold finds nothing due.
+     * states a lapse at the next hold. A timer still armed for a row an attempt took finds nothing due.
      */
     private arm(): void {
         this.cancelTimer?.();
@@ -162,21 +192,59 @@ export class ALOutboundHeldSendDeadlines {
             : scheduleAtDeadline(this.input.timers, nextDueAtMs, () => this.stateDue());
     }
 
+    /** A statement that throws ends the pass; the timer armed after it states the rest. */
     private stateDue(): void {
         this.cancelTimer = undefined;
-        const nowMs = this.input.timers.nowMs();
-        for (let due = this.heldSends.takeDue(nowMs); due !== undefined; due = this.heldSends.takeDue(nowMs)) {
-            if (!this.input.isEnded(due.value.msgId)) {
-                this.input.stateExpiry(due.value);
+        this.contain(() => {
+            const nowMs = this.input.timers.nowMs();
+            for (let due = this.heldSends.takeDue(nowMs); due !== undefined; due = this.heldSends.takeDue(nowMs)) {
+                this.stateLapse(due.value);
+            }
+        });
+        if (!this.disposed) {
+            this.contain(() => this.arm());
+        }
+    }
+
+    private stateLapse(heldSend: ALOutboundHeldSend): void {
+        this.forgetMessage(heldSend.msgId);
+        if (this.input.isEnded(heldSend.msgId)) {
+            return;
+        }
+        this.input.writeExpired(heldSend);
+        this.input.writeDiagnostic(heldSend);
+    }
+
+    /**
+     * Forgets every watched row of the message: its scheduled holds leave, and its rows under an attempt are marked so
+     * their attempts do not watch them again. Answers a row of the message that was owed a statement, if any.
+     */
+    private forgetMessage(msgId: string): ALOutboundHeldSend | undefined {
+        let owed = this.heldSends.takeOwned(msgId)[0]?.value;
+        for (const attempt of this.attempts.values()) {
+            if (attempt.heldSend.msgId === msgId && !attempt.stated) {
+                attempt.stated = true;
+                owed ??= attempt.heldSend;
             }
         }
-        this.arm();
+        return owed;
+    }
+
+    /** A failed statement or hold changes no work, as the runtime's settlement guard does for a throwing sink. */
+    private contain(run: () => void): void {
+        try {
+            run();
+        }
+        catch (error) {
+            console.error('AL outbound held-send deadline watch failed', error);
+        }
     }
 }
 
 export interface CreateDefaultALOutboundHeldSendDeadlinesInput {
     readonly lane: ALStoreDurability;
-    readonly clock: ALOutboundMessageRuntime.Clock;
+    /** The lane's work clock, which still reads while the runtime retires. */
+    readonly workClock: ALOutboundMessageRuntime.Clock;
     readonly sendControls: Pick<ALOutboundSendControls, 'isEnded'>;
     /** The lane's own emitter, so the statement is stamped with the lane. */
     readonly settlements: ALOutboundSettlementEmitter;
@@ -189,21 +257,21 @@ export function createDefaultALOutboundHeldSendDeadlines(
 ): ALOutboundHeldSendDeadlines {
     const { schedule } = createDefaultBackgroundTimers();
     return new ALOutboundHeldSendDeadlines({
-        timers: { nowMs: () => input.clock.nowMs(), schedule },
+        timers: { nowMs: () => input.workClock.nowMs(), schedule },
         capacity: AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT,
         isEnded: (msgId) => input.sendControls.isEnded(msgId),
-        stateExpiry: (heldSend) => {
+        writeExpired: (heldSend) =>
             input.settlements(
                 toALOutboundExpiredFact(
                     heldSend,
                     'A held send reached the message deadline before an attempt could run.'
                 )
-            );
+            ),
+        writeDiagnostic: (heldSend) =>
             writeALOutboundRuntimeDiagnostic(
                 input.diagnostics,
                 toALOutboundHeldSendExpiredDiagnostic(heldSend, input.lane)
-            );
-        }
+            )
     });
 }
 

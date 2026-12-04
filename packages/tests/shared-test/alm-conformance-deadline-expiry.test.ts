@@ -115,7 +115,9 @@ describe('ALM conformance deadline expiry', () => {
                     kind: 'diagnostic',
                     topic: 'rallar.browser.alm.outbound_diagnostics',
                     contains: expect.stringContaining('send-1.value.msgId}'),
-                    payloadFields: { 'data.kind': 'held-send-expired' }
+                    payloadFields: { 'data.kind': 'held-send-expired' },
+                    // The cell's history: a lapse the lane stated before the wait began still matches.
+                    sinceCommandIdPrefix: 'alm-rtc-deadline-expiry-sender-'
                 }
             });
         }

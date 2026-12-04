@@ -13,6 +13,7 @@ import type { ALStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type {
     ALOutboundMessageRuntime,
+    ALOutboundPreparedSendResult,
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
@@ -47,6 +48,10 @@ interface HeldSendOwnerInput {
     readonly isReady?: () => boolean;
     readonly sharesDurableWork?: boolean;
     readonly readPendingAdmissionAuthority?: ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['readPendingAdmissionAuthority'];
+    /** Answers each attempt in place of the `not-ready`-until-`isReady` carrier. */
+    readonly sendPreparedMessage?: () => Promise<ALOutboundPreparedSendResult>;
+    readonly copies?: number;
+    readonly workNowMs?: () => number;
 }
 
 /** An owner whose carrier answers `not-ready` until `isReady`, with its settlements and held-send diagnostics collected. */
@@ -65,18 +70,21 @@ function openHeldSendOwner(input: HeldSendOwnerInput) {
             }
         },
         readPendingAdmissionAuthority: input.readPendingAdmissionAuthority,
+        workNowMs: input.workNowMs,
         planOutgoingMessage: (msg) => ({
             msg,
             dropReasonCode: undefined,
             lane: input.lane,
-            preparedMessages: [{ peer: 'receiver' }]
+            preparedMessages: Array.from({ length: input.copies ?? 1 }, (_, index) => ({ peer: `receiver-${String(index)}` }))
         }),
-        sendPreparedMessage: async () => input.isReady?.() === true ? { status: 'sent', submissionAttempted: true } : NOT_READY
+        sendPreparedMessage: input.sendPreparedMessage ??
+            (async () => input.isReady?.() === true ? { status: 'sent', submissionAttempted: true } : NOT_READY)
     });
     return {
         runtime,
         stores,
         expiries: (msgId: string) => settlements.filter((settlement) => settlement.kind === 'expired' && settlement.msgId === msgId),
+        cancels: (msgId: string) => settlements.filter((settlement) => settlement.kind === 'cancelled' && settlement.msgId === msgId),
         sent: (msgId: string) =>
             settlements.filter((settlement) => settlement.kind === 'attempt-settled' && settlement.msgId === msgId && settlement.outcome === 'sent'),
         diagnostics: () => [...diagnostics]
@@ -131,6 +139,97 @@ describe('a held send at its deadline', () => {
         }
     );
 
+    it('a held send whose next attempt is in flight across its deadline is stated expired once, with the diagnostic', async () => {
+        let attempts = 0;
+        const owner = openHeldSendOwner({
+            lane: 'durable',
+            sendPreparedMessage: async () => {
+                attempts += 1;
+                if (attempts === 1) {
+                    return NOT_READY;
+                }
+                await new Promise((resolve) => setTimeout(resolve, TTL_MS));
+                return { status: 'sent', submissionAttempted: true };
+            }
+        });
+        const message = createOutboundMessage('held-in-flight', { ttlMs: TTL_MS });
+        const deadlineAtMs = message.constraints!.expiresAtMs!;
+
+        await enqueueOutboundOrThrow(owner.runtime, message);
+        await vi.advanceTimersByTimeAsync(3 * TTL_MS);
+
+        expect(attempts).toBe(2);
+        expect(owner.expiries(message.id.msgId)).toEqual([expect.objectContaining({ kind: 'expired', lane: 'durable' })]);
+        expect(owner.diagnostics()).toEqual([toHeldSendExpired('durable', message.id.msgId, 'send-prepared', deadlineAtMs)]);
+    });
+
+    it('a held send whose in-flight attempt is sent just before its deadline states no expiry', async () => {
+        let attempts = 0;
+        const owner = openHeldSendOwner({
+            lane: 'durable',
+            sendPreparedMessage: async () => {
+                attempts += 1;
+                if (attempts === 1) {
+                    return NOT_READY;
+                }
+                // Sent 1 ms before the deadline: the row was under this attempt from well before it.
+                const sentAtMs = deadlineAtMs - 1;
+                await new Promise((resolve) => setTimeout(resolve, sentAtMs - Date.now()));
+                return { status: 'sent', submissionAttempted: true };
+            }
+        });
+        const message = createOutboundMessage('held-then-sent-late', { ttlMs: TTL_MS });
+        const deadlineAtMs = message.constraints!.expiresAtMs!;
+
+        await enqueueOutboundOrThrow(owner.runtime, message);
+        await vi.advanceTimersByTimeAsync(3 * TTL_MS);
+
+        expect(owner.sent(message.id.msgId)).toHaveLength(1);
+        expect(owner.expiries(message.id.msgId)).toEqual([]);
+        expect(owner.diagnostics()).toEqual([]);
+    });
+
+    it('a message whose two copies are held to its deadline is stated expired once, with one diagnostic', async () => {
+        const owner = openHeldSendOwner({ lane: 'durable', copies: 2 });
+        const message = createOutboundMessage('held-copies', { ttlMs: TTL_MS });
+
+        await enqueueOutboundOrThrow(owner.runtime, message);
+        await vi.advanceTimersByTimeAsync(2 * TTL_MS);
+
+        expect(owner.expiries(message.id.msgId)).toEqual([expect.objectContaining({ kind: 'expired', lane: 'durable' })]);
+        expect(owner.diagnostics()).toEqual([
+            toHeldSendExpired('durable', message.id.msgId, 'send-prepared', message.constraints!.expiresAtMs!)
+        ]);
+    });
+
+    it('a send whose attempts fail and retry is stated expired at its deadline, with the diagnostic', async () => {
+        const owner = openHeldSendOwner({
+            lane: 'durable',
+            sendPreparedMessage: async () => ({ status: 'failed', submissionAttempted: true, reason: 'Carrier refused' })
+        });
+        const message = createOutboundMessage('failing', { ttlMs: TTL_MS });
+
+        await enqueueOutboundOrThrow(owner.runtime, message);
+        await vi.advanceTimersByTimeAsync(2 * TTL_MS);
+
+        expect(owner.expiries(message.id.msgId)).toEqual([expect.objectContaining({ kind: 'expired', lane: 'durable' })]);
+        expect(owner.diagnostics()).toEqual([
+            toHeldSendExpired('durable', message.id.msgId, 'send-prepared', message.constraints!.expiresAtMs!)
+        ]);
+    });
+
+    it('the watch reads the lane\'s work clock', async () => {
+        const WORK_CLOCK_LEAD_MS = 200;
+        const owner = openHeldSendOwner({ lane: 'durable', workNowMs: () => Date.now() + WORK_CLOCK_LEAD_MS });
+        const message = createOutboundMessage('held-work-clock', { ttlMs: TTL_MS });
+        const deadlineAtMs = message.constraints!.expiresAtMs!;
+
+        await enqueueOutboundOrThrow(owner.runtime, message);
+        await vi.advanceTimersByTimeAsync(deadlineAtMs - WORK_CLOCK_LEAD_MS + 1 - Date.now());
+
+        expect(owner.diagnostics()).toEqual([toHeldSendExpired('durable', message.id.msgId, 'send-prepared', deadlineAtMs)]);
+    });
+
     it('a held send that leaves before its deadline states no expiry', async () => {
         let ready = false;
         const owner = openHeldSendOwner({ lane: 'durable', isReady: () => ready });
@@ -156,6 +255,7 @@ describe('a held send at its deadline', () => {
         owner.runtime.cancel(message.id.msgId, message.id.traceId);
         await vi.advanceTimersByTimeAsync(2 * TTL_MS);
 
+        expect(owner.cancels(message.id.msgId)).toEqual([expect.objectContaining({ kind: 'cancelled' })]);
         expect(owner.expiries(message.id.msgId)).toEqual([]);
         expect(owner.diagnostics()).toEqual([]);
     });

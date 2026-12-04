@@ -88,6 +88,30 @@ describe('bounded due schedule', () => {
         expect(takeAllDue(schedule, 200)).toEqual(['k-2', 'k-3']);
     });
 
+    it('taking a key answers its entry and frees its slot and its owner\'s', () => {
+        const schedule = new BoundedDueSchedule<string>({ capacity: 2, capacityPerOwner: 1 });
+        schedule.schedule(entry('k-1', 'o-1', 100));
+        schedule.schedule(entry('k-2', 'o-2', 100));
+
+        expect(schedule.take('k-1')).toEqual(entry('k-1', 'o-1', 100));
+        expect(schedule.take('k-1')).toBeUndefined();
+        expect(schedule.schedule(entry('k-3', 'o-1', 200))).toBe('scheduled');
+        expect(takeAllDue(schedule, 200)).toEqual(['k-2', 'k-3']);
+    });
+
+    it('taking an owner answers all its entries and frees their slots, leaving other owners\' entries', () => {
+        const schedule = new BoundedDueSchedule<string>({ capacity: 3, capacityPerOwner: 2 });
+        schedule.schedule(entry('k-1', 'o-1', 100));
+        schedule.schedule(entry('k-2', 'o-2', 150));
+        schedule.schedule(entry('k-3', 'o-1', 200));
+
+        expect(schedule.takeOwned('o-1')).toEqual([entry('k-1', 'o-1', 100), entry('k-3', 'o-1', 200)]);
+        expect(schedule.takeOwned('o-1')).toEqual([]);
+        expect(schedule.schedule(entry('k-4', 'o-1', 300))).toBe('scheduled');
+        expect(schedule.schedule(entry('k-5', 'o-1', 300))).toBe('scheduled');
+        expect(takeAllDue(schedule, 300)).toEqual(['k-2', 'k-4', 'k-5']);
+    });
+
     it('removing an absent key changes nothing', () => {
         const schedule = new BoundedDueSchedule<string>({ capacity: 2, capacityPerOwner: 2 });
         schedule.schedule(entry('k-1', 'o-1', 300));

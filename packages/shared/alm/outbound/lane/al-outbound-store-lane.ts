@@ -520,10 +520,11 @@ export class ALOutboundStoreLane<TPrepared> {
         });
     }
 
-    /** A claim of a held send's row ends its watch; a claim that leaves the row held again starts it anew. */
+    /** A watched row stays watched through its claim's attempt; a row released held or for a retry is watched anew. */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
         const { heldSendDeadlines } = this.input;
-        heldSendDeadlines?.release(toKeyAsString(settlement.claim.entry.key));
+        const workKey = toKeyAsString(settlement.claim.entry.key);
+        heldSendDeadlines?.startAttempt(workKey);
         const settled = await settleALOutboundClaim({
             ...settlement,
             claimRun: this.work.getClaimRun(settlement.claim.entry.key),
@@ -532,7 +533,7 @@ export class ALOutboundStoreLane<TPrepared> {
             timed: this.input.runtime.diagnostics !== undefined
         });
         this.claimRuns.push(...settled.runs);
-        heldSendDeadlines?.holdWhenNotReady(settlement.observed.heldSend, settled.outcome);
+        heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.outcome);
         return settled.outcome;
     }
 
