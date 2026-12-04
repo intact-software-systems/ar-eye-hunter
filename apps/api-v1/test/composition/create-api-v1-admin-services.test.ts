@@ -137,6 +137,21 @@ function createInput(
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({
             now: () => NOW_EPOCH_MS
         }),
+        ...createStateReaders(),
+        appAdminInboxService: {
+            pruneExpired: rejectUnusedOperation
+        },
+        crdtAdminMutations: {
+            writeCrdtAdminMutation: () => Promise.reject(new Error('mutation not used'))
+        },
+        topologyInboxService: {
+            processAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
+        }
+    };
+}
+
+function createStateReaders(): Pick<CreateApiV1AdminServicesInput, 'topologyQuery' | 'readLifecyclePolicy' | 'clientStateService' | 'groupStateService'> {
+    return {
         topologyQuery: {
             readTopologyView: rejectUnusedOperation
         },
@@ -158,15 +173,6 @@ function createInput(
                     hasMore: false
                 }),
             listEvents: () => Promise.resolve([])
-        },
-        appAdminInboxService: {
-            pruneExpired: rejectUnusedOperation
-        },
-        crdtAdminMutations: {
-            writeCrdtAdminMutation: () => Promise.reject(new Error('mutation not used'))
-        },
-        topologyInboxService: {
-            processAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
         }
     };
 }
