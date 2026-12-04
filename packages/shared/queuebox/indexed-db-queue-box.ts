@@ -644,7 +644,9 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                 return new Map();
             }
             const db = await operation.open();
-            const sweep = { typeIds, options, now: this.#now() };
+            const now = this.#now();
+            const staleBefore = now.subtract({ milliseconds: options.staleAfterMs });
+            const sweep = { typeIds, options, now, staleBefore };
             const candidates = await readStoredQueueLeaseSweepEntries({
                 db,
                 storeName: this.#storeName,
@@ -1083,6 +1085,8 @@ interface IndexedDbFinalizationSweep {
     readonly typeIds: ReadonlySet<string>;
     readonly options: ResourceInboxFinalizationReservationOptions;
     readonly now: Temporal.Instant;
+    /** `now` less the options' stale age: a reservation taken after it is not yet the sweep's to finalize. */
+    readonly staleBefore: Temporal.Instant;
 }
 interface IndexedDbFinalizationReservationInput extends IndexedDbFinalizationSweep {
     readonly candidates: readonly StoredResourceEntry[];
@@ -1132,7 +1136,7 @@ function resolveIndexedDbFinalizationDueTimestamp(
         stored,
         processingAttempts: sweep.options.processingAttempts,
         now: sweep.now,
-        staleBefore: sweep.now.subtract({ milliseconds: sweep.options.staleAfterMs })
+        staleBefore: sweep.staleBefore
     });
 }
 interface RetryExhaustionSelectionInput {

@@ -578,7 +578,11 @@ describe('AL outbound dequeue work', () => {
     it('leaves a gated dequeue row unclaimed by a batch that runs for other work, and claims it once the breaker allows', async () => {
         // Pins the open breaker's rows being claimed by every batch another row started: the batch reserved the gated
         // row and released it as not ready, which reads as RETRY here. The lane's own `ack-timeout` row is the other
-        // due work, so a batch has something to run while the breaker is open.
+        // due work, so a batch has something to run while the breaker is open. The breaker reads the date, so the
+        // date stands still: the breaker stays open through the first batch however long the test takes, and only the
+        // test's own step past its 40 ms lets it allow a claim.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => void vi.useRealTimers());
         const outbox = createOutboxQueue();
         const stores = createDefaultOutboundTestStores(outbox);
         const resilience = createDequeueResilience(2, 40);
@@ -616,6 +620,7 @@ describe('AL outbound dequeue work', () => {
         expect(await outbox.getItem(gated.key)).toMatchObject({ status: EntityStatus.NEW, dequeueAudit: { attempts: 0 } });
 
         await expect.poll(async () => {
+            vi.setSystemTime(Date.now() + 41);
             await runOutboundWorkTask(runtime);
             return (await outbox.getItem(gated.key))?.status;
         }).toBe(EntityStatus.COMPLETED);

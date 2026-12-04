@@ -1578,9 +1578,10 @@ cannot keep a lapsed lease waiting; a sweep that filled its quarter reads once m
 pending work left. A sweep spends its allowance only when it comes back with fewer rows than it read
 for, which closes its window for one lease; a sweep that fills its read keeps the window open, so a
 backlog of crashed or exhausted rows drains on consecutive batches, a quarter of each claim while
-pending work fills the rest. While the dequeue circuit is open, the claim and the timeout sweep leave
-the dequeue types' rows where they are, and such a sweep spends no allowance: a gated row's lapsed
-lease is read for as soon as the circuit allows. While a sweep's window is closed
+pending work fills the rest. A timeout sweep that left a held type out is the exception: it spends
+nothing however few rows it comes back with. So while the dequeue circuit is open, the claim and the
+timeout sweep leave the dequeue types' rows where they are and the sweep reads on every batch: a
+gated row's lapsed lease is read for as soon as the circuit allows. While a sweep's window is closed
 the readiness scan does not advertise the reserved rows that sweep would recover, so no batch runs
 empty waiting for it. A crashed lease or an exhausted row, a backlog included, is recovered at most
 16.6 s after its lease ends: the window reopens one lease after the last spent sweep, then the
@@ -1593,7 +1594,8 @@ triggers can come back empty and spend its window, and the worst case becomes le
 16.6 s; the browser lanes are exact. The claim page is ordered by key, not by readiness: 15 or more
 receipted sends left unacknowledged within one ACK timeout (with a send's own timeout row, 16 rows
 ahead of its `send` row) still hide the next send's row until the first of them falls due; a
-readiness-ordered scan is a later slice. The inbound owner sweeps on every batch.
+readiness-ordered scan is a later slice. The inbound owner's window is always open: it sweeps on
+every batch whose page observed a reservation.
 
 One work batch releases every claim it collected in a single queue write, with a disposition
 per entry; `releaseDurationMs` measures exactly that one write, run once at the batch's end

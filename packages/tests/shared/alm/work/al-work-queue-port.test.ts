@@ -362,17 +362,30 @@ describe('ALWorkQueuePort lease recovery', () => {
     });
 
     it('reads once more for lapsed leases when the first sweep filled its share and the claim has room', async () => {
-        // An idle owner still recovers a page of lapsed leases per claim: the share bounds the first read only. Eight
-        // leases against a claim of eight need the second read for six of them: the share alone returns two.
+        // Pins the quarter by its effect: of a claim of eight the first sweep reads for two leases, pending work takes
+        // its three rows, and the second sweep reads for the three places left. A first sweep that read for the
+        // whole claim would return eight leases and no pending row; without the second read the claim would end at
+        // five rows. Eight leases stand beside the three pending rows, so neither sweep runs short of leases.
         const now = 10_000;
         const queue = new InMemoryQueueBox(undefined, () => Temporal.Instant.fromEpochMilliseconds(now));
         const port = createLimitedTestPort(queue, () => now);
-        const effectIds = Array.from({ length: 8 }, (_, index) => `crashed-${index + 1}`);
-        for (const effectId of effectIds) {
+        for (const effectId of Array.from({ length: 8 }, (_, index) => `crashed-${index + 1}`)) {
             await port.retainIfAbsent(newReservedWorkEntry(effectId, { startMs: 0, attempts: 1 }));
         }
+        for (const effectId of ['pending-1', 'pending-2', 'pending-3']) {
+            await port.retainIfAbsent(newWorkEntry('AL_TEST', effectId));
+        }
 
-        expect(toEffectIds(await port.claim({ maxCount: 8, observedEntries: undefined, heldTypes: new Set() }))).toEqual(effectIds);
+        expect(toEffectIds(await port.claim({ maxCount: 8, observedEntries: undefined, heldTypes: new Set() }))).toEqual([
+            'pending-1',
+            'pending-2',
+            'pending-3',
+            'crashed-1',
+            'crashed-2',
+            'crashed-3',
+            'crashed-4',
+            'crashed-5'
+        ]);
     });
 
     it('makes no timeout sweep for an observed claim that observed no reservation, and spends no allowance on it', async () => {
