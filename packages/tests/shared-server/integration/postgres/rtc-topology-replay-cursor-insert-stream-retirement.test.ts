@@ -60,19 +60,27 @@ async function runInterleaving(connections: Connections, insert: CursorInsert): 
     await lapseTestRtcTopologyDeliveryStream(control, retiredPublisher, PAST_FLOOR_SECONDS);
 
     const hold = holdDuplicateCursor(holder, consumerStream, blockingPublisher);
-    const holderPid = await hold.pid;
-    const replay = new PSqlRtcTopologyReplayRepository(consumer);
-    const settled = toSettled(replay[insert]({ consumerStreamId: consumerStream }));
-    await waitUntilBlockedBy(control, holderPid);
+    let settled: Promise<Settled> | undefined;
+    try {
+        const holderPid = await hold.pid;
+        const replay = new PSqlRtcTopologyReplayRepository(consumer);
+        settled = toSettled(replay[insert]({ consumerStreamId: consumerStream }));
+        await waitUntilBlockedBy(control, holderPid);
 
-    await new PSqlRtcTopologyReplayRepository(maintenance).retireEmptyStreams({
-        ...API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
-        pageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE
-    });
-    const retiredBeforeCheck = !(await readStreamExists(control, retiredPublisher));
-    hold.rollBack();
-    await hold.done;
-    return { retiredBeforeCheck, settled: await settled };
+        await new PSqlRtcTopologyReplayRepository(maintenance).retireEmptyStreams({
+            ...API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
+            pageSize: RTC_TOPOLOGY_REPLAY_COMPACTION_PAGE_SIZE
+        });
+        const retiredBeforeCheck = !(await readStreamExists(control, retiredPublisher));
+        hold.rollBack();
+        await hold.done;
+        return { retiredBeforeCheck, settled: await settled };
+    }
+    finally {
+        // An open holder keeps key-share locks that would stall the cleanup's stream delete and hide the real error.
+        hold.rollBack();
+        await Promise.allSettled([hold.done, settled]);
+    }
 }
 
 interface HeldCursor {
@@ -85,32 +93,31 @@ class HeldCursorRollback extends Error {}
 
 /** Inserts the consumer's cursor on the blocking publisher in a transaction it keeps open until rolled back. */
 function holdDuplicateCursor(sql: PostgresSql, consumerStream: string, blockingPublisher: string): HeldCursor {
-    let resolvePid: (pid: number) => void = () => undefined;
-    let rollBack: () => void = () => undefined;
-    const pid = new Promise<number>((resolve) => {
-        resolvePid = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-        rollBack = resolve;
-    });
-    const done = sql.begin(async (transaction) => {
-        await transaction`
+    const pid = Promise.withResolvers<number>();
+    const released = Promise.withResolvers<void>();
+    const transaction = sql.begin(async (transactionSql) => {
+        await transactionSql`
             insert into rtc_topology_replay_cursor (consumer_stream_id, publisher_stream_id, last_processed_sequence)
             values (${consumerStream}, ${blockingPublisher}, 0)
         `;
-        const [row] = await transaction<Array<{ pid: number; }>>`select pg_backend_pid() as pid`;
-        resolvePid(row!.pid);
-        await released;
+        const [row] = await transactionSql<Array<{ pid: number; }>>`select pg_backend_pid() as pid`;
+        pid.resolve(row!.pid);
+        await released.promise;
         throw new HeldCursorRollback();
-    }).then(
-        () => undefined,
-        (error: unknown) => {
-            if (!(error instanceof HeldCursorRollback)) {
-                throw error;
-            }
+    });
+    transaction.catch(pid.reject);
+    return { pid: pid.promise, done: awaitRolledBack(transaction), rollBack: () => released.resolve() };
+}
+
+async function awaitRolledBack<Result>(transaction: Promise<Result>): Promise<void> {
+    try {
+        await transaction;
+    }
+    catch (error) {
+        if (!(error instanceof HeldCursorRollback)) {
+            throw error;
         }
-    );
-    return { pid, done, rollBack };
+    }
 }
 
 async function waitUntilBlockedBy(sql: PostgresSql, holderPid: number): Promise<void> {
@@ -128,7 +135,7 @@ async function waitUntilBlockedBy(sql: PostgresSql, holderPid: number): Promise<
     throw new Error(`No session waited on the held cursor of backend ${holderPid}`);
 }
 
-async function toSettled(attempt: Promise<unknown>): Promise<Settled> {
+async function toSettled<Result>(attempt: Promise<Result>): Promise<Settled> {
     try {
         await attempt;
         return { status: 'fulfilled' };
@@ -140,7 +147,9 @@ async function toSettled(attempt: Promise<unknown>): Promise<Settled> {
 }
 
 async function readStreamExists(sql: PostgresSql, streamId: string): Promise<boolean> {
-    const rows = await sql`select 1 from rtc_topology_delivery_stream where stream_id = ${streamId}`;
+    const rows = await sql<Array<{ present: number; }>>`
+        select 1 as present from rtc_topology_delivery_stream where stream_id = ${streamId}
+    `;
     return rows.length > 0;
 }
 

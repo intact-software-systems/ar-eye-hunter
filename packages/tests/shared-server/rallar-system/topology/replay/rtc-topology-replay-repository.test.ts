@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
-import { RTC_TOPOLOGY_REPLAY_CURSOR_INSERT_ATTEMPTS } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-policy.ts';
+import type { RtcTopologyReplayCursorSnapshot } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-contracts.ts';
 import { RtcTopologyDeliveryLeaseLostError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 import { RtcTopologyDeliveryCorruptionError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
 import { PSqlRtcTopologyReplayRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts';
@@ -334,12 +334,14 @@ describe('PSqlRtcTopologyReplayRepository', () => {
             const refusing = createRefusingSql(violation);
 
             await expect(insertCursors(new PSqlRtcTopologyReplayRepository(refusing.sql))).rejects.toBe(violation);
-            expect(refusing.calls()).toBe(RTC_TOPOLOGY_REPLAY_CURSOR_INSERT_ATTEMPTS);
+            expect(refusing.calls()).toBe(3);
         }
     });
 });
 
-const CURSOR_INSERTS: readonly ((repository: PSqlRtcTopologyReplayRepository) => Promise<unknown>)[] = [
+const CURSOR_INSERTS: readonly ((
+    repository: PSqlRtcTopologyReplayRepository
+) => Promise<readonly RtcTopologyReplayCursorSnapshot[]>)[] = [
     async (repository) => await repository.initializeConsumer({ consumerStreamId: CONSUMER }),
     async (repository) => await repository.discoverPublishers({ consumerStreamId: CONSUMER })
 ];
