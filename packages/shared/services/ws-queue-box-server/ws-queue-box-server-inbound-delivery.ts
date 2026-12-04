@@ -199,6 +199,14 @@ export class WsQueueBoxServerInboundDelivery {
                 nextHopPeerIds.join(', ')
             }`
         );
+        this.sendForward(message, nextHopPeerIds, source);
+    }
+
+    private sendForward(
+        message: ALMessage,
+        nextHopPeerIds: readonly string[],
+        source: ALInboundMessageRuntime.Source
+    ): void {
         const encoded = this.#liveDelivery.tryEncodeDirectMessage(message);
         if (!encoded) {
             return;
