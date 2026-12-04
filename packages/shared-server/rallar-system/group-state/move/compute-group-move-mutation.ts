@@ -211,7 +211,7 @@ function computeDepartureCancel(
         storage === null || stored === null || move === null || move.status !== 'proposed' ||
         read.nowEpochMs >= move.expiresAtEpochMs || !pinned
     ) {
-        return { kind: 'participant-departure', result: move, mutation: null };
+        return { kind: 'participant-departure', result: null, mutation: null };
     }
     const result: GroupMove = {
         ...move,

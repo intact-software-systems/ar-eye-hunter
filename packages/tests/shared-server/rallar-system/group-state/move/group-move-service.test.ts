@@ -389,7 +389,8 @@ describe('group move service', () => {
                 await fixture.moveService.readDeadline(winner === 'expiry' ? departure : expiry, 'race-retry')
             );
             const decided = winner === 'expiry' ? 'expired' : 'cancelled';
-            expect(retried).toMatchObject({ result: { status: decided }, mutation: null });
+            // The loser writes nothing; a losing departure reports no move, a losing expiry the stored decision.
+            expect(retried).toMatchObject({ result: winner === 'expiry' ? null : { status: decided }, mutation: null });
             expect((await fixture.moves.listForPrincipal(DESTINATION, 'bob')).map((stored) => stored.status)).toEqual([decided]);
         }
     });

@@ -264,19 +264,19 @@ describe('group move cancel on a pinned participant departure', () => {
     ])('writes nothing for %s', (_case, departure) => {
         const proposal = applyMove(null, 'propose');
         expect(computeGroupMoveDeadline(departureRead(proposal, departure)))
-            .toEqual({ kind: 'participant-departure', result: proposal, mutation: null });
+            .toEqual({ kind: 'participant-departure', result: null, mutation: null });
     });
 
     it('writes nothing once the move is terminal', () => {
         const committed = applyMove(readyMove(), 'commit');
         expect(computeGroupMoveDeadline(departureRead(committed, departureOf('bob'))))
-            .toEqual({ kind: 'participant-departure', result: committed, mutation: null });
+            .toEqual({ kind: 'participant-departure', result: null, mutation: null });
     });
 
     it('leaves a proposal past its expiry to the expiry command', () => {
         const proposal = applyMove(null, 'propose');
         expect(computeGroupMoveDeadline(departureRead(proposal, departureOf('bob'), proposal.expiresAtEpochMs)))
-            .toEqual({ kind: 'participant-departure', result: proposal, mutation: null });
+            .toEqual({ kind: 'participant-departure', result: null, mutation: null });
     });
 
     it('writes nothing when the move is gone', () => {
