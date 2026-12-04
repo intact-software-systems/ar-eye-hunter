@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { commitCompetingOutboundMessageCommit, loseOutboundCommitAttempts } from '../alm/outbound-runtime-test-fixture.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 import {
     createOriginOverlay,
@@ -67,6 +69,10 @@ function createRelay(tree: Readonly<Record<string, readonly string[]>>, qosProvi
         neighbourPeerIds: tree.c!,
         initialOverlay: createOriginOverlay(tree.c!, tree)
     });
+}
+
+function toArchivedOriginSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
+    return { ...snapshot, group: { ...snapshot.group, status: 'archived' } };
 }
 
 function readForwardEvents(relay: RtcRelayOverlayFixture): readonly ALOutboundRuntimeDiagnosticsEvent[] {
@@ -188,6 +194,30 @@ describe('a relay\'s forward and its outbound diagnostics', () => {
         await relay.forward(frame, 'a');
 
         expect(readForwardEvents(relay)).toEqual([expect.objectContaining({ outcome: 'unroutable', reason: 'no-route' })]);
+    });
+
+    it('a relay whose forward waits retained pending and whose replay the room then refuses reports the refusal', async () => {
+        const relay = createRelay(CHAIN);
+        const frame = await createRelayedFrame('at-least-once', 'pending-refused');
+        loseOutboundCommitAttempts(relay.outboundAdmissionStore, async (commitBundle, losing) => {
+            // The room is archived while the forward's own commit is still losing, so its replay finds no authority.
+            relay.acceptSnapshot(toArchivedOriginSnapshot(createOriginSnapshot(['a', 'c', 'd'], 5)));
+            await commitCompetingOutboundMessageCommit(commitBundle, losing);
+        });
+
+        // The forward's retained admission replays on the work engine's own timer.
+        const forwarded = relay.forward(frame, 'a');
+        await vi.advanceTimersByTimeAsync(1_000);
+        await forwarded;
+
+        expect(readForwardEvents(relay)).toEqual([
+            expect.objectContaining({
+                kind: 'relay-forward-not-enqueued',
+                msgId: frame.id.msgId,
+                typeId: frame.payload.typeId,
+                outcome: 'refused'
+            })
+        ]);
     });
 
     it('an origin\'s own send whose planner drops it reports no relay forward', async () => {
