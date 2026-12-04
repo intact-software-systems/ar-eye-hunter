@@ -461,6 +461,50 @@ function findPersistedCommandEvidence(
     );
 }
 
+interface RoomAccessCommand {
+    readonly identity: NonNullable<PersistedCommandEvidence['roomAccessIdentity']>;
+    readonly commandId: string;
+}
+
+function toRoomAccessByResourceId(
+    commandEvidence: readonly PersistedCommandEvidence[]
+): ReadonlyMap<string, RoomAccessCommand> {
+    return new Map(
+        commandEvidence.flatMap(({ roomAccessIdentity, receipt }) =>
+            roomAccessIdentity && receipt
+                ? [
+                    [roomAccessIdentity.physicalKey.resourceId, {
+                        identity: roomAccessIdentity,
+                        commandId: receipt.commandId
+                    }] as const
+                ]
+                : []
+        )
+    );
+}
+
+function toCommandIdByReceiptOutboxId(appInbox: readonly ParsedInboxRow[]): ReadonlyMap<string, string> {
+    return new Map(
+        appInbox.flatMap(({ receipt }) =>
+            receipt ? receipt.outboxIds.map((outboxId) => [outboxId, receipt.commandId] as const) : []
+        )
+    );
+}
+
+function resolveCanonicalEffect(
+    row: OutboxRow,
+    access: RoomAccessCommand | undefined,
+    commandIdByReceiptOutboxId: ReadonlyMap<string, string>
+): CanonicalOutboxEffect | undefined {
+    if (access && matchesRoomAccessEffect(row, access.identity)) {
+        return { commandId: access.commandId, effectKind: 'room-access', outboxId: access.identity.sourceMessageId };
+    }
+    if (isCoMemberViewRow(row)) {
+        return toCoMemberViewEffect(row, commandIdByReceiptOutboxId.get(row.ri_resource_id));
+    }
+    return canonicalEffect(row);
+}
+
 function linkOutboxEvidence(
     appInbox: readonly ParsedInboxRow[],
     rawOutboxRows: readonly OutboxRow[],
@@ -469,30 +513,14 @@ function linkOutboxEvidence(
     const inboxByCommandId = new Map(
         appInbox.flatMap((row) => row.commandIds.map((commandId) => [commandId, row] as const))
     );
-    const accessByResourceId = new Map(
-        commandEvidence.flatMap((command) =>
-            command.roomAccessIdentity && command.receipt
-                ? [
-                    [command.roomAccessIdentity.physicalKey.resourceId, {
-                        identity: command.roomAccessIdentity,
-                        commandId: command.receipt.commandId
-                    }] as const
-                ]
-                : []
-        )
-    );
-    const commandIdByReceiptOutboxId = new Map(
-        appInbox.flatMap((row) =>
-            row.receipt ? row.receipt.outboxIds.map((outboxId) => [outboxId, row.receipt!.commandId] as const) : []
-        )
-    );
+    const accessByResourceId = toRoomAccessByResourceId(commandEvidence);
+    const commandIdByReceiptOutboxId = toCommandIdByReceiptOutboxId(appInbox);
     return rawOutboxRows.flatMap((row) => {
-        const access = accessByResourceId.get(row.ri_resource_id);
-        const canonical = access && matchesRoomAccessEffect(row, access.identity)
-            ? { commandId: access.commandId, effectKind: 'room-access', outboxId: access.identity.sourceMessageId }
-            : isCoMemberViewRow(row)
-            ? toCoMemberViewEffect(row, commandIdByReceiptOutboxId.get(row.ri_resource_id))
-            : canonicalEffect(row);
+        const canonical = resolveCanonicalEffect(
+            row,
+            accessByResourceId.get(row.ri_resource_id),
+            commandIdByReceiptOutboxId
+        );
         if (!canonical) {
             return [];
         }
