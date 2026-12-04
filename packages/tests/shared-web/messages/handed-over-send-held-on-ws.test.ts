@@ -34,7 +34,7 @@ describe('a handed-over send whose WS copy is held too', () => {
     });
 
     it.each(['volatile', 'local-outbox'] as const)(
-        'on the %s lane it sends nothing, keeps no receipt row and states no terminal fact; it reads submitted until its deadline and expired after it, and nothing leaves once the hold lifts',
+        'on the %s lane it sends nothing, keeps no receipt row and states no terminal fact before its deadline; at the deadline its lane states it expired, and nothing leaves once the hold lifts',
         async (durability) => {
             const sender = await openPresentWsHoldSender();
             sender.faults.inject(sender.hold);
@@ -61,7 +61,7 @@ describe('a handed-over send whose WS copy is held too', () => {
                 evidence: {
                     attempts: [{ carrier: 'ws', outcome: 'not-ready', submissionAttempted: false }],
                     failure: { kind: 'expired' },
-                    reason: 'The deadline elapsed before a terminal settlement.'
+                    reason: 'A held send reached the message deadline before an attempt could run.'
                 },
                 lateSettlementCount: 0
             });

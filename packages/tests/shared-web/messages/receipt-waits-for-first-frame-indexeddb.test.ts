@@ -2,6 +2,8 @@ import '../../setup-browser-indexeddb.ts';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+
 import {
     ACK_UNDER_HOLD_MESSAGE_TTL_MS,
     advanceAndRun,
@@ -63,6 +65,37 @@ describe('a receipt waits for its first frame on the browser carriers, over Inde
             sender.faults.inject({ ...sender.hold, remaining: 0 });
             await advanceAndRun(sender, 100);
             expect(sender.readSentFrames(msgId)).toEqual([]);
+        }
+    );
+
+    it.each(['rtc', 'ws'] as const)(
+        'a %s send held to its deadline settles its handle expired with no read',
+        async (carrier) => {
+            const sender = carrier === 'rtc' ? await openRtcHoldSender() : await openWsHoldSender();
+            sender.faults.inject(sender.hold);
+            const submission = sender.createMessage('submission', ACK_UNDER_HOLD_MESSAGE_TTL_MS);
+            const expiresAtMs = submission.constraints!.expiresAtMs!;
+            const handle = await sender.send(submission);
+            const states: ALDeliveryLifecycle[] = [];
+            handle.onEvent((lifecycle) => {
+                states.push(lifecycle);
+            });
+            await sender.drain();
+
+            await advanceAndRun(sender, expiresAtMs - 1 - Date.now());
+            expect(states.filter((lifecycle) => lifecycle.state === 'expired')).toEqual([]);
+            await advanceAndRun(sender, 2);
+
+            // The RTC sender fakes only the clock, so the lane's deadline timer runs on real time.
+            await vi.waitFor(() =>
+                expect(states.filter((lifecycle) => lifecycle.state === 'expired')).toMatchObject([{
+                    state: 'expired',
+                    evidence: {
+                        failure: { kind: 'expired' },
+                        reason: 'A held send reached the message deadline before an attempt could run.'
+                    }
+                }])
+            );
         }
     );
 });

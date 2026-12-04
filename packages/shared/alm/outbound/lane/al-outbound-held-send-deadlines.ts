@@ -91,7 +91,6 @@ export class ALOutboundHeldSendDeadlines {
     private readonly input: ALOutboundHeldSendDeadlines.Input;
     private readonly heldSends: BoundedDueSchedule<ALOutboundHeldSend>;
     private cancelTimer: (() => void) | undefined;
-    private armedAtMs: number | undefined;
     private disposed = false;
 
     constructor(input: ALOutboundHeldSendDeadlines.Input) {
@@ -151,19 +150,19 @@ export class ALOutboundHeldSendDeadlines {
         this.heldSends.clear();
     }
 
-    /** A timer stays armed for an earlier deadline whose hold was released; it then finds nothing due and re-arms. */
+    /**
+     * Every hold arms the timer again from the clock as it reads now, so a page whose timers fell behind its clock
+     * (a suspended tab) states a lapse at the next hold. A timer still armed for a released hold finds nothing due.
+     */
     private arm(): void {
-        const nextDueAtMs = this.heldSends.getNextDueAtMs();
-        if (nextDueAtMs === undefined || nextDueAtMs === this.armedAtMs) {
-            return;
-        }
         this.cancelTimer?.();
-        this.armedAtMs = nextDueAtMs;
-        this.cancelTimer = scheduleAtDeadline(this.input.timers, nextDueAtMs, () => this.stateDue());
+        const nextDueAtMs = this.heldSends.getNextDueAtMs();
+        this.cancelTimer = nextDueAtMs === undefined
+            ? undefined
+            : scheduleAtDeadline(this.input.timers, nextDueAtMs, () => this.stateDue());
     }
 
     private stateDue(): void {
-        this.armedAtMs = undefined;
         this.cancelTimer = undefined;
         const nowMs = this.input.timers.nowMs();
         for (let due = this.heldSends.takeDue(nowMs); due !== undefined; due = this.heldSends.takeDue(nowMs)) {
