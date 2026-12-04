@@ -18,6 +18,11 @@ export namespace ExclusionKeyedAdmission {
     }
 }
 
+/** One path segment of an exclusion key for a value that may hold colons of its own: `%` and `:` are escaped. */
+export function toExclusionKeySegment(value: string): string {
+    return value.replaceAll('%', '%25').replaceAll(':', '%3A');
+}
+
 interface KeyedRun {
     readonly exclusionKey: string;
     /** The later runs that wait for this one, among others, to settle. */

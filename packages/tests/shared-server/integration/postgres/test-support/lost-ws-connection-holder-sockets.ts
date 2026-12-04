@@ -6,6 +6,7 @@ import { putAuthorisedWsTestTicket } from '../../../rallar-system/client-state/a
 import type { LostHolderInstance, LostHolderRun } from './lost-ws-connection-holder-cluster.ts';
 import { unwrapAppInboxResult } from './postgres-group-app-inbox-mutation.ts';
 import { seedGroup, toPresenceConnectCommand } from './postgres-group-formation-fixture.ts';
+import { toPostgresRunAuthSession } from './to-postgres-run-auth-session.ts';
 
 export const ROOM_IDS = ['room-1', 'room-2'] as const;
 
@@ -28,14 +29,7 @@ export function toHeldSockets(run: LostHolderRun, name: string, count: number): 
 /** A principal's one login and its first socket, opened when the run began. */
 export function toHeldSocket(run: LostHolderRun, principalId: string): HeldSocket {
     return {
-        authSession: {
-            clientId: principalId,
-            username: principalId,
-            sessionId: `${principalId}-${run.runId}`,
-            accessToken: `${principalId}-lost-holder-token`,
-            issuedAtEpochMs: run.atEpochMs - 1_000,
-            expiresAtEpochMs: run.atEpochMs + 60 * 60 * 1_000
-        },
+        authSession: toPostgresRunAuthSession(principalId, run.runId, run.atEpochMs),
         generationId: `${principalId}-generation-1`,
         connectedAtEpochMs: run.atEpochMs
     };

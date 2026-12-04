@@ -31,9 +31,14 @@ import type {
     GroupMutationRead
 } from '../mutation/group-mutation-contracts.ts';
 import { toGroupMutationRejectionError } from '../mutation/group-mutation-result.ts';
+import {
+    isCommittableGroupMutation,
+    type CommittableGroupMutationComputed
+} from '../mutation/is-committable-group-mutation.ts';
 import { toGroupMutationAttemptFacts } from '../mutation/to-group-mutation-attempt-facts.ts';
 import {
     readAndComputeGroupPresenceConnect,
+    type GroupPresenceConnectOutcome,
     type InactiveGroupPresenceResult
 } from '../presence/group-presence-service.ts';
 import { decodeGroupStateInboxAuthority } from './decode-group-state-inbox-authority.ts';
@@ -44,6 +49,7 @@ import {
     type ComputeGroupStateInboxResultInput,
     type GroupStateInboxDurableResult,
     type GroupStateInboxResultComputation,
+    type GroupStateInboxResultComputed,
     type GroupStateInboxResultReadConflict
 } from './group-state-inbox-result.ts';
 
@@ -81,10 +87,17 @@ export interface GroupStateInboxHandlerDependencies {
     readonly nowEpochMs: () => number;
 }
 
+interface ToPlannedLayoutPromotionAttemptInput {
+    readonly command: GroupStateMutationCommand;
+    readonly read: GroupMutationRead;
+    readonly computed: GroupMutationComputed;
+    readonly startedAtMs: number;
+}
+
 interface CommitGroupStateMutationInput {
     readonly context: AppInboxMessageContext<GroupStateInboxDurableResult>;
     readonly command: GroupStateMutationCommand;
-    readonly computed: Exclude<GroupMutationComputed, { outcome: 'idempotency-conflict' | 'rejected'; }>;
+    readonly computed: CommittableGroupMutationComputed;
     readonly durableResult: GroupStateInboxDurableResult;
     readonly completion: AppInboxCompletionComputed<GroupStateInboxDurableResult>;
     readonly lifecycleGuard?: WsSessionGenerationLifecycleComputed;
@@ -109,41 +122,28 @@ export class GroupStateInboxHandler {
     async processGroupStateMutation(
         context: AppInboxMessageContext<GroupStateInboxDurableResult>
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
-        return await this.processCapturedMutation(context, decodeGroupStateInboxAuthority(context.enqueue.authority));
+        return await this.writeCapturedMutation(context, decodeGroupStateInboxAuthority(context.enqueue.authority));
     }
 
-    private async processCapturedMutation(
+    private async writeCapturedMutation(
         context: AppInboxMessageContext<GroupStateInboxDurableResult>,
         ingress: GroupMutationIngress
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
-        const command: GroupStateMutationCommand = {
-            authorityProof: ingress.authorityProof,
-            descriptor: ingress.descriptor,
-            command: ingress.command,
-            facts: toGroupMutationAttemptFacts({
-                ingressFacts: ingress.facts,
-                attemptCount: context.entry.dequeueAudit.attempts,
-                laneNowEpochMs: this.dependencies.nowEpochMs(),
-                traceId: context.message.id.traceId
-            })
-        };
+        const command = toAttemptCommand(context, ingress, this.dependencies.nowEpochMs());
         if (command.command.operation === 'connectPresence') {
-            return await this.processPresenceConnect(context, command);
+            return await this.writePresenceConnect(context, command);
         }
         const startedAtMs = nowMs();
         const resultRead = await this.readResultFacts(command);
         const computed = this.dependencies.mutationService.compute(command, resultRead.mutationRead);
-        const promotion = command.command.operation === 'applyPlannedLayout'
-            ? {
-                command: command.command,
-                read: resultRead.mutationRead,
-                computed,
-                startedAtMs,
-                traceId: command.facts.traceId
-            }
-            : undefined;
-        if (!isCommittableMutation(computed)) {
-            this.validateMutation(command, resultRead.mutationRead, computed);
+        const promotion = toPlannedLayoutPromotionAttempt({
+            command,
+            read: resultRead.mutationRead,
+            computed,
+            startedAtMs
+        });
+        if (!isCommittableGroupMutation(computed)) {
+            this.assertMutationValid(command, resultRead.mutationRead, computed);
             if (promotion !== undefined) {
                 this.recordPlannedLayoutPromotion(promotion);
             }
@@ -157,22 +157,16 @@ export class GroupStateInboxHandler {
             recordedEvent: resultRead.recordedEvent
         } as const;
         const result = computeGroupStateInboxResult(resultInput);
-        const computedResult = result.fold(
-            (conflict) => {
-                throw new GroupStateInboxResultReadConflictError(conflict);
-            },
-            (computed) => computed
-        );
-        const durableResult = computedResult.durableResult;
+        const durableResult = requireGroupStateInboxResult(result).durableResult;
         const completionInput = this.readCompletionInput(context, durableResult);
         const completion = computeAppInboxCompletion(completionInput);
-        this.validateMutation(command, resultRead.mutationRead, computed);
-        this.validateInboxResult(resultInput, result);
-        this.validateCompletion(completionInput, completion);
+        this.assertMutationValid(command, resultRead.mutationRead, computed);
+        this.assertInboxResultValid(resultInput, result);
+        this.assertCompletionValid(completionInput, completion);
         return await this.commitMutation({ context, command, computed, durableResult, completion, promotion });
     }
 
-    private async processPresenceConnect(
+    private async writePresenceConnect(
         context: AppInboxMessageContext<GroupStateInboxDurableResult>,
         command: GroupStateMutationCommand
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
@@ -182,37 +176,20 @@ export class GroupStateInboxHandler {
             sessionGenerationLifecycle: this.dependencies.sessionGenerationLifecycle
         });
         if (outcome.status === 'inactive') {
-            const completionInput = this.readCompletionInput(context, outcome);
-            const completion = computeAppInboxCompletion(completionInput);
-            this.validateCompletion(completionInput, completion);
-            const durableResult = await this.dependencies.transactionWriter.writeComputedMutation(
-                context,
-                completion,
-                async () => {}
-            );
-            this.recordGroupMutation(command, 'rejected');
-            return durableResult;
+            return await this.writeInactivePresence(context, command, outcome);
         }
-        if (!isCommittableMutation(outcome.computed)) {
-            this.validateMutation(command, outcome.read, outcome.computed);
-            validateWsSessionConnectGuard(
-                outcome.lifecycleGuardFacts,
-                outcome.lifecycleRead,
-                outcome.lifecycleGuard
-            );
+        if (!isCommittableGroupMutation(outcome.computed)) {
+            this.assertMutationValid(command, outcome.read, outcome.computed);
+            assertPresenceConnectGuardValid(outcome);
             throwNonCommittableMutation(command, outcome.computed);
         }
         const computed = outcome.computed;
         const durableResult = computed.receipt;
         const completionInput = this.readCompletionInput(context, durableResult);
         const completion = computeAppInboxCompletion(completionInput);
-        this.validateMutation(command, outcome.read, computed);
-        validateWsSessionConnectGuard(
-            outcome.lifecycleGuardFacts,
-            outcome.lifecycleRead,
-            outcome.lifecycleGuard
-        );
-        this.validateCompletion(completionInput, completion);
+        this.assertMutationValid(command, outcome.read, computed);
+        assertPresenceConnectGuardValid(outcome);
+        this.assertCompletionValid(completionInput, completion);
         return await this.commitMutation({
             context,
             command,
@@ -221,6 +198,24 @@ export class GroupStateInboxHandler {
             completion,
             lifecycleGuard: outcome.lifecycleGuard
         });
+    }
+
+    /** An inactive presence completes its AppInbox message and writes nothing else. */
+    private async writeInactivePresence(
+        context: AppInboxMessageContext<GroupStateInboxDurableResult>,
+        command: GroupStateMutationCommand,
+        outcome: InactiveGroupPresenceResult
+    ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
+        const completionInput = this.readCompletionInput(context, outcome);
+        const completion = computeAppInboxCompletion(completionInput);
+        this.assertCompletionValid(completionInput, completion);
+        const durableResult = await this.dependencies.transactionWriter.writeComputedMutation(
+            context,
+            completion,
+            async () => {}
+        );
+        this.recordGroupMutation(command, 'rejected');
+        return durableResult;
     }
 
     private async readResultFacts(command: GroupStateMutationCommand): Promise<GroupStateInboxResultRead> {
@@ -281,7 +276,7 @@ export class GroupStateInboxHandler {
         } as const;
     }
 
-    private validateCompletion<Result>(
+    private assertCompletionValid<Result>(
         input: AppInboxCompletionInput<Result>,
         computed: AppInboxCompletionComputed<Result>
     ): void {
@@ -291,7 +286,7 @@ export class GroupStateInboxHandler {
         }
     }
 
-    private validateMutation(
+    private assertMutationValid(
         command: GroupStateMutationCommand,
         read: GroupMutationRead,
         computed: GroupMutationComputed
@@ -302,7 +297,7 @@ export class GroupStateInboxHandler {
         }
     }
 
-    private validateInboxResult(
+    private assertInboxResultValid(
         input: ComputeGroupStateInboxResultInput,
         computed: GroupStateInboxResultComputation
     ): void {
@@ -368,10 +363,52 @@ class GroupStateInboxResultReadConflictError extends Error {
     }
 }
 
-function isCommittableMutation(
-    computed: GroupMutationComputed
-): computed is Exclude<GroupMutationComputed, { outcome: 'idempotency-conflict' | 'rejected'; }> {
-    return computed.outcome !== 'idempotency-conflict' && computed.outcome !== 'rejected';
+function toAttemptCommand(
+    context: AppInboxMessageContext<GroupStateInboxDurableResult>,
+    ingress: GroupMutationIngress,
+    laneNowEpochMs: number
+): GroupStateMutationCommand {
+    return {
+        authorityProof: ingress.authorityProof,
+        descriptor: ingress.descriptor,
+        command: ingress.command,
+        facts: toGroupMutationAttemptFacts({
+            ingressFacts: ingress.facts,
+            attemptCount: context.entry.dequeueAudit.attempts,
+            laneNowEpochMs,
+            traceId: context.message.id.traceId
+        })
+    };
+}
+
+function toPlannedLayoutPromotionAttempt(
+    input: ToPlannedLayoutPromotionAttemptInput
+): PlannedLayoutPromotionAttempt | undefined {
+    const command = input.command;
+    return command.command.operation === 'applyPlannedLayout'
+        ? {
+            command: command.command,
+            read: input.read,
+            computed: input.computed,
+            startedAtMs: input.startedAtMs,
+            traceId: command.facts.traceId
+        }
+        : undefined;
+}
+
+function requireGroupStateInboxResult(result: GroupStateInboxResultComputation): GroupStateInboxResultComputed {
+    return result.fold(
+        (conflict) => {
+            throw new GroupStateInboxResultReadConflictError(conflict);
+        },
+        (computed) => computed
+    );
+}
+
+function assertPresenceConnectGuardValid(
+    outcome: Extract<GroupPresenceConnectOutcome, { status: 'ready-to-commit'; }>
+): void {
+    validateWsSessionConnectGuard(outcome.lifecycleGuardFacts, outcome.lifecycleRead, outcome.lifecycleGuard);
 }
 
 function throwNonCommittableMutation(

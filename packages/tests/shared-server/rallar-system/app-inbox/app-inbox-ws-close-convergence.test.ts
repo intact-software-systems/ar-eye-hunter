@@ -270,6 +270,36 @@ describe('AppInbox websocket close convergence', () => {
         expect(await activeGroupSessionCount(harness, 'own-close-room')).toBe(0);
     });
 
+    // The recorded close does not pre-empt the generation policy: the reconnected session holds a live socket of another
+    // generation, so its old generation is stale, as `api-v1-group-state-reconnect-resync.json` expects over HTTP.
+    it('answers a connect naming the recorded closed generation stale-generation while a newer socket is live', async () => {
+        const harness = await createHarness();
+        await createRoom(harness, 'reconnected-stale-room');
+        const closed = closedAfterPresence(closeFacts(harness.authSession, 'group-stale-closed', 41));
+        const reopened = closeFacts(harness.authSession, 'group-stale-reopened', 41 + CLOSE_AFTER_SOCKET_MS + 100);
+        await harness.startAuthorisedWsConnect(closed);
+        await processNext(harness.reader);
+        await enqueueGroupClose(harness.group, closed);
+        await processNext(harness.reader);
+        await enqueueClientClose(harness.client, closed);
+        await processNext(harness.reader);
+        await harness.startAuthorisedWsConnect(reopened);
+        await processNext(harness.reader);
+
+        const pending = enqueueGroupConnect({
+            harness,
+            groupId: 'reconnected-stale-room',
+            facts: closed,
+            presence: groupPresenceFacts(closed, 'presence-stale-closed', CLOSE_AFTER_SOCKET_MS + PRESENCE_AFTER_SOCKET_MS)
+        });
+        await waitForQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_CONNECT);
+        await processNext(harness.reader);
+        const result = await pending;
+
+        expect(result.left).toMatchObject({ status: 403, denial: { code: 'stale-generation' } });
+        expect(await activeGroupSessionCount(harness, 'reconnected-stale-room')).toBe(0);
+    });
+
     // Two sockets of one session, as two tabs hold them. With no client-state row naming either, the generation policy
     // admits both presences, so the older socket's later join holds the session's one open guard when B closes.
     it('refuses a socket\'s late presence after its close, though an older socket of the session joined after it', async () => {

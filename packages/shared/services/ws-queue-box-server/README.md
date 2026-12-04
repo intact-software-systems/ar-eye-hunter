@@ -106,6 +106,17 @@ as `Handoff.judgedDrops` and every other instance's send as the notice's
 A dequeue that passed the captured audience through (no filters wired, a session
 invalidation, a row admitted to no audience) hands no judgement: the authority's
 `audienceJudged` carries that one decision from `readCurrentAudience`.
+The planner reads the same decision (`ALOutboundPlanningAuthority.audienceJudged`,
+and `RepairRequest.audienceJudged` on a repair). With no cluster publisher, a
+dequeue of a frozen-audience row whose audience no re-check judged at that
+attempt plans nobody: the row completes having sent nothing and opens no receipt
+wait, and when it was admitted to a non-empty audience it is reported
+`no-current-recipient`; only the awaited-connection hold, which re-checks its one
+session, can still deliver it. That includes a row whose authority was read for
+another row (a canonical row that won). With a cluster publisher the dequeue
+sends nobody itself and each instance's send re-checks, as before. A repair of a
+frozen-audience row whose audience no re-check judged resends to nobody, with or
+without a cluster publisher, and reports nothing.
 
 ## Private receipt evidence
 

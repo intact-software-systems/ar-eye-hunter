@@ -474,6 +474,14 @@
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
     },
+    "rowFamilies packages/shared/alm/compute-al-supersedence-observation.ts#toALSupersedenceLatestKey": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission", "alm-outbound-admission"]
+    },
+    "rowFamilies packages/shared/alm/compute-al-supersedence-observation.ts#toALSupersedenceReplacementKey": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission", "alm-outbound-admission"]
+    },
     "rowFamilies packages/shared/alm/inbound/al-inbound-canonical-message.ts#toALInboundMessageKey": {
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"]
@@ -538,14 +546,6 @@
       "stores": ["alm-outbound-admission"]
     },
     "rowFamilies packages/shared/alm/outbound/admission/al-outbound-admission-keys.ts#toALOutboundSentMessageKey": {
-      "class": "transport-direct",
-      "stores": ["alm-outbound-admission"]
-    },
-    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-admission-keys.ts#toALOutboundSupersedenceLatestKey": {
-      "class": "transport-direct",
-      "stores": ["alm-outbound-admission"]
-    },
-    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-admission-keys.ts#toALOutboundSupersedenceReplacementKey": {
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
     },
