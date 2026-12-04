@@ -120,6 +120,9 @@ describe('participant departure signal', () => {
 
     it('is delivered at once from the instant its presence command committed it', async () => {
         const signal = computeGroupMoveDepartureSignal({ ...withoutKind(DEPARTURE), serviceId: 'server', traceId: 'departure-trace' });
+        if (signal === null) {
+            throw new Error('A pinnable departure builds a signal');
+        }
         const message = decodePersistedALMessageRow(signal.entry);
         expect(message.payload.typeId).toBe('GROUP_MOVE_DEADLINE');
         expect(decodeGroupMoveDeadline(JSON.parse(message.payload.resource))).toEqual(DEPARTURE);
@@ -127,6 +130,14 @@ describe('participant departure signal', () => {
         expect(signal.entry.dequeueAudit.nextTs?.epochMilliseconds).toBe(DEPARTURE.departedAtEpochMs);
         expect(message.constraints?.expiresAtMs).toBe(DEPARTURE.departedAtEpochMs + GROUP_MOVE_PROPOSAL_TTL_MS);
         expect(await deliverOnce(signal.entry, DEPARTURE.departedAtEpochMs)).toEqual({ delivered: [DEPARTURE], status: EntityStatus.COMPLETED });
+    });
+
+    it('builds no signal for a presence identity no proposal could have pinned', () => {
+        const tooLong = 'x'.repeat(257);
+        const departure = { ...withoutKind(DEPARTURE), serviceId: 'server', traceId: 'departure-trace' };
+        expect(computeGroupMoveDepartureSignal({ ...departure, sessionId: tooLong })).toBeNull();
+        expect(computeGroupMoveDepartureSignal({ ...departure, generationId: tooLong })).toBeNull();
+        expect(computeGroupMoveDepartureSignal({ ...departure, generationId: 'x'.repeat(256) })).not.toBeNull();
     });
 
     it('refuses a departure signal that claims to be due after its own commit', async () => {

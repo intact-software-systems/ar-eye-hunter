@@ -1,3 +1,4 @@
+import { isGroupMoveIdentifier } from '@shared/api/mutation/decode-group-move.ts';
 import { GROUP_MOVE_PROPOSAL_TTL_MS, type GroupMove } from '@shared/api/mutation/group-move.ts';
 
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
@@ -67,13 +68,21 @@ export function computeGroupMoveHistoryPublication(
     });
 }
 
+/**
+ * `departedAtEpochMs` is the presence command's attempt clock (`facts.attemptAtEpochMs`): the row's creation stamp,
+ * its due time and the base of its life. Never the ingress instant, never the session's `disconnectedAtEpochMs`.
+ */
 export interface GroupMoveDepartureSignalInput extends Omit<GroupMoveDepartureDeadline, 'kind'> {
     readonly serviceId: string;
     readonly traceId: string;
 }
 
-export function computeGroupMoveDepartureSignal(input: GroupMoveDepartureSignalInput): AppOutboxInsert {
+/** Null for a presence identity longer than any proposal can pin: such a departure cancels nothing. */
+export function computeGroupMoveDepartureSignal(input: GroupMoveDepartureSignalInput): AppOutboxInsert | null {
     const { serviceId, traceId, ...departure } = input;
+    if (!isGroupMoveIdentifier(departure.sessionId) || !isGroupMoveIdentifier(departure.generationId)) {
+        return null;
+    }
     // No proposal outlives its TTL, so a departure older than that can cancel nothing.
     return computeMoveDeadline(
         { createdAtEpochMs: departure.departedAtEpochMs, retentionMs: GROUP_MOVE_PROPOSAL_TTL_MS, serviceId, traceId },
