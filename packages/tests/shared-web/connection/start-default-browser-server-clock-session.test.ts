@@ -149,7 +149,8 @@ describe('default browser clock renewal', () => {
 
         await vi.advanceTimersByTimeAsync(35_000);
 
-        expect(socket.requests).toHaveLength(1);
+        // Renewals at half the 30 s maximum age: 15 s and 30 s.
+        expect(socket.requests).toHaveLength(2);
         expect(endpoint.reads()).toBe(1);
         expect(session.readWindow().right).toBeDefined();
     });

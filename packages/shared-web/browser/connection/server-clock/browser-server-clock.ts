@@ -1,6 +1,7 @@
 import { Command, CommandTimedOutError } from '@shared/cache/Command.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
+    computeRemoteClockRemainingAgeMs,
     computeRemoteClockWindow,
     type RemoteClockObservation,
     type RemoteClockPolicy,
@@ -37,6 +38,8 @@ export namespace BrowserServerClock {
             | 'invalid-observation'
             | 'discontinuity';
         readonly cause: Error;
+        /** Only a sample that answered with an observation, which the clock then refused, measured a round trip. */
+        readonly roundTripMs?: number;
     }
 }
 
@@ -61,6 +64,19 @@ export class BrowserServerClock {
 
     readWindow(): Either<BrowserServerClock.Failure, RemoteClockWindow> {
         return this.#readCurrentWindow(this.#readMonotonicMs(this.#generation));
+    }
+
+    /** Zero when no observation is held: closing, invalidation and every fault drop it. */
+    readRemainingAgeMs(): number {
+        const observation = this.#observation;
+        if (observation === undefined) {
+            return 0;
+        }
+        const nowMonotonicMs = this.#dependencies.nowMonotonicMs();
+        return Math.max(
+            0,
+            computeRemoteClockRemainingAgeMs({ observation, policy: this.#config.policy, nowMonotonicMs })
+        );
     }
 
     refresh(sample?: BrowserServerClock.Sample): Promise<Either<BrowserServerClock.Failure, RemoteClockWindow>> {
@@ -115,9 +131,14 @@ export class BrowserServerClock {
             if (this.#closed || generation !== this.#generation) {
                 return this.#obsoleteAttempt();
             }
-            return result.fold(
+            return result.fold<Either<BrowserServerClock.Failure, RemoteClockWindow>>(
                 (failure) => Either.ofLeft(failure),
-                (observation) => this.#adoptObservation(observation)
+                (observation) =>
+                    this.#adoptObservation(observation).mapLeft((failure) => ({
+                        ...failure,
+                        roundTripMs: observation.responseReceivedAtMonotonicMs -
+                            observation.requestStartedAtMonotonicMs
+                    }))
             );
         }
         catch (error) {

@@ -176,7 +176,8 @@ describe('the page lifecycle of a connected browser transport', () => {
             baseUrl: 'https://test',
             readSocket: () => undefined,
             serverPeerId: 'server',
-            signal: undefined
+            signal: undefined,
+            renewalDiagnostics: () => {}
         });
         const middleware = createDefaultApiMiddlewareTestDouble();
         const flushes: string[] = [];

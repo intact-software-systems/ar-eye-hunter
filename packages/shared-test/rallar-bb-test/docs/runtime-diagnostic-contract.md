@@ -104,6 +104,23 @@ says why the connection ended: `rallar-disconnect` for the session's own disconn
 reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
 like). A page that leaves its room with no command and no auth end therefore names the clock as the cause.
 
+## Server Clock Renewal Diagnostics
+
+The connection's server clock renews its observation at half its 30 s maximum age and retries a failed renewal on a
+500 ms, 1 s, then 2 s backoff until the observation expires. The browser's
+`RallarDiagnosticsPorts.serverClockDiagnostics` port receives one record per failed renewal attempt, before the clock
+decides whether its observation still holds, and the harness's bridge publishes it as a `warning` on
+`rallar.browser.server_clock.renewal_failed`. The event's `data` is the record:
+
+- `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample outside the
+  500 ms round-trip bound) or `discontinuity` (the observation expired or no longer overlaps)
+- `roundTripMs`: the measured round trip, present only when the sample answered with an observation the clock then
+  refused; a timeout, a network or HTTP failure and a closed clock measure none
+- `remainingAgeMs`: the validity the held observation had left when the attempt failed, zero once it has expired
+
+A `server-clock-ended: Remote clock observation has expired.` disconnect is therefore preceded by the failed renewals
+that led to it.
+
 ## RTC Lifecycle Diagnostics
 
 `rallar.browser.rtc.lifecycle` carries one RTC lifecycle event per emission. Its

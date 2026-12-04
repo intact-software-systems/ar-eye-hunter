@@ -661,6 +661,33 @@ it('states on rallar.browser.group_state.applied the revision each raw group cha
     ));
 });
 
+it('states each failed server-clock renewal on rallar.browser.server_clock.renewal_failed as a warning', async () => {
+    const runtime = await loadRuntime();
+    onTestFinished(async () => {
+        await runtime.close();
+    });
+    await runtime.connect({
+        connection: 'diagnostics',
+        rallar: { apiBaseUrl: 'https://api.example.test', applicationId: 'app-1', username: 'alice', password: 'secret' }
+    });
+    const sink = facade.records.defaultWrites.at(-1)?.diagnosticsPorts?.serverClockDiagnostics;
+
+    sink?.({ code: 'timeout', remainingAgeMs: 14_200 });
+    sink?.({ code: 'invalid-observation', roundTripMs: 612, remainingAgeMs: 12_900 });
+
+    expect(events.filter((event) => event.topic === 'rallar.browser.server_clock.renewal_failed')).toEqual([
+        { code: 'timeout', remainingAgeMs: 14_200 },
+        { code: 'invalid-observation', roundTripMs: 612, remainingAgeMs: 12_900 }
+    ].map((data) =>
+        expect.objectContaining({
+            kind: 'diagnostic',
+            topic: 'rallar.browser.server_clock.renewal_failed',
+            severity: 'warning',
+            data
+        })
+    ));
+});
+
 /** A deletion names the snapshot it removed and holds none. */
 function toGroupStateChange(
     kind: ObservableValueEventType,

@@ -20,6 +20,8 @@ import {
 } from '@shared/transport-faults/transport-fault-port.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
+import type { BrowserServerClockSession } from './server-clock/browser-server-clock-session.ts';
+
 export interface RallarDiagnosticsPortsInput {
     readonly submissionReadinessFaultPort?: WebSocketSubmissionReadinessFaultPort;
     readonly transportFaultPort?: TransportFaultPort;
@@ -30,6 +32,7 @@ export interface RallarDiagnosticsPortsInput {
     readonly signalingDiagnostics?: RtcSignalingDiagnostics['record'];
     /** Where the connect's group cache hands each raw change of what it holds. */
     readonly groupStateDiagnostics?: GroupStateSnapshotChangeSink;
+    readonly serverClockDiagnostics?: BrowserServerClockSession.RenewalFailureSink;
 }
 
 export interface RallarDiagnosticsPorts {
@@ -41,6 +44,7 @@ export interface RallarDiagnosticsPorts {
     readonly storage: ALStorageEventSink;
     readonly signalingDiagnostics?: RtcSignalingDiagnostics['record'];
     readonly groupStateDiagnostics: GroupStateSnapshotChangeSink;
+    readonly serverClockDiagnostics: BrowserServerClockSession.RenewalFailureSink;
 }
 
 export function createPassThroughALOutboundRuntimeDiagnosticsSink(): ALOutboundRuntimeDiagnosticsSink {
@@ -64,6 +68,7 @@ export function toRallarDiagnosticsPorts(
         inboundDiagnostics: input?.inboundDiagnostics ?? createPassThroughALInboundRuntimeDiagnosticsSink(),
         storage: input?.storage ?? createPassThroughALStorageEventSink(),
         signalingDiagnostics: input?.signalingDiagnostics,
-        groupStateDiagnostics: input?.groupStateDiagnostics ?? createPassThroughGroupStateSnapshotChangeSink()
+        groupStateDiagnostics: input?.groupStateDiagnostics ?? createPassThroughGroupStateSnapshotChangeSink(),
+        serverClockDiagnostics: input?.serverClockDiagnostics ?? (() => {})
     };
 }

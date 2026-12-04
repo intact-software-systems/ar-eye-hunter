@@ -12,6 +12,7 @@ export interface StartDefaultBrowserServerClockSessionInput {
     readonly serverPeerId: string;
     readonly readSocket: ReadSocketClockSampleInput['readSocket'];
     readonly signal: AbortSignal | undefined;
+    readonly renewalDiagnostics: BrowserServerClockSession.RenewalFailureSink;
 }
 
 /** A connection is usable only within these explicit clock-rate and monotonic precision assumptions. */
@@ -41,11 +42,12 @@ export async function startDefaultBrowserServerClockSession(
         clock,
         page: readBrowserPageLifecycle(),
         timers: createDefaultBackgroundTimers(),
-        // The ten seconds left of the validity budget hold a delayed timer and several timed-out or imprecise renewals
-        // on this backoff before the observation expires.
-        refreshIntervalMs: BROWSER_SERVER_CLOCK_DEFAULTS.policy.maxAgeMs - 10_000,
+        // Renewing at half the maximum age leaves 15 s of validity for a delayed timer and the timed-out or imprecise
+        // renewals this backoff retries before the observation expires; a page starved for longer still loses its clock.
+        refreshIntervalMs: BROWSER_SERVER_CLOCK_DEFAULTS.policy.maxAgeMs / 2,
         retryBackoff: { baseMs: 500, maxMs: 2_000 },
         acquisitionAttempts: 4,
+        renewalDiagnostics: input.renewalDiagnostics,
         // A tab whose socket was replaced by another tab of the same session keeps its clock over HTTP.
         renewClock: () =>
             input.readSocket()?.readyState === 1

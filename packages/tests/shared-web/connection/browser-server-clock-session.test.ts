@@ -374,8 +374,7 @@ describe('browser server clock connection lifetime', () => {
                 requestStartedAtMonotonicMs: nowMonotonicMs() - 60,
                 responseReceivedAtMonotonicMs: nowMonotonicMs()
             });
-        const renewals = [fail('timeout'), fail('network'), fail('http'), fail('invalid-response'), () =>
-            clock.refresh(slowSample)];
+        const renewals = [fail('timeout'), fail('network'), fail('http'), fail('invalid-response'), () => clock.refresh(slowSample)];
         const failures: BrowserServerClockSession.RenewalFailure[] = [];
         const session = new BrowserServerClockSession({
             clock,

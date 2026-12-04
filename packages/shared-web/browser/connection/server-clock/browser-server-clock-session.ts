@@ -18,6 +18,13 @@ export namespace BrowserServerClockSession {
         close(reason?: Error): Promise<void>;
     }
 
+    export interface RenewalFailure extends Pick<BrowserServerClock.Failure, 'code' | 'roundTripMs'> {
+        /** Zero once the held observation has expired. */
+        readonly remainingAgeMs: number;
+    }
+
+    export type RenewalFailureSink = (failure: RenewalFailure) => void;
+
     export interface Input {
         readonly clock: BrowserServerClock;
         readonly timers: Timers;
@@ -28,6 +35,7 @@ export namespace BrowserServerClockSession {
         /** Counts the first sample: a busy browser can exceed the precision bound or time out on several. */
         readonly acquisitionAttempts: number;
         readonly renewClock: () => ReturnType<BrowserServerClock['refresh']>;
+        readonly renewalDiagnostics: RenewalFailureSink;
     }
 }
 
@@ -172,6 +180,17 @@ export class BrowserServerClockSession {
             return;
         }
         const result = await this.#input.renewClock();
+        if (this.signal.aborted) {
+            return;
+        }
+        if (result.left !== undefined) {
+            const { code, roundTripMs } = result.left;
+            this.#input.renewalDiagnostics({
+                code,
+                roundTripMs,
+                remainingAgeMs: this.#input.clock.readRemainingAgeMs()
+            });
+        }
         if (this.readWindow().right !== undefined && result.left !== undefined) {
             throw result.left.cause;
         }
