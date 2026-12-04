@@ -121,16 +121,14 @@ export class FakeBroadcastChannel {
     }
 }
 
-/** The update a mutation answered `Right` with; throws when the page refused the update. */
-export function requireUpdate<TPayload extends RallarCrdtOperationBatch>(
-    result: Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>
-): RallarCrdtUpdateEnvelope<TPayload> {
-    return result.fold(
-        (refusal) => {
-            throw new Error(`The page refused update ${refusal.update.updateId} as ${refusal.reason}.`);
-        },
-        (update) => update
-    );
+/** A WS lane that answers every send as the page's dispatch answers one over a declared payload limit. */
+export function createOversizedRefusingCrdtTransport(reason: string): RallarCrdtMessageTransport {
+    return {
+        ws: {
+            send: async () => ({ transport: 'ws', status: 'failed', reason, failure: { kind: 'refused', reason: 'oversized' } }),
+            onMessage: () => () => {}
+        }
+    };
 }
 
 /** The refusal a mutation answered `Left` with; throws when the update was not refused. */

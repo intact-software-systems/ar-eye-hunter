@@ -1,3 +1,4 @@
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/require-rallar-crdt-update.ts';
 import type { RallarBlackBoxTestState } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { CRDT_EDITOR_TRANSPORTS, crdtEditorOperationGroupId, type CrdtEditorTransport } from '../../../crdt-editor.ts';
@@ -6,7 +7,6 @@ import { redactedJson } from '../../shared/redaction-presentation.ts';
 import type { CrdtPanelInput } from './crdt-contracts.ts';
 import { CrdtEditorBoardView } from './CrdtEditorBoardView.tsx';
 import { CrdtEditorEntitiesView } from './CrdtEditorEntitiesView.tsx';
-import { requireCrdtEditorUpdate } from './require-crdt-editor-update.ts';
 import { useCrdtEditorController, type CrdtEditorControllerModel } from './use-crdt-editor-controller.ts';
 
 export function CrdtEditorView({
@@ -168,7 +168,7 @@ export function CrdtEditorView({
                     onClick={() =>
                         void runEditorAction('undo', async (document) => ({
                             action: 'undo',
-                            update: requireCrdtEditorUpdate(
+                            update: requireRallarCrdtUpdate(
                                 await document.undoOperationGroup({
                                     targetOperationGroupId: lastOperationGroupId ?? '',
                                     operations: lastBatch?.operations ?? [],
@@ -185,7 +185,7 @@ export function CrdtEditorView({
                     onClick={() =>
                         void runEditorAction('redo', async (document) => ({
                             action: 'redo',
-                            update: requireCrdtEditorUpdate(
+                            update: requireRallarCrdtUpdate(
                                 await document.redoOperationGroup({
                                     targetOperationGroupId: lastOperationGroupId ?? '',
                                     operations: lastBatch?.operations ?? [],

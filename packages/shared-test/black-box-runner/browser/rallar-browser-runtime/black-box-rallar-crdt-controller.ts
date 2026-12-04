@@ -5,11 +5,7 @@ import {
 import { RallarRtcCaptureUnverifiedError } from '@shared-web/browser/connection/rallar-rtc-capture-unverified-error.ts';
 import type { BrowserRallarCrdtDocument } from '@shared-web/browser/crdt/browser-rallar-crdt-document.ts';
 import { crdtCatchUpHttpApi } from '@shared-web/browser/crdt/crdt-catch-up-http-api.ts';
-import type {
-    RallarCrdtDocument,
-    RallarCrdtOpenOptions,
-    RallarCrdtUpdateRefusal
-} from '@shared-web/browser/rallar.ts';
+import type { RallarCrdtDocument, RallarCrdtOpenOptions } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type {
     RallarCrdtDocumentHealth,
@@ -47,23 +43,9 @@ import {
 } from './decode-black-box-rallar-crdt-input.ts';
 import { matchesBlackBoxRallarCrdtWaitCondition } from './matches-black-box-rallar-crdt-wait-condition.ts';
 import type { BlackBoxRallarGenerationPort } from './ports.ts';
+import { requireRallarCrdtUpdate } from './require-rallar-crdt-update.ts';
 
 const DEFAULT_WORKSPACE_ID = 'default';
-
-/** A recipe step asked for an edit its peers receive, so an update the page refused fails the command. */
-function requireCrdtUpdate(
-    result: Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>>
-): RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch> {
-    return result.fold(
-        (refusal) => {
-            throw new Error(
-                `CRDT update ${refusal.update.updateId} was refused as ${refusal.reason}: ` +
-                    'it is in the local document and is listed failed.'
-            );
-        },
-        (update) => update
-    );
-}
 
 function raceCrdtOperationWithClose<TResult>(
     operation: Promise<TResult>,
@@ -238,7 +220,7 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = requireCrdtUpdate(await document.applyLocal(batch));
+                const update = requireRallarCrdtUpdate(await document.applyLocal(batch));
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'applied',
@@ -346,7 +328,7 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = requireCrdtUpdate(
+                const update = requireRallarCrdtUpdate(
                     await document.undoOperationGroup({
                         targetOperationGroupId,
                         operations,
@@ -385,7 +367,7 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = requireCrdtUpdate(
+                const update = requireRallarCrdtUpdate(
                     await document.redoOperationGroup({
                         targetOperationGroupId,
                         operations,

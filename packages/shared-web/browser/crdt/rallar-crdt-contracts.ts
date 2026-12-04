@@ -83,8 +83,9 @@ export type RallarCrdtHttpCatchUpClient<TPayload extends RallarCrdtOperationBatc
 
 /**
  * The page refused to send one local update, and no retry changes that: the update's envelope, after encryption, is
- * over the payload limit of the update topic. The edit is in the local document; the update left the pending set and
- * is listed in `failedPendingUpdates()` with `retryable: false`.
+ * over the payload limit of the update topic. The edit is in the local document; the update stays pending and is
+ * listed in `failedPendingUpdates()` with `retryable: false`. The server never stores it. A peer receives it only
+ * inside a sync response it asked this page for, which carries up to the sync frame's payload limit.
  */
 export interface RallarCrdtUpdateRefusal<TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch> {
     readonly kind: 'refused';
@@ -94,7 +95,7 @@ export interface RallarCrdtUpdateRefusal<TPayload extends RallarCrdtOperationBat
 
 /**
  * Each mutation method answers `Right` with the update envelope, also when the send was deferred or failed for a
- * reason that can pass and the update stays pending, and `Left` only for a `RallarCrdtUpdateRefusal`.
+ * reason that can pass, and `Left` only for a `RallarCrdtUpdateRefusal`. The update is pending in both.
  */
 export type RallarCrdtDocument<TValue, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch> = Readonly<
     {

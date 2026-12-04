@@ -18,11 +18,11 @@ import {
     type RallarCrdtMessageTransport,
     type RallarCrdtTransportKind
 } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
-import { isRallarCrdtOversizedRefusal } from '@shared-web/browser/crdt/is-rallar-crdt-oversized-refusal.ts';
 import type {
     RallarCrdtHttpCatchUpClient,
     RallarCrdtUpdateRefusal
 } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import { resolveRallarCrdtOversizedRefusal } from '@shared-web/browser/crdt/resolve-rallar-crdt-oversized-refusal.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-data.ts';
 import {
     RALLAR_CRDT_PROTOCOL_VERSION,
@@ -93,9 +93,6 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
             now: options.now,
             applyRemoteUpdate: async (update, transport) => {
                 await this.applyRemoteUpdate(update, transport);
-            },
-            failPendingUpdate: async (failure) => {
-                await this.failPendingUpdate(failure);
             }
         });
         this.manualSync = new BrowserCrdtManualSync({
@@ -143,7 +140,7 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
         this.diagnostics.recordMetric(name, value, tags);
     }
 
-    /** Sends one local update live. `Left` when the page refused it for good; `Right` while it stays pending. */
+    /** Sends one local update live. `Left` when the page refused it as oversized; the update stays pending either way. */
     public async sendUpdate(
         update: RallarCrdtUpdateEnvelope<TPayload>
     ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
@@ -322,27 +319,26 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
         }
     }
 
-    /** What becomes of an update after a live send of it, whether a local edit or a manual sync sent it. */
+    /**
+     * States one live send of an update, by a local edit or by a manual sync. An update refused as oversized is listed
+     * failed for good and stays pending: the engine names it as a parent of this page's next update, and a peer that
+     * holds that next update receives this one only in a sync response, which is answered from the pending set.
+     */
     private async settleUpdateSend(
         update: RallarCrdtUpdateEnvelope<TPayload>,
         outcome: RallarCrdtLiveSendOutcome
     ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
-        if (!isRallarCrdtOversizedRefusal(outcome)) {
+        const refusal = resolveRallarCrdtOversizedRefusal(outcome);
+        if (!refusal) {
             return Either.ofRight(update);
         }
-        await this.failPendingUpdate({
+        await this.options.persistence.rememberFailedUpdate({
             update,
             retryable: false,
-            reason: outcome.reason ?? 'CRDT live update was refused as oversized.'
+            reason: refusal.reason ?? 'CRDT live update was refused as oversized.'
         });
-        return Either.ofLeft({ kind: 'refused', reason: 'oversized', update });
-    }
-
-    private async failPendingUpdate(
-        failure: BrowserCrdtDocumentPersistence.UpdateFailure<TPayload>
-    ): Promise<void> {
-        await this.options.persistence.failPendingUpdate(failure);
         this.diagnostics.recordMetric('crdt.pending.failed.count', this.options.failed.size);
+        return Either.ofLeft({ kind: 'refused', reason: 'oversized', update });
     }
 
     private pendingUpdates(): readonly RallarCrdtUpdateEnvelope<TPayload>[] {

@@ -41,8 +41,6 @@ export namespace BrowserCrdtDurableCatchUp {
             update: RallarCrdtUpdateEnvelope<TPayload>,
             transport: RallarCrdtTransportKind | undefined
         ): Promise<void>;
-        /** Called once for each update the server rejected: the update leaves the pending set and is listed failed. */
-        failPendingUpdate(failure: BrowserCrdtDocumentPersistence.UpdateFailure<TPayload>): Promise<void>;
     }>;
 }
 
@@ -164,11 +162,13 @@ export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperat
                 continue;
             }
 
-            await this.options.failPendingUpdate({
+            // Listed before it leaves pending, so no reader between the two writes finds the update in neither.
+            await this.options.persistence.rememberFailedUpdate({
                 update: result.update,
                 retryable: result.retryable,
                 reason: result.reason
             });
+            await this.options.persistence.removePendingUpdate(result.update.updateId);
         }
     }
 

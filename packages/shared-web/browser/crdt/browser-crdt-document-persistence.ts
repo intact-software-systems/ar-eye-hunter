@@ -169,27 +169,22 @@ export class BrowserCrdtDocumentPersistence<TValue, TPayload extends RallarCrdtO
         await this.localStore?.flush();
     }
 
-    /** Lists an update as failed; it stays in the pending set. */
+    /**
+     * Lists an update as failed. An entry listed `retryable: false` is final: a later failure of the same update
+     * leaves it as it is.
+     */
     public async rememberFailedUpdate(
         failure: BrowserCrdtDocumentPersistence.UpdateFailure<TPayload>
     ): Promise<void> {
+        if (this.options.failed.get(failure.update.updateId)?.retryable === false) {
+            return;
+        }
         const failed: RallarCrdtFailedPendingUpdate<TPayload> = {
             ...failure,
             failedAtEpochMs: this.options.now()
         };
         this.options.failed.set(failed.update.updateId, failed);
         await this.localStore?.writeFailedPendingUpdate(failed);
-    }
-
-    /**
-     * A pending update failed for good: it is listed as failed and leaves the pending set. It is listed before it
-     * leaves, so no reader between the two writes finds it in neither.
-     */
-    public async failPendingUpdate(
-        failure: BrowserCrdtDocumentPersistence.UpdateFailure<TPayload>
-    ): Promise<void> {
-        await this.rememberFailedUpdate(failure);
-        await this.removePendingUpdate(failure.update.updateId);
     }
 
     public async persistApplyResult(

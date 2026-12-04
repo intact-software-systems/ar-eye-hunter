@@ -186,7 +186,7 @@ it.each(
         : { handle: 'doc', targetOperationGroupId: 'group', operations };
 
     await expect(runtime.crdt[command](input)).rejects.toThrow(
-        /^CRDT update update-\w+-1 was refused as oversized: it is in the local document and is listed failed\.$/
+        /^CRDT update update-\w+-1 was refused as oversized\. The edit is in the local document; the update stays pending /
     );
     expect(events).toContainEqual(expect.objectContaining({
         topic,

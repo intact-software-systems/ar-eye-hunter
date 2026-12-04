@@ -2,6 +2,7 @@
 
 import '../../setup-browser-indexeddb.ts';
 
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/require-rallar-crdt-update.ts';
 import { DEFAULT_RALLAR_CRDT_DB_NAME, RALLAR_CRDT_LOCAL_STORE_NAMES } from '@shared-web/browser/crdt/browser-crdt-local-store.ts';
 import { createRallarCrdtFacade } from '@shared-web/browser/rallar-crdt.ts';
 import { createRallarDataFacade, type RallarDataScope } from '@shared-web/browser/rallar-data.ts';
@@ -18,11 +19,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
     createHttpCatchUpResponse,
+    createOversizedRefusingCrdtTransport,
     createTransportDocument,
     FakeBroadcastChannel,
     FakeCrdtTransportNetwork,
     requireRefusal,
-    requireUpdate,
     testKeyring,
     waitFor,
     type CrdtTestDocument
@@ -99,7 +100,7 @@ describe('Rallar CRDT browser facade', () => {
             actorId: 'actor-a'
         });
 
-        const insert = requireUpdate(
+        const insert = requireRallarCrdtUpdate(
             await document.sequenceInsert(
                 {
                     path: ['items'],
@@ -112,7 +113,7 @@ describe('Rallar CRDT browser facade', () => {
                 }
             )
         );
-        const beta = requireUpdate(
+        const beta = requireRallarCrdtUpdate(
             await document.sequenceInsert({
                 path: ['items'],
                 elementId: 'item-b',
@@ -134,7 +135,7 @@ describe('Rallar CRDT browser facade', () => {
             insert.updateId
         ]);
 
-        const undo = requireUpdate(
+        const undo = requireRallarCrdtUpdate(
             await document.undoOperationGroup({
                 targetOperationGroupId: 'actor-a:add-alpha',
                 operations: [
@@ -157,7 +158,7 @@ describe('Rallar CRDT browser facade', () => {
             items: [{ text: 'Beta' }]
         });
 
-        const redo = requireUpdate(
+        const redo = requireRallarCrdtUpdate(
             await document.redoOperationGroup({
                 targetOperationGroupId: 'undo:actor-a:add-alpha',
                 operations: [
@@ -254,7 +255,7 @@ describe('Rallar CRDT browser facade', () => {
             }
         );
 
-        const update = requireUpdate(
+        const update = requireRallarCrdtUpdate(
             await first.applyLocal(
                 rallarCrdtBatch([
                     {
@@ -311,7 +312,7 @@ describe('Rallar CRDT browser facade', () => {
         await second.destroy();
     });
 
-    it('keeps an update the page refused as oversized listed failed, not pending, with its edit, through close/reopen', async () => {
+    it('keeps an update the page refused as oversized pending and listed failed for good, with its edit, through close/reopen', async () => {
         const dbName = `rallar-crdt-${crypto.randomUUID()}`;
         const refusal = 'The payload is over its topic\'s declared limit.';
         const metrics = new InMemoryRallarCrdtMetricsSink();
@@ -321,17 +322,7 @@ describe('Rallar CRDT browser facade', () => {
                     manager: new RepositoryManager(),
                     resolveScopeKey: resolveTestDataScopeKey
                 }),
-                readTransport: () => ({
-                    ws: {
-                        send: async () => ({
-                            transport: 'ws',
-                            status: 'failed',
-                            reason: refusal,
-                            failure: { kind: 'refused', reason: 'oversized' }
-                        }),
-                        onMessage: () => () => {}
-                    }
-                })
+                readTransport: () => createOversizedRefusingCrdtTransport(refusal)
             }).open<CrdtTestDocument>('room-notes', {
                 applicationId: roomRef.applicationId,
                 workspaceId: roomRef.workspaceId,
@@ -355,11 +346,11 @@ describe('Rallar CRDT browser facade', () => {
         const second = await openDocument();
 
         expect(second.read()).toEqual({ title: 'Refused title' });
-        expect(second.pendingUpdates()).toEqual([]);
+        expect(second.pendingUpdates()).toEqual([refused.update]);
         expect(second.failedPendingUpdates()).toEqual([
             { update: refused.update, failedAtEpochMs: expect.any(Number), retryable: false, reason: refusal }
         ]);
-        expect(second.health()).toMatchObject({ pendingUpdateCount: 0, failedPendingUpdateCount: 1, updateLogLag: 0 });
+        expect(second.health()).toMatchObject({ pendingUpdateCount: 1, failedPendingUpdateCount: 1, updateLogLag: 1 });
         await second.destroy();
     });
 
@@ -577,7 +568,7 @@ describe('Rallar CRDT browser facade', () => {
             options: { encryption }
         });
 
-        const update = requireUpdate(
+        const update = requireRallarCrdtUpdate(
             await first.applyLocal(
                 rallarCrdtBatch([
                     {
@@ -764,7 +755,7 @@ describe('Rallar CRDT browser facade', () => {
         });
         const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
 
-        const update = requireUpdate(
+        const update = requireRallarCrdtUpdate(
             await document.applyLocal(
                 rallarCrdtBatch([
                     {
@@ -795,7 +786,7 @@ describe('Rallar CRDT browser facade', () => {
         });
         const document = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws' });
 
-        const update = requireUpdate(
+        const update = requireRallarCrdtUpdate(
             await document.applyLocal(
                 rallarCrdtBatch([
                     {

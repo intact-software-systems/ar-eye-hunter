@@ -1,6 +1,10 @@
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/require-rallar-crdt-update.ts';
 import type { RallarBlackBoxTestSeverity } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
-import type { RallarCrdtDocumentHealth } from '@shared-web/browser/rallar-crdt.ts';
-import type { RallarCrdtOperationBatch, RallarCrdtTransportStrategy } from '@shared/crdt/crdt-types.ts';
+import type {
+    RallarCrdtDocumentHealth,
+    RallarCrdtOperationBatch,
+    RallarCrdtTransportStrategy
+} from '@shared/crdt/crdt-types.ts';
 import { useEffect, useRef, useState } from 'react';
 import { RALLAR_BLACK_BOX_CLIENT_DEFAULTS } from '../../../client-defaults.ts';
 import {
@@ -14,7 +18,6 @@ import { rallarBlackBoxRuntimeStore } from '../../../runtime-store.ts';
 import { loadBrowserRallarFacade } from '../../rallar/load-browser-rallar-facade.ts';
 import { recordValue as optionalRecord } from '../../shared/record-value.ts';
 import type { CrdtEditorDocument, CrdtPanelInput } from './crdt-contracts.ts';
-import { requireCrdtEditorUpdate } from './require-crdt-editor-update.ts';
 
 type BrowserRallarFacade = Awaited<ReturnType<typeof loadBrowserRallarFacade>>;
 
@@ -206,6 +209,7 @@ export function useCrdtEditorController({
         catch (caught) {
             const message = caught instanceof Error ? caught.message : String(caught);
             setError(message);
+            setHealth((shown) => documentRef.current?.health() ?? shown);
             recordCrdtEditorEvent(
                 'rallar.direct.crdt.editor.failed',
                 'error',
@@ -229,7 +233,7 @@ export function useCrdtEditorController({
         setLastBatch(batch);
         setLastOperationGroupId(batch.operationGroupId);
         await runEditorAction(action, async (document) => {
-            const update = requireCrdtEditorUpdate(await document.applyLocal(batch));
+            const update = requireRallarCrdtUpdate(await document.applyLocal(batch));
             return {
                 action,
                 updateId: update.updateId,

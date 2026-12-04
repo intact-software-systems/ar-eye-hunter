@@ -29,7 +29,7 @@ export namespace BrowserCrdtManualSync {
             reason: string,
             strategy: RallarCrdtTransportStrategy
         ): Promise<void>;
-        /** Called once after each resend of a pending update, with that send's outcome; it may end the update's pending. */
+        /** Called once after each resend of a pending update, with that send's outcome. */
         settleUpdateSend(
             update: RallarCrdtUpdateEnvelope<TPayload>,
             outcome: RallarCrdtLiveSendOutcome

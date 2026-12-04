@@ -37,7 +37,6 @@ export function createRallarCrdtMessageTransport(
     };
 }
 
-/** Waits for the carrier's admission of one send, and states the typed failure of a send that ended without it. */
 async function readRallarCrdtTransportSendResult(
     transport: RallarCrdtTransportKind,
     handle: RallarMessageHandle
