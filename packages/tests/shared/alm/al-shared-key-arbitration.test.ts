@@ -21,6 +21,7 @@ import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '@shared/al-contr
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import { toALSupersedenceLatestKey } from '@shared/alm/compute-al-supersedence-observation.ts';
 import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
 import {
     createALInboundAdmissionStore,
@@ -38,17 +39,14 @@ import {
 } from '@shared/alm/open-indexed-db-admission-database.ts';
 import {
     toALOutboundSentMessageKey,
-    toALOutboundSupersedenceLatestKey,
     toALOutboundVersionKey
 } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import {
     createALOutboundAdmissionStore,
     type ALOutboundAdmissionStore,
-    type ALOutboundCommitBundle,
     type ALOutboundPlanner
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundOrderingHeadKey } from '@shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts';
-import { computeALOutboundDispatch, type ALOutboundComputedDto } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { readIndexedDbRequest } from '@shared/persistence/indexed-db-request.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
@@ -57,7 +55,6 @@ import '../../setup-browser-indexeddb.ts';
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { createPSqlAdmissionTestStorage } from '../../shared-server/al-runtime/postgres/create-p-sql-admission-test-storage.ts';
 import {
-    createOutboundCanonicalEntry,
     createOutboundMessage,
     readOutboundTestAdmission
 } from './outbound-runtime-test-fixture.ts';
@@ -119,15 +116,16 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('shared-key arbitratio
         expect((await readInboundDecision(store, a)).plan.dropReason).toContain('Duplicate message');
     });
 
-    it('decides on the inbound supersedence latest: one supersedence key, two senders', async () => {
+    // A latest-wins row is keyed by its sender (ruled 2026-12-02), so only one sender's messages share it.
+    it('decides on the inbound supersedence latest: one supersedence key, one sender, two messages', async () => {
         const fixture = await createArbitrationFixture(storage);
         const store = createInboundStore(fixture);
-        const a = createInboundMessage('sender-a', 1, 'shared-topic');
-        const b = createInboundMessage('sender-b', 2, 'shared-topic');
+        const a = createInboundMessage('same-sender', 1, 'shared-topic');
+        const b = createInboundMessage('same-sender', 2, 'shared-topic');
 
         await runStaleReadThenSequentialCommit({
             fixture,
-            arbitratedKey: `${fixture.namespace}:supersedence:latest:shared-topic`,
+            arbitratedKey: toALSupersedenceLatestKey(fixture.namespace, 'same-sender', 'shared-topic'),
             keyOnlyAWrites: toALInboundMessageOwnerKey(fixture.namespace, a.id.msgId, a.id.senderId),
             readA: () => readInboundDecision(store, a),
             readB: () => readInboundDecision(store, b),
@@ -178,29 +176,11 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('shared-key arbitratio
         expect((await readInboundDecision(store, a)).plan.dropReasonCode).toBe('held-by-other');
     });
 
-    it('decides on the outbound supersedence latest: one supersedence key, two senders', async () => {
-        const fixture = await createArbitrationFixture(storage);
-        const store = await createOutboundStore(fixture);
-        const a = createSupersedingOutboundMessage('sender-a', 1);
-        const b = createSupersedingOutboundMessage('sender-b', 2);
-
-        await runStaleReadThenSequentialCommit({
-            fixture,
-            arbitratedKey: toALOutboundSupersedenceLatestKey(fixture.namespace, 'shared-topic'),
-            keyOnlyAWrites: toALOutboundSentMessageKey(fixture.namespace, a.id.msgId),
-            readA: () => readSupersedingOutboundBundle(store, a),
-            readB: () => readSupersedingOutboundBundle(store, b),
-            commitB: (bundle) => store.commitBundle(bundle),
-            commitA: (bundle) => store.commitBundle(bundle)
-        });
-
-        expect((await readSupersedingOutboundDecision(store, a)).verdict.kind).toBe('superseded');
-        expect((await store.readSentMessage(b.id.msgId))?.msg).toEqual(b);
-    });
-
     it('decides on the outbound sender version: one sender, two messages', async () => {
         // Each message holds a place on its own track, so its commit fences on its sender's version, and the two
-        // share that version alone: the guard of the written key that decides them is the sender version.
+        // share that version alone: the guard of the written key that decides them is the sender version. A supersedence
+        // key's latest row is its one sender's (ruled 2026-12-02), and every commit that writes it fences that sender's
+        // version, so the version decides two messages on one key too.
         const fixture = await createArbitrationFixture(storage);
         const store = await createOutboundStore(fixture);
         const a = createTrackedOutboundMessage('version-loser', 'track-a');
@@ -512,44 +492,4 @@ function createTrackedOutboundMessage(resourceId: string, orderingKey: string): 
 /** One sender's message on one track, naming its key and epoch but no sequence. */
 function createMintRequest(resourceId: string): ALMessage {
     return { ...createOutboundMessage(resourceId), ordering: { orderingKey: 'round', epoch: 1 } };
-}
-
-function createSupersedingOutboundMessage(senderId: string, sequence: number): ALMessage {
-    const message = createOutboundMessage(`superseding-${sequence}`);
-    return { ...message, id: { ...message.id, senderId }, ordering: { orderingKey: 'shared-topic', seq: sequence } };
-}
-
-async function readSupersedingOutboundDecision(
-    store: ALOutboundAdmissionStore<OutboundTestPayload>,
-    message: ALMessage
-): Promise<ALOutboundComputedDto<OutboundTestPayload>> {
-    const read = await store.readOutgoingMessage({
-        msg: message,
-        planner: (msg, authority) => ({
-            ...OUTBOUND_ONE_COPY_PLANNER(msg, authority),
-            supersedenceTracking: { enabled: true, algo: 'latest-wins', key: 'shared-topic' }
-        }),
-        observedCanonicalEntry: undefined,
-        intent: 'enqueue',
-        stampsAppliedSupersedence: false
-    });
-    return computeALOutboundDispatch({
-        read,
-        outboxEntry: createOutboundCanonicalEntry(store, read.msg, Temporal.Now.instant()),
-        dispatchAtMs: Date.now(),
-        intent: 'enqueue',
-        phase: 'immediate',
-        options: {}
-    });
-}
-
-async function readSupersedingOutboundBundle(
-    store: ALOutboundAdmissionStore<OutboundTestPayload>,
-    message: ALMessage
-): Promise<ALOutboundCommitBundle<OutboundTestPayload>> {
-    const decision = await readSupersedingOutboundDecision(store, message);
-    if (decision.bundle === undefined) {
-        throw new Error(`Expected an outbound admission, received ${decision.verdict.kind}`);
-    }
-    return decision.bundle;
 }

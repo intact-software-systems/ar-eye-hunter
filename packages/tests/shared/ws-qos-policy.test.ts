@@ -621,6 +621,14 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         await expect.poll(() => deliveredTexts).toEqual([newer.payload.resource]);
     });
 
+    // Ruled 2026-11-30, "Own streams only (Recommended)": a latest-wins row is keyed by the proven sender and the key,
+    // so peer-2 naming peer-1's key starts a stream of its own and never supersedes peer-1's.
+    it('keeps each sender\'s latest-wins stream to itself at the receiver', async () => {
+        const delivered = await receiveCrossSenderStreamValues();
+
+        expect(delivered).toEqual(['a-1', 'b-1', 'a-2', 'a-3']);
+    });
+
     it('keeps deferred delivery unclaimed until overload clears', async () => {
         const socket = createFakeWsSocket();
         const stores = createDefaultInMemoryALInboundRuntimeStores();
@@ -993,6 +1001,55 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         expect(toALPublicationProofSigningInput(delivered[1]!)).toBe(toALPublicationProofSigningInput(signed));
     });
 });
+
+/**
+ * The server relays to `self` peer-1's a-1, then peer-2's b-1 naming peer-1's key, then peer-1's a-2 and a-3. b-1 is
+ * stamped a minute ahead (a fast clock or a chosen stamp), so it compares newer than a-2 and older than a-3; a-3 arriving
+ * last shows a-2 was judged before it. Answers what the application received.
+ */
+async function receiveCrossSenderStreamValues(): Promise<readonly string[]> {
+    const socket = createFakeWsSocket();
+    const service = createOutboundRuntimeWithWorkTask(() =>
+        shared.createDefaultWsQueueBoxClientService({
+            qosProvider: {},
+            outbox: new shared.InMemoryQueueBox(new Map()),
+            socket: socket.client,
+            inboundDiagnostics: socket.inboundDiagnostics,
+            sessionId: 'self',
+            serverPeerId: 'server'
+        }).enableDefaultCallbacks()
+    );
+    onTestFinished(() => service.close());
+    const delivered: string[] = [];
+    service.onInboxMessageDo('pose.state.v1', {
+        onMessage: async (message) => {
+            delivered.push(message.route.resourceId);
+        }
+    });
+    const nowMs = Date.now();
+
+    await socket.receive(service, createPeerOneStreamValue('peer-1', 'a-1', nowMs));
+    await expect.poll(() => delivered).toEqual(['a-1']);
+    await socket.receive(service, createPeerOneStreamValue('peer-2', 'b-1', nowMs + 60_000));
+    await expect.poll(() => delivered).toEqual(['a-1', 'b-1']);
+    await socket.receive(service, createPeerOneStreamValue('peer-1', 'a-2', nowMs + 1_000));
+    await socket.receive(service, createPeerOneStreamValue('peer-1', 'a-3', nowMs + 120_000));
+    await expect.poll(() => delivered.at(-1)).toBe('a-3');
+    return delivered;
+}
+
+/** A latest-wins value addressed to `self` on peer-1's stream key, whoever sends it. */
+function createPeerOneStreamValue(senderId: string, resourceId: string, createdAtEpochMs: number): shared.ALMessage {
+    return shared.newALUnicastMessage({
+        createdAtEpochMs,
+        senderId,
+        route: { topicId: 'pose', resourceId, contextId: 'room-1' },
+        toPeerId: 'self',
+        typeId: 'pose.state.v1',
+        resource: { resourceId },
+        options: { qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'pose:peer-1' } } } }
+    });
+}
 
 /** A room broadcast of `self` on the ordering key `chat`, with the sequence it states, if any. */
 function createKeyedRoomSend(resourceId: string, ordering: Readonly<{ seq?: number; }>): shared.ALMessage {

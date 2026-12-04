@@ -1347,13 +1347,18 @@ delete-if-revision guard per written key, while the store-level re-read of the o
 runs before the transaction opens and fences nothing by itself. The arbitration rests on what the
 three share: every key the two writers of the stale-read then sequential-commit schedule arbitrate
 on — the dedup key, the supersedence latest, the ordering track, the message owner, and on the
-outbound side the supersedence latest and the sender version — is one both writers write, so the
-written-key guard decides the schedule alike on all three. The schedule module
+outbound side the sender version — is one both writers write, so the written-key guard decides the
+schedule alike on all three. The schedule module
 [`al-shared-key-arbitration.test.ts`](../../../tests/shared/alm/al-shared-key-arbitration.test.ts)
 is the proof: it runs that schedule over memory, IndexedDB and pglite for both stores and names,
 per case, the written key whose guard decides it — the dedup key, the supersedence latest, the
-ordering track, the outbound supersedence latest and the outbound sender version, which two messages of one sender,
-each on its own ordering track, share and nothing else; the same-message
+ordering track and the outbound sender version, which two messages of one sender, each on its own ordering track,
+share and nothing else. A supersedence latest is one sender's row (below), so its two writers are one sender's
+messages. On the outbound side every commit that writes a latest row fences its sender's version and moves it, so the
+version decides two writers of one key before the latest row's own guard is read; that guard decides one case alone,
+a latest row that expires between a decision's read and its commit, which moves no version
+([`outbound-supersedence-concurrency.test.ts`](../../../tests/shared/alm/outbound-supersedence-concurrency.test.ts)).
+The same-message
 case of
 [`inbound-supersedence-concurrency.test.ts`](../../../tests/shared/alm/inbound-supersedence-concurrency.test.ts)
 covers the message owner on the same three backends. An admission, send, or ACK against a different
@@ -1372,6 +1377,27 @@ outlive the owned work the same bundle writes; a bundle whose provenance expires
 rejected. For the fresh volatile pair alone, `retainUntilMs` is an upper bound: its existing
 maintenance turn can remove the full envelope earlier once no live direct work, buffered
 slot or owed child-forwarding receipt requires it. Owner and receipt facts remain held.
+
+A latest-wins message keys its supersedence rows by its sender
+([`compute-al-supersedence-observation.ts`](../compute-al-supersedence-observation.ts), the one pair of key builders
+both admission stores use): the stream's latest row is
+`<namespace>:supersedence:latest:<senderId>:<supersedenceKey>` and a replaced message's row is
+`<namespace>:supersedence:replacement:<senderId>:<msgId>`, with `msg.id.senderId` the sender, so another sender naming
+the same key, or a `replacesMsgId` naming another sender's message, writes rows of its own sender alone. The plan, the
+owner row, the wire `qos.supersedence` and diagnostics keep the key the application named. At the WS server the sender
+is the one the origin check proved; at a browser over WS, the one the server proved; over RTC, a room send's by the
+publication proof every hop verifies, and any other copy's by the channel it must arrive over. The sender id and the application's key are joined by `:`, so a sender id holding
+`:` could meet another sender's key; a session id is server-minted and fixed-format, with no `:`: `session-` and 24
+base64url characters
+([`derive-auth-mutation-id.ts`](../../../shared-server/rallar-system/auth/mutation/derive-auth-mutation-id.ts)), or
+`guest-session-` and 64 hex digits
+([`room-guest-credential.ts`](../../../shared-server/rallar-system/auth/credentials/room-guest-credential.ts)). Of the
+earlier key shapes, `supersedence:latest:<supersedenceKey>` and `supersedence:replacement:<msgId>`, rows of the old
+shapes are not migrated; one whose key begins with a sender id and `:` can be read as that sender's row until it
+expires (one 5-minute TTL). A stream's first value after the change is judged against no latest row of the new shape. The maintainer ruled the stream per sender on
+2026-11-30 ("Own streams only (Recommended)") and the row shapes on 2026-12-02 ("Re-key in approved stores
+(Recommended)", "At the store row key (Recommended)", "msg.id.senderId (Recommended)", "Key it by sender
+(Recommended)").
 
 ## Replay authority and deadlines
 

@@ -2376,6 +2376,15 @@ admission drops an older copy that arrives after a newer one, with the code
 `superseded`. Such a copy is not reported as a `late` arrival and is not
 counted in `lateDrops`, which counts only the copies that reach the sorter.
 
+**A supersedence key is its sender's.** Latest-wins compares a message only
+with earlier messages of the same sender under the same `supersedenceKey`: two
+senders naming one key keep two streams, neither supersedes the other, and a
+`replacesMsgId` reaches only the sender's own messages. Every store keys the
+stream by the message's sender id. The WS server proves that id for a client's
+send; a browser takes it from the server over WS; over RTC the publisher proof
+every room send carries proves it, and any other RTC copy must arrive over its
+sender's own channel (see [ALM limits](rallar-alm-limits.md#carriers)).
+
 **An acknowledged message can still be skipped.** This is a narrow case. Once
 every recipient has acknowledged a send, from its next send on, the sender says
 for 500 ms more that it can still arrive, then calls it over. A copy whose

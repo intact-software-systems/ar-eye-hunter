@@ -1422,6 +1422,10 @@ Notes on the rows that need them:
   Since 2026-12-02 item 10 also carries the WS server's memory pair, which has no budget of its
   own: when enforcement lands, its bound is stated as a product of the enforced per-sender figures
   and printed then (5.9).
+
+  A sender supersedes only its own streams ("Own streams only (Recommended)", 2026-11-30), and #1019
+  builds it as its design was ruled on 2026-12-02: both admission stores key the latest-wins and
+  replacement rows by the message's sender.
 - **S8.** Built in #1039 (item 33, D793). It is the room presence connect (`connectPresence`) under
   a closing socket, measured on PostgreSQL on 2026-12-03 and red on `main` in three orderings. The
   decision was fenced at commit, contrary to this plan's reading of 2026-12-02: the group high-water
@@ -3147,11 +3151,12 @@ and added one row to the matrix.
     ruled (#1018 builds the live-id refusal); a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
     first, its store-write change put to the maintainer in the AppInbox rule's words; then
     enforcement. The refusal is built in #1018, a draft, and own-stream supersedence in #1019,
-    ready, each with its write put in the AppInbox rule's words and approved. R1's ruling 4 (2026-11-29, "A caps limit, in caps work (Recommended)") adds one
-    limit to the caps' sender gate: a send rate per sender track, its figure configuration
-    (default 2 a second, burst 2), counted first and then refused with the caps' one `overloaded`
-    NACK, built after #994; over RTC it stays a stated limit. Unblocked by: nothing.
-    Meets: the WS server's socket ingress owner of #978,
+    ready, each with its write put in the AppInbox rule's words and approved; #1019 builds the
+    own-streams supersedence, its design ruled on 2026-12-02. R1's ruling 4 (2026-11-29, "A caps
+    limit, in caps work (Recommended)") adds one limit to the caps' sender gate: a send rate per
+    sender track, its figure configuration (default 2 a second, burst 2), counted first and then
+    refused with the caps' one `overloaded` NACK, built after #994; over RTC it stays a stated
+    limit. Unblocked by: nothing. Meets: the WS server's socket ingress owner of #978,
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
     changed, and the shared inbound admission's planning. Joined on 2026-12-02: the WS server's
     memory pair has no budget of its own; when enforcement lands, its bound is stated as a product
@@ -4379,6 +4384,74 @@ an item's note holds the detail, the line names the item.
   key."; "Pin it, ask again": "Write the test that shows what the stores and a recipient see when
   one member names another's stream key, change nothing, and bring this question back with that
   evidence." Answer: "Own streams only (Recommended)" (S7, queue item 10).
+- **The caps (S7), own-streams-only supersedence's design, 2026-12-02.** Asked one at a time by the
+  caps session after the pin on branch `claude/alm-supersedence-own-streams` (`0e81ba9d7`); #1019
+  builds it. Question 1, the store write, in the AppInbox rule's words: "This writes outside
+  AppInbox. It departs from the rule "AppInbox is mandatory for every incoming database mutation".
+  To carry out your 2026-11-30 ruling "Own streams only", the latest-wins row the WS server's
+  inbound admission store writes for an admitted frame, `<namespace>:supersedence:latest:<key>`, is
+  written instead as `<namespace>:supersedence:latest:<senderId>:<key>`, where `<senderId>` is the
+  sender the origin check proved. The row is written in the same commit, on the same incoming path
+  (a WebSocket data frame through `WsQueueBoxServerSocketIngress` →
+  `inboundRuntime.admitIncomingMessage` → `PSqlAdmissionWorkBackend.write`), by the approved store
+  `alm-inbound-admission`. If you also answer yes to the replacement and outbound questions, the
+  replacement row becomes `<namespace>:supersedence:replacement:<senderId>:<msgId>`, and the same
+  two shapes apply in the approved store `alm-outbound-admission` for a relayed durable frame. Old
+  rows are not migrated; they expire by their 5-minute TTL. What AppInbox would cost instead: not
+  measured. Which do you choose? 1. Re-key the rows within the approved stores, on the same paths
+  and commit, and record the new key shapes in the registry entries and the inbound README's stored
+  keys (Recommended). 2. (c) Move every ALM runtime write behind AppInbox, a redesign of the
+  server's transport. 3. Do not change the stored rows: the ruling waits, and the pin's `it.fails`
+  tests stay as they are." Answer: "Re-key in approved stores (Recommended)" (option 1 above,
+  labelled "Re-key in approved stores (Recommended)": "Re-key the rows within the approved stores,
+  on the same paths and commit, and record the new key shapes in the registry entries and the
+  inbound README's stored keys.").
+  - Question 2: "Own-streams-only supersedence: where does the sender enter the latest-wins key?"
+    Options: "At the store row key (Recommended)": "At the store's row key, so the plan, the wire
+    key, the owner row and diagnostics keep the application's key:
+    `supersedence:latest:<senderId>:<key>`, inbound and outbound."; "In resolveSupersedenceKey":
+    "In `resolveSupersedenceKey`, which returns `<senderId>:<key>` to all four callers. The scoped
+    key then reaches the wire through the applied-supersedence default, the owner rows and
+    diagnostics." Answer: "At the store row key (Recommended)".
+  - Question 3: "Own-streams-only supersedence: which sender id scopes the latest-wins row?"
+    Options: "msg.id.senderId (Recommended)": "`msg.id.senderId`, the same for every copy and
+    carrier. It is proven at the WS server, at a browser over WS through the server, and over RTC
+    for proof-verified copies."; "The hop's fromPeerId": "The hop's proven peer (`fromPeerId`). It
+    is proven at every hop, but splits one stream per carrier and per relay, against the
+    cross-carrier sharing of supersedence rows." Answer: "msg.id.senderId (Recommended)".
+  - Question 4: "Own-streams-only supersedence: the replacement row
+    `supersedence:replacement:<msgId>` is keyed by message id alone, so another sender's
+    `replacesMsgId` can mark a seen message replaced. Key it by sender too?" Options: "Key it by
+    sender (Recommended)": "Key it `supersedence:replacement:<senderId>:<msgId>` as well, so a
+    sender's `replacesMsgId` reaches only its own messages."; "Leave it by msgId": "Leave it keyed
+    by message id alone. Another sender can then still mark a seen message replaced, through
+    `replacesMsgId`." Answer: "Key it by sender (Recommended)".
+  - Question 5: "Own-streams-only supersedence: the outbound latest and replacement rows are shared
+    across senders too, at the WS server's relays on the durable lane and at an RTC relay's
+    forwards. Scope them the same way?" Options: "Scope outbound too (Recommended)": "Scope the
+    outbound latest and replacement rows the same way: the WS server's relays on the durable lane
+    and an RTC relay's forwards share them across senders today."; "Inbound only": "Inbound only.
+    Relayed durable streams then stay cross-sender at the relay's outbound store." Answer: "Scope
+    outbound too (Recommended)".
+  - Decided without asking: the rows written before the deploy are not migrated and expire by their
+    5-minute TTL, by the maintainer's standing rule "no migration"; the sender-chosen stamps do not
+    change, since once streams are per sender a sender can only harm its own stream.
+- **The caps (S7), #1019's registry change, 2026-12-03.** Asked: "#1019 (supersedence: own
+  streams only) changes docs/app-inbox-direct-write-registry.md as your 2026-12-02 ruling Q1 said it
+  would ("Re-key in approved stores (Recommended)": re-key the rows within the approved stores and
+  record the new key shapes in the registry entries). Do you accept the registry change as written
+  on head 3a001ab16? It adds two rowFamilies entries, `toALSupersedenceLatestKey` and
+  `toALSupersedenceReplacementKey` (transport-direct, stores alm-inbound-admission and
+  alm-outbound-admission); removes the outbound store's former pair
+  `toALOutboundSupersedenceLatestKey` and `toALOutboundSupersedenceReplacementKey`; and adds one
+  sentence to each store's `rows` text with the new shapes
+  `<ns>:supersedence:latest:<senderId>:<key>` and `<ns>:supersedence:replacement:<senderId>:<msgId>`.
+  No entry changes class; no store or exception changes state. The rows are re-keyed, not added, on
+  the same paths and commits. Stated risks: old rows are not migrated (your no-migration rule), so
+  for one 5-minute TTL after a deploy a stream's first value is judged against no latest row and one
+  stale copy can be delivered once; during a rolling deploy old and new instances guard only within
+  their own population." Options: "Accept as written (Recommended)"; "Accept, deploy all at once";
+  "Hold #1019". Answer: "Accept as written (Recommended)".
 - **The caps (S7), the live id and its own dedup window, 2026-12-02.** Asked: "Caps slice 5 (#1018),
   the live-id refusal you ruled (an id is live "While owner row lives", about an hour): implemented
   that way, it also makes a copy under its OWN dedup key a duplicate after that key's dedup window,
