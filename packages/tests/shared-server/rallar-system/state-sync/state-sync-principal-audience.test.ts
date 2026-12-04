@@ -14,6 +14,7 @@ import {
 import { resolveStateSyncRecipients } from '@shared-server/rallar-system/state-sync/state-sync-routing.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import { toClientCoMemberView } from '@shared/api/client-co-member-view.ts';
 import type { ClientEvent, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { AuditStamp, GroupSnapshot } from '@shared/api/group-types.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -34,7 +35,7 @@ describe('principal state-sync audience', () => {
             nowEpochMs: NOW_EPOCH_MS
         });
 
-        expect(audience).toEqual(['alice-session', 'bob-session']);
+        expect(audience).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session'] });
     });
 
     it('computes the audience principal ids from in-scope groups where the principal and member are active', () => {
@@ -48,12 +49,8 @@ describe('principal state-sync audience', () => {
         expect([...principalIds].sort()).toEqual(['alice', 'bob', 'dave']);
     });
 
-    it('stamps principal-audience rows with the principal scope', () => {
-        const [stateSyncEntry] = computeClientStateSyncEntries(
-            createComputedClientSnapshotStateSync(createClientSnapshot('alice', ['alice-session-1'])),
-            'server-1'
-        );
-        const message = decodePersistedALMessage(stateSyncEntry!.entry.resource);
+    it('stamps the co-member view row with the principal scope', () => {
+        const message = toPrincipalStampedMessage('alice', ['alice-session-1']);
 
         expect(message.targets).toEqual({
             mode: 'broadcast',
@@ -66,7 +63,7 @@ describe('principal state-sync audience', () => {
         });
     });
 
-    it('resolves principal rows to own sessions plus co-group sessions, never strangers', () => {
+    it('resolves the co-member view row to co-group sessions only, never own sessions or strangers', () => {
         const message = toPrincipalStampedMessage('alice', ['alice-session-1', 'alice-session-2']);
         const webSocketServer = createOpenConnections([
             'alice-session-1',
@@ -91,10 +88,18 @@ describe('principal state-sync audience', () => {
         });
 
         expect(recipients).toBeDefined();
-        expect([...new Set(recipients!.map((recipient) => recipient.connectionId))].sort()).toEqual([
-            'alice-session-1',
-            'alice-session-2',
-            'bob-session'
+        expect([...new Set(recipients!.map((recipient) => recipient.connectionId))].sort()).toEqual(['bob-session']);
+    });
+
+    it('stamps a full snapshot only on unicast rows to its own live sessions', () => {
+        const messages = computeClientStateSyncEntries(
+            createComputedClientSnapshotStateSync(createClientSnapshot('alice', ['alice-session-1', 'alice-session-2'])),
+            'server-1'
+        ).map(({ entry }) => decodePersistedALMessage(entry.resource));
+
+        expect(messages.map((message) => message.targets)).toEqual([
+            { mode: 'unicast', toPeerId: 'alice-session-1' },
+            { mode: 'unicast', toPeerId: 'alice-session-2' }
         ]);
     });
 
@@ -119,7 +124,7 @@ describe('principal state-sync audience', () => {
         expect(recipients!.map((recipient) => recipient.connectionId)).toEqual(['alice-session-1']);
     });
 
-    it('routes client event rows only to the targeted principal sessions', () => {
+    it('routes client event rows only to the targeted principal sessions, never its co-group sessions', () => {
         const message = toPrincipalStampedEventMessage('alice');
         const webSocketServer = createOpenConnections(['alice-session', 'bob-session']);
 
@@ -128,7 +133,7 @@ describe('principal state-sync audience', () => {
                 createClientSnapshot('alice', ['alice-session']),
                 createClientSnapshot('bob', ['bob-session'])
             ],
-            readGroupSnapshots: () => [],
+            readGroupSnapshots: () => [createGroupSnapshot(['alice', 'bob'], { alice: 'alice-session', bob: 'bob-session' })],
             now: () => NOW_EPOCH_MS
         });
 
@@ -242,8 +247,16 @@ function createMixedAudienceFixture(): MixedAudienceFixture {
 }
 
 function toPrincipalStampedMessage(principalId: string, sessionIds: readonly string[]): ALMessage {
+    const snapshot = createClientSnapshot(principalId, sessionIds);
     const [stateSyncEntry] = computeClientStateSyncEntries(
-        createComputedClientSnapshotStateSync(createClientSnapshot(principalId, sessionIds)),
+        {
+            ...createComputedClientSnapshotStateSync(snapshot),
+            effects: [{
+                effectKind: 'principal-state',
+                payloadKind: 'co-member-view',
+                payload: toClientCoMemberView(snapshot)
+            }]
+        },
         'server-1'
     );
     return decodePersistedALMessage(stateSyncEntry!.entry.resource);

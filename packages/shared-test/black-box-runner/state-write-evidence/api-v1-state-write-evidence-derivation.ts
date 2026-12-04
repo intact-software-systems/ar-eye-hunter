@@ -15,9 +15,9 @@ import {
     collectEvidenceNamedStrings,
     parseEvidenceJson
 } from './api-v1-state-write-json-evidence.ts';
-import { matchesRoomAccessEffect } from './room-access-effect-evidence.ts';
 import type { PersistedCommandEvidence } from './api-v1-state-write-receipt-evidence.ts';
 import { validatePersistedAppInboxResult } from './api-v1-state-write-result-evidence.ts';
+import { matchesRoomAccessEffect } from './room-access-effect-evidence.ts';
 import { toStateWriteEvidenceInstant } from './to-state-write-evidence-instant.ts';
 
 export interface ApiV1StateWriteEvidenceDerivationInput {
@@ -296,6 +296,9 @@ function effectKind(row: OutboxRow): string {
     if (row.ri_type_id === 'WS_OUTBOX' && row.ri_topic_id === 'client-state.event') {
         return 'principal-state:event';
     }
+    if (row.ri_type_id === 'WS_OUTBOX' && row.ri_topic_id === 'client-state.co-member-view') {
+        return 'principal-state:co-member-view';
+    }
     return `${row.ri_type_id}:${row.ri_topic_id}`;
 }
 
@@ -457,12 +460,18 @@ function linkOutboxEvidence(
     const inboxByCommandId = new Map(
         appInbox.flatMap((row) => row.commandIds.map((commandId) => [commandId, row] as const))
     );
-    const accessByResourceId = new Map(commandEvidence.flatMap(command =>
-        command.roomAccessIdentity && command.receipt
-            ? [[command.roomAccessIdentity.physicalKey.resourceId, {
-                identity: command.roomAccessIdentity, commandId: command.receipt.commandId
-            }] as const] : []
-    ));
+    const accessByResourceId = new Map(
+        commandEvidence.flatMap((command) =>
+            command.roomAccessIdentity && command.receipt
+                ? [
+                    [command.roomAccessIdentity.physicalKey.resourceId, {
+                        identity: command.roomAccessIdentity,
+                        commandId: command.receipt.commandId
+                    }] as const
+                ]
+                : []
+        )
+    );
     return rawOutboxRows.flatMap((row) => {
         const access = accessByResourceId.get(row.ri_resource_id);
         const canonical = access && matchesRoomAccessEffect(row, access.identity)

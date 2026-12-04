@@ -7,6 +7,7 @@ import {
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { ClientStateService } from '@shared-server/rallar-system/client-state/client-state-service-contracts.ts';
 import { AppClientInboxService } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-service.ts';
+import { toConnectClientSessionMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-connect-client-session-mutation-input.ts';
 import { toUpsertClientPrincipalMutationInput } from '@shared-server/rallar-system/client-state/mutation/command-input/to-upsert-client-principal-mutation-input.ts';
 import { decodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
@@ -75,20 +76,29 @@ describe('client mutation transaction and outbox', () => {
     });
 
     it('writes the principal event\'s track index beside its outbox row in the mutation\'s transaction, and nothing on a rolled-back attempt', async () => {
-        const harness = await createClientMutationTransactionBoundaryFixture();
+        const harness = await createClientMutationTransactionBoundaryFixture({ operation: 'connectSession' });
 
+        // A connect publishes its own session's unordered snapshot page beside the ordered event.
+        const now = Date.now();
         const result = await harness.handler.writeQueuedCommand(
             harness.context,
-            toUpsertClientPrincipalMutationInput({
+            toConnectClientSessionMutationInput({
+                operation: 'connectSession',
                 scope: SCOPE,
                 principalId: 'alice',
+                clientInstanceId: 'browser',
+                sessionId: 'alice-session',
                 request: {
-                    username: 'alice',
+                    generationId: 'generation',
                     actorPrincipalId: 'alice',
                     actorSessionId: 'alice-session',
+                    connectedAtEpochMs: now,
+                    lastHeartbeatAtEpochMs: now,
+                    expiresAtEpochMs: now + 60_000,
                     requestId: 'client-track-index'
                 },
-                defaultCommandId: 'client-track-index'
+                defaultCommandId: 'client-track-index',
+                identityDefaults: { platform: 'web', principalUsername: 'alice' }
             })
         );
 

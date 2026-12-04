@@ -1,4 +1,5 @@
 import type { ValidationRecord } from '../protocol/validation-value.ts';
+import { toClientEventOutboxResourceId } from '../state-sync/state-sync-entry-computation.ts';
 import type {
     ClientMutationIdempotencyRecord,
     ClientMutationReceipt
@@ -41,11 +42,17 @@ export function validateClientMutationReceipt(
     requireNonEmptyString(receipt.commandId, `${label}.commandId`);
     requireNullableNonEmptyString(receipt.requestId, `${label}.requestId`);
     requireSha256(receipt.commandHash, `${label}.commandHash`);
-    validateClientPrincipalRef(receipt.aggregateRef, `${label}.aggregateRef`);
+    const aggregateRef = validateClientPrincipalRef(receipt.aggregateRef, `${label}.aggregateRef`);
     requireEnum(receipt.outcome, new Set(['applied', 'no-op']), `${label}.outcome`);
     requirePositiveSafeInteger(receipt.attemptCount, `${label}.attemptCount`);
     validateClientMutationReceiptRevisions(receipt, label);
-    validateClientMutationReceiptOutcome(receipt, label);
+    requirePositiveSafeInteger(receipt.snapshotVersion, `${label}.snapshotVersion`);
+    const eventOutboxId = toClientEventOutboxResourceId({
+        aggregateRef,
+        commandId: receipt.commandId,
+        snapshotVersion: receipt.snapshotVersion
+    });
+    validateClientMutationReceiptOutcome(receipt, eventOutboxId, label);
 }
 
 function validateClientMutationReceiptRevisions(
@@ -66,6 +73,7 @@ function validateClientMutationReceiptRevisions(
 
 function validateClientMutationReceiptOutcome(
     receipt: ValidationRecord,
+    eventOutboxId: string,
     label: string
 ): void {
     requireNullableNonEmptyString(receipt.eventId, `${label}.eventId`);
@@ -73,9 +81,9 @@ function validateClientMutationReceiptOutcome(
     if ((receipt.outcome === 'applied') !== (receipt.eventId !== null)) {
         rejectClientMutation(`${label}.eventId differs from outcome`);
     }
-    // Applied writes publish an event and at least one snapshot carrier; paging can add more.
+    // Applied writes publish an event; each live own session's snapshot pages and any co-member view add rows.
     const hasRequiredOutbox = receipt.outcome === 'applied'
-        ? receipt.outboxIds.length >= 2
+        ? receipt.outboxIds.length >= 1
         : receipt.outboxIds.length === 0;
     if (!hasRequiredOutbox) {
         rejectClientMutation(`${label}.outboxIds differs from outcome`);
@@ -86,6 +94,9 @@ function validateClientMutationReceiptOutcome(
         (new Set(outboxIds).size !== outboxIds.length || outboxIds.some((outboxId) => !outboxId))
     ) {
         rejectClientMutation(`${label}.outboxIds are not unique durable identities`);
+    }
+    if (receipt.outcome === 'applied' && !outboxIds.includes(eventOutboxId)) {
+        rejectClientMutation(`${label}.outboxIds omit the mutation's event row`);
     }
 }
 

@@ -40,6 +40,8 @@ const SCOPE: StateScope = { applicationId: 'ar-eye-hunter', workspaceId: 'defaul
 interface ClientMutationTransactionBoundaryOptions {
     readonly failTransaction?: boolean;
     readonly recordMutationTiming?: boolean;
+    /** The reserved command's operation; a principal upsert unless a test needs a live own session. */
+    readonly operation?: 'upsertPrincipal' | 'connectSession';
 }
 
 interface ClientMutationTransactionBoundaryFixture {
@@ -67,7 +69,7 @@ export async function createClientMutationTransactionBoundaryFixture(
     const queue = new InMemoryQueueBox();
     const results = new TestResourceInboxResults();
     const runtimeRepository = new FakeRuntimeStateRepository();
-    const context = createReservedClientContext();
+    const context = createReservedClientContext(options.operation ?? 'upsertPrincipal');
     await queue.enqueue(context.entry);
     const database = createAppInboxTestDatabase(queue, results, {
         runtimeRepository,
@@ -153,10 +155,12 @@ function observeMutationWrites(
     };
 }
 
-function createReservedClientContext(): AppInboxMessageContext<ClientStateWritten> {
+function createReservedClientContext(
+    operation: 'upsertPrincipal' | 'connectSession'
+): AppInboxMessageContext<ClientStateWritten> {
     const now = Date.now();
     const enqueue: AppInboxEnqueue = {
-        type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
+        type: operation === 'upsertPrincipal' ? AppInboxType.CLIENT_PRINCIPAL_UPSERT : AppInboxType.CLIENT_SESSION_CONNECT,
         topicId: 'app-inbox.client-state',
         resourceId: 'client-transaction-result',
         contextId: 'ar-eye-hunter/default/alice',
@@ -172,7 +176,7 @@ function createReservedClientContext(): AppInboxMessageContext<ClientStateWritte
                 expiresAtEpochMs: now + 60_000
             },
             SCOPE,
-            'upsertPrincipal'
+            operation
         )
     };
     const entry: ResourceEntry = {

@@ -8,6 +8,7 @@ import {
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
+import type { ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
 import type {
     ClientEvent,
     ClientPrincipalRef,
@@ -26,6 +27,7 @@ import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry
 
 import { readGroupVisibility } from '../group-state/policy/group-snapshot-visibility-policy.ts';
 import { isClientSnapshotSessionLive, isGroupSnapshotSessionLive } from '../presence/snapshot-presence.ts';
+import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import {
     isValidGroupCausalRevision,
     validateClientStateSyncEffect,
@@ -50,6 +52,11 @@ export type ComputedClientStateSyncEffect =
         effectKind: 'principal-state';
         payloadKind: 'event';
         payload: ClientEvent;
+    }>
+    | Readonly<{
+        effectKind: 'principal-state';
+        payloadKind: 'co-member-view';
+        payload: ClientCoMemberView;
     }>;
 
 export type ComputedGroupStateSyncEffect =
@@ -110,16 +117,18 @@ export function computeClientStateSyncEntries(
             computed,
             effect,
             senderId,
-            topicId: AppTopics[
-                effect.payloadKind === 'snapshot'
-                    ? 'clientStateSnapshot'
-                    : 'clientStateEvent'
-            ],
+            topicId: CLIENT_STATE_SYNC_TOPICS[effect.payloadKind],
             // A principal audience names no room for its receivers to confirm against.
             ack: 'none'
         })
     );
 }
+
+const CLIENT_STATE_SYNC_TOPICS = {
+    snapshot: AppTopics.clientStateSnapshot,
+    event: AppTopics.clientStateEvent,
+    'co-member-view': AppTopics.clientStateCoMemberView
+} as const satisfies Record<ComputedClientStateSyncEffect['payloadKind'], string>;
 
 export function computeGroupStateSyncEntries(
     computed: ComputedGroupStateSync,
@@ -165,19 +174,14 @@ interface ToStateSyncEntryInput {
 function toStateSyncEntries(input: ToStateSyncEntryInput): readonly StateSyncEntry[] {
     const { computed, effect, senderId, topicId, ack } = input;
     const causalIdentity = toStateSyncCausalIdentity(computed.acceptedCausalRevision);
-    const messageId = [computed.commandId, effect.effectKind, effect.payloadKind, causalIdentity].join(':');
+    const identity = toStateSyncIdentity(computed, effect, causalIdentity);
     const key = toAppQueueKey({
         topicId,
-        resourceId: messageId,
-        contextId: JSON.stringify([
-            computed.audience.kind,
-            computed.audience.applicationId,
-            computed.audience.workspaceId,
-            computed.audience.resourceId
-        ])
+        resourceId: identity.messageId,
+        contextId: toStateSyncContextId(computed.audience)
     });
-    const envelope = toStateSyncEnvelope({ key, computed, senderId, messageId, ack });
-    const messages = effect.payloadKind === 'snapshot'
+    const envelope = toStateSyncEnvelope({ key, computed, senderId, identity, ack });
+    const messages = effect.payloadKind === 'snapshot' || effect.payloadKind === 'co-member-view'
         ? computeStateSyncSnapshotPages({ envelope, computed, effect, causalIdentity })
         : [decodePersistedALMessageValue({
             ...envelope,
@@ -191,6 +195,58 @@ function toStateSyncEntries(input: ToStateSyncEntryInput): readonly StateSyncEnt
     return messages.map((message) => ({ message, entry: toStateSyncPageEntry(computed, message) }));
 }
 
+interface StateSyncIdentity {
+    readonly messageId: string;
+    readonly traceId: string;
+}
+
+/**
+ * A co-member view reaches other principals, so its identity is a digest: the command id embeds the acting session,
+ * connection, instance and request, and the trace id is the mutation's own. An operator recomputes both digests.
+ */
+function toStateSyncIdentity(
+    computed: ComputedStateSync,
+    effect: ComputedStateSyncEffect,
+    causalIdentity: string
+): StateSyncIdentity {
+    if (effect.payloadKind === 'co-member-view') {
+        return {
+            messageId: computeSha256CanonicalJson({
+                principal: computed.aggregateRef,
+                commandId: computed.commandId,
+                stateRevision: effect.payload.stateRevision,
+                payloadKind: effect.payloadKind
+            }),
+            traceId: computeSha256CanonicalJson({ traceId: computed.traceId })
+        };
+    }
+    return {
+        messageId: [computed.commandId, effect.effectKind, effect.payloadKind, causalIdentity].join(':'),
+        traceId: computed.traceId
+    };
+}
+
+function toStateSyncContextId(audience: StateSyncAudience): string {
+    return JSON.stringify([audience.kind, audience.applicationId, audience.workspaceId, audience.resourceId]);
+}
+
+export interface ClientEventOutboxIdentity {
+    readonly aggregateRef: ClientPrincipalRef;
+    readonly commandId: string;
+    readonly snapshotVersion: number;
+}
+
+/** The outbox row id of a client mutation's event: every applied client mutation writes exactly this row. */
+export function toClientEventOutboxResourceId(identity: ClientEventOutboxIdentity): string {
+    const { aggregateRef, commandId, snapshotVersion } = identity;
+    const audience = { kind: 'principal' as const, ...aggregateRef, resourceId: aggregateRef.principalId };
+    return toAppQueueKey({
+        topicId: AppTopics.clientStateEvent,
+        resourceId: [commandId, 'principal-state', 'event', toStateSyncCausalIdentity(snapshotVersion)].join(':'),
+        contextId: toStateSyncContextId(audience)
+    }).resourceId;
+}
+
 function toStateSyncCausalIdentity(revision: ComputedStateSync['acceptedCausalRevision']): string {
     return typeof revision === 'number'
         ? `revision=${revision}`
@@ -200,14 +256,14 @@ function toStateSyncCausalIdentity(revision: ComputedStateSync['acceptedCausalRe
 interface StateSyncSnapshotPagesInput {
     readonly envelope: StateSnapshotEnvelope;
     readonly computed: ComputedStateSync;
-    readonly effect: Extract<ComputedStateSyncEffect, { payloadKind: 'snapshot'; }>;
+    readonly effect: Extract<ComputedStateSyncEffect, { payloadKind: 'snapshot' | 'co-member-view'; }>;
     readonly causalIdentity: string;
 }
 
 /** The pages of an effect already validated against accepted authority; a refused page set is a broken invariant. */
 function computeStateSyncSnapshotPages(input: StateSyncSnapshotPagesInput): readonly ALMessage[] {
     const { envelope, computed, effect } = input;
-    return computeStateSnapshotPages({
+    const pages = computeStateSnapshotPages({
         envelope,
         scope: computed.audience,
         revision: input.causalIdentity,
@@ -215,7 +271,7 @@ function computeStateSyncSnapshotPages(input: StateSyncSnapshotPagesInput): read
         groupRecipientPeerIds: effect.effectKind === 'principal-state'
             ? []
             : computeGroupSnapshotRecipients(effect.payload, computed.createdAtEpochMs),
-        unicastPeerIds: effect.effectKind === 'principal-state'
+        unicastPeerIds: effect.effectKind === 'principal-state' && effect.payloadKind === 'snapshot'
             ? effect.payload.activeSessions.filter((session) =>
                 isClientSnapshotSessionLive(session, computed.createdAtEpochMs)
             )
@@ -224,26 +280,30 @@ function computeStateSyncSnapshotPages(input: StateSyncSnapshotPagesInput): read
     })
         .fold((issue) => {
             throw new TypeError(issue.message);
-        }, (pages) => pages);
+        }, (messages) => messages);
+    // A principal's full snapshot goes to its own sessions only; its co-members receive the co-member view instead.
+    return effect.effectKind === 'principal-state' && effect.payloadKind === 'snapshot'
+        ? pages.filter((message) => message.targets?.mode === 'unicast')
+        : pages;
 }
 
 interface StateSyncEnvelopeFacts {
     readonly key: ALMessage['route'];
     readonly computed: ComputedStateSync;
     readonly senderId: string;
-    readonly messageId: string;
+    readonly identity: StateSyncIdentity;
     readonly ack: ALAckMode;
 }
 
 function toStateSyncEnvelope(facts: StateSyncEnvelopeFacts): StateSnapshotEnvelope {
-    const { key, computed, senderId, messageId, ack } = facts;
+    const { key, computed, senderId, identity, ack } = facts;
     return {
         id: {
             v: AL_MESSAGE_ENVELOPE_VERSION,
-            msgId: messageId,
+            msgId: identity.messageId,
             ts: computed.createdAtEpochMs,
             senderId,
-            traceId: computed.traceId
+            traceId: identity.traceId
         },
         route: key,
         targets: toStateSyncTargets(computed.audience),

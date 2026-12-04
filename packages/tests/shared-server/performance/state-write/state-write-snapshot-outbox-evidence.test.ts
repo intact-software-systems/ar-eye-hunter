@@ -27,7 +27,7 @@ const COMMAND = { commandId: 'snapshot-benchmark:profile-instance:0', kind: 'pro
 
 describe('state-write snapshot outbox evidence', () => {
     it('captures every production page and audience carrier under its own operation receipt', () => {
-        const profile = createOperationEntries('profile', 0);
+        const profile = createOperationEntries('profile', 1);
         const instance = createOperationEntries('instance', 2);
         const receipt = createReceipt(profile, instance);
         const entries = [...profile, ...instance];
@@ -44,7 +44,7 @@ describe('state-write snapshot outbox evidence', () => {
     });
 
     it('classifies receipt effects by their producer identities when receipt order changes', () => {
-        const profile = createOperationEntries('profile', 0);
+        const profile = createOperationEntries('profile', 1);
         const instance = createOperationEntries('instance', 1);
         const receipt = createReceipt(profile, instance);
         const reordered = { ...receipt, outboxIds: receipt.outboxIds.toReversed() };
@@ -60,7 +60,7 @@ describe('state-write snapshot outbox evidence', () => {
     });
 
     it.each(['source', 'scope', 'route', 'page-index'])('rejects a changed snapshot %s', (field) => {
-        const profile = createOperationEntries('profile', 0);
+        const profile = createOperationEntries('profile', 1);
         const instance = createOperationEntries('instance', 0);
         const [expectation] = computeProductionOutboxExpectations([COMMAND], [createReceipt(profile, instance)]);
         const row = toOutboxRow(profile[0]!);
@@ -127,11 +127,19 @@ function createPagedArtifact() {
     const workload = artifact.workloads[0]!;
     const sample = workload.samples[0]!;
     const receipt = sample.durableEvidence.receipts[0]!;
-    const snapshot = sample.durableEvidence.resourceOutbox[0]!;
-    const effectId = `${snapshot.effectId}:additional-page`;
+    // The profile write's own-session snapshot page, carried beside its event.
+    const event = sample.durableEvidence.resourceOutbox[0]!;
+    const effectId = `${event.effectId}:additional-page`;
     receipt.outboxIds.push(effectId);
     receipt.resultBindings[0]!.outboxIds.push(effectId);
-    sample.durableEvidence.resourceOutbox.push({ ...snapshot, effectId, resourceId: effectId, outboxId: effectId });
+    sample.durableEvidence.resourceOutbox.push({
+        ...event,
+        effectId,
+        resourceId: effectId,
+        outboxId: effectId,
+        effectKind: 'principal-state:snapshot',
+        topicId: 'principal-state:snapshot'
+    });
     sample.correctness.requiredOutboxIntentCount += 1;
     sample.correctness.outboxIntentCount += 1;
     refreshStateWritePerformanceWorkload(workload);

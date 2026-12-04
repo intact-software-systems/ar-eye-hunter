@@ -103,6 +103,7 @@ function hasMatchingGroupAudience(message: ALMessage, groupRef: GroupRef): boole
 
 function isStateSyncTopic(typeId: string): boolean {
     return typeId === AppTopics.clientStateSnapshot || typeId === AppTopics.clientStateEvent ||
+        typeId === AppTopics.clientStateCoMemberView ||
         typeId === AppTopics.groupStateSnapshot || typeId === AppTopics.groupDirectorySnapshot ||
         typeId === AppTopics.groupStateEvent;
 }

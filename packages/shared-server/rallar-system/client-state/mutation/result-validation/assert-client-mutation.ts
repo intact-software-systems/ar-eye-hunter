@@ -127,7 +127,8 @@ function assertEffectfulClientMutation(
 
 function isOwnSessionAudience(computed: Extract<ClientMutationComputed, { outcome: 'write'; }>): boolean {
     const ownSessionIds = new Set(computed.snapshot.activeSessions.map((session) => session.sessionId));
-    return computed.principalAudienceSessionIds.every((sessionId) => ownSessionIds.has(sessionId));
+    return computed.coMemberAudienceSessionIds.length === 0 &&
+        computed.ownAudienceSessionIds.every((sessionId) => ownSessionIds.has(sessionId));
 }
 
 function assertClientPrincipalGuard(
