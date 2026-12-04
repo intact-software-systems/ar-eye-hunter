@@ -1812,9 +1812,8 @@ A declared limit binds a peer-to-peer send that no server would have carried.
 The CRDT topics declare one (16 KiB for an update, 64 KiB for a sync frame), so
 a CRDT update over 16 KiB, which peers used to receive over RTC while the
 server refused it, is now refused at the origin on both carriers. CRDT states
-that to its caller: the mutation method answers `Left`, and the update leaves
-the pending set and is listed failed (see
-[A refused update](#a-refused-update)).
+that to its caller: the mutation method answers `Left`, and the update stays
+pending and is listed failed (see [A refused update](#a-refused-update)).
 
 **Limits:** the policy is the one the page read at its last connect.
 Declarations change only when the server is deployed; a page that stays
@@ -3260,7 +3259,9 @@ snapshot's `group`.
   `failedAtEpochMs`, `retryable` and `reason`: a local persist or send failure
   in `applyLocal` (recorded `retryable: true`, and the update stays pending), a
   rejected durable append (the server's `retryable`), or an update the page
-  refused as oversized (`retryable: false`). Nothing removes an entry.
+  refused as oversized (`retryable: false`, and the update stays pending).
+  Nothing removes an entry, and no later failure of the same update replaces
+  an entry listed `retryable: false`.
 - `dependencyBlockedUpdates()` returns updates waiting for missing parents or
   observed IDs.
 - `sequenceInsert(input, options?)`, `sequenceMove(input, options?)`, and
@@ -3296,7 +3297,7 @@ an `Either`.
 ```ts
 const result = await doc.applyLocal(batch);
 result.fold(
-    (refusal) => showNotShared(refusal.update.updateId, refusal.reason),
+    (refusal) => showNotStored(refusal.update.updateId, refusal.reason),
     (update) => trackPending(update.updateId)
 );
 ```
@@ -3310,34 +3311,49 @@ result.fold(
   `maxPayloadBytes` (16 KiB by default) or over the page's own payload limit.
   That holds on every carrier and on every retry.
 
-A `Left` does not mean that nothing happened:
+A `Left` does not mean that nothing happened. It means that this document's
+state on this page is ahead of what the server stores:
 
 - The edit is in the local document, and `read()` and the snapshot listeners
   show it. With `tabSync` on, the same browser's other tabs hold it too: the
   tab broadcast goes out before the send.
-- Peers and the server never receive it. A peer that asks this page for a sync
-  is answered from the pending set, which no longer holds the update.
-- The update leaves `pendingUpdates()`, in memory and in the local store, and
+- The update stays in `pendingUpdates()`, in memory and in the local store, and
   is listed in `failedPendingUpdates()` with `retryable: false`, the time, and
   the refusal's text as `reason`. `health().failedPendingUpdateCount` counts
-  it; `pendingUpdateCount` and `updateLogLag` do not. It is still listed after
-  the document is closed and opened again.
-- `sync()` does not send it again. Nothing removes it from the failed list;
-  there is no discard method.
-- `health()` reads `lastLiveSendStatus: 'failed'` and the refusal's text in
-  `lastSyncError` until the next send.
-- The engine cannot take an edit back. To bring the local document back in
-  line with its peers, the application applies a further edit.
+  it, and `pendingUpdateCount` and `updateLogLag` keep counting it. It is still
+  pending and still listed after the document is closed and opened again.
+  Nothing removes it from either list; there is no discard method.
+- The server never stores it: no carrier took it, so no append response names
+  it.
+- A peer receives it only inside a sync response that it asked this page for.
+  A sync frame carries up to 64 KiB, where an update frame carries 16 KiB; an
+  update over 64 KiB fits no sync response. A peer sends a sync request when it
+  opens the document and when its application calls `sync()`, and this page
+  must be up to answer it.
+- Later updates from this page name the refused update as a parent. A peer that
+  has not received the refused update holds each of them as dependency-blocked
+  and applies none until it has.
+- `sync()` sends the refused update again and the page refuses it again. The
+  listed entry is left as it is. A `sync()` that sent nothing else ends
+  `deferred` with the refusal's text as its `reason`.
+- `health()` reads `lastLiveSendStatus: 'failed'` until the next send replaces
+  it, and the refusal's text in `lastSyncError`. A later `applyLocal` that a
+  carrier admits does not clear `lastSyncError`; a `sync()` that does not end
+  `failed`, or an HTTP catch-up, does.
+- The engine cannot take an edit back. What the application can do is keep
+  each edit under the limit, for example by splitting a large value across
+  several edits.
 
 An edit made while no carrier was up answers `Right` and stays pending. When a
-later `sync()` sends it and the page refuses it, the update moves to the failed
-list in the same way, and only `failedPendingUpdates()` and
-`health().failedPendingUpdateCount` show it: `RallarCrdtSyncResult` has no
-field for it, and that `sync()` ends `deferred` with the refusal's text as its
-`reason`.
+later `sync()` sends it and the page refuses it, the update is listed failed in
+the same way and stays pending. The application learns of it from
+`failedPendingUpdates()` and `health()`: `RallarCrdtSyncResult` has no field
+for it, and that `sync()` ends `deferred` with the refusal's text as its
+`reason` when it sent nothing else.
 
 The size counted is the serialized update envelope's, after encryption where
-the document is encrypted. The application cannot compute it before the call.
+the document is encrypted. The application cannot compute it exactly before
+the call.
 
 Not covered: a refusal for another reason (`unsupported`, `no-publish-grant`)
 leaves the update pending, stated only by `health()`; and a refusal the server
@@ -3379,9 +3395,9 @@ requests no catch-up; state a strategy to sync. WS is the safest choice. RTC can
 accelerate active peers but does not replace the durable server append log. An
 update leaves `pendingUpdates()` only when a durable append response names it:
 `accepted` or `duplicate` clears it; `rejected` moves it to
-`failedPendingUpdates()` with the server's `reason` and `retryable` flag. The
-one other way out is [a refused update](#a-refused-update), which the server
-never sees. `sync()` requests durable WS catch-up
+`failedPendingUpdates()` with the server's `reason` and `retryable` flag.
+[A refused update](#a-refused-update) stays pending: the server never sees it,
+so no append response names it. `sync()` requests durable WS catch-up
 when the selected strategy includes WS, then keeps peer catch-up as a
 development/live-repair fallback. The shared `rallar` facade configures no HTTP
 catch-up. Pass `durableCatchUp` per document, or build a facade with

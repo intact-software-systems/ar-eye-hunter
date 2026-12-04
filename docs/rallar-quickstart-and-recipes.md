@@ -700,7 +700,7 @@ const applied = await doc.applyLocal({
     ]
 });
 applied.foldLeft((refusal) => {
-    showNotShared(refusal.update.updateId, refusal.reason);
+    showNotStored(refusal.update.updateId, refusal.reason);
 });
 
 const health = doc.health();
@@ -718,10 +718,13 @@ can pass. `Left` is `{ kind: 'refused', reason: 'oversized', update }`: the
 update's envelope, counted after encryption, is over the update topic's
 declared limit (16 KiB by default), which the application cannot compute before
 the call. The edit is then in the local document and, with `tabSync` on, in
-this browser's other tabs; peers and the server never receive it; it is listed
-in `failedPendingUpdates()` with `retryable: false`, and nothing removes it. An
-edit made while no carrier was up answers `Right`; a later refusal of it shows
-only in `failedPendingUpdates()` and `health().failedPendingUpdateCount`. See
+this browser's other tabs. The update stays pending and is listed in
+`failedPendingUpdates()` with `retryable: false`, and nothing removes it. The
+server never stores it; a peer receives it only inside a sync response it asked
+this page for, and until then holds this page's later updates unapplied. Keep
+each edit under the limit. An edit made while no carrier was up answers
+`Right`; when a later `sync()` is refused, the application learns of it from
+`failedPendingUpdates()` and `health()`. See
 [A refused update](rallar-crdt-guide.md#a-refused-update).
 
 ## Media Calls

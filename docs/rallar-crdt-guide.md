@@ -133,35 +133,45 @@ refusal holds on every carrier and on every retry.
 ```ts
 const result = await doc.applyLocal(batch);
 result.fold(
-    (refusal) => showNotShared(refusal.update.updateId, refusal.reason),
+    (refusal) => showNotStored(refusal.update.updateId, refusal.reason),
     (update) => trackPending(update.updateId)
 );
 ```
 
-A `Left` does not mean that nothing happened:
+A `Left` does not mean that nothing happened. Treat it as: this document's
+state on this page is ahead of what the server stores.
 
 - The edit is in the local document. With `tabSync` on, it is also in this
   browser's other tabs, which the tab broadcast reaches before the send.
-- Peers and the server never receive it. A peer's sync request is answered from
-  the pending set, which no longer holds the update.
-- The update leaves `pendingUpdates()` and is listed in
+- The update stays in `pendingUpdates()` and is listed in
   `failedPendingUpdates()` with `retryable: false` and the refusal's text as
-  `reason`. `health().failedPendingUpdateCount` counts it. It is still listed
-  after the document is closed and opened again.
-- `sync()` does not send it again, and nothing removes it from the failed
-  list. There is no discard method.
-- The engine cannot take an edit back. The application applies a further edit
-  to bring the document back in line with its peers.
+  `reason`. `health().failedPendingUpdateCount` counts it, and
+  `pendingUpdateCount` keeps counting it. It is still pending and still listed
+  after the document is closed and opened again. Nothing removes it from either
+  list; there is no discard method.
+- The server never stores it. A peer receives it only inside a sync response
+  that it asked this page for: sync frames carry up to 64 KiB, where an update
+  frame carries 16 KiB. A peer asks when it opens the document and when its
+  application calls `sync()`, and this page must be up to answer. An update
+  over 64 KiB fits no sync response.
+- Later updates from this page name the refused update as a parent. A peer that
+  has not received the refused update holds those later updates as
+  dependency-blocked and applies none of them until it has.
+- `sync()` sends the refused update again, the page refuses it again, and the
+  listed entry is left as it is. A `sync()` that sent nothing else ends
+  `deferred` with the refusal's text as its `reason`.
+- The engine cannot take an edit back.
+
+What the application can do is keep each edit under the limit: split a large
+value across several edits, or store it elsewhere and put a reference in the
+document. The size counted is the serialized update envelope's, after
+encryption where the document is encrypted, so the application cannot compute
+it exactly before the call.
 
 An edit made while no carrier was up answers `Right` and stays pending. When a
-later `sync()` sends it and the page refuses it, the update moves to the failed
-list in the same way. That refusal shows only in `failedPendingUpdates()` and
-`health().failedPendingUpdateCount`; the sync result has no field for it.
-
-The size counted is the serialized update envelope's, after encryption where
-the document is encrypted. The application cannot compute it before the call.
-Keep single edits small: split a large value across several updates, or store
-it elsewhere and put a reference in the document.
+later `sync()` sends it and the page refuses it, the update is listed failed in
+the same way and stays pending. The application learns of that refusal from
+`failedPendingUpdates()` and `health()`; the sync result has no field for it.
 
 Not covered: an update refused at the origin for another reason
 (`unsupported`, `no-publish-grant`) stays pending and is stated only by
