@@ -49,7 +49,7 @@ describe('RtcTopologyReplayPageProcessor', () => {
 
     it('stalls on a malformed v4 publication row as corruption without hydrating', async () => {
         const replay = await createReplayPage('malformed-v4');
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const warnings = captureWarnings();
 
         await expect(replay.processor.process(replay.input)).resolves.toBe('failed');
 
@@ -58,11 +58,18 @@ describe('RtcTopologyReplayPageProcessor', () => {
             { kind: 'entry', outcome: 'current-repair' },
             { kind: 'cursor', outcome: 'advanced' }
         ]);
-        expect(warn.mock.calls).toHaveLength(1);
-        expect(warn.mock.calls[0]).toHaveLength(1);
-        expect(warn.mock.calls[0]![0]).toContain(`handling an entry from publisher stream ${PUBLISHER_STREAM_ID}`);
+        expect(warnings.lines()).toEqual([
+            expect.stringContaining(`handling an entry from publisher stream ${PUBLISHER_STREAM_ID}`)
+        ]);
     });
 });
+
+function captureWarnings() {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    return {
+        lines: () => warn.mock.calls.map((call) => call.join(' '))
+    };
+}
 
 interface ReplayPageFixture {
     readonly processor: RtcTopologyReplayPageProcessor;
