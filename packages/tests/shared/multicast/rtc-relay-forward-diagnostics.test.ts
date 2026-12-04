@@ -71,8 +71,8 @@ function createRelay(tree: Readonly<Record<string, readonly string[]>>, qosProvi
     });
 }
 
-function toArchivedOriginSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
-    return { ...snapshot, group: { ...snapshot.group, status: 'archived' } };
+function toExpiredOriginSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
+    return { ...snapshot, group: { ...snapshot.group, expiresAtEpochMs: 0 } };
 }
 
 function readForwardEvents(relay: RtcRelayOverlayFixture): readonly ALOutboundRuntimeDiagnosticsEvent[] {
@@ -200,8 +200,8 @@ describe('a relay\'s forward and its outbound diagnostics', () => {
         const relay = createRelay(CHAIN);
         const frame = await createRelayedFrame('at-least-once', 'pending-refused');
         loseOutboundCommitAttempts(relay.outboundAdmissionStore, async (commitBundle, losing) => {
-            // The room is archived while the forward's own commit is still losing, so its replay finds no authority.
-            relay.acceptSnapshot(toArchivedOriginSnapshot(createOriginSnapshot(['a', 'c', 'd'], 5)));
+            // The room expires while the forward's own commit is still losing, so its replay finds no authority.
+            relay.acceptSnapshot(toExpiredOriginSnapshot(createOriginSnapshot(['a', 'c', 'd'], 5)));
             await commitCompetingOutboundMessageCommit(commitBundle, losing);
         });
 
