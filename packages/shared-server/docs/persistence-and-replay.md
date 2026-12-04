@@ -367,7 +367,12 @@ A capture answers `released` when, since the consumer's discovery, stream
 maintenance on any server released its cursor on a lapsed publisher that
 retains nothing, or retired that publisher. The turn skips the publisher, and
 the next discovery gives a kept stream its cursor again. An absent cursor on any
-other publisher is corruption.
+other publisher is corruption. A cursor insert, at start or in discovery, reads
+the publisher streams before its statement-end foreign-key check, so a
+retirement that commits in between refuses it with a violation of
+`rtc_topology_replay_cursor_publisher_fk`. The repository reruns the insert at
+once on that violation alone, up to three attempts, and a violation that
+outlasts them refuses with the database's own error.
 
 ### Gaps and reconnects
 

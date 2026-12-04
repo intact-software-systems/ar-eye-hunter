@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import { RTC_TOPOLOGY_REPLAY_CURSOR_INSERT_ATTEMPTS } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-policy.ts';
 import { RtcTopologyDeliveryLeaseLostError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts';
 import { RtcTopologyDeliveryCorruptionError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
 import { PSqlRtcTopologyReplayRepository } from '@shared-server/rallar-system/topology/replay/postgres/p-sql-rtc-topology-replay-repository.ts';
@@ -315,7 +317,46 @@ describe('PSqlRtcTopologyReplayRepository', () => {
             ).rejects.toBeInstanceOf(RtcTopologyDeliveryLeaseLostError);
         });
     });
+
+    it('refuses a cursor insert at once on a foreign-key violation of any other constraint', async () => {
+        for (const insertCursors of CURSOR_INSERTS) {
+            const violation = foreignKeyViolation('rtc_topology_replay_cursor_consumer_fk');
+            const refusing = createRefusingSql(violation);
+
+            await expect(insertCursors(new PSqlRtcTopologyReplayRepository(refusing.sql))).rejects.toBe(violation);
+            expect(refusing.calls()).toBe(1);
+        }
+    });
+
+    it('refuses a cursor insert with its own error once the retired-publisher reruns are spent', async () => {
+        for (const insertCursors of CURSOR_INSERTS) {
+            const violation = foreignKeyViolation('rtc_topology_replay_cursor_publisher_fk');
+            const refusing = createRefusingSql(violation);
+
+            await expect(insertCursors(new PSqlRtcTopologyReplayRepository(refusing.sql))).rejects.toBe(violation);
+            expect(refusing.calls()).toBe(RTC_TOPOLOGY_REPLAY_CURSOR_INSERT_ATTEMPTS);
+        }
+    });
 });
+
+const CURSOR_INSERTS: readonly ((repository: PSqlRtcTopologyReplayRepository) => Promise<unknown>)[] = [
+    async (repository) => await repository.initializeConsumer({ consumerStreamId: CONSUMER }),
+    async (repository) => await repository.discoverPublishers({ consumerStreamId: CONSUMER })
+];
+
+function foreignKeyViolation(constraint: string): Error {
+    return Object.assign(new Error('foreign key violation'), { code: '23503', constraint_name: constraint });
+}
+
+/** Every statement and every transaction the repository opens rejects with the given error. */
+function createRefusingSql(error: Error): Readonly<{ sql: PSqlSql; calls: () => number; }> {
+    let calls = 0;
+    const refuse = async (): Promise<never> => {
+        calls += 1;
+        throw error;
+    };
+    return { sql: Object.assign(refuse, { begin: refuse }), calls: () => calls };
+}
 
 async function withReplayRepository(
     run: (sql: PGliteSql, repository: PSqlRtcTopologyReplayRepository) => Promise<void>

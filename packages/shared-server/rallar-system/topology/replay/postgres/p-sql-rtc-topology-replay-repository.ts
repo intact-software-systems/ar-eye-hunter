@@ -1,3 +1,5 @@
+import { TryWithExhaustedError, TryWithPolicy } from '@shared/resilience/try-with-policy.ts';
+
 import type { PSqlSql } from '../../../../postgres/p-sql-sql.ts';
 import type {
     RtcTopologyReplayConsumerInput,
@@ -11,10 +13,14 @@ import type {
     RtcTopologyReplayStreamRetirementInput,
     RtcTopologyReplayStreamRetirementResult
 } from '../consumer/rtc-topology-replay-contracts.ts';
-import { RTC_TOPOLOGY_REPLAY_PAGE_SIZE } from '../consumer/rtc-topology-replay-policy.ts';
+import {
+    RTC_TOPOLOGY_REPLAY_CURSOR_INSERT_ATTEMPTS,
+    RTC_TOPOLOGY_REPLAY_PAGE_SIZE
+} from '../consumer/rtc-topology-replay-policy.ts';
 import { RtcTopologyDeliveryLeaseLostError } from '../delivery/rtc-topology-delivery-stream-service.ts';
 import {
     assertRtcTopologyDeliveryStreamId,
+    isRtcTopologyReplayCursorPublisherRetired,
     readRtcTopologyDeliverySafeInteger,
     RtcTopologyDeliveryCorruptionError,
     type RtcTopologyDeliveryBoundaryNumber
@@ -35,6 +41,13 @@ import {
     type PageBoundaryRow
 } from './p-sql-rtc-topology-replay-rows.ts';
 
+/** Reruns at once: the retirement that refused the insert has committed, so the next snapshot no longer reads it. */
+const RETIRED_PUBLISHER_RERUNS = TryWithPolicy.defaults()
+    .label('RTC topology replay cursor insert')
+    .maxAttempts(RTC_TOPOLOGY_REPLAY_CURSOR_INSERT_ATTEMPTS)
+    .retryIf((error) => error instanceof Error && isRtcTopologyReplayCursorPublisherRetired(error))
+    .waitBeforeRetry(() => Promise.resolve());
+
 export class PSqlRtcTopologyReplayRepository {
     private readonly sql: PSqlSql;
 
@@ -46,7 +59,8 @@ export class PSqlRtcTopologyReplayRepository {
         input: RtcTopologyReplayConsumerInput
     ): Promise<readonly RtcTopologyReplayCursorSnapshot[]> {
         assertRtcTopologyDeliveryStreamId(input.consumerStreamId);
-        const rows = await this.sql<CursorSnapshotRow[]>`
+        const rows = await rerunWhilePublisherRetired(async () =>
+            await this.sql<CursorSnapshotRow[]>`
       with database_clock as materialized (
         select clock_timestamp() as now
       ),
@@ -100,7 +114,8 @@ export class PSqlRtcTopologyReplayRepository {
       join captured_publishers
         on captured_publishers.stream_id = inserted_cursors.publisher_stream_id
       order by inserted_cursors.publisher_stream_id
-    `;
+    `
+        );
         if (rows.length === 0) {
             throw new RtcTopologyDeliveryLeaseLostError(
                 `RTC topology replay consumer ${input.consumerStreamId} is absent or lease-lost`
@@ -113,19 +128,20 @@ export class PSqlRtcTopologyReplayRepository {
         input: RtcTopologyReplayConsumerInput
     ): Promise<readonly RtcTopologyReplayCursorSnapshot[]> {
         assertRtcTopologyDeliveryStreamId(input.consumerStreamId);
-        return await this.sql.begin(async (transaction) => {
-            const activeConsumer = await transaction<Readonly<{ stream_id: string; }>[]>`
+        return await rerunWhilePublisherRetired(async () =>
+            await this.sql.begin(async (transaction) => {
+                const activeConsumer = await transaction<Readonly<{ stream_id: string; }>[]>`
         select stream_id::text
         from rtc_topology_delivery_stream
         where stream_id = ${input.consumerStreamId}
           and lease_expires_at > clock_timestamp()
       `;
-            if (activeConsumer.length !== 1) {
-                throw new RtcTopologyDeliveryLeaseLostError(
-                    `RTC topology replay consumer ${input.consumerStreamId} is absent or lease-lost`
-                );
-            }
-            await transaction`
+                if (activeConsumer.length !== 1) {
+                    throw new RtcTopologyDeliveryLeaseLostError(
+                        `RTC topology replay consumer ${input.consumerStreamId} is absent or lease-lost`
+                    );
+                }
+                await transaction`
         insert into rtc_topology_replay_cursor (
           consumer_stream_id,
           publisher_stream_id,
@@ -144,14 +160,15 @@ export class PSqlRtcTopologyReplayRepository {
         )
         on conflict (consumer_stream_id, publisher_stream_id) do nothing
       `;
-            const rows = await readCursorSnapshots(transaction, input.consumerStreamId);
-            if (rows.length === 0) {
-                throw new RtcTopologyDeliveryCorruptionError(
-                    `RTC topology replay consumer ${input.consumerStreamId} has no durable cursors`
-                );
-            }
-            return rows.map(toCursorSnapshot);
-        });
+                const rows = await readCursorSnapshots(transaction, input.consumerStreamId);
+                if (rows.length === 0) {
+                    throw new RtcTopologyDeliveryCorruptionError(
+                        `RTC topology replay consumer ${input.consumerStreamId} has no durable cursors`
+                    );
+                }
+                return rows.map(toCursorSnapshot);
+            })
+        );
     }
 
     async capturePage(
@@ -366,5 +383,15 @@ export class PSqlRtcTopologyReplayRepository {
 function assertPageSize(pageSize: number, maximum: number, label: string): void {
     if (!Number.isSafeInteger(pageSize) || pageSize <= 0 || pageSize > maximum) {
         throw new TypeError(`RTC topology ${label} page size must be from 1 to ${maximum}`);
+    }
+}
+
+/** A violation that outlasts the reruns refuses with the database's own error, not a retry wrapper. */
+async function rerunWhilePublisherRetired<Result>(insertCursors: () => Promise<Result>): Promise<Result> {
+    try {
+        return await RETIRED_PUBLISHER_RERUNS.run(insertCursors);
+    }
+    catch (error) {
+        throw error instanceof TryWithExhaustedError ? error.cause : error;
     }
 }
