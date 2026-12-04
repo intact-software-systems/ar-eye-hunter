@@ -36,6 +36,7 @@ import {
 } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { drainUntil } from '../../shared/advance-until.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -320,6 +321,8 @@ describe('an at-least-once send under backpressure, through the facade\'s admiss
         fixture.faults.inject(toBackpressureFault('rtc', 'until-cleared'));
 
         const handle = fixture.send('rtc', 'at-least-once');
+        // The admission signs the room send with real WebCrypto, which fake time does not run.
+        await drainUntil(() => handle.lifecycle().evidence.admittedAtMs !== undefined);
         await vi.advanceTimersByTimeAsync(200);
 
         // A retried attempt overwrites its row, so the not-ready outcome is read while the hold lasts.
