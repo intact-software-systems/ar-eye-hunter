@@ -70,6 +70,8 @@ export interface BrowserStateCacheLifecyclePort {
     hydrate(input: BrowserStateCacheLifecycle.HydrateInput): Promise<void>;
 }
 
+type ClientChangeRtcPort = Pick<BrowserStateCacheLifecycle.RtcGroupPort, 'ensureAllGroupsConnected'>;
+
 export namespace BrowserStateCacheLifecycle {
     export interface RtcGroupPort
         extends GroupSnapshotRtcSyncPort, Pick<WebRtcGroupManager, 'notifyOverlayTopologyChanged'> {}
@@ -102,8 +104,6 @@ export namespace BrowserStateCacheLifecycle {
         readonly groupStateDiagnostics: GroupStateSnapshotChangeSink;
     }
 }
-
-type ClientChangeRtcPort = Pick<BrowserStateCacheLifecycle.RtcGroupPort, 'ensureAllGroupsConnected'>;
 
 export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePort {
     readonly #snapshotAssembly = new StateSnapshotAssembly();

@@ -211,8 +211,8 @@ request identity, command hash, aggregate reference, revision, snapshot version,
 and event identity so the persisted public result cannot be substituted from a
 different command. Production effect IDs and kinds are projected without
 inventing evidence: the principal event for profile-instance, plus snapshot pages
-only for the principal's own live sessions (the benchmark's principals have no sessions and so
-no co-members: a co-member view row is not modelled, and a receipt listing one fails as an
+only for the principal's own live sessions (the benchmark's principals have no
+co-member sessions: a co-member view row is not modelled, and a receipt listing one fails as an
 effect without its exact ResourceInbox row),
 `group-presence-summary` for group mutations, the private `room-access` notification for
 each measured membership grant, and `rtc-topology-recompute` for topology-source. Receipt linkage records the command-specific immutable identity:
