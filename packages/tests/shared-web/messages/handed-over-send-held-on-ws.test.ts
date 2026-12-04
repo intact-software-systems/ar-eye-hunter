@@ -61,7 +61,7 @@ describe('a handed-over send whose WS copy is held too', () => {
                 evidence: {
                     attempts: [{ carrier: 'ws', outcome: 'not-ready', submissionAttempted: false }],
                     failure: { kind: 'expired' },
-                    reason: 'A held send reached the message deadline before an attempt could run.'
+                    reason: 'The message deadline passed while its send was held or waiting to retry.'
                 },
                 lateSettlementCount: 0
             });

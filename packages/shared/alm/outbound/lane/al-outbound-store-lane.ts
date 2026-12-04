@@ -5,6 +5,7 @@ import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { toKeyAsString, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
+import { toError } from '../../../resilience/to-error.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
 import type { ALCheckpointPort } from '../../checkpoint/al-checkpoint.ts';
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
@@ -17,6 +18,7 @@ import type { ALWorkObservationDeferral } from '../../work/al-work-handler.ts';
 import {
     AL_WORK_READINESS_MEMORY_MS,
     ALWorkHandler,
+    toALWorkFailureOutcome,
     type ALWorkAttemptResult,
     type ALWorkBatchDiagnostics,
     type ALWorkDiagnostics,
@@ -520,21 +522,34 @@ export class ALOutboundStoreLane<TPrepared> {
         });
     }
 
-    /** A watched row stays watched through its claim's attempt; a row released held or for a retry is watched anew. */
+    /**
+     * A watched row stays watched through its claim's attempt; a row released held or for a retry is watched anew,
+     * including one whose attempt threw, which the work handler releases as a retry.
+     */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
         const { heldSendDeadlines } = this.input;
         const workKey = toKeyAsString(settlement.claim.entry.key);
         heldSendDeadlines?.startAttempt(workKey);
-        const settled = await settleALOutboundClaim({
-            ...settlement,
-            claimRun: this.work.getClaimRun(settlement.claim.entry.key),
-            capture: this.input.runtime.receiptWorkCapture,
-            readNowMs: () => this.input.runtime.workClock.nowMs(),
-            timed: this.input.runtime.diagnostics !== undefined
-        });
-        this.claimRuns.push(...settled.runs);
-        heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.outcome);
-        return settled.outcome;
+        try {
+            const settled = await settleALOutboundClaim({
+                ...settlement,
+                claimRun: this.work.getClaimRun(settlement.claim.entry.key),
+                capture: this.input.runtime.receiptWorkCapture,
+                readNowMs: () => this.input.runtime.workClock.nowMs(),
+                timed: this.input.runtime.diagnostics !== undefined
+            });
+            this.claimRuns.push(...settled.runs);
+            heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.outcome);
+            return settled.outcome;
+        }
+        catch (error) {
+            heldSendDeadlines?.settleAttempt(
+                workKey,
+                settlement.observed.heldSend,
+                toALWorkFailureOutcome(toError(error))
+            );
+            throw error;
+        }
     }
 
     /** A deadline crossed during the read is expiry, not a defect: the work is dropped, not rejected. */

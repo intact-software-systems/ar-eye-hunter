@@ -218,6 +218,55 @@ describe('a held send at its deadline', () => {
         ]);
     });
 
+    it('a held send whose next attempt throws and whose retry backoff spans the deadline is stated expired once, with the diagnostic', async () => {
+        let attempts = 0;
+        const owner = openHeldSendOwner({
+            lane: 'durable',
+            sendPreparedMessage: async () => {
+                attempts += 1;
+                if (attempts === 1) {
+                    return NOT_READY;
+                }
+                throw new Error('Carrier threw');
+            }
+        });
+        const message = createOutboundMessage('held-then-thrown', { ttlMs: TTL_MS });
+
+        await enqueueOutboundOrThrow(owner.runtime, message);
+        await vi.advanceTimersByTimeAsync(3 * TTL_MS);
+
+        expect(attempts).toBeGreaterThan(1);
+        expect(owner.expiries(message.id.msgId)).toEqual([expect.objectContaining({ kind: 'expired', lane: 'durable' })]);
+        expect(owner.diagnostics()).toEqual([
+            toHeldSendExpired('durable', message.id.msgId, 'send-prepared', message.constraints!.expiresAtMs!)
+        ]);
+    });
+
+    it('a held send whose attempt throws once and whose retry is sent before the deadline states no expiry', async () => {
+        let attempts = 0;
+        const owner = openHeldSendOwner({
+            lane: 'durable',
+            sendPreparedMessage: async () => {
+                attempts += 1;
+                if (attempts === 1) {
+                    return NOT_READY;
+                }
+                if (attempts === 2) {
+                    throw new Error('Carrier threw');
+                }
+                return { status: 'sent', submissionAttempted: true };
+            }
+        });
+        const message = createOutboundMessage('thrown-then-sent', { ttlMs: 10 * TTL_MS });
+
+        await enqueueOutboundOrThrow(owner.runtime, message);
+        await vi.advanceTimersByTimeAsync(20 * TTL_MS);
+
+        expect(owner.sent(message.id.msgId)).toHaveLength(1);
+        expect(owner.expiries(message.id.msgId)).toEqual([]);
+        expect(owner.diagnostics()).toEqual([]);
+    });
+
     it('the watch reads the lane\'s work clock', async () => {
         const WORK_CLOCK_LEAD_MS = 200;
         const owner = openHeldSendOwner({ lane: 'durable', workNowMs: () => Date.now() + WORK_CLOCK_LEAD_MS });

@@ -169,7 +169,7 @@ describe('a receipt waits for its first frame', () => {
                     expect.objectContaining({
                         kind: 'expired',
                         msgId: fixture.message.id.msgId,
-                        detail: 'A held send reached the message deadline before an attempt could run.'
+                        detail: 'The message deadline passed while its send was held or waiting to retry.'
                     })
                 ])
             );

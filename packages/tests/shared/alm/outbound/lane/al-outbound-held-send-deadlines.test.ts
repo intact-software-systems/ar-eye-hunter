@@ -218,6 +218,145 @@ describe('the held-send deadlines', () => {
         expect(logged).toEqual([['AL outbound held-send deadline watch failed', new Error('clock closed')]]);
     });
 
+    it('a settle whose hold throws is contained', () => {
+        const logged = recordConsoleErrors();
+        const timers = createDefaultTimers();
+        const { deadlines } = createDeadlines({
+            capacity: 4,
+            timers: {
+                nowMs: () => timers.nowMs(),
+                schedule: () => {
+                    throw new Error('clock closed');
+                }
+            }
+        });
+        const released = toHeldSend('settle-throws', Date.now() + 100);
+
+        deadlines.settleAttempt(released.workKey, released, { status: 'retry' });
+
+        expect(logged).toEqual([['AL outbound held-send deadline watch failed', new Error('clock closed')]]);
+    });
+
+    it('a watched row whose attempt failed before its work decoded is watched again from its own hold', async () => {
+        const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
+        const held = toHeldSend('thrown', Date.now() + 100);
+        deadlines.hold(held);
+        deadlines.startAttempt(held.workKey);
+
+        deadlines.settleAttempt(held.workKey, undefined, { status: 'retry' });
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect(stated).toEqual(['thrown']);
+        expect(diagnosed).toEqual(['thrown']);
+    });
+
+    it('a watched row whose retry is then sent leaves nothing watched', async () => {
+        const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
+        const held = toHeldSend('retried', Date.now() + 100);
+        deadlines.hold(held);
+        deadlines.startAttempt(held.workKey);
+        deadlines.settleAttempt(held.workKey, undefined, { status: 'retry' });
+        deadlines.startAttempt(held.workKey);
+        deadlines.settleAttempt(held.workKey, held, { status: 'completed' });
+
+        await vi.advanceTimersByTimeAsync(200);
+        deadlines.recordSettlement(toExpiredFact('retried'));
+
+        expect(stated).toEqual([]);
+        expect(diagnosed).toEqual([]);
+    });
+
+    it('a retained attempt whose answer rejects is watched to its deadline', async () => {
+        const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
+        const retained = toHeldSend('rejected', Date.now() + 100);
+
+        deadlines.settleAttempt(retained.workKey, retained, {
+            status: 'retained',
+            settled: Promise.reject(new Error('commit failed'))
+        });
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect(stated).toEqual(['rejected']);
+        expect(diagnosed).toEqual(['rejected']);
+    });
+
+    it('a watched row whose claim decodes nothing past its deadline is stated; one that decodes nothing before it is not', async () => {
+        const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
+        const lapsed = toHeldSend('lapsed', Date.now() + 100);
+        const early = toHeldSend('early', Date.now() + 1_000);
+        deadlines.hold(lapsed);
+        deadlines.hold(early);
+        deadlines.startAttempt(lapsed.workKey);
+        deadlines.startAttempt(early.workKey);
+        await vi.advanceTimersByTimeAsync(200);
+
+        deadlines.settleAttempt(lapsed.workKey, undefined, { status: 'completed' });
+        deadlines.settleAttempt(early.workKey, undefined, { status: 'completed' });
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(stated).toEqual(['lapsed']);
+        expect(diagnosed).toEqual(['lapsed']);
+    });
+
+    it('an admission that answers the expired verdict on a watched row gets the diagnostic', async () => {
+        const { deadlines, stated, diagnosed } = createDeadlines({ capacity: 4 });
+        const held = toHeldSend('admission-expired', Date.now() + 100);
+        deadlines.hold(held);
+        deadlines.startAttempt(held.workKey);
+        await vi.advanceTimersByTimeAsync(200);
+
+        deadlines.recordSettlement({
+            kind: 'admission',
+            msgId: 'admission-expired',
+            traceId: 'trace-admission-expired',
+            verdict: { kind: 'expired', detail: 'The message deadline passed before its admission committed.' },
+            trackedReceiptAlgo: 'none'
+        });
+        deadlines.settleAttempt(held.workKey, held, { status: 'completed' });
+
+        expect(stated).toEqual([]);
+        expect(diagnosed).toEqual(['admission-expired']);
+    });
+
+    it('a stalled clock does not re-arm the watch at the remaining delay over and over', async () => {
+        const STALLED_AT_MS = Date.now();
+        let clockReads = 0;
+        const timers = createDefaultTimers();
+        const { deadlines, stated } = createDeadlines({
+            capacity: 4,
+            timers: {
+                nowMs: () => {
+                    clockReads += 1;
+                    return STALLED_AT_MS;
+                },
+                schedule: (run, delayMs) => timers.schedule(run, delayMs)
+            }
+        });
+        deadlines.hold(toHeldSend('stalled', STALLED_AT_MS + 10));
+
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        // At the remaining 10 ms the watch would pass about 100 times; doubling, it passes 7.
+        expect(stated).toEqual([]);
+        expect(clockReads).toBeLessThan(40);
+    });
+
+    it('a clock that stood still and moves again is stated within about as long as it stood still', async () => {
+        let nowMs = Date.now();
+        const timers = createDefaultTimers();
+        const { deadlines, stated } = createDeadlines({
+            capacity: 4,
+            timers: { nowMs: () => nowMs, schedule: (run, delayMs) => timers.schedule(run, delayMs) }
+        });
+        deadlines.hold(toHeldSend('resumed', nowMs + 10));
+
+        await vi.advanceTimersByTimeAsync(100);
+        nowMs += 100;
+        await vi.advanceTimersByTimeAsync(100);
+
+        expect(stated).toEqual(['resumed']);
+    });
+
     it('a hold whose row an attempt took and a hold of a message the page ended state nothing', async () => {
         const { deadlines, stated } = createDeadlines({ capacity: 4, ended: new Set(['ended']) });
         deadlines.hold(toHeldSend('released', Date.now() + 100));

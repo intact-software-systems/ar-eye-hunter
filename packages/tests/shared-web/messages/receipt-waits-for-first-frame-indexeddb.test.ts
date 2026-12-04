@@ -92,7 +92,7 @@ describe('a receipt waits for its first frame on the browser carriers, over Inde
                     state: 'expired',
                     evidence: {
                         failure: { kind: 'expired' },
-                        reason: 'A held send reached the message deadline before an attempt could run.'
+                        reason: 'The message deadline passed while its send was held or waiting to retry.'
                     }
                 }])
             );

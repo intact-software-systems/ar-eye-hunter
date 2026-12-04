@@ -23,6 +23,9 @@ import type { ALOutboundDurableEffectKind } from './settle-al-outbound-claim.ts'
  */
 export const AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT = 1_024;
 
+/** The longest a pass waits while the clock reads one value: the delay doubles from the remaining one up to this. */
+const STALLED_CLOCK_MAX_REARM_MS = 1_000;
+
 /** The work kinds that carry the message's own deadline, and so may state the message expired. */
 export type ALOutboundMessageDeadlineKind = Extract<
     ALOutboundDurableEffectKind,
@@ -104,9 +107,11 @@ interface ALOutboundHeldSendAttempt {
 export class ALOutboundHeldSendDeadlines {
     private readonly input: ALOutboundHeldSendDeadlines.Input;
     private readonly heldSends: BoundedDueSchedule<ALOutboundHeldSend>;
-    /** Watched rows under an attempt, by work key; at most as many as the lane's claims in flight. */
+    /** Watched rows under an attempt, by work key; every claim's settle, thrown or answered, removes its own. */
     private readonly attempts = new Map<string, ALOutboundHeldSendAttempt>();
     private cancelTimer: (() => void) | undefined;
+    /** The last pass that found nothing due: the clock's reading and the delay armed after it. */
+    private idlePass: Readonly<{ nowMs: number; delayMs: number; }> | undefined;
     private disposed = false;
 
     constructor(input: ALOutboundHeldSendDeadlines.Input) {
@@ -133,37 +138,26 @@ export class ALOutboundHeldSendDeadlines {
 
     /** A claim took the work row again: while its attempt runs, the attempt decides the row's fate. */
     startAttempt(workKey: string): void {
-        const watched = this.heldSends.take(workKey);
-        if (watched !== undefined) {
-            this.attempts.set(workKey, { heldSend: watched.value, stated: false });
-        }
+        this.contain(() => {
+            const watched = this.heldSends.take(workKey);
+            if (watched !== undefined) {
+                this.attempts.set(workKey, { heldSend: watched.value, stated: false });
+            }
+        });
     }
 
     /**
-     * Ends a claim's attempt: message work it released `not-ready` or for a retry is watched to its deadline. A retained
-     * attempt is followed to its answer, which the work handler owns, so a failed answer only ends the attempt here.
+     * Ends a claim's attempt, thrown or answered: message work it released `not-ready` or for a retry is watched to its
+     * deadline. A claim that decoded no work answers for the watched row it took. A retained attempt is followed to its
+     * answer; one that rejects is recovered by the work handler later, so its row is watched as a retry.
      */
     settleAttempt(workKey: string, heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void {
-        if (outcome.status === 'retained') {
-            outcome.settled.then(
-                (settled) => this.contain(() => this.settleAttempt(workKey, heldSend, settled)),
-                () => this.attempts.delete(workKey)
-            );
-            return;
-        }
-        const attempt = this.attempts.get(workKey);
-        this.attempts.delete(workKey);
-        if (heldSend === undefined || attempt?.stated === true) {
-            return;
-        }
-        if (outcome.status === 'not-ready' || outcome.status === 'retry') {
-            this.hold(heldSend);
-        }
+        this.contain(() => this.endAttempt(workKey, heldSend, outcome));
     }
 
     /** An `expired` the lane states itself, on a claim of a watched row, gets the diagnostic its lapse is owed. */
     recordSettlement(fact: ALOutboundSettlementFact): void {
-        if (fact.kind !== 'expired' || this.disposed) {
+        if (!isALOutboundExpiryFact(fact) || this.disposed) {
             return;
         }
         const owed = this.forgetMessage(fact.msgId);
@@ -180,30 +174,86 @@ export class ALOutboundHeldSendDeadlines {
         this.attempts.clear();
     }
 
+    private endAttempt(workKey: string, heldSend: ALOutboundHeldSend | undefined, outcome: ALWorkAttemptResult): void {
+        if (outcome.status === 'retained') {
+            outcome.settled.then(
+                (settled) => this.settleAttempt(workKey, heldSend, settled),
+                () => this.settleAttempt(workKey, heldSend, { status: 'retry' })
+            );
+            return;
+        }
+        const attempt = this.attempts.get(workKey);
+        this.attempts.delete(workKey);
+        const watched = heldSend ?? attempt?.heldSend;
+        if (watched === undefined || attempt?.stated === true) {
+            return;
+        }
+        if (outcome.status === 'not-ready' || outcome.status === 'retry') {
+            this.hold(watched);
+        }
+        else if (
+            heldSend === undefined && outcome.status === 'completed' &&
+            this.input.timers.nowMs() >= watched.deadlineAtMs
+        ) {
+            // The claim found the row past its deadline before it decoded and ended it silently.
+            this.stateLapse(watched);
+        }
+    }
+
     /**
      * Every hold arms the timer again from the clock as it reads now, so a page whose timers fell behind its clock
      * states a lapse at the next hold. A timer still armed for a row an attempt took finds nothing due.
      */
-    private arm(): void {
+    private arm(minDelayMs = 0): void {
         this.cancelTimer?.();
         const nextDueAtMs = this.heldSends.getNextDueAtMs();
         this.cancelTimer = nextDueAtMs === undefined
             ? undefined
-            : scheduleAtDeadline(this.input.timers, nextDueAtMs, () => this.stateDue());
+            : scheduleAtDeadline(
+                this.input.timers,
+                minDelayMs === 0 ? nextDueAtMs : Math.max(nextDueAtMs, this.input.timers.nowMs() + minDelayMs),
+                () => this.stateDue()
+            );
     }
 
     /** A statement that throws ends the pass; the timer armed after it states the rest. */
     private stateDue(): void {
         this.cancelTimer = undefined;
+        let nowMs: number | undefined;
+        let takenCount = 0;
         this.contain(() => {
-            const nowMs = this.input.timers.nowMs();
+            nowMs = this.input.timers.nowMs();
             for (let due = this.heldSends.takeDue(nowMs); due !== undefined; due = this.heldSends.takeDue(nowMs)) {
+                takenCount += 1;
                 this.stateLapse(due.value);
             }
         });
-        if (!this.disposed) {
-            this.contain(() => this.arm());
+        if (this.disposed) {
+            return;
         }
+        const stalledDelayMs = this.computeStalledDelayMs(takenCount, nowMs);
+        this.contain(() => this.arm(stalledDelayMs));
+    }
+
+    /**
+     * A clock that stopped (a closed server-clock session, until its lanes are disposed) answers the same remaining
+     * delay on every pass, so a pass that finds nothing due at the reading the last idle pass found waits twice as long
+     * as that one did, up to `STALLED_CLOCK_MAX_REARM_MS`. A live clock moves between passes and never meets it; a clock
+     * that stood still and moves again is stated within about as long as it stood still, at most that bound.
+     */
+    private computeStalledDelayMs(takenCount: number, nowMs: number | undefined): number {
+        const previous = this.idlePass;
+        this.idlePass = undefined;
+        const nextDueAtMs = this.heldSends.getNextDueAtMs();
+        if (takenCount > 0 || nowMs === undefined || nextDueAtMs === undefined) {
+            return 0;
+        }
+        const remainingMs = nextDueAtMs - nowMs;
+        const delayMs = previous?.nowMs === nowMs
+            ? Math.min(2 * Math.max(previous.delayMs, remainingMs), STALLED_CLOCK_MAX_REARM_MS)
+            : 0;
+        this.idlePass = { nowMs, delayMs: Math.max(delayMs, remainingMs) };
+        return delayMs;
     }
 
     private stateLapse(heldSend: ALOutboundHeldSend): void {
@@ -264,7 +314,7 @@ export function createDefaultALOutboundHeldSendDeadlines(
             input.settlements(
                 toALOutboundExpiredFact(
                     heldSend,
-                    'A held send reached the message deadline before an attempt could run.'
+                    'The message deadline passed while its send was held or waiting to retry.'
                 )
             ),
         writeDiagnostic: (heldSend) =>
@@ -288,6 +338,11 @@ function toALOutboundHeldSendExpiredDiagnostic(
         traceId: heldSend.traceId,
         corrId: heldSend.corrId
     };
+}
+
+/** A lane's statement that the message lapsed: its own `expired`, or an admission that answered the `expired` verdict. */
+function isALOutboundExpiryFact(fact: ALOutboundSettlementFact): boolean {
+    return fact.kind === 'expired' || (fact.kind === 'admission' && fact.verdict.kind === 'expired');
 }
 
 function statesALOutboundMessageDeadline(kind: ALOutboundDurableEffectKind): kind is ALOutboundMessageDeadlineKind {
