@@ -473,6 +473,124 @@
       }
     },
     {
+      "name": "theRosterListsOnlyAliceBeforeHerLoneSend",
+      "type": "http.poll-until",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 15000,
+          "backoffMs": 150,
+          "backoffMultiplier": 1.2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparison": "compatible-complete",
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "deriveTheLoneSendDeadline",
+      "type": "set",
+      "output": "loneSendExpiresAtMs",
+      "transform": {
+        "add": [
+          {
+            "timestamp": true
+          },
+          10000
+        ]
+      }
+    },
+    {
+      "name": "aliceSendsAloneBeforeTheOthersArrive",
+      "type": "ws.send",
+      "connection": "wsAlicePrimary",
+      "request": {
+        "send": {
+          "id": {
+            "v": 4,
+            "msgId": "lrsc-lone-{runId}",
+            "ts": 0,
+            "senderId": "{aliceSessionId}",
+            "sessionId": "{aliceSessionId}",
+            "traceId": "lrsc-lone-trace-{runId}"
+          },
+          "route": {
+            "topicId": "room.chat",
+            "resourceId": "lrsc-lone-{runId}",
+            "contextId": "{groupId}"
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "room",
+            "groupRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "groupId": "{groupId}"
+            },
+            "exceptPeerIds": [
+              "{aliceSessionId}"
+            ]
+          },
+          "delivery": {
+            "reliability": "at-least-once",
+            "ack": "receiver"
+          },
+          "constraints": {
+            "expiresAtMs": "{loneSendExpiresAtMs}"
+          },
+          "payload": {
+            "typeId": "chat.message.v1",
+            "contentType": "application/json",
+            "resource": "{\"text\":\"sent while alone in the room\",\"runId\":\"{runId}\"}"
+          }
+        }
+      }
+    },
+    {
+      "name": "aliceReceivesTheLoneSendAdmittedReceipt",
+      "type": "ws.wait",
+      "connection": "wsAlicePrimary",
+      "expect": {
+        "connection": "wsAlicePrimary",
+        "withinMs": 15000,
+        "message": {
+          "route": {
+            "topicId": "al-control"
+          },
+          "targets": {
+            "mode": "unicast",
+            "toPeerId": "{aliceSessionId}"
+          },
+          "payload": {
+            "typeId": "al.control.receipt.v1",
+            "resource": {
+              "msgId": "lrsc-lone-{runId}",
+              "phase": "admitted"
+            }
+          }
+        },
+        "consume": true,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ]
+      }
+    },
+    {
       "name": "createBobWsTicket",
       "type": "http",
       "connection": "secondary",
@@ -1259,7 +1377,8 @@
           "x-client-id": "{adminClientId}"
         },
         "outputs": {
-          "primaryRepublished": "body.groupFormation.metrics.wsLiveResend.republished"
+          "primaryRepublished": "body.groupFormation.metrics.wsLiveResend.republished",
+          "primaryRoomPublicationsToNobody": "body.groupFormation.metrics.wsRoomPublicationNoRecipientCount"
         }
       },
       "expect": {
@@ -1270,7 +1389,8 @@
             "metrics": {
               "wsLiveResend": {
                 "republished": "integer"
-              }
+              },
+              "wsRoomPublicationNoRecipientCount": "integer"
             }
           }
         }
@@ -1363,6 +1483,22 @@
         "comparators": [
           {
             "path": "republishedAcrossTheCluster",
+            "gte": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "assertThePrimaryCountedAlicesLoneSend",
+      "type": "assert",
+      "actual": {
+        "primaryRoomPublicationsToNobody": "{primaryRoomPublicationsToNobody}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "comparators": [
+          {
+            "path": "primaryRoomPublicationsToNobody",
             "gte": 1
           }
         ]
