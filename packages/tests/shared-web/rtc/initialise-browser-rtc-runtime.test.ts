@@ -47,7 +47,6 @@ import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-o
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
@@ -806,7 +805,6 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
 function createStartupGroupPeerLedger(): WebRtcGroupPeerLedger {
     return createTestGroupPeerLedger('self', {
         groupCache: groupStateSnapshotsRepository.readableGroupStateSnapshotCache(),
-        clientCache: clientStateSnapshotsRepository.readableClientStateSnapshotCache(),
         plannedOverlayCache: overlaysRepository.readablePlannedOverlayCache(),
         acceptedOverlayCache: overlaysRepository.readableAcceptedOverlayCache()
     });

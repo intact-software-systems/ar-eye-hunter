@@ -56,7 +56,7 @@ describe('group formation burst simulation', () => {
                 }
             );
             const clients = sessionIds.map((sessionId) =>
-                createSimulatedClient(sessionId, sessionIds, {
+                createSimulatedClient(sessionId, {
                     maxPeerConnections: MAX_CONCURRENT_PEER_CONNECTIONS
                 })
             );

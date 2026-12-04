@@ -5,7 +5,7 @@ import {
     createBrowserRtcHeldOfferReleases,
     createBrowserRtcPeerAdmission
 } from '@shared-web/browser/connection/create-browser-rtc-peer-admission.ts';
-import type { ClientInfo, OverlayInfo } from '@shared/api/api-config.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupLifecycleState } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -447,7 +447,6 @@ async function createFullCapRuntime(layouts: FullCapLayouts): Promise<AdmissionR
     });
     const groupPeerLedger = createTestGroupPeerLedger('self', {
         groupCache: new LatestRepository<string, GroupSnapshot>(),
-        clientCache: new LatestRepository<string, ClientInfo>(),
         plannedOverlayCache: plannedOverlays,
         acceptedOverlayCache: acceptedOverlays
     });
@@ -586,7 +585,6 @@ async function createAdmissionRuntime(scenario: AdmissionScenario): Promise<Admi
     }
     const groupPeerLedger = createTestGroupPeerLedger('self', {
         groupCache: new LatestRepository<string, GroupSnapshot>(),
-        clientCache: new LatestRepository<string, ClientInfo>(),
         plannedOverlayCache: plannedOverlays,
         acceptedOverlayCache: acceptedOverlays
     });

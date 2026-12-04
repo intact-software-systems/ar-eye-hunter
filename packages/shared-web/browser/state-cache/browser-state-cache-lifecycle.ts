@@ -73,9 +73,7 @@ export interface BrowserStateCacheLifecyclePort {
 
 export namespace BrowserStateCacheLifecycle {
     export interface RtcGroupPort
-        extends
-            GroupSnapshotRtcSyncPort,
-            Pick<WebRtcGroupManager, 'notifyClientPresenceChanged' | 'notifyOverlayTopologyChanged'> {}
+        extends GroupSnapshotRtcSyncPort, Pick<WebRtcGroupManager, 'notifyOverlayTopologyChanged'> {}
 
     export interface InitialiseInput {
         readonly inbox: StateCacheInboxSource;
@@ -209,7 +207,6 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
     private installStateRepositoryObservers(
         next: BrowserStateCacheLifecycle.ObserverContext
     ): void {
-        const { webRtcGroupManager } = next;
         if (this.hasMatchingObserverContext(next)) {
             return;
         }
@@ -222,8 +219,8 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
         this.#observersUnsubscribe?.();
         this.#observerContext = next;
 
-        const unsubscribeClient = this.observeClientStateChanges(webRtcGroupManager);
-        const unsubscribeCoMembers = this.observeClientCoMemberViewChanges(webRtcGroupManager);
+        const unsubscribeClient = this.observeClientStateChanges();
+        const unsubscribeCoMembers = this.observeClientCoMemberViewChanges();
         const unsubscribeGroup = this.observeGroupStateChanges(next);
 
         this.#observersUnsubscribe = () => {
@@ -250,9 +247,7 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
             context.groupStateDiagnostics === next.groupStateDiagnostics;
     }
 
-    private observeClientStateChanges(
-        webRtcGroupManager: Pick<BrowserStateCacheLifecycle.RtcGroupPort, 'notifyClientPresenceChanged'>
-    ): () => void {
+    private observeClientStateChanges(): () => void {
         return clientStateSnapshotsRepository.onClientStateSnapshotChange((change) => {
             const snapshot = change.snapshot;
             if (
@@ -263,29 +258,21 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
                 return;
             }
 
-            return this.trackClientChange(webRtcGroupManager, toClientCoMemberView(snapshot));
+            return this.trackClientChange(toClientCoMemberView(snapshot));
         });
     }
 
-    private observeClientCoMemberViewChanges(
-        webRtcGroupManager: Pick<BrowserStateCacheLifecycle.RtcGroupPort, 'notifyClientPresenceChanged'>
-    ): () => void {
+    private observeClientCoMemberViewChanges(): () => void {
         return clientCoMemberViewsRepository.onClientCoMemberViewChange((change) => {
             if (change.kind === ObservableValueEventType.Refreshed || change.manager !== undefined || !change.view) {
                 return;
             }
-            return this.trackClientChange(webRtcGroupManager, change.view);
+            return this.trackClientChange(change.view);
         });
     }
 
-    private trackClientChange(
-        webRtcGroupManager: Pick<BrowserStateCacheLifecycle.RtcGroupPort, 'notifyClientPresenceChanged'>,
-        view: ClientCoMemberView
-    ): Promise<void> {
-        return this.trackStateRepositoryObserverTask((async () => {
-            await webRtcGroupManager.notifyClientPresenceChanged();
-            await this.notifyStateCacheChange({ clients: [view], groups: [] });
-        })());
+    private trackClientChange(view: ClientCoMemberView): Promise<void> {
+        return this.trackStateRepositoryObserverTask(this.notifyStateCacheChange({ clients: [view], groups: [] }));
     }
 
     private observeGroupStateChanges(context: BrowserStateCacheLifecycle.ObserverContext): () => void {

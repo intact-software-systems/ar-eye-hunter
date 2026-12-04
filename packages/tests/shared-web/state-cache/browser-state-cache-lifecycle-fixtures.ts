@@ -22,7 +22,6 @@ import { createTestGroup } from '../../create-test-group.ts';
 
 export function createWebRtcGroupManager() {
     return {
-        notifyClientPresenceChanged: vi.fn<BrowserStateCacheLifecycle.RtcGroupPort['notifyClientPresenceChanged']>(async () => undefined),
         notifyOverlayTopologyChanged: vi.fn<BrowserStateCacheLifecycle.RtcGroupPort['notifyOverlayTopologyChanged']>(async () => undefined),
         acceptGroupUpdate: vi.fn<BrowserStateCacheLifecycle.RtcGroupPort['acceptGroupUpdate']>(async () => undefined),
         ensureAllGroupsConnected: vi.fn<BrowserStateCacheLifecycle.RtcGroupPort['ensureAllGroupsConnected']>(async () => undefined),

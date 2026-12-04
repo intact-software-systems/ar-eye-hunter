@@ -282,15 +282,6 @@ const fixedB04 = [
         ]
     ],
     [
-        'group-manager-state',
-        'packages/shared-rtc-bench/workloads/group-coordination/webrtc-group-manager-state-bench.ts',
-        [
-            ['clients', '--rtc-clients', 'nonnegative-integer', 5000],
-            ['desired', '--rtc-desired', 'nonnegative-integer', 1000],
-            ['lookups', '--rtc-lookups', 'nonnegative-integer', 20]
-        ]
-    ],
-    [
         'group-manager-peer-owners',
         'packages/shared-rtc-bench/workloads/group-coordination/' +
         'webrtc-group-manager-peer-owners-bench.ts',

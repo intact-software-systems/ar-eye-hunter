@@ -204,7 +204,6 @@ describe('browser state cache lifecycle scope filtering', () => {
 
         expect(clientCoMemberViewsRepository.getAllClientCoMemberViews()).toEqual([view]);
         expect(clientStateSnapshotsRepository.getAllClientStateSnapshots()).toEqual([]);
-        expect(manager.notifyClientPresenceChanged).toHaveBeenCalledOnce();
         expect(listener).toHaveBeenCalledWith({ clients: [view], groups: [] });
         unsubscribe();
     });
