@@ -34,7 +34,7 @@ describe('a handed-over send whose WS copy is held too', () => {
     });
 
     it.each(['volatile', 'local-outbox'] as const)(
-        'on the %s lane it sends nothing, keeps no receipt row and states no terminal fact before its deadline; at the deadline its lane states it expired, and nothing leaves once the hold lifts',
+        'on the %s lane it sends nothing, keeps no receipt row and states no terminal fact before its deadline; it reads submitted until its deadline and expired after it, and nothing leaves once the hold lifts',
         async (durability) => {
             const sender = await openPresentWsHoldSender();
             sender.faults.inject(sender.hold);
