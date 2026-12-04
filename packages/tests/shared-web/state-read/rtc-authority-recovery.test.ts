@@ -432,8 +432,7 @@ describe('the roster fence at an RTC receiver', () => {
             expect.objectContaining({
                 msgId: message.id.msgId,
                 cause: 'hop-refused',
-                hopPeerId: 'receiver',
-                nackReason: 'membership-fenced'
+                refusals: [{ peerId: 'receiver', reason: 'membership-fenced' }]
             })
         ]);
     });

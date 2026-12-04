@@ -64,6 +64,7 @@ function publishAlmEvents(ports: RallarDiagnosticsPortsInput): void {
         carrier: 'rtc',
         outcome: 'unauthorized',
         reason: 'unauthorized',
+        fromPeerId: 'sender-1',
         traceId: 'trace-msg-1',
         corrId: 'msg-1'
     });
@@ -362,6 +363,7 @@ it('retains delivery results, retry outcomes and receipts with ALM recording Off
         expectedRecipientPeerIds: ['peer-1'],
         confirmedRecipientPeerIds: ['peer-1'],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: true,
         traceId: 'trace-alm-recording'

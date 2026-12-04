@@ -203,6 +203,31 @@ interface AlmReloadSendAdmission {
     readonly rejected: boolean;
 }
 
+/** What the page's stores and the payload say of one send before its row exists. */
+interface AlmReloadSendStorageVerdict {
+    readonly requestedDurability: NonNullable<RallarBlackBoxTestMessagesSendCommand['durability']>;
+    readonly durable: boolean;
+    readonly checkpointed: boolean;
+    readonly quotaHeld: boolean;
+    readonly storageRefused: boolean;
+    readonly downgraded: boolean;
+    readonly cause: 'checkpoint-lag' | 'quota';
+    readonly rejected: boolean;
+}
+
+interface AlmReloadPortMessageInput extends AlmReloadSendStorageVerdict {
+    readonly command: RallarBlackBoxTestMessagesSendCommand;
+    readonly payload: AlmReloadAdmissionPayload;
+    readonly msgId: string;
+    readonly capacityRefused: boolean;
+}
+
+/** The page identity a port command answers with. */
+interface PortIdentity {
+    readonly document: { readonly origin: string; readonly timeOrigin: number; };
+    readonly session: { readonly clientId: PortRole; readonly sessionId: string; };
+}
+
 /** Controlled external facts prove recipe/control composition, never native storage or transport behavior. */
 export class AlmReloadPorts {
     now = 1_000;
@@ -343,36 +368,12 @@ export class AlmReloadPorts {
     ): RallarBlackBoxTestCommandOutcome | Promise<RallarBlackBoxTestCommandOutcome | undefined> | undefined {
         this.settleCheckpoints();
         this.settleGapRenewals();
-        const document = { origin: 'https://fixture.test', timeOrigin: role === 'sender' ? this.senderDocument : 50 };
-        const participant = this.participants.find((participant) => participant.role === role);
-        assert(participant);
-        const session = { clientId: role, sessionId: participant.sessionId };
+        const { document, session } = this.readPortIdentity(role);
         switch (command.kind) {
             case 'http.request':
                 return this.requestGroup(role, command);
             case 'rtc.connect':
-                this.volatileSessions[role].connect(
-                    decodeBlackBoxRallarConfigFields(command.rallar ?? {}).almVolatileLimits ??
-                        AL_VOLATILE_SESSION_LIMITS
-                );
-                this.acceptedLayoutSince.set(role, this.now);
-                if (role === 'receiver') {
-                    this.recoveryOwnerInstalled = command.rallar?.recoveryOwner === 'record';
-                }
-                if (role === 'sender') {
-                    const namedLimits = command.rallar?.almPublicationLimits;
-                    if (namedLimits === undefined) {
-                        this.publicationLane.connect(AL_PUBLICATION_STAGE_LIMITS);
-                    }
-                    else {
-                        const limits = decodeAlmReloadPublicationLimits(namedLimits);
-                        assert(limits.right);
-                        this.publicationLane.connect(limits.right);
-                    }
-                }
-                this.reportStoreRecoveries(role, session.sessionId);
-                this.deliverRecoveredOriginals(role);
-                return { status: 'ok', value: { document, ...session } };
+                return this.connectPort(role, command, { document, session });
             case 'formation.readiness':
                 return this.readFormationReadiness(role);
             case 'health':
@@ -388,12 +389,7 @@ export class AlmReloadPorts {
             case 'messages.received':
                 return this.executeMessagesPort(role, command);
             case 'close':
-                this.volatileSessions[role].close();
-                this.acceptedLayoutSince.delete(role);
-                if (role === 'sender') {
-                    this.publicationLane.close();
-                }
-                return { status: 'ok', value: { status: 'closed' } };
+                return this.closePort(role);
             case 'barrier':
                 return this.releaseBarrier(role, command.barrierId);
             case 'wait':
@@ -404,6 +400,52 @@ export class AlmReloadPorts {
             default:
                 throw new Error(`Unexpected external fixture port: ${command.kind}`);
         }
+    }
+
+    private readPortIdentity(role: PortRole): PortIdentity {
+        const document = { origin: 'https://fixture.test', timeOrigin: role === 'sender' ? this.senderDocument : 50 };
+        const participant = this.participants.find((participant) => participant.role === role);
+        assert(participant);
+        const session = { clientId: role, sessionId: participant.sessionId };
+        return { document, session };
+    }
+
+    private connectPort(
+        role: PortRole,
+        command: PortCommand<'rtc.connect'>,
+        { document, session }: PortIdentity
+    ): RallarBlackBoxTestCommandOutcome {
+        this.volatileSessions[role].connect(
+            decodeBlackBoxRallarConfigFields(command.rallar ?? {}).almVolatileLimits ??
+                AL_VOLATILE_SESSION_LIMITS
+        );
+        this.acceptedLayoutSince.set(role, this.now);
+        if (role === 'receiver') {
+            this.recoveryOwnerInstalled = command.rallar?.recoveryOwner === 'record';
+        }
+        if (role === 'sender') {
+            const namedLimits = command.rallar?.almPublicationLimits;
+            if (namedLimits === undefined) {
+                this.publicationLane.connect(AL_PUBLICATION_STAGE_LIMITS);
+            }
+            else {
+                const limits = decodeAlmReloadPublicationLimits(namedLimits);
+                assert(limits.right);
+                this.publicationLane.connect(limits.right);
+            }
+        }
+        this.reportStoreRecoveries(role, session.sessionId);
+        this.deliverRecoveredOriginals(role);
+        return { status: 'ok', value: { document, ...session } };
+    }
+
+    private closePort(role: PortRole): RallarBlackBoxTestCommandOutcome {
+        this.volatileSessions[role].close();
+        this.acceptedLayoutSince.delete(role);
+        if (role === 'sender') {
+            this.publicationLane.close();
+        }
+        return { status: 'ok', value: { status: 'closed' } };
     }
 
     /** Advance only the fixture-owned publication clock and unread arrivals; the real runtime judges the wait. */
@@ -686,22 +728,26 @@ export class AlmReloadPorts {
             { storeId: `browser-rtc-overlay-checkpoint:${sessionId}`, rows: checkpointed.filter(overRtc) }
         ];
         for (const { storeId, rows } of stores) {
-            this.sender.recordEvent({
-                kind: 'diagnostic',
-                topic: 'rallar.browser.alm.storage',
-                payload: {
-                    data: {
-                        kind: 'recovery',
-                        storeId,
-                        outcome: {
-                            kind: 'restored',
-                            claimed: rows.filter(isHeldOriginal).length,
-                            expired: rows.filter((message) => message.state === 'expired').length
-                        }
+            this.reportStoreRecovery(storeId, rows);
+        }
+    }
+
+    private reportStoreRecovery(storeId: string, rows: readonly PortMessage[]): void {
+        this.sender.recordEvent({
+            kind: 'diagnostic',
+            topic: 'rallar.browser.alm.storage',
+            payload: {
+                data: {
+                    kind: 'recovery',
+                    storeId,
+                    outcome: {
+                        kind: 'restored',
+                        claimed: rows.filter(isHeldOriginal).length,
+                        expired: rows.filter((message) => message.state === 'expired').length
                     }
                 }
-            });
-        }
+            }
+        });
     }
 
     /** The checkpoint timer, run on every fixture step and sleep: a row unsaved for one interval is written. */
@@ -832,14 +878,7 @@ export class AlmReloadPorts {
             this.reportCheckpointLag(message);
         }
         if (command.payload.revision === 'replacement') {
-            for (const prior of this.messages) {
-                if (
-                    prior.command.typeId === command.typeId && isJsonRecordValue(prior.command.payload) &&
-                    prior.command.payload.revision === 'old'
-                ) {
-                    prior.state = 'superseded';
-                }
-            }
+            this.supersedeOldRevisions(command.typeId);
         }
         this.route(message, rejected);
         return {
@@ -857,6 +896,18 @@ export class AlmReloadPorts {
                 ...toPortMessageTrace(message)
             }
         };
+    }
+
+    /** A replacement revision supersedes every older revision of its type. */
+    private supersedeOldRevisions(typeId: RallarBlackBoxTestMessagesSendCommand['typeId']): void {
+        for (const prior of this.messages) {
+            if (
+                prior.command.typeId === typeId && isJsonRecordValue(prior.command.payload) &&
+                prior.command.payload.revision === 'old'
+            ) {
+                prior.state = 'superseded';
+            }
+        }
     }
 
     /**
@@ -909,6 +960,24 @@ export class AlmReloadPorts {
     ): AlmReloadSendAdmission {
         const msgId = `port-message-${this.messages.length + 1}`;
         const capacityRefused = !this.volatileSessions.sender.admit(command, msgId, this.now);
+        const verdict = this.computeSendStorageVerdict(command, payload, capacityRefused);
+        const message = this.createPortMessage({ ...verdict, command, payload, msgId, capacityRefused });
+        return {
+            message,
+            capacityRefused,
+            durable: verdict.durable,
+            checkpointed: verdict.checkpointed,
+            quotaHeld: verdict.quotaHeld,
+            storageRefused: verdict.storageRefused,
+            rejected: verdict.rejected
+        };
+    }
+
+    private computeSendStorageVerdict(
+        command: RallarBlackBoxTestMessagesSendCommand,
+        payload: AlmReloadAdmissionPayload,
+        capacityRefused: boolean
+    ): AlmReloadSendStorageVerdict {
         const requestedDurability = command.durability ?? 'volatile';
         const durable = requestedDurability !== 'volatile';
         const checkpointed = command.durability === 'local-checkpoint';
@@ -919,8 +988,14 @@ export class AlmReloadPorts {
         const downgraded = durable && unavailable && command.onStorageUnavailable === 'volatile';
         const cause = checkpointed ? 'checkpoint-lag' : 'quota';
         const rejected = payload.marker === 'bounded-rejection' || capacityRefused || storageRefused;
+        return { requestedDurability, durable, checkpointed, quotaHeld, storageRefused, downgraded, cause, rejected };
+    }
+
+    private createPortMessage(input: AlmReloadPortMessageInput): PortMessage {
+        const { command, payload, msgId, capacityRefused, requestedDurability, cause } = input;
+        const { checkpointed, storageRefused, downgraded, rejected } = input;
         const recipientRoles = resolvePortRecipientRoles(command, this.participants, this.group);
-        const message: PortMessage = {
+        return {
             command,
             msgId,
             admittedAtMs: this.now,
@@ -952,15 +1027,6 @@ export class AlmReloadPorts {
             carrierFallback: undefined,
             reason: undefined,
             durabilityDowngrade: downgraded ? { requested: requestedDurability, cause } : undefined
-        };
-        return {
-            message,
-            capacityRefused,
-            durable,
-            checkpointed,
-            quotaHeld,
-            storageRefused,
-            rejected
         };
     }
 
@@ -1179,6 +1245,7 @@ export class AlmReloadPorts {
             carrier: 'ws',
             outcome: handedOver.outcome,
             reason: handedOver.reason,
+            fromPeerId: 'sender',
             ...toPortMessageTrace(message)
         });
     }
@@ -1210,6 +1277,7 @@ export class AlmReloadPorts {
             carrier: 'rtc',
             outcome: 'rejected',
             reason: 'not-yet-in-sync: Awaiting the required room snapshot version',
+            fromPeerId: 'sender',
             ...toPortMessageTrace(message)
         });
     }
@@ -1323,6 +1391,7 @@ export class AlmReloadPorts {
             carrier: 'rtc',
             outcome: 'not-handled',
             reason: 'resync-required',
+            fromPeerId: 'sender',
             ...toPortMessageTrace(message)
         });
         if (this.recoveryOwnerInstalled) {
@@ -1364,6 +1433,7 @@ export class AlmReloadPorts {
             carrier: replay.carrier,
             outcome: 'not-handled',
             reason: 'duplicate',
+            fromPeerId: 'sender',
             ...toPortMessageTrace(original)
         });
         return {
@@ -1587,6 +1657,7 @@ function toPortDeliveryObservation(
         expectedRecipientPeerIds: message?.receiptEvidence.expectedRecipientPeerIds ?? [],
         confirmedRecipientPeerIds: message?.receiptEvidence.confirmedRecipientPeerIds ?? [],
         unconfirmedRecipientPeerIds: message?.receiptEvidence.unconfirmedRecipientPeerIds ?? [],
+        refusedRecipientPeerIds: message?.receiptEvidence.refusedRecipientPeerIds ?? [],
         outsideAudienceRecipientPeerIds: message?.receiptEvidence.outsideAudienceRecipientPeerIds ?? [],
         attempts: message?.attemptCarriers.length ?? 0,
         attemptCarriers: message?.attemptCarriers ?? [],
@@ -1680,6 +1751,7 @@ function createInitialPortReceiptEvidence(
         expectedRecipientPeerIds,
         confirmedRecipientPeerIds: [],
         unconfirmedRecipientPeerIds: expectedRecipientPeerIds,
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: []
     };
 }
@@ -1722,6 +1794,7 @@ function computePortAcknowledgement(
         expectedRecipientPeerIds: receiptEvidence.expectedRecipientPeerIds,
         confirmedRecipientPeerIds: receiptEvidence.confirmedRecipientPeerIds,
         unconfirmedRecipientPeerIds: receiptEvidence.unconfirmedRecipientPeerIds,
+        refusedRecipientPeerIds: receiptEvidence.refusedRecipientPeerIds,
         outsideAudienceRecipientPeerIds: receiptEvidence.outsideAudienceRecipientPeerIds,
         complete: receiptEvidence.unconfirmedRecipientPeerIds.length === 0,
         traceId: toPortMessageTrace(message).traceId

@@ -75,7 +75,10 @@ is cached, at the dequeue that first has it otherwise), and the sent policy adop
 [`computeRtcReceiptKeyRefusal`](../../multicast/receipt-proof/compute-rtc-receipt-key-refusal.ts) refuses that
 plan's leg `unsupported`, so a fallback carrier takes it, when the page holds no WebCrypto, a counted session the
 snapshot names live registered no publication key, or a unicast names no room; a send that counts nobody is not
-judged.
+judged. A held send whose audience was frozen before it was held is judged the same way by every stored plan until its
+row is signed: its stored frame carries no proof until a dispatch signs it, and a dispatch signs only a plan this refusal
+let through, so a signed row is left alone. A replay of such a send while its room is keyless is answered
+`refused`/`unsupported`, as a replay of an unfrozen held send is.
 A hint names what is missing as inclusive `ALSeqRange` `{ from, to }` ranges (`missingRanges`, at
 most `AL_MESSAGE_RESOURCE_LIMITS.repairRanges` = 128, the most a 256 window can hold), as the
 `al.control.nack.v5` and `al.control.repair.v3` payloads and the planner's NACK plan do;
@@ -1390,7 +1393,7 @@ its `corrId`, so on a receipt they follow `phase`.
 
 Every receipt row states its `acknowledgement` settlement through `toALOutboundAcknowledgementFact`.
 Under `hop` and `subtree` the row counts next hops, so its peers are both the hop lists and the
-expected, confirmed and unconfirmed recipient lists. Under `receiver` and `leader` the row counts the frozen
+expected, confirmed, unconfirmed, refused and outside recipient lists. Under `receiver` and `leader` the row counts the frozen
 logical audience, the handle reads `acknowledged` only once every expected recipient is confirmed, and the hop
 lists are the local hop view (`OverlayTree`): the next hops the captured ack plan names
 (`nextHopPeerIds`), of which those whose own completion ACK is in the ACK history are confirmed. A relay
@@ -1809,7 +1812,7 @@ Every receipt this owner tracks ends in a settlement (S3b, D63, D64):
 - **Budget exhaustion.** When the last `ack-timeout` window closes with the budget spent (`attempts >= maxAttempts`),
   [`ALOutboundRepairAdmission`](./al-outbound-repair-admission.ts) ends the message in one commit (below), deleting the
   repair-attempt row and keeping the pending-ACK row, and, once it lands, states `receipt-exhausted` with the row's
-  confirmed and unconfirmed peers (next hops under `hop`/`subtree`, logical recipients under `receiver` and `leader`).
+  confirmed, refused, unconfirmed and outside peers (next hops under `hop`/`subtree`, logical recipients under `receiver` and `leader`).
   The handle reads `failed` and keeps who confirmed. The message is marked ended, so the fact is stated once across
   replays and reloads and a late ACK is refused and completes nothing. Under persistent loss a revealing message whose
   recipient holds it buffered behind the gap is never confirmed (that recipient answers no copy until the release), so
@@ -1827,10 +1830,11 @@ Every receipt this owner tracks ends in a settlement (S3b, D63, D64):
 - **The first hop.** A WS client's first-hop wait whose retries are spent ends the message and states
   `receipt-exhausted`; a receipt from the server ends the wait instead and leaves the receipt to the server
   ([Server receipts on WS](#server-receipts-on-ws)), and the server's `not-yet-in-sync` ends it with nothing stated.
-- **A hop that refuses for good.** An admitted `expired`, `unauthorized`, `membership-fenced` or `stale` NACK
-  removes the row and ends the message;
-  the commit states the incomplete acknowledgement, then `receipt-exhausted`. `resync-required` keeps its
-  `relay-rejected` (D50).
+- **A hop that refuses for good.** An admitted terminal NACK in its recipient's own word records that recipient in
+  the row's refused list (R10, above). The commit that leaves the receipt owing nobody but refused peers ends the
+  message and keeps the row; it states the incomplete acknowledgement, then `receipt-exhausted` with
+  `cause: 'hop-refused'` and every refusal. The trusted server's terminal NACK removes the row and ends the message at
+  once. `resync-required` keeps its `relay-rejected` (D50).
 - **Completion at a re-plan.** A retry whose plan replaces the expected set (the RTC missing-recipient
   repair, under `hop` and `receiver`) and so completes the row deletes it, marks the message ended and states the
   acknowledgement that completed it; the copies that dispatch queued meet the marker at `readSendGuards` and are never
@@ -1933,8 +1937,9 @@ read, and the handle settles `rejected` with nothing handed to WS. Only a revoke
 readable snapshot the room's own planning decides, as for any stored send. A dequeue also ends an `unsupported` re-plan,
 as it ends `no-publish-grant` (S8ii-R2): a held send its carrier cannot take at its freezing dequeue (a keyless counted
 recipient, a room past the RTC room limit, or any other `unsupported` refusal met there) settles `rejected`, ended in
-the dequeue's own commit, and the fallback does not take it, since no fallback-capable leg is ever held. The site is the
-re-plan's own (`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an
+the dequeue's own commit, and the fallback does not take it, since no fallback-capable leg is ever held. A held send
+frozen before it was held ends so too when the dequeue that first has its room meets a keyless counted recipient. The
+site is the re-plan's own (`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an
 `unsupported` re-plan, so the receipt still runs on to `receipt-exhausted`, which the fallback takes, and an
 `unauthorized` re-plan keeps its silent drop at every site. A dequeue whose read holds the message's open receipt row
 (`dequeue-open-receipt`,
@@ -1957,28 +1962,41 @@ reader treats a complete receipt as ended.
 `stale`, `resync-required`, `membership-fenced`, `held-by-other`, `unsupported`, `no-publish-grant`;
 [`isALTerminalNackReason`](../delivery/is-al-terminal-nack-reason.ts)) refuses only in its recipient's own word
 (`fromPeerId` equal to `logicalRecipientPeerId`, `isALOwnWord`): no relay carries a terminal NACK, so one sent for
-another recipient refuses neither that recipient nor its sender. That peer is refused while it is unconfirmed: a
-confirmation outranks a refusal, as does an outside-audience answer, so a refused peer that later answers
-`not-subscribed` is outside the audience and the receipt can then complete; a peer the receipt does not count has no
-part to refuse. The refusal is read from the message's NACK history, the row every admitted NACK already writes; the
-receipt row has no refused class and lists a refused peer as unconfirmed
-([`to-al-outbound-receipt-classes.ts`](./control/to-al-outbound-receipt-classes.ts)). A peer's terminal NACK that
-leaves the receipt owing another peer is stored and ends nothing: the row, its timer, the repair-attempt row, the
-first-hop wait and the message stay, and nothing is stated. The ack-timeout retry targets only the peers still owed and
-names the refused ones to the planner (`refusedPeerIds`): over RTC the origin sends a refused hop no retry and routes
-none through it, so its own retry reaches no recipient reachable only through that hop, though a copy another hop
-forwards under the unchanged frozen audience can still reach the refused one. A receipt that owes nobody but refused
-peers ends `receipt-exhausted` with `cause: 'hop-refused'`, naming the hop that sent the last refusal of its history and
-that refusal's reason: at that refusal's own commit, as before, or, whenever its last answer is not a refusal (a
-confirmation or an outside-audience answer), at its next ACK timeout, since neither of those admissions reads the NACK
-history for refusals, or at an earlier terminal NACK that refuses nobody (a confirmed peer's, or one not in its
-recipient's own word), which still names that last refusal
-([`resolveALOutboundRemovingRefusal`](./control/to-al-outbound-receipt-exhausted-fact.ts)). The trusted server's
-terminal NACK and a relay rejection end the whole send at once, whatever the receipt still owes: the server's names the
-server, whatever refusals the history holds, and a relay rejection states `relay-rejected`. A terminal NACK for a send
-with no receipt row is unchanged. A refusal is forgotten when it leaves the message's NACK history, by its bound
-of the last 256 NACKs or by the control-history retention (`controlHistoryTtlMs`), whichever comes first; the peer is
-then owed again.
+another recipient refuses neither that recipient nor its sender. That peer is refused while the receipt still owes it,
+and the refusal is kept in the receipt row: `refusedPeers`, each `{ peerId, reason }` in the order admitted, one entry
+per peer, the first refusal standing (approved by the maintainer on 2026-12-03, question A of R10). The row's peers fall
+in four classes that partition the expected peers
+([`toALOutboundReceiptClasses`](./control/to-al-outbound-receipt-classes.ts)): confirmed, refused, outside the
+audience, and unconfirmed, the peers still owed. A confirmation outranks a refusal, as does an outside-audience
+answer: a refused peer that later confirms, or answers `not-subscribed`, by that NACK or by the hop-end that confirms
+nobody and stands for it (its own, or one a peer a relayed NACK may come from forwards), leaves the refused list. Every
+outside-audience answer moves a recipient that
+[`toALOutboundUnsettledPeerIds`](./control/to-al-outbound-receipt-classes.ts) names, one still owed or refused. A peer
+the receipt does not count, one already confirmed, outside or refused, has no part to refuse. A peer's refusal that leaves the
+receipt owing another peer sets the row and states its open acknowledgement, listing the peer under
+`refusedRecipientPeerIds`; the row's timer, the repair-attempt row, the first-hop wait and the message stay. The
+ack-timeout retry targets only the unconfirmed peers and names the refused ones to the planner (`refusedPeerIds`):
+over RTC the origin sends a refused hop no retry and routes none through it, so its own retry reaches no recipient
+reachable only through that hop, though a copy another hop forwards under the unchanged frozen audience can still
+reach the refused one. A receipt that owes nobody and that somebody refused ends in the commit that brings it there,
+whichever control it admits -- a refusal, a confirmation or an outside-audience answer: the message ends, the receipt's
+timer and the repair-attempt row go, the row stays as the final snapshot, and the commit states the acknowledgement,
+then `receipt-exhausted` with `cause: 'hop-refused'` and `refusals`, every refusal of the row in the order admitted. A
+receipt anybody refused never completes. A terminal NACK that refuses nobody leaves a receipt that still owes anyone as
+it is, and removes one that owes nobody: one whose every recipient is outside the audience, naming its own sender, or
+one a re-plan left owing nobody but refused peers, naming every refusal the row holds. The trusted
+server's terminal NACK and a relay rejection end the whole send at once, whatever the receipt still owes: the server's
+names the server alone, and a relay rejection states `relay-rejected`. A terminal NACK for a send with no receipt row
+is unchanged. The ack timeout keeps one safety net: a re-plan that replaces the expected set can leave a row owing
+nobody but refused peers, which its next timeout ends the same way (a targeted RTC repair under any mode but
+`subtree` replaces the expected set with the one peer that asked, which may be one that refused). A row an earlier
+build wrote without `refusedPeers` does not decode, and an earlier build reads a row this one wrote as corrupt too,
+since the decoder refuses an unknown field: either fails closed with `ALAdmissionCorruptionError` on every read of that
+message's receipt row. A control for the message throws, its timer ends for good on the corrupt record, a cancel
+states `cancelled` but stores no end, a hand-over throws, and the page's disposal reports the failed end; nothing
+states an end at the message's deadline, and the row keeps throwing on read until an expiry sweep removes it, since
+every backend decodes a row before it checks its expiry. The sender's other messages are untouched: every reader is
+keyed by the message.
 
 **The hand-over (D66).** `ALOutboundMessageRuntime.handOver(msgId)` gives a message to another carrier's
 owner: it remembers the id for `DEFAULT_AL_REPOSITORY_TTL_MS` (60 minutes, D181), aborts the live attempt (which still settles its own

@@ -788,11 +788,14 @@ every session the page opens. The event's `data` is the event itself:
   verdict is the send handle's. A browser proof counts a relay's `planner-drop`
   as events with `outcome` `skipped` and `reason` `planner-drop`. Nothing is
   retried or re-sent for it. A forward that is enqueued or already held states
-  nothing, so the event is rare, not one per relayed frame. One gap: a forward
-  that was retained as `pending` and is replayed later ends in the effect
-  worker, which holds the verdict but not whether its owner is a relay (the
-  runtime knows no own peer id), so a refusal there is stated as a delivery
-  settlement, which a relay has no send handle to show, and not as this event:
+  nothing, so the event is rare, not one per relayed frame. A forward that was
+  retained as `pending` states it when its replay in the effect worker ends it:
+  the verdict its commit reached, `refused` / `unauthorized` when the room
+  authority it reads first refuses it, or `expired` / `none` when the replay
+  finds its deadline passed. The worker knows the row is a relay's
+  forward because its prepared copies keep the hop it arrived from. A replay
+  that is deferred again states nothing, nor does a retained forward the work
+  queue sweeps at its deadline before any replay reads it:
   `{"kind":"relay-forward-not-enqueued","msgId":"frame-1","typeId":"chat.message.v1","outcome":"skipped","reason":"planner-drop","traceId":"trace-1","corrId":"frame-1"}`
 - `receipt-confirmation` is a separate closed observation for each receipt
   admission attempt that reaches a validation decision or actual commit
@@ -948,8 +951,8 @@ publication succeed. The event's `data` is the event itself:
 - `lane`, on `effect-drain`, `claim-settled` and `rotation-alive`: `durable` for
   the owner over the IndexedDB pair, `volatile` for the one over the session's
   memory pair (worker id `…/volatile`)
-- `admission-outcome` carries `msgId`, `typeId`, `carrier`, `outcome` and
-  `reason` when decodable ingress reaches the diagnostic path after the business
+- `admission-outcome` carries `msgId`, `typeId`, `carrier`, `outcome`,
+  `reason` and `fromPeerId` when decodable ingress reaches the diagnostic path after the business
   call returns and guarded projection/publication succeeds. Disposed ingress, a
   value that never decodes, or a thrown business path can emit none; disabled or
   failed diagnostics can also lose this event. Its absence does not establish an
@@ -975,8 +978,12 @@ publication succeed. The event's `data` is the event itself:
   verdict, and its row's next replay reads `duplicate`. A replay's event
   states its first retained arrival's carrier, which a second copy on the other
   carrier does not change (that copy states `pending` under its own carrier). A
-  retained control's replay states no `admission-outcome`: only its ingress
-  stated `pending` / `pending-admission`. No field marks an event as a replay's. A later arrival of the same
+  retained control's replay that reaches a verdict states one more event too,
+  mapped as its ingress's is (`rejected` / `expired` past its deadline, and
+  `not-handled` / `storage-unavailable: <cause>` when its outbound owner could
+  not persist the hand-over), with `fromPeerId` `null`; a replay cut short by
+  shutdown states nothing. Only that `null` marks an event as a replay's, and
+  only a control's. A later arrival of the same
   `msgId` (a copy on the other carrier, a retried copy) states its own event
   too, so the latest event for a `msgId` is not by itself where the message
   stopped. On one carrier, only the order separates a replay's verdict from a
@@ -1006,6 +1013,11 @@ publication succeed. The event's `data` is the event itself:
   `rejected` with `membership-fenced: Room sender is not an active member of
   the room roster`, or `membership-fenced: Room sender has no live session in a
   roster beyond its stamp`, and its hop NACKs it `membership-fenced`
+- `fromPeerId` is the hop the message arrived from: the RTC peer of an
+  `rtc-peer` source, the WS peer of a `ws-client` connection, and the sender
+  itself for a `trusted-server` source. It follows `reason`, before `traceId`.
+  It is `null` on a retained control's replay, whose row keeps only the carrier
+  it arrived on
 - a raw control a recipe submits through `messages.control` is decided by its
   addressee's ingress like any control. When this event is captured, it carries
   the recipe's authored `msgId`: a retired `al.control.ack.v2` reads

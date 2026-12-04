@@ -391,6 +391,7 @@ describe.each(AL_ACK_MODES)('computeALDeliveryLifecycle transition table (ackMod
                 expectedRecipientPeerIds: ['peer-1', 'peer-2'],
                 confirmedRecipientPeerIds: ['peer-1'],
                 unconfirmedRecipientPeerIds: ['peer-2'],
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete,
                 traceId: 'trace-compute-al-delivery-lifecycle'
@@ -463,6 +464,7 @@ describe.each(AL_ACK_MODES)('computeALDeliveryLifecycle transition table (ackMod
                 expectedRecipientPeerIds: ['peer-1'],
                 confirmedRecipientPeerIds: ['peer-1'],
                 unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete: true,
                 traceId: 'trace-compute-al-delivery-lifecycle'
@@ -566,6 +568,7 @@ describe('terminal guard', () => {
             expectedRecipientPeerIds: ['peer-1', 'peer-2'],
             confirmedRecipientPeerIds: ['peer-1'],
             unconfirmedRecipientPeerIds: ['peer-2'],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true,
             traceId: 'trace-compute-al-delivery-lifecycle'
@@ -720,11 +723,11 @@ describe('relay rejection (D50)', () => {
             atMs: AT_MS,
             mode: 'hop',
             confirmedPeerIds: [],
-            unconfirmedPeerIds: ['relay-1'],
+            refusedPeerIds: ['relay-1'],
+            unconfirmedPeerIds: [],
             outsideAudiencePeerIds: [],
             cause: 'hop-refused',
-            hopPeerId: 'relay-1',
-            nackReason: 'membership-fenced',
+            refusals: [{ peerId: 'relay-1', reason: 'membership-fenced' }],
             detail: 'Hop relay-1 refused the message: membership-fenced.',
             traceId: 'trace-compute-al-delivery-lifecycle'
         });
@@ -733,10 +736,65 @@ describe('relay rejection (D50)', () => {
         expect(next.evidence.failure).toEqual({
             kind: 'receipt-exhausted',
             cause: 'hop-refused',
-            hopPeerId: 'relay-1',
-            nackReason: 'membership-fenced'
+            refusals: [{ peerId: 'relay-1', reason: 'membership-fenced' }]
         });
+        expect(next.evidence).toMatchObject({ expectedRecipientPeerIds: ['relay-1'], refusedRecipientPeerIds: ['relay-1'] });
         expect(next.evidence.relayRejection).toBeUndefined();
+    });
+
+    it('fails a receipt two recipients refused and one confirmed, naming both refusals and listing every class', () => {
+        const refusals = [{ peerId: 'r3', reason: 'stale' }, { peerId: 'r1', reason: 'expired' }] as const;
+        const next = computeALDeliveryLifecycle(toQueuedLifecycle('receiver'), {
+            kind: 'receipt-exhausted',
+            msgId: MSG_ID,
+            carrier: 'rtc',
+            atMs: AT_MS,
+            mode: 'receiver',
+            confirmedPeerIds: ['r2'],
+            refusedPeerIds: ['r3', 'r1'],
+            unconfirmedPeerIds: [],
+            outsideAudiencePeerIds: ['r4'],
+            cause: 'hop-refused',
+            refusals,
+            detail: 'Hops r3 and r1 refused the message: r3 stale, r1 expired.',
+            traceId: 'trace-compute-al-delivery-lifecycle'
+        });
+
+        expect(next.state).toBe('failed');
+        expect(next.evidence.failure).toEqual({ kind: 'receipt-exhausted', cause: 'hop-refused', refusals });
+        expect(next.evidence).toMatchObject({
+            expectedRecipientPeerIds: ['r2', 'r3', 'r1', 'r4'],
+            confirmedRecipientPeerIds: ['r2'],
+            unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: ['r3', 'r1'],
+            outsideAudienceRecipientPeerIds: ['r4'],
+            reason: 'Hops r3 and r1 refused the message: r3 stale, r1 expired.'
+        });
+    });
+
+    it('carries an acknowledgement\'s refused recipients into the evidence, the expected list being the four lists together', () => {
+        const next = computeALDeliveryLifecycle(toQueuedLifecycle('receiver'), {
+            kind: 'acknowledgement',
+            msgId: MSG_ID,
+            carrier: 'rtc',
+            atMs: AT_MS,
+            mode: 'receiver',
+            confirmedHopPeerIds: [],
+            unconfirmedHopPeerIds: [],
+            expectedRecipientPeerIds: ['r1', 'r2', 'r3', 'r4'],
+            confirmedRecipientPeerIds: ['r2'],
+            unconfirmedRecipientPeerIds: ['r4'],
+            refusedRecipientPeerIds: ['r1'],
+            outsideAudienceRecipientPeerIds: ['r3'],
+            complete: false,
+            traceId: 'trace-compute-al-delivery-lifecycle'
+        });
+
+        expect(next.evidence).toMatchObject({
+            expectedRecipientPeerIds: ['r1', 'r2', 'r3', 'r4'],
+            refusedRecipientPeerIds: ['r1'],
+            unconfirmedRecipientPeerIds: ['r4']
+        });
     });
 });
 
@@ -1339,6 +1397,7 @@ function toReceiverReceipt(
         expectedRecipientPeerIds: ['b', 'c', 'd'],
         confirmedRecipientPeerIds: confirmed,
         unconfirmedRecipientPeerIds: unconfirmed,
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete,
         traceId: 'trace-compute-al-delivery-lifecycle'

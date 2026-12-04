@@ -628,6 +628,7 @@ function toExhausted(msgId: string): ALDeliverySettlement {
         atMs: Date.now(),
         mode: 'receiver',
         confirmedPeerIds: [],
+        refusedPeerIds: [],
         unconfirmedPeerIds: [DIRECTOR],
         outsideAudiencePeerIds: [],
         detail: 'The receipt ran out of retries after 3 of 3.',
@@ -648,6 +649,7 @@ function toReceipt(msgId: string, carrier: ALDeliveryCarrier): ALDeliverySettlem
         expectedRecipientPeerIds: [DIRECTOR],
         confirmedRecipientPeerIds: [DIRECTOR],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: true,
         traceId: 'trace-browser-rtc-peer-send'

@@ -178,7 +178,8 @@ describe('a receipt waits for its first frame', () => {
             fixture.transport.hold = 'none';
             await advanceTo(fixture, 30_000);
             expect(framesOf(fixture)).toEqual([]);
-            expect(await readReceiptRow(fixture)).toBeUndefined();
+            // The refusal's commit keeps the row as the receipt's final snapshot, with the refusal it ended on.
+            expect(await readReceiptRow(fixture)).toMatchObject({ refusedPeers: [{ peerId: 'peer-1' }] });
             expect(await pendingWorkOf(fixture)).toEqual([]);
             expect(terminalFactsOf(fixture)).toEqual([['receipt-exhausted', 'hop-refused']]);
         }
@@ -203,7 +204,7 @@ describe('a receipt waits for its first frame', () => {
         await advanceTo(fixture, 2_100);
 
         expect(refused).toBe(true);
-        expect(await readReceiptRow(fixture)).toBeUndefined();
+        expect(await readReceiptRow(fixture)).toMatchObject({ attempts: 0, refusedPeers: [{ peerId: 'peer-1' }] });
         expect(await pendingWorkOf(fixture)).not.toContain('ack-timeout');
         expect(terminalFactsOf(fixture)).toEqual([['receipt-exhausted', 'hop-refused']]);
     });

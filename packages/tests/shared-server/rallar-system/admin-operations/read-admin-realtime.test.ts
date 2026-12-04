@@ -57,6 +57,7 @@ describe('ReadAdminRealtime', () => {
                 droppedIdentityConflictNacks: parkLosses.getDroppedIdentityConflictNacks()
             }),
             readCacheSizes: () => ({ groupAudienceSnapshots: 7, groupAudienceMemberships: 9 }),
+            readAppOutboxExhaustedRows: () => ({ GROUP_PRESENCE_SUMMARY: 2 }),
             readAlmDeliveredMarkers: () => Promise.resolve(259)
         });
 
@@ -80,6 +81,7 @@ describe('ReadAdminRealtime', () => {
             losses: { lostParks: 2, droppedIdentityConflictNacks: 1 },
             processLocal: true
         });
+        expect(realtime.appOutbox).toEqual({ exhaustedRowsByType: { GROUP_PRESENCE_SUMMARY: 2 }, processLocal: true });
         expect(realtime).toMatchObject({
             generatedAtEpochMs: NOW_EPOCH_MS,
             serverId: 'test-server',

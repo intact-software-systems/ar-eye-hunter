@@ -416,6 +416,7 @@ class DeliveryLane {
             expectedRecipientPeerIds: ['receiver-session'],
             confirmedRecipientPeerIds: this.failure === 'bad-receipt' ? [] : ['receiver-session'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             attempts: 1,
             attemptOutcomes: ['sent'],

@@ -503,11 +503,11 @@ describe('a WS relay rejection at the origin (R-S2c-ii-5)', () => {
             atMs: expect.any(Number),
             mode: 'hop',
             confirmedPeerIds: [],
+            refusedPeerIds: [],
             unconfirmedPeerIds: ['server-1'],
             outsideAudiencePeerIds: [],
             cause: 'hop-refused',
-            hopPeerId: 'server-1',
-            nackReason: 'unauthorized',
+            refusals: [{ peerId: 'server-1', reason: 'unauthorized' }],
             detail: 'Hop server-1 refused the message: unauthorized.',
             traceId: 'trace-ws-queue-box-client-relay-rejection'
         }]);

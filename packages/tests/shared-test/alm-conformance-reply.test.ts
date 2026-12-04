@@ -96,6 +96,7 @@ function toObservation(handleId: string, carrier: AlmConformanceCarrier): object
         expectedRecipientPeerIds: ['receiver-session'],
         confirmedRecipientPeerIds: ['receiver-session'],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         attempts: 1,
         attemptOutcomes: ['sent'],

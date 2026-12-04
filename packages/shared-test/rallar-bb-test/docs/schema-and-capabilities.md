@@ -1298,7 +1298,8 @@ its current lifecycle without waiting. The shared states are `submitted`,
 Carrier settlements update the handle directly. Observations include
 `submitted`, `attempts`, `attemptOutcomes`, `attemptCarriers`, `relayRejection`, `carrierFallback`, `failure`,
 `receiptMode`, `confirmedHopPeerIds`, `unconfirmedHopPeerIds`, `expectedRecipientPeerIds`,
-`confirmedRecipientPeerIds`, `unconfirmedRecipientPeerIds`, `outsideAudienceRecipientPeerIds`, `reason`,
+`confirmedRecipientPeerIds`, `unconfirmedRecipientPeerIds`, `refusedRecipientPeerIds`,
+`outsideAudienceRecipientPeerIds`, `reason`,
 `attemptRefusalReasons`, `backpressured`, `enqueued`, and `durabilityDowngrade` (`{ requested, cause }`, present
 only on a send its channel downgraded to volatile because storage could not hold it). `attempts` counts every attempt
 row, including a carrier admission that never reached the transport: an `unroutable`
@@ -1312,9 +1313,11 @@ Under `receiver` the recipient lists count the frozen logical audience:
 `expectedRecipientPeerIds` is that audience (never the origin), and
 `acknowledged` means every one of them confirmed. A granted RTC publication also
 lists in `outsideAudienceRecipientPeerIds` the frozen recipients that answered
-`not-subscribed`: its expected list is the confirmed, unconfirmed and outside
-lists together, and it is `acknowledged` once every expected recipient is
-confirmed or outside and one is confirmed. An origin alone in its room is
+`not-subscribed`, and in `refusedRecipientPeerIds` those that refused it in
+their own word (a terminal NACK such as `expired` or `membership-fenced`): its
+expected list is the confirmed, unconfirmed, refused and outside lists together,
+and it is `acknowledged` once every expected recipient is confirmed or outside,
+one is confirmed and none refused. A WS origin's refused list is always empty. An origin alone in its room is
 acknowledged at admission with every recipient list empty. The hop lists are then the
 local hop view of the origin: `confirmedHopPeerIds` are the next hops whose own
 completion ACK arrived, `unconfirmedHopPeerIds` the rest of the next hops the
@@ -1335,7 +1338,8 @@ the send over; `congested`, a carrier at its high watermark with no fallback car
 its `cause` (`missing`, `open-failed`, `quota`, `closed`, `evicted` or
 `transaction-failed`: the durable store wrote nothing), `skipped` with its
 `reason`, `unroutable` with its `reason`, `attempt-failed` with its `outcome`, `receipt-exhausted`
-with its `cause` (`budget`, or `hop-refused` with `hopPeerId` and `nackReason`), or `expired`.
+with its `cause` (`budget`, or `hop-refused` with `refusals`, each `{ peerId, reason }`, every refusal of the
+receipt in the order admitted), or `expired`.
 `reason` keeps the prose; a receipt-less send refused late keeps `transport-accepted` and no failure.
 
 `carrierFallback` is present once the strategy handed an admitted message to its second carrier (D56):

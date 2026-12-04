@@ -21,8 +21,8 @@ import type { AlmConformanceCarrier } from '../alm-conformance-carriers.ts';
  * carrier sends every frame through. It states an admitted NACK as a rejection by that relay, except that a
  * `membership-fenced` NACK, and the trusted server's `unauthorized` or `no-leader`, is a rejection only while the send
  * has no receipt row: with one, an admitted `membership-fenced` or `unauthorized` NACK ends its sender's part of the
- * send's receipt, and the receipt ends `receipt-exhausted`, cause `hop-refused`, once it owes nobody but peers that
- * refused. The `receiver` refuses the proof `of` a frame or of a receipt at its own
+ * send's receipt, and the receipt ends `receipt-exhausted`, cause `hop-refused`, at the commit that leaves it owing
+ * nobody but peers that refused. The `receiver` refuses the proof `of` a frame or of a receipt at its own
  * inbound admission with `code`, delivers and counts nothing, and answers nothing; a frame the page's room admission
  * refuses keeps the room's refusal instead.
  *
@@ -178,9 +178,9 @@ const LEFT_SENDER_FENCED_BY_A_RECEIVER = {
             kind: 'unit-test',
             testFile: 'packages/tests/shared/multicast/rtc-terminal-nack-receipt-end.test.ts',
             testName:
-                'counts the other recipient\'s ACK after one recipient fences the sender, and ends the receipt hop-refused at the next ACK timeout',
+                'ends the receipt hop-refused at the other recipient\'s ACK after one recipient fences the sender',
             because:
-                'With several recipients the fence ends only its sender\'s part: the others\' confirmations are counted, and the receipt ends `receipt-exhausted` with cause `hop-refused` once it owes nobody but recipients that refused.'
+                'With several recipients the fence ends only its sender\'s part: the others\' confirmations are counted, and the receipt ends `receipt-exhausted` with cause `hop-refused`, naming every refusal, at the commit that leaves it owing nobody but recipients that refused.'
         },
         {
             kind: 'unit-test',

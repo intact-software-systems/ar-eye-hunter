@@ -35,6 +35,7 @@ import type { ALInboundStoredMessageRetention } from './al-inbound-canonical-mes
 import type { ALInboundOrderedDeliveryRead } from './al-inbound-durable-effect-store.ts';
 import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts';
 import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
+import { toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lane/al-inbound-live-id-marker.ts';
 
 export interface ALInboundPlannerSnapshot {
@@ -326,34 +327,11 @@ export function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput
         msg,
         selfPeerId,
         orderingObserver,
-        fromPeerId: source.kind === 'trusted-server' ? msg.id.senderId : source.peerId,
+        fromPeerId: toALInboundSourcePeerId(source, msg),
         source,
         prePlan,
         nowMs,
-        observations: {
-            msgId: msg.id.msgId,
-            senderId: msg.id.senderId,
-            messageOwner: observed.messageOwner,
-            dedup: { key: prePlan.dedupKey, expiresAtTimestamp: dedupExpiresAt },
-            claim,
-            ordering: ordering.trackKey === undefined
-                ? undefined
-                : {
-                    trackKey: ordering.trackKey,
-                    snapshot: ordering.snapshot,
-                    buffered: ordering.buffered,
-                    evicted: ordering.evicted
-                },
-            buffered: undefined,
-            deliveryProgress: observed.deliveryProgress,
-            supersedence,
-            pendingAck,
-            acks,
-            nacks,
-            controlOwners,
-            storedMessage: observed.storedMessage,
-            liveIdMarker: observed.liveIdMarker
-        },
+        observations: toALInboundAdmissionObservations(observed),
         pendingAck,
         acks,
         nacks,
@@ -369,6 +347,35 @@ export function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput
         retention: observed.retention,
         durability: observed.durability,
         bufferedSnapshots: ordering.buffered
+    };
+}
+
+function toALInboundAdmissionObservations(observed: ToALInboundAdmissionReadInput): ALInboundAdmissionObservations {
+    const { msg, prePlan } = observed.request;
+    const { ordering, supersedence, dedupExpiresAt, claim, pendingAck, acks, nacks, controlOwners } = observed;
+    return {
+        msgId: msg.id.msgId,
+        senderId: msg.id.senderId,
+        messageOwner: observed.messageOwner,
+        dedup: { key: prePlan.dedupKey, expiresAtTimestamp: dedupExpiresAt },
+        claim,
+        ordering: ordering.trackKey === undefined
+            ? undefined
+            : {
+                trackKey: ordering.trackKey,
+                snapshot: ordering.snapshot,
+                buffered: ordering.buffered,
+                evicted: ordering.evicted
+            },
+        buffered: undefined,
+        deliveryProgress: observed.deliveryProgress,
+        supersedence,
+        pendingAck,
+        acks,
+        nacks,
+        controlOwners,
+        storedMessage: observed.storedMessage,
+        liveIdMarker: observed.liveIdMarker
     };
 }
 

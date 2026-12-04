@@ -159,6 +159,7 @@ describe('claim-first-wins', () => {
         expectedRecipientPeerIds: ['receiver-session', 'recipient-b-session'],
         confirmedRecipientPeerIds: ['receiver-session', 'recipient-b-session'],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         attempts: 1,
         attemptCarriers: ['ws'],
@@ -413,6 +414,7 @@ describe('claim-expires-reclaims', () => {
             expectedRecipientPeerIds: ['sender-session', 'receiver-session'],
             confirmedRecipientPeerIds: ['sender-session', 'receiver-session'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: []
         };
         expect(await readTail(recipientB, 'receipts-1', receipt)).toBe(true);

@@ -370,7 +370,8 @@
           "causalRevision": {
             "groupRevision": "integer",
             "presenceRevision": "integer"
-          }
+          },
+          "pendingPresenceSummaryWorkCount": "integer"
         }
       }
     },
@@ -464,6 +465,32 @@
         "body": {
           "pending": null,
           "layoutStale": false
+        }
+      }
+    },
+    {
+      "name": "presenceSummaryWorkDrains",
+      "description": "Polls the formation read until none of the room's presence-summary work rows is still queued: the join's summary delta has been expanded. An earlier read may still count the join's row, so only the drained count is pinned.",
+      "type": "http.poll-until",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{optimisticGroupId}/formation",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 20,
+          "maxDurationMs": 15000,
+          "backoffMs": 100,
+          "backoffMultiplier": 1.5
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "pendingPresenceSummaryWorkCount": 0
         }
       }
     },
