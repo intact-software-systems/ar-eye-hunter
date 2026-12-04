@@ -363,6 +363,12 @@ handler, and advances the cursor transactionally. An entry handler validates
 the immutable publication but reloads current topology before delivery, so an
 old publication never becomes current authority.
 
+A capture answers `released` when, since the consumer's discovery, stream
+maintenance on any server released its cursor on a lapsed publisher that
+retains nothing, or retired that publisher. The turn skips the publisher, and
+the next discovery gives a kept stream its cursor again. An absent cursor on any
+other publisher is corruption.
+
 ### Gaps and reconnects
 
 `retained_from_sequence` is the first retained physical sequence. If a cursor

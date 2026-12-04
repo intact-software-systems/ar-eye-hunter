@@ -24,6 +24,7 @@ import {
     retireRtcTopologyReplayEmptyStreams
 } from './p-sql-rtc-topology-replay-maintenance.ts';
 import {
+    isReleasedPageBoundary,
     readCursorSnapshots,
     requireCursorSnapshotRow,
     toCursorSnapshot,
@@ -175,6 +176,7 @@ export class PSqlRtcTopologyReplayRepository {
           (extract(epoch from publisher.lease_expires_at) * 1000)::double precision
             as publisher_lease_expires_at_epoch_ms,
           consumer.lease_expires_at > database_clock.now as consumer_lease_valid,
+          publisher.lease_expires_at <= database_clock.now as publisher_lease_lapsed,
           floor(extract(epoch from database_clock.now) * 1000)::double precision
             as database_now_epoch_ms
         from rtc_topology_delivery_stream as consumer
@@ -197,10 +199,8 @@ export class PSqlRtcTopologyReplayRepository {
                     `RTC topology replay consumer ${input.consumerStreamId} lost its lease`
                 );
             }
-            if (boundary.publisher_stream_id === null) {
-                throw new RtcTopologyDeliveryCorruptionError(
-                    `RTC topology replay publisher ${input.publisherStreamId} is missing`
-                );
+            if (isReleasedPageBoundary(boundary)) {
+                return { status: 'released' };
             }
             if (boundary.last_processed_sequence === null) {
                 throw new RtcTopologyDeliveryCorruptionError(

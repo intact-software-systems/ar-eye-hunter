@@ -114,7 +114,7 @@ export class RtcTopologyReplayDrain {
                 publisherStreamId,
                 pageSize: this.#policy.pageSize
             });
-            if (result.status === 'caught-up') {
+            if (result.status === 'caught-up' || result.status === 'released') {
                 continue;
             }
             observation.pageCount += 1;

@@ -188,6 +188,33 @@ describe('PSqlRtcTopologyReplayRepository', () => {
         });
     });
 
+    it('fails closed when a cursor is absent on a publisher that is live or still retains entries', async () => {
+        await withReplayRepository(async (sql, repository) => {
+            await insertStream(sql, CONSUMER, { headSequence: 0 });
+            await insertStream(sql, PUBLISHER_A, { headSequence: 0 });
+            await insertStream(sql, PUBLISHER_B, {
+                headSequence: 2,
+                retainedFromSequence: 1,
+                leaseExpiresInMs: -1_000
+            });
+            for (const sequence of [1, 2]) {
+                await insertEntry(sql, PUBLISHER_B, sequence);
+            }
+            await repository.initializeConsumer({ consumerStreamId: CONSUMER });
+            await sql`
+        delete from rtc_topology_replay_cursor
+        where consumer_stream_id = ${CONSUMER}
+          and publisher_stream_id in (${PUBLISHER_A}, ${PUBLISHER_B})
+      `;
+
+            for (const publisherStreamId of [PUBLISHER_A, PUBLISHER_B]) {
+                await expect(
+                    repository.capturePage({ consumerStreamId: CONSUMER, publisherStreamId, pageSize: 100 })
+                ).rejects.toBeInstanceOf(RtcTopologyDeliveryCorruptionError);
+            }
+        });
+    });
+
     it('retires old consumer cursors before deleting only unreferenced empty streams', async () => {
         await withReplayRepository(async (sql, repository) => {
             await insertStream(sql, CONSUMER, { headSequence: 0, leaseExpiresInMs: -90_000_000 });

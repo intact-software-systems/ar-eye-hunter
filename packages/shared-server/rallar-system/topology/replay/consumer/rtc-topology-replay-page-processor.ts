@@ -20,7 +20,7 @@ export namespace RtcTopologyReplayPageProcessor {
     }
 
     export interface Input {
-        readonly result: Exclude<RtcTopologyReplayPageResult, Readonly<{ status: 'caught-up'; }>>;
+        readonly result: Extract<RtcTopologyReplayPageResult, Readonly<{ status: 'gap' | 'page'; }>>;
         readonly publisherStreamId: string;
         readonly signal: AbortSignal;
     }

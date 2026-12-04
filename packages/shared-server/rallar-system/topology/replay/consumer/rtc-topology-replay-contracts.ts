@@ -80,7 +80,12 @@ export type RtcTopologyReplayPageResult =
             entries: readonly RtcTopologyDeliveryLogEntry[];
             hasMore: boolean;
         }>
-    );
+    )
+    /**
+     * Since the consumer's last discovery, maintenance released its cursor on a lapsed publisher that retains nothing,
+     * or retired the publisher; nothing is left to replay from it.
+     */
+    | Readonly<{ status: 'released'; }>;
 
 export interface RtcTopologyReplayCursorCasInput extends RtcTopologyReplayConsumerInput {
     readonly publisherStreamId: string;
