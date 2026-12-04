@@ -175,17 +175,7 @@ export class ALOutboundMessageEffects<TPrepared> {
         const traceId = lifecycle.canonicalMessage.id.traceId;
         const guards = await this.dependencies.admissionStore.readSendGuards(lifecycle.canonicalMessage);
         if (guards.kind === 'superseded') {
-            this.dependencies.settlements({
-                kind: 'attempt-settled',
-                msgId,
-                traceId,
-                attemptId: send.attemptId,
-                outcome: 'superseded',
-                submissionAttempted: false,
-                detail: 'A newer message superseded this attempt before its carrier ran.',
-                willRetry: false
-            });
-            return { status: 'completed' };
+            return this.writeSupersededBeforeTransport(send, msgId, traceId);
         }
         // An ended message, or a complete receipt, already stated its settlement; this attempt owes none of its own.
         if (guards.kind === 'ended' || (guards.receiptState && isALOutboundReceiptComplete(guards.receiptState))) {
@@ -207,6 +197,24 @@ export class ALOutboundMessageEffects<TPrepared> {
             return this.writeCancelledBeforeTransport(send, msgId);
         }
         return await this.writeTransportAttempt(send);
+    }
+
+    private writeSupersededBeforeTransport(
+        send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
+        msgId: string,
+        traceId: string
+    ): ALWorkAttemptResult {
+        this.dependencies.settlements({
+            kind: 'attempt-settled',
+            msgId,
+            traceId,
+            attemptId: send.attemptId,
+            outcome: 'superseded',
+            submissionAttempted: false,
+            detail: 'A newer message superseded this attempt before its carrier ran.',
+            willRetry: false
+        });
+        return { status: 'completed' };
     }
 
     private async writeTransportAttempt(
