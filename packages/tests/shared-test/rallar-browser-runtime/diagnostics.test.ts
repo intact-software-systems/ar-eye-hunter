@@ -600,6 +600,7 @@ it('records an AL inbound admission diagnostics event into the agent event log',
         carrier: 'rtc',
         outcome: 'unauthorized',
         reason: 'unauthorized',
+        fromPeerId: 'sender-7',
         traceId: 'trace-msg-7',
         corrId: 'msg-7'
     });
@@ -616,6 +617,7 @@ it('records an AL inbound admission diagnostics event into the agent event log',
                 carrier: 'rtc',
                 outcome: 'unauthorized',
                 reason: 'unauthorized',
+                fromPeerId: 'sender-7',
                 traceId: 'trace-msg-7',
                 corrId: 'msg-7'
             }

@@ -31,6 +31,11 @@ export function toALDeliveryCarrier(source: ALInboundMessageRuntime.Source): ALD
     }
 }
 
+/** The peer a source's message arrived from; the trusted server's own message arrives from its sender. */
+export function toALInboundSourcePeerId(source: ALInboundMessageRuntime.Source, msg: ALMessage): string {
+    return source.kind === 'trusted-server' ? msg.id.senderId : source.peerId;
+}
+
 export function toALRtcPeerSource(peerId: string, message: ALMessage | undefined): ALInboundMessageRuntime.Source {
     const frozen = resolveALFrozenMulticastAudience(message?.targets);
     return frozen === undefined

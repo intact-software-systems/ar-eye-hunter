@@ -1104,8 +1104,12 @@ Notes on the rows that need them:
 - **R14.** A presence-summary work row that exhausts 20 attempts goes `FAILED` with no finalizer
   and no report, so its delta is never sent. Read on 2026-12-02: the outbox reader
   (`packages/shared/services/outbox-queue-reader.ts`) sets no exhaustion hook. Ruled on 2026-12-02,
-  "Count and report (Recommended)": queue item 28, and meanwhile the limits page states what an
-  exhausted row costs, as "Change ruled; not started".
+  "Count and report (Recommended)": queue item 28. Built in #1048: the reader counts a row by type
+  when it releases it `FAILED` after its last attempt failed, and logs it once; the admin realtime
+  read reports the counts as `appOutbox.exhaustedRowsByType`; the runbook has the line. The count is
+  held in the process's memory, and a row whose lease lapses on its last attempt stays `RESERVED`
+  and is not counted. The delta stays lost until the room's next change, which the limits page
+  prints as "Stated limit for 1.0".
 - **R15.** [Reproduced without the harness's sender stand-in, one instance, +0 ms, 3 of 3.] An
   admission on an ordered track reads the track's buffered slots in one statement and each slot's
   message in a later one (`packages/shared/alm/inbound/al-inbound-admission-store.ts`), each
@@ -1904,7 +1908,12 @@ Notes on the rows that need them:
   2026-12-02 for `admission-outcome` and the socket decision, which carry neither field. Queued
   since 2026-12-02 as part of item 28, with two leftovers the triage joined to it: the WS server's
   `storage-unavailable` answer has no ingress test, and the database-session recipe does not log
-  whether the notification listener subscribed again.
+  whether the notification listener subscribed again. Built in #1048, the first three: the
+  `relay-forward-not-enqueued` event reports a relayed forward that ends refused or expired at its
+  replay, `admission-outcome` carries `fromPeerId`, and a retained control's replay records the
+  verdict it reached. A first forward dropped with no forwarding plan, and a pending forward whose
+  deadline passes before any replay, are still not reported (`plans/backlog.md`). The lapsed held
+  row, the socket decision's reason and the two leftovers stay queued.
 - **C5.** A released row's `next_ts` is written from the API process's clock
   (`p-sql-queue-box.ts`) and the next claim compares it with PostgreSQL's `now()` (read on
   2026-12-02), so each retry comes early or late by the drift between the two clocks. The expiry
@@ -2582,7 +2591,7 @@ triage, with its class now and where it ends:
 | R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                            |
 | R12 | Should | Queued: item 26                                                                                              |
 | R13 | Closed | Closed by ruling as a limit: Ordering                                                                        |
-| R14 | Should | Queued: item 28; meanwhile "Change ruled; not started", Delivery and repeats                                 |
+| R14 | Should | Built in #1048; the lost delta is a stated limit, Delivery and repeats                                       |
 | R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                       |
 | R19 | Should | Limit: Receipts (decision 17)                                                                                |
 | S4  | Closed | Closed as a limit: Receipts (relay-side verification declined)                                               |
@@ -2605,7 +2614,7 @@ triage, with its class now and where it ends:
 | G6  | Should | Queued: item 1                                                                                               |
 | G8  | Should | Queued: item 31                                                                                              |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                         |
-| C4  | Should | Queued: item 28                                                                                              |
+| C4  | Should | Three fields built in #1048; the rest queued: item 28                                                        |
 | C5  | Should | Queued: item 30; meanwhile "Change ruled; not started", Delivery and repeats                                 |
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                     |
 | A3  | Decide | Queued: item 35                                                                                              |
@@ -3418,10 +3427,11 @@ and added one row to the matrix.
     `packages/shared/alm/outbound/validate-al-outbound-control-admission.ts`, the relay's forward
     retry in `packages/shared/multicast/` and the bundle budgets. Browser stores only.
 28. **Observability: an exhausted outbox row is counted, and C4's fields (R14, C4).** R14 ruled on
-    2026-12-02: "Count and report (Recommended)". The outbox reader counts and logs each exhausted
-    outbox row by type, the admin read reports it, and the runbook gains a line. C4: a relayed
-    forward that later ends refused is reported; `admission-outcome` carries `fromPeerId`; a
-    retained control's replay records its verdict; a lapsed held row states `expired`, a
+    2026-12-02: "Count and report (Recommended)". Built in #1048: the outbox reader counts and logs
+    each exhausted outbox row by type, the admin read reports it, and the runbook has the line; and
+    of C4, a relayed forward that later ends refused is reported, `admission-outcome` carries
+    `fromPeerId`, and a retained control's replay records its verdict. Still queued: a lapsed held
+    row states `expired`, a
     settlement stated to the handle and a diagnostic (if building it stores a row on an incoming
     path, the question "This writes outside AppInbox" is put to the maintainer first, and it is not
     decided here); the socket-decision timing carries the `not-admitted` reason, with the missing

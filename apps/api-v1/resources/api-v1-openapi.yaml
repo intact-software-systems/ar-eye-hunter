@@ -6710,6 +6710,26 @@ components:
                     last admission on its track.
                 processLocal:
                   type: boolean
+        - type: object
+          required: [appOutbox]
+          properties:
+            appOutbox:
+              type: object
+              required: [exhaustedRowsByType, processLocal]
+              properties:
+                exhaustedRowsByType:
+                  type: object
+                  additionalProperties:
+                    type: integer
+                    minimum: 1
+                  description: >-
+                    The outbox rows this process released FAILED after their last attempt failed, since it started,
+                    keyed by the type of work each carries. A row whose lease lapses on its last attempt stays
+                    RESERVED and is not counted. Counted in memory and never stored: a restart resets it, and in a
+                    cluster each server counts only the rows it ran. A counted row's work is not done and is not
+                    retried.
+                processLocal:
+                  type: boolean
 
     RtcTopologyAdminMetrics:
       type: object

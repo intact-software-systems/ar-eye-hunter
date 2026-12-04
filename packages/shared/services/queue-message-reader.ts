@@ -72,9 +72,14 @@ export class QueueMessageReader {
 
     /** The persisted message a claimed entry carries, as the dispatcher reads it; malformed throws. */
     static decodeQueuedMessage(entry: ResourceEntry): ALMessage {
-        return entry.typeId === EnqueuedType.APP_OUTBOX && entry.key.topicId === RTC_TOPOLOGY_OUTBOX_TOPIC
+        return QueueMessageReader.isRtcTopologyWorkRow(entry.typeId, entry.key)
             ? readRtcTopologyWorkEntry(entry)
             : decodePersistedALMessage(entry.resource);
+    }
+
+    /** An RTC topology work row is an app-outbox row on the topology topic; it carries no persisted AL envelope. */
+    static isRtcTopologyWorkRow(queueType: string, key: Pick<ResourceEntry['key'], 'topicId'>): boolean {
+        return queueType === EnqueuedType.APP_OUTBOX && key.topicId === RTC_TOPOLOGY_OUTBOX_TOPIC;
     }
 
     registerTopics(topics: readonly string[]): void {

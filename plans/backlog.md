@@ -417,11 +417,6 @@ and it has no status list.
   `rallar.browser.group_state.applied` (lane signals), so an artifact cannot
   attribute the recovery. Waits on naming the recovery path's read as a
   state-read operation.
-- A retained inbound control's replay records no `admission-outcome` (lane
-  signals): its ingress states `pending` / `pending-admission`, and
-  `replayControl` (`packages/shared/alm/inbound/lane/al-inbound-store-lane.ts`)
-  hands the acceptance on without stating one, so the control half of a
-  retained admission never reaches a verdict a lane can read.
 - `playground/alm/tools/lifecycle-latency.mjs` takes a message's first
   `admission-outcome` as its admission time (lane signals); for a retained
   message that is now the `pending`, not the verdict its replay states.
@@ -575,12 +570,6 @@ and it has no status list.
   not cover its snapshot costs a pull on every page behind it and a redundant one
   on every page already level; the rate under a formation burst is unmeasured.
   Waits on a pull counter in a lane and one in-flight pull per group.
-- A presence-summary work row that exhausts its 20 attempts
-  (`ResourceInboxRetryPolicy.ts` `DEFAULT_RESOURCE_INBOX_RETRY_POLICY`) goes
-  `FAILED` (`create-default-resource-inbox-dequeuer.ts`
-  `computeResourceInboxFailureDecision`): the outbox reader sets no exhaustion
-  finalizer (`outbox-queue-reader.ts`), so its delta is never sent and nothing
-  reports it. Waits on a finalizer or a counted terminal outcome for outbox work.
 - The presence-summary delta stamp relies on each event-bearing group write
   advancing `snapshotVersion` by exactly one, and on presence writes keeping the
   revision they read. The event-log pin in `group-mutation-result.test.ts`
@@ -1421,10 +1410,10 @@ and it has no status list.
 - The hang guard in the planner's tests (a single leave from a measured room) cannot fail by name: a synchronous
   loop ignores Vitest's timeout and stalls the run. `packages/tests/hetzner/owned-test-process.ts` could run it in
   a killable child.
-- Relay forward observability gaps (the event is D646): a pending relayed forward that later ends refused is not reported; a first
-  forward dropped on the inbound side (`planForwarding` returns undefined) is not reported, while a retried forward with no
-  forwarding plan is reported as `unroutable` / `no-route`; the `admission-outcome`
-  diagnostic carries no `fromPeerId`, so the hop of an unacknowledged frame cannot be read.
+- Relay forward observability gaps (the event is D646): a first forward dropped on the inbound side (`planForwarding`
+  returns undefined) is not reported; a retried forward with no forwarding plan is reported only as `unroutable` /
+  `no-route`; and a pending forward whose deadline passes is swept by the work queue before any replay, so its end is
+  not reported.
 - `random-k` rank order: `stableRank` (`packages/shared/al-contracts/al-policy.ts`) keeps one order for two
   peer ids of equal length that differ only in late characters, for almost every message id; ids that differ early
   flip. Pre-existing.
