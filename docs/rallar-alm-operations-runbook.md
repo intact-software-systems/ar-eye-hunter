@@ -435,7 +435,7 @@ states it for an end that does not outlive the runtime.
 
 `held-send-expired` (outbound) is stated once per message by a browser lane when a send it released
 held, or for a retry, reached the message deadline, before the lane claimed it again or during the
-attempt of that claim; the handle settles `expired`. A copy the lane never held, released again after
+attempt of that claim; the handle settles `expired`. A copy the lane never held, released after
 the statement, can state it a second time. Check what held it: the carrier that answered `not-ready`
 (an RTC channel not open, a WS socket not ready), the authority that was not ready (`effectKind`
 `admit-message` or `dequeue-message`), or, for a send waiting to retry, the attempts before it that

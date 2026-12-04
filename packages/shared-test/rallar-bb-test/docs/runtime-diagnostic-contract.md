@@ -463,9 +463,10 @@ every session the page opens. The event's `data` is the event itself:
   browser lane's statement that a send it released held (`not-ready`) or for a retry reached the
   message deadline: before the lane claimed it again, so the lane stated it `expired` from memory
   (an expired row is never claimed), or during the attempt of its next claim, which stated it
-  `expired` itself or its admission answered the `expired` verdict. It is written once per
-  message, except that a copy the lane never held, released again after the statement, writes it a
-  second time. It carries `lane`, `msgId`, `effectKind`
+  `expired` itself or its admission answered the `expired` verdict, or during an attempt whose claim
+  found the row past the deadline and ended it before decoding it, after which the lane stated it
+  `expired` from memory. It is written once per message, except that a copy the lane never held,
+  released after the statement, writes it a second time. It carries `lane`, `msgId`, `effectKind`
   (`send-prepared`, `admit-message` or `dequeue-message`) and `deadlineAtMs`, then the trace pair,
   and no payload. A message the page cancelled or handed over states none, and the WS server's lane
   never states it. The lane knows only its own page's cancel and hand-over, so a message superseded,

@@ -1108,7 +1108,7 @@ and it has no status list.
   `message-ended` diagnostic at the guard.
 - A held send's lapsed row is stated `expired` by the lane that released it held
   or for a retry, from memory, in a browser, once per message, apart from a copy
-  the lane never held that is released again after the statement (#1057, D693).
+  the lane never held that is released after the statement (#1057, D693).
   Still not stated: a row that lapses while no lane of a running page watches it
   (the page closed; it turned hidden or froze, or its API was unreachable for
   about 30 s, which disposes its lanes; or its lane never claimed the row), a
