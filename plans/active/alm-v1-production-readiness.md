@@ -2442,7 +2442,7 @@ Product and receipt behaviour:
 | The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Built in #1042; a submit held across passes: `backlog`              |
 | The WS ingress reads proxy rules statically (`backlog`)                                       | read                                      | Limit: Delivery and repeats                                         |
 | A ruling asked on the `superseded` settlement's `traceId` (`backlog`)                         | read                                      | Dropped: the stage and the durable path agree, pinned by a test     |
-| A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Queued: item 26                                                     |
+| A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Built in #1047                                                      |
 | A hop-end's reason is lost when it reaches the relay first (`backlog`)                        | read                                      | Limit: Preview capabilities                                         |
 | A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Queued: item 11                                                     |
 | A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
@@ -2526,7 +2526,7 @@ Lane, harness and hosted:
 | ------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------- |
 | The IndexedDB diagnostics test's load flake (`backlog`)                         | read; cause likely, not proven | Queued: item 26                       |
 | `control-generated-alm-reload` cases never assert their result (`backlog`)      | read                           | Dropped: fixed by #853                |
-| The `al-durable-work-ownership` takeover test races a running batch (`backlog`) | read                           | Queued: item 26                       |
+| The `al-durable-work-ownership` takeover test races a running batch (`backlog`) | read                           | Built in #1047                        |
 | Authored role timeouts exceed the lane's 180 s role deadline (`backlog`)        | read; count not redone         | Dropped: a guard deadline, by design  |
 | The `receipted-relay-path` tree poll never shown to wait (`backlog`)            | read                           | Dropped: the poll was removed by #822 |
 | The lane's fixed users carry principal state across runs (`backlog`)            | read                           | Queued: item 1                        |
@@ -3359,9 +3359,12 @@ and added one row to the matrix.
     requests as the files allow.
     - (a) Built in #1042: the due lanes of one pass submit concurrently (P12); a submit held across
       passes stays in `backlog`.
-    - (b) A held send whose audience was frozen before it was held is judged at the dequeue that
-      first keys its room and ends `rejected`, as D597 does one step earlier. After #1005. Meets
-      `compute-rtc-receipt-key-refusal.ts`.
+    - (b) Built in #1047: a held send whose audience was frozen before it was held is judged at the
+      dequeue that first has its room and, when a recipient has no key, ends `rejected` with the
+      answer and reason D597 gives one step earlier, through the same owner. The judgement reads the
+      stored frame, which carries no proof until a dispatch that has its room signs it, so a signed
+      row is left alone; a room that arrives between an admission's plan and its sign is the one
+      case signed unjudged. No write changes.
     - (c) Built in #1042 for a send with an open receipt: a dequeue re-plan refused `unsupported`
       whose read holds the message's pending-ack row, which a dispatch that committed copies of it
       or the trusted server's receipt for it opens, is silent and the receipt runs on, so that sent
@@ -3396,10 +3399,10 @@ and added one row to the matrix.
       `browser-rallar-delivery-registry.ts` and the bundle budget.
     - (k) Closed by ruling as a limit (R13): the test was red on `main`, and the maintainer's words
       were "Leave R13 as the stated limit."
-    - (l) Two unit-test races: the IndexedDB diagnostics case that reads its drain events before
-      they are reported under load, and the `al-durable-work-ownership` takeover test that runs
-      while a batch may still run. Meets `inbound-admission-diagnostics.test.ts` and
-      `al-durable-work-ownership.test.ts`.
+    - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
+      might still run is fixed in #1047: it joins its bootstrap batch before it reads. Still queued:
+      the IndexedDB diagnostics case that reads its drain events before they are reported under
+      load. Meets `inbound-admission-diagnostics.test.ts`.
 
     Unblocked by: nothing for (d), (j) and (l); #1005 for (b); #1019 for (e) and
     (f); #1002 and #1003 for (h). (e) completes a work row inside an existing commit of the

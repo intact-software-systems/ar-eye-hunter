@@ -234,10 +234,6 @@ and it has no status list.
   `unsupported`, since no presence row can key its addressee; before Slice 8
   it was admitted. No product caller sends one; one that did degrades to WS
   under the fallback or is refused under `rtc` alone.
-- A held send frozen before it was held (S8-i, D585) adopts its receipt keys
-  at the dequeue that first sees its room, for each counted recipient the room
-  keys; one the room does not key there is sent to, its control reads
-  `unknown-key`, and its receipt runs to the retry or the fallback.
 - A lost forwarded hop-end (S8-i, D587; pre-existing for the relay-authored
   NACK): a forwarded hop-end lost on the relay-to-origin hop while the relay's
   terminal ACK arrives leaves that recipient unconfirmed until the deadline.
@@ -274,9 +270,22 @@ and it has no status list.
   opened it, with no local timer: the server's terminal receipt ends it, or else
   it lapses with the message's deadline. With no row nothing the dequeue reads
   marks the send, and its first-hop wait is not read there. The keyless freeze
-  and the room limit cannot newly refuse one, since the audience and its keys
-  freeze once; no concrete trigger was found for the other five `unsupported`
-  producers.
+  and the room limit cannot newly refuse one: the room limit since the audience
+  freezes once, the keyless freeze since a sent row is signed and a signed row
+  is not judged (#1047); no concrete trigger was found for the other five
+  `unsupported` producers.
+- A held send frozen before it was held whose room arrives between its
+  admission's plan and its sign is signed unjudged (#1047, D585): the admission
+  plans before its store read and reuses that plan
+  (`al-outbound-dispatch-admission.ts`, `readObservedDispatchDecision`), but the
+  RTC signer reads the room cache again at sign time
+  (`rtc-signed-publication-carrier.ts`, `isSignableNow`), so a plan made without
+  the room is signed with it; its dequeue leaves the signed row alone and sends
+  it, and the keyless recipient's receipt reads `unknown-key`, the limit #1047
+  closed elsewhere. Not built in #1047: closing it needs the plan to carry the
+  room it saw to the sign, which reaches the RTC planner and the dispatch plan
+  contract beyond the admission and the signer; leaving a held plan unsigned
+  instead breaks the held signed-frame tests (D756, D762).
 - A same-statement dedupe at a relay still reads `unauthorized` (S8-ii): the
   origin's `control-admission` diagnostic reads `duplicate` for an honest
   repeat since the relay statement rules (D707, "Origin only"), but a relay's
@@ -1211,12 +1220,6 @@ and it has no status list.
   any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
   the changed-range style gate, whose fix renames public validators. Unexport
   it with that rewrite.
-- `packages/tests/shared/alm/work/al-durable-work-ownership.test.ts` ("takes
-  over … reports restored") races a running batch: it waits only for the
-  send, which happens mid-batch, and `hasReadyWork` answers false without a
-  probe while a batch runs. The race predates D671 (identical before it). Fix:
-  `await other.runtime.ready()` before `executeOnce()`, as the sibling test
-  does.
 - A receiver that holds a position on a latest-wins ordered track stalls on a
   sequence its sender superseded before sending: the sender's record counts it
   sent, the receiver asks the gap, and the repair settles it `superseded` and

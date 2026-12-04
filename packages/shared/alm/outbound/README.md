@@ -75,7 +75,10 @@ is cached, at the dequeue that first has it otherwise), and the sent policy adop
 [`computeRtcReceiptKeyRefusal`](../../multicast/receipt-proof/compute-rtc-receipt-key-refusal.ts) refuses that
 plan's leg `unsupported`, so a fallback carrier takes it, when the page holds no WebCrypto, a counted session the
 snapshot names live registered no publication key, or a unicast names no room; a send that counts nobody is not
-judged.
+judged. A held send whose audience was frozen before it was held is judged the same way by every stored plan until its
+row is signed: its stored frame carries no proof until a dispatch signs it, and a dispatch signs only a plan this refusal
+let through, so a signed row is left alone. A replay of such a send while its room is keyless is answered
+`refused`/`unsupported`, as a replay of an unfrozen held send is.
 A hint names what is missing as inclusive `ALSeqRange` `{ from, to }` ranges (`missingRanges`, at
 most `AL_MESSAGE_RESOURCE_LIMITS.repairRanges` = 128, the most a 256 window can hold), as the
 `al.control.nack.v5` and `al.control.repair.v3` payloads and the planner's NACK plan do;
@@ -1847,8 +1850,9 @@ read, and the handle settles `rejected` with nothing handed to WS. Only a revoke
 readable snapshot the room's own planning decides, as for any stored send. A dequeue also ends an `unsupported` re-plan,
 as it ends `no-publish-grant` (S8ii-R2): a held send its carrier cannot take at its freezing dequeue (a keyless counted
 recipient, a room past the RTC room limit, or any other `unsupported` refusal met there) settles `rejected`, ended in
-the dequeue's own commit, and the fallback does not take it, since no fallback-capable leg is ever held. The site is the
-re-plan's own (`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an
+the dequeue's own commit, and the fallback does not take it, since no fallback-capable leg is ever held. A held send
+frozen before it was held ends so too when the dequeue that first has its room meets a keyless counted recipient. The
+site is the re-plan's own (`ALOutboundReplanSite`): the retransmit and the ack-timeout retry keep their silent drop of an
 `unsupported` re-plan, so the receipt still runs on to `receipt-exhausted`, which the fallback takes, and an
 `unauthorized` re-plan keeps its silent drop at every site. A dequeue whose read holds the message's open receipt row
 (`dequeue-open-receipt`,
