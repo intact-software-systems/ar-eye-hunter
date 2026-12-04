@@ -1,4 +1,8 @@
-import type { GroupMutationCommand, GroupTopicSubscriptionOperation } from '../group-mutation-contracts.ts';
+import type {
+    GroupMutationCommand,
+    GroupMutationRead,
+    GroupTopicSubscriptionOperation
+} from '../group-mutation-contracts.ts';
 import {
     isGroupAdmissionDecisionOperation,
     isGroupAdmissionPolicyReadOperation,
@@ -148,4 +152,25 @@ export function readsTargetPrincipalSubscriptions(command: GroupMutationCommand)
         command.operation === 'joinGroup' ||
         command.operation === 'acceptGroupInvite' ||
         command.operation === 'upsertMember';
+}
+
+/**
+ * The target account's pending-move claim is read only by a presence command that can end the target's live
+ * generation: a disconnect or an expiry, and a connect that names another generation.
+ */
+export function readsTargetMoveClaim(
+    command: GroupMutationCommand,
+    read: Pick<GroupMutationRead, 'targetPresence'>
+): boolean {
+    const live = read.targetPresence?.value;
+    if (live === undefined || live.disconnectedAtEpochMs !== null) {
+        return false;
+    }
+    if (command.operation === 'disconnectPresence') {
+        return true;
+    }
+    return command.operation === 'connectPresence' && (
+        command.input.generationId !== live.generationId ||
+        (command.input.connectedAtEpochMs !== null && command.input.connectedAtEpochMs !== live.generationVersion)
+    );
 }

@@ -1,6 +1,6 @@
-import { RuntimeStateWriteConflictError } from '../../../../runtime-state/optimistic-runtime-state-write.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import type { GroupMember } from '@shared/api/group-types.ts';
+import { RuntimeStateWriteConflictError } from '../../../../runtime-state/optimistic-runtime-state-write.ts';
 
 import { GroupStateRepository } from '../../persistence/group-state-repository.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
@@ -89,9 +89,17 @@ async function readSequentialPrimaryEntries(
         repository.findPresenceSummaryEntry(command.aggregateRef)
     ]);
     // A session named for another account is an ineligible target. Do not mix its presence with the requested account's admission.
-    if (command.operation === 'appointDirector' && command.input.succession?.operation === 'appoint' &&
-        targetPresenceRead.value && targetPresenceRead.value.value.principalId !== command.input.succession.targetPrincipalId) {
-        return { idempotency, groupRead, targetPresenceRead: { value: undefined, expiredEntry: undefined }, presenceSummary };
+    if (
+        command.operation === 'appointDirector' && command.input.succession?.operation === 'appoint' &&
+        targetPresenceRead.value &&
+        targetPresenceRead.value.value.principalId !== command.input.succession.targetPrincipalId
+    ) {
+        return {
+            idempotency,
+            groupRead,
+            targetPresenceRead: { value: undefined, expiredEntry: undefined },
+            presenceSummary
+        };
     }
     return { idempotency, groupRead, targetPresenceRead, presenceSummary };
 }
@@ -128,21 +136,32 @@ async function readAuthorityPresenceEntries({
     authorityAdmission,
     directorAdmission
 }: ReadAuthorityPresenceEntriesInput): Promise<GroupMutationRead['authorityPresenceSessionEntries']> {
-    const admissions = new Map([authorityAdmission, directorAdmission].filter(row => row != null)
-        .map(row => [row.value.principalId, row]));
-    const byPrincipal = await Promise.all([...admissions.values()].map(async admission => {
+    const admissions = new Map(
+        [authorityAdmission, directorAdmission].filter((row) => row != null)
+            .map((row) => [row.value.principalId, row])
+    );
+    const byPrincipal = await Promise.all([...admissions.values()].map(async (admission) => {
         const expected = admission.value.admittedSessions;
-        const sessions = await Promise.all(expected.map(({ sessionId }) =>
-            repository.findPresenceEntry({ ...command.aggregateRef, sessionId })));
-        if (sessions.some((row, index) => !row || row.value.principalId !== admission.value.principalId ||
-            row.value.generationId !== expected[index].generationId || row.value.generationVersion !== expected[index].generationVersion)) {
+        const sessions = await Promise.all(
+            expected.map(({ sessionId }) => repository.findPresenceEntry({ ...command.aggregateRef, sessionId }))
+        );
+        if (
+            sessions.some((row, index) =>
+                !row || row.value.principalId !== admission.value.principalId ||
+                row.value.generationId !== expected[index].generationId ||
+                row.value.generationVersion !== expected[index].generationVersion
+            )
+        ) {
             // Admission and sessions use separate reads. A concurrent reconnect can replace both between them.
-            const current = await repository.findPresenceAdmissionEntry({ ...command.aggregateRef, principalId: admission.value.principalId });
+            const current = await repository.findPresenceAdmissionEntry({
+                ...command.aggregateRef,
+                principalId: admission.value.principalId
+            });
             if (current?.entry.revision !== admission.entry.revision || current.entry.value !== admission.entry.value) {
                 throw new RuntimeStateWriteConflictError();
             }
         }
-        return sessions.filter(row => row !== undefined);
+        return sessions.filter((row) => row !== undefined);
     }));
     return byPrincipal.flat();
 }
@@ -197,6 +216,7 @@ function assembleSequentialGroupMutationRead({
         // The layout rows are attached by the service for the commands that
         // consult them; the read layer itself never does.
         lobbyState: null,
+        targetMoveClaim: null,
         connectTriggerLatch: null,
         plannedLayoutRow: null,
         acceptedLayoutRow: null

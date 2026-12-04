@@ -229,11 +229,11 @@ function assertAppliedReceipt({
     }
     requirePositiveSafeInteger(receipt.snapshotVersion, `${label} applied snapshotVersion`);
     requirePositiveSafeInteger(causalRevision.groupRevision, `${label} applied groupRevision`);
-    // Presence summary, formation/connect timers and queue-shortened hash identities for private view hints.
-    // Complete entries and provenance are validated by canonical mutation recomputation.
+    // Presence summary, formation/connect timers, move departure signals and queue-shortened hash identities for
+    // private view hints. Complete entries and provenance are validated by canonical mutation recomputation.
     if (
         outboxIds.slice(1).some((outboxId) =>
-            !outboxId.startsWith('ft-') && !outboxId.startsWith('ct-') &&
+            !outboxId.startsWith('ft-') && !outboxId.startsWith('ct-') && !outboxId.startsWith('gm-') &&
             !isHashedOutboxId(outboxId)
         )
     ) {

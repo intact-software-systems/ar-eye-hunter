@@ -8,9 +8,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
-import { decodeGroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
+import type { GroupMutationDescriptor } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
+import { decodeGroupMoveDeadline, type GroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
 import { GroupMoveRepository } from '@shared-server/rallar-system/group-state/move/group-move-repository.ts';
 import { GroupMoveService } from '@shared-server/rallar-system/group-state/move/group-move-service.ts';
+import type {
+    GroupMutationComputed,
+    GroupMutationComputedWrite
+} from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
 import { computeGroupMutation } from '@shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts';
 import { writeGroupMutation } from '@shared-server/rallar-system/group-state/mutation/write/write-group-mutation.ts';
 import { partyAccountKey, partyRecordKey } from '@shared-server/rallar-system/parties/persistence/party-account.ts';
@@ -373,6 +378,36 @@ describe('group move service', () => {
         ).toEqual(['alice', 'bob']);
     });
 
+    it('ends a proposal racing its organizer disconnect refused or cancelled, never proposed without them', async () => {
+        for (const first of ['proposal', 'disconnect'] as const) {
+            const fixture = await database();
+            // The disconnect's preparation stores Alice's auth session, so it reads first; both read before either writes.
+            const disconnect = computeGroupMutation(await fixture.prepare(aliceDisconnect(), 'alice'));
+            const proposal = await fixture.prepareMove('propose');
+            const commit = (computed: GroupMutationComputed) =>
+                fixture.storage.sql.begin((transaction) => writeGroupMutation(transaction, requireMutationWrite(computed)));
+            const propose = () => fixture.storage.sql.begin((transaction) => fixture.moveService.write(transaction, proposal));
+            if (first === 'proposal') {
+                await propose();
+                await expect(commit(disconnect)).rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
+                const retried = computeGroupMutation(await fixture.prepare(aliceDisconnect(), 'alice'));
+                await commit(retried);
+                const [departure, ...rest] = moveDepartures(retried);
+                expect(rest).toEqual([]);
+                const read = await fixture.moveService.readDeadline(departure, 'organizer-left');
+                await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computeGroupMoveDeadline(read)));
+                expect(await fixture.moves.listForPrincipal(DESTINATION, 'bob')).toMatchObject([{ status: 'cancelled', reason: 'source-roster-changed' }]);
+            }
+            else {
+                await commit(disconnect);
+                expect(moveDepartures(disconnect)).toEqual([]);
+                await expect(propose()).rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
+                await expect(fixture.prepareMove('propose')).rejects.toThrow();
+                expect(await fixture.moves.listForPrincipal(DESTINATION, 'bob')).toEqual([]);
+            }
+        }
+    });
+
     it('leaves one terminal decision when a departure and the expiry race in either order', async () => {
         for (const winner of ['expiry', 'departure'] as const) {
             const fixture = await database();
@@ -441,6 +476,29 @@ describe('group move service', () => {
         expect((await fixture.repository.readSnapshot(TARGET))?.memberCount).toBe(1);
     });
 });
+
+function aliceDisconnect(): GroupMutationDescriptor {
+    return mutationDescriptor({
+        operation: 'disconnectPresence',
+        scope: DESTINATION,
+        groupId: DESTINATION.groupId,
+        sessionId: 'alice-session',
+        request: { requestId: 'alice-leaves', actorPrincipalId: 'alice', principalId: 'alice', generationId: 'alice-generation' }
+    });
+}
+
+function requireMutationWrite(computed: GroupMutationComputed): GroupMutationComputedWrite {
+    if (computed.outcome !== 'write') {
+        throw new Error(`Expected a presence write, received ${computed.outcome}`);
+    }
+    return computed;
+}
+
+function moveDepartures(computed: GroupMutationComputed): readonly GroupMoveDeadline[] {
+    return requireMutationWrite(computed).outboxWrites.map((write) => decodePersistedALMessageRow(write.entry))
+        .filter((message) => message.payload.typeId === 'GROUP_MOVE_DEADLINE')
+        .map((message) => decodeGroupMoveDeadline(JSON.parse(message.payload.resource)));
+}
 
 interface ReplacementMoveInput {
     readonly key: string;

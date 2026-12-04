@@ -1,5 +1,5 @@
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
-import { toSessionCleanupCommand } from '@shared-server/rallar-system/group-state/group-presence-mutation-command.ts';
+import { toExpiryCommand, toSessionCleanupCommand } from '@shared-server/rallar-system/group-state/group-presence-mutation-command.ts';
 import type {
     GroupMutationCommand,
     GroupMutationComputed,
@@ -7,7 +7,9 @@ import type {
     GroupMutationRead
 } from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
 import { computeGroupMutation } from '@shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts';
+import { readsTargetMoveClaim } from '@shared-server/rallar-system/group-state/mutation/read/group-mutation-read-scope.ts';
 import { validateGroupMutation } from '@shared-server/rallar-system/group-state/mutation/state-validation/validate-group-mutation.ts';
+import { decodePersistedALMessageRow } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { describe, expect, it } from 'vitest';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
@@ -419,6 +421,172 @@ describe('presence drain', () => {
         expect(computed.outcome).toBe('no-op');
     });
 });
+
+describe('presence that ends a pinned move participant generation', () => {
+    const claim = { source: groupRef('pure-room'), moveId: 'move-1', principalId: 'alice' };
+    const departure = {
+        kind: 'participant-departure',
+        source: groupRef('pure-room'),
+        moveId: 'move-1',
+        sessionId: 'alice-session',
+        generationId: 'generation-1',
+        generationVersion: 1_000
+    };
+    const claimed = (read: GroupMutationRead = createHeartbeatRead()): GroupMutationRead => ({ ...read, targetMoveClaim: claim });
+    const disconnect = (generationId = 'generation-1') =>
+        createMutationCommand({
+            operation: 'disconnectPresence',
+            sessionId: 'alice-session',
+            input: {
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                reason: null,
+                principalId: 'alice',
+                generationId,
+                generationVersion: 1_000,
+                observedExpiresAtEpochMs: null,
+                disconnectedAtEpochMs: null,
+                lastHeartbeatAtEpochMs: null,
+                expiresAtEpochMs: null
+            }
+        });
+    const connect = (generationId: string, connectedAtEpochMs: number) =>
+        createMutationCommand({
+            operation: 'connectPresence',
+            sessionId: 'alice-session',
+            input: {
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                reason: null,
+                principalId: 'alice',
+                generationId,
+                connectionGenerationId: `ws-${generationId}`,
+                publicationKey: null,
+                connectedAtEpochMs,
+                lastHeartbeatAtEpochMs: null,
+                expiresAtEpochMs: null
+            }
+        });
+    const heartbeat = createMutationCommand({
+        operation: 'heartbeatPresence',
+        sessionId: 'alice-session',
+        input: {
+            actorPrincipalId: 'alice',
+            actorSessionId: 'alice-session',
+            reason: null,
+            principalId: 'alice',
+            generationId: 'generation-1',
+            publicationKey: null,
+            lastHeartbeatAtEpochMs: 1_500,
+            expiresAtEpochMs: 12_000
+        }
+    });
+
+    it('signals the departure of a disconnected pinned generation, stamped with the attempt clock', () => {
+        const facts = { ...createMutationFacts(), attemptAtEpochMs: 2_600 };
+        const computed = computeGroupMutation({ command: disconnect(), read: claimed(), facts });
+
+        expect(validateGroupMutation({ command: disconnect(), read: claimed(), facts, computed })).toEqual([]);
+        const [signal, ...rest] = departureSignals(computed);
+        expect(rest).toEqual([]);
+        expect(signal.deadline).toEqual({ ...departure, departedAtEpochMs: 2_600 });
+        expect(signal.createdAtEpochMs).toBe(2_600);
+    });
+
+    it('signals the departure of a pinned generation its presence expiry deletes', () => {
+        const read: GroupMutationRead = {
+            ...claimed(),
+            actorMember: null,
+            actorMemberEntry: null
+        };
+        const facts: GroupMutationFacts = {
+            ...createMutationFacts(),
+            nowEpochMs: 10_000,
+            attemptAtEpochMs: 10_000,
+            internalAuthority: 'expiry',
+            authenticatedAuthority: null
+        };
+        const command = toExpiryCommand(read.targetPresence!.value, 10_000);
+        const computed = computeGroupMutation({ command, read, facts });
+
+        expect(requireWrite(computed).guard.operation).toBe('delete');
+        expect(departureSignals(computed).map(({ deadline }) => deadline)).toEqual([{ ...departure, departedAtEpochMs: 10_000 }]);
+    });
+
+    it('signals the departure of a pinned generation a newer connect replaces', () => {
+        const read = { ...claimed(), targetClientSessions: [] };
+        const computed = computeGroupMutation({ command: connect('generation-2', 1_500), read, facts: createMutationFacts() });
+
+        expect(requireWrite(computed).guard.value).toMatchObject({ generationId: 'generation-2' });
+        expect(departureSignals(computed).map(({ deadline }) => deadline)).toEqual([{ ...departure, departedAtEpochMs: 2_000 }]);
+    });
+
+    it.each([
+        ['a heartbeat', heartbeat, createHeartbeatRead()],
+        ['a same-generation connect', connect('generation-1', 1_000), createHeartbeatRead()],
+        ['a disconnect of a generation that already ended', disconnect(), createEndedGenerationRead()]
+    ])('reads no claim for %s, which ends no live generation', (_case, command, read) => {
+        expect(readsTargetMoveClaim(command, read)).toBe(false);
+        expect(() => computeGroupMutation({ command, read: claimed(read), facts: createMutationFacts() }))
+            .toThrow('A move claim was read outside its presence scope');
+    });
+
+    it.each([
+        ['a heartbeat', () => computeGroupMutation({ command: heartbeat, read: createHeartbeatRead(), facts: createMutationFacts() })],
+        [
+            'a same-generation connect',
+            () =>
+                computeGroupMutation({
+                    command: connect('generation-1', 1_000),
+                    read: { ...createHeartbeatRead(), targetClientSessions: [] },
+                    facts: createMutationFacts()
+                })
+        ],
+        [
+            'a disconnect of a stale generation',
+            () => computeGroupMutation({ command: disconnect('generation-0'), read: claimed(), facts: createMutationFacts() })
+        ],
+        [
+            'a disconnect of an account with no claim',
+            () => computeGroupMutation({ command: disconnect(), read: createHeartbeatRead(), facts: createMutationFacts() })
+        ],
+        [
+            'a disconnect of an account whose claim is for another room',
+            () =>
+                computeGroupMutation({
+                    command: disconnect(),
+                    read: { ...createHeartbeatRead(), targetMoveClaim: { ...claim, source: groupRef('other-room') } },
+                    facts: createMutationFacts()
+                })
+        ]
+    ])('signals nothing for %s', (_case, compute) => {
+        expect(departureSignals(compute())).toEqual([]);
+    });
+});
+
+function createEndedGenerationRead(): GroupMutationRead {
+    const ended = {
+        ...presenceFor('alice', 'alice-session', 'generation-1'),
+        status: 'disconnected' as const,
+        disconnectedAtEpochMs: 1_500,
+        disconnectReason: 'closed'
+    };
+    return { ...createHeartbeatRead(), targetPresence: storedEntry(groupSessionStorageKey('alice-session'), ended) };
+}
+
+interface DepartureSignal {
+    readonly deadline: unknown;
+    readonly createdAtEpochMs: number;
+}
+
+function departureSignals(computed: GroupMutationComputed): readonly DepartureSignal[] {
+    if (computed.outcome !== 'write') {
+        return [];
+    }
+    return computed.outboxWrites.map((write) => decodePersistedALMessageRow(write.entry))
+        .filter((message) => message.payload.typeId === 'GROUP_MOVE_DEADLINE')
+        .map((message) => ({ deadline: JSON.parse(message.payload.resource), createdAtEpochMs: message.id.ts }));
+}
 
 /** The heartbeat read with an accepted layout in which Alice's session relays. */
 function createRelayDrainRead(): GroupMutationRead {

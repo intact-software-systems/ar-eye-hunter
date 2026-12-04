@@ -16,6 +16,7 @@ import { groupStateChildStorageKey } from '../persistence/aggregate/group-aggreg
 import type { GroupMoveRejection } from './compute-group-move.ts';
 import {
     computeGroupMoveClaimEffects,
+    GROUP_MOVE_PARTICIPANT_CLAIMS_NAMESPACE,
     GROUP_MOVE_PARTICIPANT_LOOKUP_NAMESPACE,
     groupMoveClaimSlots,
     groupMoveLookupKey,
@@ -64,6 +65,26 @@ export class GroupMoveRepository {
     async find(identity: GroupMoveClaim): Promise<RuntimeStateEntryValue<GroupMoveRecord> | null> {
         const stored = await this.repository.findEntry(GROUP_MOVES_NAMESPACE, moveKey(identity));
         return stored && stored.expireAtTimestamp > this.now() ? decodeStoredMove(stored, identity) : null;
+    }
+
+    /** The one participant claim an account holds in a scope while a move it is pinned to is proposed. */
+    async findParticipantClaim(
+        scope: Pick<GroupRef, 'applicationId' | 'workspaceId'>,
+        principalId: string
+    ): Promise<StoredGroupMoveClaim | null> {
+        const key = groupMovePrincipalKey(scope, principalId);
+        const stored = await this.repository.findEntry(GROUP_MOVE_PARTICIPANT_CLAIMS_NAMESPACE, key);
+        if (!stored || stored.expireAtTimestamp <= this.now()) {
+            return null;
+        }
+        const claim = decodeStoredGroupMoveClaim(JSON.parse(stored.value));
+        if (
+            claim.principalId !== principalId || claim.source.applicationId !== scope.applicationId ||
+            claim.source.workspaceId !== scope.workspaceId
+        ) {
+            throw new TypeError('Stored group move participant claim identity differs from its key');
+        }
+        return claim;
     }
 
     async read(

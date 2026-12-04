@@ -1,9 +1,3 @@
-import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
-import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth-session.ts';
-import type { GroupGuestAdmission } from './membership/group-guest-admission.ts';
-import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
-import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
-import type { GroupLobbyRead } from '../lobby/group-lobby-storage.ts';
 import type { GroupPolicyCapacityConfig } from '@shared-server/rallar-system/group-state/policy/group-membership-admission-policy.ts';
 import type { ClientSession } from '@shared/api/client-types.ts';
 import type { GroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
@@ -22,8 +16,8 @@ import type {
     GroupTopicSubscription,
     GroupTopicSubscriptionOutcome
 } from '@shared/api/group-publication/group-topic-subscriptions.ts';
-import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
 import type { GroupSessionChange } from '@shared/api/group-sessions/group-session-schedule.ts';
+import type { SessionOfferWindows } from '@shared/api/group-sessions/session-offer-windows.ts';
 import type {
     AuditStamp,
     Group,
@@ -42,10 +36,17 @@ import type {
     GroupStatus
 } from '@shared/api/group-types.ts';
 import type { RallarWsUserTopicId } from '@shared/api/rallar-validation.ts';
+import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
+import type { GuestTransferCommand } from '@shared/api/room-guests/guest-transfer-command.ts';
+import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { UpdateGroupRequest } from '@shared/api/state-types.ts';
+import type { PersistedAuthSession } from '../../auth/persistence/persisted-auth-session.ts';
+import type { GroupLobbyRead } from '../lobby/group-lobby-storage.ts';
+import type { StoredGroupMoveClaim } from '../move/group-move-codec.ts';
 import type { StoredGroupSessionIntent } from '../schedule/group-session-intent-storage.ts';
-import type { StoredGroupSessionReservations } from '../schedule/reservations/group-session-reservation-storage.ts';
 import type { GroupSessionViewAudience } from '../schedule/read-group-session-view-audience.ts';
+import type { StoredGroupSessionReservations } from '../schedule/reservations/group-session-reservation-storage.ts';
+import type { GroupGuestAdmission } from './membership/group-guest-admission.ts';
 
 import type {
     RuntimeStateGuardedBatchEffect,
@@ -95,10 +96,22 @@ export type GroupMutationCommand =
         & GroupMutationCommandBase
         & Readonly<{
             operation: 'changeGroupSession';
-            input: NullableActorInput & (GroupSessionChange | {
-                readonly action: 'settle-waitlist'; readonly groupCreatedAtEpochMs: number; readonly dueAtEpochMs: number;
-                readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number;
-            } | GuestTransferCommand & { readonly startsAtEpochMs: null; readonly expectedScheduleRevision: number });
+            input:
+                & NullableActorInput
+                & (
+                    | GroupSessionChange
+                    | {
+                        readonly action: 'settle-waitlist';
+                        readonly groupCreatedAtEpochMs: number;
+                        readonly dueAtEpochMs: number;
+                        readonly startsAtEpochMs: null;
+                        readonly expectedScheduleRevision: number;
+                    }
+                    | GuestTransferCommand & {
+                        readonly startsAtEpochMs: null;
+                        readonly expectedScheduleRevision: number;
+                    }
+                );
         }>
     )
     | (
@@ -164,7 +177,9 @@ export type GroupMutationCommand =
         & GroupMutationCommandBase
         & Readonly<{
             operation: 'appointDirector';
-            input: NullableActorInput & Readonly<{ heartbeatTtlMs: number; succession?: RoomDirectorSuccession.Command; }>;
+            input:
+                & NullableActorInput
+                & Readonly<{ heartbeatTtlMs: number; succession?: RoomDirectorSuccession.Command; }>;
         }>
     )
     | (
@@ -554,6 +569,8 @@ export interface GroupMutationRead {
     readonly targetClientSessions: readonly RuntimeStateEntryValue<ClientSession>[] | null;
     /** Every live subscription row of the target in the group, loaded only for a revoke of subscribe and departures. */
     readonly targetPrincipalSubscriptions: readonly RuntimeStateEntryValue<GroupTopicSubscription>[] | null;
+    /** The target account's pending-move participant claim, loaded only for the presence commands the read scope names. */
+    readonly targetMoveClaim: StoredGroupMoveClaim | null;
     /** Loaded only for the operations the read scope's policy rule names. */
     readonly lifecyclePolicy: GroupLifecyclePolicyRead | null;
     /**
