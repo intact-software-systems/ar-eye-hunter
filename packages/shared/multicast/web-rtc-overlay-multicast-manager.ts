@@ -83,6 +83,15 @@ import {
     type RtcCarrierGapAdmission,
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
+import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
+import {
+    toRtcNoDispatchReason,
+    toRtcPlannedOutboundDispatch,
+    toRtcRepairTrackingPlan,
+    toRtcRetryTrackingPlan,
+    toRtcSupersedenceTrackingPlan,
+    toRtcUnaddressedDispatchPlan
+} from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
 import { isRtcOriginRouteUnavailable } from './is-rtc-origin-route-unavailable.ts';
 import {
@@ -117,15 +126,6 @@ import { RtcOutboundSubmission } from './rtc-outbound-submission.ts';
 import { toALOutboundDropReasonCodeFromHandlingPlan } from './to-al-outbound-drop-reason-code-from-handling-plan.ts';
 import { toRtcAckTrackingPlan } from './to-rtc-ack-tracking-plan.ts';
 import { toRtcControlHandoffError } from './to-rtc-control-handoff-error.ts';
-import { toRtcNoRouteDispatchPlan } from './to-rtc-no-route-dispatch-plan.ts';
-import {
-    toRtcNoDispatchReason,
-    toRtcPlannedOutboundDispatch,
-    toRtcRepairTrackingPlan,
-    toRtcRetryTrackingPlan,
-    toRtcSupersedenceTrackingPlan,
-    toRtcUnaddressedDispatchPlan
-} from './to-rtc-planned-outbound-dispatch.ts';
 import { toRtcSentPositionRecordingPlan } from './to-rtc-sent-position-recording-plan.ts';
 import {
     computeRtcBroadcastScopeRefusal,
