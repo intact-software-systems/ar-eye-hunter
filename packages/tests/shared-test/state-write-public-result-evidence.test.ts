@@ -131,6 +131,77 @@ describe('durable AppInbox public result evidence', () => {
         })).toMatchObject({ atomicCompletionFailures: 1, statusResultFailures: 1 });
     });
 
+    it('links a co-member view row, whose id names no command, to the client command whose receipt lists it', () => {
+        const clientResourceId = 'physical-client-row-1';
+        const clientCommandId = 'client-command-1';
+        const client = {
+            ...command,
+            ri_resource_id: clientResourceId,
+            ri_resource: JSON.stringify({
+                payload: {
+                    typeId: 'CLIENT_PRINCIPAL_UPSERT',
+                    resource: JSON.stringify({ requestId: clientCommandId })
+                }
+            }),
+            result_resource: JSON.stringify({
+                status: 'ok',
+                result: {
+                    snapshot: {
+                        stateRevision: 4,
+                        principal: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'principal-1' }
+                    },
+                    event: { eventId: 'event-1', requestId: clientCommandId, snapshotVersion: 4 }
+                }
+            })
+        };
+        const authoritative: readonly PersistedCommandEvidence[] = [{
+            appInboxResourceId: clientResourceId,
+            appInboxTopicId: 'app-inbox',
+            appInboxContextId: 'scope',
+            valid: true,
+            commandType: 'CLIENT_PRINCIPAL_UPSERT',
+            commandIds: [clientCommandId],
+            receipt: {
+                appInboxResourceId: clientResourceId,
+                commandId: clientCommandId,
+                commandHash: `sha256:${'c'.repeat(64)}`,
+                outcome: 'applied',
+                outboxIds: ['co-member-view-row-1'],
+                identityKind: 'physical-resource-id' as const,
+                requestId: clientCommandId,
+                aggregateRef: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'principal-1' },
+                stateRevision: 4,
+                snapshotVersion: 4,
+                eventId: 'event-1'
+            }
+        }];
+        const viewRow = {
+            ri_resource_id: 'co-member-view-row-1',
+            ri_topic_id: 'client-state.co-member-view',
+            fk_ext_bank_id: 'principal-context',
+            ri_type_id: 'WS_OUTBOX',
+            ri_status: 'NEW',
+            ri_resource: JSON.stringify({ id: { msgId: 'a'.repeat(64) } })
+        };
+
+        const evidence = deriveApiV1StateWriteEvidence({
+            spec: { match: 'scope', commandTypes: ['CLIENT_PRINCIPAL_UPSERT'] },
+            rawRows: [client],
+            rawOutboxRows: [viewRow],
+            commandEvidence: authoritative
+        });
+
+        expect(evidence).toMatchObject({
+            atomicCompletionFailures: 0,
+            resourceOutbox: [{
+                resourceId: 'co-member-view-row-1',
+                outboxId: 'a'.repeat(64),
+                commandId: clientCommandId,
+                effectKind: 'principal-state:co-member-view'
+            }]
+        });
+    });
+
     it('rejects a swapped group in a same-shaped group result', () => {
         const resourceId = 'physical-group-row-1';
         const logicalId = 'group-command-1';

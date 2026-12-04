@@ -252,6 +252,18 @@ function canonicalEffect(row: OutboxRow): CanonicalOutboxEffect | undefined {
     return toAdminPruneEffect(row);
 }
 
+function isCoMemberViewRow(row: OutboxRow): boolean {
+    return row.ri_type_id === 'WS_OUTBOX' && row.ri_topic_id === 'client-state.co-member-view';
+}
+
+/** A co-member view's message id is a digest that names no command; only its command's receipt lists the row. */
+function toCoMemberViewEffect(row: OutboxRow, commandId: string | undefined): CanonicalOutboxEffect | undefined {
+    const msgId = toEvidenceMessageIdentity(parseEvidenceJson(row.ri_resource)).msgId;
+    return commandId === undefined || msgId === undefined
+        ? undefined
+        : { commandId, effectKind: 'principal-state:co-member-view', outboxId: msgId };
+}
+
 function toAdminPruneEffect(
     row: OutboxRow
 ): CanonicalOutboxEffect | undefined {
@@ -295,9 +307,6 @@ function effectKind(row: OutboxRow): string {
     }
     if (row.ri_type_id === 'WS_OUTBOX' && row.ri_topic_id === 'client-state.event') {
         return 'principal-state:event';
-    }
-    if (row.ri_type_id === 'WS_OUTBOX' && row.ri_topic_id === 'client-state.co-member-view') {
-        return 'principal-state:co-member-view';
     }
     return `${row.ri_type_id}:${row.ri_topic_id}`;
 }
@@ -472,10 +481,17 @@ function linkOutboxEvidence(
                 : []
         )
     );
+    const commandIdByReceiptOutboxId = new Map(
+        appInbox.flatMap((row) =>
+            row.receipt ? row.receipt.outboxIds.map((outboxId) => [outboxId, row.receipt!.commandId] as const) : []
+        )
+    );
     return rawOutboxRows.flatMap((row) => {
         const access = accessByResourceId.get(row.ri_resource_id);
         const canonical = access && matchesRoomAccessEffect(row, access.identity)
             ? { commandId: access.commandId, effectKind: 'room-access', outboxId: access.identity.sourceMessageId }
+            : isCoMemberViewRow(row)
+            ? toCoMemberViewEffect(row, commandIdByReceiptOutboxId.get(row.ri_resource_id))
             : canonicalEffect(row);
         if (!canonical) {
             return [];

@@ -191,9 +191,6 @@ function computeResourceEffectKind(
         if (row.ri_topic_id === 'client-state.event') {
             return 'principal-state:event';
         }
-        if (row.ri_topic_id === AppTopics.clientStateCoMemberView) {
-            return 'principal-state:co-member-view';
-        }
     }
     return undefined;
 }
