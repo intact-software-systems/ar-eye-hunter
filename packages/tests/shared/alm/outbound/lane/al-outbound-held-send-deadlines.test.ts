@@ -177,7 +177,7 @@ describe('the held-send deadlines', () => {
     });
 
     it('a statement that throws is contained, and the next message is still stated', async () => {
-        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const logged = recordConsoleErrors();
         const { deadlines, stated } = createDeadlines({
             capacity: 4,
             writeExpired: (heldSend) => {
@@ -192,11 +192,11 @@ describe('the held-send deadlines', () => {
         await vi.advanceTimersByTimeAsync(200);
 
         expect(stated).toEqual(['next']);
-        expect(error).toHaveBeenCalled();
+        expect(logged).toEqual([['AL outbound held-send deadline watch failed', new Error('sink failed')]]);
     });
 
     it('a retained attempt whose hold throws is contained', async () => {
-        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const logged = recordConsoleErrors();
         const timers = createDefaultTimers();
         const { deadlines } = createDeadlines({
             capacity: 4,
@@ -215,7 +215,7 @@ describe('the held-send deadlines', () => {
         });
         await vi.advanceTimersByTimeAsync(10);
 
-        expect(error).toHaveBeenCalled();
+        expect(logged).toEqual([['AL outbound held-send deadline watch failed', new Error('clock closed')]]);
     });
 
     it('a hold whose row an attempt took and a hold of a message the page ended state nothing', async () => {
@@ -251,3 +251,11 @@ describe('the held-send deadlines', () => {
         expect(stated).toEqual([]);
     });
 });
+
+function recordConsoleErrors(): unknown[][] {
+    const logged: unknown[][] = [];
+    vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+        logged.push(args);
+    });
+    return logged;
+}
