@@ -9,10 +9,7 @@ import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box
 import type { ResourceInboxAttemptReleaseTelemetry } from '@shared/queuebox/resource-inbox/resource-inbox-attempt-telemetry.ts';
 import type { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
-import {
-    RTC_TOPOLOGY_OUTBOX_TOPIC,
-    RTC_TOPOLOGY_OUTBOX_TYPE
-} from '@shared/queuebox/rtc-topology-work-entry-contract.ts';
+import { RTC_TOPOLOGY_OUTBOX_TYPE } from '@shared/queuebox/rtc-topology-work-entry-contract.ts';
 import type { OnQueuedMessageCallback } from '@shared/services/queue-message-callbacks.ts';
 
 import type { QueueBoxUtilities } from './queue-box-utilities.ts';
@@ -107,7 +104,7 @@ export class OutboxQueueReader {
 
 /** An RTC topology row's topic fixes its type; any other row exhausts only after its envelope decoded for dispatch. */
 function toOutboxRowType(release: ResourceInboxAttemptReleaseTelemetry): string {
-    if (release.key.topicId === RTC_TOPOLOGY_OUTBOX_TOPIC) {
+    if (QueueMessageReader.isRtcTopologyWorkRow(release.type, release.key)) {
         return RTC_TOPOLOGY_OUTBOX_TYPE;
     }
     return decodeALMessage(release.resource).fold(() => UNDECODED_OUTBOX_ROW_TYPE, (message) => message.payload.typeId);
