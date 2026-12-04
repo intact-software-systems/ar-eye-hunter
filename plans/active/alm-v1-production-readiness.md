@@ -5156,12 +5156,19 @@ recommended option of each.
    Taken: A. Cost if wrong: eleven public return types change back, and with them the diagnostics
    editor, the guide, the API reference and the quickstart; no game calls these methods.
 2. **What becomes of the refused update.** Options: (A) it leaves the pending set and is listed in
-   `failedPendingUpdates()` with `retryable: false`, as a server-rejected append already is
-   (Recommended); (B) it stays pending and is listed as failed too; (C) it is dropped and the edit
-   taken back, which the engine cannot do. Taken: A. Cost if wrong: a peer that asks this page for
-   a sync no longer receives the refused update, so the edit stays in the local document of the
-   page that made it (and of that browser's other tabs, which tab sync reaches before the send)
-   until the application changes the document; changing to B is one call.
+   `failedPendingUpdates()` with `retryable: false`, as a server-rejected append already is; (B) it
+   stays pending and is listed as failed too; (C) it is dropped and the edit taken back, which the
+   engine cannot do. First taken: A, on a cost that was misstated. The review of the built slice
+   found it: the refused update stays a head of the local document, so the page's next update names
+   it as a parent, and a peer that applies that next update is blocked on the refused one until it
+   receives it. A sync response answers from the pending set only, so under A the peer never
+   receives it and every later edit from that page stays blocked at every peer. Under #1034 the
+   peer did receive it, in a sync response under the sync type's 64 KiB. Taken instead, on
+   2026-12-04 under the same instruction: B, which changes nothing in how an update travels
+   relative to #1034 and adds only the telling. Cost if wrong: the refused update stays in
+   `pendingUpdates()` for good, each `sync()` resends it, is refused again and ends `deferred`, and
+   `pendingUpdateCount` never returns to zero for that document; changing to A is one call and
+   brings the blocked edits back.
 3. **Which refusals are stated this way.** Options: (A) `oversized` only, the refusal the ruling is
    about and one no retry changes (Recommended); (B) every refusal the page gives at the origin,
    `unsupported` and `no-publish-grant` as well, of which the second can pass later. Taken: A.
@@ -5175,10 +5182,19 @@ recommended option of each.
 
 Built in #1044. What the application sees: a mutation method answers `Left`
 `{ kind: 'refused', reason: 'oversized', update }`; the edit is in the local document and, with tab
-sync on, in that browser's other tabs; the update is not pending, is listed in
+sync on, in that browser's other tabs; the update stays pending, is listed in
 `failedPendingUpdates()` with `retryable: false`, and is counted by
-`health().failedPendingUpdateCount`; an update made while no carrier was up answers `Right`, and a
-later `sync()` that the page refuses lists it failed in the same way.
+`health().failedPendingUpdateCount`; a peer receives it only inside a sync response it asked this
+page for; an update made while no carrier was up answers `Right`, and a later `sync()` that the
+page refuses lists it failed in the same way.
+
+Not decided, one question #1044 leaves: a refused update forks the page that made it from the
+stored history. The server never stores the refused update, the page's later updates name it as a
+parent, and a peer reaches it only while that page is up and answers a sync request; an update over
+64 KiB fits no sync response either. The engine cannot take an edit back, so the only answer that
+leaves no fork is to refuse before the edit is applied (option D of question 1, set aside as the
+larger change). Options for the maintainer: refuse before the edit is applied, in its own slice;
+raise the update limit to the sync limit; state the fork as a limit.
 
 Not decided, two questions #1034 leaves: whether the router's own payload limit, which covers a
 topic that declares none, is advertised and bound as a declared one is (the ruling's words are "a
