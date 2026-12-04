@@ -456,7 +456,7 @@
       }
     },
     {
-      "name": "pollGroupReadShowsBobArrival",
+      "name": "pollGroupReadShowsAliceAndBobArrival",
       "type": "http.poll-until",
       "connection": "api",
       "request": {
@@ -480,6 +480,10 @@
             "groupId": "{groupId}"
           },
           "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}",
+              "principalId": "{aliceClientId}"
+            },
             {
               "sessionId": "{bobSessionId}",
               "principalId": "{bobClientId}"
