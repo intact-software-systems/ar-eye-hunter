@@ -205,9 +205,13 @@ describe('a relay\'s forward and its outbound diagnostics', () => {
             await commitCompetingOutboundMessageCommit(commitBundle, losing);
         });
 
-        // The forward's retained admission replays on the work engine's own timer.
-        const forwarded = relay.forward(frame, 'a');
-        await vi.advanceTimersByTimeAsync(1_000);
+        // The forward's retained admission replays on the work engine's own timer, which is armed only after the
+        // relay's real-time signature verification: each check advances fake time until the forward settles.
+        let settled = false;
+        const forwarded = relay.forward(frame, 'a').finally(() => {
+            settled = true;
+        });
+        await vi.waitFor(() => expect(settled).toBe(true), { timeout: 4_000, interval: 50 });
         await forwarded;
 
         expect(readForwardEvents(relay)).toEqual([
