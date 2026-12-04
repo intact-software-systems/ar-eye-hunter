@@ -12,6 +12,12 @@ export interface RtcTopologyReplayEntryHandler {
     ): Promise<RtcTopologyReplayEntryHandlingResult>;
 }
 
+export interface RtcTopologyReplayTurnFailure {
+    /** The publisher stream the turn was reading when it failed; null when it failed discovering publishers. */
+    readonly publisherStreamId: string | null;
+    readonly error: Error;
+}
+
 export interface RtcTopologyReplayPort {
     initializeConsumer(
         input: RtcTopologyReplayConsumerInput

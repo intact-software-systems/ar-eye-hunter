@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
     RtcTopologyReplayCursorCasInput,
@@ -35,6 +35,14 @@ const REPLAY_POLICY = {
 } as const;
 
 describe('RtcTopologyReplayService', () => {
+    let warnings: ReturnType<typeof captureWarnings>;
+    beforeEach(() => {
+        warnings = captureWarnings();
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('keeps duplicate notification and local-commit wakes single-flight', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const send = deferredEntryHandling();
@@ -165,6 +173,9 @@ describe('RtcTopologyReplayService', () => {
         await service.whenIdle();
 
         expect(repository.cursor(PUBLISHER_A)).toBe(0);
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain(PUBLISHER_A);
+        expect(warnings.lines()[0]).toContain('corrupt durable reference');
         await service.stop();
     });
 
@@ -257,6 +268,306 @@ describe('RtcTopologyReplayService', () => {
 
         expect(healthFailures).toEqual([repository.captureFailure]);
         expect(scheduler.cancelled()).toBe(true);
+        expect(warnings.lines()).toEqual([]);
+    });
+
+    it('logs one line naming the publisher and the error when a later turn fails, and the next wake runs a turn', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [], [PUBLISHER_B]: [] });
+        const service = replayService(repository);
+        await service.start();
+        repository.publish(PUBLISHER_B, entries(PUBLISHER_B, 1));
+        repository.captureFailures.set(PUBLISHER_B, new Error('capture refused'));
+
+        service.wake('notification');
+        await service.whenIdle();
+
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain(PUBLISHER_B);
+        expect(warnings.lines()[0]).toContain('capture refused');
+        expect(warnings.lines()[0]).not.toContain(PUBLISHER_A);
+        expect(repository.cursor(PUBLISHER_B)).toBe(0);
+
+        repository.captureFailures.clear();
+        service.wake('poll');
+        await service.whenIdle();
+
+        expect(repository.cursor(PUBLISHER_B)).toBe(1);
+        expect(warnings.lines()).toHaveLength(1);
+        await service.stop();
+    });
+
+    it('logs a failed publisher discovery as one line that names no publisher', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const service = replayService(repository);
+        await service.start();
+        repository.discoverFailure = new Error('discovery refused');
+
+        service.wake('poll');
+        await service.whenIdle();
+
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain('before reading any publisher stream');
+        expect(warnings.lines()[0]).toContain('discovery refused');
+        expect(warnings.lines()[0]).not.toContain(PUBLISHER_A);
+        await service.stop();
+    });
+
+    it('rejects start with the first turn error and logs nothing', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: entries(PUBLISHER_A, 1) });
+        const failure = new Error('first capture refused');
+        repository.captureFailures.set(PUBLISHER_A, failure);
+        const service = replayService(repository);
+
+        await expect(service.start()).rejects.toBe(failure);
+
+        expect(warnings.lines()).toEqual([]);
+        await service.stop();
+    });
+
+    it('logs nothing for a turn that shutdown aborts', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const hydrationStarted = deferred<void>();
+        const service = replayService(repository, {
+            hydrateGap: async (signal) => {
+                hydrationStarted.resolve();
+                await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
+                throw new Error('hydration aborted');
+            }
+        });
+        await service.start();
+        repository.setGap(PUBLISHER_A, { cursorSequence: 0, retainedFromSequence: 4, headSequence: 5 });
+        service.wake('poll');
+        await hydrationStarted.promise;
+
+        await service.stop();
+
+        expect(warnings.lines()).toEqual([]);
+    });
+
+    it('logs nothing for an entry handler that throws because shutdown aborted it', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const handlingStarted = deferred<void>();
+        const service = replayService(repository, {
+            handler: {
+                handle: async (_entry, _databaseNowEpochMs, signal) => {
+                    handlingStarted.resolve();
+                    await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
+                    throw new Error('entry handling aborted');
+                }
+            }
+        });
+        await service.start();
+        repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
+        service.wake('notification');
+        await handlingStarted.promise;
+
+        await service.stop();
+
+        expect(warnings.lines()).toEqual([]);
+    });
+
+    it('logs a throwing entry handler in the first turn while start still resolves', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: entries(PUBLISHER_A, 1) });
+        const service = replayService(repository, {
+            handler: {
+                handle: async () => {
+                    throw new Error('entry refused');
+                }
+            }
+        });
+
+        await expect(service.start()).resolves.toBeUndefined();
+
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain(`handling an entry from publisher stream ${PUBLISHER_A}`);
+        expect(warnings.lines()[0]).toContain('entry refused');
+        await service.stop();
+    });
+
+    it('writes one line, the cursor error, when the advance after an entry failure throws', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const service = replayService(repository, {
+            handler: {
+                handle: async (entry) => {
+                    if (entry.sequence === 2) {
+                        throw new Error('entry refused');
+                    }
+                    return { status: 'delivered' };
+                }
+            }
+        });
+        await service.start();
+        repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 2));
+        repository.cursorCasFailure = new Error('cursor write refused');
+
+        service.wake('notification');
+        await service.whenIdle();
+
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain(`reading publisher stream ${PUBLISHER_A}`);
+        expect(warnings.lines()[0]).toContain('cursor write refused');
+        expect(warnings.lines()[0]).not.toContain('entry refused');
+        await service.stop();
+    });
+
+    it('logs a publisher that keeps failing at once, then at most once a minute', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const scheduler = fakeScheduler();
+        const service = replayService(repository, { scheduler });
+        await service.start();
+        repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture refused'));
+
+        await runTurn(service);
+        expect(warnings.lines()).toHaveLength(1);
+
+        for (let second = 1; second <= 60; second += 1) {
+            scheduler.advance(1_000);
+            await runTurn(service);
+        }
+        expect(warnings.lines()).toHaveLength(1);
+
+        scheduler.advance(1);
+        await runTurn(service);
+        expect(warnings.lines()).toHaveLength(2);
+        expect(warnings.lines()[1]).toContain(PUBLISHER_A);
+        await service.stop();
+    });
+
+    it('logs a second publisher failing in the same minute at once', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [], [PUBLISHER_B]: [] });
+        const scheduler = fakeScheduler();
+        const service = replayService(repository, { scheduler });
+        await service.start();
+        repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture A refused'));
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.captureFailures.delete(PUBLISHER_A);
+        repository.publish(PUBLISHER_B, entries(PUBLISHER_B, 1));
+        repository.captureFailures.set(PUBLISHER_B, new Error('capture B refused'));
+        await runTurn(service);
+
+        expect(warnings.lines()).toHaveLength(2);
+        expect(warnings.lines()[0]).toContain(PUBLISHER_A);
+        expect(warnings.lines()[1]).toContain(PUBLISHER_B);
+        await service.stop();
+    });
+
+    it('logs a failure after a successful turn for the same publisher at once', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const scheduler = fakeScheduler();
+        const service = replayService(repository, { scheduler });
+        await service.start();
+        repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture refused'));
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.captureFailures.clear();
+        await runTurn(service);
+        expect(repository.cursor(PUBLISHER_A)).toBe(1);
+
+        scheduler.advance(1_000);
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture refused again'));
+        await runTurn(service);
+
+        expect(warnings.lines()).toHaveLength(2);
+        expect(warnings.lines()[1]).toContain('capture refused again');
+        await service.stop();
+    });
+
+    it('logs a failure at once after the same publisher answers caught-up', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const scheduler = fakeScheduler();
+        const service = replayService(repository, { scheduler });
+        await service.start();
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture refused'));
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.captureFailures.clear();
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture refused again'));
+        await runTurn(service);
+
+        expect(warnings.lines()).toHaveLength(2);
+        expect(warnings.lines()[1]).toContain('capture refused again');
+        await service.stop();
+    });
+
+    it('keeps a failing publisher silent inside the minute while another publisher succeeds', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [], [PUBLISHER_B]: [] });
+        const scheduler = fakeScheduler();
+        const service = replayService(repository, { scheduler });
+        await service.start();
+        repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture A refused'));
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.publish(PUBLISHER_B, entries(PUBLISHER_B, 1));
+        await runTurn(service);
+        expect(repository.cursor(PUBLISHER_B)).toBe(1);
+
+        scheduler.advance(1_000);
+        await runTurn(service);
+
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain(PUBLISHER_A);
+        await service.stop();
+    });
+
+    it('keys a failed discovery apart from publishers and clears it when discovery succeeds', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const scheduler = fakeScheduler();
+        const service = replayService(repository, { scheduler });
+        await service.start();
+        repository.discoverFailure = new Error('discovery refused');
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.discoverFailure = undefined;
+        repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture refused'));
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.discoverFailure = new Error('discovery refused again');
+        await runTurn(service);
+
+        expect(warnings.lines()).toHaveLength(3);
+        expect(warnings.lines()[0]).toContain('discovery refused');
+        expect(warnings.lines()[1]).toContain(PUBLISHER_A);
+        expect(warnings.lines()[2]).toContain('discovery refused again');
+        await service.stop();
+    });
+
+    it('shares the once-a-minute note between an entry failure and a turn failure on one publisher', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const scheduler = fakeScheduler();
+        const service = replayService(repository, {
+            scheduler,
+            handler: {
+                handle: async () => {
+                    throw new Error('entry refused');
+                }
+            }
+        });
+        await service.start();
+        repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture refused'));
+        await runTurn(service);
+
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain('entry refused');
+        await service.stop();
     });
 
     it('aborts and drains in-flight entry handling before shutdown completes', async () => {
@@ -353,7 +664,10 @@ function replayService(
 class FakeReplayRepository implements RtcTopologyReplayPort {
     readonly pagePublishers: string[] = [];
     readonly releasedPublishers = new Set<string>();
+    readonly captureFailures = new Map<string, Error>();
     captureFailure: Error | undefined;
+    discoverFailure: Error | undefined;
+    cursorCasFailure: Error | undefined;
     cursorCasConflictsRemaining = 0;
     initializationBarrier = Promise.resolve();
     discoverPublisherCallCount = 0;
@@ -379,6 +693,9 @@ class FakeReplayRepository implements RtcTopologyReplayPort {
 
     discoverPublishers(): Promise<readonly RtcTopologyReplayCursorSnapshot[]> {
         this.discoverPublisherCallCount += 1;
+        if (this.discoverFailure) {
+            return Promise.reject(this.discoverFailure);
+        }
         return Promise.resolve(this.snapshots());
     }
 
@@ -386,8 +703,9 @@ class FakeReplayRepository implements RtcTopologyReplayPort {
         if (this.releasedPublishers.has(input.publisherStreamId)) {
             return Promise.resolve({ status: 'released' });
         }
-        if (this.captureFailure) {
-            return Promise.reject(this.captureFailure);
+        const failure = this.captureFailures.get(input.publisherStreamId) ?? this.captureFailure;
+        if (failure) {
+            return Promise.reject(failure);
         }
         const gap = this.#gaps.get(input.publisherStreamId);
         if (gap) {
@@ -426,6 +744,9 @@ class FakeReplayRepository implements RtcTopologyReplayPort {
     }
 
     compareAndSetCursor(input: RtcTopologyReplayCursorCasInput) {
+        if (this.cursorCasFailure) {
+            return Promise.reject(this.cursorCasFailure);
+        }
         const currentSequence = this.#cursors.get(input.publisherStreamId);
         if (currentSequence === undefined) {
             return Promise.resolve({ status: 'missing' } as const);
@@ -500,13 +821,31 @@ function entries(publisherStreamId: string, count: number): readonly RtcTopology
     }));
 }
 
+function captureWarnings() {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    return {
+        lines: () => warn.mock.calls.map((call) => call.join(' '))
+    };
+}
+
+async function runTurn(service: RtcTopologyReplayService): Promise<void> {
+    service.wake('poll');
+    await service.whenIdle();
+}
+
 function fakeScheduler(): RtcTopologyReplayServiceScheduler & {
     yieldCount(): number;
     cancelled(): boolean;
+    advance(ms: number): void;
 } {
     let yields = 0;
     let isCancelled = false;
+    let nowMs = 1_000_000;
     return {
+        nowMs: () => nowMs,
+        advance: (ms) => {
+            nowMs += ms;
+        },
         repeat: () => () => {
             isCancelled = true;
         },
