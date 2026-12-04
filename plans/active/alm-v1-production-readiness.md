@@ -5530,3 +5530,32 @@ here; the controller session relayed the answers. Each is a stored-row change on
   it with the receipt record's review": question 2 of
   `plans/active/app-inbox-direct-writes-review.md`. Answer: "Stated limit for 1.0 (Recommended)",
   the first option. Nothing is built; the limits page states it.
+- **#1035's four "Not determined" points, ruled 2026-12-04 and read after the merge.** The ruling,
+  as the maintainer was shown it and answered it, copied from the controller's record and not
+  reworded: Options: "Read them after the merge (Recommended)" (the R10 session reads the four in
+  code after #1035 is in main, states each on the limits page under "Upgrade skew", brings back
+  anything worse than a per-message corrupt record); "State them as unknowns"; "Determine before
+  the merge". Answer: "Read them after the merge (Recommended)". Read on `main` at `ec7677195`,
+  from the code alone; nothing was run and no previous build was started. The limits page states
+  each under "Upgrade skew", as "Stated; not ruled":
+  1. The tab that holds the session's WebSocket can be another than the durable owner: the server
+     gives the socket to the last connect, the replaced tab's client does not reconnect after that
+     close, and the owner lock stays with the first connect until it ends. The tab with the socket
+     logs and drops a receipt for a row the other build's owner wrote; the owner, without a
+     socket, ends the send itself. How long two tabs stay so is not determined by reading; the
+     entry names the run that would determine it.
+  2. Over RTC a control for such a row throws in the outbound owner, is caught by the data
+     channel's dispatch, logged and dropped; the connection stays open and no other frame is
+     affected.
+  3. No end follows the `willRetry` attempt: the work is dropped as a corrupt record, nothing is
+     retried, the lane stores no end, and the handle reads `expired` at its own deadline once it
+     is read or waited on.
+  4. The server's receipt record survives a restart on PostgreSQL and not on a memory-only
+     server, and its rows did not change, so each build reads the other's record; the server's
+     own `pending-ack` row is read for a server publication.
+
+  Nothing worse than a per-message corrupt record was found among the four: no stuck store, no
+  wholesale refusal, no crash. One finding does not depend on the two builds and is not written up
+  as a limit: with two tabs of one session connected, the durable owner can be the tab without
+  the socket, and its `ws` sends then answer `not-ready` until they expire. It went to the
+  controller as a question, with the code path.
