@@ -120,8 +120,9 @@ export type ALInboundRuntimeDiagnosticsEvent =
             /** The plan's drop reason, the rejection's code, or the acceptance kind that carries neither. */
             reason: string;
             /**
-             * The hop the message arrived from: the RTC peer, or the WS peer of the connection. Null on a retained
-             * control's replay, whose row keeps only the carrier it arrived on.
+             * The hop the message arrived from: the RTC peer, the WS client of the connection, or, for a message the
+             * trusted server delivers, its sender. Null on a retained control's replay, whose row keeps only the
+             * carrier it arrived on.
              */
             fromPeerId: string | null;
         }>
