@@ -222,6 +222,25 @@ describe('RtcTopologyReplayService', () => {
         await service.stop();
     });
 
+    it('skips a released publisher and drains the others in the same turn', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [], [PUBLISHER_B]: [] });
+        repository.releasedPublishers.add(PUBLISHER_A);
+        const events: RtcTopologyReplayDiagnosticsEvent[] = [];
+        const service = replayService(repository, {
+            diagnostics: (event) => events.push(event)
+        });
+        await service.start();
+        repository.publish(PUBLISHER_B, entries(PUBLISHER_B, 1));
+
+        service.wake('notification');
+        await service.whenIdle();
+
+        expect(repository.cursor(PUBLISHER_B)).toBe(1);
+        expect(repository.pagePublishers).toEqual([PUBLISHER_B]);
+        expect(events).not.toContainEqual(expect.objectContaining({ kind: 'drain', outcome: 'failed' }));
+        await service.stop();
+    });
+
     it('stops polling and reports typed lease loss', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const scheduler = fakeScheduler();
@@ -333,6 +352,7 @@ function replayService(
 
 class FakeReplayRepository implements RtcTopologyReplayPort {
     readonly pagePublishers: string[] = [];
+    readonly releasedPublishers = new Set<string>();
     captureFailure: Error | undefined;
     cursorCasConflictsRemaining = 0;
     initializationBarrier = Promise.resolve();
@@ -363,6 +383,9 @@ class FakeReplayRepository implements RtcTopologyReplayPort {
     }
 
     capturePage(input: RtcTopologyReplayPageInput): Promise<RtcTopologyReplayPageResult> {
+        if (this.releasedPublishers.has(input.publisherStreamId)) {
+            return Promise.resolve({ status: 'released' });
+        }
         if (this.captureFailure) {
             return Promise.reject(this.captureFailure);
         }

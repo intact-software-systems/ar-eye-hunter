@@ -363,6 +363,18 @@ handler, and advances the cursor transactionally. An entry handler validates
 the immutable publication but reloads current topology before delivery, so an
 old publication never becomes current authority.
 
+A capture answers `released` when, since the consumer's discovery, stream
+maintenance on any server released its cursor on a lapsed publisher that
+retains nothing, or retired that publisher. The turn skips the publisher, and
+the next discovery gives a kept stream its cursor again. An absent cursor on any
+other publisher is corruption. A cursor insert, at start or in discovery, reads
+the publisher streams before its statement-end foreign-key check, so a
+retirement that commits in between refuses it with a violation of
+`rtc_topology_replay_cursor_publisher_fk`. On that violation alone the
+repository reruns at once, up to three attempts: at start the insert statement,
+in discovery its whole transaction (lease check, insert and cursor read). A
+violation that outlasts them refuses with the database's own error.
+
 ### Gaps and reconnects
 
 `retained_from_sequence` is the first retained physical sequence. If a cursor

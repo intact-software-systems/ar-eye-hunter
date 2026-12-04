@@ -121,12 +121,16 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly settlements?: ALDeliverySettlementSink;
     readonly nowMs?: () => number;
     readonly workNowMs?: () => number;
+    /** Whether another process drains the durable pair too, as on the WS server; absent, this runtime alone does. */
+    readonly sharesDurableWork?: boolean;
     readonly planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['planOutgoingMessage'];
     readonly planRepairMessage?: ALOutboundMessageRuntime.Dependencies<TPrepared>['planRepairMessage'];
     /** The hops the composition sends every frame through; absent, as for every carrier but the WS client. */
     readonly hopPeerIds?: ALOutboundMessageRuntime.Dependencies<TPrepared>['hopPeerIds'];
     readonly afterDequeueAdmission?: ALOutboundMessageRuntime.Dependencies<TPrepared>['afterDequeueAdmission'];
     readonly readDequeueAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readDequeueAuthority'];
+    /** The authority a dequeued row's admission reads first; absent, no dequeued row waits for one. */
+    readonly readDequeuedAdmissionAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readDequeuedAdmissionAuthority'];
     readonly dequeueTiming?: ALOutboundMessageRuntime.Dependencies<TPrepared>['dequeueTiming'];
     /** The signer of a first admission's frame; absent, as for every carrier but RTC, the frame is committed as read. */
     readonly signAdmittedMessage?: ALOutboundMessageRuntime.Dependencies<TPrepared>['signAdmittedMessage'];
@@ -237,7 +241,8 @@ export function createOutboundTestRuntimeFor<TPrepared>(
                 checkpointStores: options.checkpointStores,
                 orderedTrackRate: options.orderedTrackRate,
                 nowMs: options.nowMs ?? Date.now,
-                workNowMs: options.workNowMs
+                workNowMs: options.workNowMs,
+                sharesDurableWork: options.sharesDurableWork
             }),
             decodePreparedMessage: options.decodePreparedMessage,
             dequeue: options.dequeue ?? createOutboundTestDequeueDependencies(options.planOutgoingMessage).dequeue,
@@ -253,6 +258,7 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             hopPeerIds: options.hopPeerIds,
             afterDequeueAdmission: options.afterDequeueAdmission,
             readDequeueAuthority: options.readDequeueAuthority,
+            readDequeuedAdmissionAuthority: options.readDequeuedAdmissionAuthority,
             dequeueTiming: options.dequeueTiming,
             signAdmittedMessage: options.signAdmittedMessage,
             readPendingAdmissionAuthority: options.readPendingAdmissionAuthority,

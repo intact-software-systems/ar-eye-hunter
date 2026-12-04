@@ -1672,6 +1672,54 @@ settlement at or after that deadline completes physical work without sending or 
 an acknowledgement. Cancellation ends the attempt directly. Submission
 remains separate from receiver acknowledgement and application completion.
 
+A held row can lapse unclaimed: a `not-ready` release is clamped to the row's expiry, and an expired
+row is never claimed again, so no claim is there to state its end. Each browser lane therefore
+watches, in memory, the deadline of every message-deadline row it released `not-ready` or for a
+retry (a prepared send, a retained admission, a dequeued row, including a dequeue claim that was
+held and then released), in
+[`ALOutboundHeldSendDeadlines`](./lane/al-outbound-held-send-deadlines.ts). A watched row stays
+watched through its next claim's attempt: the watch does not state it while that attempt runs, so a
+send the attempt delivers before the deadline is never stated `expired`, and when the attempt itself
+finds the deadline passed and states `expired`, or its admission answers the `expired` verdict, the
+lane writes the `held-send-expired` outbound diagnostic with it. An attempt that releases the row
+held or for a retry watches it again; so does one that throws, which the work handler releases as a
+retry, and a retained attempt whose answer rejects. A claim that finds the watched row past its
+deadline before it decodes it ends the row and the watch states the lapse. At the deadline the lane
+states the `expired` settlement, whose detail says the deadline passed while the send was held or
+waiting to retry, and the `held-send-expired` diagnostic, unless the page cancelled or handed the
+message over. One statement covers every copy the watch knows of the message, whichever lapses
+first, with one diagnostic; the exceptions follow. So a handle settles and its listeners hear
+`expired` at the deadline with nothing read. Every lane of a browser runtime keeps the watch,
+because one runtime of the session drains its durable work and a memory pair belongs to its runtime.
+Where the Locks API is missing, or its request fails, every connect owns the session's durable work:
+two tabs then drain one IndexedDB store, and a tab can state a row expired that the other tab sent.
+A runtime whose durable rows another process claims too (`sharesDurableWork`, the WS server, whose
+instances share one PostgreSQL store) keeps no watch on its durable lane, because it cannot know
+what became of a row it released. The watch holds at most `AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT`
+work rows per lane (a message holds one per prepared copy); a hold past it is not watched, nothing
+counts it, and its message reads `expired` only when its handle is read, as before. The watch knows
+only this page's cancel and hand-over: a message superseded, cancelled from another tab, or
+completed by its receipt while a copy is still held can still be stated `held-send-expired`; its
+handle keeps the state it already had. A claim reserved just before the deadline whose attempt
+starts just after the watch stated the message can state `expired` a second time, with no second
+diagnostic; so can each other copy's attempt that is in flight at the deadline. A copy the watch
+never held (its first attempt was running when the message was stated) that is then released
+`not-ready` or for a retry is held anew and stated again, with a second diagnostic. An attempt that
+outlives its 10 s work lease shares its row with the claim that takes the row next: when that claim
+states the message `expired` and the stale attempt then throws or answers `not-ready`, its copy is
+held anew and stated again, with a second diagnostic; when the stale attempt answers for a retry
+and the next claim sends the copy before the deadline, the hold stays and the sent message is stated
+`expired`, with the diagnostic, at its deadline. The handle keeps
+the first statement and counts the others as late settlements, and nothing is sent after either. A
+page that turns hidden or freezes closes its server-clock session, and a page whose API is
+unreachable for about 30 s loses it; either shuts the connection down and disposes every lane, so
+that page states nothing. Until the lanes are disposed the watch's clock stands still, and each pass
+that finds nothing due at the reading the last one found waits twice as long, up to a quarter second. Still
+stated by nobody: a row that lapses while no lane of a running page watches it (the page closed, was
+hidden or frozen, lost its API for about 30 s, or its lane never claimed the row), a hold past the
+bound, and every row of the WS server's lane; for these, and for a sent message that is never
+answered, the handle reads `expired` only when it is read.
+
 A replacement's own admission commit states `superseded` for every predecessor it newly
 marks replaced -- one `ALDeliverySettlement` per predecessor, stated by
 [`ALOutboundDispatchAdmission`](./al-outbound-dispatch-admission.ts)'s private

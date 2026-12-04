@@ -77,8 +77,8 @@ export function computeALDeliveryLifecycle(
 }
 
 /**
- * The message deadline has no settlement of its own: no carrier owner emits it, so every observer
- * applies it when it reads.
+ * The message deadline: a browser lane states `expired` for a send it held to the deadline, and nothing states it for
+ * a message already sent, so every observer applies it when it reads.
  */
 export function computeALDeliveryDeadline(
     lifecycle: ALDeliveryLifecycle,
