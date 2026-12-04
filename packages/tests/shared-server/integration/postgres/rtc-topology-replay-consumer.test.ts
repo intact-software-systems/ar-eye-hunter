@@ -186,7 +186,7 @@ function controlledPollScheduler(): RtcTopologyReplayServiceScheduler & {
 } {
     let poll: () => void = () => undefined;
     return {
-        nowMs: () => Date.now(),
+        nowMs: () => performance.now(),
         repeat: (task, intervalMs) => {
             if (intervalMs !== RTC_TOPOLOGY_REPLAY_ANTI_ENTROPY_INTERVAL_MS) {
                 throw new Error(`Unexpected replay interval ${intervalMs}`);

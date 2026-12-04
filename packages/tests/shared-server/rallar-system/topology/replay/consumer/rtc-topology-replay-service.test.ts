@@ -478,6 +478,49 @@ describe('RtcTopologyReplayService', () => {
         await service.stop();
     });
 
+    it('logs a failure at once after the same publisher answers caught-up', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
+        const scheduler = fakeScheduler();
+        const service = replayService(repository, { scheduler });
+        await service.start();
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture refused'));
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.captureFailures.clear();
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture refused again'));
+        await runTurn(service);
+
+        expect(warnings.lines()).toHaveLength(2);
+        expect(warnings.lines()[1]).toContain('capture refused again');
+        await service.stop();
+    });
+
+    it('keeps a failing publisher silent inside the minute while another publisher succeeds', async () => {
+        const repository = new FakeReplayRepository({ [PUBLISHER_A]: [], [PUBLISHER_B]: [] });
+        const scheduler = fakeScheduler();
+        const service = replayService(repository, { scheduler });
+        await service.start();
+        repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
+        repository.captureFailures.set(PUBLISHER_A, new Error('capture A refused'));
+        await runTurn(service);
+
+        scheduler.advance(1_000);
+        repository.publish(PUBLISHER_B, entries(PUBLISHER_B, 1));
+        await runTurn(service);
+        expect(repository.cursor(PUBLISHER_B)).toBe(1);
+
+        scheduler.advance(1_000);
+        await runTurn(service);
+
+        expect(warnings.lines()).toHaveLength(1);
+        expect(warnings.lines()[0]).toContain(PUBLISHER_A);
+        await service.stop();
+    });
+
     it('keys a failed discovery apart from publishers and clears it when discovery succeeds', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const scheduler = fakeScheduler();

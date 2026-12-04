@@ -178,7 +178,7 @@ export function describeRtcTopologyDeliveryStreamRetirementContract(
                     maxPagesPerTurn: RTC_TOPOLOGY_REPLAY_MAX_PAGES_PER_TURN,
                     maxEntriesPerTurn: RTC_TOPOLOGY_REPLAY_MAX_ENTRIES_PER_TURN
                 },
-                scheduler: { nowMs: () => Date.now(), repeat: () => () => undefined, yield: async () => undefined },
+                scheduler: { nowMs: () => performance.now(), repeat: () => () => undefined, yield: async () => undefined },
                 onHealthFailure: (error) => {
                     throw error;
                 }

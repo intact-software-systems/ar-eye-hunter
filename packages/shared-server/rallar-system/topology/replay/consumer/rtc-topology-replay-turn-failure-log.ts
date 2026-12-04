@@ -5,7 +5,7 @@ import type { RtcTopologyReplayTurnFailure } from './rtc-topology-replay-contrac
 
 /**
  * A publisher stream that keeps failing logs its first failure at once, then at most one line per interval. Past
- * `maxPublishers` failing streams the oldest note goes, so that publisher may log again sooner.
+ * `maxPublishers` failing streams each new note evicts the oldest, so the limit no longer holds for any of them.
  */
 export const RTC_TOPOLOGY_REPLAY_FAILURE_LOG_POLICY = { intervalMs: 60_000, maxPublishers: 1_000 } as const;
 
