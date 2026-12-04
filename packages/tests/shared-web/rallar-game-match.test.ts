@@ -866,6 +866,31 @@ describe('Rallar Game match', () => {
         ]);
     });
 
+    it('sends a sync request made before a fresh director is known once one is, without waiting for a peer', async () => {
+        const fake = createFakeRallar({ directorPeerId: 'peer-b', directorIsFresh: false });
+        const effects = recordOwnSyncRequestEffects(fake);
+        const match = createMatch(fake, { readSnapshot: () => ({ tick: 99 }) });
+        await match.start();
+        // No peer lane ever opens, so a request that waited for one would never be sent.
+        fake.waitForRoomLane.mockImplementation(() => new Promise(() => {}));
+
+        const result = await match.requestSync({ reason: 'arena-join' });
+
+        expect(result.status).toBe('no-director');
+        expect(effects).toEqual([]);
+
+        fake.setDirector('peer-b', true);
+        await fake.emitDirectorStatus();
+        await fake.emitDirectorStatus();
+
+        await vi.waitFor(() =>
+            expect(effects).toEqual([{
+                effect: 'relay.requestSync',
+                envelope: expect.objectContaining({ kind: 'sync-request', payload: { reason: 'arena-join' } })
+            }])
+        );
+    });
+
     it('sets recovery status when the director is stale', async () => {
         const fake = createFakeRallar({
             directorPeerId: 'peer-b',
