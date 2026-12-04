@@ -1179,7 +1179,7 @@ export class AlmReloadPorts {
             carrier: 'ws',
             outcome: handedOver.outcome,
             reason: handedOver.reason,
-            fromPeerId: 'server-peer',
+            fromPeerId: 'sender',
             ...toPortMessageTrace(message)
         });
     }
@@ -1367,7 +1367,7 @@ export class AlmReloadPorts {
             carrier: replay.carrier,
             outcome: 'not-handled',
             reason: 'duplicate',
-            fromPeerId: replay.carrier === 'rtc' ? 'sender' : 'server-peer',
+            fromPeerId: 'sender',
             ...toPortMessageTrace(original)
         });
         return {
