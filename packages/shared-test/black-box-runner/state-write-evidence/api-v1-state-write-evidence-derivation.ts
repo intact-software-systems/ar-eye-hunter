@@ -17,7 +17,7 @@ import {
 } from './api-v1-state-write-json-evidence.ts';
 import type { PersistedCommandEvidence } from './api-v1-state-write-receipt-evidence.ts';
 import { validatePersistedAppInboxResult } from './api-v1-state-write-result-evidence.ts';
-import { matchesRoomAccessEffect } from './room-access-effect-evidence.ts';
+import { matchesRoomAccessEffect, type RoomAccessEvidenceIdentity } from './room-access-effect-evidence.ts';
 import { toStateWriteEvidenceInstant } from './to-state-write-evidence-instant.ts';
 
 export interface ApiV1StateWriteEvidenceDerivationInput {
@@ -462,7 +462,7 @@ function findPersistedCommandEvidence(
 }
 
 interface RoomAccessCommand {
-    readonly identity: NonNullable<PersistedCommandEvidence['roomAccessIdentity']>;
+    readonly identity: RoomAccessEvidenceIdentity;
     readonly commandId: string;
 }
 
@@ -529,34 +529,44 @@ function linkOutboxEvidence(
             return [];
         }
         const adminPruneCommand = findPersistedCommandEvidence(commandEvidence, command)?.adminPruneCommand;
-        const pageMatchesCommand = canonical.adminPrunePage !== undefined &&
-            adminPruneCommand !== undefined &&
-            adminPrunePageMatchesCommand(canonical.adminPrunePage, adminPruneCommand);
-        return [
-            {
-                resourceId: row.ri_resource_id,
-                outboxId: canonical.outboxId,
-                topicId: row.ri_topic_id,
-                typeId: row.ri_type_id,
-                status: row.ri_status,
-                commandId: canonical.commandId,
-                appInboxResourceId: command.resourceId,
-                appInboxTopicId: command.topicId,
-                appInboxContextId: command.contextId,
-                effectKind: canonical.effectKind,
-                ...(canonical.adminPrunePage === undefined
-                    ? {}
-                    : {
-                        adminPrunePageCategory: canonical.adminPrunePage.category,
-                        adminPrunePageMatchesCommand: pageMatchesCommand
-                    }),
-                stage: canonical.effectKind === 'rtc-topology-recompute' &&
-                        command.commandType.startsWith('GROUP_')
-                    ? 'downstream'
-                    : 'direct'
-            }
-        ];
+        return [toLinkedOutboxEvidence({ row, canonical, command, adminPruneCommand })];
     });
+}
+
+interface LinkedOutboxEvidenceInput {
+    readonly row: OutboxRow;
+    readonly canonical: CanonicalOutboxEffect;
+    readonly command: ParsedInboxRow;
+    readonly adminPruneCommand: PersistedCommandEvidence['adminPruneCommand'];
+}
+
+function toLinkedOutboxEvidence(
+    { row, canonical, command, adminPruneCommand }: LinkedOutboxEvidenceInput
+): LinkedOutboxEvidence {
+    const pageMatchesCommand = canonical.adminPrunePage !== undefined &&
+        adminPruneCommand !== undefined &&
+        adminPrunePageMatchesCommand(canonical.adminPrunePage, adminPruneCommand);
+    return {
+        resourceId: row.ri_resource_id,
+        outboxId: canonical.outboxId,
+        topicId: row.ri_topic_id,
+        typeId: row.ri_type_id,
+        status: row.ri_status,
+        commandId: canonical.commandId,
+        appInboxResourceId: command.resourceId,
+        appInboxTopicId: command.topicId,
+        appInboxContextId: command.contextId,
+        effectKind: canonical.effectKind,
+        ...(canonical.adminPrunePage === undefined
+            ? {}
+            : {
+                adminPrunePageCategory: canonical.adminPrunePage.category,
+                adminPrunePageMatchesCommand: pageMatchesCommand
+            }),
+        stage: canonical.effectKind === 'rtc-topology-recompute' && command.commandType.startsWith('GROUP_')
+            ? 'downstream'
+            : 'direct'
+    };
 }
 
 function adminPrunePageMatchesCommand(

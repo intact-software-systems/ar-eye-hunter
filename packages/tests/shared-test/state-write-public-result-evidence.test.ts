@@ -25,6 +25,58 @@ const command = {
     ri_resource: '{}'
 };
 
+const coMemberViewClientRow = {
+    ...command,
+    ri_resource_id: 'physical-client-row-1',
+    ri_resource: JSON.stringify({
+        payload: {
+            typeId: 'CLIENT_PRINCIPAL_UPSERT',
+            resource: JSON.stringify({ requestId: 'client-command-1' })
+        }
+    }),
+    result_resource: JSON.stringify({
+        status: 'ok',
+        result: {
+            snapshot: {
+                stateRevision: 4,
+                principal: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'principal-1' }
+            },
+            event: { eventId: 'event-1', requestId: 'client-command-1', snapshotVersion: 4 }
+        }
+    })
+};
+
+const coMemberViewCommandEvidence = {
+    appInboxResourceId: 'physical-client-row-1',
+    appInboxTopicId: 'app-inbox',
+    appInboxContextId: 'scope',
+    valid: true,
+    commandType: 'CLIENT_PRINCIPAL_UPSERT',
+    commandIds: ['client-command-1'],
+    receipt: {
+        appInboxResourceId: 'physical-client-row-1',
+        commandId: 'client-command-1',
+        commandHash: `sha256:${'c'.repeat(64)}`,
+        outcome: 'applied',
+        outboxIds: [],
+        identityKind: 'physical-resource-id',
+        requestId: 'client-command-1',
+        aggregateRef: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'principal-1' },
+        stateRevision: 4,
+        snapshotVersion: 4,
+        eventId: 'event-1'
+    }
+} satisfies PersistedCommandEvidence;
+
+const coMemberViewRow = {
+    ri_resource_id: 'co-member-view-row-1',
+    ri_topic_id: 'client-state.co-member-view',
+    fk_ext_bank_id: 'principal-context',
+    ri_type_id: 'WS_OUTBOX',
+    ri_status: 'NEW',
+    ri_resource: JSON.stringify({ id: { msgId: 'a'.repeat(64) } })
+};
+
 describe('durable AppInbox public result evidence', () => {
     it('requires the public client response shape without inventing outbox ids', () => {
         const client = {
@@ -132,65 +184,18 @@ describe('durable AppInbox public result evidence', () => {
     });
 
     function deriveCoMemberViewEvidence(receiptOutboxIds: readonly string[], viewRowId: string) {
-        const clientResourceId = 'physical-client-row-1';
-        const clientCommandId = 'client-command-1';
-        const client = {
-            ...command,
-            ri_resource_id: clientResourceId,
-            ri_resource: JSON.stringify({
-                payload: {
-                    typeId: 'CLIENT_PRINCIPAL_UPSERT',
-                    resource: JSON.stringify({ requestId: clientCommandId })
-                }
-            }),
-            result_resource: JSON.stringify({
-                status: 'ok',
-                result: {
-                    snapshot: {
-                        stateRevision: 4,
-                        principal: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'principal-1' }
-                    },
-                    event: { eventId: 'event-1', requestId: clientCommandId, snapshotVersion: 4 }
-                }
-            })
-        };
         const authoritative: readonly PersistedCommandEvidence[] = [{
-            appInboxResourceId: clientResourceId,
-            appInboxTopicId: 'app-inbox',
-            appInboxContextId: 'scope',
-            valid: true,
-            commandType: 'CLIENT_PRINCIPAL_UPSERT',
-            commandIds: [clientCommandId],
-            receipt: {
-                appInboxResourceId: clientResourceId,
-                commandId: clientCommandId,
-                commandHash: `sha256:${'c'.repeat(64)}`,
-                outcome: 'applied',
-                outboxIds: receiptOutboxIds,
-                identityKind: 'physical-resource-id' as const,
-                requestId: clientCommandId,
-                aggregateRef: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'principal-1' },
-                stateRevision: 4,
-                snapshotVersion: 4,
-                eventId: 'event-1'
-            }
+            ...coMemberViewCommandEvidence,
+            receipt: { ...coMemberViewCommandEvidence.receipt, outboxIds: receiptOutboxIds }
         }];
-        const viewRow = {
-            ri_resource_id: viewRowId,
-            ri_topic_id: 'client-state.co-member-view',
-            fk_ext_bank_id: 'principal-context',
-            ri_type_id: 'WS_OUTBOX',
-            ri_status: 'NEW',
-            ri_resource: JSON.stringify({ id: { msgId: 'a'.repeat(64) } })
-        };
         return deriveApiV1StateWriteEvidence({
             spec: {
                 match: 'scope',
                 commandTypes: ['CLIENT_PRINCIPAL_UPSERT'],
                 expectedEffectsByCommandType: { CLIENT_PRINCIPAL_UPSERT: ['principal-state:co-member-view'] }
             },
-            rawRows: [client],
-            rawOutboxRows: [viewRow],
+            rawRows: [coMemberViewClientRow],
+            rawOutboxRows: [{ ...coMemberViewRow, ri_resource_id: viewRowId }],
             commandEvidence: authoritative
         });
     }
