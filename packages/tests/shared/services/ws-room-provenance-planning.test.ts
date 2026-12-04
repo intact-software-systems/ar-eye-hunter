@@ -30,7 +30,8 @@ describe('room publication identity at WS planning', () => {
             phase: 'dequeue' as const,
             clusterPublisherRegistered: false,
             admittedAudience: ['frozen'],
-            admittedConnectionGenerationIds: undefined
+            admittedConnectionGenerationIds: undefined,
+            audienceJudged: true
         };
         const canonical = planner.planOutboundMessage({ ...request, referenceKey: CANONICAL_KEY });
         expect(canonical.preparedMessages).toMatchObject([{ kind: 'recipient', peerId: 'frozen', connectionId: 'peer-socket' }]);
@@ -55,6 +56,7 @@ describe('room publication identity at WS planning', () => {
             clusterPublisherRegistered: false,
             admittedAudience: ['frozen'],
             admittedConnectionGenerationIds: undefined,
+            audienceJudged: true,
             recipientScope: SCOPE,
             referenceKey
         });
@@ -72,6 +74,7 @@ describe('room publication identity at WS planning', () => {
             missingRanges: [],
             admittedAudience: ['frozen'],
             admittedConnectionGenerationIds: undefined,
+            audienceJudged: true,
             referenceKey
         });
         expect(repair?.preparedMessages).toMatchObject([

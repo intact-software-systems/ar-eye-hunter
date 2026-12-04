@@ -486,11 +486,6 @@ and it has no status list.
   which writes no rows (its sequence stays pending until folded or expired).
   Full closure needs a hold for the receipt and a receipt field that states the
   audience the dequeue recorded, a protocol change.
-- A topic election the server revoked stays `active` in the page until its
-  tokens are released, and a new token on the same topic joins it without a
-  request, so after a re-grant delivery resumes only at the next renewal (about
-  13 s on the ws lane); `subscription-ordered-omission` releases its first
-  election before electing again (S4-i).
 - The measured cost of ordered browser sends (S4-i, D529): every ordered own
   room send now admits through IndexedDB, a sender reads up to 256 position
   rows per ordered send, and under `rtc-with-ws-fallback` the WS leg's
@@ -550,28 +545,10 @@ and it has no status list.
   child reads, one more statement per group (running it beside them risks a
   PGlite rejection under close); one batch-selector read per group, as the
   principal list already does, would remove the extra statement (S2-i).
-- The outbound planner cannot tell a re-checked audience from a captured one: a
-  row whose dequeue authority was not read plans its captured audience whole, and
-  the frozen-audience fact lives in the WS server's resolver, not in the row, so
-  a future producer row on a granted topic would plan un-narrowed; record the
-  frozen bit in the captured policy at admission and plan no recipients for a
-  frozen row whose audience was not re-checked (S2-i).
 - Stale child rows of an expired, unpurged group (members, and now publication
   grants of principals other than the creator) surface in a group recreated
   under the same id until retirement purges them; the create would read or
   delete them in its own batch (S2-i).
-- The held sends' per-session admission key is a colon path, so the held rows of
-  session `a` and session `a:b` order against each other; key on a colon-free
-  encoding of the session id or a plain per-session chain (S2-i).
-- The every-branch refusal of a granted topic lives only in
-  `createWsServerTargetResolver`; `WsQueueBoxServerTargetResolution`'s own
-  broadcast and peer fallbacks would still resolve one for a custom resolver that
-  answers `requiresFrozenAudience` but omits a callback, so return no recipients
-  in `resolveOutboundRecipients` and `resolveInboundRecipients` for such a
-  message (S2-i).
-- The api-v1 Bun test of a room archived before dequeue
-  (`ws-room-granted-delivery.test.ts`) asserts only that nothing was delivered;
-  assert the row reached COMPLETED too, so a row stuck retrying fails it (S2-i).
 - Push room-directory changes over existing state sync only if measured freshness
   needs and request cost justify it; conditional pull remains missed-update recovery.
 - Broader social discovery, room-location sharing and metadata filters need a

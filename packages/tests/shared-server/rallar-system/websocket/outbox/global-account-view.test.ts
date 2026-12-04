@@ -219,7 +219,8 @@ it('retains explicit account authority in repair planning and refuses substitute
         failedPeerIds: ['departed-session'],
         refusedPeerIds: [],
         completedHopPeerIds: [],
-        missingRanges: []
+        missingRanges: [],
+        audienceJudged: false
     };
     const plan = planner.planRepairMessage(fixture.message, request);
     expect(plan?.accountView).toEqual(ACCOUNT);

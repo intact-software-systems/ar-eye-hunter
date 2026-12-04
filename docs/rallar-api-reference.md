@@ -1370,7 +1370,9 @@ succeeded within the lease); `wait()` settles when the status first leaves
 `pending`, and `unsubscribe()` detaches the handler. A members channel, or one
 without a `roomRef`, throws the `unsupported` issue; a room session's
 `message(...)` binds its `roomRef`. One owner per tab counts
-tokens per room and topic: the first token subscribes and the last one
+tokens per room and topic: the first token subscribes, each later token asks
+the server again (tokens taken while a request waits share it), so a grant given
+back after a revoke resumes delivery at the next `subscribe`, and the last one
 unsubscribes, the held subscriptions renew on the owner's own timer at the 20 s
 session heartbeat cadence and
 re-subscribe under the new connection generation whenever the socket reopens, a
