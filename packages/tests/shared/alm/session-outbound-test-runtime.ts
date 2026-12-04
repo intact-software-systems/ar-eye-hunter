@@ -73,11 +73,13 @@ export function createOutboundTestSession(): OutboundTestSession {
 /**
  * One runtime of the session on an engine of its own: a message whose resource id starts with
  * `durable` goes to the IndexedDB lane, one starting with `checkpoint` to the checkpoint lane, any
- * other to the runtime's memory lane.
+ * other to the runtime's memory lane. A carrier send records its message, then answers once `sendGate` settles, so a
+ * test can hold the batch that sends it.
  */
 export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWorkOwnership>(
     session: OutboundTestSession,
-    ownership: TOwnership
+    ownership: TOwnership,
+    sendGate: Promise<void> = Promise.resolve()
 ): SessionOutboundTestRuntime<TOwnership> {
     const engine = new InboxOutboxEngine();
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
@@ -90,13 +92,41 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
         storageHealth: new ALStorageHealth({ storeId: session.namespace, storage: (event) => session.storage.push(event) })
     });
     const checkpointStores = createSessionCheckpointTestStores(session, ownership);
+    const runtime = createSessionRuntime({ engine, stores, checkpointStores, ownership, sendGate, sent, diagnostics });
+    stopOnTestFinished(runtime, engine);
+    return {
+        runtime,
+        engine,
+        ownership,
+        checkpointStores,
+        stores,
+        sent,
+        namespace: stores.admissionStore.namespace,
+        readDurableProbes: () => diagnostics.filter((event) => event.kind === 'readiness-probe' && event.lane === 'durable'),
+        readDiagnostics: () => [...diagnostics]
+    };
+}
+
+/** What one session runtime is built from: its engine, its stores and the lists its carrier and diagnostics fill. */
+interface SessionRuntimeInput {
+    readonly engine: InboxOutboxEngine;
+    readonly stores: ALOutboundRuntimeStores<OutboundTestPayload>;
+    readonly checkpointStores: ALCheckpointOutboundRuntimeStores<OutboundTestPayload>;
+    readonly ownership: ALDurableWorkOwnership;
+    readonly sendGate: Promise<void>;
+    readonly sent: string[];
+    readonly diagnostics: ALOutboundRuntimeDiagnosticsEvent[];
+}
+
+function createSessionRuntime(input: SessionRuntimeInput): ALOutboundMessageRuntime<OutboundTestPayload> {
+    const { engine, stores, checkpointStores, ownership, sendGate, sent, diagnostics } = input;
     const planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['planOutgoingMessage'] = (msg) => ({
         msg,
         dropReasonCode: undefined,
         lane: toSessionTestLane(msg.route.resourceId),
         preparedMessages: [{ peer: 'receiver' }]
     });
-    const runtime = createOutboundRuntimeWithWorkTask(() =>
+    return createOutboundRuntimeWithWorkTask(() =>
         new ALOutboundMessageRuntime<OutboundTestPayload>({
             ...createDefaultALOutboundRuntimeResources({
                 queueEngine: engine,
@@ -115,11 +145,15 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
             planOutgoingMessage,
             sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
                 sent.push(lifecycle.canonicalMessage.route.resourceId);
+                await sendGate;
                 return { status: 'sent', submissionAttempted: true };
             },
             diagnostics: (event) => diagnostics.push(event)
         })
     );
+}
+
+function stopOnTestFinished(runtime: ALOutboundMessageRuntime<OutboundTestPayload>, engine: InboxOutboxEngine): void {
     onTestFinished(async () => {
         const outcomes = await Promise.allSettled([runtime.dispose(), engine.stop()]);
         const failure = outcomes.find((outcome) => outcome.status === 'rejected');
@@ -127,17 +161,6 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
             throw failure.reason;
         }
     });
-    return {
-        runtime,
-        engine,
-        ownership,
-        checkpointStores,
-        stores,
-        sent,
-        namespace: stores.admissionStore.namespace,
-        readDurableProbes: () => diagnostics.filter((event) => event.kind === 'readiness-probe' && event.lane === 'durable'),
-        readDiagnostics: () => [...diagnostics]
-    };
 }
 
 /** A session's work ownership a test hands over and whose announced commits it relays itself. */

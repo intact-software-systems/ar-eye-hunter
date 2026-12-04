@@ -316,8 +316,8 @@ as the differences between consecutive statuses: a bootstrap or tombstoned slot 
 layout that appears and disappears before the browser observes it raises no event, and
 `layoutAccepted` fires once the accepted slot and the snapshot name the same layout.
 `formation.readView(options?)` fetches the server's `GroupFormationView` (readiness, managers,
-`layoutStale`, `pending`, `heldReshape`, the attempt budget, both status axes, the coverage basis and
-the group's `causalRevision` that `layoutStale` and `condition` were derived at) and decodes
+`layoutStale`, `pending`, `heldReshape`, `pendingPresenceSummaryWorkCount`, the attempt budget, both status axes,
+the coverage basis and the group's `causalRevision` that `layoutStale` and `condition` were derived at) and decodes
 it against the bound room, rejecting a body that is malformed or names another group. `pending`
 reports any queued group-revision replan of the group: the coalesced head, a replan parked behind a
 settled head, an explicit reconfigure or a topology-config write. Its `dueAtEpochMs` is the earliest
@@ -328,7 +328,12 @@ and neither is a row other than the head that does not decode. `heldReshape` is 
 room is `active` and its reshape gate holds a reshape. It then carries the `wantedReasons`
 (`kind-change`, `leader-rooting`) and `opensAtEpochMs`, the instant the gate opens. The reshape
 follows at the next work that plans the room, so the instant can lie in the past: briefly where the
-policy plans automatically, and until the next command in a `commanded` room. Readiness
+policy plans automatically, and until the next command in a `commanded` room.
+`pendingPresenceSummaryWorkCount` counts the group's presence-summary work rows the queue will still
+attempt (waiting, in a retry's backoff or executing), read after the snapshot `causalRevision` names:
+`0` means no presence-summary work of a write up to that revision is still queued, though the deltas
+that work wrote may still be in delivery. A row that exhausted its
+attempts or expired is not counted. Readiness
 for application traffic stays `rtc.waitForRoom(...)` and `realtime.room().wait()`, which follow
 the accepted layout only.
 

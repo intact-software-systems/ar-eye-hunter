@@ -109,6 +109,8 @@ export interface ApiV1RouteInstallerTopology {
         }>;
     readonly readPlannedLayoutFingerprint:
         graphTopologyRoutes.GraphTopologyRouteDependencies['readPlannedLayoutFingerprint'];
+    readonly readPendingPresenceSummaryWorkCount:
+        graphTopologyRoutes.GraphTopologyRouteDependencies['readPendingPresenceSummaryWorkCount'];
 }
 
 export interface ApiV1RouteInstallerAdminServices {
@@ -224,26 +226,7 @@ export function constructApiV1RouteInstallers<
             }
         });
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
-        registerEventGuestTransferRoutes(app, {
-            events: input.roomEvents,
-            readRoom: construction.readGuestRoom,
-            nowEpochMs: input.nowEpochMs,
-            groupAdmissionQuota: construction.snapshots.groupAdmissionQuota,
-            guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication
-        });
-        registerGroupSeriesRoutes(app, {
-            series: input.series,
-            guestBookingByApplication: input.guestBookingByApplication,
-            requireSession: construction.requireSession,
-            nowEpochMs: input.nowEpochMs,
-            readRoom: construction.readGuestRoom
-        });
-        registerRoomEventRoutes(app, {
-            events: input.roomEvents,
-            requireSession: construction.requireSession,
-            nowEpochMs: input.nowEpochMs,
-            readRoom: construction.readGuestRoom
-        });
+        registerApiV1RoomEventRoutes(app, construction);
         registerTournamentRoutes(app, { ...input.tournaments, requireSession: construction.requireSession });
         registerPartyRoutes(app, { ...input.parties, requireSession: construction.requireSession });
         registerApiV1AdministrationRoutes(app, construction);
@@ -252,6 +235,41 @@ export function constructApiV1RouteInstallers<
         webSocket: createApiV1WsRouteInstaller(construction),
         rest: [installApiV1RestRoutes]
     };
+}
+
+function registerApiV1RoomEventRoutes<
+    Runtime extends ApiV1RouteInstallerRuntime,
+    Topology extends ApiV1RouteInstallerTopology,
+>(app: Hono, construction: ApiV1RouteConstruction<Runtime, Topology>): void {
+    const { input } = construction;
+    registerEventGuestTransferRoutes(app, {
+        events: input.roomEvents,
+        readRoom: construction.readGuestRoom,
+        nowEpochMs: input.nowEpochMs,
+        groupAdmissionQuota: construction.snapshots.groupAdmissionQuota,
+        guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication
+    });
+    registerGroupSeriesRoutes(app, {
+        series: input.series,
+        guestBookingByApplication: input.guestBookingByApplication,
+        requireSession: construction.requireSession,
+        nowEpochMs: input.nowEpochMs,
+        readRoom: construction.readGuestRoom
+    });
+    registerRoomEventRoutes(app, {
+        events: input.roomEvents,
+        requireSession: construction.requireSession,
+        nowEpochMs: input.nowEpochMs,
+        readRoom: construction.readGuestRoom
+    });
+}
+
+interface ApiV1RouteConstructionInput<
+    Runtime extends ApiV1RouteInstallerRuntime,
+    Topology extends ApiV1RouteInstallerTopology,
+> {
+    readonly input: CreateApiV1RouteInstallersInput<Runtime, Topology>;
+    readonly operations: ApiV1RouteInstallerOperations<Runtime>;
 }
 
 function createApiV1RouteConstruction<
@@ -264,22 +282,7 @@ function createApiV1RouteConstruction<
     const { runtime } = input;
     const requireSession = (request: ApiV1RouteAuthRequest) =>
         operations.requireApiAuthSession(request, runtime.authSessionRepository);
-    const snapshots = createStateSnapshotReadRouteRegistrars(runtime, {
-        createGuestEvent: input.roomEvents.createGuest,
-        isTemporaryGroupAvailable: (group, now) =>
-            input.topology.groupStateRepository.isTemporaryGroupAvailable(group, now),
-        readLobbyOccupancy: (rooms, now) => input.topology.groupStateRepository.readLobbyOccupancy(rooms, now),
-        requireApiAuthSession: operations.requireApiAuthSession
-    }, {
-        guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication,
-        guestBookingByApplication: input.guestBookingByApplication,
-        guestEventPolicies: input.guestEventPolicies,
-        temporaryRoomPolicies: input.temporaryRoomPolicies,
-        groupAdmission: input.groupAdmission,
-        strictReadAuthorization: input.strictReadAuthorization,
-        groupDefaultMaxMembers: input.groupDefaultMaxMembers,
-        nowEpochMs: input.nowEpochMs
-    });
+    const snapshots = createApiV1SnapshotReadRouteRegistrars({ input, operations });
     const authorizeCrdtDocumentAccess = createApiCrdtDocumentAccessAuthorizer({
         readGroupSnapshot: (ref) => runtime.groupsRepository.readSnapshot(ref),
         readClientSnapshot: (ref) => runtime.clientsRepository.readSnapshot(ref),
@@ -298,6 +301,30 @@ function createApiV1RouteConstruction<
         snapshots,
         authorizeCrdtDocumentAccess
     };
+}
+
+function createApiV1SnapshotReadRouteRegistrars<
+    Runtime extends ApiV1RouteInstallerRuntime,
+    Topology extends ApiV1RouteInstallerTopology,
+>(
+    { input, operations }: ApiV1RouteConstructionInput<Runtime, Topology>
+): ReturnType<typeof createStateSnapshotReadRouteRegistrars> {
+    return createStateSnapshotReadRouteRegistrars(input.runtime, {
+        createGuestEvent: input.roomEvents.createGuest,
+        isTemporaryGroupAvailable: (group, now) =>
+            input.topology.groupStateRepository.isTemporaryGroupAvailable(group, now),
+        readLobbyOccupancy: (rooms, now) => input.topology.groupStateRepository.readLobbyOccupancy(rooms, now),
+        requireApiAuthSession: operations.requireApiAuthSession
+    }, {
+        guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication,
+        guestBookingByApplication: input.guestBookingByApplication,
+        guestEventPolicies: input.guestEventPolicies,
+        temporaryRoomPolicies: input.temporaryRoomPolicies,
+        groupAdmission: input.groupAdmission,
+        strictReadAuthorization: input.strictReadAuthorization,
+        groupDefaultMaxMembers: input.groupDefaultMaxMembers,
+        nowEpochMs: input.nowEpochMs
+    });
 }
 
 function createApiV1WsRouteInstaller<
@@ -340,12 +367,7 @@ function registerApiV1StateRoutes<
     ws: Pick<RallarServerWsRouter, 'getTopicPolicy'>
 ): void {
     const { input, requireSession, snapshots } = construction;
-    const requireTransportSession = async (request: ApiV1RouteAuthRequest) =>
-        await readRoomGuestSession({
-            request,
-            readSnapshot: construction.readGuestRoom,
-            nowEpochMs: input.nowEpochMs
-        }) ?? await requireSession(request);
+    const requireTransportSession = createRequireTransportSession(construction);
     configRoutes.registerConfigRoutes(app, {
         requireTransportSession,
         requireApiAuthSession: requireSession,
@@ -370,6 +392,29 @@ function registerApiV1StateRoutes<
         statistics: input.admin.statistics,
         requireApiAuthSession: requireSession
     });
+    registerApiV1GraphTopologyRoutes(app, construction);
+}
+
+function createRequireTransportSession<
+    Runtime extends ApiV1RouteInstallerRuntime,
+    Topology extends ApiV1RouteInstallerTopology,
+>(
+    construction: ApiV1RouteConstruction<Runtime, Topology>
+): (request: ApiV1RouteAuthRequest) => Promise<IssuedAuthSession> {
+    const { input, requireSession } = construction;
+    return async (request: ApiV1RouteAuthRequest) =>
+        await readRoomGuestSession({
+            request,
+            readSnapshot: construction.readGuestRoom,
+            nowEpochMs: input.nowEpochMs
+        }) ?? await requireSession(request);
+}
+
+function registerApiV1GraphTopologyRoutes<
+    Runtime extends ApiV1RouteInstallerRuntime,
+    Topology extends ApiV1RouteInstallerTopology,
+>(app: Hono, construction: ApiV1RouteConstruction<Runtime, Topology>): void {
+    const { input, requireSession, snapshots } = construction;
     graphTopologyRoutes.registerGraphTopologyRoutes(app, {
         groupStateService: snapshots.graphGroupStateService,
         isTemporaryGroupAvailable: (group, now) =>
@@ -386,6 +431,7 @@ function registerApiV1StateRoutes<
         adminClientIds: input.topology.adminClientIds,
         readLifecyclePolicy: (ref) => input.topology.groupStateRepository.readLifecyclePolicy(ref),
         readPlannedLayoutFingerprint: input.topology.readPlannedLayoutFingerprint,
+        readPendingPresenceSummaryWorkCount: input.topology.readPendingPresenceSummaryWorkCount,
         reshapeGates: input.runtime.rtcTopologyExecutionRepository,
         strictReadAuthorization: input.strictReadAuthorization,
         now: input.nowEpochMs

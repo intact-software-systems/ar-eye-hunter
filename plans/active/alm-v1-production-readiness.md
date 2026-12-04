@@ -1106,8 +1106,12 @@ Notes on the rows that need them:
 - **R14.** A presence-summary work row that exhausts 20 attempts goes `FAILED` with no finalizer
   and no report, so its delta is never sent. Read on 2026-12-02: the outbox reader
   (`packages/shared/services/outbox-queue-reader.ts`) sets no exhaustion hook. Ruled on 2026-12-02,
-  "Count and report (Recommended)": queue item 28, and meanwhile the limits page states what an
-  exhausted row costs, as "Change ruled; not started".
+  "Count and report (Recommended)": queue item 28. Built in #1048: the reader counts a row by type
+  when it releases it `FAILED` after its last attempt failed, and logs it once; the admin realtime
+  read reports the counts as `appOutbox.exhaustedRowsByType`; the runbook has the line. The count is
+  held in the process's memory, and a row whose lease lapses on its last attempt stays `RESERVED`
+  and is not counted. The delta stays lost until the room's next change, which the limits page
+  prints as "Stated limit for 1.0".
 - **R15.** [Reproduced without the harness's sender stand-in, one instance, +0 ms, 3 of 3.] An
   admission on an ordered track reads the track's buffered slots in one statement and each slot's
   message in a later one (`packages/shared/alm/inbound/al-inbound-admission-store.ts`), each
@@ -1918,7 +1922,12 @@ Notes on the rows that need them:
   2026-12-02 for `admission-outcome` and the socket decision, which carry neither field. Queued
   since 2026-12-02 as part of item 28, with two leftovers the triage joined to it: the WS server's
   `storage-unavailable` answer has no ingress test, and the database-session recipe does not log
-  whether the notification listener subscribed again.
+  whether the notification listener subscribed again. Built in #1048, the first three: the
+  `relay-forward-not-enqueued` event reports a relayed forward that ends refused or expired at its
+  replay, `admission-outcome` carries `fromPeerId`, and a retained control's replay records the
+  verdict it reached. A first forward dropped with no forwarding plan, and a pending forward whose
+  deadline passes before any replay, are still not reported (`plans/backlog.md`). The lapsed held
+  row, the socket decision's reason and the two leftovers stay queued.
 - **C5.** A released row's `next_ts` is written from the API process's clock
   (`p-sql-queue-box.ts`) and the next claim compares it with PostgreSQL's `now()` (read on
   2026-12-02), so each retry comes early or late by the drift between the two clocks. The expiry
@@ -2456,7 +2465,7 @@ Product and receipt behaviour:
 | The publication stage awaits each due lane's submit in turn (`backlog`)                       | read                                      | Built in #1042; a submit held across passes: `backlog`              |
 | The WS ingress reads proxy rules statically (`backlog`)                                       | read                                      | Limit: Delivery and repeats                                         |
 | A ruling asked on the `superseded` settlement's `traceId` (`backlog`)                         | read                                      | Dropped: the stage and the durable path agree, pinned by a test     |
-| A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Queued: item 26                                                     |
+| A held send frozen before it was held runs to its retry on `unknown-key` (`backlog`)          | read                                      | Built in #1047                                                      |
 | A hop-end's reason is lost when it reaches the relay first (`backlog`)                        | read                                      | Limit: Preview capabilities                                         |
 | A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Queued: item 11                                                     |
 | A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
@@ -2516,7 +2525,7 @@ Roadmap and D642 leftovers:
 
 | Leftover                                                                            | Checked                   | Outcome                                                          |
 | ----------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------- |
-| The formation read says when presence-summary work is outstanding (D642, `backlog`) | read                      | Queued: item 34                                                  |
+| The formation read says when presence-summary work is outstanding (D642, `backlog`) | read                      | Built in #1041                                                   |
 | The session-store port of `auth.ts` (D642, D610, `backlog`)                         | read                      | Outside ALM: backlog                                             |
 | Delete the `reset-blocked` and `schema-id-mismatch` vocabulary (D642)               | read                      | Dropped: deleted by #841                                         |
 | The WS ticket consumed in the connect item (roadmap D255)                           | read                      | Dropped: built by #670 (D269)                                    |
@@ -2540,7 +2549,7 @@ Lane, harness and hosted:
 | ------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------- |
 | The IndexedDB diagnostics test's load flake (`backlog`)                         | read; cause likely, not proven | Queued: item 26                       |
 | `control-generated-alm-reload` cases never assert their result (`backlog`)      | read                           | Dropped: fixed by #853                |
-| The `al-durable-work-ownership` takeover test races a running batch (`backlog`) | read                           | Queued: item 26                       |
+| The `al-durable-work-ownership` takeover test races a running batch (`backlog`) | read                           | Built in #1047                        |
 | Authored role timeouts exceed the lane's 180 s role deadline (`backlog`)        | read; count not redone         | Dropped: a guard deadline, by design  |
 | The `receipted-relay-path` tree poll never shown to wait (`backlog`)            | read                           | Dropped: the poll was removed by #822 |
 | The lane's fixed users carry principal state across runs (`backlog`)            | read                           | Queued: item 1                        |
@@ -2596,7 +2605,7 @@ triage, with its class now and where it ends:
 | R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                                              |
 | R12 | Should | Queued: item 26                                                                                                                |
 | R13 | Closed | Closed by ruling as a limit: Ordering                                                                                          |
-| R14 | Should | Queued: item 28; meanwhile "Change ruled; not started", Delivery and repeats                                                   |
+| R14 | Should | Built in #1048; the lost delta is a stated limit, Delivery and repeats                                                         |
 | R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                                         |
 | R19 | Should | Limit: Receipts (decision 17)                                                                                                  |
 | S4  | Closed | Closed as a limit: Receipts (relay-side verification declined)                                                                 |
@@ -2619,7 +2628,7 @@ triage, with its class now and where it ends:
 | G6  | Should | Queued: item 1                                                                                                                 |
 | G8  | Should | Queued: item 31                                                                                                                |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
-| C4  | Should | Queued: item 28                                                                                                                |
+| C4  | Should | Three fields built in #1048; the rest queued: item 28                                                                          |
 | C5  | Should | Queued: item 30; meanwhile "Change ruled; not started", Delivery and repeats                                                   |
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                       |
 | A3  | Decide | Queued: item 35                                                                                                                |
@@ -3375,9 +3384,12 @@ and added one row to the matrix.
     requests as the files allow.
     - (a) Built in #1042: the due lanes of one pass submit concurrently (P12); a submit held across
       passes stays in `backlog`.
-    - (b) A held send whose audience was frozen before it was held is judged at the dequeue that
-      first keys its room and ends `rejected`, as D597 does one step earlier. After #1005. Meets
-      `compute-rtc-receipt-key-refusal.ts`.
+    - (b) Built in #1047: a held send whose audience was frozen before it was held is judged at the
+      dequeue that first has its room and, when a recipient has no key, ends `rejected` with the
+      answer and reason D597 gives one step earlier, through the same owner. The judgement reads the
+      stored frame, which carries no proof until a dispatch that has its room signs it, so a signed
+      row is left alone; a room that arrives between an admission's plan and its sign is the one
+      case signed unjudged. No write changes.
     - (c) Built in #1042 for a send with an open receipt: a dequeue re-plan refused `unsupported`
       whose read holds the message's pending-ack row, which a dispatch that committed copies of it
       or the trusted server's receipt for it opens, is silent and the receipt runs on, so that sent
@@ -3412,10 +3424,10 @@ and added one row to the matrix.
       `browser-rallar-delivery-registry.ts` and the bundle budget.
     - (k) Closed by ruling as a limit (R13): the test was red on `main`, and the maintainer's words
       were "Leave R13 as the stated limit."
-    - (l) Two unit-test races: the IndexedDB diagnostics case that reads its drain events before
-      they are reported under load, and the `al-durable-work-ownership` takeover test that runs
-      while a batch may still run. Meets `inbound-admission-diagnostics.test.ts` and
-      `al-durable-work-ownership.test.ts`.
+    - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
+      might still run is fixed in #1047: it joins its bootstrap batch before it reads. Still queued:
+      the IndexedDB diagnostics case that reads its drain events before they are reported under
+      load. Meets `inbound-admission-diagnostics.test.ts`.
 
     Unblocked by: nothing for (d), (j) and (l); #1005 for (b); #1019 for (e) and
     (f); #1002 and #1003 for (h). (e) completes a work row inside an existing commit of the
@@ -3431,10 +3443,11 @@ and added one row to the matrix.
     `packages/shared/alm/outbound/validate-al-outbound-control-admission.ts`, the relay's forward
     retry in `packages/shared/multicast/` and the bundle budgets. Browser stores only.
 28. **Observability: an exhausted outbox row is counted, and C4's fields (R14, C4).** R14 ruled on
-    2026-12-02: "Count and report (Recommended)". The outbox reader counts and logs each exhausted
-    outbox row by type, the admin read reports it, and the runbook gains a line. C4: a relayed
-    forward that later ends refused is reported; `admission-outcome` carries `fromPeerId`; a
-    retained control's replay records its verdict; a lapsed held row states `expired`, a
+    2026-12-02: "Count and report (Recommended)". Built in #1048: the outbox reader counts and logs
+    each exhausted outbox row by type, the admin read reports it, and the runbook has the line; and
+    of C4, a relayed forward that later ends refused is reported, `admission-outcome` carries
+    `fromPeerId`, and a retained control's replay records its verdict. Still queued: a lapsed held
+    row states `expired`, a
     settlement stated to the handle and a diagnostic (if building it stores a row on an incoming
     path, the question "This writes outside AppInbox" is put to the maintainer first, and it is not
     decided here); the socket-decision timing carries the `not-admitted` reason, with the missing
@@ -3496,8 +3509,14 @@ and added one row to the matrix.
 34. **The formation read says when presence-summary work is outstanding.** Ruled its own slice by
     D642 and never queued. A read-time count of a group's due presence-summary rows on the formation
     read; a REST change, so OpenAPI, the shared-web contract with its public API snapshot, a Bun
-    route test and a black-box recipe travel with it. Unblocked by: nothing; #1011, which changed the
-    same presence-summary effects file, is on `main` since 2026-12-03, and #998, its first consumer,
+    route test and a black-box recipe travel with it. Built in #1041: the read counts the group's
+    pending rows on the presence-summary topic (new, retrying or reserved, and not expired) under
+    the context the queue stores them under, after it reads the authority; zero means no summary
+    work is pending, not that its deltas are delivered. No index is added: measured on PostgreSQL
+    with 103.5 thousand rows the count ran in about 1 ms with no sequential scan, and one leg of its
+    plan reads every pending row of the queue, so its cost grows with the whole queue's pending
+    rows; an index is the maintainer's call. Unblocked by: nothing; #1011, which changed the same
+    presence-summary effects file, is on `main` since 2026-12-03, and #998, its first consumer,
     since 2026-12-02. Meets:
     `packages/shared/api/group-lifecycle/group-formation-view.ts`, its decoder and
     `apps/api-v1/src/routes/group-formation-view-read.ts`. A read; no database write.
