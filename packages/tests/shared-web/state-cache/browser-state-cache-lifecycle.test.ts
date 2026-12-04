@@ -1,8 +1,8 @@
 import { browserStateCacheLifecycle } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
+import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import { adoptGroupSnapshotsFromHeartbeat } from '@shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts';
 import { createPagedSnapshotReceiver } from './browser-state-cache-lifecycle-fixtures.ts';
 // dprint-ignore
-import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import {
     newALBroadcastMessage,
     newALEventRoute,
@@ -205,6 +205,30 @@ describe('browser state cache lifecycle scope filtering', () => {
         expect(clientCoMemberViewsRepository.getAllClientCoMemberViews()).toEqual([view]);
         expect(clientStateSnapshotsRepository.getAllClientStateSnapshots()).toEqual([]);
         expect(listener).toHaveBeenCalledWith({ clients: [view], groups: [] });
+        unsubscribe();
+    });
+
+    it('reconciles every RTC group before publishing a changed own snapshot or co-member view', async () => {
+        const manager = createWebRtcGroupManager();
+        const clientData: ClientInfo = { clientId: 'alice', sessionId: 'session-a', isOnline: true };
+        const listener = vi.fn();
+        const unsubscribe = browserStateCacheLifecycle.onChange(listener);
+        const scope = { applicationId: DEFAULT_STATE_APPLICATION_ID, workspaceId: DEFAULT_STATE_WORKSPACE_ID };
+        const own = createClientSnapshot({ principalId: 'alice', sessionId: 'session-a', ...scope, snapshotVersion: 1 });
+        const coMember = createClientSnapshot({ principalId: 'bob', sessionId: 'session-b', ...scope, snapshotVersion: 1 });
+
+        await browserStateCacheLifecycle.hydrate({
+            groupStateDiagnostics: passThroughGroupStateDiagnostics,
+            webRtcGroupManager: manager,
+            clientData,
+            clientSnapshots: [own, coMember],
+            groupSnapshots: []
+        });
+
+        expect(manager.ensureAllGroupsConnected).toHaveBeenCalledTimes(2);
+        expect(listener).toHaveBeenCalledTimes(2);
+        expect(manager.ensureAllGroupsConnected.mock.invocationCallOrder[1]!)
+            .toBeLessThan(listener.mock.invocationCallOrder[1]!);
         unsubscribe();
     });
 

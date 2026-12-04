@@ -6,7 +6,6 @@ import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { AsyncNotifications } from '@shared/cache/async-notifications.ts';
 import { StateSnapshotAssembly } from '@shared/services/state-snapshot-assembly.ts';
 // dprint-ignore
-import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import {
     DEFAULT_STATE_APPLICATION_ID,
     DEFAULT_STATE_WORKSPACE_ID,
@@ -27,6 +26,7 @@ import {
 } from '@shared/services/group-snapshot-rtc-sync.ts';
 import type { OnMessageCallback } from '@shared/services/queue-message-callbacks.ts';
 import type { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
+import * as clientCoMemberViewsRepository from './client-co-member-views-repository.ts';
 import { DeferredOverlayTopologies } from './deferred-overlay-topologies.ts';
 import { isGroupHeartbeatSnapshotRenewal } from './group-heartbeat-snapshot-adoption.ts';
 import { adoptDeferredOverlayTopology, dispatchOverlayTopologyMessage } from './overlay-topology-message-dispatch.ts';
@@ -102,6 +102,8 @@ export namespace BrowserStateCacheLifecycle {
         readonly groupStateDiagnostics: GroupStateSnapshotChangeSink;
     }
 }
+
+type ClientChangeRtcPort = Pick<BrowserStateCacheLifecycle.RtcGroupPort, 'ensureAllGroupsConnected'>;
 
 export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePort {
     readonly #snapshotAssembly = new StateSnapshotAssembly();
@@ -206,6 +208,7 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
     private installStateRepositoryObservers(
         next: BrowserStateCacheLifecycle.ObserverContext
     ): void {
+        const { webRtcGroupManager } = next;
         if (this.hasMatchingObserverContext(next)) {
             return;
         }
@@ -218,8 +221,8 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
         this.#observersUnsubscribe?.();
         this.#observerContext = next;
 
-        const unsubscribeClient = this.observeClientStateChanges();
-        const unsubscribeCoMembers = this.observeClientCoMemberViewChanges();
+        const unsubscribeClient = this.observeClientStateChanges(webRtcGroupManager);
+        const unsubscribeCoMembers = this.observeClientCoMemberViewChanges(webRtcGroupManager);
         const unsubscribeGroup = this.observeGroupStateChanges(next);
 
         this.#observersUnsubscribe = () => {
@@ -246,7 +249,7 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
             context.groupStateDiagnostics === next.groupStateDiagnostics;
     }
 
-    private observeClientStateChanges(): () => void {
+    private observeClientStateChanges(webRtcGroupManager: ClientChangeRtcPort): () => void {
         return clientStateSnapshotsRepository.onClientStateSnapshotChange((change) => {
             const snapshot = change.snapshot;
             if (
@@ -257,21 +260,25 @@ export class BrowserStateCacheLifecycle implements BrowserStateCacheLifecyclePor
                 return;
             }
 
-            return this.trackClientChange(toClientCoMemberView(snapshot));
+            return this.trackClientChange(webRtcGroupManager, toClientCoMemberView(snapshot));
         });
     }
 
-    private observeClientCoMemberViewChanges(): () => void {
+    private observeClientCoMemberViewChanges(webRtcGroupManager: ClientChangeRtcPort): () => void {
         return clientCoMemberViewsRepository.onClientCoMemberViewChange((change) => {
             if (change.kind === ObservableValueEventType.Refreshed || change.manager !== undefined || !change.view) {
                 return;
             }
-            return this.trackClientChange(change.view);
+            return this.trackClientChange(webRtcGroupManager, change.view);
         });
     }
 
-    private trackClientChange(view: ClientCoMemberView): Promise<void> {
-        return this.trackStateRepositoryObserverTask(this.notifyStateCacheChange({ clients: [view], groups: [] }));
+    /** Any client change, the caller's own heartbeat included, is the RTC manager's periodic reconcile wake. */
+    private trackClientChange(webRtcGroupManager: ClientChangeRtcPort, view: ClientCoMemberView): Promise<void> {
+        return this.trackStateRepositoryObserverTask((async () => {
+            await webRtcGroupManager.ensureAllGroupsConnected();
+            await this.notifyStateCacheChange({ clients: [view], groups: [] });
+        })());
     }
 
     private observeGroupStateChanges(context: BrowserStateCacheLifecycle.ObserverContext): () => void {

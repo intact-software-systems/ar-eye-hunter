@@ -78,6 +78,7 @@ describe('WebRtcGroupManager', () => {
         );
 
         await manager.ensureAllGroupsConnected();
+        await manager.ensureAllGroupsConnected();
         await manager.notifyOverlayTopologyChanged();
 
         expect(adoptions).toBe(1);
@@ -294,8 +295,9 @@ describe('WebRtcGroupManager', () => {
             createGroupSnapshot({ groupId: 'group-1', membershipVersion: 1, memberSessionIds: ['self', 'peer-a'] })
         );
         const second = manager.ensureAllGroupsConnected();
+        const third = manager.ensureAllGroupsConnected();
 
-        await Promise.all([first, second]);
+        await Promise.all([first, second, third]);
 
         expect(rtcQBox.peerIdsWithNoReconnectableLanes()).toEqual(['peer-a']);
     });
