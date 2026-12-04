@@ -133,8 +133,8 @@ describe('GitHub Actions runtime governance', () => {
             if: '${{ inputs.bun == \'true\' }}'
         });
         expect(setup.inputs['bun-version'].default).toBe('1.4.4');
-        // No lane caches a runtime directly; npm handles its own cache through setup-node.
-        expect(setup.runs.steps.filter((step) => step.uses?.startsWith('actions/cache'))).toEqual([]);
+        // No runtime is cached directly; npm handles its own cache through setup-node.
+        expect(setup.runs.steps.filter((step) => step.uses?.startsWith('actions/cache') && !step.name?.includes('Playwright'))).toEqual([]);
         expect(bunLanes.length).toBeGreaterThan(0);
         for (const job of Object.values(releaseGate.jobs)) {
             expect(job.steps[0]).toMatchObject({
@@ -142,6 +142,33 @@ describe('GitHub Actions runtime governance', () => {
                 with: { ref: '${{ github.event_name == \'workflow_dispatch\' && github.sha || inputs.candidate_ref }}' }
             });
             expect(job.steps.filter((step) => step.uses === 'actions/cache@v6')).toEqual([]);
+        }
+    });
+
+    it('caches the Playwright install around it without letting the cache fail a lane', async () => {
+        const setup = await readYaml<ActionDocument>('.github/actions/release-gate-setup/action.yml');
+        const steps = setup.runs.steps;
+        const indexOf = (name: string): number => steps.findIndex((step) => step.name === name);
+        const restoreIndex = indexOf('Restore the Playwright browsers and system packages');
+        const offerIndex = indexOf('Offer the cached system packages to apt');
+        const installIndex = indexOf('Install Playwright Chromium');
+        const collectIndex = indexOf('Collect the system packages for the cache');
+        const saveIndex = indexOf('Save the Playwright browsers and system packages');
+        const cacheSteps = [indexOf('Resolve the Playwright cache key'), restoreIndex, offerIndex, collectIndex, saveIndex].map((index) => steps[index]);
+
+        expect(restoreIndex).toBeGreaterThan(-1);
+        expect(offerIndex).toBeGreaterThan(restoreIndex);
+        expect(installIndex).toBeGreaterThan(offerIndex);
+        expect(collectIndex).toBeGreaterThan(installIndex);
+        expect(saveIndex).toBeGreaterThan(collectIndex);
+        expect(steps[installIndex]?.run).toBe('npx playwright install --with-deps chromium');
+        expect(steps[installIndex]?.['continue-on-error']).toBeUndefined();
+        expect(steps[restoreIndex]?.uses).toBe('actions/cache/restore@v6');
+        expect(steps[saveIndex]?.uses).toBe('actions/cache/save@v6');
+        expect(steps[saveIndex]?.with).toEqual(steps[restoreIndex]?.with);
+        expect(steps[saveIndex]?.if).toContain('steps.playwright-cache.outputs.cache-hit != \'true\'');
+        for (const step of cacheSteps) {
+            expect(step?.['continue-on-error']).toBe(true);
         }
     });
 

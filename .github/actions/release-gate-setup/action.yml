@@ -10,7 +10,7 @@ inputs:
     required: false
     default: '1.4.4'
   playwright:
-    description: Install Playwright Chromium and its system dependencies.
+    description: Install Playwright Chromium and its system dependencies, through a cache keyed on the runner image and the Playwright version.
     required: false
     default: 'false'
 runs:
@@ -33,7 +33,58 @@ runs:
       shell: bash
       run: npm ci
 
+    # The install's slow download has been its system packages from the apt mirror, not the browsers. The cache holds
+    # both, keyed on the runner image and the locked Playwright version. Every cache step may fail: apt and Playwright
+    # then download whatever is missing or out of date, as they do without a cache.
+    - name: Resolve the Playwright cache key
+      id: playwright-cache-key
+      if: ${{ inputs.playwright == 'true' }}
+      continue-on-error: true
+      shell: bash
+      run: |
+        playwright_version="$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")"
+        echo "key=playwright-chromium-${RUNNER_OS}-${ImageOS:-unknown}-${ImageVersion:-unknown}-${playwright_version}" >>"$GITHUB_OUTPUT"
+
+    - name: Restore the Playwright browsers and system packages
+      id: playwright-cache
+      if: ${{ inputs.playwright == 'true' }}
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      with:
+        key: ${{ steps.playwright-cache-key.outputs.key }}
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-apt-archives
+
+    - name: Offer the cached system packages to apt
+      if: ${{ inputs.playwright == 'true' }}
+      continue-on-error: true
+      shell: bash
+      run: |
+        echo 'APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-keep-downloaded-packages >/dev/null
+        if compgen -G ~/.cache/playwright-apt-archives/'*.deb' >/dev/null; then
+          sudo cp ~/.cache/playwright-apt-archives/*.deb /var/cache/apt/archives/
+        fi
+
     - name: Install Playwright Chromium
       if: ${{ inputs.playwright == 'true' }}
       shell: bash
       run: npx playwright install --with-deps chromium
+
+    - name: Collect the system packages for the cache
+      if: ${{ inputs.playwright == 'true' && steps.playwright-cache.outputs.cache-hit != 'true' }}
+      continue-on-error: true
+      shell: bash
+      run: |
+        mkdir -p ~/.cache/playwright-apt-archives
+        cp /var/cache/apt/archives/*.deb ~/.cache/playwright-apt-archives/
+
+    - name: Save the Playwright browsers and system packages
+      if: ${{ inputs.playwright == 'true' && steps.playwright-cache.outputs.cache-hit != 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.playwright-cache-key.outputs.key }}
+        path: |
+          ~/.cache/ms-playwright
+          ~/.cache/playwright-apt-archives
