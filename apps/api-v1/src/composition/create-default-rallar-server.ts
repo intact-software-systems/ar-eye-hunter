@@ -423,7 +423,7 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
     });
 }
 
-type DefaultApiV1SocialServices = Pick<CreateApiV1RouteInstallersInput, 'friends' | 'matchmaking'>;
+type DefaultApiV1SocialServices = Pick<DefaultApiV1RouteInstallersInput, 'friends' | 'matchmaking'>;
 
 function createDefaultApiV1SocialServices(
     { input, runtime, nowEpochMs, timing }: DefaultApiV1RestInput,
@@ -450,7 +450,7 @@ function createDefaultApiV1SocialServices(
     return { friends, matchmaking };
 }
 
-type DefaultApiV1EventServices = Pick<CreateApiV1RouteInstallersInput, 'series' | 'roomEvents'>;
+type DefaultApiV1EventServices = Pick<DefaultApiV1RouteInstallersInput, 'series' | 'roomEvents'>;
 
 function createDefaultApiV1EventServices(
     { input, runtime, nowEpochMs }: DefaultApiV1RestInput,
@@ -526,7 +526,7 @@ function createDefaultApiV1RoomEvents(
     return roomEvents;
 }
 
-type DefaultApiV1CompetitionServices = Pick<CreateApiV1RouteInstallersInput, 'tournaments' | 'parties'>;
+type DefaultApiV1CompetitionServices = Pick<DefaultApiV1RouteInstallersInput, 'tournaments' | 'parties'>;
 
 function createDefaultApiV1CompetitionServices(
     { input, runtime, nowEpochMs, timing }: DefaultApiV1RestInput,
