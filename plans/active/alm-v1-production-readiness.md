@@ -1663,14 +1663,37 @@ Notes on the rows that need them:
   947, 943 of 943 and 948 of 949 arrived. `validateALPublicationPolicy` admits a cadence under
   50 ms, and `docs/rallar-alm-limits.md` does not state the limit. Neither game sends a live
   publication above 20 a second: their pose and motion frames go on a data-channel lane. AR Eye's
-  director does republish every accepted pose as its own ALM send, 20 a second for every moving
-  player, its own included, on `rtc-with-ws-fallback`: 160 a second in a room of eight. By this
-  limit all but 20 a second of them would go to WS,
-  which was not read further or run. Ruled on 2026-12-03: "Read the director first (Recommended)".
+  director does republish every accepted pose as its own ALM send on `rtc-with-ws-fallback`;
+  #1031 put that at 20 a second for every moving player and 160 a second in a room of eight and
+  read it no further, and #1037's read below corrects both figures. Ruled on 2026-12-03: "Read
+  the director first (Recommended)".
   The limit is stated in the limits page, and a slice reads and runs what AR Eye's director sends
   through the RTC limiter and the WS send rate, with the caps' enforcement on, and comes back with
   a proposal to raise or scope the limit; the caps' enforcement (#1029) does not merge before that
-  result (queue item 36, section 8). The class stays Decide until that proposal is ruled.
+  result (queue item 36, section 8).
+  [Read and run by #1037: the code on `main`, the enforcement on #1029 at `c6b12a2b8`; local runs
+  of one minute, every player a hardware-rendered browser on one machine; the read, every run and
+  what the runs do not show are in `playground/alm/alm-ar-eye-director-sends.md`.] A player sends
+  its pose every frame, moving or not, behind a 50 ms gate: 15 to 20 a second, 17 to 18 measured.
+  The pose goes on a data-channel lane to the page's direct RTC peers, and the director
+  republishes each one it accepts, its own included, as one best-effort send. From five players
+  the layout is a tree, so the director hears its neighbours only, at most six players' worth and
+  not 160 a second. Its heartbeat (every 5 s, held fresh 10 s) and its snapshot (at most one a
+  second) leave by the same page and the same WS session. The RTC limiter took 20 a second in
+  every run and the rest went to WS. `main` counted nothing over the server's send rate at two
+  players, 873 sends in the minute at three and 1,774 and 1,827 at four, and every peer received
+  every send. #1029 refused nothing at two players; at three it refused 714 sends, each peer receiving 77 %
+  of the pose events, 17 of 28 snapshots and 9 of 12 heartbeats; at four it refused 1,450 and 656
+  sends in two runs, each peer receiving 61 % and 78 % of the pose events, 17 and 19 of 27
+  snapshots and 8 and 6 of 12 heartbeats; at eight it refused 2,276, each peer receiving 49 %,
+  17 of 24 and 6 of 12. In each of those four runs the longest heartbeat gap was 15 s and every
+  peer held the director stale one to three times in the minute, stopped sending it poses, and
+  resumed when a heartbeat passed. The server told the director of 513, 495, 499 and 444 of those
+  refusals, by its bound of 10 NACKs a second. So the caps as ruled refuse AR Eye's director in
+  ordinary play from three players, heartbeats with poses. #1037 changes no product code and
+  decides nothing: its question, "What carries the director's pose feed once the WS caps are
+  enforced?", is in section 8. The class stays Decide, and #1029 stays unmerged, until it is
+  ruled.
 
 ### 5.4 Conformance, gates and test evidence
 
@@ -2590,8 +2613,8 @@ triage, with its class now and where it ends:
 
 Of these 40: 6 closed, 10 ending as limits, 22 queued, and 2 that end in two ways or by a ruled
 deferral (P5, G3). P12 is the sixth closed: #1031 measured it and the maintainer ruled it on
-2026-12-03. P13, a Decide that #1031 added after the triage, is ruled a slice of its own and
-queued as item 36; its decision comes with that slice's figures. The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
+2026-12-03. P13, a Decide that #1031 added after the triage, was ruled a slice of its own
+(item 36); #1037 ran it, and the question it ends in is put in section 8 and not ruled. The Blockers of 5.1 and 5.7 still open are R1 (item 21), T1 (item 2) and T4
 (items 1 and 2); R5 goes with T1 and R18 with R1.
 
 ## 6. What 1.0 means
@@ -3452,7 +3475,8 @@ and added one row to the matrix.
     revocation contract, the requirement-to-evidence matrix for the advertised modes, and the
     measured capacity, the last after the first rung (item 7). Unblocked by: nothing; decision 2's
     measurement for D770. Meets: no code.
-36. **What AR Eye's director sends through the RTC limiter and the caps (P13).** Ruled on
+36. **What AR Eye's director sends through the RTC limiter and the caps (P13). Read and run:
+    #1037; its question is put and not ruled (section 8).** Ruled on
     2026-12-03: "Read the director first (Recommended)". By reading: what the director sends for
     each accepted pose (topic, strategy, receipt, order, size), at what rate a moving player, and
     which limiter each send meets: the RTC carrier's 20 a second, and on WS the caps' send bucket
@@ -3463,7 +3487,12 @@ and added one row to the matrix.
     ends in a question with options for the maintainer and decides nothing; no product change.
     #1029 does not merge before its result. Unblocked by: nothing; a build of #1029 from the caps
     session. Meets: the AR Eye browser lanes under `tests/playwright/ar-eye-hunter/` and
-    `docs/rallar-alm-limits.md`.
+    `docs/rallar-alm-limits.md`. As run: rooms of 2, 3, 4 and 8, three added because the read puts
+    the first refusal there; software-rendered pages fell below the game's pose rate from four
+    players on one machine, so the runs that count render on the GPU
+    (`RALLAR_DIRECTOR_SEND_RATES_GPU=1`, macOS only), and the measurement stays opt-in and on no
+    lane (`npm run perf:ar-eye:director-send-rates`, `tests/manual-suites.json`). The result is
+    under P13 in 5.3.
 
 ### Notes for the maintainer, not queued
 
@@ -3498,7 +3527,7 @@ come: the record's `end` (decision 2), after its measurement, and the campaign's
 13), asked again when the workload family runs hosted. The two questions #1031 put were ruled on
 2026-12-03, and the thirteen decisions that pull request took under the overnight instruction of
 2026-12-02 were confirmed the same day, each as built; both are recorded below. P13's own
-decision, what to do with the limit, comes with queue item 36. The record the session kept of those rulings
+decision, what to do with the limit, is the question #1037 puts below, not ruled. The record the session kept of those rulings
 of 2026-11-27 states each answer in a line, not in the words of the option chosen, so this plan
 states them as ruled and quotes none of them. The rulings of 2026-11-28 and 2026-11-29, which that
 record keeps word for word, are quoted. Four of 2026-11-29 were asked by the maintainer's other
@@ -3661,6 +3690,44 @@ Asked by the controlling session on 2026-12-03, each alone, with its options as 
   recommendation, the limits page alone, and said so when it asked, because of how the limit
   meets the caps' enforcement: the WS server's send bucket is also 20 a second, with a burst of
   40 (queue item 36).
+
+### Put by #1037, not ruled
+
+The controlling session keeps this one out of the overnight instruction of 2026-12-03: "the P13
+question is one I do NOT decide tonight. It decides whether AR Eye rooms of three or more lose
+sends when #1029 enforces, which is a product call". Nothing is decided on the maintainer's behalf
+here, and #1037 takes no decision under that instruction.
+
+- **What carries the director's pose feed once the WS caps are enforced?** The figures are under
+  P13 in 5.3: AR Eye's director is refused from three players, its heartbeat and snapshot with its
+  pose events, and at three, four and eight players on #1029 every peer held it stale one to three
+  times a minute. The options, as put:
+  1. "The director sends one pose frame a tick, as a live publication": the director keeps the
+     latest pose of each player it hears and publishes them together on a `live` channel with a
+     publication cadence, 100 ms for example, each frame superseding the last. Its own sends
+     become about 11 a second at any room size, all inside the RTC limiter. A change to the game
+     and to Rallar Game's director channel, which is declared `notification` today. Cost: a
+     non-neighbour's pose is up to one cadence older; a slice of its own; #1029 waits for it. No
+     ALM limit changes.
+  2. "Scope the limits by stream": the RTC limiter by sender and channel, the server's send
+     bucket by sender session and topic. The heartbeat and the snapshot get buckets of their own,
+     for every app. It does not carry the poses: the event stream alone is 45 to 60 a second at
+     three players against 20 by RTC and 20 by WS. Cost: a change to the shared limiter and to the
+     caps' ruled shape, and a sender multiplies its allowance by opening topics unless the topics
+     a session may open are bounded.
+  3. "Raise the figures": the RTC limiter, so the director's sends stay on RTC (120 a second
+     covers six players' worth), or the server's send rate and send bytes for the deployment that
+     hosts AR Eye, through `RALLAR_WS_CAPACITY_LIMITS_JSON` with no code change (about 100 sends
+     and 310 KB a second against the ruled 20 and 256 KiB). Cost: the RTC figure bounds the relay
+     load one sender puts on every peer of the tree, and nothing has measured a peer at six times
+     it; the server figure stops being the ruled default in the one deployment that has a game.
+  4. "Change nothing and state the room size": #1029 merges as it is and the limits page says AR
+     Eye's director loses pose events, snapshots and heartbeats from three players. Cost: the
+     measured state, the director stale on its peers several times a minute.
+
+  The session's recommendation: option 1, and option 2's heartbeat protection as a separate
+  question, since 1 removes the load and 2 protects any later director that sends too much.
+  Options 1 and 2 are not exclusive. Answer: not given.
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
