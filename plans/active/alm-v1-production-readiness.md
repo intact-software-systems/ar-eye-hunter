@@ -1645,18 +1645,20 @@ Notes on the rows that need them:
   2026-12-03, raised it to 342 KiB, and #1028 to 343. #1027 changes neither budget line: #1026,
   on `main` since 2026-12-03, set the headless budget to 446 KiB, the figure #1027 had also reached;
   #1027's measures are in section 8, "R10, 2026-12-02", decision 12. #1035, the refused class in the
-  receipt row, raises the headless budget from 447 to 448 KiB and leaves the `browser/rallar.ts`
-  line: #1018, on `main` since 2026-12-03, set them to 344 KiB and 447 KiB, the figures #1035 had
-  also reached. Merged with `main` `e3d77ca42`, #1035
+  receipt row, moves neither budget line against the `main` it merges into: #1018, on `main`
+  since 2026-12-03, set them to 344 KiB and 447 KiB, the figures #1035 had also reached. Merged with `main` `e3d77ca42`, #1035
   measured 351,304 bytes (343.070 KiB) for `browser/rallar.ts` against 351,201 (342.970 KiB) on
   that `main`, and 456,818 bytes (446.111 KiB) for the headless agent against 456,331 (445.636
   KiB); merged with `main` `d3c6abf17` (#1034), with the cross-tab channel at version 2, it
   measured 352,100 bytes (343.848 KiB) and 457,650 bytes (446.924 KiB), both under their lines;
   merged with `main` `ea5e6e0e2` (#1045, #1019) it measures 352,095 bytes (343.843 KiB), 161 bytes
-  under the 344 KiB line, and 457,851 bytes (447.120 KiB), 123 bytes over the 447 KiB line. The
-  headless budget is therefore 448 KiB, the smallest whole KiB above the measure, under the
+  under the 344 KiB line, and 457,851 bytes (447.120 KiB), 123 bytes over the 447 KiB line, so
+  it set the headless budget to 448 KiB, the smallest whole KiB above the measure, under the
   standing ruling of 2026-09-05 ("The size limits on bundles are adjustable. Code quality and
   functionality trumps this concern."), relayed by the controller session; no code was trimmed.
+  `main` `f410a9c56` (#1047, #1041, #1048) then carried 345 KiB and 448 KiB itself; merged with it,
+  #1035 measures 352,797 bytes (344.528 KiB), 483 bytes under the 345 KiB line, and 458,120 bytes
+  (447.383 KiB), 632 bytes under the 448 KiB line.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -5500,13 +5502,15 @@ here; the controller session relayed the answers. Each is a stored-row change on
   "Build the reclaim first": Hold #1035 until C2 (clearing an unreadable browser store) is built
   as its own slice, then bump. #1035 waits. Answer: "No bump; amend the rule (Recommended)". The
   upgrade rule and the comment on `AL_ADMISSION_SCHEMA_ID` are amended in #1035. The headless
-  budget moves from 447 to 448 KiB at the merge with `main` `ea5e6e0e2`; the `browser/rallar.ts`
-  line does not move (P9's note). Decided under the maintainer's overnight instruction of
+  budget was set to 448 KiB at the merge with `main` `ea5e6e0e2`, the figure `main` `f410a9c56`
+  then carried itself, so at its merge #1035 moves neither budget line (P9's note). Decided under the maintainer's overnight instruction of
   2026-12-03, to be confirmed, by the controller session: the gate on the head `38e9fae06` ended
   red by two jobs that exceeded their time limits while GitHub Actions was degraded, and that
   head had come to conflict with `main` in this plan; the options were to push the head merged
   with `main` or to rerun the two jobs on the head that conflicts; taken: push; cost if wrong:
-  one more full gate.
+  one more full gate. Decided the same way: the gate on `a2a25ad52` lost one game-room lane to its
+  30-minute limit; the options were to rerun that one job or to push the repair and gate again;
+  taken: rerun, which was green; cost if wrong: none found.
 - **Question B, a refusal counted in the receipt record.** This writes outside AppInbox. It departs
   from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
   confirmation row of the receipt record (`alm-receipt-record`, under review; its one exception
