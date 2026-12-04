@@ -208,34 +208,45 @@ describe('browser state cache lifecycle scope filtering', () => {
         unsubscribe();
     });
 
-    it('reconciles every RTC group before publishing a changed own snapshot or co-member view', async () => {
-        let reconcileCount = 0;
-        const reconcileCountAtEachPublish: number[] = [];
+    it('publishes a changed own snapshot or co-member view only once every RTC group is reconciled', async () => {
+        let releaseReconcile: () => void = () => undefined;
         const manager = {
             ...createWebRtcGroupManager(),
-            ensureAllGroupsConnected: async () => {
-                reconcileCount += 1;
-            }
+            ensureAllGroupsConnected: () =>
+                new Promise<void>((resolve) => {
+                    releaseReconcile = resolve;
+                })
         };
-        const clientData: ClientInfo = { clientId: 'alice', sessionId: 'session-a', isOnline: true };
-        const unsubscribe = browserStateCacheLifecycle.onChange(() => {
-            reconcileCountAtEachPublish.push(reconcileCount);
+        const published: unknown[] = [];
+        const unsubscribe = browserStateCacheLifecycle.onChange((change) => {
+            published.push(change);
+        });
+        browserStateCacheLifecycle.initialise({
+            groupStateDiagnostics: passThroughGroupStateDiagnostics,
+            inbox: { onAllInboxMessagesDo: () => undefined },
+            webRtcGroupManager: manager,
+            clientData: { clientId: 'alice', sessionId: 'session-a', isOnline: true }
         });
         const scope = { applicationId: DEFAULT_STATE_APPLICATION_ID, workspaceId: DEFAULT_STATE_WORKSPACE_ID };
         const own = createClientSnapshot({ principalId: 'alice', sessionId: 'session-a', ...scope, snapshotVersion: 1 });
-        const coMember = createClientSnapshot({ principalId: 'bob', sessionId: 'session-b', ...scope, snapshotVersion: 1 });
+        const coMemberView = toClientCoMemberView(
+            createClientSnapshot({ principalId: 'bob', sessionId: 'session-b', ...scope, snapshotVersion: 1 })
+        );
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-        await browserStateCacheLifecycle.hydrate({
-            groupStateDiagnostics: passThroughGroupStateDiagnostics,
-            webRtcGroupManager: manager,
-            clientData,
-            clientSnapshots: [own, coMember],
-            groupSnapshots: []
-        });
+        clientStateSnapshotsRepository.setClientStateSnapshots([own]);
+        await settle();
+        expect(published).toEqual([]);
+        releaseReconcile();
+        await clientStateSnapshotsRepository.waitForClientStateSnapshotChangesIdle();
+        expect(published).toEqual([{ clients: [toClientCoMemberView(own)], groups: [] }]);
 
-        expect(reconcileCount).toBe(2);
-        expect(reconcileCountAtEachPublish).toHaveLength(2);
-        expect(reconcileCountAtEachPublish.map((count, index) => count > index)).toEqual([true, true]);
+        clientCoMemberViewsRepository.setClientCoMemberViews([coMemberView]);
+        await settle();
+        expect(published).toHaveLength(1);
+        releaseReconcile();
+        await clientCoMemberViewsRepository.waitForClientCoMemberViewChangesIdle();
+        expect(published.at(-1)).toEqual({ clients: [coMemberView], groups: [] });
         unsubscribe();
     });
 
