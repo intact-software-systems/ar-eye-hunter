@@ -114,7 +114,6 @@ function isRoomAudienceWithNoRecipient(audience: LiveWsAudience, senderId: strin
         audience.recipientSessionIds.every((sessionId) => sessionId === senderId);
 }
 
-/** Observational: a sink that throws never changes the publication. */
 function recordDeliveryDiagnostics(
     deliveryDiagnostics: WsDeliveryDiagnosticsSink | undefined,
     event: WsDeliveryDiagnosticsEvent
@@ -123,7 +122,7 @@ function recordDeliveryDiagnostics(
         deliveryDiagnostics?.(event);
     }
     catch {
-        // Diagnostics must never change delivery.
+        // A sink that throws must never change the publication.
     }
 }
 

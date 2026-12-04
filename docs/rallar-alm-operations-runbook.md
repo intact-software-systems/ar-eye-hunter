@@ -406,13 +406,16 @@ On the server:
   ([environment variables](environment-variables.md)).
 - Always on, with no switch: the receipt losses, the park losses, the receipt diagnostics of the
   last 256 messages, and the WS delivery and outbound diagnostics, which feed the group formation
-  metrics (`wsLiveResend`, `wsOutboundRejectedWorkCount`, `wsRoomPublicationNoRecipientCount`;
-  [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)).
-  `wsRoomPublicationNoRecipientCount` counts the live room publications whose audience, when the
-  WS server read it, named no session but the sender's own, so they reached nobody; only a server
-  with `database.pubSub` `postgres` publishes live notices and counts them. It is non-zero in
-  normal use, as a member alone in a room sends to nobody, so it explains a missing delivery after
-  the fact and is no alarm.
+  metrics (`wsLiveResend`, `wsOutboundRejectedWorkCount`;
+  [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)), and
+  `wsRoomPublicationNoRecipientCount`
+  ([`create-default-rallar-server.ts`](../apps/api-v1/src/composition/create-default-rallar-server.ts)).
+  `wsRoomPublicationNoRecipientCount` counts the room publications on a live-only topic whose
+  audience, when the WS server read it, named no session but the sender's own, so they reached
+  nobody else; only a server with `database.pubSub` `postgres` publishes live notices and counts
+  them, and a room publication on an outbox topic is never counted. It is non-zero in normal use,
+  as a member alone in a room sends to nobody else, so it explains a missing delivery after the
+  fact and is no alarm.
 - The middleware accepts an inbound diagnostics sink (`wsInboundDiagnostics` in
   [`rallar-middleware-construction.ts`](../packages/shared-server/rallar-system/middleware/rallar-middleware-construction.ts)),
   but api-v1 wires none, and no setting turns it on.

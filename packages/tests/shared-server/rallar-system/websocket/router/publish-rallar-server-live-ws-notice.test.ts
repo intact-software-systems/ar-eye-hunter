@@ -34,18 +34,29 @@ const ROOM_CHAT = newALBroadcastMessage({
 const NO_RECIPIENT: WsDeliveryDiagnosticsEvent = { kind: 'room-publication-no-recipient' };
 
 describe('a live room publication admitted while its audience has no recipient', () => {
-    it('is counted once, and publishes and returns what it does uncounted', async () => {
-        const uncounted = await publishLive({ message: ROOM_CHAT, audience: roomAudience([]), counted: false });
-        const counted = await publishLive({ message: ROOM_CHAT, audience: roomAudience([]), counted: true });
+    it('is counted once, and publishes and returns what it does unobserved', async () => {
+        const unobserved = await publishLive({ message: ROOM_CHAT, audience: roomAudience([]), sink: 'none' });
+        const observed = await publishLive({ message: ROOM_CHAT, audience: roomAudience([]), sink: 'recording' });
 
-        expect(counted.events).toEqual([NO_RECIPIENT]);
-        expect(counted.publication).toEqual(uncounted.publication);
-        expect(counted.publication.result.status).toBe('cluster-published');
-        expect(counted.notices).toEqual(uncounted.notices);
+        expect(observed.events).toEqual([NO_RECIPIENT]);
+        expect(observed.publication).toEqual(unobserved.publication);
+        expect(observed.publication.result.status).toBe('cluster-published');
+        expect(observed.notices).toEqual(unobserved.notices);
     });
 
     it('is counted when the only session its audience names is the sender\'s own', async () => {
-        const published = await publishLive({ message: ROOM_CHAT, audience: roomAudience(['alice']), counted: true });
+        const published = await publishLive({ message: ROOM_CHAT, audience: roomAudience(['alice']), sink: 'recording' });
+
+        expect(published.events).toEqual([NO_RECIPIENT]);
+    });
+
+    it('is counted when it was admitted to no other member while the room still lists the sender', async () => {
+        const published = await publishLive({
+            message: ROOM_CHAT,
+            audience: roomAudience(['alice']),
+            admittedPeerIds: [],
+            sink: 'recording'
+        });
 
         expect(published.events).toEqual([NO_RECIPIENT]);
     });
@@ -55,27 +66,47 @@ describe('a live room publication admitted while its audience has no recipient',
             message: ROOM_CHAT,
             audience: roomAudience(['bob']),
             topic: SERVER_TOPIC,
-            counted: true
+            sink: 'recording'
         });
 
         expect(published.events).toEqual([NO_RECIPIENT]);
     });
 
-    it('publishes as it does uncounted when the diagnostics sink throws', async () => {
-        const uncounted = await publishLive({ message: ROOM_CHAT, audience: roomAudience([]), counted: false });
-        const throwing = await publishLive({
-            message: ROOM_CHAT,
-            audience: roomAudience([]),
-            counted: true,
-            throwingSink: true
-        });
+    it('is counted even when it has expired by the time its audience is read', async () => {
+        const expired: ALMessage = { ...ROOM_CHAT, constraints: { ...ROOM_CHAT.constraints, ttlHops: 0 } };
 
-        expect(throwing.publication).toEqual(uncounted.publication);
-        expect(throwing.notices).toEqual(uncounted.notices);
+        const published = await publishLive({ message: expired, audience: roomAudience([]), sink: 'recording' });
+
+        expect(published.events).toEqual([NO_RECIPIENT]);
+        expect(published.publication.result.status).toBe('expired');
+    });
+
+    it('publishes as it does unobserved when the diagnostics sink throws', async () => {
+        const unobserved = await publishLive({ message: ROOM_CHAT, audience: roomAudience([]), sink: 'none' });
+        const throwing = await publishLive({ message: ROOM_CHAT, audience: roomAudience([]), sink: 'throwing' });
+
+        expect(throwing.publication).toEqual(unobserved.publication);
+        expect(throwing.notices).toEqual(unobserved.notices);
     });
 
     it('is not counted when its audience holds another session', async () => {
-        const published = await publishLive({ message: ROOM_CHAT, audience: roomAudience(['alice', 'bob']), counted: true });
+        const published = await publishLive({
+            message: ROOM_CHAT,
+            audience: roomAudience(['alice', 'bob']),
+            sink: 'recording'
+        });
+
+        expect(published.events).toEqual([]);
+        expect(published.publication.result.status).toBe('cluster-published');
+    });
+
+    it('is not counted for a server topic whose live member has a captured connection generation', async () => {
+        const published = await publishLive({
+            message: ROOM_CHAT,
+            audience: { ...roomAudience(['bob']), recipientConnectionGenerationIds: { bob: 'ws-generation-bob' } },
+            topic: SERVER_TOPIC,
+            sink: 'recording'
+        });
 
         expect(published.events).toEqual([]);
         expect(published.publication.result.status).toBe('cluster-published');
@@ -85,14 +116,14 @@ describe('a live room publication admitted while its audience has no recipient',
 describe('a live publication whose audience is not a room audience', () => {
     it.each<[string, ALMessage]>([
         [
-            'a unicast',
+            'a unicast to its own sender',
             newALUnicastMessage({
                 createdAtEpochMs: Date.now(),
                 senderId: 'server',
                 route: newALRoute('app.reply', 'reply', 'p'),
                 typeId: 'reply.v1',
                 resource: {},
-                toPeerId: 'absent-session'
+                toPeerId: 'server'
             })
         ],
         ['a principal audience with no live session', {
@@ -111,7 +142,7 @@ describe('a live publication whose audience is not a room audience', () => {
             })
         ]
     ])('is not counted for %s', async (_name, message) => {
-        const published = await publishLive({ message, audience: undefined, counted: true, principalSessionIds: [] });
+        const published = await publishLive({ message, audience: undefined, sink: 'recording', principalSessionIds: [] });
 
         expect(published.events).toEqual([]);
         expect(published.publication.result.status).toBe('cluster-published');
@@ -126,7 +157,7 @@ describe('a live publication whose audience is not a room audience', () => {
         const published = await publishLive({
             message: principalMessage,
             audience: undefined,
-            counted: true,
+            sink: 'recording',
             principalSessionIds: undefined
         });
 
@@ -138,13 +169,14 @@ describe('a live publication whose audience is not a room audience', () => {
 interface PublishLiveInput {
     readonly message: ALMessage;
     readonly audience: RallarServerWsRoomAudience | undefined;
-    readonly counted: boolean;
+    /** The delivery diagnostics sink on the live publication: none, one that records, or one that throws. */
+    readonly sink: 'none' | 'recording' | 'throwing';
+    readonly admittedPeerIds?: readonly string[];
     readonly topic?: RallarServerWsTopicAccess;
     readonly principalSessionIds?: readonly string[] | undefined;
-    readonly throwingSink?: boolean;
 }
 
-/** One live-only publish through a fresh service, with or without a delivery diagnostics sink on its live publication. */
+/** One live-only publish through a fresh service. */
 async function publishLive(input: PublishLiveInput) {
     const service = createDefaultWsQueueBoxServerService({
         inboundVolatileStores: undefined,
@@ -156,11 +188,21 @@ async function publishLive(input: PublishLiveInput) {
     onTestFinished(() => service.dispose());
     const recording = createRecordingLiveWsPublication();
     const events: WsDeliveryDiagnosticsEvent[] = [];
+    const sinks = {
+        none: {},
+        recording: { deliveryDiagnostics: (event: WsDeliveryDiagnosticsEvent) => events.push(event) },
+        throwing: {
+            deliveryDiagnostics: () => {
+                throw new Error('diagnostics sink failed');
+            }
+        }
+    };
     const publishInput: PublishRallarServerWsMessageInput = {
         service,
         message: input.message,
         fanout: 'live-only',
         audience: input.audience,
+        admittedPeerIds: input.admittedPeerIds,
         inboundScope: input.message.targets?.mode === 'unicast' ? SCOPE : undefined,
         nowEpochMs: 100,
         origin: 'admitted',
@@ -171,22 +213,11 @@ async function publishLive(input: PublishLiveInput) {
         livePublication: {
             ...recording.livePublication,
             readPrincipalSessionIds: async () => input.principalSessionIds,
-            ...(input.counted ? { deliveryDiagnostics: (event) => recordEvent(input, events, event) } : {})
+            ...sinks[input.sink]
         }
     };
     const publication = await publishRallarServerWsMessage(publishInput);
     return { publication, events, notices: recording.notices };
-}
-
-function recordEvent(
-    input: PublishLiveInput,
-    events: WsDeliveryDiagnosticsEvent[],
-    event: WsDeliveryDiagnosticsEvent
-): void {
-    if (input.throwingSink) {
-        throw new Error('diagnostics sink failed');
-    }
-    events.push(event);
 }
 
 function roomAudience(sessionIds: readonly string[]): RallarServerWsRoomAudience {

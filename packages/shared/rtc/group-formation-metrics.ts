@@ -67,8 +67,8 @@ export interface RallarGroupFormationMetrics {
     readonly wsEgressBytesByTopicId: Readonly<Record<string, number>>;
     readonly wsOutboxNoLocalRecipientCount: number;
     /**
-     * Live room publications whose audience, when read, named no session but the sender's own. Non-zero in normal use:
-     * a member alone in a room sends to nobody.
+     * Room publications on a live-only topic whose audience, when read, named no session but the sender's own, so they
+     * reached nobody else. Non-zero in normal use: a member alone in a room sends to nobody else.
      */
     readonly wsRoomPublicationNoRecipientCount: number;
     /** Outbound work the server's own owner rejected as non-retryable, across every batch. */

@@ -163,7 +163,7 @@ export type WsDeliveryDiagnosticsEvent =
         kind: 'no-local-recipient';
         topicId: string;
     }>
-    /** A live room publication whose audience, when read, names no session but its sender's own. */
+    /** A room publication on a live-only topic whose audience, when read, names no session but its sender's own. */
     | Readonly<{ kind: 'room-publication-no-recipient'; }>
     | Readonly<{ kind: 'live-resend'; outcome: 'republished'; recipientCount: number; }>
     | Readonly<{ kind: 'live-resend'; outcome: 'failed' | 'held-pass' | 'late-resend' | 'dropped-at-deadline'; }>
