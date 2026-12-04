@@ -1,16 +1,16 @@
-import type { ALStoreDurability } from '../../al-contracts/al-policy.ts';
+import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
     ALOutboundMessageRuntime,
     ALOutboundSettlementFact,
     ALVolatileOutboundRuntimeStores
-} from './al-outbound-message-runtime.ts';
+} from '../al-outbound-message-runtime.ts';
 import {
     AL_OUTBOUND_CANONICAL_HANDOFF_LIMIT,
     ALOutboundCanonicalHandoff
-} from './lane/al-outbound-canonical-handoff.ts';
-import type { ALOutboundSendControls } from './lane/al-outbound-send-controls.ts';
-import { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
+} from './al-outbound-canonical-handoff.ts';
+import type { ALOutboundSendControls } from './al-outbound-send-controls.ts';
+import { ALOutboundStoreLane } from './al-outbound-store-lane.ts';
 
 export interface CreateALOutboundStoreLanesInput<TPrepared> {
     readonly dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>;
