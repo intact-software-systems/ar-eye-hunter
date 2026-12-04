@@ -17,7 +17,13 @@ export const grantedRtcMissingProof: AlmConformanceScenarioDefinition = {
     principalRoles: ['receiver', 'sender'],
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: LISTENER_AND_PUBLISHER_START_GRANTS,
-    toSenderCommands: (sender) => toRewritingPublisherCommands(sender, 'strip-proof', UNRECEIPTED_DELIVERY),
+    toSenderCommands: (sender) =>
+        toRewritingPublisherCommands({
+            publisher: sender,
+            rewrite: 'strip-proof',
+            delivery: UNRECEIPTED_DELIVERY,
+            watchers: ['receiver']
+        }),
     toRecipientCommands: (receiver) =>
         toRefusedReceiverCommands(receiver, ALM_CARRIER_MATRIX['frame-without-proof'].cells.rtc.outcome.code)
 };

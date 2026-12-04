@@ -4,7 +4,7 @@ import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toPrincipalPlaceholder } from '../../resolve-alm-conformance-principals.ts';
 import { toRewritingPublisherCommands, UNRECEIPTED_DELIVERY } from '../granted-rtc/rtc-publication-commands.ts';
-import { toRefusingMemberCommands } from './to-refusing-member-commands.ts';
+import { REFUSING_MEMBERS, toRefusingMemberCommands } from './to-refusing-member-commands.ts';
 
 /**
  * An ordinary room send asking no receipt: once the sender's snapshot names its own key, its page names each frame it
@@ -20,11 +20,12 @@ export const roomRtcForgedSender: AlmConformanceScenarioDefinition = {
     laneFamily: 'three-agent',
     principalRoles: ['sender', 'recipient-b'],
     toSenderCommands: (sender) =>
-        toRewritingPublisherCommands(
-            sender,
-            { forgeSender: { principal: toPrincipalPlaceholder('recipient-b') } },
-            UNRECEIPTED_DELIVERY
-        ),
+        toRewritingPublisherCommands({
+            publisher: sender,
+            rewrite: { forgeSender: { principal: toPrincipalPlaceholder('recipient-b') } },
+            delivery: UNRECEIPTED_DELIVERY,
+            watchers: REFUSING_MEMBERS
+        }),
     toRecipientCommands: (recipient) =>
         toRefusingMemberCommands(recipient, ALM_CARRIER_MATRIX['frame-with-forged-sender'].cells.rtc.outcome.code)
 };
