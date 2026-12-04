@@ -1053,7 +1053,6 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return this.durable;
     }
 
-    /** Admits from memory in every runtime of the session; the pair's checkpoint was built under the connect's claim. */
     /** An undecodable control goes to the durable lane, which answers it `not-handled`. */
     private async readLaneForControl(control: ALMessage): Promise<ALOutboundStoreLane<TPrepared>> {
         const decoded = decodeALControlMessage(control).right;

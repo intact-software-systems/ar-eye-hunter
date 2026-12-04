@@ -82,6 +82,7 @@ function createVolatileLane<TPrepared>(
     });
 }
 
+/** Admits from memory in every runtime of the session; the pair's checkpoint was built under the connect's claim. */
 function createCheckpointLane<TPrepared>(
     { dependencies, sendControls, settlements }: CreateALOutboundStoreLanesInput<TPrepared>,
     stores: ALCheckpointOutboundRuntimeStores<TPrepared>
