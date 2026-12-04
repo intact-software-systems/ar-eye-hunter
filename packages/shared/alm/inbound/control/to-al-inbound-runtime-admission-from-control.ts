@@ -27,5 +27,8 @@ export function toALInboundRuntimeAdmissionFromControlReplay(
     if (admitted.kind === 'expired') {
         return { kind: 'not-admitted', reason: 'expired' };
     }
-    return toALInboundRuntimeAdmissionFromControl(admitted, handedOver?.kind === 'storage-unavailable' ? handedOver : undefined);
+    return toALInboundRuntimeAdmissionFromControl(
+        admitted,
+        handedOver?.kind === 'storage-unavailable' ? handedOver : undefined
+    );
 }

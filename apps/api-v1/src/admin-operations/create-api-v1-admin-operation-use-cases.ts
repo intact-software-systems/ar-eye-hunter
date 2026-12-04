@@ -101,7 +101,10 @@ function createAdminRealtimeRead(input: CreateApiV1AdminOperationUseCasesInput):
     });
 }
 
-type AdminMaintenanceOperations = Omit<AdminOperationUseCases, 'overview' | 'queues' | 'realtime' | 'state' | 'crdt' | 'system'>;
+type AdminMaintenanceOperations = Omit<
+    AdminOperationUseCases,
+    'overview' | 'queues' | 'realtime' | 'state' | 'crdt' | 'system'
+>;
 
 function createAdminMaintenanceOperations(input: CreateApiV1AdminOperationUseCasesInput): AdminMaintenanceOperations {
     return {
