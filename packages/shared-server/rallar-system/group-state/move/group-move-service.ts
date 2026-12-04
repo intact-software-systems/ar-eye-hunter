@@ -334,9 +334,10 @@ export class GroupMoveService {
     }
 
     async readDeadline(command: GroupMoveDeadline, traceId: string): Promise<GroupMoveService.DeadlineRead> {
-        const readsMove = !('kind' in command) || command.kind === 'participant-departure';
+        const isProposal = !('kind' in command);
+        const readsMove = isProposal || command.kind === 'participant-departure';
         const previous = readsMove ? await this.dependencies.moves.find(command) : null;
-        const matches = previous !== null && (!('expiresAtEpochMs' in command) ||
+        const matches = previous !== null && (!isProposal ||
             previous.value.move.createdAtEpochMs === command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS);
         return {
             command,
