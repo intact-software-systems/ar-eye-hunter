@@ -1510,3 +1510,13 @@ and it has no status list.
   cell's failure. The late event shows as a wait that passes on an
   earlier cell's event: a wait's history opens at its cell's first event, and
   every event after it is a candidate, tagged or not.
+- Topology replay discovery (`discoverPublishers` and `initializeConsumer` in
+  `p-sql-rtc-topology-replay-repository.ts`) creates a cursor on every lapsed,
+  empty stream, and the next maintenance run on any server releases it
+  (`releaseSafePublisherCursors`), so each kept dead stream costs every live
+  consumer a cursor insert per discovery and a delete per run for about a day.
+  Skipping those streams in discovery narrows two registered timer-driven
+  writes; what would justify it is a measured cost of that cursor churn. It
+  would not remove the need for the capture's `released` answer, since a
+  publisher can still lapse, be released or be retired between a discovery and
+  its capture.
