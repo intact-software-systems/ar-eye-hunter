@@ -3,7 +3,7 @@ import { AL_CONTROL_RECEIPT_TYPE_ID } from '../../../al-contracts/al-control-typ
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
-import type { ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
+import { toKeyAsString, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
 import type { ALCheckpointPort } from '../../checkpoint/al-checkpoint.ts';
@@ -71,6 +71,11 @@ import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.
 import { ALOutboundLaneMessageEnd } from '../message-end/al-outbound-lane-message-end.ts';
 import type { ALOutboundCanonicalHandoff } from './al-outbound-canonical-handoff.ts';
 import { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
+import {
+    toALOutboundExpiredFact,
+    toALOutboundHeldSend,
+    type ALOutboundHeldSendDeadlines
+} from './al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
 import type { ALOutboundEndedReason, ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import { computeALOutboundSettledCommittedRows } from './compute-al-outbound-settled-committed-rows.ts';
@@ -80,6 +85,7 @@ import {
     createALOutboundClaimEvidence,
     createALOutboundClaimObservation,
     recordALOutboundClaimTerminalReason,
+    recordALOutboundClaimWork,
     settleALOutboundClaim,
     type ALOutboundClaimAttemptSettlement,
     type ALOutboundClaimObservation,
@@ -108,6 +114,8 @@ export namespace ALOutboundStoreLane {
         readonly settlements: ALOutboundSettlementEmitter;
         /** Where a stored message end is stated; undefined for a memory pair, whose end does not outlive the page. */
         readonly storedEndDiagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
+        /** The watch of the sends this lane released held; undefined for a lane whose rows another process claims too. */
+        readonly heldSendDeadlines: ALOutboundHeldSendDeadlines | undefined;
     }
 }
 
@@ -199,6 +207,7 @@ export class ALOutboundStoreLane<TPrepared> {
 
     async dispose(): Promise<void> {
         this.disposed = true;
+        this.input.heldSendDeadlines?.dispose();
         const workDisposed = this.work.dispose();
         this.dispatchAdmission.dispose();
         this.removeStorageResetListener?.();
@@ -471,7 +480,7 @@ export class ALOutboundStoreLane<TPrepared> {
                 return { status: 'completed' };
             }
             observed.evidence = this.createClaimEvidence(work, batchStartedAtMs, deferObservation);
-            observed.work = { effectId: work.effectId, payloadKind: work.payload.kind };
+            recordALOutboundClaimWork(observed, work);
             if (commitsALOutboundWorkOutsideLane(work.payload.kind)) {
                 this.work.claimCommitted();
             }
@@ -511,7 +520,10 @@ export class ALOutboundStoreLane<TPrepared> {
         });
     }
 
+    /** A claim of a held send's row ends its watch; a claim that leaves the row held again starts it anew. */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
+        const { heldSendDeadlines } = this.input;
+        heldSendDeadlines?.release(toKeyAsString(settlement.claim.entry.key));
         const settled = await settleALOutboundClaim({
             ...settlement,
             claimRun: this.work.getClaimRun(settlement.claim.entry.key),
@@ -520,6 +532,7 @@ export class ALOutboundStoreLane<TPrepared> {
             timed: this.input.runtime.diagnostics !== undefined
         });
         this.claimRuns.push(...settled.runs);
+        heldSendDeadlines?.holdWhenNotReady(settlement.observed.heldSend, settled.outcome);
         return settled.outcome;
     }
 
@@ -676,23 +689,13 @@ export class ALOutboundStoreLane<TPrepared> {
         }
     }
 
-    /**
-     * Message admission and transmission work may state message expiry: `send-prepared`,
-     * `admit-message` and foreign dequeue rows carry the message's original deadline. Receipt and
-     * repair work do not themselves state message expiry, including `ack-timeout` work retained
-     * until that same deadline so unspent retries survive downtime.
-     */
     private emitWorkExpiry(effect: ALOutboundEffectSnapshot<TPrepared>): void {
-        const id = effect.canonicalMessage?.id;
-        if (id === undefined || !statesMessageDeadline(effect.payload.kind)) {
-            return;
+        const heldSend = toALOutboundHeldSend(effect);
+        if (heldSend !== undefined) {
+            this.input.settlements(
+                toALOutboundExpiredFact(heldSend, 'Outbound work reached the message deadline before its attempt ran.')
+            );
         }
-        this.input.settlements({
-            kind: 'expired',
-            msgId: id.msgId,
-            traceId: id.traceId,
-            detail: 'Outbound work reached the message deadline before its attempt ran.'
-        });
     }
 
     /**
@@ -878,11 +881,6 @@ function createALOutboundLaneReceiptAdmission<TPrepared>(
  */
 function commitsALOutboundWorkOutsideLane<TPrepared>(kind: ALOutboundDurableEffect<TPrepared>['kind']): boolean {
     return kind !== 'send-prepared' && kind !== 'dequeue-message';
-}
-
-/** The message admission and transmission kinds that may state message expiry. */
-function statesMessageDeadline<TPrepared>(kind: ALOutboundDurableEffect<TPrepared>['kind']): boolean {
-    return kind === 'send-prepared' || kind === 'admit-message' || kind === 'dequeue-message';
 }
 
 /** The message a durable effect names to the page's ended-message guard, read from the field its kind carries it in. */

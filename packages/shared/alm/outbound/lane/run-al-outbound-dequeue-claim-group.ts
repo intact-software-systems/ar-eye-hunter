@@ -3,9 +3,10 @@ import type { ALWorkClaim } from '../../work/al-work-queue-port.ts';
 import type { ALOutboundEffectSnapshot } from '../admission/al-outbound-admission-store.ts';
 import type { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
-import type {
-    ALOutboundClaimAttemptSettlement,
-    ALOutboundClaimObservation
+import {
+    recordALOutboundClaimWork,
+    type ALOutboundClaimAttemptSettlement,
+    type ALOutboundClaimObservation
 } from './settle-al-outbound-claim.ts';
 
 export namespace ALOutboundDequeueClaimGroup {
@@ -71,7 +72,7 @@ function startDequeueClaim<TPrepared>(
     claim: ALWorkClaim,
     batchIndex: number
 ): ALOutboundDequeueStart<TPrepared> {
-    const observation: ALOutboundClaimObservation = { evidence: undefined, work: undefined };
+    const observation: ALOutboundClaimObservation = { evidence: undefined, work: undefined, heldSend: undefined };
     if (input.timing !== undefined) {
         observation.timing = input.timing;
     }
@@ -90,7 +91,7 @@ function startDequeueClaim<TPrepared>(
         return { kind: 'settled', observation, attempt };
     }
     observation.evidence = input.createEvidence(work);
-    observation.work = { effectId: work.effectId, payloadKind: work.payload.kind };
+    recordALOutboundClaimWork(observation, work);
     const member = {
         effect: work,
         evidence: observation.evidence,
