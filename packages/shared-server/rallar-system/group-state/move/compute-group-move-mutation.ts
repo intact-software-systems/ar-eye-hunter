@@ -2,6 +2,7 @@ import { GROUP_MOVE_PROPOSAL_TTL_MS, type GroupMove } from '@shared/api/mutation
 import { Either } from '@shared/resilience/Either.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '../../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../../auth/persistence/auth-storage-keys.ts';
 import {
     validateComputedEitherProjection,
@@ -25,7 +26,7 @@ import type {
     GroupMoveProposalDeadline
 } from './group-move-deadline.ts';
 import { computeGroupMoveHistoryPublication, computeGroupMovePublication } from './group-move-outbox.ts';
-import { computeGroupMoveStorage } from './group-move-repository.ts';
+import { computeGroupMoveStorage, type GroupMoveRepository } from './group-move-repository.ts';
 import type { GroupMoveService } from './group-move-service.ts';
 
 export function computeGroupMoveMutation(
@@ -169,9 +170,12 @@ function computeProposalExpiry(
     read: GroupMoveService.DeadlineRead,
     command: GroupMoveProposalDeadline
 ): GroupMoveService.DeadlineComputed {
-    const previous = read.storage?.record?.value;
+    const storage = read.storage;
+    const stored = storage?.record ?? null;
+    const previous = stored?.value;
     if (
-        !previous || previous.move.createdAtEpochMs !== command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
+        storage === null || stored === null || !previous ||
+        previous.move.createdAtEpochMs !== command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
         previous.move.expiresAtEpochMs !== command.expiresAtEpochMs
     ) {
         return { kind: 'proposal-expiry', result: null, mutation: null };
@@ -188,7 +192,7 @@ function computeProposalExpiry(
         reason: 'proposal-expired',
         completedAtEpochMs: read.nowEpochMs
     };
-    return { kind: 'proposal-expiry', result, mutation: computeTerminalWrite(read, result) };
+    return { kind: 'proposal-expiry', result, mutation: computeTerminalWrite({ read, storage, stored, result }) };
 }
 
 /** Any pinned participant, not only the organizer: the pinned cohort broke, so the move can no longer commit. */
@@ -196,12 +200,17 @@ function computeDepartureCancel(
     read: GroupMoveService.DeadlineRead,
     command: GroupMoveDepartureDeadline
 ): GroupMoveService.DeadlineComputed {
-    const move = read.storage?.record?.value.move ?? null;
+    const storage = read.storage;
+    const stored = storage?.record ?? null;
+    const move = stored?.value.move ?? null;
     const pinned = move?.participants.some((participant) =>
         participant.sessionId === command.sessionId && participant.generationId === command.generationId &&
         participant.generationVersion === command.generationVersion
     );
-    if (move === null || move.status !== 'proposed' || read.nowEpochMs >= move.expiresAtEpochMs || !pinned) {
+    if (
+        storage === null || stored === null || move === null || move.status !== 'proposed' ||
+        read.nowEpochMs >= move.expiresAtEpochMs || !pinned
+    ) {
         return { kind: 'participant-departure', result: move, mutation: null };
     }
     const result: GroupMove = {
@@ -210,26 +219,33 @@ function computeDepartureCancel(
         reason: 'source-roster-changed',
         completedAtEpochMs: read.nowEpochMs
     };
-    return { kind: 'participant-departure', result, mutation: computeTerminalWrite(read, result) };
+    return { kind: 'participant-departure', result, mutation: computeTerminalWrite({ read, storage, stored, result }) };
 }
 
-function computeTerminalWrite(read: GroupMoveService.DeadlineRead, result: GroupMove): GroupMoveService.Computed {
-    const storage = computeGroupMoveStorage({
-        read: read.storage!,
+interface TerminalWriteInput {
+    readonly read: GroupMoveService.DeadlineRead;
+    readonly storage: GroupMoveRepository.Read;
+    readonly stored: RuntimeStateEntryValue<GroupMoveRecord>;
+    readonly result: GroupMove;
+}
+
+function computeTerminalWrite({ read, storage, stored, result }: TerminalWriteInput): GroupMoveService.Computed {
+    const terminal = computeGroupMoveStorage({
+        read: storage,
         record: { move: result, credentials: [] },
         terminalRetentionMs: read.finishedRetentionMs
     });
-    const prepared = storage.fold((rejection) => {
+    const prepared = terminal.fold((rejection) => {
         throw new TypeError(`Terminal move claim invariant: ${rejection.message}`);
     }, (value) => value);
     const publication = computeGroupMovePublication({
         move: result,
-        revision: read.storage!.record!.entry.revision + 1,
+        revision: stored.entry.revision + 1,
         createdAtEpochMs: read.nowEpochMs,
         retentionMs: read.finishedRetentionMs,
         serviceId: read.serviceId,
         traceId: read.traceId,
-        previousStatus: 'proposed'
+        previousStatus: stored.value.move.status
     });
     return {
         result,
