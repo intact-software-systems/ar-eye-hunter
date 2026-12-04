@@ -691,10 +691,10 @@ dropped `stale` without an answer, and the sender's handle runs to `receipt-exha
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
 changes browser code measures both bundle budgets after merging `main`:
 
-- the facade `browser/rallar.ts` measured 345.6 of 346 KiB on slice 1 merged with `main` 6104ed608 (main's budget is
-  344; 345.0 merged with 02e623473, 343.9 with 9fb620a18, 344.1 with c1f7ff893);
-- the headless agent measured 448.8 of 450 KiB on the same tree (main's budget is 447; 448.1 merged with 02e623473,
-  446.9 with 9fb620a18, 447.2 with c1f7ff893).
+- the facade `browser/rallar.ts` measured 345.7 of 346 KiB on slice 1 merged with `main` 1d2af9433 (main's budget is
+  344; 345.6 merged with 6104ed608, 345.0 with 02e623473, 343.9 with 9fb620a18, 344.1 with c1f7ff893);
+- the headless agent measured 448.7 of 449 KiB on the same tree (main's budget is 447; 448.8 merged with 6104ed608,
+  448.1 with 02e623473, 446.9 with 9fb620a18, 447.2 with c1f7ff893).
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 
