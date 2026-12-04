@@ -216,9 +216,18 @@ function toStateSyncIdentity(
         };
     }
     return {
-        messageId: [computed.commandId, effect.effectKind, effect.payloadKind, causalIdentity].join(':'),
+        messageId: toStateSyncMessageId(computed.commandId, effect, causalIdentity),
         traceId: computed.traceId
     };
+}
+
+/** The message id of every effect but a co-member view; a client event's outbox row is keyed by it. */
+function toStateSyncMessageId(
+    commandId: string,
+    effect: Pick<ComputedStateSyncEffect, 'effectKind' | 'payloadKind'>,
+    causalIdentity: string
+): string {
+    return [commandId, effect.effectKind, effect.payloadKind, causalIdentity].join(':');
 }
 
 function toStateSyncContextId(audience: StateSyncAudience): string {
@@ -237,7 +246,11 @@ export function toClientEventOutboxResourceId(identity: ClientEventOutboxIdentit
     const audience = { kind: 'principal' as const, ...aggregateRef, resourceId: aggregateRef.principalId };
     return toAppQueueKey({
         topicId: AppTopics.clientStateEvent,
-        resourceId: [commandId, 'principal-state', 'event', toStateSyncCausalIdentity(snapshotVersion)].join(':'),
+        resourceId: toStateSyncMessageId(
+            commandId,
+            { effectKind: 'principal-state', payloadKind: 'event' },
+            toStateSyncCausalIdentity(snapshotVersion)
+        ),
         contextId: toStateSyncContextId(audience)
     }).resourceId;
 }

@@ -64,7 +64,6 @@ function validateClientMutationReceiptRevisions(
     }
     requireTimestamp(receipt.acceptedStorageRevision, `${label}.acceptedStorageRevision`);
     requirePositiveSafeInteger(receipt.stateRevision, `${label}.stateRevision`);
-    requirePositiveSafeInteger(receipt.snapshotVersion, `${label}.snapshotVersion`);
     requirePositiveSafeInteger(receipt.presenceVersion, `${label}.presenceVersion`);
     if (receipt.stateRevision !== receipt.acceptedStorageRevision + 1) {
         rejectClientMutation(`${label}.stateRevision differs from acceptedStorageRevision`);

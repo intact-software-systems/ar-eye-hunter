@@ -473,6 +473,37 @@
       }
     },
     {
+      "name": "observeAliceUpsertedOwnSnapshotOnAlice",
+      "type": "ws.wait",
+      "connection": "wsAlice",
+      "expect": {
+        "connection": "wsAlice",
+        "withinMs": 15000,
+        "message": {
+          "completedSnapshot": {
+            "route": {
+              "topicId": "client-state.snapshot"
+            },
+            "typeId": "client-state.snapshot",
+            "scope": {
+              "kind": "principal",
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "resourceId": "{aliceClientId}"
+            },
+            "snapshot": {
+              "principal": {
+                "applicationId": "{applicationId}",
+                "workspaceId": "{workspaceId}",
+                "principalId": "{aliceClientId}",
+                "displayName": "Alice co-member view {runId}"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "observeAliceCoMemberViewOnBob",
       "type": "ws.wait",
       "connection": "wsBob",

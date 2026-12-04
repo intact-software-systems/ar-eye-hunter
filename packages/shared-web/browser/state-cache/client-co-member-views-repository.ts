@@ -62,16 +62,6 @@ export function getAllClientCoMemberViews(manager?: RepositoryManager): ClientCo
     return readAllObservableLatestRepository(clientCoMemberViewRepositoryToken, manager);
 }
 
-export function findClientCoMemberViewByPrincipalId(
-    principalId: string,
-    manager?: RepositoryManager
-): ClientCoMemberView | undefined {
-    return getAllClientCoMemberViews(manager)
-        .filter((view) => view.principalId === principalId)
-        .toSorted((left, right) => right.stateRevision - left.stateRevision)
-        .at(0);
-}
-
 /** Latest revision wins per principal; returns whether any view was inserted or advanced. */
 export function setClientCoMemberViews(
     views: readonly ClientCoMemberView[],
