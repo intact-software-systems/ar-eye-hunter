@@ -310,8 +310,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
         if (msg && plan) {
             requireALOutboundPlannedMessage(msg, plan.msg);
         }
-        const [control, firstHopWait] = await Promise.all([
+        const [control, nacks, firstHopWait] = await Promise.all([
             this.readControlTracking(session, msgId, senderId),
+            this.readNacks(session, msgId),
             this.readFirstHopWait(session, msgId)
         ]);
         return {
@@ -323,6 +324,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             storedMessage: stored,
             sentSnapshot,
             ...control,
+            nacks,
             firstHopWait,
             plan
         };
@@ -791,18 +793,17 @@ export class ALOutboundAdmissionReads<TPrepared> {
         );
     }
 
-    /** Without a known origin there is no receipt row to address; the rest is keyed by the message alone. */
+    /** Without a known origin there is no receipt row to address; the ACKs are keyed by the message alone. */
     private async readControlTracking(
         session: ALAdmissionReadSession,
         msgId: string,
         originPeerId: string | undefined
-    ): Promise<Pick<ALOutboundRepairReadDto<never>, 'pendingAck' | 'acks' | 'nacks'>> {
-        const [pendingAck, acks, nacks] = await Promise.all([
+    ): Promise<Pick<ALOutboundRepairReadDto<never>, 'pendingAck' | 'acks'>> {
+        const [pendingAck, acks] = await Promise.all([
             originPeerId === undefined ? undefined : this.readPendingAck(session, { originPeerId, msgId }),
-            this.readAcks(session, msgId),
-            this.readNacks(session, msgId)
+            this.readAcks(session, msgId)
         ]);
-        return { pendingAck, acks, nacks };
+        return { pendingAck, acks };
     }
 
     /** The repair attempts each requester has spent on the message: only a dispatch charges them. */

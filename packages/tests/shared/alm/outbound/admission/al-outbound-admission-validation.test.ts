@@ -13,6 +13,7 @@ const ROW: ALOutboundPendingAckSnapshot = {
     expectedPeerIds: ['r1', 'r2'],
     ackedPeerIds: ['r1'],
     outsideAudiencePeerIds: ['r2'],
+    refusedPeers: [],
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 0,
@@ -33,6 +34,34 @@ describe('persisted outbound receipt row', () => {
     it('refuses a row whose outside-audience list repeats a recipient', () => {
         expect(() => decodeALOutboundPendingAck({ ...ROW, outsideAudiencePeerIds: ['r2', 'r2'] }, 'message'))
             .toThrow(TypeError);
+    });
+
+    it('decodes a row that lists refused peers with their reasons, in the order admitted', () => {
+        const refused = {
+            ...ROW,
+            expectedPeerIds: ['r1', 'r2', 'r3', 'r4'],
+            refusedPeers: [{ peerId: 'r4', reason: 'stale' }, { peerId: 'r3', reason: 'expired' }]
+        } as const;
+
+        expect(decodeALOutboundPendingAck(structuredClone(refused), 'message')).toEqual(refused);
+    });
+
+    // A row written before the deploy that added the refused list: no migration, and no reader of the old shape.
+    it('refuses a row written before the refused list existed as a corrupt row', () => {
+        const { refusedPeers: _omitted, ...earlierRow } = ROW;
+
+        expect(() => decodeALOutboundPendingAck(earlierRow, 'message')).toThrow(TypeError);
+    });
+
+    it.each([
+        { label: 'repeats a peer', refusedPeers: [{ peerId: 'r2', reason: 'expired' }, { peerId: 'r2', reason: 'stale' }] },
+        { label: 'records a reason that refuses nothing', refusedPeers: [{ peerId: 'r2', reason: 'gap' }] },
+        { label: 'records an outside-audience answer', refusedPeers: [{ peerId: 'r2', reason: 'not-subscribed' }] },
+        { label: 'names no peer', refusedPeers: [{ peerId: '', reason: 'expired' }] },
+        { label: 'carries another field', refusedPeers: [{ peerId: 'r2', reason: 'expired', atMs: 1 }] },
+        { label: 'is no list', refusedPeers: { r2: 'expired' } }
+    ])('refuses a refused list that $label', ({ refusedPeers }) => {
+        expect(() => decodeALOutboundPendingAck({ ...ROW, refusedPeers }, 'message')).toThrow(TypeError);
     });
 
     it('decodes a row that names the attempt its first deadline waits for, and one that names none', () => {

@@ -69,6 +69,7 @@ const RTC_ACKNOWLEDGEMENT: ALDeliverySettlement = {
     expectedRecipientPeerIds: ['b'],
     confirmedRecipientPeerIds: [],
     unconfirmedRecipientPeerIds: ['b'],
+    refusedRecipientPeerIds: [],
     outsideAudienceRecipientPeerIds: [],
     complete: false,
     traceId: 'trace-resolve-al-delivery-fallback-trigger'
@@ -214,6 +215,7 @@ describe('the declared retryable outcomes (D56)', () => {
             atMs: 1,
             mode: 'receiver',
             confirmedPeerIds: [],
+            refusedPeerIds: [],
             unconfirmedPeerIds: ['b'],
             outsideAudiencePeerIds: [],
             cause: 'budget',

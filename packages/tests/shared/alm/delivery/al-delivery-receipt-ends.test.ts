@@ -53,6 +53,7 @@ function toReceiptExhausted(
         atMs: AT_MS,
         mode,
         confirmedPeerIds: peers.confirmed,
+        refusedPeerIds: [],
         unconfirmedPeerIds: peers.unconfirmed,
         outsideAudiencePeerIds: peers.outsideAudience,
         cause: 'budget',
@@ -110,6 +111,7 @@ describe('receipt ends (D56, R-S3a-4)', () => {
             expectedRecipientPeerIds: ['b'],
             confirmedRecipientPeerIds: ['b'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true,
             traceId: 'trace-al-delivery-receipt-ends'
@@ -136,6 +138,7 @@ describe('receipt ends (D56, R-S3a-4)', () => {
             expectedRecipientPeerIds: ['b', 'c'],
             confirmedRecipientPeerIds: ['b'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: ['c'],
             complete: true,
             traceId: 'trace-al-delivery-receipt-ends'
@@ -146,6 +149,7 @@ describe('receipt ends (D56, R-S3a-4)', () => {
             expectedRecipientPeerIds: ['b', 'c'],
             confirmedRecipientPeerIds: ['b'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: ['c']
         });
     });
@@ -161,6 +165,7 @@ describe('receipt ends (D56, R-S3a-4)', () => {
             expectedRecipientPeerIds: ['b', 'c'],
             confirmedRecipientPeerIds: [],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: ['b', 'c']
         });
     });

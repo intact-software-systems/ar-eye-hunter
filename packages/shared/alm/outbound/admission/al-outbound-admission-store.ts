@@ -292,7 +292,6 @@ export interface ALOutboundMessageReadDto<TPrepared> {
      */
     readonly repairAttemptCommitted: boolean;
     readonly acks: readonly ALAckPayload[];
-    readonly nacks: readonly ALNackPayload[];
     readonly repairs: readonly ALRepairPayload[];
     readonly supersedence: ALOutboundSupersedenceReadState;
     readonly supersedenceAcceptance?: ALSupersedenceAcceptance;
@@ -310,6 +309,7 @@ export interface ALOutboundRepairReadDto<TPrepared> {
     readonly pendingAck?: ALOutboundPendingAckSnapshot;
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
     readonly acks: readonly ALAckPayload[];
+    /** The message's NACK history; read only by the black-box RTC diagnostic (`readBlackBoxRtcMessageNacks`). */
     readonly nacks: readonly ALNackPayload[];
     readonly plan?: ALOutboundDispatchPlan<TPrepared>;
 }

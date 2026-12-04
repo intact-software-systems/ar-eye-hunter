@@ -1657,6 +1657,7 @@ function toPortDeliveryObservation(
         expectedRecipientPeerIds: message?.receiptEvidence.expectedRecipientPeerIds ?? [],
         confirmedRecipientPeerIds: message?.receiptEvidence.confirmedRecipientPeerIds ?? [],
         unconfirmedRecipientPeerIds: message?.receiptEvidence.unconfirmedRecipientPeerIds ?? [],
+        refusedRecipientPeerIds: message?.receiptEvidence.refusedRecipientPeerIds ?? [],
         outsideAudienceRecipientPeerIds: message?.receiptEvidence.outsideAudienceRecipientPeerIds ?? [],
         attempts: message?.attemptCarriers.length ?? 0,
         attemptCarriers: message?.attemptCarriers ?? [],
@@ -1750,6 +1751,7 @@ function createInitialPortReceiptEvidence(
         expectedRecipientPeerIds,
         confirmedRecipientPeerIds: [],
         unconfirmedRecipientPeerIds: expectedRecipientPeerIds,
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: []
     };
 }
@@ -1792,6 +1794,7 @@ function computePortAcknowledgement(
         expectedRecipientPeerIds: receiptEvidence.expectedRecipientPeerIds,
         confirmedRecipientPeerIds: receiptEvidence.confirmedRecipientPeerIds,
         unconfirmedRecipientPeerIds: receiptEvidence.unconfirmedRecipientPeerIds,
+        refusedRecipientPeerIds: receiptEvidence.refusedRecipientPeerIds,
         outsideAudienceRecipientPeerIds: receiptEvidence.outsideAudienceRecipientPeerIds,
         complete: receiptEvidence.unconfirmedRecipientPeerIds.length === 0,
         traceId: toPortMessageTrace(message).traceId

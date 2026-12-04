@@ -184,6 +184,7 @@ function toExhausted(msgId: string, carrier: ALDeliveryCarrier): ALDeliverySettl
         atMs: Date.now(),
         mode: 'receiver',
         confirmedPeerIds: [],
+        refusedPeerIds: [],
         unconfirmedPeerIds: ['peer-1'],
         outsideAudiencePeerIds: [],
         cause: 'budget',
@@ -219,6 +220,7 @@ function toReceipt(
         expectedRecipientPeerIds: ['peer-1'],
         confirmedRecipientPeerIds: confirmed,
         unconfirmedRecipientPeerIds: ['peer-1'].filter((peerId) => !confirmed.includes(peerId)),
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: confirmed.length === 1,
         traceId: 'trace-browser-message-fallback-controller'

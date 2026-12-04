@@ -1419,6 +1419,7 @@ describe('alm-conformance recipe family', () => {
                                     expectedRecipientPeerIds: lists.expected,
                                     confirmedRecipientPeerIds: lists.confirmed,
                                     unconfirmedRecipientPeerIds: lists.unconfirmed,
+                                    refusedRecipientPeerIds: [],
                                     outsideAudienceRecipientPeerIds: []
                                 }
                             }

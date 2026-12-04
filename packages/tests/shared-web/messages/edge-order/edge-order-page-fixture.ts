@@ -203,6 +203,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
                 expectedRecipientPeerIds: [RECIPIENT_PEER_ID],
                 confirmedRecipientPeerIds: [RECIPIENT_PEER_ID],
                 unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete: true,
                 traceId: message.id.traceId

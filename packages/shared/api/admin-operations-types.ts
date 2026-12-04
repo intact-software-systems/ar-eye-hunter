@@ -104,6 +104,7 @@ export interface AdminOperationsAlmReceiptEntry {
     /** Under `receiver` the peers are sessions of the frozen audience; under `hop` and `subtree`, next hops. */
     readonly mode: ALReceiptMode;
     readonly confirmedPeerIds: readonly string[];
+    /** Every peer that did not confirm and is not outside the audience: still owed, or refused the message. */
     readonly unconfirmedPeerIds: readonly string[];
     readonly lastSettlementKind: ALDeliverySettlement['kind'];
     readonly receiptExhausted: boolean;

@@ -1074,9 +1074,11 @@ Notes on the rows that need them:
   its sender's part of a receipt, design first. Built in #1027, which changes the second and third
   of these seven and leaves the other five: a repair request is charged once, whichever hop reported
   it, so a relay that forwards a receiver's request spends nothing of its own; and a terminal NACK
-  ends only its sender's part of a receipt, read from the stored NACK history. Its design choices
-  were taken under the overnight instruction of 2026-12-02 and are to be confirmed, and two
-  stored-row changes are put to the maintainer and not built (section 8, "R10, 2026-12-02"). On
+  ends only its sender's part of a receipt, read from the stored NACK history. Its design choices,
+  taken under the overnight instruction of 2026-12-02, were confirmed by the maintainer on
+  2026-12-03, who also ruled the two stored-row questions: a refused class in the receipt row is
+  approved and is built in #1035, and a refusal counted in the
+  receipt record is a stated limit for 1.0 (section 8, "R10, 2026-12-02"). On
   2026-11-28 the maintainer put the caps design first of the three (S7). Since 2026-12-02 queue
   item 11 also carries four leftovers of the triage, which #1027 does not build: a forwarded
   hop-end lost on the way, the hint-dependent repair planner at the default budget, a first-hop
@@ -1642,7 +1644,21 @@ Notes on the rows that need them:
   that rise, and whether one covers it is not read for this record. #1002, on `main` since
   2026-12-03, raised it to 342 KiB, and #1028 to 343. #1027 changes neither budget line: #1026,
   on `main` since 2026-12-03, set the headless budget to 446 KiB, the figure #1027 had also reached;
-  #1027's measures are in section 8, "R10, 2026-12-02", decision 12.
+  #1027's measures are in section 8, "R10, 2026-12-02", decision 12. #1035, the refused class in the
+  receipt row, moves neither budget line against the `main` it merges into: #1018, on `main`
+  since 2026-12-03, set them to 344 KiB and 447 KiB, the figures #1035 had also reached. Merged with `main` `e3d77ca42`, #1035
+  measured 351,304 bytes (343.070 KiB) for `browser/rallar.ts` against 351,201 (342.970 KiB) on
+  that `main`, and 456,818 bytes (446.111 KiB) for the headless agent against 456,331 (445.636
+  KiB); merged with `main` `d3c6abf17` (#1034), with the cross-tab channel at version 2, it
+  measured 352,100 bytes (343.848 KiB) and 457,650 bytes (446.924 KiB), both under their lines;
+  merged with `main` `ea5e6e0e2` (#1045, #1019) it measures 352,095 bytes (343.843 KiB), 161 bytes
+  under the 344 KiB line, and 457,851 bytes (447.120 KiB), 123 bytes over the 447 KiB line, so
+  it set the headless budget to 448 KiB, the smallest whole KiB above the measure, under the
+  standing ruling of 2026-09-05 ("The size limits on bundles are adjustable. Code quality and
+  functionality trumps this concern."), relayed by the controller session; no code was trimmed.
+  `main` `f410a9c56` (#1047, #1041, #1048) then carried 345 KiB and 448 KiB itself; merged with it,
+  #1035 measures 352,797 bytes (344.528 KiB), 483 bytes under the 345 KiB line, and 458,120 bytes
+  (447.383 KiB), 632 bytes under the 448 KiB line.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -2580,48 +2596,48 @@ ALM. Overall: 50 queued, 15 limits, 25 dropped, 3 after 1.0 and 2 outside ALM.
 Exit criterion 2, item by item. Every id of section 5 that was a Decide or a Should before the
 triage, with its class now and where it ends:
 
-| Id  | Class  | End state                                                                                                    |
-| --- | ------ | ------------------------------------------------------------------------------------------------------------ |
-| R4  | Should | Limit: Delivery and repeats (decision 6)                                                                     |
-| R6  | Should | Queued: item 27                                                                                              |
-| R7  | Should | Queued: item 29                                                                                              |
-| R8  | Should | Limit: Delivery and repeats, and the developer guide (decision 7)                                            |
-| R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)        |
-| R10 | Should | Built in #1027 (decision 10); two stored-row questions wait for the maintainer; item 11 keeps four leftovers |
-| R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                            |
-| R12 | Should | Queued: item 26                                                                                              |
-| R13 | Closed | Closed by ruling as a limit: Ordering                                                                        |
-| R14 | Should | Built in #1048; the lost delta is a stated limit, Delivery and repeats                                       |
-| R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                       |
-| R19 | Should | Limit: Receipts (decision 17)                                                                                |
-| S4  | Closed | Closed as a limit: Receipts (relay-side verification declined)                                               |
-| S5  | Should | Limit: Carriers and Outside 1.0 (by design; encryption after 1.0)                                            |
-| S6  | Should | Limit: Carriers (by design)                                                                                  |
-| S8  | Should | Built in #1039 (D793); three open cases in `backlog`                                                         |
-| P3  | Should | Queued: item 4                                                                                               |
-| P4  | Should | Queued: items 1 and 18                                                                                       |
-| P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                         |
-| P6  | Decide | Limit: Capacity (the budget's figures)                                                                       |
-| P7  | Should | Queued: items 5 and 7                                                                                        |
-| P8  | Should | Queued: item 23                                                                                              |
-| P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                          |
-| P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                             |
-| P11 | Should | Limit: Outside 1.0 (decision 14)                                                                             |
-| P12 | Decide | Queued: item 4; 26 (a) built in #1042 (ruled: the drift is the contract for now)                             |
-| G3  | Should | #797 and #799 closed on 2026-12-02; queued: item 1 for #745 and #896                                         |
-| G4  | Should | Queued: item 4                                                                                               |
-| G5  | Should | Queued: item 8                                                                                               |
-| G6  | Should | Queued: item 1                                                                                               |
-| G8  | Should | Queued: item 31                                                                                              |
-| G9  | Closed | Closed by the runbook's line (#1023)                                                                         |
-| C4  | Should | Three fields built in #1048; the rest queued: item 28                                                        |
-| C5  | Should | Queued: item 30; meanwhile "Change ruled; not started", Delivery and repeats                                 |
-| C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                     |
-| A3  | Decide | Queued: item 35                                                                                              |
-| A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                              |
-| A10 | Decide | Queued: items 14, 17 and 18; the `end` after its measurement (decision 2)                                    |
-| T5  | Should | Queued: items 3 and 12 (decision 16)                                                                         |
-| T6  | Should | Queued: item 3                                                                                               |
+| Id  | Class  | End state                                                                                                                      |
+| --- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| R4  | Should | Limit: Delivery and repeats (decision 6)                                                                                       |
+| R6  | Should | Queued: item 27                                                                                                                |
+| R7  | Should | Queued: item 29                                                                                                                |
+| R8  | Should | Limit: Delivery and repeats, and the developer guide (decision 7)                                                              |
+| R9  | Should | Limit: Delivery and repeats, the frame half and the cancel (its diagnostic built by #999, decision 9)                          |
+| R10 | Should | Built in #1027 (decision 10); the refused class in the receipt row, ruled 2026-12-03, follows it; item 11 keeps four leftovers |
+| R11 | Closed | Closed by ruling as a limit: Delivery and repeats                                                                              |
+| R12 | Should | Queued: item 26                                                                                                                |
+| R13 | Closed | Closed by ruling as a limit: Ordering                                                                                          |
+| R14 | Should | Built in #1048; the lost delta is a stated limit, Delivery and repeats                                                         |
+| R16 | Closed | Closed: the repair merged (#956 to #977), and limit 17 printed (#1023)                                                         |
+| R19 | Should | Limit: Receipts (decision 17)                                                                                                  |
+| S4  | Closed | Closed as a limit: Receipts (relay-side verification declined)                                                                 |
+| S5  | Should | Limit: Carriers and Outside 1.0 (by design; encryption after 1.0)                                                              |
+| S6  | Should | Limit: Carriers (by design)                                                                                                    |
+| S8  | Should | Built in #1039 (D793); three open cases in `backlog`                                                                           |
+| P3  | Should | Queued: item 4                                                                                                                 |
+| P4  | Should | Queued: items 1 and 18                                                                                                         |
+| P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                                           |
+| P6  | Decide | Limit: Capacity (the budget's figures)                                                                                         |
+| P7  | Should | Queued: items 5 and 7                                                                                                          |
+| P8  | Should | Queued: item 23                                                                                                                |
+| P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                                            |
+| P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                               |
+| P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                               |
+| P12 | Decide | Queued: item 4; 26 (a) built in #1042 (ruled: the drift is the contract for now)                                               |
+| G3  | Should | #797 and #799 closed on 2026-12-02; queued: item 1 for #745 and #896                                                           |
+| G4  | Should | Queued: item 4                                                                                                                 |
+| G5  | Should | Queued: item 8                                                                                                                 |
+| G6  | Should | Queued: item 1                                                                                                                 |
+| G8  | Should | Queued: item 31                                                                                                                |
+| G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
+| C4  | Should | Three fields built in #1048; the rest queued: item 28                                                                          |
+| C5  | Should | Queued: item 30; meanwhile "Change ruled; not started", Delivery and repeats                                                   |
+| C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                       |
+| A3  | Decide | Queued: item 35                                                                                                                |
+| A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                |
+| A10 | Decide | Queued: items 14, 17 and 18; the `end` after its measurement (decision 2)                                                      |
+| T5  | Should | Queued: items 3 and 12 (decision 16)                                                                                           |
+| T6  | Should | Queued: item 3                                                                                                                 |
 
 Of these 40: 5 closed, 10 ending as limits, 23 queued, and 2 that end in two ways or by a ruled
 deferral (P5, G3). After the triage #1031 measured P12 and puts it again, and added P13, a Decide
@@ -3170,8 +3186,10 @@ and added one row to the matrix.
     changed, and the shared inbound admission's planning. Joined on 2026-12-02: the WS server's
     memory pair has no budget of its own; when enforcement lands, its bound is stated as a product
     of the enforced per-sender figures and printed then.
-11. **The two receipt rules of R10 (decision 10).** Built in #1027. Two stored-row questions wait
-    for the maintainer (section 8, "R10, 2026-12-02"). Unblocked by: nothing. Joined on 2026-12-02
+11. **The two receipt rules of R10 (decision 10).** Built in #1027. Of its two stored-row
+    questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
+    #1035; the other is a stated limit (section 8, "R10,
+    2026-12-02"). Unblocked by: nothing. Joined on 2026-12-02
     and still open on this item, not built by #1027: a forwarded hop-end lost on the way leaves its
     recipient unconfirmed until the deadline; the hint-dependent repair planner at the default
     budget (D573), with its unit case written first; a first-hop attempt charged with no frame
@@ -5282,12 +5300,27 @@ declared topic's"; no composition sets that limit, so it equals the page's own 6
 what a send that names no room on a topic declared `scope: 'room'` gets before it leaves the page
 (today the server answers `unauthorized` after the send, over WS only).
 
-### R10, 2026-12-02: decisions taken overnight, and two questions not asked yet
+### R10, 2026-12-02: decisions taken overnight, and questions A, B and C; all ruled on 2026-12-03
 
 The maintainer was away. Each decision below was decided under the maintainer's overnight
 instruction of 2026-12-02 ("When there are questions, choose the recommended approach for me and
 continue. When there are approvals of design, accept them for me and continue"), to be confirmed.
 Each gives every option, the one taken and what it costs if wrong. Built in #1027.
+
+Confirmed by the maintainer on 2026-12-03. Each was asked alone with its options as written here,
+and the controller session relayed the answers, word for word: decision 1, "From the count and
+number (Recommended)"; decision 2, ruled as question C below, "Serve each route (Recommended)";
+decision 3, "No, the id keeps the hop (Recommended)"; decision 4, "`failed`, hop-refused
+(Recommended)"; decision 5, "Rule 2 from the NACK history (Recommended)"; decision 6, "At the
+refusal, else next timeout (Recommended)"; decision 7, "No, it stays whole (Recommended)";
+decision 8, "It ends nothing (Recommended)"; decision 9, "No public type change now
+(Recommended)"; decision 10, "Unit and carrier tests (Recommended)"; decision 11, "Yes: nothing
+added or widened (Recommended)"; decision 12, "Raise it to 446 KiB (Recommended)". Each is option
+(a), as built. Decision 11 was put in the AppInbox rule's words: "This writes outside AppInbox:
+rule 1 writes the repair-attempt row and the repair's send rows in the alm-outbound-admission store
+on the transport admission path … two values differ … What AppInbox would cost instead: not
+measured. Is that reading yours too?" Decisions 5, 6 and 9 were confirmed as the state until
+question A is built; question A's ruling, below, replaces them.
 
 1. **How one charge per request is found across routes.** Keying the attempt identity by the
    receiver does not by itself stop the double charge: the charge is found by the attempt's send
@@ -5383,10 +5416,10 @@ of send-row writes on the transport admission path that one receiver can cause.
   route only": at most 4 frames in all, the old cap; a lost frame waits for the receiver's renewal;
   code and tests change; another gate. "Charge every frame, default 8": at most 8 in all whatever
   the routes; the public default of maxRepairs changes; code and tests change; another gate.
-  Answer: "Serve each route (Recommended)". So decision 2 stands as built and is no longer "to be
-  confirmed"; the other eleven decisions above are, and questions A and B below stay parked.
+  Answer: "Serve each route (Recommended)". So decision 2 stands as built.
 
-Not decided, and not built. Each is a stored-row change on an incoming path, for the maintainer.
+Ruled by the maintainer on 2026-12-03, after #1027 merged, each asked word for word as written
+here; the controller session relayed the answers. Each is a stored-row change on an incoming path.
 
 - **Question A, a refused class in the outbound receipt row.** This writes outside AppInbox. It
   departs from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
@@ -5404,7 +5437,80 @@ Not decided, and not built. Each is a stored-row change on an incoming path, for
   receipt evidence, and `hop-refused` naming every refusal, with the registry entry's row list
   restated; "Keep the history reading": nothing stored changes and the four limits stand for 1.0;
   "Move the receipt row's writes behind AppInbox": a redesign of the server's control path, cost
-  not measured. Answer: not asked yet.
+  not measured. Answer: "Widen the row (Recommended)". That is the maintainer's approval, in the
+  rule's words, of one field on that row, written on that path, and of nothing else: the public
+  refused lists on the acknowledgement fact and the receipt evidence, `hop-refused` naming every
+  refusal, and the registry entry's row list restated. Any other stored change the build needs (a
+  new row, another path, another store) is asked before it is written. Built in #1035, which needed
+  no other stored change. Three points of that build were put to the maintainer on 2026-12-03, each
+  alone, and the controller session relayed the answers. The form of the registry record, shown as
+  built (the exception `alm-outbound-admission/pending-ack-refused-list` with question A, its one
+  write, its paths and R1, R2 and R3 in full): options "Keep the exception (Recommended)" and "Row
+  list only"; answer "Keep the exception (Recommended)". After that, the final review corrected two
+  sentences of the exception, R1 (the refused list is written only into that row, and the NACK is
+  appended to the control history as every admitted NACK is) and the excluded paths (the server's
+  receipt settling the row is named); #1035's description quotes both before and after. The public
+  failure shape: options "Replace with `refusals` (Recommended)" and "Keep both"; answer "Replace
+  with `refusals` (Recommended)": `{ cause: 'hop-refused', hopPeerId, nackReason }` becomes `{
+  cause: 'hop-refused', refusals: [{ peerId, reason }] }`. The scope of the approval, a question
+  from the final review, put in the rule's words: "#1035 (R10 question A), a scope question from its
+  final review. This writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for
+  every incoming database mutation\". Your approval of question A named one write: an incoming NACK
+  adds a refused peer to the `refusedPeers` field of the `pending-ack` row in the WS server's
+  alm-outbound-admission store. As built, other commits through the same control admission also
+  rewrite that field on the same row: an ACK or an outside-audience NACK from a refused peer takes
+  its entry out, and the server-receipt settlement rewrites the row. Those commits already wrote
+  that row before this change; they now also carry or shrink the list, and never add to it. What
+  AppInbox would cost instead: not measured. Is removing or carrying an entry on those paths covered
+  by your approval?" Options: "Yes, covered (Recommended)" and "No: only the NACK may write it";
+  answer "Yes, covered (Recommended)". So the field is added to by the incoming NACK alone, and
+  carried or shrunk by the commits that already wrote that row. Not asked, as it follows a standing
+  rule: a `pending-ack` row of another build is a corrupt record (no legacy, no migration). What
+  that costs across a deploy and between two tabs of one session is in the limits page, "Upgrade
+  skew". Two more points of the build were put to the maintainer on 2026-12-03, each alone, and
+  the controller session relayed the answers. The cross-tab channel, the question word for word:
+  "#1035, first of two: the cross-tab channel. Tabs of one browser session relay message
+  settlements to each other over a BroadcastChannel whose envelope says `version: 1`. #1035
+  changes what those settlements carry. If a tab on the old build and a tab on the new build are
+  open together, a new tab throws a TypeError on an old tab's acknowledgement, and an old tab
+  reads a new refusal without its peer id. Should #1035 bump the envelope to `version: 2`, so tabs
+  on different builds ignore each other's channel messages?" Options: "Bump to version 2
+  (Recommended)": A small change in #1035. Old and new tabs ignore each other's relayed
+  settlements instead of misreading them; a send whose owner tab is on the other build ends by its
+  own timeout rather than by a relayed result. No migration code. The session's recommendation and
+  mine; it fits your earlier answer that there is no production data or legacy to keep; "Leave it;
+  state the limit": No code change. The limits page says old and new tabs must not be open
+  together during a deploy, and what goes wrong if they are (the TypeError, the missing peer id).
+  Answer: "Bump to version 2 (Recommended)". Built in #1035: the envelope is version 2, and a tab
+  ignores a message of any other version. The browser store's schema id, the question word for
+  word: "#1035, second of two: the browser store's schema id. Your written rule
+  (docs/rallar-alm-upgrade-rule.md) says the id "is bumped on any change of a stored row's shape
+  or an index". #1035 changes a stored row's shape (the `pending-ack` row gains `refusedPeers`)
+  and does not bump the id, which is `rallar-alm-2026-10-roster-fence`. With a bump, a new build
+  refuses the whole older database and leaves it in place; the code that would then clear it (C2,
+  a 1.0 Blocker) is not built, so a browser holding the older database has no usable durable ALM
+  store in that application and workspace until it is cleared by hand. Without a bump the database
+  opens, and each receipt row written by the other build reads as a corrupt record for its one
+  message. Merged slices since October changed row shapes without a bump (#1005 removed a stored
+  field). Which do you want?" Options: "No bump; amend the rule (Recommended)": As built. The
+  upgrade rule gains one sentence: a field-level change of a row is refused per row, not per
+  database, and the id is bumped for an index or store change. The limits page states the per-row
+  effect. The session's recommendation and mine; "Bump it, as the rule says": The id is bumped in
+  #1035. Nothing is read in a shape its reader does not know, but every browser with the older
+  database, including development and test browsers, must clear it by hand until C2 is built. You
+  said earlier there is no production data to keep, so the cost falls on existing browsers only;
+  "Build the reclaim first": Hold #1035 until C2 (clearing an unreadable browser store) is built
+  as its own slice, then bump. #1035 waits. Answer: "No bump; amend the rule (Recommended)". The
+  upgrade rule and the comment on `AL_ADMISSION_SCHEMA_ID` are amended in #1035. The headless
+  budget was set to 448 KiB at the merge with `main` `ea5e6e0e2`, the figure `main` `f410a9c56`
+  then carried itself, so at its merge #1035 moves neither budget line (P9's note). Decided under the maintainer's overnight instruction of
+  2026-12-03, to be confirmed, by the controller session: the gate on the head `38e9fae06` ended
+  red by two jobs that exceeded their time limits while GitHub Actions was degraded, and that
+  head had come to conflict with `main` in this plan; the options were to push the head merged
+  with `main` or to rerun the two jobs on the head that conflicts; taken: push; cost if wrong:
+  one more full gate. Decided the same way: the gate on `a2a25ad52` lost one game-room lane to its
+  30-minute limit; the options were to rerun that one job or to push the repair and gate again;
+  taken: rerun, which was green; cost if wrong: none found.
 - **Question B, a refusal counted in the receipt record.** This writes outside AppInbox. It departs
   from the rule "AppInbox is mandatory for every incoming database mutation". Rows: the
   confirmation row of the receipt record (`alm-receipt-record`, under review; its one exception
@@ -5422,4 +5528,5 @@ Not decided, and not built. Each is a stored-row change on an incoming path, for
   (Recommended)": the origin reads `timed-out` at the deadline; "Count the refusal in the record":
   the row kind, the path, the wire field and the registry exception's scope, each restated; "Decide
   it with the receipt record's review": question 2 of
-  `plans/active/app-inbox-direct-writes-review.md`. Answer: not asked yet.
+  `plans/active/app-inbox-direct-writes-review.md`. Answer: "Stated limit for 1.0 (Recommended)",
+  the first option. Nothing is built; the limits page states it.
