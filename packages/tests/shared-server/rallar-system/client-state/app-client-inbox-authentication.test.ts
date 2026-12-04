@@ -35,8 +35,8 @@ import {
     CLIENT_STATE_TEST_SCOPE,
     createResilience,
     issuedSession,
-    processAuthenticatedClientMutation,
-    readEntries
+    readEntries,
+    writeAuthenticatedClientMutation
 } from './app-client-inbox-mutation-test-harness.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
 import { LIVE_WS_CONNECTION_HOLDER_LEASES } from './connection-holder/test-support/test-ws-connection-holder.ts';
@@ -172,7 +172,7 @@ describe('AppClientInbox authentication', () => {
             }
         );
         const authority = issuedSession('alice', 'alice-session');
-        const pending = service.processAuthenticatedEntryUntilCompletion(
+        const pending = service.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: 'trace-test-fixture',
                 type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
@@ -246,7 +246,7 @@ describe('AppClientInbox authentication', () => {
             }
         );
 
-        const result = await service.processAuthenticatedEntryUntilCompletion(
+        const result = await service.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: 'trace-test-fixture',
                 type: AppInboxType.CLIENT_SESSION_HEARTBEAT,
@@ -337,7 +337,7 @@ describe('AppClientInbox authentication', () => {
             }
         };
 
-        await expect(service.processAuthenticatedEntryUntilCompletion(enqueue, authority))
+        await expect(service.writeAuthenticatedEntryUntilCompletion(enqueue, authority))
             .rejects.toThrow(/operation|context|identity/i);
         expect(await readEntries(queue)).toEqual([]);
     });
@@ -418,7 +418,7 @@ describe('AppClientInbox authentication', () => {
             }
         );
 
-        const denied = await processAuthenticatedClientMutation(
+        const denied = await writeAuthenticatedClientMutation(
             service,
             {
                 type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
@@ -556,7 +556,7 @@ async function createRevokedAuthorityRetryHarness(nowEpochMs: () => number): Pro
 }
 
 function startRevokedAuthorityMutation(harness: RevokedAuthorityRetryHarness) {
-    return processAuthenticatedClientMutation(
+    return writeAuthenticatedClientMutation(
         harness.service,
         {
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,

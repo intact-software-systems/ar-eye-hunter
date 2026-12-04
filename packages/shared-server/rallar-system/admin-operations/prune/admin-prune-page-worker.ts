@@ -291,7 +291,7 @@ export class AdminPrunePageWorker {
         }
     }
 
-    async processReservedEntry(entry: ResourceEntry): Promise<void> {
+    async writeReservedEntry(entry: ResourceEntry): Promise<void> {
         const command = decodeAdminPruneWork(entry);
         const read = await this.read(command);
         const computed = this.compute(command, read);

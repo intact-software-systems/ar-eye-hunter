@@ -79,7 +79,7 @@ describe('group mutation lane authority reuse', () => {
         await activateMember(harness, GROUP_ID, 'alice');
         const enqueue = presenceConnectEnqueue(GROUP_ID, 'alice', harness.nowEpochMs);
 
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion(enqueue, harness.sessions.alice);
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion(enqueue, harness.sessions.alice);
         await waitForQueueEntry(harness.queue);
         const credentialIngress = await harness.groupStateService.captureAppInboxMutationIngress(
             toGroupMutationDescriptor(enqueue),
@@ -100,7 +100,7 @@ describe('group mutation lane authority reuse', () => {
         await createRoom(harness, GROUP_ID, 'Authority reuse room');
         await activateMember(harness, GROUP_ID, 'alice');
 
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             presenceConnectEnqueue(GROUP_ID, 'alice', harness.nowEpochMs),
             harness.sessions.alice
         );
@@ -132,7 +132,7 @@ describe('group mutation lane authority reuse', () => {
             throw new RuntimeStateWriteConflictError();
         };
 
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             presenceConnectEnqueue(GROUP_ID, 'alice', harness.nowEpochMs),
             harness.sessions.alice
         );

@@ -112,12 +112,12 @@ function hasExactRouteOperation(
             ) &&
             hasExactNestedOperationCall({
                 root: input.handler,
-                callName: 'processCrdtAdminMutation',
+                callName: 'writeCrdtAdminRouteMutation',
                 expectedOperationValues: ['member:route.operation']
             }) &&
             hasNamedOwnerOperationCall({
                 program: input.source,
-                ownerName: 'processCrdtAdminMutation',
+                ownerName: 'writeCrdtAdminRouteMutation',
                 callName: 'writeCrdtAdminMutation',
                 expectedOperationValues: ['member:input.operation']
             })

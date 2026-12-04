@@ -51,7 +51,7 @@ test('group move rejects cross-scope and unknown request fields before enqueue',
     let called = false;
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(),
-        processGroupMove: async () => {
+        writeGroupMove: async () => {
             called = true;
             throw new Error('Must not enqueue');
         }
@@ -97,7 +97,7 @@ test('group move forwards the path request identity and authenticated session to
     const calls: MutationCall[] = [];
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(),
-        processGroupMove: async (input, authority) => {
+        writeGroupMove: async (input, authority) => {
             calls.push({ request: input.request, principalId: authority.clientId });
             return Either.ofRight({
                 moveId: REQUEST.moveId,

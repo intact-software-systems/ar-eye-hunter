@@ -218,7 +218,7 @@ async function connectPresencePastHeldCommit(
 
 async function runPresenceConnect(run: WsCloseInterleavingRun, command: GroupFormationCommand) {
     return await run.connecting.runUntilCompletion(async () =>
-        await run.connecting.group.processAuthenticatedGroupEntryUntilCompletion(command.enqueue, run.authSession)
+        await run.connecting.group.writeAuthenticatedGroupEntryUntilCompletion(command.enqueue, run.authSession)
     );
 }
 

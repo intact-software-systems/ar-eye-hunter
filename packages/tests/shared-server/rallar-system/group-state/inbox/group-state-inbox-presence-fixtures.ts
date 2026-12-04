@@ -4,9 +4,9 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import type { AuthenticatedGroupMutationEnqueue } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts';
 
 import {
-    processAuthenticated,
     requireGroupStateResult,
     SCOPE,
+    writeAuthenticated,
     type AuthorityHarness
 } from './group-state-inbox-test-runtime.ts';
 
@@ -16,7 +16,7 @@ export async function activateMember(
     groupId: string,
     principalId: string
 ): Promise<void> {
-    const activated = await processAuthenticated({
+    const activated = await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions.owner,

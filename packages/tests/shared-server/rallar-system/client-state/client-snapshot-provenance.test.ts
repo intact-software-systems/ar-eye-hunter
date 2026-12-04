@@ -58,8 +58,8 @@ import { createAppInboxTestDatabase, type AppInboxTestDatabase } from '../app-in
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import {
     createAutoAuthorizingClientStateService,
-    processAppInbox,
-    requireRightSnapshot
+    requireRightSnapshot,
+    writeAppInbox
 } from './app-client-inbox-mutation-test-harness.ts';
 import { connectCommand, emptyRead } from './client-mutation-compute-test-fixtures.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
@@ -110,7 +110,7 @@ describe('client snapshot producer provenance', () => {
         const before = new Set(producer.database.outboxEntries.keys());
         producer.state.removeMemberBeforeWrite = true;
         requireRightSnapshot(
-            await processAppInbox(producer.service, producer.reader, {
+            await writeAppInbox(producer.service, producer.reader, {
                 type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
                 senderId: 'alice',
                 data: {
@@ -350,7 +350,7 @@ describe('client snapshot producer provenance', () => {
         requireRightSnapshot(await connectClient(producer));
         const before = new Set(producer.database.outboxEntries.keys());
         requireRightSnapshot(
-            await processAppInbox(producer.service, producer.reader, {
+            await writeAppInbox(producer.service, producer.reader, {
                 type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
                 senderId: 'alice',
                 data: {
@@ -390,7 +390,7 @@ describe('client snapshot producer provenance', () => {
         requireRightSnapshot(await connectClient(producer));
         const before = new Set(producer.database.outboxEntries.keys());
         producer.state.removeSessionBeforeWrite = true;
-        const result = await processAppInbox(producer.service, producer.reader, {
+        const result = await writeAppInbox(producer.service, producer.reader, {
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             senderId: 'alice',
             data: {
@@ -611,7 +611,7 @@ function upsertAliceProfile(
     requestId: string,
     displayName: string
 ): Promise<Either<AppInboxFailure, ClientStateWritten>> {
-    return processAppInbox(producer.service, producer.reader, {
+    return writeAppInbox(producer.service, producer.reader, {
         type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
         senderId: 'alice',
         data: {
@@ -623,13 +623,13 @@ function upsertAliceProfile(
 }
 
 async function seedClient(producer: SnapshotProducerFixture, principalId = 'alice'): Promise<void> {
-    const principal = await processAppInbox(producer.service, producer.reader, {
+    const principal = await writeAppInbox(producer.service, producer.reader, {
         type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
         senderId: principalId,
         data: { scope: SCOPE, principalId, request: { username: principalId, actorPrincipalId: principalId, requestId: `principal-${principalId}` } }
     });
     requireRightSnapshot(principal);
-    const instance = await processAppInbox(producer.service, producer.reader, {
+    const instance = await writeAppInbox(producer.service, producer.reader, {
         type: AppInboxType.CLIENT_INSTANCE_UPSERT,
         senderId: principalId,
         data: {
@@ -691,7 +691,7 @@ async function seedCoGroup(producer: SnapshotProducerFixture): Promise<void> {
 function connectClient(producer: SnapshotProducerFixture, principalId = 'alice'): Promise<Either<AppInboxFailure, ClientStateWritten>> {
     const now = producer.now;
     const sessionId = `${principalId}-session`;
-    return processAppInbox(producer.service, producer.reader, {
+    return writeAppInbox(producer.service, producer.reader, {
         type: AppInboxType.CLIENT_SESSION_CONNECT,
         senderId: principalId,
         data: {

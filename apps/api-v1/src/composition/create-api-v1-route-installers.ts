@@ -79,13 +79,13 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
         ApiV1Runtime['appClientInboxService'],
         | 'writeAuthorisedWsClientConnect'
         | 'enqueueAuthorisedWsClientDisconnect'
-        | 'processAuthenticatedEntryUntilCompletion'
+        | 'writeAuthenticatedEntryUntilCompletion'
     >;
     readonly topologyInboxService: Pick<
         ApiV1Runtime['topologyInboxService'],
-        | 'processAuthenticatedEntryUntilCompletion'
-        | 'processAuthenticatedEntryUntilCompletionResult'
-        | 'processAuthenticatedHttpEntryUntilCompletionResult'
+        | 'writeAuthenticatedEntryUntilCompletion'
+        | 'writeAuthenticatedEntryUntilCompletionResult'
+        | 'writeAuthenticatedHttpEntryUntilCompletionResult'
     >;
     readonly groupsRepository: Pick<ApiV1Runtime['groupsRepository'], 'readSnapshot'>;
     readonly clientsRepository: Pick<ApiV1Runtime['clientsRepository'], 'readSnapshot'>;
@@ -425,8 +425,8 @@ function registerApiV1GraphTopologyRoutes<
         },
         topologyQuery: input.topology.topologyQuery,
         topologyPlanning: input.topology.topologyPlanning,
-        processTopologyAppInbox: (authority, enqueue) =>
-            graphTopologyRoutes.processTopologyAppInbox(input.runtime.topologyInboxService, authority, enqueue),
+        writeTopologyAppInbox: (authority, enqueue) =>
+            graphTopologyRoutes.writeTopologyAppInbox(input.runtime.topologyInboxService, authority, enqueue),
         requireApiAuthSession: requireSession,
         adminClientIds: input.topology.adminClientIds,
         readLifecyclePolicy: (ref) => input.topology.groupStateRepository.readLifecyclePolicy(ref),

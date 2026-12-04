@@ -21,9 +21,9 @@ import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/
 import {
     CLIENT_STATE_TEST_SCOPE,
     createAutoAuthorizingClientStateService,
-    processAppInbox,
     requireRightSnapshot,
-    requireRightWritten
+    requireRightWritten,
+    writeAppInbox
 } from './app-client-inbox-mutation-test-harness.ts';
 import {
     emptyRead,
@@ -91,7 +91,7 @@ describe('client mutation AppInbox idempotency', () => {
     it('replays stored idempotent mutation results without direct publication', async () => {
         const { reader, service } = createAppInboxIdempotencyHarness();
 
-        const first = await processAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
+        const first = await writeAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             resourceId: 'upsert-client-alice-first',
             contextId: `${CLIENT_STATE_TEST_SCOPE.applicationId}:${CLIENT_STATE_TEST_SCOPE.workspaceId}:alice`,
@@ -108,7 +108,7 @@ describe('client mutation AppInbox idempotency', () => {
             }
         });
 
-        const replay = await processAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
+        const replay = await writeAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             resourceId: 'upsert-client-alice-replay',
             contextId: `${CLIENT_STATE_TEST_SCOPE.applicationId}:${CLIENT_STATE_TEST_SCOPE.workspaceId}:alice`,

@@ -43,7 +43,7 @@ test('session writes bind path identity and authority and return no member roste
     const calls: AuthenticatedGroupMutationEnqueue[] = [];
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(),
-        processGroupAppInbox: async (_authority, enqueue) => {
+        writeGroupAppInbox: async (_authority, enqueue) => {
             calls.push(enqueue);
             return toGroupStateWritten(createGroupStateRouteSnapshot('room-1'));
         }
@@ -88,7 +88,7 @@ test('an application can allow ordinary session creation while declining the org
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(),
         guestBookingByApplication: {},
-        processGroupAppInbox: async () => {
+        writeGroupAppInbox: async () => {
             creates++;
             return toGroupStateWritten(createGroupStateRouteSnapshot('room-1'));
         }
@@ -110,7 +110,7 @@ test('a guest reservation request requires an app opt-in and binds the browser p
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(),
         guestBookingByApplication: { 'app-1': true },
-        processGuestBooking: async input => {
+        writeGuestBooking: async input => {
             ids.push(input.principalId);
             return Either.ofRight(toGroupStateWritten(createGroupStateRouteSnapshot('room-1')));
         }
@@ -139,7 +139,7 @@ test('transfer requests redact codes before queuing and limit guesses across new
         guestBookingByApplication: { [applicationId]: true },
         guestTransferWindowMsByApplication: { [applicationId]: 2500 },
         groupAdmissionQuota: createGroupAdmissionQuota({ windowMs: 60_000, joinPrincipal: 1, joinGroup: 2, presencePrincipal: 1, presenceGroup: 2 }),
-        processGuestBooking: async booking => {
+        writeGuestBooking: async booking => {
             queued.push(booking);
             return Either.ofRight(toGroupStateWritten(createGroupStateRouteSnapshot('room-1')));
         }
@@ -161,7 +161,7 @@ test('guest acceptance carries the exact offered revision and rejects missing or
     const queued: object[] = [];
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(), guestBookingByApplication: { 'app-1': true },
-        processGuestBooking: async booking => {
+        writeGuestBooking: async booking => {
             queued.push(booking);
             return Either.ofRight(toGroupStateWritten(createGroupStateRouteSnapshot('room-1')));
         }
@@ -182,7 +182,7 @@ test('the guest can disable scheduled seat alerts and malformed subscriptions ne
     const app = createTracedApiTestApp();
     const actions: string[] = [];
     registerGroupStateRoutes(app, { ...createGroupStateRouteTestDependencies(), guestBookingByApplication: { 'app-1': true },
-        processGuestBooking: async booking => {
+        writeGuestBooking: async booking => {
             actions.push(booking.action);
             return Either.ofRight(toGroupStateWritten(createGroupStateRouteSnapshot('room-1')));
         } });
