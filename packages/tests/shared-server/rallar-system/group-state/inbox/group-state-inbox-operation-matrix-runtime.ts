@@ -26,7 +26,7 @@ import type { GroupPublicationGrant } from '@shared/api/group-publication/group-
 import type { GroupTopicSubscription } from '@shared/api/group-publication/group-topic-subscriptions.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
-import { processAuthenticated, SCOPE, type AuthorityHarness } from './group-state-inbox-test-runtime.ts';
+import { SCOPE, writeAuthenticated, type AuthorityHarness } from './group-state-inbox-test-runtime.ts';
 
 export interface OperationMatrixCase {
     readonly type: AppInboxType;
@@ -205,7 +205,7 @@ export async function runOperationMatrix(
         if (!isAuthenticatedGroupMutationEnqueue(enqueue)) {
             throw new TypeError(`Authenticated group mutation type is required: ${testCase.type}`);
         }
-        const result = await processAuthenticated({
+        const result = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: testCase.authority,

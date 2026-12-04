@@ -12,7 +12,7 @@ import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 
 import { TEST_WS_CONNECTION_HOLDER_ID } from '../../client-state/connection-holder/test-support/test-ws-connection-holder.ts';
-import { processNext, waitForQueuedType } from './app-inbox-queue-entry-test-helpers.ts';
+import { dequeueNext, waitForQueuedType } from './app-inbox-queue-entry-test-helpers.ts';
 import type { AppInboxWsCloseHarness, AuthorisedWsCloseFacts } from './app-inbox-ws-close-test-harness.ts';
 
 const SCOPE: StateScope = {
@@ -62,7 +62,7 @@ export async function createRoom(
     harness: AppInboxWsCloseHarness,
     groupId: string
 ): Promise<void> {
-    const pending = harness.group.processAuthenticatedGroupEntryUntilCompletion({
+    const pending = harness.group.writeAuthenticatedGroupEntryUntilCompletion({
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_CREATE,
         resourceId: `create-${groupId}`,
@@ -83,7 +83,7 @@ export async function createRoom(
         }
     }, harness.authSession);
     await waitForQueuedType(harness.queue, AppInboxType.GROUP_CREATE);
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
     const result = await pending;
     if (!result.right) {
         throw new Error('Expected group creation result');
@@ -103,7 +103,7 @@ export function enqueueGroupConnect(
 ): Promise<Either<AppInboxFailure, GroupStateInboxDurableResult>> {
     const { harness, groupId, facts } = input;
     const presence = input.presence;
-    return harness.group.processAuthenticatedGroupEntryUntilCompletion({
+    return harness.group.writeAuthenticatedGroupEntryUntilCompletion({
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_PRESENCE_CONNECT,
         resourceId: `presence-${groupId}-${presence.generationId}-${facts.generationId}`,
@@ -133,7 +133,7 @@ export async function connectGroupPresence(input: EnqueueGroupConnectInput): Pro
     const { harness } = input;
     const pending = enqueueGroupConnect(input);
     await waitForQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_CONNECT);
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
     const result = await pending;
     if (result.right === undefined) {
         throw new Error('Expected a group presence connect result');

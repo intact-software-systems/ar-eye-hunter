@@ -746,7 +746,7 @@
     "transactionOpeners packages/shared-server/queuebox/postgres/p-sql-resource-inbox-entry-repository.ts#PSqlResourceInboxEntryRepository.writeMaterializedIfAbsentOrReplaceExpired": {
       "class": "queue-machinery"
     },
-    "transactionOpeners packages/shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts#AdminPrunePageWorker.processReservedEntry": {
+    "transactionOpeners packages/shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts#AdminPrunePageWorker.writeReservedEntry": {
       "class": "downstream-work"
     },
     "transactionOpeners packages/shared-server/rallar-system/app-inbox/app-inbox-retry-finalization.ts#finalizeAppInboxRetry": {

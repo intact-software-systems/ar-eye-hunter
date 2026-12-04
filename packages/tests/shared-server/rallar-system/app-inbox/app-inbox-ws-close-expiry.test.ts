@@ -18,7 +18,7 @@ import type { GroupStateInboxService } from '@shared-server/rallar-system/group-
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
 
 import { type GroupStateWritten } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
-import { processNext, waitForQueuedType } from './test-support/app-inbox-queue-entry-test-helpers.ts';
+import { dequeueNext, waitForQueuedType } from './test-support/app-inbox-queue-entry-test-helpers.ts';
 import { createAppInboxWsCloseHarness as createHarness, createAuthorisedWsCloseFacts as closeFacts } from './test-support/app-inbox-ws-close-test-harness.ts';
 
 const SCOPE: StateScope = { applicationId: 'ar-eye-hunter', workspaceId: 'default' };
@@ -30,7 +30,7 @@ it('bounds a lost-close group guard to the shared retry retention horizon', asyn
     const facts = closeFacts(harness.authSession, 'lost-close-generation', 45);
     const connectedAtEpochMs = facts.input.connectedAtEpochMs - 50;
 
-    const pending = processAuthenticated(harness.group, harness.authSession, {
+    const pending = writeAuthenticated(harness.group, harness.authSession, {
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_PRESENCE_CONNECT,
         resourceId: 'presence-lost-close',
@@ -55,7 +55,7 @@ it('bounds a lost-close group guard to the shared retry retention horizon', asyn
         }
     });
     await waitForQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_CONNECT);
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
     await pending;
 
     const lifecycle = await harness.groupState.sessionGenerationLifecycle.read({
@@ -81,7 +81,7 @@ it('bounds a lost-close group guard to the shared retry retention horizon', asyn
         disconnectedAtEpochMs: facts.disconnectedAtEpochMs,
         reason: facts.reason
     });
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
     const closed = await harness.groupState.sessionGenerationLifecycle.read(lifecycle.identity);
     const expectedCloseExpiry = resourceInboxRetryExpiryAtEpochMs(facts.disconnectedAtEpochMs);
     expect(closed.state?.status).toBe('closed');
@@ -93,7 +93,7 @@ async function createRoom(
     harness: Awaited<ReturnType<typeof createHarness>>,
     groupId: string
 ): Promise<void> {
-    const pending = processAuthenticated(harness.group, harness.authSession, {
+    const pending = writeAuthenticated(harness.group, harness.authSession, {
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_CREATE,
         resourceId: `create-${groupId}`,
@@ -114,7 +114,7 @@ async function createRoom(
         }
     });
     await waitForQueuedType(harness.queue, AppInboxType.GROUP_CREATE);
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
     const result = await pending;
     if (!result.right) {
         throw new Error('Expected group creation result');
@@ -122,10 +122,10 @@ async function createRoom(
     expect(requireGroupStateWritten(result.right).status).toBe('created');
 }
 
-function processAuthenticated(
+function writeAuthenticated(
     service: GroupStateInboxService,
     authority: IssuedAuthSession,
     enqueue: AuthenticatedGroupMutationEnqueue
-): ReturnType<GroupStateInboxService['processAuthenticatedGroupEntryUntilCompletion']> {
-    return service.processAuthenticatedGroupEntryUntilCompletion(enqueue, authority);
+): ReturnType<GroupStateInboxService['writeAuthenticatedGroupEntryUntilCompletion']> {
+    return service.writeAuthenticatedGroupEntryUntilCompletion(enqueue, authority);
 }

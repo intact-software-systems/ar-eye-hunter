@@ -12,9 +12,9 @@ import { configureTestCacheRepositories } from '../configure-test-cache-reposito
 import {
     createAuthorityHarness,
     createRoom,
-    processAuthenticated,
     requireGroupStateResult,
     SCOPE,
+    writeAuthenticated,
     type AuthorityHarness
 } from '../shared-server/rallar-system/group-state/inbox/group-state-inbox-test-runtime.ts';
 
@@ -75,7 +75,7 @@ async function createMemberHarness(groupId: string): Promise<AuthorityHarness> {
     const harness = await createAuthorityHarness(['owner', 'alice']);
     await createRoom(harness, groupId, 'Before role change');
     requireGroupStateResult(
-        await processAuthenticated({
+        await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.alice,
@@ -121,7 +121,7 @@ async function setAliceRole(
     role: 'admin' | 'member'
 ): Promise<GroupStateWritten> {
     return requireGroupStateResult(
-        await processAuthenticated({
+        await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -143,7 +143,7 @@ async function setAliceRole(
 }
 
 async function updateAsAlice(harness: AuthorityHarness, groupId: string, displayName: string) {
-    return await processAuthenticated({
+    return await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions.alice,

@@ -31,17 +31,17 @@ function createRuntime(
     const duration = Temporal.Duration.from({ seconds: 10 });
     return {
         client: {
-            processAuthenticatedEntryUntilCompletion: async () => {
+            writeAuthenticatedEntryUntilCompletion: async () => {
                 throw new Error('Unexpected client mutation');
             }
         },
         topology: {
-            processAuthenticatedEntryUntilCompletion: async () => {
+            writeAuthenticatedEntryUntilCompletion: async () => {
                 throw new Error('Unexpected topology mutation');
             }
         },
         group: {
-            processAuthenticatedGroupEntryUntilCompletion: async (enqueue) => {
+            writeAuthenticatedGroupEntryUntilCompletion: async (enqueue) => {
                 if (failure) {
                     throw failure;
                 }
@@ -119,7 +119,7 @@ describe('measured workload diagnostic boundary', () => {
         let dequeueCount = 0;
         const runtime = createRuntime(undefined, {
             group: {
-                processAuthenticatedGroupEntryUntilCompletion: async () => {
+                writeAuthenticatedGroupEntryUntilCompletion: async () => {
                     await service.promise;
                     return Either.ofRight({ status: 'inactive', sessionId: 'session', generationId: 'generation' });
                 }
@@ -163,7 +163,7 @@ describe('measured workload diagnostic boundary', () => {
         const capture = new StateWriteCommandCapture();
         const runtime = createRuntime(undefined, {
             client: {
-                processAuthenticatedEntryUntilCompletion: async (enqueue) => {
+                writeAuthenticatedEntryUntilCompletion: async (enqueue) => {
                     seenTypes.push(enqueue.type);
                     if (enqueue.type === 'CLIENT_PRINCIPAL_UPSERT') {
                         await profile.promise;
@@ -195,7 +195,7 @@ describe('measured workload diagnostic boundary', () => {
         const capture = new StateWriteCommandCapture();
         const runtime = createRuntime(undefined, {
             client: {
-                processAuthenticatedEntryUntilCompletion: async (enqueue) => {
+                writeAuthenticatedEntryUntilCompletion: async (enqueue) => {
                     seenTypes.push(enqueue.type);
                     return Either.ofLeft<AppInboxFailure, ClientStateWritten>(toTerminalAppInboxFailure({
                         code: 'profile-denied',
@@ -272,7 +272,7 @@ describe('measured workload diagnostic boundary', () => {
         const capture = new StateWriteCommandCapture();
         const runtime = createRuntime(undefined, {
             group: {
-                processAuthenticatedGroupEntryUntilCompletion: async (enqueue) => {
+                writeAuthenticatedGroupEntryUntilCompletion: async (enqueue) => {
                     if (!enqueue.resourceId) {
                         throw new Error('Measured mutation is missing its request identity');
                     }
@@ -326,7 +326,7 @@ describe('measured workload diagnostic boundary', () => {
         const capture = new StateWriteCommandCapture();
         const runtime = createRuntime(undefined, {
             group: {
-                processAuthenticatedGroupEntryUntilCompletion: async () => {
+                writeAuthenticatedGroupEntryUntilCompletion: async () => {
                     await service.promise;
                     return Either.ofRight({ status: 'inactive', sessionId: 'session', generationId: 'generation' });
                 }
@@ -358,7 +358,7 @@ describe('measured workload diagnostic boundary', () => {
             const capture = new StateWriteCommandCapture();
             const runtime = createRuntime(undefined, {
                 group: {
-                    processAuthenticatedGroupEntryUntilCompletion: async () => {
+                    writeAuthenticatedGroupEntryUntilCompletion: async () => {
                         await service.promise;
                         return Either.ofRight({ status: 'inactive', sessionId: 'session', generationId: 'generation' });
                     }

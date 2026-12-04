@@ -23,10 +23,10 @@ import {
     createAutoAuthorizingClientStateService,
     createResilience,
     issuedSession,
-    processAuthenticatedClientMutation,
-    readEntries
+    readEntries,
+    writeAuthenticatedClientMutation
 } from './app-client-inbox-mutation-test-harness.ts';
-import { createRollbackHarness, processRollbackMutation } from './client-mutation-rollback-test-harness.ts';
+import { createRollbackHarness, writeRollbackMutation } from './client-mutation-rollback-test-harness.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
 import { LIVE_WS_CONNECTION_HOLDER_LEASES } from './connection-holder/test-support/test-ws-connection-holder.ts';
 import { createClientMutationTransactionBoundaryFixture } from './create-client-mutation-transaction-boundary-fixture.ts';
@@ -38,7 +38,7 @@ describe('client mutation transaction and outbox', () => {
     it('serializes durable completion before the transaction and observes after commit', async () => {
         const harness = await createClientMutationTransactionBoundaryFixture();
 
-        const result = await harness.handler.processCommand(
+        const result = await harness.handler.writeQueuedCommand(
             harness.context,
             toUpsertClientPrincipalMutationInput({
                 scope: SCOPE,
@@ -77,7 +77,7 @@ describe('client mutation transaction and outbox', () => {
     it('writes the principal event\'s track index beside its outbox row in the mutation\'s transaction, and nothing on a rolled-back attempt', async () => {
         const harness = await createClientMutationTransactionBoundaryFixture();
 
-        const result = await harness.handler.processCommand(
+        const result = await harness.handler.writeQueuedCommand(
             harness.context,
             toUpsertClientPrincipalMutationInput({
                 scope: SCOPE,
@@ -115,7 +115,7 @@ describe('client mutation transaction and outbox', () => {
             .toEqual([indexKey]);
 
         const rollback = await createRollbackHarness();
-        await processRollbackMutation(rollback);
+        await writeRollbackMutation(rollback);
         expect(rollback.rollbackAssertions()).toBe(1);
         expect(await rollback.runtimeRepository.findAllEntries(TEST_WS_OUTBOUND_ADMISSION_NAMESPACE)).toEqual([]);
     });
@@ -124,7 +124,7 @@ describe('client mutation transaction and outbox', () => {
         const harness = await createClientMutationTransactionBoundaryFixture({ failTransaction: true });
 
         await expect(
-            harness.handler.processCommand(
+            harness.handler.writeQueuedCommand(
                 harness.context,
                 toUpsertClientPrincipalMutationInput({
                     scope: SCOPE,
@@ -150,7 +150,7 @@ describe('client mutation AppInbox retry and rollback', () => {
     it('restarts client phases from read after an AppInbox CAS conflict', async () => {
         const harness = createRetryHarness();
 
-        const resultPromise = processAuthenticatedClientMutation(
+        const resultPromise = writeAuthenticatedClientMutation(
             harness.service,
             {
                 type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
@@ -193,7 +193,7 @@ describe('client mutation AppInbox retry and rollback', () => {
 
     it('rolls back every client mutation surface when final WS outbox insertion fails', async () => {
         const harness = await createRollbackHarness();
-        const result = await processRollbackMutation(harness);
+        const result = await writeRollbackMutation(harness);
 
         expect(result.left).toMatchObject({
             code: 'resource-inbox-invariant-corruption',

@@ -80,12 +80,12 @@ describe('topology AppInbox transaction and idempotency', () => {
         const command = topologyCommand('same-request', 4);
         const enqueue = topologyEnqueue(command);
 
-        const first = service.processAuthenticatedEntryUntilCompletion(
+        const first = service.writeAuthenticatedEntryUntilCompletion(
             enqueue,
             harness.sessions.owner
         );
         await waitForQueueEntry(harness.queue);
-        const second = service.processAuthenticatedEntryUntilCompletion(
+        const second = service.writeAuthenticatedEntryUntilCompletion(
             structuredClone(enqueue),
             harness.sessions.owner
         );
@@ -110,14 +110,14 @@ describe('topology AppInbox transaction and idempotency', () => {
         await createRoom(harness, GROUP_REF.groupId, 'Topology room');
         const firstCommand = topologyCommand('divergent-request', 4);
         const secondCommand = topologyCommand('divergent-request', 7);
-        const first = service.processAuthenticatedEntryUntilCompletion(
+        const first = service.writeAuthenticatedEntryUntilCompletion(
             topologyEnqueue(firstCommand),
             harness.sessions.owner
         );
         await waitForQueueEntry(harness.queue);
 
         await expect(
-            service.processAuthenticatedEntryUntilCompletion(
+            service.writeAuthenticatedEntryUntilCompletion(
                 topologyEnqueue(secondCommand),
                 harness.sessions.owner
             )
@@ -161,11 +161,11 @@ describe('topology AppInbox transaction and idempotency', () => {
                 capturedAtEpochMs: 2_000
             });
         };
-        const first = service.processAuthenticatedHttpEntryUntilCompletionResult(
+        const first = service.writeAuthenticatedHttpEntryUntilCompletionResult(
             configReservation({ callerId: 'owner', requestId: 'reserved-config-request', degreeLimit: 4, materialize: firstMaterialize }),
             harness.sessions.owner
         );
-        const second = service.processAuthenticatedHttpEntryUntilCompletionResult(
+        const second = service.writeAuthenticatedHttpEntryUntilCompletionResult(
             configReservation({ callerId: 'owner', requestId: 'reserved-config-request', degreeLimit: 4, materialize: secondMaterialize }),
             renewed
         );
@@ -190,7 +190,7 @@ describe('topology AppInbox transaction and idempotency', () => {
             materializationCount += 1;
             return topologyCommand('renewed-config-request', 4);
         };
-        const first = service.processAuthenticatedHttpEntryUntilCompletionResult(
+        const first = service.writeAuthenticatedHttpEntryUntilCompletionResult(
             configReservation({ callerId: 'owner', requestId: 'renewed-config-request', degreeLimit: 4, materialize: materialize }),
             harness.sessions.owner
         );
@@ -215,7 +215,7 @@ describe('topology AppInbox transaction and idempotency', () => {
             });
         };
         await expect(
-            service.processAuthenticatedHttpEntryUntilCompletionResult(
+            service.writeAuthenticatedHttpEntryUntilCompletionResult(
                 configReservation({ callerId: 'owner', requestId: 'renewed-config-request', degreeLimit: 4, materialize: replayMaterialize }),
                 renewed
             )
@@ -228,7 +228,7 @@ describe('topology AppInbox transaction and idempotency', () => {
         const harness = await createAuthorityHarness(['owner', 'other']);
         const { service } = configureTopology(harness);
         await createRoom(harness, GROUP_REF.groupId, 'Topology room');
-        const owner = service.processAuthenticatedHttpEntryUntilCompletionResult(
+        const owner = service.writeAuthenticatedHttpEntryUntilCompletionResult(
             configReservation(
                 {
                     callerId: 'owner',
@@ -239,7 +239,7 @@ describe('topology AppInbox transaction and idempotency', () => {
             ),
             harness.sessions.owner
         );
-        const other = service.processAuthenticatedHttpEntryUntilCompletionResult(
+        const other = service.writeAuthenticatedHttpEntryUntilCompletionResult(
             configReservation(
                 {
                     callerId: 'other',
@@ -297,7 +297,7 @@ describe('topology AppInbox transaction and idempotency', () => {
                 { requestId: 'shared-admin-request', principalId: 'owner', sessionId: 'owner-session', capturedAtEpochMs: 1_000 }
             );
         };
-        const first = service.processAuthenticatedHttpEntryUntilCompletionResult(
+        const first = service.writeAuthenticatedHttpEntryUntilCompletionResult(
             adminReconfigureReservation('owner', materialize),
             harness.sessions.owner
         );
@@ -320,7 +320,7 @@ describe('topology AppInbox transaction and idempotency', () => {
             );
         };
         await expect(
-            service.processAuthenticatedHttpEntryUntilCompletionResult(
+            service.writeAuthenticatedHttpEntryUntilCompletionResult(
                 adminReconfigureReservation('owner', replayMaterialize),
                 renewed
             )
@@ -335,7 +335,7 @@ describe('topology AppInbox transaction and idempotency', () => {
                 { requestId: 'shared-admin-request', principalId: 'other', sessionId: 'other-session', capturedAtEpochMs: 3_000 }
             );
         };
-        const other = service.processAuthenticatedHttpEntryUntilCompletionResult(
+        const other = service.writeAuthenticatedHttpEntryUntilCompletionResult(
             adminReconfigureReservation('other', otherMaterialize),
             harness.sessions.other
         );
@@ -428,7 +428,7 @@ describe('topology AppInbox transaction and idempotency', () => {
         });
 
         await expect(
-            handler.processMutation(
+            handler.writeQueuedMutation(
                 {
                     enqueue: wireEnqueue,
                     message,

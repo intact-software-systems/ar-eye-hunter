@@ -359,20 +359,20 @@ function createInboxRuntime(): Pick<ApiV1RouteInstallerRuntime, 'appClientInboxS
         appClientInboxService: {
             writeAuthorisedWsClientConnect: rejectUnusedOperation,
             enqueueAuthorisedWsClientDisconnect: rejectUnusedOperation,
-            processAuthenticatedEntryUntilCompletion: rejectUnusedOperation
+            writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation
         },
         groupStateInboxService: {
-            processAuthenticatedGroupEntryUntilCompletion: rejectUnusedOperation,
-            processGuestBookingUntilCompletion: rejectUnusedOperation,
-            processTemporaryGroupCreationUntilCompletion: rejectUnusedOperation,
-            processGuestAdmissionUntilCompletion: rejectUnusedOperation,
-            processQuickJoinUntilCompletion: rejectUnusedOperation,
-            processGroupMoveUntilCompletion: rejectUnusedOperation
+            writeAuthenticatedGroupEntryUntilCompletion: rejectUnusedOperation,
+            writeGuestBookingUntilCompletion: rejectUnusedOperation,
+            writeTemporaryGroupCreationUntilCompletion: rejectUnusedOperation,
+            writeGuestAdmissionUntilCompletion: rejectUnusedOperation,
+            writeQuickJoinUntilCompletion: rejectUnusedOperation,
+            writeGroupMoveUntilCompletion: rejectUnusedOperation
         },
         topologyInboxService: {
-            processAuthenticatedEntryUntilCompletion: rejectUnusedOperation,
-            processAuthenticatedEntryUntilCompletionResult: rejectUnusedOperation,
-            processAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
+            writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation,
+            writeAuthenticatedEntryUntilCompletionResult: rejectUnusedOperation,
+            writeAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
         }
     };
 }

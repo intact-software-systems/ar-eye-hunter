@@ -136,7 +136,7 @@ describe('TopologyAppInboxHandler', () => {
                 }
             }
         });
-        await expect(handler.processMutation(context, owners)).resolves.toEqual(expected);
+        await expect(handler.writeQueuedMutation(context, owners)).resolves.toEqual(expected);
         expect(phases).toEqual([
             'verify-authority',
             'completion',
@@ -172,7 +172,7 @@ describe('TopologyAppInboxHandler', () => {
         });
 
         await expect(
-            handler.processMutation(context, {
+            handler.writeQueuedMutation(context, {
                 configMutationService: {
                     read: vi.fn(async () => configRead()),
                     compute: vi.fn(() => computed),
@@ -234,7 +234,7 @@ describe('TopologyAppInboxHandler', () => {
             wakeQueue
         });
 
-        await expect(handler.processMutation(context, owners)).rejects.toMatchObject({
+        await expect(handler.writeQueuedMutation(context, owners)).rejects.toMatchObject({
             code: 'group-topology-config-idempotency-conflict'
         });
         expect(phases).toEqual(['verify-authority', 'completion']);
@@ -283,7 +283,7 @@ describe('TopologyAppInboxHandler', () => {
             }
         });
 
-        await expect(handler.processMutation(context, owners)).resolves.toMatchObject({
+        await expect(handler.writeQueuedMutation(context, owners)).resolves.toMatchObject({
             status: 'queued',
             outboxId: 'reconfigure-outbox'
         });

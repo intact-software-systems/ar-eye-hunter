@@ -119,7 +119,7 @@ export class GroupStateInboxHandler {
     }
 
     /** The queued command carries the ingress its enqueue captured; every attempt reuses those facts. */
-    async processGroupStateMutation(
+    async writeQueuedGroupStateMutation(
         context: AppInboxMessageContext<GroupStateInboxDurableResult>
     ): Promise<GroupStateInboxDurableResult | InactiveGroupPresenceResult> {
         return await this.writeCapturedMutation(context, decodeGroupStateInboxAuthority(context.enqueue.authority));

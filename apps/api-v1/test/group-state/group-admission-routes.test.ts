@@ -6,7 +6,7 @@ import type { AuthenticatedGroupMutationEnqueue } from '@shared-server/rallar-sy
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { GroupStateInboxDurableResult } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-result.ts';
 
-import type { ProcessGroupAppInbox } from '../../src/group-state/group-state-route-contracts.ts';
+import type { WriteGroupAppInbox } from '../../src/group-state/group-state-route-contracts.ts';
 import { toGroupStateCommand } from '../../src/group-state/to-group-state-command.ts';
 import { toGroupStateResponse } from '../../src/group-state/to-group-state-response.ts';
 import {
@@ -257,7 +257,7 @@ test('group admission routes retain every AppInbox envelope and actor override',
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
     const snapshot = createGroupStateRouteSnapshot('room-1');
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
     });
     const responses = [
         await postGroupStateMutation(runtime.app, `${API_BASE}/join`, {
@@ -313,7 +313,7 @@ test('group join route enqueues explicit join intent with authenticated actor', 
         const { app } = createRejectingGroupStateRouteTestRuntime({
             session: createLiveGroupStateRouteAuthSession('alice'),
             groupService: {},
-            processGroupAppInbox: captureGroupWrite(enqueued, toGroupStateWritten(snapshot))
+            writeGroupAppInbox: captureGroupWrite(enqueued, toGroupStateWritten(snapshot))
         });
         const response = await postGroupStateMutationWithHeaders(app, `${API_BASE}/join`, {
             headers: AUTHENTICATED_HEADERS,
@@ -359,7 +359,7 @@ test('group join-code route enqueues rotation workflow with authenticated actor'
         const { app } = createRejectingGroupStateRouteTestRuntime({
             session: createLiveGroupStateRouteAuthSession('alice'),
             groupService: {},
-            processGroupAppInbox: captureGroupWrite(enqueued, {
+            writeGroupAppInbox: captureGroupWrite(enqueued, {
                 status: 'ok',
                 result: { ...responseBody, event: null }
             })
@@ -408,7 +408,7 @@ async function verifyGroupInviteRoutes(): Promise<void> {
     const { app } = createRejectingGroupStateRouteTestRuntime({
         session: createLiveGroupStateRouteAuthSession('alice'),
         groupService: {},
-        processGroupAppInbox: captureGroupWrite(enqueued, toGroupStateWritten(snapshot))
+        writeGroupAppInbox: captureGroupWrite(enqueued, toGroupStateWritten(snapshot))
     });
     const createResponse = await postGroupStateMutationWithHeaders(app, `${API_BASE}/invites/bob`, {
         headers: AUTHENTICATED_HEADERS,
@@ -492,7 +492,7 @@ function assertGroupInviteEnvelopes(enqueued: AuthenticatedGroupMutationEnqueue[
 function captureGroupWrite(
     enqueued: AuthenticatedGroupMutationEnqueue[],
     durableResult: GroupStateInboxDurableResult
-): ProcessGroupAppInbox {
+): WriteGroupAppInbox {
     return (_authority, input) => {
         enqueued.push(input);
         return Promise.resolve(durableResult);

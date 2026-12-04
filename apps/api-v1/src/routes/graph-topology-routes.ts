@@ -53,13 +53,13 @@ import { readGroupFormationView, type ReadGroupFormationViewDependencies } from 
 
 const GROUP_TOPOLOGY_PATH = '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology';
 
-export type ProcessTopologyAppInbox = (
+export type WriteTopologyAppInbox = (
     authority: IssuedAuthSession,
     reservation: TopologyInboxService.HttpCommandReservation
 ) => Promise<TopologyAppInboxResult>;
 
 export interface GraphTopologyAppInboxService {
-    processAuthenticatedHttpEntryUntilCompletionResult(
+    writeAuthenticatedHttpEntryUntilCompletionResult(
         reservation: TopologyInboxService.HttpCommandReservation,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, TopologyAppInboxResult>>;
@@ -98,7 +98,7 @@ export interface GraphTopologyRouteDependencies {
     readonly graphDiagnostics: GraphTopologyRouteGraphDiagnostics;
     readonly topologyQuery: GraphTopologyRouteQuery;
     readonly topologyPlanning: GraphTopologyRoutePlanning;
-    readonly processTopologyAppInbox: ProcessTopologyAppInbox;
+    readonly writeTopologyAppInbox: WriteTopologyAppInbox;
     readonly requireApiAuthSession: (
         req: { header(name: string): string | undefined; }
     ) => Promise<IssuedAuthSession>;
@@ -611,7 +611,7 @@ async function writeTopologyAppInboxCommand(
         requestId: input.requestId,
         payload: input.payload
     });
-    return await input.dependencies.processTopologyAppInbox(input.authSession, {
+    return await input.dependencies.writeTopologyAppInbox(input.authSession, {
         operation: input.payload.operation,
         requestId: input.requestId,
         traceId: input.traceId,
@@ -632,12 +632,12 @@ async function writeTopologyAppInboxCommand(
     });
 }
 
-export async function processTopologyAppInbox(
+export async function writeTopologyAppInbox(
     service: GraphTopologyAppInboxService,
     authority: IssuedAuthSession,
     reservation: TopologyInboxService.HttpCommandReservation
 ): Promise<TopologyAppInboxResult> {
-    const result = await service.processAuthenticatedHttpEntryUntilCompletionResult(
+    const result = await service.writeAuthenticatedHttpEntryUntilCompletionResult(
         reservation,
         authority
     );

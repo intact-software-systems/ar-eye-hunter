@@ -165,7 +165,7 @@ async function writeTopologyAppInboxCommand(
     });
     runtime.armBarrier();
     const result = await runtime.runUntilCompletion(() =>
-        runtime.topology.processAuthenticatedEntryUntilCompletionResult(
+        runtime.topology.writeAuthenticatedEntryUntilCompletionResult(
             {
                 traceId: 'trace-test-fixture',
                 type: input.command === 'put-config'
