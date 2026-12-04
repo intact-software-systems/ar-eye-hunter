@@ -1,4 +1,4 @@
-import type { GroupMove } from '@shared/api/mutation/group-move.ts';
+import { GROUP_MOVE_PROPOSAL_TTL_MS, type GroupMove } from '@shared/api/mutation/group-move.ts';
 
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
 import { AppOutboxType } from '../../app-outbox/app-outbox-type.ts';
@@ -10,10 +10,12 @@ import {
 } from '../../websocket/outbox/compute-view-invalidation-publication.ts';
 
 import {
+    decodeGroupMoveDeadline,
     groupMoveDeadlineDueAt,
     toGroupMoveDeadline,
     toGroupMoveDeadlineRoute,
     type GroupMoveDeadline,
+    type GroupMoveDepartureDeadline,
     type GroupMoveHistoryDeadline
 } from './group-move-deadline.ts';
 
@@ -63,6 +65,20 @@ export function computeGroupMoveHistoryPublication(
         principalIds: command.principalIds,
         changeId: computeSha256CanonicalJson(command)
     });
+}
+
+export interface GroupMoveDepartureSignalInput extends Omit<GroupMoveDepartureDeadline, 'kind'> {
+    readonly serviceId: string;
+    readonly traceId: string;
+}
+
+export function computeGroupMoveDepartureSignal(input: GroupMoveDepartureSignalInput): AppOutboxInsert {
+    const { serviceId, traceId, ...departure } = input;
+    // No proposal outlives its TTL, so a departure older than that can cancel nothing.
+    return computeMoveDeadline(
+        { createdAtEpochMs: departure.departedAtEpochMs, retentionMs: GROUP_MOVE_PROPOSAL_TTL_MS, serviceId, traceId },
+        decodeGroupMoveDeadline({ ...departure, kind: 'participant-departure' })
+    );
 }
 
 function computeMoveDeadline(input: GroupMovePublicationFacts, deadline: GroupMoveDeadline): AppOutboxInsert {

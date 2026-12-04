@@ -79,7 +79,11 @@ export namespace GroupMoveService {
         readonly storage: GroupMoveRepository.Read | null;
     }
     export type ExpiryComputed =
-        | { readonly kind: 'proposal-expiry'; readonly result: GroupMove | null; readonly mutation: Computed | null; }
+        | {
+            readonly kind: 'proposal-expiry' | 'participant-departure';
+            readonly result: GroupMove | null;
+            readonly mutation: Computed | null;
+        }
         | { readonly kind: 'terminal-retention'; readonly result: null; readonly publication: GuardedViewPublication; };
     export interface AdmissionInput {
         readonly command: GroupMoveCommand;
@@ -330,9 +334,10 @@ export class GroupMoveService {
     }
 
     async readExpiry(command: GroupMoveDeadline, traceId: string): Promise<GroupMoveService.ExpiryRead> {
-        const previous = 'expiresAtEpochMs' in command ? await this.dependencies.moves.find(command) : null;
-        const matches = previous !== null && 'expiresAtEpochMs' in command &&
-            previous.value.move.createdAtEpochMs === command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS;
+        const readsMove = !('kind' in command) || command.kind === 'participant-departure';
+        const previous = readsMove ? await this.dependencies.moves.find(command) : null;
+        const matches = previous !== null && (!('expiresAtEpochMs' in command) ||
+            previous.value.move.createdAtEpochMs === command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS);
         return {
             command,
             serviceId: this.config.serviceId,

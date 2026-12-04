@@ -139,13 +139,15 @@ describe('group moves through AppInbox', () => {
             await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
         }
         await deliver('organizer-left');
-        const cancelled = await act('confirm');
-        expect(cancelled).toMatchObject({ status: 'cancelled', reason: 'source-roster-changed', completedAtEpochMs: harness.nowEpochMs });
         const after = invalidations();
         expect(after).toHaveLength(before + 1);
         await deliver('organizer-left-replayed');
         expect(invalidations()).toEqual(after);
-        expect(await act('confirm')).toEqual(cancelled);
+        expect(await act('confirm')).toMatchObject({
+            status: 'cancelled',
+            reason: 'source-roster-changed',
+            completedAtEpochMs: harness.nowEpochMs
+        });
     });
 
     it('keeps the exact actor session in logical command identity', () => {

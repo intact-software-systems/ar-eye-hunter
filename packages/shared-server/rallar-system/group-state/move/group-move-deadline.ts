@@ -1,4 +1,9 @@
-import { requireEpoch, requireExactKeys, requireRecord } from '@shared/api/exact-object-decoding.ts';
+import {
+    requireEpoch,
+    requireExactKeys,
+    requirePositiveInteger,
+    requireRecord
+} from '@shared/api/exact-object-decoding.ts';
 import { decodeGroupMoveClaim, moveIdentifier, type GroupMoveClaim } from '@shared/api/mutation/decode-group-move.ts';
 import { GROUP_MOVE_MAX_SESSIONS, type GroupMove } from '@shared/api/mutation/group-move.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
@@ -20,19 +25,38 @@ export interface GroupMoveHistoryDeadline extends GroupMoveClaim {
     readonly principalIds: readonly string[];
 }
 
-export type GroupMoveDeadline = GroupMoveProposalDeadline | GroupMoveHistoryDeadline;
+/** A pinned participant's presence generation ended; due at the instant its presence command committed it. */
+export interface GroupMoveDepartureDeadline extends GroupMoveClaim {
+    readonly kind: 'participant-departure';
+    readonly sessionId: string;
+    readonly generationId: string;
+    readonly generationVersion: number;
+    readonly departedAtEpochMs: number;
+}
+
+export type GroupMoveDeadline = GroupMoveProposalDeadline | GroupMoveHistoryDeadline | GroupMoveDepartureDeadline;
 
 export function decodeGroupMoveDeadline(value: unknown): GroupMoveDeadline {
     const record = requireRecord(value, 'Group move deadline');
     const claim = decodeGroupMoveClaim({ source: record.source, moveId: record.moveId });
     if (!Object.hasOwn(record, 'kind')) {
-        requireExactKeys(record, ['source', 'moveId', 'expiresAtEpochMs'], 'Group move proposal deadline');
-        requireEpoch(record.expiresAtEpochMs, 'Move proposal expiry');
-        if (record.expiresAtEpochMs === 0) {
-            throw new TypeError('Move proposal expiry must be positive');
-        }
-        return { ...claim, expiresAtEpochMs: record.expiresAtEpochMs };
+        return decodeProposalDeadline(record, claim);
     }
+    return record.kind === 'participant-departure'
+        ? decodeDepartureDeadline(record, claim)
+        : decodeHistoryDeadline(record, claim);
+}
+
+function decodeProposalDeadline(record: Record<string, unknown>, claim: GroupMoveClaim): GroupMoveProposalDeadline {
+    requireExactKeys(record, ['source', 'moveId', 'expiresAtEpochMs'], 'Group move proposal deadline');
+    requireEpoch(record.expiresAtEpochMs, 'Move proposal expiry');
+    if (record.expiresAtEpochMs === 0) {
+        throw new TypeError('Move proposal expiry must be positive');
+    }
+    return { ...claim, expiresAtEpochMs: record.expiresAtEpochMs };
+}
+
+function decodeHistoryDeadline(record: Record<string, unknown>, claim: GroupMoveClaim): GroupMoveHistoryDeadline {
     requireExactKeys(record, [
         'kind',
         'source',
@@ -66,6 +90,29 @@ export function decodeGroupMoveDeadline(value: unknown): GroupMoveDeadline {
         completedAtEpochMs,
         dueAtEpochMs,
         principalIds
+    };
+}
+
+function decodeDepartureDeadline(record: Record<string, unknown>, claim: GroupMoveClaim): GroupMoveDepartureDeadline {
+    requireExactKeys(record, [
+        'kind',
+        'source',
+        'moveId',
+        'sessionId',
+        'generationId',
+        'generationVersion',
+        'departedAtEpochMs'
+    ], 'Group move departure');
+    const { generationVersion, departedAtEpochMs } = record;
+    requireEpoch(generationVersion, 'Departed presence generation version');
+    requirePositiveInteger(departedAtEpochMs, 'Move participant departure');
+    return {
+        ...claim,
+        kind: 'participant-departure',
+        sessionId: moveIdentifier(record.sessionId),
+        generationId: moveIdentifier(record.generationId),
+        generationVersion,
+        departedAtEpochMs
     };
 }
 
@@ -103,5 +150,16 @@ export function toGroupMoveDeadlineRoute(command: GroupMoveDeadline): Key {
 }
 
 export function groupMoveDeadlineDueAt(command: GroupMoveDeadline): number {
-    return 'expiresAtEpochMs' in command ? command.expiresAtEpochMs : command.dueAtEpochMs;
+    if (!('kind' in command)) {
+        return command.expiresAtEpochMs;
+    }
+    return command.kind === 'terminal-retention' ? command.dueAtEpochMs : command.departedAtEpochMs;
+}
+
+/** A departure is due at the instant it was committed; every other deadline lies after its commit. */
+export function isGroupMoveDeadlineDueAsCommitted(command: GroupMoveDeadline, committedAtEpochMs: number): boolean {
+    const dueAtEpochMs = groupMoveDeadlineDueAt(command);
+    return 'kind' in command && command.kind === 'participant-departure'
+        ? dueAtEpochMs === committedAtEpochMs
+        : dueAtEpochMs > committedAtEpochMs;
 }

@@ -19,7 +19,11 @@ import {
 import { computeGroupMoveAdmission, type GroupMoveAdmissionResult } from './compute-group-move-admission.ts';
 import { computeGroupMove, type GroupMoveRejection } from './compute-group-move.ts';
 import { decodeGroupMoveRecord, type GroupMoveRecord } from './group-move-codec.ts';
-import type { GroupMoveHistoryDeadline } from './group-move-deadline.ts';
+import type {
+    GroupMoveDepartureDeadline,
+    GroupMoveHistoryDeadline,
+    GroupMoveProposalDeadline
+} from './group-move-deadline.ts';
 import { computeGroupMoveHistoryPublication, computeGroupMovePublication } from './group-move-outbox.ts';
 import { computeGroupMoveStorage } from './group-move-repository.ts';
 import type { GroupMoveService } from './group-move-service.ts';
@@ -152,13 +156,23 @@ export function validateGroupMoveMutation(
 }
 
 export function computeGroupMoveExpiry(read: GroupMoveService.ExpiryRead): GroupMoveService.ExpiryComputed {
-    if ('kind' in read.command) {
-        return computeHistoryExpiry(read, read.command);
+    const { command } = read;
+    if (!('kind' in command)) {
+        return computeProposalExpiry(read, command);
     }
+    return command.kind === 'terminal-retention'
+        ? computeHistoryExpiry(read, command)
+        : computeDepartureCancel(read, command);
+}
+
+function computeProposalExpiry(
+    read: GroupMoveService.ExpiryRead,
+    command: GroupMoveProposalDeadline
+): GroupMoveService.ExpiryComputed {
     const previous = read.storage?.record?.value;
     if (
-        !previous || previous.move.createdAtEpochMs !== read.command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
-        previous.move.expiresAtEpochMs !== read.command.expiresAtEpochMs
+        !previous || previous.move.createdAtEpochMs !== command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
+        previous.move.expiresAtEpochMs !== command.expiresAtEpochMs
     ) {
         return { kind: 'proposal-expiry', result: null, mutation: null };
     }
@@ -174,13 +188,39 @@ export function computeGroupMoveExpiry(read: GroupMoveService.ExpiryRead): Group
         reason: 'proposal-expired',
         completedAtEpochMs: read.nowEpochMs
     };
+    return { kind: 'proposal-expiry', result, mutation: computeTerminalWrite(read, result) };
+}
+
+/** Any pinned participant, not only the organizer: the pinned cohort broke, so the move can no longer commit. */
+function computeDepartureCancel(
+    read: GroupMoveService.ExpiryRead,
+    command: GroupMoveDepartureDeadline
+): GroupMoveService.ExpiryComputed {
+    const move = read.storage?.record?.value.move ?? null;
+    const pinned = move?.participants.some((participant) =>
+        participant.sessionId === command.sessionId && participant.generationId === command.generationId &&
+        participant.generationVersion === command.generationVersion
+    );
+    if (move === null || move.status !== 'proposed' || read.nowEpochMs >= move.expiresAtEpochMs || !pinned) {
+        return { kind: 'participant-departure', result: move, mutation: null };
+    }
+    const result: GroupMove = {
+        ...move,
+        status: 'cancelled',
+        reason: 'source-roster-changed',
+        completedAtEpochMs: read.nowEpochMs
+    };
+    return { kind: 'participant-departure', result, mutation: computeTerminalWrite(read, result) };
+}
+
+function computeTerminalWrite(read: GroupMoveService.ExpiryRead, result: GroupMove): GroupMoveService.Computed {
     const storage = computeGroupMoveStorage({
         read: read.storage!,
         record: { move: result, credentials: [] },
         terminalRetentionMs: read.finishedRetentionMs
     });
     const prepared = storage.fold((rejection) => {
-        throw new TypeError(`Expiry claim invariant: ${rejection.message}`);
+        throw new TypeError(`Terminal move claim invariant: ${rejection.message}`);
     }, (value) => value);
     const publication = computeGroupMovePublication({
         move: result,
@@ -189,21 +229,17 @@ export function computeGroupMoveExpiry(read: GroupMoveService.ExpiryRead): Group
         retentionMs: read.finishedRetentionMs,
         serviceId: read.serviceId,
         traceId: read.traceId,
-        previousStatus: previous.move.status
+        previousStatus: 'proposed'
     });
     return {
-        kind: 'proposal-expiry',
         result,
-        mutation: {
-            result,
-            authority: null,
-            admissions: [],
-            outbox: publication.outbox,
-            storage: computeRuntimeStateGuardedBatchWrite({
-                ...prepared,
-                effects: [...prepared.effects, ...publication.provenance]
-            })
-        }
+        authority: null,
+        admissions: [],
+        outbox: publication.outbox,
+        storage: computeRuntimeStateGuardedBatchWrite({
+            ...prepared,
+            effects: [...prepared.effects, ...publication.provenance]
+        })
     };
 }
 

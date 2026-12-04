@@ -41,6 +41,7 @@ import {
     decodeGroupMoveDeadline,
     GROUP_MOVE_DEADLINE_TOPIC,
     groupMoveDeadlineDueAt,
+    isGroupMoveDeadlineDueAsCommitted,
     toGroupMoveDeadlineRoute,
     type GroupMoveDeadline
 } from './group-move-deadline.ts';
@@ -110,17 +111,17 @@ export function registerGroupMoveInbox(registry: AppInboxHandlerRegistry, input:
         type: AppInboxType.GROUP_MOVE_EXPIRE,
         decodeCommand: decodeGroupMoveDeadline,
         encodeResult: (result: GroupMove | null) => encodeAppInboxResult(result, 'Group move expiry result'),
-        handle: (command, context) => expireGroupMove(input, command, context)
+        handle: (command, context) => writeQueuedGroupMoveDeadline(input, command, context)
     });
     registry.registerHandler({
         type: AppInboxType.GROUP_MOVE,
         decodeCommand: decodeGroupMoveCommand,
         encodeResult: (result: GroupMove) => encodeAppInboxResult(result, 'Group move result'),
-        handle: (command, context) => handleGroupMove(input, command, context)
+        handle: (command, context) => writeQueuedGroupMove(input, command, context)
     });
 }
 
-async function expireGroupMove(
+async function writeQueuedGroupMoveDeadline(
     input: RegisterGroupMoveInboxInput,
     command: GroupMoveDeadline,
     context: AppInboxMessageContext<GroupMove | null>
@@ -165,7 +166,7 @@ async function expireGroupMove(
     return result;
 }
 
-async function handleGroupMove(
+async function writeQueuedGroupMove(
     input: RegisterGroupMoveInboxInput,
     command: GroupMoveCommand,
     context: AppInboxMessageContext<GroupMove>
@@ -256,7 +257,7 @@ export function installGroupMoveDeadline(input: InstallGroupMoveDeadlineInput): 
                 !jsonEquals(message.route, key) || message.id.msgId !== key.resourceId ||
                 message.targets !== undefined ||
                 message.payload.typeId !== AppOutboxType.GROUP_MOVE_DEADLINE ||
-                groupMoveDeadlineDueAt(command) <= message.id.ts ||
+                !isGroupMoveDeadlineDueAsCommitted(command, message.id.ts) ||
                 message.constraints?.expiresAtMs === undefined ||
                 message.constraints.expiresAtMs <= groupMoveDeadlineDueAt(command)
             ) {
