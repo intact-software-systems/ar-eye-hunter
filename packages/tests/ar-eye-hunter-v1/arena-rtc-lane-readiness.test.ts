@@ -7,10 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 describe('AR Eye RTC lane readiness', () => {
     const arena = new ArenaRuntimeTestHarness();
     beforeEach(() => arena.reset());
-    afterEach(() => {
-        arena.dispose();
-        vi.useRealTimers();
-    });
+    afterEach(() => arena.dispose());
 
     it('keeps dialing the room\'s lanes after the match starts, so a peer the topology names later is reached', async () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
