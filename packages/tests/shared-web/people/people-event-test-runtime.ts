@@ -97,7 +97,7 @@ vi.mock(import('@shared/repository/client-state-snapshots-repository.ts'), () =>
     getAllClientStateSnapshots: peopleEventMocks.getAllClientStateSnapshots
 }));
 
-vi.mock(import('@shared/repository/client-co-member-views-repository.ts'), () => ({
+vi.mock(import('@shared-web/browser/state-cache/client-co-member-views-repository.ts'), () => ({
     getAllClientCoMemberViews: peopleEventMocks.getAllClientCoMemberViews
 }));
 

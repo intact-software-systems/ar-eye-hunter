@@ -1,4 +1,4 @@
-import { configureClientCoMemberViewRepository } from '@shared/repository/client-co-member-views-repository.ts';
+import { configureClientCoMemberViewRepository } from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import { configureSharedStateRepositories } from '@shared/repository/configure-shared-state-repositories.ts';
 import { configureOverlayRepositories } from '@shared/repository/overlays-repository.ts';
 import { configureRttRepository } from '@shared/repository/rtt-repository.ts';

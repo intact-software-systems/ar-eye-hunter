@@ -1,9 +1,8 @@
-import type { ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import * as clientCoMemberViews from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
+import type { ClientCoMemberView, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
-import * as clientCoMemberViews from '@shared/repository/client-co-member-views-repository.ts';
 import * as clientSnapshots from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupSnapshots from '@shared/repository/group-state-snapshots-repository.ts';
 

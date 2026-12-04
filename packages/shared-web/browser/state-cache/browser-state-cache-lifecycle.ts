@@ -1,19 +1,18 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ClientInfo } from '@shared/api/api-config.ts';
-import { toClientCoMemberView, type ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import { toClientCoMemberView, type ClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { AsyncNotifications } from '@shared/cache/async-notifications.ts';
 import { StateSnapshotAssembly } from '@shared/services/state-snapshot-assembly.ts';
 // dprint-ignore
+import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import {
     DEFAULT_STATE_APPLICATION_ID,
     DEFAULT_STATE_WORKSPACE_ID,
     type StateScope
 } from '@shared/api/state-types.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
-import * as clientCoMemberViewsRepository from '@shared/repository/client-co-member-views-repository.ts';
 import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import type { GroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';

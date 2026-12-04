@@ -2,7 +2,7 @@ import { DEFAULT_STATE_HEARTBEAT_TTL_MSECS } from '@shared-web/browser/session/r
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
+import type { ClientCoMemberView } from '@shared/api/client-types.ts';
 import {
     isGroupActive,
     isSessionInGroup,

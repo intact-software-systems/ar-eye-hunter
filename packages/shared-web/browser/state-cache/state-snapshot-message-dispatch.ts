@@ -1,13 +1,13 @@
+import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import {
     parseAuthoritativeClientSnapshot,
     parseAuthoritativeGroupSnapshot
 } from '@shared/api/authoritative-state-validation.ts';
-import { decodeClientCoMemberView, type ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
+import { decodeClientCoMemberView, type ClientCoMemberView } from '@shared/api/client-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { CompletedStateSnapshot } from '@shared/api/state-snapshot-page.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import * as clientCoMemberViewsRepository from '@shared/repository/client-co-member-views-repository.ts';
 import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 

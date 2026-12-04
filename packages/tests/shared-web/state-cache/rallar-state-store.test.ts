@@ -1,15 +1,15 @@
 import { BrowserFacadeRuntimeState } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { RoomStateStore } from '@shared-web/browser/rooms/room-state-store.ts';
+import { setClientCoMemberViews } from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import {
     createRallarStateCacheReadPort,
     RallarStateStore,
     type RallarStateCacheReadPort
 } from '@shared-web/browser/state-cache/rallar-state-store.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import { toClientCoMemberView } from '@shared/api/client-co-member-view.ts';
+import { toClientCoMemberView } from '@shared/api/client-types.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
-import { setClientCoMemberViews } from '@shared/repository/client-co-member-views-repository.ts';
 import { setClientStateSnapshots } from '@shared/repository/client-state-snapshots-repository.ts';
 import { createPassThroughGroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
 import {

@@ -27,6 +27,7 @@ import { browserDeliveryComposition } from '@shared-web/browser/composition/brow
 import * as browserMiddleware from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { createRallarFacade } from '@shared-web/browser/rallar.ts';
+import { configureClientCoMemberViewRepository } from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import { acceptAuthoritativeGroupStateSnapshot } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
 import { readStateGroupSnapshot } from '@shared-web/browser/state-read/point-read.ts';
 import { RtcGroupSnapshotRefresh } from '@shared-web/browser/state-read/rtc-group-snapshot-refresh.ts';
@@ -52,7 +53,6 @@ import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import type { ReadableKeyedValues } from '@shared/cache/RepositoryInterfaces.ts';
 import { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 import { WebRtcOverlayMulticastService } from '@shared/multicast/web-rtc-overlay-multicast-service.ts';
-import { configureClientCoMemberViewRepository } from '@shared/repository/client-co-member-views-repository.ts';
 import { configureClientStateSnapshotRepository } from '@shared/repository/client-state-snapshots-repository.ts';
 import {
     configureGroupStateSnapshotRepository,

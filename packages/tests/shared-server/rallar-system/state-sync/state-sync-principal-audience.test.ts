@@ -14,8 +14,7 @@ import {
 import { resolveStateSyncRecipients } from '@shared-server/rallar-system/state-sync/state-sync-routing.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
-import { toClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type { ClientEvent, ClientSnapshot } from '@shared/api/client-types.ts';
+import { toClientCoMemberView, type ClientEvent, type ClientSnapshot } from '@shared/api/client-types.ts';
 import type { AuditStamp, GroupSnapshot } from '@shared/api/group-types.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 

@@ -1,5 +1,4 @@
-import { decodeClientCoMemberView, toClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import { decodeClientCoMemberView, toClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
 import { describe, expect, it } from 'vitest';
 import { createClientSnapshot } from '../../shared-server/rallar-system/state-sync/http/rest-state-snapshot-read-test-fixtures.ts';
 

@@ -3,8 +3,13 @@ import {
     validateAuthoritativeClientSnapshot,
     validateAuthoritativeGroupSnapshot
 } from '@shared/api/authoritative-state-validation.ts';
-import { decodeClientCoMemberView, type ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type { ClientEvent, ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
+import {
+    decodeClientCoMemberView,
+    type ClientCoMemberView,
+    type ClientEvent,
+    type ClientPrincipalRef,
+    type ClientSnapshot
+} from '@shared/api/client-types.ts';
 import { validateGroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupEvent, GroupRef, GroupSnapshot, GroupStateCausalRevision } from '@shared/api/group-types.ts';
 import type {

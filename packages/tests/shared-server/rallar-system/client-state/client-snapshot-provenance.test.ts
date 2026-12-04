@@ -34,7 +34,7 @@ import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-run
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
 import { validateAuthoritativeClientSnapshot } from '@shared/api/authoritative-state-validation.ts';
-import { decodeClientCoMemberView } from '@shared/api/client-co-member-view.ts';
+import { decodeClientCoMemberView } from '@shared/api/client-types.ts';
 import type { GroupMember } from '@shared/api/group-types.ts';
 import { computeStateSnapshotPages, decodeStateSnapshotPage, type StateSnapshotPage } from '@shared/api/state-snapshot-page.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -140,8 +140,8 @@ describe('client snapshot producer provenance', () => {
         expect(view!.provenance).toEqual({ admittedAudience: ['bob-session'], recipientScope: SCOPE });
         const viewPage = requireSnapshotPage(view!.message);
         expect(viewPage.count).toBe(1);
-        const resource: unknown = JSON.parse(viewPage.chunk);
-        expect(Object.keys(resource as object).sort()).toEqual([
+        const resource: object = JSON.parse(viewPage.chunk);
+        expect(Object.keys(resource).sort()).toEqual([
             'applicationId',
             'displayName',
             'isOnline',

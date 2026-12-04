@@ -45,7 +45,7 @@ vi.mock('@shared/repository/client-state-snapshots-repository.ts', () => ({
     }
 }));
 
-vi.mock('@shared/repository/client-co-member-views-repository.ts', () => ({
+vi.mock('@shared-web/browser/state-cache/client-co-member-views-repository.ts', () => ({
     getAllClientCoMemberViews: () => {
         requireConfiguredRepositories();
         return [];

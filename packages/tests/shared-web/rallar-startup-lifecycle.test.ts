@@ -153,7 +153,7 @@ vi.mock(
     })
 );
 
-vi.mock(import('@shared/repository/client-co-member-views-repository.ts'), () => ({
+vi.mock(import('@shared-web/browser/state-cache/client-co-member-views-repository.ts'), () => ({
     getAllClientCoMemberViews: vi.fn(() => [])
 }));
 

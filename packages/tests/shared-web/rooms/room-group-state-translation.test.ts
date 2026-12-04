@@ -4,8 +4,7 @@ import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-cont
 import { resolveBrowserRoomTransportTarget, toRallarRoomState, toRallarRoomSummary } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
-import { toClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import { toClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import {

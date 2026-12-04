@@ -8,12 +8,7 @@ import {
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
-import type { ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type {
-    ClientEvent,
-    ClientPrincipalRef,
-    ClientSnapshot
-} from '@shared/api/client-types.ts';
+import type { ClientCoMemberView, ClientEvent, ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type {
     GroupRef,

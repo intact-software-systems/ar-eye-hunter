@@ -1,10 +1,10 @@
-import { toClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type {
-    ClientEvent,
-    ClientInstance,
-    ClientPrincipal,
-    ClientSession,
-    ClientSnapshot
+import {
+    toClientCoMemberView,
+    type ClientEvent,
+    type ClientInstance,
+    type ClientPrincipal,
+    type ClientSession,
+    type ClientSnapshot
 } from '@shared/api/client-types.ts';
 import { computeRuntimeStateObservations } from '../../../../runtime-state/observation/runtime-state-observation.ts';
 import { computeWsOutboxInsert } from '../../../app-outbox/app-outbox-insert.ts';

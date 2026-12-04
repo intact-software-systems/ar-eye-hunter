@@ -12,15 +12,14 @@ import {
     type BrowserStateCacheLifecycle,
     type StateCacheChangeListener
 } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
+import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import type { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
-import { toClientCoMemberView, type ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import { toClientCoMemberView, type ClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
-import * as clientCoMemberViewsRepository from '@shared/repository/client-co-member-views-repository.ts';
 import { toClientStateSnapshotRepositoryKey } from '@shared/repository/client-state-snapshot-repository-key.ts';
 import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';

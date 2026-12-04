@@ -1,5 +1,4 @@
-import type { ClientCoMemberView } from '@shared/api/client-co-member-view.ts';
-import type { ClientPrincipalRef } from '@shared/api/client-types.ts';
+import type { ClientCoMemberView, ClientPrincipalRef } from '@shared/api/client-types.ts';
 import {
     configureObservableLatestRepository,
     newObservableLatestRepositoryToken,
@@ -12,9 +11,9 @@ import {
 } from '@shared/cache/observable/observable-latest-repository.ts';
 import type { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
 import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
+import { toClientStateSnapshotRepositoryKey } from '@shared/repository/client-state-snapshot-repository-key.ts';
+import { decideStateSnapshotRevision } from '@shared/repository/state-snapshot-revision.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { toClientStateSnapshotRepositoryKey } from './client-state-snapshot-repository-key.ts';
-import { decideStateSnapshotRevision } from './state-snapshot-revision.ts';
 
 /** Another principal's latest co-member view; the caller's own snapshot lives in the client snapshot repository. */
 export type ClientCoMemberViewRepositoryOptions =
