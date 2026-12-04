@@ -6,6 +6,7 @@ import {
 } from '../persistence/indexed-db-request.ts';
 import type { IndexedDbStoreDefinition } from '../persistence/open-indexed-db.ts';
 import {
+    decodeStoredResourceEntry,
     decodeStoredResourceEntryValue,
     type StoredResourceEntry
 } from './indexed-db-queue-box-entry-codec.ts';
@@ -13,6 +14,7 @@ import { isStoredQueueEntryExpired } from './indexed-db-queue-box-entry.ts';
 import type { ResourceInboxWorkPage } from './queue-box-types.ts';
 import { readCountedIndexedDbEntries, readNextIndexedDbDueEntries } from './read-indexed-db-due-entries.ts';
 import { isResourceInboxTopicSelected } from './resource-inbox/is-resource-inbox-topic-selected.ts';
+import { toResourceEntryDueInstant } from './resource-inbox/resource-inbox-claim-order.ts';
 import { EntityStatus, NEW_AND_RETRY_STATUSES, type ResourceEntryKeyString } from './ResourceEntry.ts';
 
 interface ReadStoredQueueEntriesByTypesAndStatusesInput {
@@ -31,8 +33,8 @@ interface ReadStoredQueueLeaseSweepEntriesInput {
     /** Absent permits every topic; a row of another topic is read past and not returned. */
     readonly allowedTopicIds: ReadonlySet<string> | undefined;
     readonly maxToCountPerType: number;
-    /** Rows one step asks for: more than the sweep takes, since most reservations it reads are live. */
-    readonly maxToReadPerPage: number;
+    /** Rows the first step asks for: more than the sweep takes, since most reservations it reads are live. */
+    readonly maxToReadFirst: number;
     /** Whether the sweep can take the row: one it cannot is returned but read past without counting. */
     readonly isCounted: (stored: StoredResourceEntry) => boolean;
 }
@@ -43,6 +45,12 @@ interface ReadStoredQueueWorkPagesInput {
     readonly requests: readonly ResourceInboxWorkPage.Request[];
     /** The store's clock: a `due` page reads past the rows expired at this instant. */
     readonly now: Temporal.Instant;
+}
+
+export interface StoredQueueWorkPage {
+    readonly entries: readonly StoredResourceEntry[];
+    /** `ResourceInboxWorkPage.expiredBoundDueTs`. */
+    readonly expiredBoundDueTs: Temporal.Instant | null;
 }
 
 interface ReadExpiredStoredQueueEntriesInput {
@@ -131,11 +139,11 @@ export function toIndexedDbQueueStoreDefinition(name: string): IndexedDbStoreDef
 /**
  * Every request is answered exactly as a single-page read would, from one readonly transaction, so a
  * readiness scan across statuses and work types costs one round trip over one store snapshot. A `due` page reads
- * past the rows expired at `now`, as a due claim does.
+ * past the rows expired at `now`, as a due claim does, as far as its bound of expired rows.
  */
 export async function readStoredQueueWorkPages(
     { db, storeName, requests, now }: ReadStoredQueueWorkPagesInput
-): Promise<readonly (readonly StoredResourceEntry[])[]> {
+): Promise<readonly StoredQueueWorkPage[]> {
     if (requests.length === 0) {
         return [];
     }
@@ -146,10 +154,10 @@ export async function readStoredQueueWorkPages(
             key: store.index(INDEXED_DB_QUEUE_WORK_INDEX_NAME),
             due: store.index(INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME)
         };
-        return await Promise.all(requests.map((request) =>
+        return await Promise.all(requests.map(async (request) =>
             request.order === 'key'
-                ? readStoredQueueKeyPage(indexes.key, request)
-                : readStoredQueueDuePage(indexes, request, now)
+                ? { entries: await readStoredQueueKeyPage(indexes.key, request), expiredBoundDueTs: null }
+                : await readStoredQueueDuePage(indexes, request, now)
         ));
     });
 }
@@ -167,8 +175,9 @@ async function readStoredQueueDuePage(
     indexes: StoredQueueWorkIndexes,
     request: ResourceInboxWorkPage.Request,
     now: Temporal.Instant
-): Promise<StoredResourceEntry[]> {
-    const isLive = (stored: StoredResourceEntry) => !isStoredQueueEntryExpired(stored, now);
+): Promise<StoredQueueWorkPage> {
+    const isExpired = (stored: StoredResourceEntry) => isStoredQueueEntryExpired(stored, now);
+    const isLive = (stored: StoredResourceEntry) => !isExpired(stored);
     const read = await readCountedIndexedDbEntries({
         readNext: (after, maxToRead) =>
             NEW_AND_RETRY_STATUSES.has(request.status)
@@ -186,11 +195,17 @@ async function readStoredQueueDuePage(
                     cursor: toKeyPageCursor(request, after)
                 }),
         maxToCount: request.maxToRead,
-        maxToReadPerPage: request.maxToRead,
+        maxToReadFirst: request.maxToRead,
         allowedTopicIds: undefined,
-        isCounted: isLive
+        isCounted: isLive,
+        isBounded: isExpired
     });
-    return read.filter(isLive);
+    return {
+        entries: read.entries.filter(isLive),
+        expiredBoundDueTs: read.boundEntry === null
+            ? null
+            : toResourceEntryDueInstant(decodeStoredResourceEntry(read.boundEntry))
+    };
 }
 
 async function readStoredQueueKeyPage(
@@ -309,7 +324,7 @@ export async function readStoredQueueLeaseSweepEntries(
     const requests = [...input.typeIds].map((typeId): ResourceInboxWorkPage.Request => ({
         typeId,
         status: EntityStatus.RESERVED,
-        maxToRead: input.maxToReadPerPage,
+        maxToRead: input.maxToReadFirst,
         order: 'key',
         cursor: null
     }));
@@ -317,20 +332,21 @@ export async function readStoredQueueLeaseSweepEntries(
         return [];
     }
     const transaction = input.db.transaction(input.storeName, 'readonly');
-    const pages = await readIndexedDbTransaction(transaction, async () => {
+    const reads = await readIndexedDbTransaction(transaction, async () => {
         const index = transaction.objectStore(input.storeName).index(INDEXED_DB_QUEUE_WORK_INDEX_NAME);
         return await Promise.all(requests.map((request) =>
             readCountedIndexedDbEntries({
                 readNext: (after, maxToRead) =>
                     readStoredQueueKeyPage(index, { ...request, maxToRead, cursor: toKeyPageCursor(request, after) }),
                 maxToCount: input.maxToCountPerType,
-                maxToReadPerPage: input.maxToReadPerPage,
+                maxToReadFirst: input.maxToReadFirst,
                 allowedTopicIds: input.allowedTopicIds,
-                isCounted: input.isCounted
+                isCounted: input.isCounted,
+                isBounded: () => false
             })
         ));
     });
-    return pages.flat();
+    return reads.flatMap((read) => read.entries);
 }
 
 export async function readExpiredStoredQueueEntries(

@@ -147,7 +147,7 @@ export async function readALOutboundWorkReadyAt(
         pageSize: AL_OUTBOUND_WORK_PAGE_SIZE,
         leaseMs: AL_OUTBOUND_WORK_LEASE_MS,
         leaseSweeps: deferral.leaseSweeps,
-        readHeldUntilMs: (entry) => deferral.dequeue.types.has(entry.typeId) ? deferral.dequeue.readyAtMs : undefined
+        readHeldUntilMs: (typeId) => deferral.dequeue.types.has(typeId) ? deferral.dequeue.readyAtMs : undefined
     });
 }
 

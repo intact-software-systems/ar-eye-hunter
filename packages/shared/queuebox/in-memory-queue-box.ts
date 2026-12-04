@@ -21,7 +21,8 @@ import { hasAdvertisedDequeueWork, type DequeueController } from './dequeue/dequ
 import { InMemoryQueueWorkIndex } from './in-memory-queue-work-index.ts';
 import {
     readInMemoryQueueDueClaimEntries,
-    readInMemoryQueueDuePage
+    readInMemoryQueueDuePage,
+    type InMemoryQueueDueRead
 } from './in-memory/in-memory-queue-due-read.ts';
 import { matchesQueueBoxCompletedRetention, type QueueBoxCompletedRetention } from './queue-box-completed-retention.ts';
 import {
@@ -134,7 +135,8 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         const page = this.workIndex.read(request);
         return {
             entries: page.keys.map((key) => toResourceEntrySnapshot(this.data.get(key)!)),
-            nextCursor: page.nextCursor
+            nextCursor: page.nextCursor,
+            expiredBoundDueTs: null
         };
     }
 
@@ -425,7 +427,10 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         const now = this.now();
         const claimedContexts = contextClaim === undefined ? undefined : new ResourceInboxClaimedContexts(contextClaim);
 
-        for (const candidate of observations?.values() ?? this.getClaimCandidates(typeIds, statusIds, now)) {
+        for (
+            const candidate of observations?.values() ??
+                this.getClaimCandidates({ typeIds, statusIds, allowedTopicIds }, now)
+        ) {
             if (reserved.size >= maxToReserve) {
                 break;
             }
@@ -642,19 +647,15 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     }
 
     /** The rows a claim looks at, in its claim order; ties in either order keep arrival order. */
-    private getClaimCandidates(
-        typeIds: ReadonlySet<string>,
-        statusIds: ReadonlySet<EntityStatus>,
-        now: Temporal.Instant
-    ): Iterable<ResourceEntry> {
-        if (resolveResourceInboxClaimOrder(statusIds) === 'due') {
+    private getClaimCandidates(claim: InMemoryQueueDueRead.Selection, now: Temporal.Instant): Iterable<ResourceEntry> {
+        if (resolveResourceInboxClaimOrder(claim.statusIds) === 'due') {
             return readInMemoryQueueDueClaimEntries(
                 { index: this.workIndex, entries: this.data, now },
-                { typeIds, statusIds }
+                { ...claim, removeExpired: (key) => this.removeEntry(key) }
             );
         }
         return toCreationOrderedEntries(
-            this.getEntriesOf(typeIds, statusIds),
+            this.getEntriesOf(claim.typeIds, claim.statusIds),
             (entry) => entry.audit.createdTs
         );
     }

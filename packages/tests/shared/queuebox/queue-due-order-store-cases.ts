@@ -1,7 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
-import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
+import type { QueueBoxResourceEntryRepository, ResourceInboxWorkPage } from '@shared/queuebox/queue-box-types.ts';
 import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 import { claimDue, toDueIds, toResourceIds } from './queue-due-order-contract.ts';
@@ -152,8 +152,8 @@ export function describeQueueDueOrderStoreCases(storeName: string, createQueueAt
                 cursor: null
             });
 
-            expect({ ids: toResourceIds(page.entries), nextCursor: page.nextCursor })
-                .toEqual({ ids: ['c-due', 'a-later'], nextCursor: null });
+            expect({ ids: toResourceIds(page.entries), nextCursor: page.nextCursor, expiredBoundDueTs: page.expiredBoundDueTs })
+                .toEqual({ ids: ['c-due', 'a-later'], nextCursor: null, expiredBoundDueTs: null });
         });
 
         it('refuses a due page request that carries a cursor', async () => {
@@ -166,6 +166,107 @@ export function describeQueueDueOrderStoreCases(storeName: string, createQueueAt
                 order: 'due',
                 cursor: { typeId: DUE_TYPE_ID, status: EntityStatus.NEW, position: 'a' }
             })).rejects.toThrow(TypeError);
+        });
+    });
+}
+
+/** `createQueueWithClock` answers a new, empty queue that reads `now` for its clock on every call. */
+export type DueOrderClockQueueFactory = (
+    name: string,
+    now: () => Temporal.Instant
+) => Promise<QueueBoxResourceEntryRepository>;
+
+const EXPIRED_AT = DUE_NOW.subtract({ seconds: 1 });
+
+async function readDuePage(queue: QueueBoxResourceEntryRepository, status: EntityStatus): Promise<ResourceInboxWorkPage> {
+    return await queue.readWorkPage({ typeId: DUE_TYPE_ID, status, maxToRead: 16, order: 'due', cursor: null });
+}
+
+/** Counted through `key` pages, which return expired rows and remove none; `getAllKeys` deletes the expired rows. */
+async function countRows(queue: QueueBoxResourceEntryRepository, status: EntityStatus): Promise<number> {
+    let count = 0;
+    let cursor: ResourceInboxWorkPage.Cursor | null = null;
+    do {
+        const page: ResourceInboxWorkPage = await queue.readWorkPage({ typeId: DUE_TYPE_ID, status, maxToRead: 256, order: 'key', cursor });
+        count += page.entries.length;
+        cursor = page.nextCursor;
+    }
+    while (cursor !== null);
+    return count;
+}
+
+/**
+ * The bound on the expired rows a due claim and a `due` page read past (`resource-inbox-claim-order.ts`), on the
+ * stores that keep it: PostgreSQL filters expired rows inside its statement and names no bound.
+ */
+export function describeQueueDueOrderExpiredReadBoundCases(storeName: string, createQueueWithClock: DueOrderClockQueueFactory): void {
+    describe(`the ${storeName} queue's bound on the expired rows a due read passes`, () => {
+        it('a claim stops at 256 expired rows, takes the due rows ahead of them and removes the rows it read', async () => {
+            // Pins the unbounded read: one claim read past every expired row of the type, and a page read them all
+            // again on every probe. Fifteen live rows come first so that the first claim, one short of full, reads on
+            // into the expired rows; the live row behind all 600 is the work the bound must not lose.
+            const queue = await createQueueWithClock('expired-due', () => DUE_NOW);
+            for (const [index, id] of toDueIds(15, 'a-live').entries()) {
+                await queue.enqueue(createDueEntry(id, { nextTs: DUE_NOW.subtract({ seconds: 2_000 - index }) }));
+            }
+            const expiredNextTs = (index: number) => DUE_NOW.subtract({ seconds: 1_000 - index });
+            for (let index = 0; index < 600; index += 1) {
+                await queue.enqueue(createDueEntry(`b-expired-${String(index).padStart(3, '0')}`, { nextTs: expiredNextTs(index), expiryTs: EXPIRED_AT }));
+            }
+            await queue.enqueue(createDueEntry('c-live', { nextTs: DUE_NOW.subtract({ seconds: 1 }) }));
+            const claim = { typeIds: new Set([DUE_TYPE_ID]), maxToReserve: 16 };
+            const readStep = async () => {
+                const page = await readDuePage(queue, EntityStatus.NEW);
+                const claimed = await claimDue(queue, claim);
+                return {
+                    pageBound: page.expiredBoundDueTs?.toString() ?? null,
+                    claimed: toResourceIds(claimed),
+                    left: await countRows(queue, EntityStatus.NEW)
+                };
+            };
+
+            const steps = [await readStep(), await readStep(), await readStep()];
+
+            expect(steps).toEqual([
+                { pageBound: expiredNextTs(255).toString(), claimed: toDueIds(15, 'a-live'), left: 345 },
+                { pageBound: expiredNextTs(511).toString(), claimed: [], left: 89 },
+                { pageBound: null, claimed: ['c-live'], left: 0 }
+            ]);
+        });
+
+        it('a page names the next time of the 256th expired row that is not yet due, and a claim removes those rows only once they are due', async () => {
+            // A page reads rows due or not, a claim only rows due by now: a page that answered "more work now" at
+            // its bound would have its reader claim again and again and remove nothing, since no row is due. The
+            // instant it names is when a claim first reads all 256.
+            let now = DUE_NOW;
+            const queue = await createQueueWithClock('expired-later', () => now);
+            const expiredNextTs = (index: number) => DUE_NOW.add({ seconds: 1 + index });
+            for (let index = 0; index < 300; index += 1) {
+                await queue.enqueue(createDueEntry(`a-expired-${String(index).padStart(3, '0')}`, {
+                    nextTs: expiredNextTs(index),
+                    status: EntityStatus.RETRY,
+                    attempts: 1,
+                    expiryTs: EXPIRED_AT
+                }));
+            }
+            await queue.enqueue(createDueEntry('b-live', { nextTs: DUE_NOW.add({ seconds: 1_000 }), status: EntityStatus.RETRY, attempts: 1 }));
+            const claim = { typeIds: new Set([DUE_TYPE_ID]), maxToReserve: 16 };
+
+            const page = await readDuePage(queue, EntityStatus.RETRY);
+            const claimedBefore = await claimDue(queue, claim);
+            const leftBefore = await countRows(queue, EntityStatus.RETRY);
+            now = expiredNextTs(255);
+            const claimedAt = await claimDue(queue, claim);
+
+            expect({
+                page: { ids: toResourceIds(page.entries), bound: page.expiredBoundDueTs?.toString() },
+                before: { claimed: toResourceIds(claimedBefore), left: leftBefore },
+                atBound: { claimed: toResourceIds(claimedAt), left: await countRows(queue, EntityStatus.RETRY) }
+            }).toEqual({
+                page: { ids: [], bound: expiredNextTs(255).toString() },
+                before: { claimed: [], left: 301 },
+                atBound: { claimed: [], left: 45 }
+            });
         });
     });
 }

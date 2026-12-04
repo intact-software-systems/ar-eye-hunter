@@ -3,6 +3,11 @@ import type { Temporal } from '@js-temporal/polyfill';
 import type { InMemoryQueueWorkIndex } from '../in-memory-queue-work-index.ts';
 import type { ResourceInboxWorkPage } from '../queue-box-types.ts';
 import { toResourceEntrySnapshot } from '../resource-entry-observations.ts';
+import { isResourceInboxTopicSelected } from '../resource-inbox/is-resource-inbox-topic-selected.ts';
+import {
+    RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST,
+    toResourceEntryDueInstant
+} from '../resource-inbox/resource-inbox-claim-order.ts';
 import { isExpiredResourceEntry, type EntityStatus, type ResourceEntry } from '../ResourceEntry.ts';
 
 export namespace InMemoryQueueDueRead {
@@ -13,49 +18,75 @@ export namespace InMemoryQueueDueRead {
         readonly now: Temporal.Instant;
     }
 
-    export interface Claim {
+    export interface Selection {
         readonly typeIds: ReadonlySet<string>;
         readonly statusIds: ReadonlySet<EntityStatus>;
+        /** Absent permits every topic; a row of another topic is read past, uncounted, and neither taken nor removed. */
+        readonly allowedTopicIds: ReadonlySet<string> | undefined;
+    }
+
+    export interface Claim extends Selection {
+        /** Removes an expired row the claim read past, before the claim reads its next row. */
+        readonly removeExpired: (key: string) => void;
     }
 }
 
-/** A `due` page: the earliest live rows of the request's type and status in due order, due yet or not. */
+/**
+ * A `due` page: the earliest live rows of the request's type and status in due order, due yet or not, as far as the
+ * page's bound of expired rows.
+ */
 export function readInMemoryQueueDuePage(
     source: InMemoryQueueDueRead.Source,
     request: ResourceInboxWorkPage.Request
 ): ResourceInboxWorkPage {
     const entries: ResourceEntry[] = [];
     const read = { typeIds: [request.typeId], statusIds: [request.status], nextTimeAtOrBefore: null };
-    for (const entry of readIndexedDueEntries(source, read)) {
-        if (!isExpiredResourceEntry(entry, source.now)) {
-            entries.push(toResourceEntrySnapshot(entry));
+    let expiredCount = 0;
+    for (const { key } of source.index.readDue(read)) {
+        const entry = source.entries.get(key)!;
+        if (isExpiredResourceEntry(entry, source.now)) {
+            expiredCount += 1;
+            if (expiredCount === RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST) {
+                return { entries, nextCursor: null, expiredBoundDueTs: toResourceEntryDueInstant(entry) };
+            }
         }
-        if (entries.length === request.maxToRead) {
-            break;
+        else {
+            entries.push(toResourceEntrySnapshot(entry));
+            if (entries.length === request.maxToRead) {
+                break;
+            }
         }
     }
-    return { entries, nextCursor: null };
+    return { entries, nextCursor: null, expiredBoundDueTs: null };
 }
 
 /**
- * A due claim's candidates, earliest first, read one at a time: the rows with no next time and the rows whose next
- * time has come. A row due later is never read, however many there are.
+ * A due claim's candidates, earliest first, read one at a time: the live rows with no next time and those whose next
+ * time has come. A row due later is never read, however many there are. An expired row is removed as it is read
+ * past, and the read ends at the row that makes its type and status's bound of expired rows
+ * (`resource-inbox-claim-order.ts`): every row read before it is due no later, and the next claim reads on.
  */
-export function readInMemoryQueueDueClaimEntries(
+export function* readInMemoryQueueDueClaimEntries(
     source: InMemoryQueueDueRead.Source,
     claim: InMemoryQueueDueRead.Claim
-): Iterable<ResourceEntry> {
-    return readIndexedDueEntries(source, { ...claim, nextTimeAtOrBefore: source.now });
-}
-
-function* readIndexedDueEntries(
-    source: InMemoryQueueDueRead.Source,
-    read: InMemoryQueueWorkIndex.DueRead
 ): Generator<ResourceEntry> {
+    const expiredCounts = new Map<string, number>();
+    const read = { typeIds: claim.typeIds, statusIds: claim.statusIds, nextTimeAtOrBefore: source.now };
     for (const { key } of source.index.readDue(read)) {
         const entry = source.entries.get(key);
-        if (entry !== undefined) {
-            yield entry;
+        if (entry === undefined || !isResourceInboxTopicSelected(entry.key.topicId, claim.allowedTopicIds)) {
+            continue;
         }
+        if (!isExpiredResourceEntry(entry, source.now)) {
+            yield entry;
+            continue;
+        }
+        claim.removeExpired(key);
+        const scopeId = `${entry.status} ${entry.typeId}`;
+        const expiredCount = (expiredCounts.get(scopeId) ?? 0) + 1;
+        if (expiredCount === RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST) {
+            return;
+        }
+        expiredCounts.set(scopeId, expiredCount);
     }
 }

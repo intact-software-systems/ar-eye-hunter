@@ -1,14 +1,23 @@
+import type { Temporal } from '@js-temporal/polyfill';
+
 import { readIndexedDbRequest, readIndexedDbTransaction } from '../persistence/indexed-db-request.ts';
 import {
     decodeStoredResourceEntry,
     decodeStoredResourceEntryValue,
     type StoredResourceEntry
 } from './indexed-db-queue-box-entry-codec.ts';
+import { isStoredQueueEntryExpired } from './indexed-db-queue-box-entry.ts';
 import { isResourceInboxTopicSelected } from './resource-inbox/is-resource-inbox-topic-selected.ts';
-import { compareResourceEntriesByDue } from './resource-inbox/resource-inbox-claim-order.ts';
+import {
+    compareResourceEntriesByDue,
+    RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST
+} from './resource-inbox/resource-inbox-claim-order.ts';
 import { EntityStatus } from './ResourceEntry.ts';
 
-/** Rows one step reads at most, however large the page its caller asks for. */
+/**
+ * Rows one step reads at most, however many its caller asks for first, and the rows every step after the first asks
+ * for: a read that goes on is passing rows it does not count.
+ */
 const INDEXED_DB_COUNTED_READ_MAX_PAGE_SIZE = 256;
 
 interface ReadNextIndexedDbDueEntriesInput {
@@ -28,12 +37,13 @@ interface ReadIndexedDbDueEntriesInput {
     readonly indexName: string;
     readonly typeIds: Iterable<string>;
     readonly statusIds: Iterable<EntityStatus>;
-    readonly dueAtOrBeforeEpochMs: number;
+    /** The claim's clock: only a row due at or before it is read, and a row expired at it is read past. */
+    readonly now: Temporal.Instant;
+    /** A row with this many attempts is spent: read past, and never counted. */
+    readonly maxAttempts: number;
     readonly maxToReadPerCombination: number;
     /** Absent permits every topic; a row of another topic is read past, uncounted, and not returned. */
     readonly allowedTopicIds: ReadonlySet<string> | undefined;
-    /** A row this refuses is returned but read past without counting against the bound. */
-    readonly isCounted: (stored: StoredResourceEntry) => boolean;
 }
 
 interface IndexedDbDueCombinationRead {
@@ -50,14 +60,26 @@ interface ReadCountedIndexedDbEntriesInput {
     ) => Promise<readonly StoredResourceEntry[]>;
     readonly maxToCount: number;
     /**
-     * Rows one step asks for: `maxToCount` where most rows count, more where a read expects to pass rows it does not
-     * count.
+     * Rows the first step asks for: `maxToCount` where most rows count, more where a read expects to pass rows it
+     * does not count.
      */
-    readonly maxToReadPerPage: number;
+    readonly maxToReadFirst: number;
     /** Absent permits every topic; a row of another topic is read past, uncounted, and not returned. */
     readonly allowedTopicIds: ReadonlySet<string> | undefined;
-    /** A row this refuses is returned but read past without counting against the bound. */
+    /** A row this refuses is returned but read past without counting against `maxToCount`. */
     readonly isCounted: (stored: StoredResourceEntry) => boolean;
+    /**
+     * Whether the row is one of the expired rows the read passes at most
+     * `RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST` of (`resource-inbox-claim-order.ts`); a read that keeps no such
+     * bound refuses every row.
+     */
+    readonly isBounded: (stored: StoredResourceEntry) => boolean;
+}
+
+export interface CountedIndexedDbEntries {
+    readonly entries: readonly StoredResourceEntry[];
+    /** The last of `entries` when the read stopped at it for its bound of expired rows; null when it did not. */
+    readonly boundEntry: StoredResourceEntry | null;
 }
 
 /** The rows of one type and status in due order, from the start or after a row already read. */
@@ -80,7 +102,9 @@ export async function readNextIndexedDbDueEntries(
 
 /**
  * A due claim's candidates: at most `maxToReadPerCombination` counted rows of each type and status, due at or before
- * the bound, from one readonly transaction, merged in due order. Only due rows are read, so none hides another.
+ * `now`, from one readonly transaction, merged in due order. Only due rows are read, so none hides another. Each type
+ * and status is read as far as its bound of expired rows (`resource-inbox-claim-order.ts`), and a row due after the
+ * earliest row a read stopped at is left out.
  */
 export async function readIndexedDbDueEntries(
     input: ReadIndexedDbDueEntriesInput
@@ -92,69 +116,83 @@ export async function readIndexedDbDueEntries(
         return [];
     }
     const transaction = input.db.transaction(input.storeName, 'readonly');
-    const pages = await readIndexedDbTransaction(transaction, async () => {
+    const reads = await readIndexedDbTransaction(transaction, async () => {
         const index = transaction.objectStore(input.storeName).index(input.indexName);
         return await Promise.all(
             combinations.map((combination) => readIndexedDbDueCombination({ index, ...combination }, input))
         );
     });
-    return toDueOrderedEntries(pages.flat());
+    return toDueOrderedEntries(reads);
 }
 
 async function readIndexedDbDueCombination(
     combination: IndexedDbDueCombinationRead,
     input: ReadIndexedDbDueEntriesInput
-): Promise<readonly StoredResourceEntry[]> {
+): Promise<CountedIndexedDbEntries> {
+    const dueAtOrBeforeEpochMs = Number(input.now.epochMilliseconds);
+    const isExpired = (stored: StoredResourceEntry) => isStoredQueueEntryExpired(stored, input.now);
     return await readCountedIndexedDbEntries({
         readNext: (after, maxToRead) =>
-            readNextIndexedDbDueEntries({
-                ...combination,
-                dueAtOrBeforeEpochMs: input.dueAtOrBeforeEpochMs,
-                maxToRead,
-                after
-            }),
+            readNextIndexedDbDueEntries({ ...combination, dueAtOrBeforeEpochMs, maxToRead, after }),
         maxToCount: input.maxToReadPerCombination,
-        maxToReadPerPage: input.maxToReadPerCombination,
+        maxToReadFirst: input.maxToReadPerCombination,
         allowedTopicIds: input.allowedTopicIds,
-        isCounted: input.isCounted
+        // An expired row is swept by the claim's write and a spent row is never claimed: neither takes a due row's place.
+        isCounted: (stored) => !isExpired(stored) && stored.dequeueAudit.attempts < input.maxAttempts,
+        isBounded: isExpired
     });
 }
 
 /**
- * Reads on in pages of `maxToReadPerPage` until `maxToCount` counted rows or the end of the read, and returns the rows
- * up to the last one counted, so the rows it reads past are unbounded in number while a page never shrinks behind
- * them.
+ * Reads on in steps until `maxToCount` counted rows, the end of the read or its bound of expired rows, and returns the
+ * rows up to the last one it read. The rows it reads past are bounded only where `isBounded` counts them, and a page
+ * never shrinks behind the rows read past.
  */
 export async function readCountedIndexedDbEntries(
     input: ReadCountedIndexedDbEntriesInput
-): Promise<readonly StoredResourceEntry[]> {
-    const maxToRead = Math.min(input.maxToReadPerPage, INDEXED_DB_COUNTED_READ_MAX_PAGE_SIZE);
+): Promise<CountedIndexedDbEntries> {
     const entries: StoredResourceEntry[] = [];
+    let maxToRead = Math.min(input.maxToReadFirst, INDEXED_DB_COUNTED_READ_MAX_PAGE_SIZE);
     let counted = 0;
+    let bounded = 0;
     let after: StoredResourceEntry | undefined = undefined;
     while (counted < input.maxToCount) {
         const page = await input.readNext(after, maxToRead);
         for (const stored of page) {
             if (counted === input.maxToCount) {
-                return entries;
+                return { entries, boundEntry: null };
             }
-            if (isResourceInboxTopicSelected(stored.key.topicId, input.allowedTopicIds)) {
-                entries.push(stored);
-                counted += input.isCounted(stored) ? 1 : 0;
+            if (!isResourceInboxTopicSelected(stored.key.topicId, input.allowedTopicIds)) {
+                continue;
+            }
+            entries.push(stored);
+            counted += input.isCounted(stored) ? 1 : 0;
+            bounded += input.isBounded(stored) ? 1 : 0;
+            if (bounded === RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST) {
+                return { entries, boundEntry: stored };
             }
         }
         if (page.length < maxToRead) {
             break;
         }
         after = page.at(-1);
+        maxToRead = INDEXED_DB_COUNTED_READ_MAX_PAGE_SIZE;
     }
-    return entries;
+    return { entries, boundEntry: null };
 }
 
-/** A stable sort, so rows that tie keep the order they were read in. */
-function toDueOrderedEntries(entries: readonly StoredResourceEntry[]): readonly StoredResourceEntry[] {
-    return entries
-        .map((stored) => ({ stored, entry: decodeStoredResourceEntry(stored) }))
+/**
+ * The rows of every read in due order, by a stable sort, so rows that tie keep the order they were read in; a row due
+ * after the earliest row a read stopped at for its bound is left out.
+ */
+function toDueOrderedEntries(reads: readonly CountedIndexedDbEntries[]): readonly StoredResourceEntry[] {
+    const toDecoded = (stored: StoredResourceEntry) => ({ stored, entry: decodeStoredResourceEntry(stored) });
+    const [earliestBound] = reads
+        .flatMap((read) => read.boundEntry === null ? [] : [toDecoded(read.boundEntry).entry])
+        .sort(compareResourceEntriesByDue);
+    return reads
+        .flatMap((read) => read.entries.map(toDecoded))
+        .filter(({ entry }) => earliestBound === undefined || compareResourceEntriesByDue(entry, earliestBound) <= 0)
         .sort((left, right) => compareResourceEntriesByDue(left.entry, right.entry))
         .map(({ stored }) => stored);
 }

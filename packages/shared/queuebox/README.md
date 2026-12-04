@@ -39,9 +39,13 @@ owners do not invent a second scheduler or retry policy.
 
 Expired-row maintenance remains separately owned. A selected observed
 IndexedDB claim may sweep its own expired candidates, but filters unsupported
-observations before that effect. Browser lifecycle supplies the shared
-`IndexedDbConnection`; connection shutdown belongs to that lifecycle, not a
-per-operation queue close method.
+observations before that effect. A due claim on memory or IndexedDB removes
+the expired rows it reads past, and one read passes at most 256 expired rows
+of a type and status: the claim stops there and the next claim reads on, and a
+`due` page stops there and names the instant to read again
+(`resource-inbox/resource-inbox-claim-order.ts`). Browser lifecycle supplies
+the shared `IndexedDbConnection`; connection shutdown belongs to that
+lifecycle, not a per-operation queue close method.
 
 Tests: `packages/tests/shared/queuebox/` covers browser/memory policy and writes;
 `packages/tests/shared-server/queuebox/resource-inbox-topic-selection.test.ts`

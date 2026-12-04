@@ -6,6 +6,7 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { claimDue, toResourceIds } from './queue-due-order-contract.ts';
 import {
     createDueEntry,
+    describeQueueDueOrderExpiredReadBoundCases,
     describeQueueDueOrderInjectedClockAndSpentAttemptCases,
     describeQueueDueOrderStoreCases,
     DUE_CREATED_AT,
@@ -19,6 +20,7 @@ function createQueueAt(): InMemoryQueueBox {
 
 describeQueueDueOrderInjectedClockAndSpentAttemptCases('memory', async () => createQueueAt());
 describeQueueDueOrderStoreCases('memory', async () => createQueueAt());
+describeQueueDueOrderExpiredReadBoundCases('memory', async (_name, now) => new InMemoryQueueBox(new Map(), now));
 
 it('places an undated row among dated rows by its creation instant, ties in arrival order', async () => {
     const queue = createQueueAt();

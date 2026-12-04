@@ -28,6 +28,7 @@ import {
 import { toDueIds, toResourceIds } from './queue-due-order-contract.ts';
 import {
     createDueEntry,
+    describeQueueDueOrderExpiredReadBoundCases,
     describeQueueDueOrderInjectedClockAndSpentAttemptCases,
     describeQueueDueOrderStoreCases,
     DUE_CREATED_AT,
@@ -439,6 +440,7 @@ describe('IndexedDbQueueBox indexed reads', () => {
 
 describeQueueDueOrderInjectedClockAndSpentAttemptCases('IndexedDB', async (queueName) => createQueueAt(queueName));
 describeQueueDueOrderStoreCases('IndexedDB', async (queueName) => createQueueAt(queueName));
+describeQueueDueOrderExpiredReadBoundCases('IndexedDB', async (queueName, now) => createQueueAt(queueName, now));
 
 describe('IndexedDbQueueBox due order', () => {
     it('a fairness reservation of an undated RETRY row selects it at its creation instant', async () => {
@@ -470,7 +472,10 @@ describe('IndexedDbQueueBox due order', () => {
     it.each([
         ['expired rows first', 0],
         ['fifteen live rows first', 15]
-    ])('a due page and a due claim read past 320 expired rows in pages of sixteen: %s', async (_label, liveFirst) => {
+    ])('a due page and a due claim reach their bound of 256 expired rows in two index reads: %s', async (_label, liveFirst) => {
+        // Pins the read's cost at its bound: the first step asks for the sixteen rows a page or claim wants, and a read
+        // that goes on is passing rows it does not count, so its next step asks for 256. Reading on sixteen at a
+        // time took seventeen index reads to pass 256 expired rows. 320 expired rows leave 64 behind the bound.
         const queue = createQueueAt('read-past-pages');
         for (const [index, id] of toDueIds(liveFirst, 'a-live').entries()) {
             await queue.enqueue(createDueEntry(id, { nextTs: DUE_NOW.subtract({ seconds: 600 - index }) }));
@@ -483,20 +488,39 @@ describe('IndexedDbQueueBox due order', () => {
         }
         await queue.enqueue(createDueEntry('c-live', { nextTs: DUE_NOW.subtract({ seconds: 1 }) }));
         const getAllSpy = vi.spyOn(IDBIndex.prototype, 'getAll');
+        const claimDueRows = async () =>
+            await queue.reserveEntries({
+                typeIds: new Set([DUE_TYPE_ID]),
+                statusIds: new Set([EntityStatus.NEW, EntityStatus.RETRY]),
+                reservationInput: 16
+            });
 
         const page = await queue.readWorkPage({ typeId: DUE_TYPE_ID, status: EntityStatus.NEW, maxToRead: 16, order: 'due', cursor: null });
-        const pageReads = getAllSpy.mock.calls.length;
+        const pageReads = getAllSpy.mock.calls.map(([, count]) => count);
         getAllSpy.mockClear();
-        const claimed = await queue.reserveEntries({
-            typeIds: new Set([DUE_TYPE_ID]),
-            statusIds: new Set([EntityStatus.NEW, EntityStatus.RETRY]),
-            reservationInput: 16
-        });
-        const claimReads = getAllSpy.mock.calls.length;
+        const claimed = await claimDueRows();
+        const claimReads = getAllSpy.mock.calls.map(([, count]) => count);
+        const removed = queue.getReservationExpiredDeleteCount(DUE_TYPE_ID);
+        const claimedBehindBound = await claimDueRows();
 
-        // 321 rows read 16 at a time; the claim reads the same and one page of its RETRY rows.
-        expect({ page: page.entries.length, pageReads, claimed: claimed.size, claimReads })
-            .toEqual({ page: liveFirst + 1, pageReads: 21, claimed: liveFirst + 1, claimReads: 22 });
+        // The claim reads its NEW rows as the page does, and one page of its RETRY rows, of which there are none.
+        expect({
+            page: toResourceIds(page.entries),
+            pageBound: page.expiredBoundDueTs?.toString(),
+            pageReads,
+            claimed: toResourceIds(claimed.values()),
+            claimReads: claimReads.toSorted((left, right) => Number(left) - Number(right)),
+            removed,
+            claimedBehindBound: toResourceIds(claimedBehindBound.values())
+        }).toEqual({
+            page: toDueIds(liveFirst, 'a-live'),
+            pageBound: DUE_NOW.subtract({ seconds: 400 - 255 }).toString(),
+            pageReads: [16, 256],
+            claimed: toDueIds(liveFirst, 'a-live'),
+            claimReads: [16, 16, 256],
+            removed: 256,
+            claimedBehindBound: ['c-live']
+        });
     });
 
     it('a due page of reserved rows, which carry no next time, holds them in key order', async () => {
@@ -511,11 +535,11 @@ describe('IndexedDbQueueBox due order', () => {
     });
 });
 
-function createQueueAt(name: string): IndexedDbQueueBox {
+function createQueueAt(name: string, now: () => Temporal.Instant = () => DUE_NOW): IndexedDbQueueBox {
     return new IndexedDbQueueBox({
         dbName: `indexeddb-due-order-${name}-${crypto.randomUUID()}`,
         observer: createPassThroughIndexedDbOperationObserver(),
-        now: () => DUE_NOW
+        now
     });
 }
 

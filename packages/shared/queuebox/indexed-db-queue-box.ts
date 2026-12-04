@@ -37,7 +37,8 @@ import {
     readStoredQueueEntry,
     readStoredQueueLeaseSweepEntries,
     readStoredQueueWorkPages,
-    toIndexedDbQueueStoreDefinition
+    toIndexedDbQueueStoreDefinition,
+    type StoredQueueWorkPage
 } from './indexed-db-queue-box-store.ts';
 import { IndexedDbQueueWriteConflictError } from './indexed-db-queue-write-conflict-error.ts';
 import { matchesQueueBoxCompletedRetention, type QueueBoxCompletedRetention } from './queue-box-completed-retention.ts';
@@ -206,7 +207,7 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                 requests,
                 now: this.#now()
             });
-            return pages.map((stored, index) => toResourceInboxWorkPage(stored, requests[index]));
+            return pages.map((page, index) => toResourceInboxWorkPage(page, requests[index]));
         }
         finally {
             operation.release();
@@ -445,11 +446,9 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
             maxToReadPerCombination: input.maxToReadPerCombination,
             storeName: this.#storeName,
             indexName: INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME,
-            dueAtOrBeforeEpochMs: Number(now.epochMilliseconds),
-            allowedTopicIds: input.allowedTopicIds,
-            // An expired row is swept by the claim's write and a spent row is never claimed: neither takes a due row's place.
-            isCounted: (stored) =>
-                !isStoredQueueEntryExpired(stored, now) && stored.dequeueAudit.attempts < input.maxAttempts
+            now,
+            maxAttempts: input.maxAttempts,
+            allowedTopicIds: input.allowedTopicIds
         });
     }
 
@@ -481,7 +480,7 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                     typeIds,
                     allowedTopicIds,
                     maxToCountPerType: maxToReserve,
-                    maxToReadPerPage: Math.max(maxToReserve, INDEXED_DB_QUEUE_PROBE_MAX_TO_READ),
+                    maxToReadFirst: Math.max(maxToReserve, INDEXED_DB_QUEUE_PROBE_MAX_TO_READ),
                     isCounted: isReservable
                 })
                 : await this.#readObservedCandidates(db, observations, allowedTopicIds);
@@ -652,7 +651,7 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
                 typeIds,
                 allowedTopicIds: options.allowedTopicIds,
                 maxToCountPerType: options.maxToReserve,
-                maxToReadPerPage: Math.max(options.maxToReserve, INDEXED_DB_QUEUE_PROBE_MAX_TO_READ),
+                maxToReadFirst: Math.max(options.maxToReserve, INDEXED_DB_QUEUE_PROBE_MAX_TO_READ),
                 isCounted: (stored) => resolveIndexedDbFinalizationDueTimestamp(stored, sweep) !== undefined
             });
             const computed = computeIndexedDbFinalizationReservation({ ...sweep, candidates });
@@ -1069,14 +1068,15 @@ function toValidatedWorkPageRequest(input: ResourceInboxWorkPage.Request): Resou
 }
 
 function toResourceInboxWorkPage(
-    stored: readonly StoredResourceEntry[],
+    { entries: stored, expiredBoundDueTs }: StoredQueueWorkPage,
     request: ResourceInboxWorkPage.Request
 ): ResourceInboxWorkPage {
     return {
         entries: stored.map(decodeStoredResourceEntry),
         nextCursor: request.order === 'key' && stored.length === request.maxToRead
             ? { typeId: request.typeId, status: request.status, position: stored[stored.length - 1].keyString }
-            : null
+            : null,
+        expiredBoundDueTs
     };
 }
 interface IndexedDbFinalizationSweep {

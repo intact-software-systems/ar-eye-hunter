@@ -371,7 +371,7 @@ describe('ALWorkHandler', () => {
             workTypes: AL_TEST_TYPES,
             retainIfAbsent: async (entry) => entry,
             readPage: async () => ({ entries: [], nextCursor: null }),
-            readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false })),
+            readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false, expiredBoundDueTsByType: new Map() })),
             claim: async ({ maxCount }) => pending.splice(0, maxCount),
             claimObserved: async () => [],
             finalizeExhausted: async () => [],
@@ -495,7 +495,7 @@ describe('ALWorkHandler', () => {
             workTypes: AL_TEST_TYPES,
             retainIfAbsent: async (entry) => entry,
             readPage: async () => ({ entries: [], nextCursor: null }),
-            readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false })),
+            readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false, expiredBoundDueTsByType: new Map() })),
             claim: async ({ maxCount }) => {
                 claimCallCount += 1;
                 return pending.splice(0, maxCount);

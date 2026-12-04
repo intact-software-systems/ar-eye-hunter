@@ -67,6 +67,12 @@ export interface ALWorkPageScan {
     readonly entries: readonly ResourceEntry[];
     /** The queue holds more rows of this status than the scan returned. */
     readonly hasMoreEntries: boolean;
+    /**
+     * The work types whose `due` page stopped at its bound of expired rows, each with the due instant of the row the
+     * page stopped at (`ResourceInboxWorkPage.expiredBoundDueTs`): the earliest time the type may hold work of this
+     * status that the scan did not show. Empty when no page stopped there.
+     */
+    readonly expiredBoundDueTsByType: ReadonlyMap<string, Temporal.Instant>;
 }
 
 export interface ClaimALWorkInput {
@@ -387,7 +393,7 @@ function toReleaseDisposition(
  * order the scan names. A `due` status keeps every type's page whole: a scan may rate one type's rows later than
  * their own next time, so a cut across types would let that type's rows take another type's due rows' places. A
  * `key` status keeps whole per-type pages in type order, cut at the cap. Either way it reports whether the queue
- * held more rows than the scan returned.
+ * held more rows than the scan returned, which a page that stopped at its bound of expired rows says it did.
  */
 async function readMergedALWorkPageScans(
     queue: QueueBoxResourceEntryRepository,
@@ -409,12 +415,23 @@ async function readMergedALWorkPageScans(
     return inputs.map((input, index) => {
         const typePages = pages.slice(index * types.length, (index + 1) * types.length);
         const entries = typePages.flatMap((page) => page.entries);
+        const expiredBoundDueTsByType = new Map(
+            typePages.flatMap((page, typeIndex) =>
+                page.expiredBoundDueTs === null ? [] : [[types[typeIndex], page.expiredBoundDueTs] as const]
+            )
+        );
         return input.order === 'due'
             ? {
                 entries,
-                hasMoreEntries: typePages.some((page) => page.entries.length >= input.maxToRead)
+                hasMoreEntries: expiredBoundDueTsByType.size > 0 ||
+                    typePages.some((page) => page.entries.length >= input.maxToRead),
+                expiredBoundDueTsByType
             }
-            : { entries: entries.slice(0, input.maxToRead), hasMoreEntries: entries.length >= input.maxToRead };
+            : {
+                entries: entries.slice(0, input.maxToRead),
+                hasMoreEntries: entries.length >= input.maxToRead,
+                expiredBoundDueTsByType
+            };
     });
 }
 
