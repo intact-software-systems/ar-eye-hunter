@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
 import type { GroupStateMutationCommand, GroupStateMutationService } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
-import type { GroupMutationComputed, GroupMutationRead } from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
-import { readAndComputeGroupPresenceConnect } from '@shared-server/rallar-system/group-state/presence/group-presence-service.ts';
+import type {
+    GroupMutationComputed,
+    GroupMutationRead,
+    GroupMutationReceipt
+} from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
+import { canConnectGroupPresenceAtGeneration } from '@shared-server/rallar-system/group-state/policy/group-presence-connection-generation-policy.ts';
 import {
+    readAndComputeGroupPresenceConnect,
+    type GroupPresenceConnectOutcome
+} from '@shared-server/rallar-system/group-state/presence/group-presence-service.ts';
+import {
+    isWsSessionGenerationRecordedClosed,
+    toWsSessionLifecycleKey,
     WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE,
+    type WsSessionGenerationGuardFacts,
     type WsSessionGenerationLifecycleComputed,
     type WsSessionGenerationLifecycleRead,
     type WsSessionObservation
@@ -142,10 +153,108 @@ describe('group presence connect read and compute', () => {
             'mutation-read',
             'lifecycle-closed-check',
             'mutation-compute',
+            'lifecycle-recorded-close-check',
             'lifecycle-compute-guard'
         ]);
     });
+
+    // The asserted generation is `ws-generation-1`; the close row records it closed, and the time rule has passed.
+    it('answers a live socket of another generation\'s stale-generation denial before the recorded close', async () => {
+        const outcome = await readAndComputeAfterRecordedClose({
+            recordedClosedGenerationId: 'ws-generation-1',
+            clientSessions: [{ generationId: 'ws-generation-2', connectedAtEpochMs: 1_500 }]
+        });
+
+        expect(outcome.status).toBe('ready-to-commit');
+        expect(outcome.status === 'ready-to-commit' ? outcome.computed : null).toMatchObject({
+            outcome: 'rejected',
+            policyDenial: { code: 'stale-generation' }
+        });
+    });
+
+    // The group cleanup committed and the client disconnect has not: the closed generation still reads live.
+    it('refuses the recorded closed generation as inactive while its client-state row still reads live', async () => {
+        const outcome = await readAndComputeAfterRecordedClose({
+            recordedClosedGenerationId: 'ws-generation-1',
+            clientSessions: [{ generationId: 'ws-generation-1', connectedAtEpochMs: 900 }]
+        });
+
+        expect(outcome).toEqual({ status: 'inactive', sessionId: 'session-1', generationId: 'generation-1' });
+    });
+
+    it('refuses the recorded closed generation as inactive once no client-state row reads live', async () => {
+        const outcome = await readAndComputeAfterRecordedClose({
+            recordedClosedGenerationId: 'ws-generation-1',
+            clientSessions: []
+        });
+
+        expect(outcome).toEqual({ status: 'inactive', sessionId: 'session-1', generationId: 'generation-1' });
+    });
+
+    it('admits a generation other than the recorded closed one when no client-state row reads live', async () => {
+        const outcome = await readAndComputeAfterRecordedClose({
+            recordedClosedGenerationId: 'ws-generation-0',
+            clientSessions: []
+        });
+
+        expect(outcome.status).toBe('ready-to-commit');
+        expect(outcome.status === 'ready-to-commit' ? outcome.computed.outcome : null).toBe('no-op');
+    });
+
+    it('keeps an idempotency conflict\'s answer under a recorded close of the asserted generation', async () => {
+        const computed: GroupMutationComputed = {
+            outcome: 'idempotency-conflict',
+            existingCommandHash: 'sha256:existing',
+            receivedCommandHash: 'sha256:command'
+        };
+        const outcome = await readAndComputeAfterRecordedClose({
+            recordedClosedGenerationId: 'ws-generation-1',
+            clientSessions: [],
+            computedInPlaceOfPolicy: computed
+        });
+
+        expect(outcome.status).toBe('ready-to-commit');
+        expect(outcome.status === 'ready-to-commit' ? outcome.computed : null).toBe(computed);
+    });
+
+    // The no-op row is the policy's own admission above, once no client-state row reads live.
+    it.each(
+        [
+            ['write', { outcome: 'write' } as GroupMutationComputed],
+            ['replay', { outcome: 'replay', rejectionCode: null, receipt: {} as GroupMutationReceipt } as GroupMutationComputed]
+        ] as const
+    )('refuses a %s of the recorded closed generation as inactive', async (_outcome, computed) => {
+        const outcome = await readAndComputeAfterRecordedClose({
+            recordedClosedGenerationId: 'ws-generation-1',
+            clientSessions: [],
+            computedInPlaceOfPolicy: computed
+        });
+
+        expect(outcome).toEqual({ status: 'inactive', sessionId: 'session-1', generationId: 'generation-1' });
+    });
 });
+
+interface RecordedCloseDecisionInput {
+    readonly recordedClosedGenerationId: string;
+    readonly clientSessions: CreateDecisionDependenciesInput['clientSessions'];
+    readonly computedInPlaceOfPolicy?: GroupMutationComputed;
+}
+
+async function readAndComputeAfterRecordedClose(input: RecordedCloseDecisionInput): Promise<GroupPresenceConnectOutcome> {
+    const dependencies = createDecisionDependencies({
+        phases: [],
+        observations: [],
+        closedAtObservation: false,
+        clientSessions: input.clientSessions,
+        recordedClosedGenerationId: input.recordedClosedGenerationId,
+        computedInPlaceOfPolicy: input.computedInPlaceOfPolicy
+    });
+    return await readAndComputeGroupPresenceConnect({
+        command: dependencies.command,
+        mutationService: dependencies.mutationService,
+        sessionGenerationLifecycle: dependencies.sessionGenerationLifecycle
+    });
+}
 
 interface CreateDecisionDependenciesInput {
     readonly phases: string[];
@@ -154,6 +263,10 @@ interface CreateDecisionDependenciesInput {
     readonly mutationReadFailure?: Error;
     /** The session's client-state rows the mutation read returns. */
     readonly clientSessions: readonly Pick<ClientSession, 'generationId' | 'connectedAtEpochMs'>[];
+    /** The generation the session's close row records as closed, or no close row. */
+    readonly recordedClosedGenerationId?: string;
+    /** The mutation compute's answer when it is not the generation policy's, such as a replay or an idempotency conflict. */
+    readonly computedInPlaceOfPolicy?: GroupMutationComputed;
 }
 
 interface DecisionDependencies {
@@ -203,10 +316,7 @@ function createMutationServiceFixture(
         ...({} as GroupMutationRead),
         targetClientSessions: input.clientSessions.map((session) => toClientSessionEntry(session))
     };
-    const computed = {
-        outcome: 'no-op',
-        receipt: {}
-    } as GroupMutationComputed;
+    const computed = input.computedInPlaceOfPolicy ?? computeGenerationPolicyOutcome(command, input.clientSessions);
     const service: GroupStateMutationService = {
         read: async (receivedCommand) => {
             expect(receivedCommand).toBe(command);
@@ -225,18 +335,32 @@ function createMutationServiceFixture(
             phases.push('mutation-compute');
             return computed;
         },
-        validate: (receivedCommand, receivedRead, receivedComputed) => {
-            expect(receivedCommand).toBe(command);
-            expect(receivedRead).toBe(read);
-            expect(receivedComputed).toBe(computed);
-            phases.push('mutation-validate');
-            return [];
+        validate: () => {
+            throw new Error('The presence decision leaves validation to the handler');
         },
         write: async () => {
             throw new Error('The presence decision must not own the transaction write');
         }
     };
     return { computed, read, service };
+}
+
+/** The real generation policy over the session's rows; the rest of the compute is a no-op. */
+function computeGenerationPolicyOutcome(
+    command: GroupStateMutationCommand,
+    clientSessions: CreateDecisionDependenciesInput['clientSessions']
+): GroupMutationComputed {
+    if (command.command.operation !== 'connectPresence') {
+        throw new Error('The presence decision computes only a presence connect');
+    }
+    const generationDecision = canConnectGroupPresenceAtGeneration({
+        clientSessions: clientSessions.map((session) => toClientSessionEntry(session).value),
+        connectionGenerationId: command.command.input.connectionGenerationId,
+        nowEpochMs: command.facts.attemptAtEpochMs
+    });
+    return (generationDecision.allowed
+        ? { outcome: 'no-op', receipt: {} }
+        : { outcome: 'rejected', policyDenial: generationDecision }) as GroupMutationComputed;
 }
 
 function toClientSessionEntry(
@@ -274,7 +398,7 @@ function toClientSessionEntry(
 }
 
 function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): LifecycleServiceFixture {
-    const lifecycleRead = lifecycleReadFixture();
+    const lifecycleRead = lifecycleReadFixture(input.recordedClosedGenerationId);
     const lifecycleGuard = lifecycleGuardFixture(lifecycleRead);
     const service: WsSessionGenerationLifecycleService = {
         read: async (identity) => {
@@ -283,6 +407,11 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
             return lifecycleRead;
         },
         isGenerationClosed: () => false,
+        isGenerationRecordedClosed: (generationId, receivedRead) => {
+            expect(receivedRead).toBe(lifecycleRead);
+            input.phases.push('lifecycle-recorded-close-check');
+            return isWsSessionGenerationRecordedClosed(generationId, receivedRead);
+        },
         isObservedAtClosed: (observation, receivedRead) => {
             expect(receivedRead).toBe(lifecycleRead);
             input.observations.push(observation);
@@ -293,12 +422,7 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
             throw new Error('Connect does not compute a close lifecycle state');
         },
         computeConnectGuard: (facts, receivedRead) => {
-            expect(facts).toEqual({
-                ...lifecycleRead.identity,
-                generationId: 'generation-1',
-                generationStartedAtEpochMs: 1_000,
-                expireAtEpochMs: 422_240
-            });
+            expectConnectGuardFacts(facts, lifecycleRead);
             expect(receivedRead).toBe(lifecycleRead);
             input.phases.push('lifecycle-compute-guard');
             return lifecycleGuard;
@@ -310,21 +434,45 @@ function createLifecycleServiceFixture(input: CreateDecisionDependenciesInput): 
     return { lifecycleGuard, lifecycleRead, service };
 }
 
-function lifecycleReadFixture(): WsSessionGenerationLifecycleRead {
-    return {
-        identity: {
-            scope: {
-                kind: 'group',
-                applicationId: 'ar-eye-hunter',
-                workspaceId: 'default',
-                principalId: 'owner'
-            },
-            sessionId: 'session-1'
+/** The guard facts are the connect's own generation, its start, and the row expiry the connect asserts. */
+function expectConnectGuardFacts(facts: WsSessionGenerationGuardFacts, lifecycleRead: WsSessionGenerationLifecycleRead): void {
+    expect(facts).toEqual({
+        ...lifecycleRead.identity,
+        generationId: 'generation-1',
+        generationStartedAtEpochMs: 1_000,
+        expireAtEpochMs: 422_240
+    });
+}
+
+function lifecycleReadFixture(recordedClosedGenerationId: string | undefined): WsSessionGenerationLifecycleRead {
+    const identity = {
+        scope: {
+            kind: 'group',
+            applicationId: 'ar-eye-hunter',
+            workspaceId: 'default',
+            principalId: 'owner'
         },
-        key: 'group:ar-eye-hunter:default:owner:session-1',
-        revision: null,
-        persistedExpireAtEpochMs: null,
-        state: null
+        sessionId: 'session-1'
+    } as const;
+    const key = toWsSessionLifecycleKey(identity);
+    if (recordedClosedGenerationId === undefined) {
+        return { identity, key, revision: null, persistedExpireAtEpochMs: null, state: null };
+    }
+    return {
+        identity,
+        key,
+        revision: 1,
+        persistedExpireAtEpochMs: 400_000,
+        state: {
+            version: 3,
+            status: 'closed',
+            ...identity,
+            generationId: recordedClosedGenerationId,
+            generationStartedAtEpochMs: 500,
+            disconnectedAtEpochMs: 950,
+            reason: 'socket-closed',
+            expireAtEpochMs: 400_000
+        }
     };
 }
 
@@ -383,20 +531,24 @@ function connectCommand(): GroupStateMutationCommand {
                 reason: null
             }
         },
-        facts: {
-            traceId: 'trace-group-presence-connect-decision',
-            nowEpochMs: 2_000,
-            attemptAtEpochMs: 2_000,
-            expireAtEpochMs: 604_802_000,
-            serviceId: 'server-1',
-            eventId: 'event-1',
-            commandHash: 'sha256:command',
-            attemptCount: 1,
-            resolvedJoinCode: null,
-            joinCodeVerifier: null,
-            internalAuthority: 'none',
-            capacity: { defaultMaxMembers: null },
-            authenticatedAuthority: { principalId: 'owner', sessionId: 'session-1' }
-        }
+        facts: connectCommandFacts()
+    };
+}
+
+function connectCommandFacts(): GroupStateMutationCommand['facts'] {
+    return {
+        traceId: 'trace-group-presence-connect-decision',
+        nowEpochMs: 2_000,
+        attemptAtEpochMs: 2_000,
+        expireAtEpochMs: 604_802_000,
+        serviceId: 'server-1',
+        eventId: 'event-1',
+        commandHash: 'sha256:command',
+        attemptCount: 1,
+        resolvedJoinCode: null,
+        joinCodeVerifier: null,
+        internalAuthority: 'none',
+        capacity: { defaultMaxMembers: null },
+        authenticatedAuthority: { principalId: 'owner', sessionId: 'session-1' }
     };
 }

@@ -1328,7 +1328,7 @@ Notes on the rows that need them:
 | S5 | Granted payloads are readable by relays                                      | D520                   | Should  |
 | S6 | Revocation reaches RTC peers in 20 to 60 s                                   | D515, D498             | Should  |
 | S7 | The WS server's inbound stores are not capped; rate limits are unmarked      | product description    | Blocker |
-| S8 | A reconnect's generation decision is not fenced at commit                    | D531                   | Should  |
+| S8 | A reconnect's generation decision is not fenced at commit                    | D531, D793             | Should  |
 | S9 | Native hosts cannot sign a granted publication                               | D513                   | Later   |
 
 - **S1, S2.** `ack: none`, `hop` and `subtree` sends carry no publisher proof. A forged copy that
@@ -1422,12 +1422,26 @@ Notes on the rows that need them:
   Since 2026-12-02 item 10 also carries the WS server's memory pair, which has no budget of its
   own: when enforcement lands, its bound is stated as a product of the enforced per-sender figures
   and printed then (5.9).
-- **S8.** The generation decision is read in the AppInbox read and not fenced at commit, so a
-  connect read before its socket closed and committed after that socket's cleanup stays active
-  under the dead generation until its lease expires (the backlog). Read on 2026-12-02, not run: the
-  client-state write guards on `expectedRevision`, which does not catch a cleanup that found no row
-  to change, and the connect compares generations at compute only. Queued as item 33, inside
-  AppInbox.
+- **S8.** Built in #1039 (item 33, D793). It is the room presence connect (`connectPresence`) under
+  a closing socket, measured on PostgreSQL on 2026-12-03 and red on `main` in three orderings. The
+  decision was fenced at commit, contrary to this plan's reading of 2026-12-02: the group high-water
+  connect guard fences the commit, and a fresh attempt decided the same, because the time rule
+  admits a presence stamped after the close's instant. Now, once a socket's close is recorded, a
+  presence connect that every existing check admits and that names that socket's generation is
+  answered `inactive` (`200` with the current snapshot, no presence written), whatever its time.
+  Every existing answer is unchanged, including `403 stale-generation` while a live socket of
+  another generation is held. A replay of an already-recorded command or a no-op of that generation
+  completes `inactive` too (the same `200` and snapshot; the stored result and the metric differ).
+  The client connect was already fenced; a PostgreSQL test now pins it. Three cases stay open, read
+  and not measured, each ended by presence expiry and each in the backlog: a presence naming the
+  generation, stamped after the close's instant, that commits before the close is recorded (a
+  survivor enqueues, within 90 s, a close dated at the lapse, recorded when it runs); a presence the
+  generation policy admits, stamped after the recorded close, naming a generation older than the one
+  the row records, as when two sockets of one session close newer first, or after a later socket of
+  the session has closed too; and a generation whose close row has been removed. The maintainer was
+  asked on 2026-12-03 "Confirm the S8 rule: refuse a presence connect naming the recorded closed
+  generation?" with the options "Yes, that rule" and "Keep as limit", after the amendment (every
+  existing answer kept) had been reported, and answered "Yes, that rule".
 
 ### 5.3 Scale, performance and overload
 
@@ -2570,7 +2584,7 @@ triage, with its class now and where it ends:
 | S4  | Closed | Closed as a limit: Receipts (relay-side verification declined)                                               |
 | S5  | Should | Limit: Carriers and Outside 1.0 (by design; encryption after 1.0)                                            |
 | S6  | Should | Limit: Carriers (by design)                                                                                  |
-| S8  | Should | Queued: item 33                                                                                              |
+| S8  | Should | Built in #1039 (D793); three open cases in `backlog`                                                         |
 | P3  | Should | Queued: item 4                                                                                               |
 | P4  | Should | Queued: items 1 and 18                                                                                       |
 | P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                         |
@@ -2715,7 +2729,7 @@ all.
 | A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                            |
 | B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                    |
 | C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003).                                 |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                                      |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                   |
 | E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                    |
 | F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35. |
 
@@ -3444,11 +3458,19 @@ and added one row to the matrix.
     `packages/shared/services/group-dial/`,
     `packages/shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts` and the bundle
     budgets.
-33. **A connect's generation decision is fenced at commit (S8).** A red PostgreSQL test (connect
-    read, socket close and cleanup, connect commit), then the connect's commit observes the
-    client-state row as view-watch does. Unblocked by: nothing. Meets
-    `packages/shared-server/rallar-system/client-state/mutation/`. Inside AppInbox; no write
-    outside it.
+33. **A connect's generation decision is fenced at commit (S8).** Built in #1039 (D793). The
+    PostgreSQL test this item named (connect read, socket close and cleanup, connect commit) was
+    green on `main` for the client connect, whose commit the client-scope close high-water guard
+    already fences, and red for the room presence connect, with and without the interleaving: the
+    time rule admits a presence stamped after the close's instant. The fix this item named,
+    observing the client-state row at the connect's commit, does not change that answer. So the
+    presence connect gains one pure check, last in order, confirmed by the maintainer on 2026-12-03
+    ("Yes, that rule"): a connect that every existing check admits and that names the generation the
+    session's group close high-water row records as closed is answered `inactive`. Three open cases
+    stay in the backlog (S8's note in 5.2). Meets
+    `packages/shared-server/rallar-system/group-state/presence/group-presence-service.ts` and
+    `packages/shared-server/rallar-system/websocket/ws-session-generation-computation.ts`. Inside
+    AppInbox; no write outside it.
 34. **The formation read says when presence-summary work is outstanding.** Ruled its own slice by
     D642 and never queued. A read-time count of a group's due presence-summary rows on the formation
     read; a REST change, so OpenAPI, the shared-web contract with its public API snapshot, a Bun

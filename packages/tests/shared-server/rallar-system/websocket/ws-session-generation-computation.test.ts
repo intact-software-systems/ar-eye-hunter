@@ -1,6 +1,7 @@
 import {
     computeWsSessionConnectGuard,
     computeWsSessionGenerationClosed,
+    isWsSessionGenerationRecordedClosed,
     isWsSessionObservedAtClosed,
     toWsSessionLifecycleKey,
     type WsSessionCloseHighWaterState,
@@ -121,6 +122,20 @@ describe('WebSocket session generation guard', () => {
         expect(isWsSessionObservedAtClosed(observedAt(1_050, null), read)).toBe(false);
     });
 
+    // The row names its closed generation and no instant a command could compare: the id alone decides.
+    it('finds the generation its close row records as closed', () => {
+        expect(isWsSessionGenerationRecordedClosed(G1_CLOSE.generationId, G1_CLOSED)).toBe(true);
+    });
+
+    it('finds no recorded close of another generation, of a session with no close row, or under an open guard', () => {
+        expect(isWsSessionGenerationRecordedClosed('ws-generation-0', G1_CLOSED)).toBe(false);
+        expect(isWsSessionGenerationRecordedClosed(G1_CLOSE.generationId, readOfNone())).toBe(false);
+        expect(isWsSessionGenerationRecordedClosed(
+            G1_CLOSE.generationId,
+            readOf(openGuard(G1_CLOSE.generationId, G1_STARTED_AT_EPOCH_MS))
+        )).toBe(false);
+    });
+
     it('keeps a closed guard closed when a newer generation connects', () => {
         const computed = computeWsSessionConnectGuard({
             ...IDENTITY,
@@ -146,6 +161,10 @@ function openGuard(generationId: string, generationStartedAtEpochMs: number): Ws
         generationStartedAtEpochMs,
         expireAtEpochMs: 10_000
     };
+}
+
+function readOfNone(): WsSessionGenerationLifecycleRead {
+    return { identity: IDENTITY, key: toWsSessionLifecycleKey(IDENTITY), revision: null, persistedExpireAtEpochMs: null, state: null };
 }
 
 function readOf(state: WsSessionCloseHighWaterState): WsSessionGenerationLifecycleRead {

@@ -528,14 +528,22 @@ and it has no status list.
 - The reopened socket's presence limits (S4-ii, D531): the page restores
   presence only in its current, explicitly selected room (#785's
   `SelectedRoomRecovery`), so a retained room it has not selected keeps the
-  closed presence after a reconnect until the page enters it again; the server
-  compares the connection generation only while the session holds a live
-  client-state row, so a dead-generation connect with no socket open is accepted
-  and cleaned by lease expiry; and the generation decision is read in the
-  AppInbox read and not fenced at commit, so a connect read before its socket
-  closed and committed after that socket's cleanup stays active under the dead
-  generation until lease expiry (an observation of the client-state row at
-  commit, as view-watch makes, would close it).
+  closed presence after a reconnect until the page enters it again; and the room
+  presence connect (`connectPresence`) is refused once its socket's close is
+  recorded (D793: a connect the generation policy admits that names the
+  generation the session's group close high-water row records is `inactive`
+  whatever its time; measured by
+  `room-presence-connect-close-interleaving.test.ts`), but three cases stay
+  open, each ended by presence expiry, all read from the code and not measured:
+  a presence naming the generation, stamped after the close's instant, that
+  commits before the close is recorded, since the cleanup ends only presence
+  connected and last heartbeated at or before that instant and a survivor
+  enqueues, within 90 s, a close dated at the lapse, recorded when it runs; a
+  presence the generation policy admits, stamped after the recorded close,
+  naming a generation older than the one the row records, as when two sockets of
+  one session close newer first, as after a later socket of the session has
+  closed too; and a presence naming a generation whose close row has been
+  removed.
 - The measured pub/sub operating envelope: subscription and permission churn,
   and slow consumers.
 - The page snapshot read lists each group's publication grants after its three
