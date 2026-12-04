@@ -423,11 +423,13 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
     });
 }
 
+type DefaultApiV1SocialServices = Pick<CreateApiV1RouteInstallersInput, 'friends' | 'matchmaking'>;
+
 function createDefaultApiV1SocialServices(
     { input, runtime, nowEpochMs, timing }: DefaultApiV1RestInput,
     runtimeStateRepository: PSqlRuntimeStateRepository,
     authUserRepository: AuthUserRepository
-) {
+): DefaultApiV1SocialServices {
     const configuration = input.configuration;
     const friends = createApiV1FriendsServices({
         configuration,
@@ -448,10 +450,12 @@ function createDefaultApiV1SocialServices(
     return { friends, matchmaking };
 }
 
+type DefaultApiV1EventServices = Pick<CreateApiV1RouteInstallersInput, 'series' | 'roomEvents'>;
+
 function createDefaultApiV1EventServices(
     { input, runtime, nowEpochMs }: DefaultApiV1RestInput,
     runtimeStateRepository: PSqlRuntimeStateRepository
-) {
+): DefaultApiV1EventServices {
     const configuration = input.configuration;
     const eventGroups = runtime.topologyServices.groupStateRepository;
     const eventConfig = {
@@ -489,7 +493,8 @@ interface DefaultApiV1RoomEventsInput {
 }
 
 function createDefaultApiV1RoomEvents(
-    { rest: { input, runtime, nowEpochMs }, runtimeStateRepository, eventGroups, eventConfig }: DefaultApiV1RoomEventsInput
+    { rest: { input, runtime, nowEpochMs }, runtimeStateRepository, eventGroups, eventConfig }:
+        DefaultApiV1RoomEventsInput
 ): TemporaryEventService {
     const configuration = input.configuration;
     const webPush = configuration.webPush ? new EventWebPush(configuration.webPush, fetch, nowEpochMs) : undefined;
@@ -521,10 +526,12 @@ function createDefaultApiV1RoomEvents(
     return roomEvents;
 }
 
+type DefaultApiV1CompetitionServices = Pick<CreateApiV1RouteInstallersInput, 'tournaments' | 'parties'>;
+
 function createDefaultApiV1CompetitionServices(
     { input, runtime, nowEpochMs, timing }: DefaultApiV1RestInput,
     runtimeStateRepository: PSqlRuntimeStateRepository
-) {
+): DefaultApiV1CompetitionServices {
     const configuration = input.configuration;
     const tournaments = createApiV1TournamentServices({
         configuration,
