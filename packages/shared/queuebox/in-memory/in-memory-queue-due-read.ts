@@ -1,6 +1,5 @@
 import type { Temporal } from '@js-temporal/polyfill';
 
-import type { InMemoryQueueWorkIndex } from '../in-memory-queue-work-index.ts';
 import type { ResourceInboxWorkPage } from '../queue-box-types.ts';
 import { toResourceEntrySnapshot } from '../resource-entry-observations.ts';
 import { isResourceInboxTopicSelected } from '../resource-inbox/is-resource-inbox-topic-selected.ts';
@@ -14,6 +13,7 @@ import {
     type EntityStatus,
     type ResourceEntry
 } from '../ResourceEntry.ts';
+import { toInMemoryQueueWorkScopeId, type InMemoryQueueWorkIndex } from './in-memory-queue-work-index.ts';
 
 /** The memory queue as one read sees it: its work index, its entry map and its clock's now. */
 export interface InMemoryQueueDueReadSource {
@@ -89,7 +89,7 @@ export function* readInMemoryQueueDueClaimEntries(
             continue;
         }
         claim.removeExpired(key);
-        const scopeId = `${entry.status} ${entry.typeId}`;
+        const scopeId = toInMemoryQueueWorkScopeId(entry.typeId, entry.status);
         const expiredCount = (expiredCounts.get(scopeId) ?? 0) + 1;
         if (expiredCount === RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST) {
             return;

@@ -23,12 +23,12 @@ import { EntityStatus, type ResourceEntry } from '../ResourceEntry.ts';
  * How many expired rows one read passes, in memory and in IndexedDB: at most `RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST`
  * of one type and status. A `due` claim that has read past that many stops reading the type and status. It takes only
  * rows due at or before the earliest row it stopped at, so no later row is taken in place of one still unread behind
- * the bound, and it removes the expired rows it read, so the next claim reads on. A `due` page of NEW or RETRY rows that has read past that
- * many stops and names the due instant of the row it stopped at (`ResourceInboxWorkPage.expiredBoundDueTs`): a page
- * reads rows due or not and a claim only rows due by now, so the instant is when a claim first removes every row in
- * the way. A row whose attempts are spent is read past on every store without a count and is not removed. PostgreSQL
- * leaves expired rows out inside its statements and deletes them on its own schedule: it has no such bound and names
- * no instant.
+ * the bound, and it removes the expired rows it read, so the next claim reads on. A `due` page of NEW or RETRY rows
+ * that has read past that many stops and names the due instant of the row it stopped at
+ * (`ResourceInboxWorkPage.expiredBoundDueTs`): a page reads rows due or not and a claim only rows due by now, so the
+ * instant is when a claim first removes every row in the way. A row whose attempts are spent is read past by a claim
+ * on every store without a count and is not removed; a `due` page returns it. PostgreSQL leaves expired rows out
+ * inside its statements and deletes them on its own schedule: it has no such bound and names no instant.
  */
 export type ResourceInboxClaimOrder = 'creation' | 'due';
 

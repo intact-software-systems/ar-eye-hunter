@@ -1,7 +1,7 @@
 import type { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
-import { InMemoryQueueWorkIndex } from '@shared/queuebox/in-memory-queue-work-index.ts';
+import { InMemoryQueueWorkIndex } from '@shared/queuebox/in-memory/in-memory-queue-work-index.ts';
 import { EntityStatus, toKeyAsString, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 import { createDueEntry, DUE_CREATED_AT, DUE_NOW, DUE_TYPE_ID, type DueEntryOptions } from './queue-due-order-store-cases.ts';

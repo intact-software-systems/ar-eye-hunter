@@ -133,10 +133,10 @@ describe('the immutable ordered tree', () => {
         const halved = ids.filter((_, index) => index % 2 === 0)
             .reduce<RowTree>((tree, id) => removeImmutableOrderedTreeItem(tree, locateId(id)), full);
 
-        // An AVL tree of n items is at most 1.44 * log2(n + 2) high: 14 for 1,009 items and 13 for 504.
+        // An AVL tree of n items is lower than 1.44 * log2(n + 2): at most 14 high for 1,009 items and 12 for 504.
         expect({ full: readShape(full), halved: readShape(halved) }).toEqual({
             full: { height: expect.toSatisfy((height: number) => height <= 14), balanced: true, heightsHold: true },
-            halved: { height: expect.toSatisfy((height: number) => height <= 13), balanced: true, heightsHold: true }
+            halved: { height: expect.toSatisfy((height: number) => height <= 12), balanced: true, heightsHold: true }
         });
     });
 

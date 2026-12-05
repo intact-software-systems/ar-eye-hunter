@@ -18,12 +18,12 @@ import {
     toValidatedResourceInboxReleases
 } from './compute-resource-inbox-release.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from './dequeue/dequeue-controller.ts';
-import { InMemoryQueueWorkIndex } from './in-memory-queue-work-index.ts';
 import {
     readInMemoryQueueDueClaimEntries,
     readInMemoryQueueDuePage,
     type InMemoryQueueDueSelection
 } from './in-memory/in-memory-queue-due-read.ts';
+import { InMemoryQueueWorkIndex } from './in-memory/in-memory-queue-work-index.ts';
 import { matchesQueueBoxCompletedRetention, type QueueBoxCompletedRetention } from './queue-box-completed-retention.ts';
 import {
     isIdempotentHandlerFinalizedRelease,

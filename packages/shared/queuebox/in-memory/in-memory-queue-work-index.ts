@@ -7,10 +7,10 @@ import {
     removeImmutableOrderedTreeItem,
     type ImmutableOrderedTreeLocate,
     type ImmutableOrderedTreeNode
-} from '../ordered-tree/immutable-ordered-tree.ts';
-import type { ResourceInboxWorkPage } from './queue-box-types.ts';
-import { toResourceEntryDueEpochNanoseconds } from './resource-inbox/resource-inbox-claim-order.ts';
-import type { EntityStatus, ResourceEntry } from './ResourceEntry.ts';
+} from '../../ordered-tree/immutable-ordered-tree.ts';
+import type { ResourceInboxWorkPage } from '../queue-box-types.ts';
+import { toResourceEntryDueEpochNanoseconds } from '../resource-inbox/resource-inbox-claim-order.ts';
+import type { EntityStatus, ResourceEntry } from '../ResourceEntry.ts';
 
 export namespace InMemoryQueueWorkIndex {
     export interface Page {
@@ -76,7 +76,7 @@ export class InMemoryQueueWorkIndex {
 
     /** Reads in key order; the caller validates the request. */
     read(request: ResourceInboxWorkPage.Request): InMemoryQueueWorkIndex.Page {
-        const scope = this.scopes.get(toScopeId(request.typeId, request.status)) ?? EMPTY_SCOPE;
+        const scope = this.scopes.get(toInMemoryQueueWorkScopeId(request.typeId, request.status)) ?? EMPTY_SCOPE;
         const after = request.cursor?.position;
         const keys: string[] = [];
         for (const placement of getImmutableOrderedTreeItemsAfter(scope.byKey, locateKeyAfter(after))) {
@@ -101,7 +101,7 @@ export class InMemoryQueueWorkIndex {
         const lastEpochNs = read.nextTimeAtOrBefore?.epochNanoseconds;
         const statusIds = [...read.statusIds];
         const scopes = [...read.typeIds].flatMap((typeId) =>
-            statusIds.flatMap((status) => this.scopes.get(toScopeId(typeId, status)) ?? [])
+            statusIds.flatMap((status) => this.scopes.get(toInMemoryQueueWorkScopeId(typeId, status)) ?? [])
         );
         return mergeDueOrderedPlacements(scopes.flatMap((scope) => [
             readDatedPlacements(scope.dated, lastEpochNs),
@@ -126,7 +126,7 @@ export class InMemoryQueueWorkIndex {
             return;
         }
         this.remove(key, previous);
-        const scopeId = toScopeId(entry.typeId, entry.status);
+        const scopeId = toInMemoryQueueWorkScopeId(entry.typeId, entry.status);
         this.scopes.set(scopeId, toScopeWith(this.scopes.get(scopeId) ?? EMPTY_SCOPE, placement));
     }
 
@@ -135,7 +135,7 @@ export class InMemoryQueueWorkIndex {
         if (entry === undefined || held === undefined) {
             return;
         }
-        const scopeId = toScopeId(entry.typeId, entry.status);
+        const scopeId = toInMemoryQueueWorkScopeId(entry.typeId, entry.status);
         const scope = toScopeWithout(this.scopes.get(scopeId) ?? EMPTY_SCOPE, held);
         if (scope.byKey === null) {
             this.scopes.delete(scopeId);
@@ -149,12 +149,15 @@ export class InMemoryQueueWorkIndex {
         key: string,
         entry: ResourceEntry | undefined
     ): InMemoryQueueWorkIndex.Placement | undefined {
-        const scope = entry === undefined ? undefined : this.scopes.get(toScopeId(entry.typeId, entry.status));
+        const scope = entry === undefined
+            ? undefined
+            : this.scopes.get(toInMemoryQueueWorkScopeId(entry.typeId, entry.status));
         return getImmutableOrderedTreeItem(scope?.byKey ?? null, locateKey(key));
     }
 }
 
-function toScopeId(typeId: string, status: EntityStatus): string {
+/** The id of one type and status's rows: the scope an order and a bound of expired rows are kept for. */
+export function toInMemoryQueueWorkScopeId(typeId: string, status: EntityStatus): string {
     return JSON.stringify([typeId, status]);
 }
 

@@ -1159,11 +1159,11 @@ and it has no status list.
   timeout sweep reaches the row on every store, so "up to one lease late"
   holds on each. The lease-end index waits for C2's reclaim (item 8 of the
   ALM 1.0 plan).
-- A claim and a `due` page read past rows whose attempts are spent with no
-  bound on how many, on every store (D671); every claim and probe walks them
-  again. No writer leaves a pending row spent, so the bound on expired rows
-  (256 of a type and status in memory and IndexedDB) does not count them. A
-  cost, not a correctness gap. PostgreSQL keeps no such bound on expired rows:
+- A claim reads past rows whose attempts are spent with no bound on how
+  many, on every store (D671), and every claim walks them again; a `due` page
+  returns them. No writer leaves a pending row spent, so the bound on expired
+  rows (256 of a type and status in memory and IndexedDB) does not count
+  them. A cost, not a correctness gap. PostgreSQL keeps no such bound on expired rows:
   its statements leave them out and the eviction deletes them every 15 s; what
   its claim read costs behind many of them is not measured.
 - Three IndexedDB limits of the due order (D671), each a difference from

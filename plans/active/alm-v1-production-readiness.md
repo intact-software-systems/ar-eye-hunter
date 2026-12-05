@@ -1622,9 +1622,9 @@ Notes on the rows that need them:
   filters and sorts the whole map, and `in-memory-queue-work-index.ts` keeps a key order and no due
   order. Queued as part of item 23: a due-ordered index. Built in #1046: the work index keeps each
   type and status's due order in the immutable ordered tree of `packages/shared/ordered-tree/`,
-  and the sort is gone. Measured at 20,000 rows with 2,000 pending: a `due` page 0.015 to 0.018 ms
-  where it took 2.5 to 8.0, a claim of 16 rows 0.5 ms where it took 7.4, a claim that takes nothing
-  0.003 ms where it took 4.8, and a write about a fifth more.
+  and the whole-map due sort is gone. Measured at 20,000 rows with 2,000 pending: a `due` page
+  0.015 to 0.018 ms where it took 2.5 to 8.0, a claim of 16 rows 0.5 ms where it took 7.4, a claim
+  that takes nothing 0.003 ms where it took 4.8, and a write about a fifth more.
 - **P9.** 339 KiB is the budget of `browser/rallar.ts` on `main`, and 442 KiB that of the
   headless agent (checked after #973 in `packages/shared-web/bundle-budgets.json` and
   `packages/tests/rallar-black-box-headless/headless-bundle-budget.json`). They were 333 and 434
@@ -3364,11 +3364,12 @@ and added one row to the matrix.
       (4) Every store: a quarter of each claim, at least one row, goes to lapsed leases first, and
       the share they do not use returns to pending work. (5) Memory: the work index keeps each type
       and status's due order in the immutable ordered tree of `packages/shared/ordered-tree/`, and
-      the whole-map sort is gone.
+      the whole-map due sort is gone; the creation-order claim and the fairness claim still filter
+      the map, and no ALM lane makes either.
     - **Ruled on 2026-12-05.** The bound counts expired rows only: a row whose attempts are spent
-      is read past without a count on every store, and no writer leaves a pending row spent. A
-      claim at its bound takes the rows due at or before the row it stopped at. The sweep's share
-      is a quarter of the claim, read first. The ordered tree is a shared library.
+      is read past by a claim without a count on every store, and no writer leaves a pending row
+      spent. A claim at its bound takes the rows due at or before the row it stopped at. The
+      sweep's share is a quarter of the claim, read first. The ordered tree is a shared library.
     - **The claim read's cost.** Memory, measured at 20,000 rows with 2,000 pending: a claim of 16
       rows 0.5 ms and a claim that takes nothing 0.003 ms (P8 has the figures before). IndexedDB,
       not measured: a claim reads the rows it counts and at most 256 expired rows of each type and
