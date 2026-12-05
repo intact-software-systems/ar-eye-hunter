@@ -295,7 +295,7 @@ describe('DequeueController lane budgets', () => {
         ]);
     });
 
-    it.each(['release', 'completion', 'preprocessing'] as const)(
+    it.each(['release', 'completion', 'reserved-hook'] as const)(
         'keeps a successful claim charged when %s fails',
         async (failurePhase) => {
             try {
@@ -324,8 +324,8 @@ describe('DequeueController lane budgets', () => {
                         }
                     });
                 }
-                if (failurePhase === 'preprocessing') {
-                    controller.onPreProcessingReservedEntries(async (entries) => {
+                if (failurePhase === 'reserved-hook') {
+                    controller.onReservedEntries(async (entries) => {
                         if ([...entries.keys()].some((key) => key.resourceId === 'first')) {
                             throw failure;
                         }
@@ -339,7 +339,7 @@ describe('DequeueController lane budgets', () => {
                 })).rejects.toBe(failure);
 
                 expect(await queue.getItem(trailing.key)).toMatchObject({ status: EntityStatus.NEW, dequeueAudit: { attempts: 0 } });
-                expect(computed).toEqual(failurePhase === 'preprocessing' ? [] : ['first']);
+                expect(computed).toEqual(failurePhase === 'reserved-hook' ? [] : ['first']);
                 expect(await queue.getItem(first.key)).toMatchObject({
                     status: failurePhase === 'completion' ? EntityStatus.COMPLETED : EntityStatus.RESERVED,
                     dequeueAudit: { attempts: 1 }
@@ -364,7 +364,7 @@ describe('DequeueController lane budgets', () => {
             maxNumToDequeue: 2,
             resilience: createQueueResilience(),
             readLaneBudgets: budgetSource === 'callback' ? () => laneBudgets(2) : undefined
-        }).onPreProcessingReservedEntries(async (reserved) => new Map([...reserved].filter(([key]) => key.resourceId !== 'b'))).dequeueForCompute(
+        }).onReservedEntries(async (reserved) => new Map([...reserved].filter(([key]) => key.resourceId !== 'b'))).dequeueForCompute(
             async (key) => {
                 computed.push(key.resourceId);
                 return key.resourceId;

@@ -130,7 +130,7 @@ describe('DequeueController pipelined lane', () => {
         expect(lane.asked).toEqual([2]);
     });
 
-    it.each(['reservation', 'preprocessing'] as const)(
+    it.each(['reservation', 'reserved-hook'] as const)(
         'stops reserving after a %s error, still finishes and releases the rows in flight and rethrows the error',
         async (failingPhase) => {
             const failure = new Error(`${failingPhase} unavailable`);
@@ -140,7 +140,7 @@ describe('DequeueController pipelined lane', () => {
                 maxNumToDequeue: 8,
                 reservations: [['a', 'b'], failingPhase === 'reservation' ? failure : ['c'], ['d']]
             });
-            lane.controller.onPreProcessingReservedEntries(async (entries) => {
+            lane.controller.onReservedEntries(async (entries) => {
                 if (entries.has('c')) {
                     throw failure;
                 }

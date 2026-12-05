@@ -121,7 +121,7 @@ export class DequeueLaneFlight<K, V, T> {
         return this.firstError !== undefined;
     }
 
-    /** A reservation or preprocessing error stops further claims like a release error; only the first one is kept. */
+    /** A reservation or onReservedEntries error stops further claims like a release error; only the first one is kept. */
     stop(error: Error): void {
         this.firstError ??= error;
     }

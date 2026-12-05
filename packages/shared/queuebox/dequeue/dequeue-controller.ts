@@ -91,7 +91,7 @@ export class DequeueController<K, V, T> {
 
     private onCompleted?: (m: Map<K, DequeueController.Success<K, V, T>>) => void;
     private onFailed?: (m: Map<K, DequeueController.Failure<K, V>>) => void;
-    private onPreProcessingReserved?: (m: Map<K, V>) => Promise<Map<K, V>>;
+    private onReserved?: (m: Map<K, V>) => Promise<Map<K, V>>;
     private onClaimed?: (m: Map<K, V>) => void;
 
     private constructor(logger: Pick<Console, 'debug' | 'warn' | 'error'> = console) {
@@ -143,7 +143,7 @@ export class DequeueController<K, V, T> {
     }
 
     /**
-     * The flight every processing lane adds its claims to instead of one of its own, kept by the owner across passes.
+     * The flight every compute lane adds its claims to instead of one of its own, kept by the owner across passes.
      * A pass then tops it up to its hold bound and returns without waiting for what it claimed: those rows compute and
      * release after the pass, and the flight's own exclusion and compute bound order them with the rows of earlier
      * passes. The recovery lanes top up before NEW, so a NEW backlog never leaves them without a place. A pass then
@@ -220,12 +220,12 @@ export class DequeueController<K, V, T> {
         return this;
     }
 
-    onPreProcessingReservedEntries(onPreProcessingReservedEntries?: (m: Map<K, V>) => Promise<Map<K, V>>): this {
-        this.onPreProcessingReserved = onPreProcessingReservedEntries;
+    onReservedEntries(onReservedEntries?: (m: Map<K, V>) => Promise<Map<K, V>>): this {
+        this.onReserved = onReservedEntries;
         return this;
     }
 
-    /** Told of the entries each processing-lane reservation claimed, once preprocessed and before any computes. */
+    /** Told of the entries each compute-lane reservation claimed, after onReservedEntries and before any computes. */
     onClaimedEntries(onClaimed?: (m: Map<K, V>) => void): this {
         this.onClaimed = onClaimed;
         return this;
@@ -256,7 +256,7 @@ export class DequeueController<K, V, T> {
                 ? await this.dequeueFinalizations(laneBudgets?.FINALIZATION)
                 : new Map()
         );
-        for (const [lane, reservator] of this.toProcessingLanes()) {
+        for (const [lane, reservator] of this.toComputeLanes()) {
             byReservator.set(
                 lane,
                 reservator && this.isOffered(lane)
@@ -287,7 +287,7 @@ export class DequeueController<K, V, T> {
         }
     }
 
-    private toProcessingLanes(): readonly (readonly [
+    private toComputeLanes(): readonly (readonly [
         Reservator,
         DequeueController.EntryReservator<K, V> | undefined
     ])[] {
@@ -402,7 +402,7 @@ export class DequeueController<K, V, T> {
                 }
                 const reserved = await reservator(this.typesToDequeue(), numToReserve) ?? new Map<K, V>();
                 claimedCount += reserved.size;
-                const entries = this.onPreProcessingReserved ? await this.onPreProcessingReserved(reserved) : reserved;
+                const entries = this.onReserved ? await this.onReserved(reserved) : reserved;
                 const added = flight.add(entries, input.work);
                 settlements?.push(...added);
                 this.onClaimed?.(entries);
