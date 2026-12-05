@@ -45,7 +45,7 @@ export function createAppInboxRetryFinalizer(
     return async (finalization) => {
         if (finalization.reservationAttempt < finalization.maxAttempts) {
             throw new RangeError(
-                'App inbox exhaustion reservation precedes the processing retry limit'
+                'App inbox exhaustion reservation precedes the retry attempt limit'
             );
         }
         const work = createAppInboxRetryFinalizationWork(finalization, dependencies.finishedRetentionMs);
