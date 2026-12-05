@@ -70,7 +70,7 @@ describe('RTC topology websocket publication', () => {
             targetResolver: createWsServerTargetResolver(server, { grantedTopics: new WsGrantedTopicSet() })
         });
         onTestFinished(() => service.dispose());
-        const replay = new RtcTopologyReplayEntryStepService({
+        const entryStep = new RtcTopologyReplayEntryStepService({
             publications: {
                 findPublication: async () => fixture.publication
             },
@@ -87,7 +87,7 @@ describe('RTC topology websocket publication', () => {
         });
 
         await expect(
-            replay.replay(
+            entryStep.replay(
                 fixture.entry,
                 fixture.databaseNowEpochMs,
                 new AbortController().signal
