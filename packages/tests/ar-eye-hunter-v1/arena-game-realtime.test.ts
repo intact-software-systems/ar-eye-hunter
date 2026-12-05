@@ -29,11 +29,11 @@ import { createRallarGameEnvelope, type RallarGameMatchStatus } from '@shared-we
 
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarJsonPayload } from '@shared/api/rallar-validation.ts';
+import { acceptArenaMatchIntent } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts';
 import {
     createArenaMatchRuntime,
     type ArenaMatchRuntimeInput
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts';
-import { acceptArenaMatchIntent } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/handlers/accept-arena-match-intent.ts';
 import type { ArenaPeerShotMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-acceptance.ts';
 
 import type {

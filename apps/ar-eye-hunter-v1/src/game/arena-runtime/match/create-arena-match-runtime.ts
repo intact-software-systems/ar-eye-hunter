@@ -14,8 +14,8 @@ import { isCurrentArenaPlayerSession } from '../arena-participation.ts';
 import type { ArenaPeerMessageAcceptance } from '../messages/use-arena-peer-message-acceptance.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
-import { acceptArenaMatchInput } from './handlers/accept-arena-match-input.ts';
-import { acceptArenaMatchIntent } from './handlers/accept-arena-match-intent.ts';
+import { acceptArenaMatchInput } from './acceptance/accept-arena-match-input.ts';
+import { acceptArenaMatchIntent } from './acceptance/accept-arena-match-intent.ts';
 
 export interface ArenaMatchRuntimeInput
     extends

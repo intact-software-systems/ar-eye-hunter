@@ -65,7 +65,7 @@ Every figure of this section is read in the code.
 - **The director republishes every accepted intent, one send each.** `acceptArenaMatchInput`
   upserts the pose into its snapshot and calls `publishEvent` with `director-player-state`, whose
   payload is the same `PlayerPose` the lane carries
-  (`arena-runtime/match/handlers/accept-arena-match-input.ts`). Nothing coalesces, throttles or
+  (`arena-runtime/match/acceptance/accept-arena-match-input.ts`). Nothing coalesces, throttles or
   supersedes: the channel's purpose is `notification`, not `live`, so no publication stage paces
   it, and an edge-ordered send carries no supersedence key.
 - **One pose event is 1,867 bytes of payload in a 3,058-byte envelope**
