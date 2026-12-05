@@ -5576,7 +5576,8 @@ here; the controller session relayed the answers. Each is a stored-row change on
 
   Points 2, 3 and 4 were ruled on 2026-12-04, each asked alone. The three rulings, as the
   maintainer was shown them and answered them, copied from the controller's record and not
-  reworded. Point 1 stays "Stated; not ruled" until the two-page test's result.
+  reworded. Point 1 stayed "Stated; not ruled" until the two-page test's result, recorded after
+  point 4 below.
 
   - **Point 2.** Question: "Draft #1053 states four upgrade-skew points of #1035 on the limits
     page as 'Stated; not ruled'. Point 2, read from the code, not run: over RTC, an ACK or NACK for
@@ -5617,3 +5618,56 @@ here; the controller session relayed the answers. Each is a stored-row change on
     bound before it exits. It adds work to the 1.0 queue and lengthens a deploy. "Leave it not
     ruled": The entry stays 'Stated; not ruled' on the limits page and comes back to you later.
     Answer: "Stated limit for 1.0 (Recommended)"
+  - **Point 1, after the two-page test.** The test of draft #1067 ran on `main` at `47f383b51` and
+    observed what was read: the newer tab takes the socket, the older tab's closes as
+    `connection-replaced` and does not reconnect, the durable-owner lock stays with the older tab,
+    and a durable `ws` send from either tab answers `not-ready` and expires; the receiver gets only
+    the send made while the older tab was alone. It lasts for as long as both tabs stay open, which
+    settles the "not determined" of point 1. The reach, read from the code and not run: a channel
+    that declares `local-outbox` or `local-inbox`. The limits page now states point 1 as "Change
+    ruled; not started", with the ruled change. The pull request that builds the change corrects
+    the entry again. The three rulings of 2026-12-05 that set this entry, as the maintainer was
+    shown them and answered them, copied from the controller's record and not reworded:
+    - **#1053's position.** Question: "#1053 (documents only: #1035's four upgrade-skew points on the
+      limits page) has points 2, 3 and 4 done as stated limits and its draft checks green. Its point 1
+      is the two-tab behaviour, which you ruled is fixed for 1.0, design first. It has no ruled
+      position among the drafts. When should it land?" Options: "When the design is answered
+      (Recommended)": After your answer to the two-tab design, the R10 session writes point 1 to match
+      it, I mark #1053 ready and ask you for its merge, even if #1044 is still in work. One short
+      documents-only turn. "Now, point 1 as it stands": Point 1 stays 'Stated; not ruled' with a line
+      that a fix is ruled and designed; I mark #1053 ready now and ask for its merge. The page is
+      corrected again when the fix lands. "After #1030": #1053 waits behind #1044, #1046 and #1030 and
+      lands with whatever the design ruling says by then. Answer: "When the design is answered
+      (Recommended)"
+    - **Whether the fix stands with the narrower reach.** Question: "A correction to what I showed you
+      before you ruled 'Fix for 1.0, design first'. My option text said that until the fix lands
+      'every session with two tabs loses its durable ws sends'. The design (draft #1070) reads it
+      narrower, from the code, not run: the full failure needs a channel that declares local-outbox or
+      local-inbox. Neither game declares one: Relic's commands are local-checkpoint, which the new tab
+      still sends, unsaved, and AR Eye keeps its session per tab by default. Today the failure is met
+      by the black-box app and by any application that declares a durable lane. The design's
+      recommended fix is small: one browser file, no server code, no stored row, no wire change. With
+      that narrower reach, does your ruling stand?" Options: "Yes, still fix for 1.0 (Recommended)":
+      The fix is one browser file and removes a failure every application with a durable lane would
+      meet; I put the design's questions to you next. "Stated limit for 1.0 instead": Nothing is
+      built: the limits page says a session open in two tabs gets no durable ws sends while both stay
+      open, #1067's test pins it, and the design is kept for after 1.0. "Fix, but after the drafts":
+      The ruling stands, but the build waits behind #1044, #1046 and #1030 instead of being scheduled
+      now; I still put the design's questions to you next. Answer: "Yes, still fix for 1.0
+      (Recommended)"
+    - **The design.** Question: "With two tabs of one session open, the newer tab has the socket and
+      the older tab keeps the durable-owner lock, so durable ws sends from both expire (#1067). How
+      should the socket and the owner be kept on one page? (The design's question 1, draft #1070; its
+      recommendation first. None of the four adds, moves or widens a database write on an incoming
+      path; none changes server code.)" Options: "End the replaced tab's connect (Recommended)": The
+      newer tab becomes the owner at once and sends what the older tab left; the older tab is
+      disconnected and its sends are refused at the call. One browser file; no new state, no row,
+      channel or wire change. "Replaced tab stays a waiting tab": The older tab hands the lock over
+      but keeps admitting durable sends, which the newer tab sends. It is what the API reference
+      describes. Ownership must become reversible in four shared files and two browser files, and a
+      checkpoint is restored while the page that wrote it still holds its rows. "Owner tab retakes the
+      socket": The older tab reconnects and the newer tab loses its socket. Small, but the tab the
+      user just opened receives nothing, and one session in two browser profiles replaces itself
+      without end. "Owner sends through the other tab": The lock and the socket stay apart and frames
+      cross tabs. A new protocol between tabs, and two builds stop hearing each other. Answer: "End
+      the replaced tab's connect (Recommended)"
