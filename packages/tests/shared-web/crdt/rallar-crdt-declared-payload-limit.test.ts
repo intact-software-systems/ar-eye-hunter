@@ -127,9 +127,9 @@ describe('a CRDT edit over the update topic\'s declared limit (A7)', () => {
         async (strategy) => {
             const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
             const document = await fixture.openDocument(strategy);
-            const snapshots: unknown[] = [];
-            document.subscribe((snapshot) => {
-                snapshots.push(snapshot);
+            let publishedSnapshots = 0;
+            document.subscribe(() => {
+                publishedSnapshots += 1;
             });
             const healthBefore = document.health();
 
@@ -151,7 +151,7 @@ describe('a CRDT edit over the update topic\'s declared limit (A7)', () => {
             expect(document.pendingUpdates()).toEqual([]);
             expect(document.failedPendingUpdates()).toEqual([]);
             expect(document.operationGroupUpdateIds('group-1')).toEqual([]);
-            expect(snapshots).toHaveLength(1);
+            expect(publishedSnapshots).toBe(1);
             expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
             expect(document.health()).toEqual(healthBefore);
 
