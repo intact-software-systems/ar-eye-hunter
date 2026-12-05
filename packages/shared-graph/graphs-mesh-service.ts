@@ -41,7 +41,7 @@ export type MeshAlgorithmRunner = (
     input: InsertToMeshInputDto
 ) => InsertToMeshComputedDto;
 
-export type GroupMeshDeps = {
+export type GroupMeshDependencies = {
     insertMeshAlgorithmTimed: MeshAlgorithmRunner;
 };
 
@@ -53,14 +53,14 @@ export type UpdateGroupMeshInputDto = {
     globalGraph: WeightedGraph;
     fifoSteiner: ReadonlySet<string>;
     globalArgs: GlobalMeshArgs;
-    deps: GroupMeshDeps;
+    deps: GroupMeshDependencies;
 };
 
 export type CreateGroupMeshInputDto = {
     group: GroupSnapshot;
     globalGraph: WeightedGraph;
     globalArgs: GlobalMeshArgs;
-    deps: GroupMeshDeps;
+    deps: GroupMeshDependencies;
     maxDegree?: number;
     orderMemberSessionIds?: (
         memberSessionIds: readonly VertexId[],
