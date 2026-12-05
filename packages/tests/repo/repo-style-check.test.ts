@@ -891,13 +891,13 @@ function navigationRegistrationFixture(typeName: string): string {
         interface AppInboxHandlerRegistry {
             registerHandler(input: {
                 readonly type: AppInboxType;
-                readonly handle: (input: unknown) => Promise<unknown>;
+                readonly writeQueuedCommand: (input: unknown) => Promise<unknown>;
             }): void;
         }
         declare const registry: AppInboxHandlerRegistry;
-        async function handle(input: unknown): Promise<unknown> { return input; }
+        async function writeQueuedCommand(input: unknown): Promise<unknown> { return input; }
         for (const type of [AppInboxType.${typeName}]) {
-            registry.registerHandler({ type, handle });
+            registry.registerHandler({ type, writeQueuedCommand });
         }
     `;
 }

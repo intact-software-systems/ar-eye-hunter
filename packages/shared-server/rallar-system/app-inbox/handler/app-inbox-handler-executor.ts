@@ -244,7 +244,7 @@ export class AppInboxHandlerExecutor {
                 enqueue: begun.context.enqueue,
                 key: attempt.entry.key,
                 traceId: attempt.message.id.traceId,
-                action: async () => await attempt.registration.handle(begun.command, begun.context),
+                action: async () => await attempt.registration.writeQueuedCommand(begun.command, begun.context),
                 details: {}
             });
             const finalization = this.transactionWriter.read(begun.context);

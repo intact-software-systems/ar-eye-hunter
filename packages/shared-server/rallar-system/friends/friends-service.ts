@@ -55,7 +55,7 @@ export class FriendsService {
             materialize: (command) => ({ ...command, capturedAtEpochMs: dependencies.nowEpochMs() }),
             encodeResult: (result) => ({ ...result }),
             decodeResult: decodeFriendsResult,
-            handle: (command, context) => this.changeFriends(command, context)
+            writeQueuedCommand: (command, context) => this.changeFriends(command, context)
         });
     }
 

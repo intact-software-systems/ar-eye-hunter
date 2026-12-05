@@ -54,7 +54,7 @@ describe('app-owned AppInbox operation', () => {
             type: COMMAND.type,
             decodeCommand: (value) => value,
             encodeResult: (value) => value,
-            handle: async (value, context) => ({ accepted: value, actor: context.enqueue.authority ?? null })
+            writeQueuedCommand: async (value, context) => ({ accepted: value, actor: context.enqueue.authority ?? null })
         });
         const { entry, winner } = await client.queueEntryWriter.writeIfAbsent(COMMAND);
         expect(validateAppInboxCommandIdentity(entry)).toMatchObject({ valid: true, identity: { operation: COMMAND.type } });

@@ -65,7 +65,7 @@ export class CounterService {
             materialize: (command) => ({ ...command, capturedAtEpochMs: dependencies.nowEpochMs() }),
             encodeResult: (result: CounterService.Result) => ({ ...result }),
             decodeResult: decodeCounterResult,
-            handle: (command, context) => this.incrementCounter(command, context)
+            writeQueuedCommand: (command, context) => this.incrementCounter(command, context)
         });
     }
 

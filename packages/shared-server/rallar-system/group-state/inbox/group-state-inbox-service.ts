@@ -472,14 +472,14 @@ export class GroupStateInboxService {
             type: AppInboxType.GROUP_QUICK_JOIN,
             decodeCommand: decodeGroupQuickJoinCommand,
             encodeResult: (result: QuickJoinGroupResult) => encodeAppInboxResult(result, 'Quick Join result'),
-            handle: async (command, context) => await this.writeQueuedQuickJoin(command, context)
+            writeQueuedCommand: async (command, context) => await this.writeQueuedQuickJoin(command, context)
         });
         this.registerGroupMutationHandlers();
         this.handlers.registerHandler({
             type: AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP,
             decodeCommand: decodeGroupPresenceSessionCleanupAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Group cleanup AppInbox result'),
-            handle: async (payload, context) =>
+            writeQueuedCommand: async (payload, context) =>
                 await writeGroupSessionCleanup({
                     facts: payload,
                     attemptCount: context.entry.dequeueAudit.attempts,
@@ -513,7 +513,7 @@ export class GroupStateInboxService {
                 type,
                 decodeCommand: (value) => decodeGroupStateAppInboxCommand(type, value),
                 encodeResult: encodeGroupStateResult,
-                handle: writeGroupStateMutation
+                writeQueuedCommand: writeGroupStateMutation
             });
         }
     }

@@ -88,7 +88,7 @@ export class PartyService {
             }),
             encodeResult: (result) => decodeJsonWireValue(result, 'Party result'),
             decodeResult: decodePartyResult,
-            handle: (command, context) => this.writeQueuedCommand(command, context)
+            writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
         });
     }
 
