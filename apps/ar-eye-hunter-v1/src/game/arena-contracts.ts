@@ -159,8 +159,8 @@ export type GameRealtimeMessage =
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
-        kind: 'director-player-state';
-        pose: PlayerPose;
+        kind: 'director-pose-frame';
+        poses: readonly PlayerPose[];
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
@@ -210,6 +210,9 @@ export type ArenaMatchLifecycleMessage = Extract<
     GameRealtimeMessage,
     Readonly<{ kind: 'director-match-started' | 'director-match-ended'; }>
 >;
+
+/** The director's live value: each player's latest pose it accepted in the last second. */
+export type ArenaDirectorPoseFrame = Extract<GameRealtimeMessage, Readonly<{ kind: 'director-pose-frame'; }>>;
 
 export interface RemotePlayer {
     readonly pose: PlayerPose;

@@ -1,8 +1,4 @@
-import {
-    computeRoomEnvelopeSize,
-    RoomEnvelopeCapture,
-    toRtcDirectCopy
-} from '../shared-web/messages/room-envelope-capture.ts';
+import { computeRoomEnvelopeSize, RoomEnvelopeCapture } from '../shared-web/messages/room-envelope-capture.ts';
 // After the envelope capture: its facade mocks must be registered before the modules they replace load.
 import { PUBLICATION_WORKLOAD_GAME_FRAME_BYTES } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames/publication-workload-game-frame-bytes.ts';
 import { BrowserDirectorOutputChannels } from '@shared-web/browser/director/browser-director-output-channels.ts';
@@ -55,7 +51,6 @@ import {
     type PlayerPose
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import type { ArenaPeerShotMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-handlers.ts';
-import { toValidatedPlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/to-validated-player-pose.ts';
 import { createDeterministicAvatarProfile } from '../../../apps/ar-eye-hunter-v1/src/game/avatarProfile.ts';
 import { colorForId } from '../../../apps/ar-eye-hunter-v1/src/game/color.ts';
 
@@ -391,24 +386,6 @@ describe('AR Eye Hunter live frame bytes', () => {
 
         expect(toLaneFrameBytes(toInput(SPAWNED))).toBe(1_278);
         expect(toLaneFrameBytes(toInput(MOVING))).toBe(FIGURES.playerPoseIntent.payloadBytes);
-    });
-
-    it('relays every accepted pose as a director-player-state event, larger again on each RTC copy', async () => {
-        const director = new DirectorRelayFixture(DIRECTOR, 16);
-        const toPlayerState = (pose: PlayerPose): GameRealtimeMessage => ({
-            protocol: GAME_PROTOCOL,
-            kind: 'director-player-state',
-            pose: toValidatedPlayerPose(pose)
-        });
-
-        const spawned = await director.sendEvent(toPlayerState(SPAWNED));
-        const moving = await director.sendEvent(toPlayerState(MOVING));
-
-        expect(computeRoomEnvelopeSize(spawned)).toEqual({ payloadBytes: 1_617, envelopeBytes: 2_800 });
-        expect(computeRoomEnvelopeSize(moving)).toEqual(FIGURES.directorPlayerState);
-        expect(computeRoomEnvelopeSize(toRtcDirectCopy(moving, DIRECTOR, SESSION_IDS.slice(0, 8))).envelopeBytes)
-            .toBe(3_779);
-        expect(computeRoomEnvelopeSize(toRtcDirectCopy(moving, DIRECTOR, SESSION_IDS)).envelopeBytes).toBe(4_403);
     });
 
     it('sends shot and hit intents to the director over RTC and a claiming pickup intent over WS', async () => {

@@ -28,6 +28,7 @@ import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-me
 
 import {
     createRallarGameEnvelope,
+    type RallarGameEnvelope,
     type RallarGameMatchStatus,
     type RallarGamePeerReadiness,
     type RallarGameSendResult
@@ -35,12 +36,17 @@ import {
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
-import { type ArenaSnapshot, type MatchEndedAccepted } from '@ar-eye-hunter/arena-contracts.ts';
+import { type ArenaSnapshot, type MatchEndedAccepted, type ShotIntent } from '@ar-eye-hunter/arena-contracts.ts';
 import {
     createInitialArenaState,
     toArenaSnapshot
 } from '@ar-eye-hunter/simulation.ts';
-import { GAME_DIRECTOR_TOPIC_ID, type PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import {
+    GAME_DIRECTOR_TOPIC_ID,
+    type ArenaDirectorPoseFrame,
+    type GameRealtimeMessage,
+    type PlayerPose
+} from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import {
     createArenaRallarGameMatch,
     type ArenaRallarGameMatchHandle
@@ -577,7 +583,7 @@ describe('arena match lifecycle delivery', () => {
         });
     });
 
-    it('publishes the match start with a logical receipt and keeps high-rate outputs best effort', async () => {
+    it('publishes the match start with a logical receipt', async () => {
         const nowEpochMs = Date.now();
         const delivery = await renderDirector(arena, toArenaSnapshot(createInitialArenaState(44, nowEpochMs), 'arena-1', nowEpochMs));
         const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
@@ -594,21 +600,6 @@ describe('arena match lifecycle delivery', () => {
         );
         expect(arena.current?.matchDelivery).toMatchObject({ output: 'director-match-started', state: 'queued' });
         expect(delivery.handle.lifecycle().ackMode).toBe('all-logical-recipients');
-        const pose: PlayerPose = {
-            sessionId: 'peer-b',
-            username: 'peer-b',
-            color: '#00ffaa',
-            position: [0, 1.72, 0],
-            rotation: [0, 0, 0],
-            vitals: createInitialVitalsState(),
-            score: 0,
-            seq: 1,
-            sentAtEpochMs: nowEpochMs
-        };
-        await act(async () =>
-            config?.onInput?.({ ...directorEnvelope({ protocol: 'ar-eye-hunter.v1', kind: 'player-pose-intent', pose }, nowEpochMs), senderId: 'peer-b' })
-        );
-        expect(mockMatch.publishEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'director-player-state' }));
     });
 
     it('fences the published match start on the director\'s roster: its relay output carries the cached snapshot and roster', async () => {
@@ -676,6 +667,80 @@ describe('arena match lifecycle delivery', () => {
         if (order === 'snapshot-first') {
             expect(arena.current?.arenaSnapshot).toBe(ended);
         }
+    });
+});
+
+describe('arena director pose frames', () => {
+    const arena = new ArenaRuntimeTestHarness();
+    beforeEach(() => arena.reset());
+    afterEach(() => arena.dispose());
+
+    it('publishes one live pose frame per accepted pose intent, and no pose event', async () => {
+        const nowEpochMs = Date.now();
+        await renderDirector(arena, toArenaSnapshot(createInitialArenaState(44, nowEpochMs), 'arena-1', nowEpochMs));
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const peerPose = toPose('peer-b', 3, nowEpochMs);
+        const ownPose = toPose(session.sessionId, 8, nowEpochMs);
+
+        await act(async () => config?.onInput?.(toPoseIntentEnvelope(peerPose, nowEpochMs)));
+        await act(async () => config?.onInput?.(toPoseIntentEnvelope(ownPose, nowEpochMs)));
+
+        expect(mockMatch.publishLive.mock.calls).toEqual([
+            [{ protocol: 'ar-eye-hunter.v1', kind: 'director-pose-frame', poses: [expect.objectContaining(peerPose)] }],
+            [{
+                protocol: 'ar-eye-hunter.v1',
+                kind: 'director-pose-frame',
+                poses: [expect.objectContaining(peerPose), expect.objectContaining(ownPose)]
+            }]
+        ]);
+        expect(mockMatch.publishEvent).not.toHaveBeenCalled();
+        expect(arena.current?.arenaSnapshot?.players.find((player) => player.sessionId === 'peer-b')?.seq).toBe(3);
+    });
+
+    it('keeps the newer pose in the frame when an older pose intent arrives late', async () => {
+        const nowEpochMs = Date.now();
+        await renderDirector(arena, toArenaSnapshot(createInitialArenaState(44, nowEpochMs), 'arena-1', nowEpochMs));
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+
+        await act(async () => config?.onInput?.(toPoseIntentEnvelope(toPose('peer-b', 6, nowEpochMs), nowEpochMs)));
+        await act(async () => config?.onInput?.(toPoseIntentEnvelope(toPose('peer-b', 5, nowEpochMs), nowEpochMs)));
+
+        expect(mockMatch.publishLive.mock.calls.at(-1)?.[0].poses).toEqual([expect.objectContaining({ sessionId: 'peer-b', seq: 6 })]);
+    });
+
+    it('still publishes an accepted shot as a director event, not on the live channel', async () => {
+        const nowEpochMs = Date.now();
+        await renderDirector(arena, toArenaSnapshot(createInitialArenaState(44, nowEpochMs), 'arena-1', nowEpochMs));
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const shot: ShotIntent = {
+            sessionId: 'peer-b',
+            username: 'peer-b',
+            color: '#00ffaa',
+            origin: [0, 2, 0],
+            direction: [0, 0, 1],
+            seq: 1,
+            sentAtEpochMs: nowEpochMs,
+            weaponKind: 'pulse-rifle'
+        };
+        const intent: GameRealtimeMessage = { protocol: 'ar-eye-hunter.v1', kind: 'player-shot-intent', shot };
+
+        await act(async () => config?.onIntent?.({ ...directorEnvelope(intent, nowEpochMs), senderId: 'peer-b' }));
+
+        expect(mockMatch.publishEvent.mock.calls).toEqual([[{ protocol: 'ar-eye-hunter.v1', kind: 'director-shot-event', shot }]]);
+        expect(mockMatch.publishLive).not.toHaveBeenCalled();
+    });
+
+    it('moves a remote player when its director\'s live frame arrives', async () => {
+        const nowEpochMs = Date.now();
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const peerPose = toPose('peer-b', 5, nowEpochMs);
+        const frame: ArenaDirectorPoseFrame = { protocol: 'ar-eye-hunter.v1', kind: 'director-pose-frame', poses: [peerPose] };
+
+        await act(async () => config?.onLive?.(directorEnvelope(frame, nowEpochMs)));
+
+        expect(arena.current?.remotePlayers.get('peer-b')?.pose).toEqual(expect.objectContaining(peerPose));
     });
 });
 
@@ -760,6 +825,25 @@ function directorEnvelope<T>(payload: T, sentAtEpochMs: number) {
         sentAtEpochMs,
         payload
     });
+}
+
+function toPose(sessionId: string, seq: number, sentAtEpochMs: number): PlayerPose {
+    return {
+        sessionId,
+        username: sessionId,
+        color: '#00ffaa',
+        position: [seq, 1.72, 0],
+        rotation: [0, 0, 0],
+        vitals: createInitialVitalsState(),
+        score: 0,
+        seq,
+        sentAtEpochMs
+    };
+}
+
+function toPoseIntentEnvelope(pose: PlayerPose, sentAtEpochMs: number): RallarGameEnvelope<GameRealtimeMessage> {
+    const intent: GameRealtimeMessage = { protocol: 'ar-eye-hunter.v1', kind: 'player-pose-intent', pose };
+    return { ...directorEnvelope(intent, sentAtEpochMs), senderId: pose.sessionId };
 }
 
 function localDirectorMatchStatus(): RallarGameMatchStatus {
