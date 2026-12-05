@@ -31,7 +31,7 @@ describe('ResourceInbox attempt release telemetry', () => {
             releaseEntries: async () => new Map([[released.key, released]])
         });
         await dequeuer(repository, observations)
-            .onReservedEntries(async (entries) =>
+            .onReservedEntriesDo(async (entries) =>
                 new Map([...entries].map(([key, reservation]) => [key, { entry: { ...reservation.entry }, telemetry: { ...reservation.telemetry } }]))
             )
             .dequeueForCompute(async () => 'accepted');

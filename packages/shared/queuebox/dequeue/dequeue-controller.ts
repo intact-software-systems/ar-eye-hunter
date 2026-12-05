@@ -91,7 +91,7 @@ export class DequeueController<K, V, T> {
 
     private onCompleted?: (m: Map<K, DequeueController.Success<K, V, T>>) => void;
     private onFailed?: (m: Map<K, DequeueController.Failure<K, V>>) => void;
-    private onReserved?: (m: Map<K, V>) => Promise<Map<K, V>>;
+    private reservedEntriesSelector?: (m: Map<K, V>) => Promise<Map<K, V>>;
     private onClaimed?: (m: Map<K, V>) => void;
 
     private constructor(logger: Pick<Console, 'debug' | 'warn' | 'error'> = console) {
@@ -220,12 +220,13 @@ export class DequeueController<K, V, T> {
         return this;
     }
 
-    onReservedEntries(onReservedEntries?: (m: Map<K, V>) => Promise<Map<K, V>>): this {
-        this.onReserved = onReservedEntries;
+    /** Given each compute-lane reservation's entries; the map it returns is what is claimed and computed. */
+    onReservedEntriesDo(reservedEntriesSelector?: (m: Map<K, V>) => Promise<Map<K, V>>): this {
+        this.reservedEntriesSelector = reservedEntriesSelector;
         return this;
     }
 
-    /** Told of the entries each compute-lane reservation claimed, after onReservedEntries and before any computes. */
+    /** Told of the entries each compute-lane reservation claimed, after the entries selector and before any computes. */
     onClaimedEntries(onClaimed?: (m: Map<K, V>) => void): this {
         this.onClaimed = onClaimed;
         return this;
@@ -402,7 +403,7 @@ export class DequeueController<K, V, T> {
                 }
                 const reserved = await reservator(this.typesToDequeue(), numToReserve) ?? new Map<K, V>();
                 claimedCount += reserved.size;
-                const entries = this.onReserved ? await this.onReserved(reserved) : reserved;
+                const entries = this.reservedEntriesSelector ? await this.reservedEntriesSelector(reserved) : reserved;
                 const added = flight.add(entries, input.work);
                 settlements?.push(...added);
                 this.onClaimed?.(entries);
