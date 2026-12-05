@@ -99,7 +99,7 @@ export function createClientStatePhaseTestDriver(
     let commandSequence = 0;
     const context: ClientStateTestOperationContext = {
         service,
-        execute: createClientStateTestMutationExecutor({
+        writeMutation: createClientStateTestMutationExecutor({
             runtimeRepository,
             eventStore,
             authSessions: new AuthSessionRepository(runtimeRepository),
