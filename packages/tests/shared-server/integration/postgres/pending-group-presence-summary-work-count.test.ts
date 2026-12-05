@@ -52,7 +52,7 @@ describe('Postgres pending presence-summary work count', () => {
 
         expect(await readPendingGroupPresenceSummaryWorkCount(repository.entries, ref)).toBe(1);
 
-        const reserved = (await repository.reservations.startProcessingEntity(due)).right!;
+        const reserved = (await repository.reservations.reserveEntry(due)).right!;
         expect(await readPendingGroupPresenceSummaryWorkCount(repository.entries, ref)).toBe(1);
 
         expect(
@@ -82,7 +82,7 @@ describe('Postgres pending presence-summary work count', () => {
             }
         });
         const failing = await repository.entries.write(computeSummaryEntry(ref, 'failed-summary'));
-        const reserved = (await repository.reservations.startProcessingEntity(failing)).right!;
+        const reserved = (await repository.reservations.reserveEntry(failing)).right!;
         expect(
             await repository.finalization.finishReserved(
                 reserved.key,

@@ -5,7 +5,7 @@ import {
 } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
-import type { StartProcessingEntitySkipped } from './p-sql-resource-inbox-reservation-repository.ts';
+import type { EntryReservationSkipped } from './p-sql-resource-inbox-reservation-repository.ts';
 import {
     writeResourceInboxReservationFinish,
     type ResourceInboxReservationFinish
@@ -64,7 +64,7 @@ export class PSqlResourceInboxFinalizationRepository {
     async startFinalizationRecovery(
         entry: ResourceEntry,
         processingAttempts: number
-    ): Promise<Either<StartProcessingEntitySkipped, ResourceEntry>> {
+    ): Promise<Either<EntryReservationSkipped, ResourceEntry>> {
         if (entry.dequeueAudit.attempts >= Number.MAX_SAFE_INTEGER) {
             throw new RangeError('Resource inbox finalization reservation generation overflow');
         }

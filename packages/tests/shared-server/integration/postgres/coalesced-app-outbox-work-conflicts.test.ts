@@ -173,7 +173,7 @@ describe('Postgres coalesced APP_OUTBOX work conflicts', () => {
         expect(await writeInTransaction(parked)).toBe('written');
         await finishInTransaction(reserved);
         const repository = createPSqlResourceInboxRepository(requireSql(), () => new Date());
-        const successor = (await repository.reservations.startProcessingEntity(parked.successorWrite.entry)).right;
+        const successor = (await repository.reservations.reserveEntry(parked.successorWrite.entry)).right;
         await finishInTransaction(successor!);
 
         expect(await readPendingTopologyReplan(repository.entries, ref)).toBeNull();
