@@ -12,6 +12,7 @@ import {
     createBlackBoxRallarRuntime,
     type BlackBoxRallarRuntimeInstallationTarget
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-runtime.ts';
+import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
 import { installSpaBrowserRallarEventBridge } from '@shared-test/rallar-bb-test/browser-rallar-runtime-bridge.ts';
@@ -25,7 +26,8 @@ import {
 } from '@shared-web/browser/state-read/diagnostics.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
@@ -80,6 +82,7 @@ it.each(['success', 'failure'] as const)('certifies only no-data connect progres
         facade: facade.rallar,
         volatileLimits: new BlackBoxRallarVolatileLimits(),
         publicationLimits: new BlackBoxRallarPublicationLimits(),
+        orderedTrackRate: new BlackBoxRallarOrderedTrackRate(),
         targetWindow: target,
         clock: { now: Date.now },
         readDocument: () => ({ timeOrigin: 1_700_000_000_000.25, origin: 'https://runtime.example.test' }),
@@ -597,6 +600,7 @@ it('records an AL inbound admission diagnostics event into the agent event log',
         carrier: 'rtc',
         outcome: 'unauthorized',
         reason: 'unauthorized',
+        fromPeerId: 'sender-7',
         traceId: 'trace-msg-7',
         corrId: 'msg-7'
     });
@@ -613,6 +617,7 @@ it('records an AL inbound admission diagnostics event into the agent event log',
                 carrier: 'rtc',
                 outcome: 'unauthorized',
                 reason: 'unauthorized',
+                fromPeerId: 'sender-7',
                 traceId: 'trace-msg-7',
                 corrId: 'msg-7'
             }
@@ -851,18 +856,20 @@ it.each([undefined, true, false])('preserves real terminal ACK acceptance with A
     const diagnostics = facade.records.defaultWrites.at(-1)?.diagnosticsPorts?.inboundDiagnostics;
     expect(diagnostics?.acknowledgementCapture !== undefined).toBe(almDiagnostics !== false);
     const accepted: string[] = [];
-    const inbound = createDefaultALInboundMessageRuntime({
+    const inbound = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'origin',
+            queueEngine: new InboxOutboxEngine(),
+            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
         isLayoutChildPeer: () => false,
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
-        selfPeerId: 'origin',
         carrier: 'ws',
         diagnostics,
-        queueEngine: new InboxOutboxEngine(),
-        toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
         planIncomingMessage: (msg, _source, observations) => planALMessageHandling(msg, { ...observations, selfPeerId: 'origin' }),
         dispatchInboxEntry: async () => {},
         sendControlMessages: async () => {

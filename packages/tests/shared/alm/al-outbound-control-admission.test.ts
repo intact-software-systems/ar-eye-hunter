@@ -42,7 +42,7 @@ import {
     decodeALOutboundWorkEntry,
     toALOutboundWorkType
 } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
+import { AL_OUTBOUND_COMMIT_ATTEMPTS, ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import { toALOutboundMessageEndBundle } from '@shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts';
 import { toALOutboundEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
 import { toStrictAppInboxQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
@@ -146,6 +146,7 @@ describe('outbound control admission identity', () => {
                         expectedPeerIds: ['receiver'],
                         ackedPeerIds: [],
                         outsideAudiencePeerIds: [],
+                        refusedPeers: [],
                         timeoutMs: 2_000,
                         maxAttempts: 3,
                         attempts: 0,
@@ -523,7 +524,7 @@ describe('outbound control admission identity', () => {
         expect([...state.data]).toEqual(baseline);
     });
 
-    it('retains admit-control work when message ownership changes after the control read', async () => {
+    it('refuses a control on its next in-call attempt when message ownership changes after its read', async () => {
         const { backend, admissionStore, workQueue, control, state } = createFixture();
         await seedDirectObligation(admissionStore);
         const write = backend.write.bind(backend);
@@ -534,17 +535,13 @@ describe('outbound control admission identity', () => {
             return await write(operation);
         });
 
-        expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'pending-control' });
-        expect(state.data.has('outbound-control:control:acks:message')).toBe(false);
-        const retained = await readRetainedWork(admissionStore, workQueue);
-        expect(retained.map((payload) => payload.kind)).toEqual(['admit-control']);
-
-        // The replay finds the new owner and terminalizes the work instead of retrying forever.
-        expect(await control.replay(toPendingControl(retained[0]!))).toEqual({
-            outcome: { status: 'completed' },
-            admitted: { kind: 'rejected', reason: 'AL control has no retained outbound message obligation' }
+        // The lost attempt's next one reads the new owner and refuses the control, so nothing parks.
+        expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({
+            kind: 'rejected',
+            reason: 'AL control has no retained outbound message obligation'
         });
         expect(state.data.has('outbound-control:control:acks:message')).toBe(false);
+        expect(await readRetainedWork(admissionStore, workQueue)).toEqual([]);
     });
 
     it('schedules the not-yet-in-sync retry when the runtime replays a conflicted control admission', async () => {
@@ -563,9 +560,7 @@ describe('outbound control admission identity', () => {
             sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
         });
         await runtime.ready();
-        vi.spyOn(backend, 'write').mockImplementationOnce(() => {
-            throw new ALAdmissionBackendConflictError('simulated outbound control conflict');
-        });
+        loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS);
 
         expect(await runtime.acceptControlMessage(notYetInSyncNack(), 'peer')).toEqual({ kind: 'pending-control' });
         await runOutboundWorkTask(runtime);
@@ -591,10 +586,8 @@ describe('outbound control admission identity', () => {
             sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
         });
         await runtime.ready();
-        // A receipt of the same send committing between the NACK's read and its write: the owner's fence moved.
-        vi.spyOn(backend, 'write').mockImplementationOnce(() => {
-            throw new ALAdmissionBackendConflictError('simulated concurrent receipt commit');
-        });
+        // Receipts of the same send committing between each of the NACK's reads and its write: the owner's fence moved.
+        loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS);
         const nack = orderedGapNack('stream:sender:7', [{ from: 2, to: 2 }]);
 
         expect(await runtime.acceptControlMessage(nack, 'peer')).toEqual({ kind: 'pending-control' });
@@ -651,18 +644,46 @@ describe('outbound control admission identity', () => {
             .toEqual(['repair-hint']);
     });
 
-    it('answers pending-control for a backend conflict without an inner retry', async () => {
+    it('commits a peer control on its third in-call attempt when its first two commits lose, parking nothing', async () => {
         const { backend, admissionStore, workQueue, control } = createFixture();
         await seedDirectObligation(admissionStore);
-        const write = vi.spyOn(backend, 'write').mockImplementationOnce(() => {
-            throw new ALAdmissionBackendConflictError('simulated outbound control conflict');
-        });
+        const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS - 1);
+
+        expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'committed' });
+
+        expect(outcomes).toEqual(['lost', 'lost', 'written']);
+        expect(await readRetainedWork(admissionStore, workQueue)).toEqual([]);
+    });
+
+    it('parks a peer control only after all its in-call attempts lose their commits', async () => {
+        const { backend, admissionStore, workQueue, control } = createFixture();
+        await seedDirectObligation(admissionStore);
+        const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS);
 
         expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'pending-control' });
 
-        expect(write).toHaveBeenCalledTimes(1);
+        expect(outcomes).toEqual(['lost', 'lost', 'lost']);
         expect((await readRetainedWork(admissionStore, workQueue)).map((payload) => payload.kind))
             .toEqual(['admit-control']);
+    });
+
+    it('reads the recipient proof once per call, whatever its in-call attempts', async () => {
+        const { backend, admissionStore, control } = createFixture();
+        await seedDirectObligation(admissionStore);
+        const outcomes = loseCommits(backend, AL_OUTBOUND_COMMIT_ATTEMPTS - 1);
+        // The private proof read, reached through the prototype as a test of a call's internals must.
+        const prototype = ALOutboundControlAdmission.prototype as never as Record<'readRecipientProof', (...input: never[]) => Promise<object>>;
+        const readRecipientProof = prototype.readRecipientProof;
+        const proofReads: string[] = [];
+        vi.spyOn(prototype, 'readRecipientProof').mockImplementation(function (this: object, ...input) {
+            proofReads.push('read');
+            return readRecipientProof.apply(this, input);
+        });
+
+        expect(await control.admit(controlMessage('ack'), 'peer')).toEqual({ kind: 'committed' });
+
+        expect(outcomes).toEqual(['lost', 'lost', 'written']);
+        expect(proofReads).toEqual(['read']);
     });
 
     it('states the not-yet-in-sync exhaustion when its retry budget is spent (D56)', async () => {
@@ -754,19 +775,21 @@ describe('outbound control admission identity', () => {
 
             expect(await control.admit(terminalNack(reason), 'peer')).toEqual({ kind: 'committed' });
 
+            // The row stays as the final snapshot of the refusal; the message ended with it.
             expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId: 'message' }))
-                .toBeUndefined();
+                .toMatchObject({ refusedPeers: [{ peerId: 'receiver', reason }] });
+            expect((await admissionStore.readStoredMessage('message'))?.ended).toBe(true);
             expect(facts.map((fact) => fact.kind)).toEqual(['acknowledgement', 'receipt-exhausted']);
             expect(facts[1]).toEqual({
                 kind: 'receipt-exhausted',
                 msgId: 'message',
                 mode: 'hop',
                 confirmedPeerIds: [],
-                unconfirmedPeerIds: ['receiver'],
+                refusedPeerIds: ['receiver'],
+                unconfirmedPeerIds: [],
                 outsideAudiencePeerIds: [],
                 cause: 'hop-refused',
-                hopPeerId: 'receiver',
-                nackReason: reason,
+                refusals: [{ peerId: 'receiver', reason }],
                 detail: `Hop receiver refused the message: ${reason}.`,
                 traceId: 'trace-al-outbound-control-admission'
             });
@@ -962,8 +985,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
             {
                 kind: 'receipt-exhausted',
                 cause: 'hop-refused',
-                hopPeerId: 'ws-server-1',
-                nackReason: 'unauthorized',
+                refusals: [{ peerId: 'ws-server-1', reason: 'unauthorized' }],
                 detail: 'Hop ws-server-1 refused the message: unauthorized.'
             }
         ]);
@@ -993,6 +1015,22 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
         expect(await admissionStore.readReceiptState({ originPeerId: 'sender', msgId: 'message' })).toBeUndefined();
     });
 });
+
+/** The next `count` control commits each lose to a concurrent writer; the spy counts every write after them too. */
+/** Loses the first `count` writes as typed conflicts; the returned log names each write's outcome in order. */
+function loseCommits(backend: InMemoryAdmissionBackend, count: number): string[] {
+    const outcomes: string[] = [];
+    const write = backend.write.bind(backend);
+    vi.spyOn(backend, 'write').mockImplementation(async (operation, executionExpiresAtMs) => {
+        if (outcomes.length < count) {
+            outcomes.push('lost');
+            throw new ALAdmissionBackendConflictError('simulated outbound control conflict');
+        }
+        outcomes.push('written');
+        return write(operation, executionExpiresAtMs);
+    });
+    return outcomes;
+}
 
 function createFixture(settlements?: ALOutboundSettlementFact[]): ControlAdmissionFixture {
     const state = createInMemoryALAdmissionState();
@@ -1081,13 +1119,6 @@ async function readRetainedWork(
     return await Promise.all(
         page.entries.map(async (entry) => (await admissionStore.readWorkSnapshot(entry, undefined)).payload)
     );
-}
-
-function toPendingControl(payload: ALOutboundDurableEffect<ALOutboundTransportMessage>) {
-    if (payload.kind !== 'admit-control') {
-        throw new Error(`Expected retained admit-control work, received ${payload.kind}`);
-    }
-    return payload;
 }
 
 /** Records what each backend write commits, so a commit boundary can be asserted rather than coexistence. */
@@ -1244,6 +1275,7 @@ async function seedObligation(
                     expectedPeerIds: input.expectedPeerIds,
                     ackedPeerIds: input.ackedPeerIds,
                     outsideAudiencePeerIds: [],
+                    refusedPeers: [],
                     timeoutMs: 2000,
                     maxAttempts: 3,
                     attempts: 0,

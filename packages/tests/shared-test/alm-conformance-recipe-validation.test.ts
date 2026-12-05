@@ -35,7 +35,8 @@ import { toNestedCommands } from './to-nested-commands.ts';
  * Replies travel over WS only: the correlated reply runs on every carrier, every other reply cell over ws.
  * The buffered track drains over rtc alone: over ws the server's gap NACKs spend the held frame's one retransmit.
  * The topic subscription cells run on every carrier, the successor's over ws alone; a granted topic rides RTC as a
- * signed room multicast, whose cells run over rtc, the revoked publisher over the fallback carrier too.
+ * signed room multicast, whose cells run over rtc, the revoked publisher over the fallback carrier too. The room frame
+ * proof cells run over both carriers that lead with RTC, where a page judges an ordinary room frame's proof.
  */
 const TOPIC_SUBSCRIPTION_IDS = [
     'subscription-delivery',
@@ -82,6 +83,7 @@ const CARRIER_SCENARIO_IDS = {
         'capacity',
         'capacity-age',
         'capacity-tracks',
+        'ordered-track-rate',
         'reply-correlated',
         'reply-timeout-late',
         'reply-undelivered',
@@ -93,6 +95,9 @@ const CARRIER_SCENARIO_IDS = {
         'paced-cancel',
         'paced-isolation-resources',
         'paced-isolation-lists',
+        'granted-topic-send-without-grant',
+        'live-publication-on-outbox-topic',
+        'payload-over-declared-topic-limit',
         'backpressure-deferred',
         'own-share-under-inbound',
         'buffered-track-drains',
@@ -143,6 +148,7 @@ const CARRIER_SCENARIO_IDS = {
         'server-command-refused-at-call',
         'capacity',
         'capacity-age',
+        'ordered-track-rate',
         'reply-correlated',
         'paced-latest',
         'paced-newest-n',
@@ -158,6 +164,9 @@ const CARRIER_SCENARIO_IDS = {
         'granted-rtc-receipted-delivered',
         'granted-rtc-revoked-publisher',
         'granted-rtc-unicast-delivered',
+        'granted-topic-send-without-grant',
+        'live-publication-on-outbox-topic',
+        'payload-over-declared-topic-limit',
         'backpressure-refused',
         'backpressure-deferred',
         'own-share-under-inbound',
@@ -182,6 +191,9 @@ const CARRIER_SCENARIO_IDS = {
         'granted-rtc-list-delivered',
         'granted-rtc-list-non-holder',
         'granted-rtc-list-lane-roles',
+        'room-rtc-missing-proof',
+        'room-rtc-forged-sender',
+        'room-rtc-forged-ordered-sequence',
         'receipted-relay-path',
         'granted-rtc-relay-only',
         'granted-rtc-ordered-relay',
@@ -213,12 +225,15 @@ const CARRIER_SCENARIO_IDS = {
         'fallback-within-deadline',
         'receipt-exhausted-fallback',
         'no-fallback-after-deadline',
+        'hand-over-ws-leg-reorder',
+        'hand-over-track-order',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command-refused-at-call',
         'capacity',
         'capacity-age',
         'capacity-tracks',
+        'ordered-track-rate',
         'reply-correlated',
         'paced-latest',
         'paced-newest-n',
@@ -229,8 +244,12 @@ const CARRIER_SCENARIO_IDS = {
         'paced-isolation-resources',
         'paced-isolation-lists',
         'granted-rtc-revoked-publisher',
+        'granted-topic-send-without-grant',
+        'live-publication-on-outbox-topic',
+        'payload-over-declared-topic-limit',
         'backpressure-hands-over',
         ...Array.from({ length: 5 }, () => 'receipted-audience' as const),
+        'hand-over-mid-stream',
         'principal-delivery',
         'fixed-list-delivery',
         'edge-order-audiences',
@@ -238,7 +257,10 @@ const CARRIER_SCENARIO_IDS = {
         'leader-confirms',
         'claim-first-wins',
         'durable-takeover',
-        ...TOPIC_SUBSCRIPTION_IDS.filter((scenarioId) => scenarioId !== 'subscription-successor')
+        ...TOPIC_SUBSCRIPTION_IDS.filter((scenarioId) => scenarioId !== 'subscription-successor'),
+        'room-rtc-missing-proof',
+        'room-rtc-forged-sender',
+        'room-rtc-forged-ordered-sequence'
     ]
 } as const;
 

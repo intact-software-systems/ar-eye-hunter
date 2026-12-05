@@ -7,8 +7,8 @@ import type { JoinGroupRequest, RotateGroupJoinCodeRequest, UpdateGroupRequest }
 import {
     createAuthorityHarness,
     listRoomEvents,
-    processAuthenticated,
     SCOPE,
+    writeAuthenticated,
     type AuthorityHarness
 } from './group-state-inbox-test-runtime.ts';
 
@@ -74,7 +74,7 @@ describe('private-room entry through AppInbox', () => {
         await rotateCode(harness, { requestId: 'original-code', joinCode: 'ORIGINAL' });
         expect((await joinRoom(harness, 'member', { requestId: 'first-entry', joinCode: 'ORIGINAL' })).left)
             .toBeUndefined();
-        const blocked = await processAs(harness, 'owner', {
+        const blocked = await writeAs(harness, 'owner', {
             traceId: 'trace-test-fixture',
             type,
             resourceId: 'block-member',
@@ -103,7 +103,7 @@ describe('private-room entry through AppInbox', () => {
         async ({ request, code }) => {
             const harness = await createAuthorityHarness(['owner']);
             await createPrivateRoom(harness);
-            const updated = await processAs(harness, 'owner', {
+            const updated = await writeAs(harness, 'owner', {
                 traceId: 'trace-test-fixture',
                 type: AppInboxType.GROUP_UPDATE,
                 resourceId: 'close-room',
@@ -124,7 +124,7 @@ describe('private-room entry through AppInbox', () => {
 });
 
 async function createPrivateRoom(harness: AuthorityHarness) {
-    const result = await processAs(harness, 'owner', {
+    const result = await writeAs(harness, 'owner', {
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_CREATE,
         resourceId: 'create-private-room',
@@ -145,7 +145,7 @@ async function createPrivateRoom(harness: AuthorityHarness) {
 }
 
 async function rotateCode(harness: AuthorityHarness, request: RotateGroupJoinCodeRequest) {
-    const result = await processAs(harness, 'owner', {
+    const result = await writeAs(harness, 'owner', {
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_JOIN_CODE_ROTATE,
         resourceId: request.requestId,
@@ -156,7 +156,7 @@ async function rotateCode(harness: AuthorityHarness, request: RotateGroupJoinCod
 }
 
 function joinRoom(harness: AuthorityHarness, principalId: string, request: JoinGroupRequest) {
-    return processAs(harness, principalId, {
+    return writeAs(harness, principalId, {
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_JOIN,
         resourceId: request.requestId,
@@ -165,8 +165,8 @@ function joinRoom(harness: AuthorityHarness, principalId: string, request: JoinG
     });
 }
 
-function processAs(harness: AuthorityHarness, principalId: string, input: AuthenticatedGroupMutationEnqueue) {
-    return processAuthenticated({
+function writeAs(harness: AuthorityHarness, principalId: string, input: AuthenticatedGroupMutationEnqueue) {
+    return writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions[principalId],

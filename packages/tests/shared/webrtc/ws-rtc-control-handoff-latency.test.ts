@@ -31,7 +31,7 @@ import {
     decodeALInboundWorkEntry,
     toALInboundWorkType
 } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -61,7 +61,11 @@ import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signal
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
-import { loseInboundWritesFromNowOn, restoreInboundWritesOnRetention } from '../alm/inbound-runtime-test-fixture.ts';
+import {
+    loseInboundWritesFromNowOn,
+    restoreInboundWritesOnRetention,
+    toInboundTestCompetingCommit
+} from '../alm/inbound-runtime-test-fixture.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
@@ -253,11 +257,7 @@ class RtcControlHandoffFixture {
             this.dependencies.inboundStores.admissionStore,
             'commitBundle'
         ).mockImplementationOnce(async (bundle) => {
-            const prior = await commit({
-                ...bundle,
-                mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'),
-                durableEffects: []
-            });
+            const prior = await commit(toInboundTestCompetingCommit(bundle));
             if (prior !== 'committed' || await commit(bundle) !== 'conflict') {
                 throw new Error('Failed to create the real conditional admission conflict');
             }

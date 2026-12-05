@@ -7,6 +7,7 @@ import type {
     ALStoreDurability
 } from '../../al-contracts/al-policy.ts';
 import type { ALPublicationStageLimit } from '../../al-contracts/publication/al-publication-stage-limits.ts';
+import type { ALOrderedTrackRateLimit } from '../outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageUnavailable } from '../storage/al-storage-unavailable.ts';
 import type { ALVolatileSessionLimit } from '../volatile-budget/al-volatile-session-budget.ts';
 import type { ALDeliveryFailure, ALDeliveryReceiptExhaustion } from './al-delivery-failure.ts';
@@ -92,11 +93,16 @@ export const AL_DELIVERY_SKIPPED_REASONS = [
 
 export type ALDeliverySkippedReason = typeof AL_DELIVERY_SKIPPED_REASONS[number];
 
-/** Why a message an RTC leg had admitted was handed to WS (D56); `rate-limited` hands over at admission instead. */
+/**
+ * Why a message an RTC leg had admitted was handed to WS (D56); `rate-limited` hands over at admission instead.
+ * `track-order`: a later sequence of its ordering track went to WS, so this lower one, still live on RTC, was handed
+ * over first, and the WS pair admits the track's sequences in ascending order.
+ */
 export type ALDeliveryFallbackReason =
     | 'not-ready'
     | 'not-yet-in-sync-exhausted'
-    | 'receipt-exhausted';
+    | 'receipt-exhausted'
+    | 'track-order';
 
 export type ALDeliveryAdmissionVerdict =
     | Readonly<{ kind: 'admitted'; durable: boolean; queuedAttempts: number; }>
@@ -105,13 +111,13 @@ export type ALDeliveryAdmissionVerdict =
     | Readonly<{ kind: 'pending'; }>
     | Readonly<{ kind: 'deferred'; reason: 'not-yet-in-sync'; detail: string; }>
     /**
-     * `limit` names the session volatile bound (D179) or the publication stage limit (D477) a `capacity` refusal
-     * passed; absent on every other refusal.
+     * `limit` names the session volatile bound (D179), the publication stage limit (D477) or the ordered track's rate
+     * (R1) a `capacity` refusal passed; absent on every other refusal.
      */
     | Readonly<{
         kind: 'refused';
         reason: ALDeliveryRefusalReason;
-        limit?: ALVolatileSessionLimit | ALPublicationStageLimit;
+        limit?: ALVolatileSessionLimit | ALPublicationStageLimit | ALOrderedTrackRateLimit;
         detail: string;
     }>
     | Readonly<{
@@ -207,6 +213,11 @@ type ALDeliverySettlementStatement =
         expectedRecipientPeerIds: readonly string[];
         confirmedRecipientPeerIds: readonly string[];
         unconfirmedRecipientPeerIds: readonly string[];
+        /**
+         * Expected recipients that refused the message in their own word, in the order admitted. An origin whose receipt
+         * row is built from the WS server's receipt control never lists one; the WS server's own facts may.
+         */
+        refusedRecipientPeerIds: readonly string[];
         /** Expected recipients that answered they are outside the audience: neither confirmed nor unconfirmed. */
         outsideAudienceRecipientPeerIds: readonly string[];
         complete: boolean;
@@ -224,6 +235,7 @@ type ALDeliverySettlementStatement =
             atMs: number;
             mode: ALReceiptMode;
             confirmedPeerIds: readonly string[];
+            refusedPeerIds: readonly string[];
             unconfirmedPeerIds: readonly string[];
             outsideAudiencePeerIds: readonly string[];
             detail: string;
@@ -267,6 +279,10 @@ type ALDeliverySettlementStatement =
     /** A live send entered its publication stage: the first verdict, before the stage selects it for admission. */
     | Readonly<{ kind: 'staged'; msgId: string; carrier: ALDeliveryCarrier; atMs: number; }>;
 
+/**
+ * A browser relays this to the session's other tabs undecoded: a change of its shape bumps the envelope version in
+ * `packages/shared-web/browser/al-runtime/browser-al-session-channel.ts`.
+ */
 export type ALDeliverySettlement =
     & ALDeliverySettlementStatement
     & Readonly<{
@@ -314,7 +330,12 @@ export interface ALDeliveryReceiptEvidence {
     readonly expectedRecipientPeerIds: readonly string[];
     readonly confirmedRecipientPeerIds: readonly string[];
     readonly unconfirmedRecipientPeerIds: readonly string[];
-    /** The expected recipients outside the audience; the expected list is the other three together. */
+    /**
+     * The expected recipients that refused the message in their own word, in the order admitted. Always empty for a
+     * `ws` origin, whose server's receipt names no refusal.
+     */
+    readonly refusedRecipientPeerIds: readonly string[];
+    /** The expected recipients outside the audience; the expected list is the other four together. */
     readonly outsideAudienceRecipientPeerIds: readonly string[];
 }
 
@@ -444,6 +465,7 @@ export function createInitialALDeliveryLifecycle(
             expectedRecipientPeerIds: [],
             confirmedRecipientPeerIds: [],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             relayRejection: undefined,
             receiptDowngrade: undefined,

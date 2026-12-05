@@ -38,7 +38,7 @@ import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-o
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
-import { restoreInboundWritesOnRetention } from './inbound-runtime-test-fixture.ts';
+import { restoreInboundWritesOnRetention, toInboundTestCompetingCommit } from './inbound-runtime-test-fixture.ts';
 
 describe('inbound admission preparation boundary', () => {
     afterEach(() => {
@@ -50,8 +50,6 @@ describe('inbound admission preparation boundary', () => {
         const stores = createDefaultInMemoryALInboundRuntimeStores();
         const prepared = await readAdmission({ store: stores.admissionStore, message: createMessage(1) });
         const bundle = computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -112,8 +110,6 @@ describe('inbound admission preparation boundary', () => {
         const stores = createDefaultInMemoryALInboundRuntimeStores({ nowMs: () => clock.nowMs });
         const prepared = await readAdmission({ store: stores.admissionStore, message: createMessage(1), nowMs: startedAtMs });
         const bundle = computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -139,8 +135,6 @@ describe('inbound admission preparation boundary', () => {
         });
 
         const first = computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -148,8 +142,6 @@ describe('inbound admission preparation boundary', () => {
         });
         vi.spyOn(Date, 'now').mockReturnValue(200);
         const second = computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -172,8 +164,7 @@ describe('inbound admission preparation boundary', () => {
             senderId: 'sender',
             source: { kind: 'ws-client', peerId: 'sender', authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
             supersedenceKey: null,
-            deliveredLocally: true,
-            originAuthenticated: false
+            deliveredLocally: true
         });
     });
 
@@ -287,8 +278,6 @@ describe('inbound admission preparation boundary', () => {
         };
         const deadline = admittedAtMs + Math.min(callerTtlMs ?? 1_000, 1_000);
         const bundle = computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             ...prepared,
             plan,
             canForward: true,
@@ -349,8 +338,6 @@ describe('inbound admission preparation boundary', () => {
         expect(
             await stores.admissionStore.commitBundle(
                 computeALInboundAdmission({
-                    originAuthenticated: false,
-                    readmission: false,
                     ...waiting,
                     canForward: false,
                     recordedParentPresent: true,
@@ -363,8 +350,6 @@ describe('inbound admission preparation boundary', () => {
         vi.setSystemTime(admittedAtMs + 500);
         const predecessor = await readAdmission({ store: stores.admissionStore, message: createMessage(1) });
         const bundle = computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             ...predecessor,
             canForward: false,
             recordedParentPresent: true,
@@ -385,8 +370,6 @@ describe('inbound admission preparation boundary', () => {
         const prepared = await readAdmission({ store: stores.admissionStore, message });
         const plan = withFreshnessPolicy(prepared.plan);
         const candidate = computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             ...prepared,
             plan,
             canForward: false,
@@ -445,8 +428,6 @@ describe('inbound admission preparation boundary', () => {
             const message = toMessageWithEnvelopeSize(createMessage(10), AL_MESSAGE_RESOURCE_LIMITS.bufferedBytes - 8 * 130_000);
             const prepared = await readAdmission({ store: stores.admissionStore, message });
             const candidate = computeALInboundAdmission({
-                originAuthenticated: false,
-                readmission: false,
                 ...prepared,
                 plan: withFreshnessPolicy(prepared.plan),
                 canForward: false,
@@ -493,8 +474,6 @@ describe('inbound admission preparation boundary', () => {
         };
         const prepared = await readAdmission({ store: stores.admissionStore, message, source, nowMs: admittedAtMs });
         const bundle = computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -526,8 +505,8 @@ describe('inbound admission preparation boundary', () => {
         const statuses: ('committed' | 'conflict' | 'expired')[] = [];
         const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
         let injectConflict = true;
-        // Until the arrival is retained, every attempt's write is lost: the first to a real competing commit of its
-        // provenance row, every later one without a write, so the arrival is retained however often it looks again.
+        // Until the arrival is retained, every attempt's write is lost: the first to a real competing commit, every
+        // later one without a write, so the arrival is retained however often it looks again.
         let arrivalWritesLost = true;
         let arrivalCandidates = 0;
         restoreInboundWritesOnRetention(stores, () => {
@@ -545,11 +524,7 @@ describe('inbound admission preparation boundary', () => {
             }
             if (admissionCandidate && injectConflict) {
                 injectConflict = false;
-                await commitBundle({
-                    ...bundle,
-                    mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'),
-                    durableEffects: []
-                });
+                await commitBundle(toInboundTestCompetingCommit(bundle));
             }
             const status = await commitBundle(bundle);
             if (admissionCandidate) {
@@ -627,8 +602,6 @@ describe('inbound admission preparation boundary', () => {
         const stores = createDefaultInMemoryALInboundRuntimeStores();
         const prepared = await readAdmission({ store: stores.admissionStore, message: createMessage(1) });
         const bundle = computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             ...prepared,
             canForward: false,
             recordedParentPresent: true,
@@ -678,7 +651,7 @@ async function readAdmission(input: AdmissionReadInput): Promise<PreparedAdmissi
     } = input;
     const prePlan = planIncomingMessage(message, source, { nowMs });
     const read = await store.readIncomingMessage({ selfPeerId: 'receiver', orderingObserver: 'addressed', msg: message, source, nowMs, prePlan });
-    const plan = planIncomingMessage(message, source, computeALInboundPlanningObservations(read, false));
+    const plan = planIncomingMessage(message, source, computeALInboundPlanningObservations(read));
     return {
         read,
         plan,

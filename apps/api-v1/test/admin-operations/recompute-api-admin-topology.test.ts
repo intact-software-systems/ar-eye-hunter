@@ -19,7 +19,7 @@ test('admin topology recompute materializes the authenticated request facts', as
     const recompute = new RecomputeApiAdminTopology({
         nowEpochMs: () => NOW_EPOCH_MS,
         topologyInbox: {
-            processAuthenticatedHttpEntryUntilCompletionResult: async (reservation) => {
+            writeAuthenticatedHttpEntryUntilCompletionResult: async (reservation) => {
                 const command = await reservation.materialize();
                 capturedCommand = {
                     actor: command.actor,

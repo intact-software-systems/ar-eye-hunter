@@ -33,6 +33,7 @@ import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-res
 import { createPSqlAdmissionTestStorage } from '../../shared-server/al-runtime/postgres/create-p-sql-admission-test-storage.ts';
 import type { InboundTestDecision } from './inbound-runtime-test-fixture.ts';
 
+// A latest-wins row is keyed by its sender (ruled 2026-12-02), so the decisions that share it are one sender's.
 describe.each(['memory', 'indexeddb', 'pglite'] as const)('inbound shared supersedence in %s', (storage) => {
     it('admits independent messages from the same sender using their original reads', async () => {
         const stores = await createStore(storage);
@@ -98,12 +99,12 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('inbound shared supers
         const stores = await createStore(storage);
         const store = stores.admissionStore;
         if (populated) {
-            const seed = await readDecision(store, createMessage('seed', 0));
+            const seed = await readDecision(store, createMessage('sender-a', 0));
             expect(await store.commitBundle(seed.bundle)).toBe('committed');
             await completeEffects(stores);
         }
         const older = createMessage('sender-a', 1);
-        const newer = createMessage('sender-b', 2);
+        const newer = createMessage('sender-a', 2);
         const oldDecision = await readDecision(store, older);
         const newDecision = await readDecision(store, newer);
         const originalCandidate = JSON.stringify(oldDecision.bundle);
@@ -122,12 +123,13 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('inbound shared supers
         expect(await completeEffects(stores)).toEqual([newer.id.msgId]);
     });
 
-    it('allows unrelated work and recomputes a newer message after conflict', async () => {
+    // sender-c names the same key as sender-a: its row is its own, so it commits beside sender-a's and moves nothing of it.
+    it('allows another sender on the same key and recomputes a newer message after conflict', async () => {
         const stores = await createStore(storage);
         const store = stores.admissionStore;
         const older = createMessage('sender-a', 1);
-        const newer = createMessage('sender-b', 2);
-        const unrelated = createMessage('sender-c', 3, 'other-topic');
+        const newer = createMessage('sender-a', 2);
+        const unrelated = createMessage('sender-c', 3);
         const oldDecision = await readDecision(store, older);
         const newDecision = await readDecision(store, newer);
         const otherDecision = await readDecision(store, unrelated);
@@ -146,11 +148,12 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('inbound shared supers
         expect(otherRead.read.supersedence.latest?.latestMsgId).toBe(unrelated.id.msgId);
     });
 
-    it('rejects a buffered-release decision when another sender changes its original observation', async () => {
+    // The newer message is the same sender's on a track of its own, so the two share the supersedence latest alone.
+    it('rejects a buffered-release decision when the sender\'s newer message changes its original observation', async () => {
         const stores = await createStore(storage);
         const store = stores.admissionStore;
         const older = { ...createMessage('sender-a', 1), ordering: { orderingKey: 'ordered-topic', seq: 1 } };
-        const newer = { ...createMessage('sender-b', 2), ordering: { orderingKey: 'ordered-topic', seq: 1 } };
+        const newer = { ...createMessage('sender-a', 2), ordering: { orderingKey: 'newer-topic', seq: 1 } };
         const admitted = await readDecision(store, older);
         expect(await store.commitBundle(admitted.bundle)).toBe('committed');
         expect(await completeEffects(stores)).toEqual([older.id.msgId]);
@@ -257,13 +260,11 @@ async function readDecision(store: ALInboundAdmissionStore, message: ALMessage):
     const context = { selfPeerId: 'receiver', fromPeerId: message.id.senderId, nowMs };
     const prePlan = planALMessageHandling(message, context);
     const read = await store.readIncomingMessage({ selfPeerId: 'receiver', orderingObserver: 'addressed', msg: message, source, nowMs, prePlan });
-    const plan = planALMessageHandling(message, { ...context, ...computeALInboundPlanningObservations(read, false) });
+    const plan = planALMessageHandling(message, { ...context, ...computeALInboundPlanningObservations(read) });
     return {
         read,
         plan,
         bundle: computeALInboundAdmission({
-            originAuthenticated: false,
-            readmission: false,
             read,
             plan,
             facts: readEffectFacts(nowMs),

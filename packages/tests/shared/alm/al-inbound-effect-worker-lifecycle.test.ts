@@ -30,7 +30,7 @@ import {
     toALInboundWorkKey
 } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import {
     EntityStatus,
@@ -1444,8 +1444,7 @@ function toMessageOwnerMutation(message: ALMessage, expireAtTimestamp: number): 
                 authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' }
             },
             supersedenceKey: null,
-            deliveredLocally: true,
-            originAuthenticated: false
+            deliveredLocally: true
         },
         expireAtTimestamp
     };
@@ -1511,8 +1510,7 @@ async function seedTrackedAcknowledgement(
                 senderId: message.id.senderId,
                 source,
                 supersedenceKey: null,
-                deliveredLocally: true,
-                originAuthenticated: false
+                deliveredLocally: true
             },
             expireAtTimestamp
         }, {

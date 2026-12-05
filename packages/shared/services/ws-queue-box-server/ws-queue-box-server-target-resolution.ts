@@ -32,9 +32,29 @@ export class WsQueueBoxServerTargetResolution {
             .map((sessionId) => ({ peerId: sessionId, connectionId: sessionId }));
     }
 
-    /** A granted topic's message reaches only the audience frozen at its admission (D487). */
+    /**
+     * A granted topic's message reaches only the audience frozen at its admission (D487): `resolveOutboundRecipients`
+     * and `resolveInboundRecipients` resolve nobody for it from its targets, whichever callbacks the resolver supplies.
+     */
     requiresFrozenAudience(message: ALMessage): boolean {
         return this.#targetResolver.requiresFrozenAudience(message);
+    }
+
+    /** Whether a send planned now would reach a frozen audience that no re-check judged at this attempt (D498). */
+    isUnjudgedFrozenAudience(message: ALMessage, audienceJudged: boolean): boolean {
+        return !audienceJudged && this.requiresFrozenAudience(message);
+    }
+
+    /**
+     * The captured sessions with a socket open here; nobody when the caller found the audience frozen and unjudged at
+     * this attempt (D498).
+     */
+    resolveJudgedSessionRecipients(
+        message: ALMessage,
+        sessionIds: readonly string[],
+        unjudgedFrozenAudience: boolean
+    ): readonly WsServerResolvedRecipient[] {
+        return unjudgedFrozenAudience ? [] : this.resolveCapturedSessionRecipients(message, sessionIds);
     }
 
     resolvePeerIdForConnection(connectionId: string, message: ALMessage): string | undefined {
@@ -45,7 +65,7 @@ export class WsQueueBoxServerTargetResolution {
 
     resolveOutboundRecipients(message: ALMessage): readonly WsServerResolvedRecipient[] {
         const targets = message.targets;
-        if (!targets) {
+        if (!targets || this.requiresFrozenAudience(message)) {
             return [];
         }
 
@@ -77,7 +97,7 @@ export class WsQueueBoxServerTargetResolution {
 
     resolveInboundRecipients(message: ALMessage): readonly WsServerResolvedRecipient[] {
         const targets = message.targets;
-        if (!targets) {
+        if (!targets || this.requiresFrozenAudience(message)) {
             return [];
         }
 

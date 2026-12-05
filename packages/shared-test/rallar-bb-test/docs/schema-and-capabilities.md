@@ -787,6 +787,50 @@ reliability. No hosted manifest carries them (D505).
   (`packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts`) is the blocking proof of the relay's forward: it
   forwards the leaf's own signed gap NACK, which the origin verifies before it repairs the gap.
 
+The `room-rtc` conformance scenarios (`scenarios/room-rtc/`) prove that an ordinary room send, on the members topic
+with no grant, rides RTC signed and is judged by each page it reaches. They run in the three-agent family, full scope,
+over `rtc` and `rtc-with-ws-fallback`, after the granted cells that keep the room's topology. Each forges its frames
+with the same `rewrite` fault the granted cells use. Each page that publishes first holds a rewrite naming its own
+principal, which resolves only once its room snapshot names its own live session and registered key: until then
+the page cannot sign, so the send is refused `unsupported` and, under `rtc-with-ws-fallback`, WS would carry it
+unrewritten. No hosted manifest carries them.
+
+- `room-rtc-missing-proof`: a `strip-proof` rewrite deletes the proof of each `ack: 'none'` room send the sender
+  signed; the receiver and recipient-b each drop it `unauthorized: missing-proof`, and the publication is absent
+  on both.
+- `room-rtc-forged-sender`: a `forgeSender` rewrite names each signed `ack: 'none'` room send as recipient-b's live
+  session and registered key; the receiver and recipient-b each drop it `unauthorized: invalid-signature`, and the
+  publication is absent on both.
+- `room-rtc-forged-ordered-sequence` (S2): recipient-b publishes `ack: 'none'` on the cell's ordering key, minting
+  its sequence, under a `forgeUnsignedSender` rewrite naming the sender, so each forged copy states the sender's id
+  and the next sequence of the sender's track, the first sequence 1, and carries no proof. The receiver drops one
+  `unauthorized: missing-proof` and cues; recipient-b releases its rewrite and cues `released`; only then does the sender send
+  sequence 1 of the track asking `ack: 'receiver'`, which ends `acknowledged`. The receiver receives it, its
+  `ordering-position` reads `entered` with prior `0` on the sender's track, no `omitted` event appears, and no forged
+  copy is delivered.
+
+The topic-policy conformance scenarios (`scenarios/topic-policy/`, two-agent, full scope, on every carrier the
+carrier matrix names) prove that the sender's page asks the topic policy the API server advertises in `/api/config`
+before any carrier takes a send. Their connects declare no granted selector, so each send's channel is a members one.
+No hosted manifest carries them.
+
+- `granted-topic-send-without-grant`: the receiver, which owns the room, revokes every permission of its own on
+  `room.alm-conformance-granted`, waits until its page applied the revoke, and sends once (`ack: 'none'`) on it over
+  the cell's carrier. The page refuses it at the origin: `rejected`,
+  `failure: { kind: 'refused', reason: 'no-publish-grant' }`, `attempts` 0. The sender page receives no copy.
+- `live-publication-on-outbox-topic`: the sender publishes once on the paced cells' live channel (`purpose: 'live'`,
+  one retained) onto `room.alm-conformance-granted`, whose fanout on the lane's API server is `outbox`, over the
+  cell's carrier. The page asks the fanout before the topic's participation, so the sender needs no grant, and refuses
+  the send before it is staged: `rejected`, `failure: { kind: 'refused', reason: 'unsupported' }`, `attempts` 0. The
+  receiver receives no copy.
+- `payload-over-declared-topic-limit`: the sender sends once (`ack: 'none'`) on `room.crdt` with type
+  `rallar.crdt.update.v1`, whose declaration on the lane's API server states a `maxPayloadBytes` of 16 KiB (its CRDT
+  sync types state 64 KiB, the page's own limit), over the cell's carrier, with a payload over that limit and under
+  the page's own 64 KiB. The page refuses it at the origin:
+  `rejected`, `failure: { kind: 'refused', reason: 'oversized' }`, `attempts` 0, so no CRDT handler of the server sees
+  it. The receiver only connects: the update topic's fanout is `none` and no receiver page opens its type, so it
+  asserts no absence.
+
 `receipted-relay-path` (`scenarios/relay-path/`, three-agent, `rtc`, full scope)
 sends a non-granted receipted multicast through the forced path. The receiver owns
 the room, so its start state PUTs the path config the granted path cells use
@@ -873,7 +917,7 @@ first send once and never the second. The verdict on the gapped send is asserted
 Over `rtc` and `rtc-with-ws-fallback` the receiver is that hop, and an RTC frame states each
 recipient's prior (`ordering.priorSeqByRecipient`), so a bare jump from seq 1 to seq 300 reads as an
 omission there. The RTC sender therefore observes seq 1 `acknowledged` (the receiver holds position 1),
-holds seq 299 by the message id its send returned and never releases it (a late copy would be an
+pauses 600 ms so the ordered track rate refuses neither of the next two sends, holds seq 299 by the message id its send returned and never releases it (a late copy would be an
 omission; it expires held), and sends seq 300, whose record names 299, a sequence the receiver never
 received, 298 past its position. The receiver waits for its own RTC `admission-outcome` refusing the
 send as `not-handled`/`resync-required`. Over `ws` the WS server
@@ -1212,7 +1256,24 @@ reading at a bound, as `own-share-under-inbound` reads its pools); the first two
 reconnects without the field. A received message never opens a counted track, so it needs no wait for the rejoin's
 state sync. Its receiver listens on the room's topic, so it runs no command of its own: it completes the room the
 sender's connect waits for. The three cells live in
-`conformance/alm/scenarios/volatile-bound/`.
+`conformance/alm/scenarios/volatile-bound/`, beside `ordered-track-rate` below.
+
+`ordered-track-rate` (`full` only, withheld from the hosted manifests) proves the browser's ordered track rate (R1) at
+the shipped figures, 2 sends a second with a burst of 2, over `ws`, `rtc` and `rtc-with-ws-fallback`, the carriers of
+the matrix row `ordered-track-past-its-rate`. A lane page keeps its session from cell to cell, so the sender's prologue
+closes and connects without `rallar.almOrderedTrackRate`. The sender offers three ordered room sends on one key at once,
+in one `parallel` command, each without a `seq`: the third ends `rejected` with `failure: { kind: 'refused', reason:
+'capacity', limit: 'ordered-track-rate' }` and no carrier attempt. After a 600 ms pause, one refill at the shipped
+figures and a margin, a fourth send is admitted at the sequence the refused one would have taken. The receiver reads
+the three admitted sends in send order and never the refused one, the sender admits no gap NACK, and the receiver
+omits nothing.
+
+Lane cells whose producers send past the shipped rate on one key by design (`buffered-track-drains`, the fault stream
+and range-repair cells, `granted-rtc-ordered-relay`, `relayed-gap-renewal` and the ordered topic-subscription cells)
+name `orderedTrackRate: { figure: 'raised' }` in their definition. Their producers' prologue closes and connects with
+`rallar.almOrderedTrackRate` at 1 000 sends a second, burst 1 000, a figure no cell's sends reach (ruling 6,
+2026-12-02). `ordering-resync` cannot raise it, so its RTC sender pauses 600 ms after seq 1's acknowledgement, before
+seq 299 and seq 300 (ruling 7, 2026-12-02).
 
 The same-context family runs, in the full scope, as the `same-context family over <carrier>` Playwright test. Its
 scenarios declare a fourth role, `successor`: a second page opened in the sender's own browser context, so it shares
@@ -1237,7 +1298,8 @@ its current lifecycle without waiting. The shared states are `submitted`,
 Carrier settlements update the handle directly. Observations include
 `submitted`, `attempts`, `attemptOutcomes`, `attemptCarriers`, `relayRejection`, `carrierFallback`, `failure`,
 `receiptMode`, `confirmedHopPeerIds`, `unconfirmedHopPeerIds`, `expectedRecipientPeerIds`,
-`confirmedRecipientPeerIds`, `unconfirmedRecipientPeerIds`, `outsideAudienceRecipientPeerIds`, `reason`,
+`confirmedRecipientPeerIds`, `unconfirmedRecipientPeerIds`, `refusedRecipientPeerIds`,
+`outsideAudienceRecipientPeerIds`, `reason`,
 `attemptRefusalReasons`, `backpressured`, `enqueued`, and `durabilityDowngrade` (`{ requested, cause }`, present
 only on a send its channel downgraded to volatile because storage could not hold it). `attempts` counts every attempt
 row, including a carrier admission that never reached the transport: an `unroutable`
@@ -1251,9 +1313,11 @@ Under `receiver` the recipient lists count the frozen logical audience:
 `expectedRecipientPeerIds` is that audience (never the origin), and
 `acknowledged` means every one of them confirmed. A granted RTC publication also
 lists in `outsideAudienceRecipientPeerIds` the frozen recipients that answered
-`not-subscribed`: its expected list is the confirmed, unconfirmed and outside
-lists together, and it is `acknowledged` once every expected recipient is
-confirmed or outside and one is confirmed. An origin alone in its room is
+`not-subscribed`, and in `refusedRecipientPeerIds` those that refused it in
+their own word (a terminal NACK such as `expired` or `membership-fenced`): its
+expected list is the confirmed, unconfirmed, refused and outside lists together,
+and it is `acknowledged` once every expected recipient is confirmed or outside,
+one is confirmed and none refused. A WS origin's refused list is always empty. An origin alone in its room is
 acknowledged at admission with every recipient list empty. The hop lists are then the
 local hop view of the origin: `confirmedHopPeerIds` are the next hops whose own
 completion ACK arrived, `unconfirmedHopPeerIds` the rest of the next hops the
@@ -1274,7 +1338,8 @@ the send over; `congested`, a carrier at its high watermark with no fallback car
 its `cause` (`missing`, `open-failed`, `quota`, `closed`, `evicted` or
 `transaction-failed`: the durable store wrote nothing), `skipped` with its
 `reason`, `unroutable` with its `reason`, `attempt-failed` with its `outcome`, `receipt-exhausted`
-with its `cause` (`budget`, or `hop-refused` with `hopPeerId` and `nackReason`), or `expired`.
+with its `cause` (`budget`, or `hop-refused` with `refusals`, each `{ peerId, reason }`, every refusal of the
+receipt in the order admitted), or `expired`.
 `reason` keeps the prose; a receipt-less send refused late keeps `transport-accepted` and no failure.
 
 `carrierFallback` is present once the strategy handed an admitted message to its second carrier (D56):
@@ -1392,10 +1457,11 @@ carries no frame and no payload. A storage or product-socket injection returns
 `{ faultId, injected }` alone.
 
 On the `rtc` carrier, `action: { rewrite }` writes each matching frame in place of the frame the page signed:
-`'strip-proof'` deletes its publication proof, and `{ forgeSender: { principal } }` names that principal's one
+`'strip-proof'` deletes its publication proof, `{ forgeSender: { principal } }` names that principal's one
 live session in the page's room snapshot as the frame's sender and that session's registered key id in the
-proof, keeping the signature. The page resolves the principal at injection and fails the command when its
-snapshot holds no live session of it, more than one, or a session with no registered key. A rewrite on any
+proof, keeping the signature, and `{ forgeUnsignedSender: { principal } }` names that session as the sender and
+deletes the proof. The page resolves the principal at injection and fails the command when its snapshot holds no
+live session of it, more than one, or, for `forgeSender`, a session with no registered key. A rewrite on any
 other carrier is refused.
 
 `messages.subscribe` names a `subscriptionId` (and optionally `connection`) and elects the page's
@@ -1476,9 +1542,12 @@ absence window plus 60 s (above one 10 s lease, the 16.6 s recovery bound and a 
 it admitted, enqueued, retained and unsubmitted. Over `rtc-with-ws-fallback` it then polls its receipt until a WS
 attempt follows the hand-over to WS, so the WS row is committed before the page ends. Its last commands send a
 second durable message under the same hold, with the marker `durable-takeover-cancelled`, prove it retained and cancel
-it, asserting `cancelled`. The lane then closes that page, a few hundred milliseconds after the cancel and before the
-cancelled message's 2 s receipt timer (`first-hop-timeout` over WS, `ack-timeout` over RTC) is due, so the timer row
-outlives the page unless the cancel stored the message's end. Under the hold the row stays reserved until its lease ends, so a successor's prologue first waits out one
+it, asserting `cancelled`, then wait at most 750 ms for the page's `message-end-stored` outbound diagnostic of that
+message with `endedReason: 'cancelled'` (`cancel-stored-2`, matched by its msgId and reading the cell's history, since
+the end can be stored before the wait starts). A cancel whose end is not stored in time fails there, named, rather
+than at the receiver's absence wait. The lane then closes that page, a few hundred milliseconds after the wait and
+before the cancelled message's 2 s receipt timer (`first-hop-timeout` over WS, `ack-timeout` over RTC) is due, so the
+timer row outlives the page and the successor finds the message's end stored. Under the hold the row stays reserved until its lease ends, so a successor's prologue first waits out one
 lease and a margin (an absent wait on a topic nothing emits) before it connects: its takeover's first batch then
 claims the row rather than finding it leased. The successor connects with the restored session, waits for the one
 `recovery` of the store that held the original (`browser-rtc-overlay` over `rtc`, `browser-ws-client` otherwise)
@@ -1551,6 +1620,20 @@ example `$.almPublicationLimits.maxWindowMs: Expected only maxStreams, maxStaged
 page only and is a harness capability, never a `rallar.connect` option. A value it refuses at capacity settles its
 handle `rejected` with `failure.reason` `capacity` and `failure.limit` naming the limit, and writes a `refused`
 `publication-staging` diagnostic (`runtime-diagnostic-contract.md`).
+
+### The lane-only `rallar.almOrderedTrackRate` connect field
+
+`rtc.connect.rallar.almOrderedTrackRate` names `sendsPerSecond` and `burst`, each a positive safe integer, and nothing
+else. It sets the ordered track rate (R1) of the session this connect initialises the way `almPublicationLimits` sets
+the publication stage limits: the page holds the value and the browser session reads it once, when it initialises, so
+a recipe closes the connection before a connect that names the field. A connect that names none initialises its
+session with the shipped figures (`AL_ORDERED_TRACK_RATE_LIMITS`: 2 sends a second, burst 2). Any other shape fails the
+connect with each issue `decodeALOrderedTrackRateLimits` names (through the shared `decodePositiveIntegerLimits`), for
+example `$.almOrderedTrackRate.burst: Expected a positive safe integer.` or `$.almOrderedTrackRate.window: Expected
+only sendsPerSecond and burst.`; a value that is not an object fails with `$.almOrderedTrackRate: Expected an ordered
+track rate limits object.` It is validated in the page only and is a harness capability, never a `rallar.connect`
+option. A send past the rate settles its handle `rejected` with `failure.reason` `capacity` and `failure.limit`
+`ordered-track-rate`.
 
 ### The lane-only `rallar.recoveryOwner` connect field
 

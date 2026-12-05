@@ -13,6 +13,7 @@ import {
 } from '@shared/alm/work/al-work-handler.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { fakePort, toTestALWorkReadySelection } from './al-work-test-entries.ts';
 
 interface ObservationCase {
@@ -58,6 +59,7 @@ function observedHandler(input: ObservationCase): ObservedHandlerFixture {
         }
     });
     const handler = new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: 'observed-worker',
         port,
         queueEngine: engine,

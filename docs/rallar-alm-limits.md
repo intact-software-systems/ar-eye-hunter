@@ -22,33 +22,46 @@ Each entry starts with its state in bold, then the limit. Under it:
 
 The states:
 
-| State                            | Meaning                                                                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stated limit for 1.0             | Ruled, or stated in a README or the API reference, as part of the 1.0 contract. Build around it.                                            |
-| Stated; not ruled                | A README or the API reference states it; no ruling makes it a 1.0 limit or orders a fix. Build around it until a ruling says otherwise.     |
-| Change ruled; not started        | The maintainer ruled a change and no pull request holds it yet. Today's behaviour is the one the entry states.                              |
-| Open: changed by #N              | An open pull request changes it. The entry states `main`; one sentence says what #N changes. Nothing here is permanent until #N is decided. |
-| Open: added by #N                | An open pull request adds it. It is not on `main`; it applies once #N merges.                                                               |
-| Blocker for 1.0; fix not started | 1.0 is not called while it is open, and no pull request holds the fix yet.                                                                  |
-| Blocker for 1.0; fix in #N       | 1.0 is not called while it is open; the open pull request #N holds the fix.                                                                 |
-| Outside 1.0                      | Ruled out of 1.0. Nothing in 1.0 covers it.                                                                                                 |
-| Decision deferred                | A ruling that is due at a named point, such as after the first hosted rung. Nothing is built meanwhile.                                     |
-| Closed by #N                     | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                        |
-| Preview                          | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                               |
+| State                            | Meaning                                                                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stated limit for 1.0             | Ruled, or stated in a README or the API reference, as part of the 1.0 contract. Build around it.                                                  |
+| Stated; not ruled                | A README, the API reference or the code states it; no ruling makes it a 1.0 limit or orders a fix. Build around it until a ruling says otherwise. |
+| Change ruled; not started        | The maintainer ruled a change and no pull request holds it yet. Today's behaviour is the one the entry states.                                    |
+| Open: changed by #N              | An open pull request changes it. The entry states `main`; one sentence says what #N changes. Nothing here is permanent until #N is decided.       |
+| Open: added by #N                | An open pull request adds it. It is not on `main`; it applies once #N merges.                                                                     |
+| Blocker for 1.0; fix not started | 1.0 is not called while it is open, and no pull request holds the fix yet.                                                                        |
+| Blocker for 1.0; fix in #N       | 1.0 is not called while it is open; the open pull request #N holds the fix.                                                                       |
+| Outside 1.0                      | Ruled out of 1.0. Nothing in 1.0 covers it.                                                                                                       |
+| Decision deferred                | A ruling that is due at a named point, such as after the first hosted rung. Nothing is built meanwhile.                                           |
+| Closed by #N                     | A merged pull request removed it. It is listed under [Closed](#closed) and kept out of the sections.                                              |
+| Preview                          | A capability that ships labelled preview (see [Preview capabilities](#preview-capabilities)).                                                     |
 
-Every entry states `main` as of #990. Pull requests that are open are listed in
+Every entry states `main` as of #1011, except an entry whose source names a later pull request, which states
+`main` as of that pull request. Pull requests that are open are listed in
 [Changed by open pull requests](#changed-by-open-pull-requests).
 
 ## Ordering
 
-- **Blocker for 1.0; fix not started.** One hop-ordered track (a send that states `orderingKey` or `seq`) holds about 3 messages a second at +5 ms of database latency; at 5 a second only its first messages complete and the track ends `resync-required`. Nothing refuses a faster track today. Send a fast ordered stream on a room channel declared `order: 'edge'`, which kept up at 5 and 10 a second from one sender at +0 and +5 ms.
-  - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`; ordered room sends through the WS server.
-  - Removed by: A typed refusal of a faster hop-ordered track, designed in #1002 (open), and this sentence as the stated ceiling.
-  - Source: [Receipt record README, "One ordered track"](../packages/shared/alm/receipt-record/README.md#stated-limits); #885; edge order #946 and `packages/tests/shared-server/integration/postgres/edge-order-measurement/`. Ruled 2026-11-29: "No: limit plus refusal (Recommended)", that is, state the ceiling and refuse a faster ordered track with a typed value; a fast ordered stream uses edge order. [R1, decision 18]
+- **Stated limit for 1.0.** One hop-ordered track held about 2 messages a second at +5 ms of database latency on `main` (2 runs of 3, on a loaded host), and a browser session refuses a hop-ordered send past that figure: 2 sends a second on its track, with a burst of 2. A track is one sender session's sends on one `orderingKey` in one room, or in none for a world broadcast; an RTC room send that states `seq` alone is on the room's key. A send past the rate ends `rejected` with `evidence.failure` `{ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }`, before any carrier attempt and with no fallback, on every carrier. It took no sequence: send it again once the track has refilled, and a send that stated `seq` keeps that `seq`. `rallar.messages.readUsage().orderedTrackRate` states the figures. For a faster ordered stream, use edge order (`order: 'edge'`), which kept up at 5 and 10 a second from one sender at +0 and +5 ms.
+  - Applies to: Browser sessions on every carrier (`ws`, `rtc`, `rtc-with-ws-fallback`, `ws-then-rtc`); sends that name an ordering key. Unordered and edge-ordered sends are never charged.
+  - Removed by: Nothing planned.
+  - Source: #1002; [API reference, "Rate of one track"](rallar-api-reference.md#ordering-repair-and-resynchronization); [outbound README, "The ordered track rate (R1)"](../packages/shared/alm/outbound/README.md); `AL_ORDERED_TRACK_RATE_LIMITS` in [`al-ordered-track-rate.ts`](../packages/shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts). The ceiling it rests on is about 2 a second at +5 ms of database latency on `main`, measured in the [room-send cell](../apps/api-v1/scripts/perf/alm-room-send/README.md#one-track-on-main-as-merged) at `ba2b97dad` on 2026-11-29, one run at a time on a loaded host (1-minute load 13 to 58 on 12 cores): one track kept up at 1 a second in 1 run of 1, at 2 in 2 of 3, at 3 in 1 of 3, at 4 in 0 of 3, at 5 in 0 of 2 and at 10 in 0 of 1; with no latency added it kept up at 2, 3 and 5 a second and not at 10. #885's harness held about 3 a second on a quiet host. Edge order: #946. Ruled 2026-11-29: "No: limit plus refusal (Recommended)", then "Browser, every carrier (Recommended)", "Capacity + limit, usage (Recommended)" and "2 a second, burst 2 (Recommended)". [R1, decision 18]
+- **Change ruled; not started.** A client that skips the browser's check, a modified client, can send one hop-ordered track faster than the rate. Over WS the server then bounds it only by the caps' per-sender rate (20 a second, burst 40), which counts and refuses nothing yet; such a track slows the server's ordered path for other senders. Over RTC nothing on the server sees it.
+  - Applies to: Modified clients; `ws`, `ws-then-rtc`, and the WS leg of `rtc-with-ws-fallback`.
+  - Removed by: A per-track send rate in the WS server's caps (queue item 10), counted first and then refused with the caps' `overloaded` NACK. Over RTC it stays a stated limit.
+  - Source: the caps' sender rate in [WS server README, "Capacity gates: counting only"](../packages/shared/services/ws-queue-box-server/README.md#capacity-gates-counting-only). Ruled 2026-11-29: "A caps limit, in caps work (Recommended)". [R1, S7]
 - **Stated limit for 1.0.** A recipient's gap NACK for a hop-ordered send on the live path is refused. A receipted hop-ordered send's missed copy is repaired by the server's resend, in publication order; an unreceipted one is not repaired.
   - Applies to: `ws`; a room send on a `live-only` topic.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 3](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
+- **Stated limit for 1.0.** The WS server does not keep the order of a room's messages on the wire. A Rallar receiver's hop ordering restores the order of an ordered track; an unordered send promises no order. A raw socket can read two closely spaced messages of one track out of order, and can read a frame twice; nothing was lost, the subscriber was handed each message once, and a page drops the repeat.
+  - Applies to: `ws`; room sends through the WS server.
+  - Removed by: Nothing planned.
+  - Source: the receipt record README's measurements, not traced in code: a raw socket read 14 frames out of order in one loaded run, and a Rallar receiver's ordered delivery restored the order; recipients read room frames twice on one track at 10 a second, though the subscriber was handed each message once ([Receipt record README, "Stated limits"](../packages/shared/alm/receipt-record/README.md#stated-limits)). Ruled 2026-12-02: "Stated limit (Recommended)".
+- **Stated limit for 1.0.** Two publications of one server track that are published at the same time can be sequenced in the order they commit, and so are delivered in it, not in the order they were published: a publication that loses the server's sender version takes the next sequence when it commits again. A receiver still reads the track in sequence order with nothing lost. A server publisher that needs publish order on one track publishes its next message only after the previous publish has returned its message with a `seq`; under contention a publish can also return `pending` with no `seq`, and its sequence is minted when its replay commits. Read the result's `verdict.kind` or its message's `ordering.seq`, not `status`, which reads `queued-outbox` for both. After a `pending` return the publish reports nothing more to its caller: a later message that commits before the replay takes the earlier sequence, so treat `pending` as publish order not kept. The server states the replay's verdict to its settlement sink as an `admission` settlement, which api-v1's ALM receipt read does not list.
+  - Applies to: `ws`; a server track whose sequence the WS server mints.
+  - Removed by: Nothing planned. First-in-first-out per track before the mint (D155's follow-up) would remove it.
+  - Source: [API reference, "Ordering, repair and resynchronization"](rallar-api-reference.md#ordering-repair-and-resynchronization): "Sequences follow commit order"; the outbound and inbound READMEs state the same. Ruled 2026-12-03: "Leave R13 as the stated limit." [R13]
 - **Stated limit for 1.0.** A receiver buffers at most 256 sequences ahead of the expected one, 256 messages or 1 MiB a track. A copy past any of these is refused `resync-required` and its sender is NACKed; the application's recovery handler resynchronizes.
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Nothing planned.
@@ -99,15 +112,47 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; room sends on `live-only` topics.
   - Removed by: Nothing planned.
   - Source: [WS server README, limits 1 and 13](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
+- **Stated limit for 1.0.** A send with `ack: 'none'` has no receipt; a lost only or last frame of an ordered stream is never recovered and nothing reports it, since a lost frame is repaired only when a later frame reveals the gap. Ask `receiver` when the end of a stream must arrive.
+  - Applies to: Every carrier; hop-ordered sends with `ack: 'none'`.
+  - Removed by: Nothing planned for 1.0. A statement of a stream's end, so a receiver can see a lost tail, is new capability for after 1.0.
+  - Source: [`lost-repair-frame-stream.test.ts`](../packages/tests/shared/alm/lost-repair-frame-stream.test.ts) (a gap is reported only when a later frame arrives; a receipted stream's lost last frame is recovered by its first-hop wait). Ruled 2026-12-02: "Stated limit (Recommended)". [R11]
+- **Stated limit for 1.0.** Over RTC, an unreceipted room send can be lost when a relay's layout changes twice inside one overlap window and the copy on the new path is also lost; nothing repairs it. Ask `receiver` when every member must get it.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; unreceipted room sends through a relay.
+  - Removed by: Nothing planned.
+  - Source: derived from the code, and no test pins the loss: a relay prunes the children it owns as the [inbound README, "Which children a relay owns"](../packages/shared/alm/inbound/README.md) states, so a peer that lags across a second promotion forwards over a layout outside that set. Ruled 2026-12-02 with R11: "Stated limit (Recommended)". [R11]
+- **Stated limit for 1.0.** A cancel or an end races a copy already on its way to the carrier: at most one frame of the message can still leave after `cancel()` resolves, and a receiver may deliver it. Ignore a late copy by its message id. `cancel()` also resolves before its end is stored, so a page that closes right after it can lose the cancel and a receiver may get the message; a sender that must know the end reached storage waits for the outbound diagnostic `message-end-stored`, stated once the end is committed or its `end-message` row is retained in the durable lane (IndexedDB in the browser).
+  - Applies to: Every carrier; a send its sender cancels or ends.
+  - Removed by: Nothing planned. Fencing the guard read on the message's version would narrow the window but cannot close it, since the carrier's write is not in the guard's transaction.
+  - Source: `readSendGuards` in [`al-outbound-admission-store.ts`](../packages/shared/alm/outbound/admission/al-outbound-admission-store.ts), read before the carrier runs and not fenced; [outbound README, "Receipt ends and the hand-over"](../packages/shared/alm/outbound/README.md#receipt-ends-and-the-hand-over); roadmap row D686; for the cancel, limit 1 of D754 and `message-end-stored` in the [runtime diagnostic contract](../packages/shared-test/rallar-bb-test/docs/runtime-diagnostic-contract.md) and [outbound README, "A cancel and a hand-over end the message"](../packages/shared/alm/outbound/README.md#a-cancel-and-a-hand-over-end-the-message) (#999, D790, decision 9). Ruled 2026-12-02: "Stated limit (Recommended)". [R9]
+- **Stated limit for 1.0.** A held send with no receipt row can end `rejected` although its recipients hold the copy. It takes a reload that lands between the commit that sent its copies and the completion of its queue row, and then a refusal `unsupported` of the plan the re-claimed row is given; no concrete cause of that refusal has been found. Treat `rejected` with `unsupported` on a send that was held across a reload as "may have been delivered".
+  - Applies to: Every carrier; a send that tracks no receipt, and a WS client's `receiver` or `leader` send until the server's first receipt arrives. A send with an open receipt row is not affected (#1042).
+  - Removed by: Nothing planned. A marker on the sent row, or completing the claimed queue row, in the dispatch commit would remove it; that is a write in the `alm-outbound-admission` store and is not built.
+  - Source: `plans/backlog.md`, "The dequeue settle's residual risk"; roadmap row D597; #1042 (`dequeue-open-receipt`) and #1047. Ruled 2026-12-04: "Keep as a stated limit (Recommended)". [item 26 (c)]
+- **Stated limit for 1.0.** A held send's lapse is stated at its deadline only by a browser lane of a running page that released it held or for a retry: its handle then settles `expired` and the lane writes the `held-send-expired` outbound diagnostic, once per message (a copy the lane never held, released after the statement, writes it a second time). Not stated: a row that lapses while no lane of a running page watches it (the page closed; it turned hidden or froze, or its API was unreachable for about 30 s, either of which closes its server-clock session and disposes its lanes; or its lane never claimed the row), a hold past the lane's 1,024 watched work rows (one per prepared copy), and any row of the WS server's lane. For these, and for a sent message that is never answered, a handle reads `expired` only when it is read.
+  - Applies to: Every carrier; held sends.
+  - Removed by: Nothing planned.
+  - Source: [Outbound README, "Transport attempt settlement"](../packages/shared/alm/outbound/README.md#transport-attempt-settlement); `AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT` in [`al-outbound-held-send-deadlines.ts`](../packages/shared/alm/outbound/lane/al-outbound-held-send-deadlines.ts); roadmap row D693; #1057. The WS server's lane: ruled 2026-12-04, "Should the WS server's lane also state a held send's deadline?", answered "Browser lanes only (Recommended)". The rest is stated in the outbound README. [plan item 28]
 - **Stated limit for 1.0.** A session's room presence follows its socket. When the API process holding the socket is lost, a surviving process finds the loss and enqueues the socket's closes as `server-lost` within 90 s: a detection bound, covering finding and enqueuing, not running. The closes then run at room-cleanup throughput, one after another within a scope. A receipted broadcast sent at the crash still expects the lost session and ends `timed-out`; one sent after the close reads `complete`. A process that misses its liveness lease, a slow one included, is fenced as a whole: its sessions leave presence and, when it runs again, it closes its own sockets with `1012`, so its clients reconnect and are present again. With one server, the replacement closes the old sessions once the old lease has lapsed. The stated limits:
   - A connect the lost process accepted but never upgraded ends within 90 s plus the time to run one close.
   - Presence declared without a socket ends by the lease its client named, 24 h when it named none.
   - A pushed change whose queued work the lost process had claimed can lag by the outbox lease, five minutes.
-  - A delayed presence of a generation, stamped between a survivor's close at the lapse and a later-dated clean close of that generation, is not refused; presence expiry removes it.
+  - Once a socket's close is recorded, a delayed presence naming its generation that the generation policy admits is refused whatever its stamp (D793); a replay of an already-recorded command or a no-op of that generation now completes `inactive` too (the same `200` and snapshot; the stored result and the metric differ), as the time rule already does at or before the close. Three cases stay open, each ended by presence expiry: a presence naming the generation, stamped after the close's instant, that commits before the close is recorded, since the close's cleanup ends only presence connected and last heartbeated at or before that instant, and a survivor enqueues, within 90 s, a close dated at the lapse, recorded when it runs; a presence the generation policy admits, stamped after the recorded close, naming a generation older than the one the session's close row records, as when two sockets of one session close newer first, as after a later socket of the session has closed too; and a presence naming a generation whose close row has been removed.
   - A renewal slower than the 30 s lease fences a live process; when the whole host sleeps or its virtual machine is paused, the process fences at its first refused renewal instead of at its own deadline.
   - Applies to: `ws`; a cluster on PostgreSQL, and a single server's restart.
   - Removed by: Nothing planned.
-  - Source: [Persistence and replay, "WebSocket connection holders"](../packages/shared-server/docs/persistence-and-replay.md#websocket-connection-holders); cluster recipes `api-v1-cluster-subscriber-instance-loss`, `api-v1-cluster-lost-server-presence-bound` and `api-v1-cluster-suspended-server-fenced` in [`packages/shared-test/black-box-runner/tests/api-v1/`](../packages/shared-test/black-box-runner/tests/api-v1/); #987, #1004. [R3]
+  - Source: [Persistence and replay, "WebSocket connection holders"](../packages/shared-server/docs/persistence-and-replay.md#websocket-connection-holders); cluster recipes `api-v1-cluster-subscriber-instance-loss`, `api-v1-cluster-lost-server-presence-bound` and `api-v1-cluster-suspended-server-fenced` in [`packages/shared-test/black-box-runner/tests/api-v1/`](../packages/shared-test/black-box-runner/tests/api-v1/); #987, #1004; #1010 (1,000 closes of one lost server finish in about 30 s locally and 50.5 s on CI from the lapse to the last close; `lost-ws-connection-holder-closes.test.ts` asserts under 60 s). [R3]
+- **Stated limit for 1.0.** A lapsed presence lease is removed by a sweep that runs every 60 s, so a session can stay present up to 60 s past its lease. The interval is not configurable. A receipted room send sent before the sweep still expects that session, one retry longer, as it does a session whose socket closed before its AppInbox close committed.
+  - Applies to: `ws`; every deployment; presence and receipted room sends.
+  - Removed by: Nothing planned.
+  - Source: `DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS` in [`reconcile-expired-group-presence.ts`](../packages/shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts), passed as a constant in [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts); the one retry longer is roadmap rows D568 and D569; [runbook](rallar-alm-operations-runbook.md#receipts-ending-timed-out). Ruled 2026-12-02: "Stated limit (Recommended)".
+- **Stated limit for 1.0.** A room's presence-summary work row that fails its 20 attempts ends `FAILED`. Its summary and its delta commit in one transaction with the row's completion, so neither is written and nothing sends them again: members keep the summary they had until the room's next presence or membership change, whose work computes the summary again from the stored rows, and a page whose cached revision is not that delta's predecessor reads the room's snapshot again. The outbox reader counts the row under `GROUP_PRESENCE_SUMMARY` when it releases it `FAILED` after its last attempt failed, and logs it once; a row whose lease lapses on its last attempt stays `RESERVED` and is not counted. The admin realtime read reports the count as `appOutbox.exhaustedRowsByType`, held in the process's memory, so a restart resets it and each server counts only its own rows ([runbook](rallar-alm-operations-runbook.md#where-to-read)).
+  - Applies to: `ws`; API-v1 on PostgreSQL; room presence summaries.
+  - Removed by: Nothing planned.
+  - Source: [`outbox-queue-reader.ts`](../packages/shared/services/outbox-queue-reader.ts), which counts the row and sets no exhaustion finalizer; `DEFAULT_RESOURCE_INBOX_RETRY_POLICY` in [`ResourceInboxRetryPolicy.ts`](../packages/shared/queuebox/ResourceInboxRetryPolicy.ts); the page's one transaction in [`group-presence-summary-worker.ts`](../packages/shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts); `resolveGroupStateDeltaPredecessorCausalRevision` in [`group-presence-summary-effects.ts`](../packages/shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts); the page's `gap-pull` in [`reconcile-group-state-delta.ts`](../packages/shared-web/browser/state-read/reconcile-group-state-delta.ts). Ruled 2026-12-02: "Count and report (Recommended)". [R14]
+- **Change ruled; not started.** A queue retry's due time is written from the API process's clock and compared with PostgreSQL's `now()`, so each retry comes early or late by the drift between the two clocks; the retry still runs. Keep every API host's clock in sync with the PostgreSQL host.
+  - Applies to: Every deployment on PostgreSQL; every queue, AppInbox included.
+  - Removed by: Plan item 30: the due time computed from the database's clock.
+  - Source: `releaseEntries` in [`p-sql-queue-box.ts`](../packages/shared-server/queuebox/postgres/p-sql-queue-box.ts); `toEligibleRowPredicate` in [`p-sql-resource-inbox-reservation-repository.ts`](../packages/shared-server/queuebox/postgres/p-sql-resource-inbox-reservation-repository.ts); [runbook](rallar-alm-operations-runbook.md#deploys). Ruled 2026-12-02: "Queue the fix (Recommended)". [C5]
 - **Stated limit for 1.0.** The resend schedule lives in the publishing process's memory. If that process stops or crashes, nothing is sent again; the receipt reads `timed-out` at its deadline, naming who did not confirm. A recipient lost with a crashed server stays expected and is sent each receipted message of its room again up to the retry count, until its presence ends.
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
@@ -136,22 +181,26 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; server publications and sends that name no room.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path). Granted topics: see [Preview capabilities](#preview-capabilities).
-- **Stated limit for 1.0.** A unicast that names no room reaches its addressee on whichever process the addressee is connected to, on a `live-only` topic, since #990. On an `outbox` topic it is enqueued, on a `none` topic it is written to nobody, and one addressed to its own sender is handed to nobody. The topic's server handlers and proxy rules are now handed it, as they are a room unicast. It has no receipt yet: see [Receipts](#receipts).
+- **Stated limit for 1.0.** A unicast that names no room reaches its addressee on whichever process the addressee is connected to, on a `live-only` topic, since #990. On an `outbox` topic it is enqueued, on a `none` topic it is written to nobody, and one addressed to its own sender is handed to nobody. The topic's server handlers and proxy rules are now handed it, as they are a room unicast. One that asks a `receiver` receipt has a receipt of one since #997: see [Receipts](#receipts).
   - Applies to: `ws`; unicasts that name no room.
   - Removed by: Nothing planned for delivery.
-  - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990; cluster recipe `api-v1-cluster-room-less-unicast` (#985, turned by #990). Ruled 2026-11-29: "Router's live notice (Recommended)" and "Yes, as a room unicast (Recommended)". [R21]
-- **Blocker for 1.0; fix in #984.** A room unicast of 8,000 bytes or more reaches no addressee on an API with a live publication: its notice cannot be encoded for a peer audience, and the failure returns before the local write. Its sender still reads `admitted`. A server or handler publication of that size to a peer or a principal with no stored row reaches nobody either. Keep room unicasts under 8,000 bytes until the fix lands.
-  - Applies to: `ws`; API-v1 in `postgres` pub/sub mode; room unicasts and server unicast publications.
-  - Removed by: #984 (open): the room unicast travels as the key of its stored row; a publication with no stored row crosses as fragments up to 256 KiB.
-  - Source: `encodeLiveWsNotice` in [`live-ws-notice.ts`](../packages/shared-server/rallar-system/queue-pubsub/live-ws-notice.ts) (`MAX_LIVE_WS_NOTICE_BYTES`, `oversize`); `publishRallarServerLiveWsNotice` in [`publish-rallar-server-live-ws-notice.ts`](../packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts). Ruled 2026-11-29: "Fix it in its own slice (Recommended)" and "Yes: both are Blockers (Recommended)". [R22]
-- **Open: changed by #984.** A resend of a message of 8,000 bytes or more travels as a key and is written to every session it was admitted to on the other processes, including those that confirmed or have left the room since, if still connected. Pages drop the repeat.
-  - Applies to: `ws`; receipted room sends of 8,000 bytes or more.
-  - Removed by: #984 restates the limit for its key notice.
-  - Source: [WS server README, limit 12](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
-- **Open: changed by #984.** A first publication whose NOTIFY throws is published again, up to three attempts with one error line each. One that fails for a deterministic reason (a notice that cannot be encoded) is never published again and prints one error line. A NOTIFY that threw after the database delivered it gives a second copy, which a page drops.
+  - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990; #997; cluster recipe `api-v1-cluster-room-less-unicast` (#985, turned by #990). Ruled 2026-11-29: "Router's live notice (Recommended)" and "Yes, as a room unicast (Recommended)". [R21]
+- **Stated; not ruled.** The WS server decides whether a live publication may use a topic from its proxy rules' declarations, without running their `authorize` or `targets`. A rule that publishes to an `outbox` topic makes the server refuse a live publication `unsupported` even when that rule would skip it. A rule that suppresses the topic's own fan-out but would skip at runtime still leaves that fan-out published, so the server can admit a live publication the rule would have suppressed. No application registers a proxy rule today.
+  - Applies to: `ws`; server applications that register proxy rules.
+  - Removed by: Nothing planned: running a rule's callbacks there would put application code inside the pure check before admission.
+  - Source: `resolveFanouts` in [`rallar-server-ws-topic-registry.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-topic-registry.ts) and its comment; `RallarServerWsRouter.proxy` in [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts), called only from tests; roadmap row D482.
+- **Stated limit for 1.0.** What the server application publishes itself and what a handler replies has no stored send, so no key can name it. A unicast is written to its addressee's socket on the publishing process when that socket is open there, and is published to every process unless that socket is the session's current connection (one database query a reply). A notice of 8,000 bytes or more crosses as fragments, one NOTIFY per 5,500 bytes to every process (13 for a reply of 64 KiB of text); a lost fragment loses the message on that process, with no repair and no error line, and a process stages at most 64 transfers and 4 MiB, past which a new transfer is dropped. A message over the AL limits, or a notice over 256 KiB, is told `failed` before any write.
+  - Applies to: `ws`; API-v1 in `postgres` pub/sub mode; server publications and handler replies.
+  - Removed by: Nothing planned.
+  - Source: [WS server README, limit 17](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #984. [R16, R22]
+- **Stated limit for 1.0.** A resend of a room broadcast or multicast of 8,000 bytes or more travels as a key and is written to every session it was admitted to on the other processes, including those that confirmed or have left the room since, if still connected. Pages drop the repeat. A client's unicast of that size travels as a key too and reaches its addressee alone; a key a receiving process cannot resolve is dropped there with one error line.
+  - Applies to: `ws`; API-v1 in `postgres` pub/sub mode; sends of 8,000 bytes or more.
+  - Removed by: Nothing planned.
+  - Source: [WS server README, limit 12](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #984.
+- **Stated limit for 1.0.** A first publication whose NOTIFY throws is published again, up to three attempts with one error line each. One that fails for a deterministic reason (a key notice that is itself 8,000 bytes or more, or a notice with no stored send over 256 KiB) is never published again and prints one error line. A NOTIFY that threw after the database delivered it gives a second copy, which a page drops.
   - Applies to: `ws`; at-least-once sends on API-v1 in `postgres` pub/sub mode.
-  - Removed by: #984 restates the limit, since its notices for large unicasts no longer fail to encode.
-  - Source: [WS server README, limit 13](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #974.
+  - Removed by: Nothing planned.
+  - Source: [WS server README, limit 13](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #974; #984.
 - **Stated limit for 1.0.** One busy sender can want more resends than a process allows (50 a second, shared by every sender on the process). Repairs then come late for every sender there, and a first resend can come later than 3 s. A sender at 20 receipted sends a second also fills its own 128 scheduled entries, and its next sends are not resent at all. Watch `wsLiveResend.heldPasses` and `notScheduled.ownerFull`.
   - Applies to: `ws`; receipted room sends with a recipient that does not confirm.
   - Removed by: A per-sender share of the allowance, kept for later with the server-side limits decision.
@@ -160,37 +209,69 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; receipted room sends under database load.
   - Removed by: Nothing planned.
   - Source: [WS server README, limit 15](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #968. Ruled: "Keep 2 s, state the limit".
-- **Change ruled; not started.** A receiver can confirm `delivered` for a message it completed without handing it to the application, in four cases: a later message of its `supersedenceKey` replaced it while held; that later copy arrived over the other carrier; a retried copy arrived after the gap-closing copy was admitted and before a release that delivered nothing; a retried copy arrived after the deadline while the dedup row lives (up to about 30 s past a 60 s send's deadline at the defaults).
+- **Change ruled; not started.** A receiver can confirm `delivered` for a message it completed without handing it to the application, in three cases: a later message of its `supersedenceKey` replaced it while held; that later copy arrived over the other carrier; a retried copy arrived after the gap-closing copy was admitted and before a release that delivered nothing. A retried copy after the message's deadline is answered nothing: its admission finds it expired before it writes.
   - Applies to: Every carrier; hop-ordered tracks.
   - Removed by: Rewriting the owner row's `deliveredLocally` in the same direct transaction that completes the message without a delivery.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965. Ruled 2026-11-29: "Fix it on the second path". [R20]
-- **Change ruled; not started.** A second copy of a live message id is admitted again when it names another `semanticKey`, or `msg-id+sender` dedup after `msg-id`; it replaces the stored envelope and moves its expiry. Whether recipients are handed it twice is not checked. Do not reuse a message id under another dedup key. (Read from the review of #964; not verified in code for this page.)
-  - Applies to: `ws`; the WS server's inbound store.
-  - Removed by: A red test that pins it, then the server answers such a copy as a duplicate of the live id.
-  - Source: #964's review. Ruled 2026-11-29: "No: pin it, then refuse (Recommended)". [S7]
+- **Open: added by #1018.** A message id is refused for reuse while its owner row lives: a later copy of the same id and sender is a duplicate whatever dedup key or window it names, for up to an hour (`msgOwnerTtlMs`) on a durable lane and until the deadline plus 30 s on an in-memory lane. On the in-memory lane the hour cap holds for an unreceipted message's live-id marker only; a receipted message's owner row there lives to its deadline plus 30 s, however far that is. Give every new message a new id.
+  - Applies to: Every carrier and durability.
+  - Removed by: Nothing planned.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018. Ruled 2026-11-29: "While owner row lives (Recommended)"; 2026-12-02: "Yes, the id governs (Recommended)", "Keep the row to deadline+30s (Recommended)", then "Keep a small id marker (Recommended)". [S7]
+- **Open: added by #1018.** A copy that names another durability than the first copy goes to the other lane's store, whose owner row it does not see, so it is admitted again there.
+  - Applies to: Every carrier; a copy whose durability differs from its first copy's.
+  - Removed by: Nothing planned.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018's review. [S7]
+- **Open: added by #1018.** The in-memory lane's owner rows are per instance: a copy that reaches another API instance, or a page that reloaded, finds no owner row there and is admitted again. The WS server's PostgreSQL lane is shared by every instance.
+  - Applies to: `ws` and `rtc`; in-memory (volatile) lanes; a cluster, and a reloaded page.
+  - Removed by: Nothing planned.
+  - Source: [inbound README, dedup retention](../packages/shared/alm/inbound/README.md#dedup-retention); #1018's review. [S7]
+- **Open: changed by #1019.** A latest-wins row is keyed by its `supersedenceKey` alone, in a namespace every WS client shares, and a replacement row by message id alone. A room member that names another member's key, or its message id in `replacesMsgId`, supersedes that member's values at the WS server and in a receiving store.
+  - Applies to: Every carrier; latest-wins and replacement supersedence.
+  - Removed by: #1019 (open): both rows keyed by the proven sender, in the inbound and the outbound admission stores.
+  - Source: the comment on inbound latest-wins in [`to-al-publication-stream-key.ts`](../packages/shared/al-contracts/publication/to-al-publication-stream-key.ts); #1008's and #1019's descriptions. Ruled 2026-11-30: "Own streams only (Recommended)". [S7]
 
 ## Receipts
 
-- **Stated limit for 1.0.** On a cluster a sender can read a terminal receipt more than once (118 to 161 of 200 sends in five-publisher runs). The client keeps the first terminal settlement: a repeated `complete`, or a `timed-out` after it, settles nothing. Read the handle, not the receipt frames.
+- **Stated limit for 1.0.** On a cluster a sender can read a terminal receipt more than once (118 to 161 of 200 sends in five-publisher runs). The client keeps the first terminal settlement: a repeated `complete`, or a `timed-out` after it, settles nothing. Read the handle, not the receipt frames. An `admitted` receipt can repeat too, on one server or a cluster: the server answers each re-sent copy `admitted` again, and the client writes nothing for a repeated receipt.
   - Applies to: `ws`; a cluster; receipted sends.
   - Removed by: Nothing planned.
-  - Source: [WS server README, limit 16](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); `ws-queue-box-server-cluster-publication.ts`; test "keeps the first terminal settlement when a complete receipt is read twice and a timed-out receipt follows" in `packages/tests/shared/services/ws-queue-box-client-receipt-tracking.test.ts`; #979. Ruled a stated limit on 2026-11-27. [R17]
+  - Source: [WS server README, limit 16](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); `ws-queue-box-server-cluster-publication.ts`; test "keeps the first terminal settlement when a complete receipt is read twice and a timed-out receipt follows" in `packages/tests/shared/services/ws-queue-box-client-receipt-tracking.test.ts`; #979. The repeated `admitted`: the re-sent copy's `['admitted', 'admitted']` in `packages/tests/shared/services/ws-queue-box-server-ingress.test.ts`, and "writes nothing for a repeated receipt or one about a message this origin never sent" in `ws-queue-box-client-receipt-tracking.test.ts`. Ruled a stated limit on 2026-11-27. [R17]
 - **Stated limit for 1.0.** A receipted WS send waits for its server's first answer about 8 s at the defaults (a 2 s timeout and 3 retries), then ends `receipt-exhausted` ("The first hop did not answer after N of M retries."), even when the server admitted it and its `admitted` receipt is late. Under heavy database load treat `receipt-exhausted` as "may have been delivered".
   - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`; receipted sends.
   - Removed by: Nothing planned; asked again only if one fast ordered track or `main` as merged shows it.
   - Source: `ALOutboundFirstHopWait` in [`al-outbound-first-hop-wait.ts`](../packages/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.ts); [outbound README, "The first-hop wait"](../packages/shared/alm/outbound/README.md#server-receipts-on-ws). Ruled 2026-11-27: the client's first-hop rule stays as it is for 1.0. [R19, decision 17]
+- **Stated limit for 1.0.** A receipted send to a recipient whose connection is not ready is charged a retry at each 2 s deadline and ends `receipt-exhausted` after about 9 s; a later release can hand the carrier more than one copy, which the page drops as a duplicate. The receipt decides "held" per attempt, not per recipient: only a first attempt whose every planned copy is still queued charges nothing, and a held send commits one timer row per receipt timeout until its deadline (up to 15 at a 30 s deadline). No message is lost, and none reaches an application twice beyond [at-least-once delivery](#delivery-and-repeats); treat `receipt-exhausted` as "may have been delivered", as above.
+  - Applies to: Every carrier; receipted sends to a recipient whose connection is not ready. The about 9 s is the roadmap's figure (row D693); its WS server half, a recipient answering `not-ready`, is not traced in code.
+  - Removed by: Nothing planned. A hold per recipient (a send row per recipient per attempt) would remove it, in a slice of its own.
+  - Source: [Outbound README, "Receipt ends and the hand-over"](../packages/shared/alm/outbound/README.md#receipt-ends-and-the-hand-over) ("A deadline whose attempt has not left"); `computeALOutboundAttemptDeadline` in [`compute-al-outbound-attempt-deadline.ts`](../packages/shared/alm/outbound/attempt-deadline/compute-al-outbound-attempt-deadline.ts); [`read-al-outbound-send-attempt-held.ts`](../packages/shared/alm/outbound/attempt-deadline/read-al-outbound-send-attempt-held.ts); [`al-outbound-repair-admission.ts`](../packages/shared/alm/outbound/al-outbound-repair-admission.ts). Ruled 2026-12-02: "Stated limit (Recommended)".
+- **Stated; not ruled.** A receipted WS send's first-hop wait can spend one of its retries without writing a frame, after a crash between its two commits or when its resend's re-plan drops silently, so it can end `receipt-exhausted` one retry early; an `admitted` receipt that lands between the two commits still lets that one frame out.
+  - Applies to: `ws` and the WS leg of `rtc-with-ws-fallback`; receipted sends.
+  - Removed by: Nothing ruled; it goes to the design of the receipt rules below (decision 10).
+  - Source: `ALOutboundFirstHopWait` in [`al-outbound-first-hop-wait.ts`](../packages/shared/alm/outbound/first-hop/al-outbound-first-hop-wait.ts); [outbound README, "Server receipts on WS"](../packages/shared/alm/outbound/README.md#server-receipts-on-ws). [R10]
 - **Stated; not ruled.** A gap renewal can come after the first-hop wait ran out (about 8 s): it finds the message ended and is served nothing. A request past one receiver's repair budget (4 by default) ends the message `repair-exhausted` for every receiver, and its other receivers lose their remaining receipt retries.
   - Applies to: Every carrier; receipted hop-ordered sends. The first-hop wait is the WS client's: `ws` and the WS leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing ruled.
   - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization) ("An in-window gap is repaired by the sender"). [R10]
-- **Change ruled; not started.** A receiver reported both directly and through a relay spends two attempts of its one repair budget per request. One counted recipient's terminal NACK ends the receipt for every recipient.
-  - Applies to: Every carrier; receipted sends.
-  - Removed by: An attempt identity keyed by the receiver alone, and a terminal NACK that ends only its sender's part of a receipt. Design first.
-  - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization); `computeALOutboundControlAdmission` in [`compute-al-outbound-control-admission.ts`](../packages/shared/alm/outbound/compute-al-outbound-control-admission.ts). Ruled 2026-11-27: change both receipt rules, design first. [R10, decision 10]
-- **Blocker for 1.0; fix in #997.** A unicast that names no room and asks a `receiver` receipt is delivered, but its origin reads neither a receipt nor an ACK. `hop` and `subtree` read the server's own `delivered` ACK. Do not wait on a receipt for such a unicast.
+- **Stated limit for 1.0.** A repair budget is counted by the receiver's request number: a receiver's requests numbered 1 to `maxRepairs` are served, each charged once however many hops report it, and a higher number finds the budget spent. A request lost on its way counts as spent.
+  - Applies to: Every carrier; ordered sends with repair.
+  - Removed by: Nothing planned.
+  - Source: [API reference](rallar-api-reference.md#ordering-repair-and-resynchronization); `computeALOutboundRepairAttemptCharge` in [`compute-al-outbound-repair-attempt-charge.ts`](../packages/shared/alm/outbound/repair-budget/compute-al-outbound-repair-attempt-charge.ts); `packages/tests/shared/multicast/rtc-two-route-repair-charge.test.ts`. Ruled 2026-11-27: an attempt identity keyed by the receiver alone; how the charge is found was confirmed on 2026-12-03 ("From the count and number (Recommended)"), and that each route's report draws a frame was ruled the same day ("Serve each route (Recommended)"). [R10, decision 10]
+- **Stated limit for 1.0.** Over RTC an origin sends a recipient that refused its receipted send (a terminal NACK in its own word) no retry and routes none through it, so a recipient reachable only through that one is not retried, and the receipt ends `receipt-exhausted` by its budget; a copy another hop forwards can still reach it. A receipt that anybody refused ends `failed` with cause `hop-refused` once it owes nobody, even when every other recipient confirmed.
+  - Applies to: `rtc` and the RTC leg of `rtc-with-ws-fallback`; receipted sends with more than one recipient.
+  - Removed by: Nothing planned.
+  - Source: [outbound README](../packages/shared/alm/outbound/README.md); `packages/tests/shared/alm/outbound/al-outbound-terminal-nack-receipt-end.test.ts`; `packages/tests/shared/multicast/rtc-terminal-nack-receipt-end.test.ts`. Ruled 2026-11-27: a terminal NACK that ends only its sender's part of a receipt; confirmed 2026-12-03, "`failed`, hop-refused (Recommended)"; the refusal kept in the receipt row, ruled 2026-12-03, "Widen the row (Recommended)". [R10, decision 10]
+- **Stated limit for 1.0.** On `ws` an origin learns that a session refused its receipted send only as `timed-out` at the message deadline, with the refusing session unconfirmed.
+  - Applies to: `ws`; receipted room sends.
+  - Removed by: Nothing planned. A refusal counted in the receipt record was put to the maintainer and declined for 1.0.
+  - Source: `packages/tests/shared/services/ws-queue-box-server-terminal-nack-receipt-end.test.ts`; [receipt record README](../packages/shared/alm/receipt-record/README.md). Ruled 2026-12-03: "Stated limit for 1.0 (Recommended)". [R10, decision 10]
+- **Stated limit for 1.0.** Over RTC a room member below a relay can send that relay any number of forged receipt statements about other recipients, and the relay stores and forwards each. The origin never counts a forgery, but a flood can push a recipient's true confirmation out of the relay's last 256, so that recipient can read as unconfirmed and the receipt can end `timed-out` for a message it received.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; receipted room sends through a relay (signed receipts through relays are a [preview capability](#preview-capabilities)).
+  - Removed by: Nothing planned: verifying at the relay was declined.
+  - Source: [Inbound README](../packages/shared/alm/inbound/README.md) ("The relay keeps the last 256 child ACKs and the last 256 outside-audience NACKs per message"); roadmap rows D600 and D602; relay-side verification declined by ruling S8ii-R1. [S4]
+- **Stated limit for 1.0.** A unicast that names no room and asks a `receiver` receipt has a receipt of one: `admitted` names the addressee alone, its ACK counts on whichever process it reaches, and the receipt ends `complete` or `timed-out`. The addressee is not proven to exist or to be connected: one that nobody is, or that is authenticated in another application or workspace, stays expected and the receipt ends `timed-out`. Send it with `rallar.messages.ws.send({ peerId, ack: 'receiver' })`; under `rtc` and `rtc-with-ws-fallback` the page refuses a peer send that names no room at the call (`$.scope`, `unsupported`). One addressed to its own sender or to the server opens no receipt, and `hop` and `subtree` read the server's own `delivered` ACK.
   - Applies to: `ws`; unicasts that name no room.
-  - Removed by: #997 (open): a receipt of one, `admitted` naming the addressee, then `complete` or `timed-out`.
-  - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990. Ruled 2026-11-29: "A receipt of one (Recommended)", and its write "Approve, same review (Recommended)". [R21]
+  - Removed by: Nothing planned.
+  - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #990; #997; cluster recipe `api-v1-cluster-room-less-unicast`; lane cell `room-less-unicast-receipt`. Ruled 2026-11-29: "A receipt of one (Recommended)", and its write "Approve, same review (Recommended)". [R21]
 - **Stated limit for 1.0.** A send expected by more than 256 recipients is admitted and gets no receipt. A receipt the control cannot carry opens nothing.
   - Applies to: `ws`; receipted sends.
   - Removed by: Nothing planned.
@@ -211,9 +292,9 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
   - Source: [Receipt record README, "One server name per cluster"](../packages/shared/alm/receipt-record/README.md#stated-limits).
-- **Change ruled; not started.** A control (an ACK or a NACK) the server keeps until it can judge it: a differing control for the same slot is dropped silently, and a replayed control is not checked against the sender's current permissions.
+- **Open: changed by #1003.** A control (an ACK or a NACK) the server keeps until it can judge it: a differing control for the same slot is dropped silently, and a replayed control is not checked against the sender's current permissions.
   - Applies to: `ws`; the WS server's inbound and outbound stores.
-  - Removed by: A differing control refused with a NACK, and permission checked again on each replay; designed in #1003 (open).
+  - Removed by: A differing control refused with a NACK, and permission checked again on each replay; built in #1003 (open).
   - Source: `plans/active/app-inbox-direct-writes-review.md`, question 1. Ruled 2026-11-29: "Fix both in their own slice (Recommended)". [R1b]
 - **Stated limit for 1.0.** Three more on granted receipted unicasts, judged by the sending page from its cached room. Over RTC, a send that states no receipt and takes `receiver` from a carrier's QoS provider default is not judged, and one to an addressee the check would refuse reads `acknowledged` with zero recipients; the facade installs no provider, so only a carrier composed from the package entry can send one. Over RTC, a peer that holds `subscribe` but no active subscription is sent the frame, answers `not-subscribed`, and the receipt runs out: under `rtc` the handle ends `failed`, under `rtc-with-ws-fallback` the send moves to WS, which refuses it `unauthorized`. Under `rtc` alone a cache older than the addressee's grant refuses a send the server would deliver, until the grant's delta or the next snapshot reaches the page.
   - Applies to: `rtc`, `rtc-with-ws-fallback`; granted topics (preview).
@@ -230,6 +311,10 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Browser sessions; best-effort RTC room sends.
   - Removed by: Nothing planned.
   - Source: [API reference](rallar-api-reference.md#ws-and-rtc-messages).
+- **Stated limit for 1.0.** A page's live publications of one topic and message type share one lane, one cadence and one stage budget across every room it publishes them in. A page that publishes the same channel in two rooms has them paced together; the streams inside the lane are per room.
+  - Applies to: Browser sessions; live publications on both carriers.
+  - Removed by: Nothing planned for 1.0. A lane per room is decided with RallarActor, after 1.0.
+  - Source: `toALPublicationLaneKey` in [`to-al-publication-stream-key.ts`](../packages/shared/al-contracts/publication/to-al-publication-stream-key.ts), which keys a lane by topic and message type. Ruled 2026-12-02: "Stated limit (Recommended)".
 - **Stated limit for 1.0.** The WS server's live resend holds at most 4,096 scheduled messages a process and 128 an origin session, and republishes at most 50 a second (up to 100 in the first second after idle). A send past either bound is not resent. The schedule holds about 5 to 7 MiB a process at most.
   - Applies to: `ws`; API-v1 in `postgres` pub/sub mode.
   - Removed by: Nothing planned.
@@ -249,7 +334,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
 - **Stated limit for 1.0.** The WS server meets a client frame with four size limits, in this order. (1) A WebSocket message over 16 MiB (Bun's default `maxPayloadLength`, which the API does not set) closes the connection with code 1009. (2) A frame over 131,072 bytes (the UTF-8 of the raw frame text, whitespace included) is dropped before it is parsed. (3) The message decoder drops a message whose payload is over 65,536 bytes, whose envelope re-measured as canonical JSON is over 131,072 bytes (re-escaping can push a payload under 64 KiB over it), or that breaks the route-id (128 characters), collection (256 entries), hop (64) or visited-peer (64) limits. (4) A topic whose own `maxPayloadBytes` is below 64 KiB refuses a larger payload before admission, and the sender gets a NACK `overloaded`. Limits 2 and 3 drop silently: no reply, no log line, and the capacity counts do not see the frame. A topic cap above 64 KiB has no effect, since limit 3 applies first.
   - Applies to: `ws`; every deployment. A guest socket applies limits 2 and 3 earlier, as silently.
   - Removed by: Nothing planned.
-  - Source: (1) [`to-api-bun-serve-options.ts`](../apps/api-v1/src/runtime/to-api-bun-serve-options.ts) sets no `maxPayloadLength`; (2) `maxMessageBytes: AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes` in `registerSocketIngress` of [`ws-queue-box-server-service.ts`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts) with no `onRejected`, and `validateJsonMessageSize` in [`json-web-socket-server.ts`](../packages/shared/websocket/json-web-socket-server.ts); (3) [`al-message-persistence-validation.ts`](../packages/shared/al-contracts/al-message-persistence-validation.ts) and [`al-message-resource-limits.ts`](../packages/shared/al-contracts/al-message-resource-limits.ts); (4) `isPayloadSizeAllowed` and the `oversized` rejection with reason `overloaded` in [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts), default `RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES`. The caps session's trace of 2026-11-30, with a probe at each boundary. Ruled 2026-11-28: "Keep dropping it silently, as today (Recommended)", asked of 256 KiB; the code drops at 128 KiB. Ruled 2026-11-30: "Stands; trace the sizes (Recommended)". [S7]
+  - Source: (1) [`to-api-bun-serve-options.ts`](../apps/api-v1/src/runtime/to-api-bun-serve-options.ts) sets no `maxPayloadLength`; (2) `maxMessageBytes: AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes` in `registerSocketIngress` of [`ws-queue-box-server-service.ts`](../packages/shared/services/ws-queue-box-server/ws-queue-box-server-service.ts) with no `onRejected`, and `validateJsonMessageSize` in [`json-web-socket-server.ts`](../packages/shared/websocket/json-web-socket-server.ts); (3) [`al-message-persistence-validation.ts`](../packages/shared/al-contracts/al-message-persistence-validation.ts) and [`al-message-resource-limits.ts`](../packages/shared/al-contracts/al-message-resource-limits.ts); (4) `isRallarServerWsOversizedPayload` in [`is-rallar-server-ws-oversized-payload.ts`](../packages/shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts) and the `oversized` rejection with reason `overloaded` in [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts), default `RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES`. The caps session's trace of 2026-11-30, with a probe at each boundary. Ruled 2026-11-28: "Keep dropping it silently, as today (Recommended)", asked of 256 KiB; the code drops at 128 KiB. Ruled 2026-11-30: "Stands; trace the sizes (Recommended)". [S7]
 - **Stated limit for 1.0.** The server puts no size limit on a frame it sends on an ordinary socket, short of Bun's limits and its backpressure close. A receiving page drops a WS frame over 128 KiB silently, and an RTC receiver drops a frame over 128 KiB.
   - Applies to: Every carrier; frames to a page.
   - Removed by: Nothing planned.
@@ -273,7 +358,10 @@ Some carrier differences stay by design: `exclusive` over WS only; `world` refus
 the server peer refused on `rtc`; RTC unicast never relayed; over WS the server is the one gap
 requester; a room audience over 256 sessions refused on RTC (handed to WS under the fallback
 strategy); relays can read a payload on RTC, so a topic that needs subscriber-only bytes stays on
-`ws`; an unread revoke takes 20 to 60 s on RTC; RTC signs and WS trusts the server's channel. The
+`ws`; an unread revoke takes 20 to 60 s on RTC; RTC signs and WS trusts the server's channel; a
+topic the WS server does not carry is a peer-only topic that RTC still carries; a topic's fanout
+says what the WS server does with its own copy, so a fanout of `none` still reaches the room's
+peers over RTC. The
 [carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md) states each
 with its proof. Ruled 2026-11-27: the by-design differences are confirmed as written, and a unit
 test or a documented limit may prove a cell the lane cannot stage.
@@ -286,10 +374,18 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
   - Source: [API reference](rallar-api-reference.md#ws-and-rtc-messages); #937; #943; matrix row `room-send-naming-another-room`. Ruled 2026-11-27: the browser refuses at the call; no check is added at an RTC receiver. [S3]
-- **Blocker for 1.0; fix not started.** A room send over RTC that asks no logical receipt (`ack: 'none'`, `hop`, `subtree`) carries no publisher proof, so a room member can hand an application content under another session's id, and a forged copy that takes an ordered send's sequence makes the true send end `receipt-exhausted`. Do not trust the sender id of an unreceipted RTC room send for authority.
-  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; unreceipted room sends.
-  - Removed by: Signing every ordinary RTC room send, in a slice of its own with a phone timing; designed in #1005 (open).
-  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); [outbound README](../packages/shared/alm/outbound/README.md); roadmap row D759. Ruled 2026-11-27: every ordinary RTC room send is signed for 1.0. [S1, S2, decision 3]
+- **Stated limit for 1.0.** A `supersedenceKey` is scoped to its sender: latest-wins keeps one stream per sender and key, so two senders naming one key keep two streams and neither supersedes the other, and a `replacesMsgId` reaches only the sender's own messages. An application that wants one value across senders names it in its own state, not in one key. The sender a stream is kept under is proven on every carrier, so no member can supersede another's stream: the WS server proves a client's sender, a browser takes it from the server over WS, and over RTC every room send carries its origin's signature, which every hop checks before it plans, forwards or delivers (#1005). The RTC copies still sent unsigned are those that are no room send, a unicast or a copy room-scoped by its topic alone, and each must arrive over its sender's own channel, which no relay forwards.
+  - Applies to: Every carrier; latest-wins sends.
+  - Removed by: Nothing planned; it is the contract.
+  - Source: [API reference, Edge Order, "A supersedence key is its sender's"](rallar-api-reference.md#edge-order); [inbound README](../packages/shared/alm/inbound/README.md) and [outbound README](../packages/shared/alm/outbound/README.md) on the supersedence rows; `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts) and `isALSenderBoundToPeer` in [`read-al-inbound-message-authorization.ts`](../packages/shared/alm/inbound/read-al-inbound-message-authorization.ts); #1005; #1019. Ruled 2026-11-30, "Own streams only (Recommended)", and 2026-12-02, "At the store row key (Recommended)", "msg.id.senderId (Recommended)", "Key it by sender (Recommended)", "Scope outbound too (Recommended)". [S1, S2, S7]
+- **Stated limit for 1.0.** A page whose publication key could not be created sends its gap request for an `ack: 'none'` RTC room send unsigned: the origin admits it directly, but a relay refuses to forward it (`missing-proof`), so such a page behind a relay gets no repair and recovers by resync or the track's expiry. A relayed request for a recipient the room no longer keys is refused `unknown-key`.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `ack: 'none'` hop-ordered room sends through a relay.
+  - Removed by: Nothing planned.
+  - Source: `RtcReceiptProofSigner` in [`rtc-receipt-proof-signer.ts`](../packages/shared/multicast/receipt-proof/rtc-receipt-proof-signer.ts); [`read-or-create-publication-crypto.ts`](../packages/shared/signature/read-or-create-publication-crypto.ts); the relayed cases pinned in [`rtc-relay-gap-repair.test.ts`](../packages/tests/shared/multicast/rtc-relay-gap-repair.test.ts); roadmap rows D728 and D791; #1005.
+- **Stated limit for 1.0.** A page without WebCrypto (outside a secure context, such as plain `http` on a LAN address) can neither send nor receive an RTC room send: every room send over RTC carries its origin's signature, which such a page can neither make nor check. Its own room sends are refused `unsupported` over RTC, so `rtc-with-ws-fallback` sends them over WS and `rtc` alone ends `rejected`. A room send addressed to it over RTC is refused there: a receipted one's receipt runs out and `rtc-with-ws-fallback` then hands it to WS, which delivers it; an unreceipted one is lost to that page. Serve the application over `https`.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; room sends.
+  - Removed by: Nothing planned.
+  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); the sender's refusal in [`rtc-signed-publication-carrier.test.ts`](../packages/tests/shared/multicast/publication/rtc-signed-publication-carrier.test.ts) and the WS hand-over of that refusal in [`browser-room-send-signing.test.ts`](../packages/tests/shared-web/messages/browser-room-send-signing.test.ts) (shown for a key not yet registered); the receiver's in [`rtc-publication-proof-verifier.test.ts`](../packages/tests/shared/multicast/publication/rtc-publication-proof-verifier.test.ts); [API reference](rallar-api-reference.md#ws-and-rtc-messages); roadmap row D791; #1005. [S1, S2]
 - **Change ruled; not started.** A peer-addressed send to the server under `rtc-with-ws-fallback` is refused at the call (`$.peerId`, `unsupported`). Send it with `strategy: 'ws'` until it is routed.
   - Applies to: `rtc-with-ws-fallback`.
   - Removed by: Routing the send over WS under that strategy; the refusal stays under `rtc`.
@@ -310,14 +406,34 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks.
   - Removed by: Part of the one-lifecycle work above.
   - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization). [T1]
-- **Change ruled; not started.** Over `rtc`, a member that relays live frames and leaves the room closes its lanes at once, and the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs. A live frame is not sent again. Make-before-break covers a planned re-plan, not a leave.
+- **Stated limit for 1.0.** A relay whose page unloads or crashes has no time to drain: the members below it get no live frame until the next layout is accepted, about 0.8 to 1.6 s in local runs.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` sends through a relay.
-  - Removed by: A fix designed first; the reproduction and design are open in #1011.
-  - Source: the membership-churn point of the publication workload family (#995); `packages/tests/shared/multicast/rtc-relay-leave-delivery.test.ts` in #1011. Ruled 2026-11-29: "Record it, queue a fix design (Recommended)". [P1, plan item 22]
-- **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed; for a send with no publisher proof that relay is the only witness of its content.
+  - Removed by: Nothing planned for 1.0.
+  - Source: [plan item 22](../plans/active/alm-v1-production-readiness.md) and #1011. Ruled 2026-11-30: "State it as a 1.0 limit (Recommended)". [plan item 22, ruling 5]
+- **Stated; not ruled.** A relay's departure that fails after its drain (a 5xx or a network failure) rejects `rooms.leave` and leaves the session marked draining, so the room keeps planning it out while it still relays over the layout it holds. It stays so until the app retries the leave, the page reconnects with a new presence generation, or the presence lease ends.
+  - Applies to: `rtc`; `rooms.leave` of a relay.
+  - Removed by: Nothing planned; retry the leave.
+  - Source: [API reference, `rooms.leave`](rallar-api-reference.md); `packages/tests/shared-web/rooms/leave-room-relay.test.ts`; #1011. [plan item 22]
+- **Stated; not ruled.** A drain's re-plan is frozen as any re-plan is while the room's lifecycle stage freezes topology work (`connecting`, `reconnecting`). The relay then sees no promotion, waits its 5 s cap and leaves as it did before the drain, so the members below it can lose live frames until the next layout. A drain the server does not mark because the room has already replaced the relay layout the browser holds leaves at once: the drain's answer names the newer accepted layout. A drain that fails (a 5xx after the retries, a timed-out command) leaves at once, as before the drain.
+  - Applies to: `rtc`; a relay that leaves while its room connects or reconnects.
+  - Removed by: Nothing planned.
+  - Source: `resolveGroupTopologyWorkDisposition` in [`resolve-group-topology-work-disposition.ts`](../packages/shared/api/group-lifecycle/resolve-group-topology-work-disposition.ts); `RELAY_DRAIN_PROMOTION_CAP_MS` in [`leave-room.ts`](../packages/shared-web/browser/rooms/leave-room.ts); #1011. [plan item 22]
+- **Stated; not ruled.** A topic the WS server does not carry (implicit topics off and no declaration, or a type a granted topic's declarations do not name) is carried over RTC and refused on a WS leg, at the origin: `rejected`, `refused` `unsupported`. Under `rtc-with-ws-fallback` such a send rides RTC and a hand-over to WS ends it `rejected`. Declare the topic on the server if both carriers must carry it.
+  - Applies to: Every carrier; servers with `allowImplicitUserTopics: false`, and granted topics declared per type.
+  - Removed by: Nothing planned; decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); matrix row `topic-ws-does-not-carry`; `packages/tests/shared-web/messages/publication/browser-topic-policy-dispatch.test.ts`. [A7]
+- **Stated limit for 1.0.** A send whose payload is over the `maxPayloadBytes` its topic's declaration states is refused at the origin on every carrier: `rejected`, `refused` `oversized`, no attempt. It binds a peer-to-peer send that no server would have carried. The CRDT topics declare a limit (16 KiB for an update, 64 KiB for a sync frame): a CRDT update over the update topic's declared 16 KiB, which peers used to receive over RTC while the server refused it, is refused at the origin on every carrier and stays pending on the page that made it. `applyLocal` returns the update as before; the application learns of it only from the document's `health()`, which reads `lastLiveSendStatus: 'failed'` and the refusal in `lastSyncError`. A manual `sync()` sends the update again, is refused again and ends `deferred` with that reason, and clears `lastSyncError`. A peer that asks for a sync still receives the update, inside a sync response under the sync frame's 64 KiB limit.
+  - Applies to: Every carrier; topics whose declaration states `maxPayloadBytes` (the CRDT topics, Relic's command and AI planning topics).
+  - Removed by: For CRDT, a follow-up in which CRDT states the refusal to the application, ruled 2026-12-03: "Refuse, and CRDT tells the app (Recommended)"; its design is put to the maintainer first. For the limit itself, nothing planned.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); matrix row `payload-over-declared-topic-limit`; `isRallarServerWsOversizedPayload` in [`is-rallar-server-ws-oversized-payload.ts`](../packages/shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts). Ruled 2026-12-03: "Bind on every carrier (Recommended)". [A7]
+- **Stated; not ruled.** The page does not know a declared topic's `scope`, its `validate` and `authorize` callbacks, or the router's own payload limit for a topic that declares none. The WS server refuses by them after the send (`unauthorized`, `no-route`, `overloaded`), a receiptless handle then stays `transport-accepted`, and over RTC nothing checks them.
+  - Applies to: `ws` (after the send); `rtc` and the RTC leg of `rtc-with-ws-fallback` (never).
+  - Removed by: A ruling on whether a room-scoped topic's send that names no room, and the router's own limit, are advertised; the callbacks are server code and cannot be advertised.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); `resolveIngressRejection` in [`rallar-server-ws-router.ts`](../packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts). [A7]
+- **Stated limit for 1.0.** A copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or was removed. The copy carries its origin's signature, so the relay vouches only for when it handed it over.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`.
   - Removed by: Nothing planned.
-  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965.
+  - Source: [API reference, the **Limits:** paragraph](rallar-api-reference.md#ordering-repair-and-resynchronization); #965; #1005.
 
 ## Upgrade skew
 
@@ -332,10 +448,10 @@ window below has been run against a previous build.
   - Applies to: Every carrier; an open tab across a deploy.
   - Removed by: Telling an open tab to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)), not built.
   - Source: `AL_CONTROL_NACK_TYPE_ID` and `isALControlTypeId` in [`al-control-type-ids.ts`](../packages/shared/al-contracts/al-control-type-ids.ts); roadmap row D734.
-- **Stated limit for 1.0.** Over RTC an older hop drops a signed receipted frame silently and a newer hop drops an older origin's unsigned one. The receipt runs out after about three 2 s windows (about 6 s), and `rtc-with-ws-fallback` then hands the send to WS. An older tab on the same IndexedDB cannot decode an owner row that carries the mark.
-  - Applies to: `rtc`, `rtc-with-ws-fallback`; receipted room sends.
+- **Stated limit for 1.0.** Over RTC an older hop refuses a signed unreceipted room send (`proof-not-required`), and a newer hop refuses an older origin's unsigned one; a receipted send also loses its receipt, which runs out after about three 2 s windows (about 6 s), and `rtc-with-ws-fallback` then hands it to WS. An unreceipted send is not handed over, so a room of mixed tabs loses its unreceipted RTC room sends between them until the older tabs reload. An older build marked most inbound owner rows origin-authenticated, every WS-delivered copy's among them; a newer tab on the same IndexedDB cannot decode such a row until the message's retention ends.
+  - Applies to: `rtc`, `rtc-with-ws-fallback`; room sends.
   - Removed by: Telling an open tab to reload, not built.
-  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); roadmap row D759, limit 4. The older build's side is not verified for this page.
+  - Source: `isRtcPublisherProofRequired` in [`is-rtc-publisher-proof-required.ts`](../packages/shared/multicast/publication/is-rtc-publisher-proof-required.ts); roadmap rows D759 (limit 4) and D791; #1005. The older build's side is not verified for this page.
 - **Stated limit for 1.0.** A buffered ordering slot that the previous build wrote fails strict decoding until the expiry sweep removes it (the message's lifetime, or 60 minutes), and until then every admission on that one ordered track stalls. It holds in the browser and on the server.
   - Applies to: Every carrier; hop-ordered tracks with buffered messages at the deploy.
   - Removed by: Nothing planned.
@@ -344,10 +460,22 @@ window below has been run against a previous build.
   - Applies to: `ws`; a cluster during a rolling deploy.
   - Removed by: Nothing planned; the deploy rule avoids the window.
   - Source: `QueueBoxPubSubMessage.droppedSessionIds` in [`queue-box-pub-sub-contracts.ts`](../packages/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts); roadmap row D722; `scripts/hosted-rallar/controller/README.md`.
-- **Open: added by #984.** With #984, a process still on `main` ignores `live-notice-fragment` parts, so large server replies to sessions on that process are lost until it is replaced. Snapshots are unaffected.
+- **Stated; not ruled.** A page reads the server's topic policy (`wsTopicPolicy` in `/api/config`) when it connects. A page that stays connected across a deploy that changes a topic's declaration keeps the old policy until it connects again; until then it may send what the server now refuses, and the server's refusal answers after the send, as it did before the policy was advertised. Over RTC no server answers: between two pages that hold different policies, a frame on a topic one reads as granted and the other does not is judged by the grants of the receiver's snapshot, and is dropped or only forwarded with no answer unless its sender holds `publish` and the receiver subscribes.
+  - Applies to: Every carrier; an open tab across a deploy that changes a topic declaration.
+  - Removed by: Telling an open tab to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)), not built.
+  - Source: [API reference, Topic Policy](rallar-api-reference.md#topic-policy); decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. [A7]
+- **Stated; not ruled.** A page from a build that reads `wsTopicPolicy` cannot connect to an API that predates it: it refuses the `/api/config` response, as it refuses one without `serverPeerId` or `rtcReplacedLayoutOverlapMs`. A page from before it connects to a newer API and behaves as before. Deploy the API before or with the web app.
+  - Applies to: Every carrier; a new page against an older API.
+  - Removed by: Nothing planned; the deploy rule avoids the window.
+  - Source: `decodeApiConfigResponse` in [`decode-api-config-response.ts`](../packages/shared-web/browser/connection/decode-api-config-response.ts). [A7]
+- **Stated limit for 1.0.** In a mixed-version API cluster, a process on a build from before #984 ignores `live-notice-fragment` parts, so a large server reply to a session on that process is lost until it is replaced. Snapshots are unaffected. Stop every API replica and start them on one checkout.
   - Applies to: `ws`; a cluster during a rolling deploy.
-  - Removed by: Deploying every API replica on one checkout.
-  - Source: #984's description, "Rolling deploy".
+  - Removed by: Nothing planned; the deploy rule avoids the window.
+  - Source: #984's description, "Rolling deploy"; [WS server README, limit 17](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path).
+- **Stated limit for 1.0.** A build from before the receipt row listed its refused peers and a build from after read each other's `pending-ack` rows as corrupt: the row gained a field, and the store's decoders refuse a row with a missing field or one they do not know. Each such message fails by itself: an ACK or NACK for it throws where it is admitted, its retries and its ACK timer stop for good, a hand-over to the other carrier throws, a cancel states `cancelled` but stores no end, the runtime's disposal then rejects with the corrupt record, and no end is stated at its deadline; the row stays unreadable until the expiry sweep removes it, not merely until it expires. On the server this holds for two API builds on one database and for a receipt in flight across a restart, so stop every API replica, start them on one checkout, and let receipted sends drain first to lose no receipt. In the browser it holds for a tab reloaded across the deploy, and for two tabs of one session on two builds for as long as both stay open, in both directions: they share the session's durable stores, so a receipted `local-outbox` or `local-checkpoint` send whose row the other build's tab reads is hit; a `volatile` send's row stays in its tab's memory, and an unreceipted send has no such row. Those two tabs also ignore each other's messages on the session's cross-tab channel, whose envelope moved to version 2 with the settlement's shape. So a durable send, receipted or not, whose owner tab is on the other build reads no relayed result: whatever the owner delivered, its handle reads `expired` once it is read or waited on after its own deadline while the tab has a server-clock reading, and a listener alone is told nothing. The owner finds a waiting tab's durable message on its idle cadence, not at once. The browser's schema id is not bumped for a field-level change of a row, which is refused per row and not per database, so the newer build opens the older database. No other message's rows, no track, ordering head or incoming row is affected.
+  - Applies to: Every carrier; receipted sends in flight across a deploy, an open tab across a deploy, a cluster during a rolling deploy.
+  - Removed by: Telling an open tab to reload ([upgrade rule](rallar-alm-upgrade-rule.md#telling-an-open-tab-to-reload)), not built, for the two tabs; the deploy rule avoids the cluster window; nothing planned for a receipt in flight across the deploy.
+  - Source: `decodeALOutboundPendingAck` in [`al-outbound-admission-validation.ts`](../packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts); `BrowserALSessionChannel` in [`browser-al-session-channel.ts`](../packages/shared-web/browser/al-runtime/browser-al-session-channel.ts); `packages/tests/shared/alm/outbound/al-outbound-terminal-nack-receipt-end.test.ts` ("a receipt row written before the refused list existed"); `packages/tests/shared-web/al-runtime/browser-al-session-channel.test.ts`. The two-tab part is read from the code and was not run against a previous build; #1035. Ruled 2026-12-03: "Bump to version 2 (Recommended)" for the channel and "No bump; amend the rule (Recommended)" for the schema id. [R10, question A]
 - **Blocker for 1.0; fix not started.** A browser's ALM database whose schema does not match (`AL_ADMISSION_SCHEMA_ID`, today `rallar-alm-2026-10-roster-fence`) is refused with `ALStorageSchemaMismatchError` and kept with its rows. Nothing reclaims it, so every schema bump strands that store until the browser evicts it.
   - Applies to: Browser sessions with durable ALM storage.
   - Removed by: Reclaiming an unreadable store ([upgrade rule](rallar-alm-upgrade-rule.md#reclaiming-an-unreadable-browser-store)).
@@ -367,6 +495,10 @@ window below has been run against a previous build.
   - Applies to: Browser sessions.
   - Removed by: The first hosted rung reports them.
   - Source: Ruled 2026-11-27: one phone and one second browser engine are run in the first rung and reported, not gated. [P10, decision 12]
+- **Stated; not ruled.** On a phone, the checkpoint flush a hidden page starts may not finish before the page is frozen; a `local-checkpoint` send admitted since the last completed checkpoint can be lost. Not measured.
+  - Applies to: Browser sessions on phones; `local-checkpoint` sends.
+  - Removed by: Nothing ruled; the phone in the first hosted rung reads how often the flush completes.
+  - Source: [API reference](rallar-api-reference.md#ws-and-rtc-messages) ("The loss window" of `local-checkpoint`); `BrowserPageLifecycleFlush` in [`browser-page-lifecycle-flush.ts`](../packages/shared-web/browser/al-runtime/browser-page-lifecycle-flush.ts), which starts the writes and awaits none. [P10]
 - **Decision deferred.** Server-side WS backpressure, and relay fanout reduction, are not built. Whether 1.0 needs them is decided after the first hosted rung.
   - Applies to: `ws`, `rtc`.
   - Removed by: A ruling after the first hosted rung.
@@ -398,14 +530,26 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
   - Applies to: Every carrier.
   - Removed by: Promotion: a consumer, hosted evidence, its open items closed.
   - Source: [WS server README, limit 11](../packages/shared/services/ws-queue-box-server/README.md#a-copy-missed-on-the-live-path); #939; #992. [decision 4, T2]
+- **Preview.** Under a granted topic, an unsubscribe followed by a subscribe on the same connection, before the earlier row's lease ends, counts as one subscription: repair can send that session a message published while it was unsubscribed.
+  - Applies to: Every carrier; granted topics and subscriptions.
+  - Removed by: Nothing planned. A subscription generation on the row would remove it, reversing D503, after 1.0 if a consumer needs it.
+  - Source: the row's key `(ref, sessionId, topicId)` in [`group-topic-subscription-write-descriptors.ts`](../packages/shared-server/rallar-system/group-state/persistence/subscription/group-topic-subscription-write-descriptors.ts); roadmap rows D489 and D503. Ruled 2026-12-02: "Harden now, state two (Recommended)".
+- **Preview.** On a topic with subscriptions, a session that is sent ordered copies it may not deliver while earlier deliveries are still pending, and then may deliver again, resynchronizes at its next delivered copy.
+  - Applies to: Browser receivers, every carrier; granted topics and subscriptions.
+  - Removed by: Nothing planned. Recording the witnessed sequences, so that progress passes them, would remove it.
+  - Source: `computeALInboundWitnessedCompletedThrough` in [`al-inbound-delivery-progress.ts`](../packages/shared/alm/inbound/admission/al-inbound-delivery-progress.ts); roadmap row D528. Ruled 2026-12-02: "Harden now, state two (Recommended)".
+- **Preview.** A page reads that its topic grant was revoked only at its next subscription renewal, up to 20 s later, or sooner when another `subscribe` on the same topic joins the held subscription and asks the server again; until then the subscription reads `active`.
+  - Applies to: Browser sessions, every carrier; granted topics and subscriptions.
+  - Removed by: Nothing planned. A pushed revoke would remove it.
+  - Source: `BrowserTopicSubscriptions` and its renewal every `SESSION_HEARTBEAT_INTERVAL_MS` in [`browser-topic-subscriptions.ts`](../packages/shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts). Ruled 2026-12-02: "Harden now, state two (Recommended)"; the re-grant case, where delivery resumed only at the next renewal, was fixed in #1045.
 - **Preview.** A receipted granted publication under `rtc-with-ws-fallback` whose sender has not read its revoke is a proof marked `unproven` in the carrier matrix: it is handed to WS when its receipt runs out, and the server refuses it there.
   - Applies to: `rtc-with-ws-fallback`; granted publications.
   - Removed by: The one-lifecycle work of [Carriers](#carriers).
   - Source: [Carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md); `packages/tests/shared-test/alm-carrier-matrix.test.ts`. [T4]
-- **Preview.** Signed receipts through relays: no consumer and no hosted evidence.
+- **Preview.** Signed receipts through relays: no consumer and no hosted evidence. Through an RTC relay, a recipient outside the audience may be recorded as `not-subscribed` when it answered `before-entry`: a relay that receives its hop-end first forwards that, which the origin reads as `not-subscribed`, and refuses its later NACK as the same statement. Neither reason ends a receipt. Forged statements at a relay are under [Receipts](#receipts).
   - Applies to: `rtc`, `rtc-with-ws-fallback`.
   - Removed by: Promotion.
-  - Source: [decision 4]
+  - Source: `acceptALPendingAckPayload` in [`transition-al-pending-ack.ts`](../packages/shared/alm/inbound/transition-al-pending-ack.ts); [`is-al-implied-not-subscribed-nack.ts`](../packages/shared/alm/delivery/is-al-implied-not-subscribed-nack.ts); [`is-al-outside-audience-nack-reason.ts`](../packages/shared/alm/delivery/is-al-outside-audience-nack-reason.ts); roadmap row D587. [decision 4]
 - **Preview.** Ordered subscription entry: no consumer and no hosted evidence.
   - Applies to: Every carrier.
   - Removed by: Promotion.
@@ -424,43 +568,68 @@ an application is in the [developer guide](rallar-alm-guide.md#preview-capabilit
 Limits a merged pull request removed since this page was first written. Each stays here so a reader
 who looks for it finds where it went.
 
+- **Closed by #1005.** A room send over RTC that asked no logical receipt (`ack: 'none'`, `hop`,
+  `subtree`) carried no publisher proof, so a room member could hand an application content under
+  another session's id, and a forged copy that took an ordered send's sequence made the true send end
+  `receipt-exhausted`. Every RTC room send now carries its origin's signature, which every hop checks
+  before it forwards or delivers, and an RTC copy that is no room send must come from its sender's own
+  channel. The sender id of an RTC room send can be trusted. [S1, S2]
+- **Closed by #984.** A room unicast of 8,000 bytes or more reached no addressee on an API with a
+  live publication, while its sender read `admitted`. It now travels as the key of its stored row,
+  and the receiving process writes it to its addressee alone. A server or handler publication of
+  that size crosses as fragments; the entry under [Delivery and repeats](#delivery-and-repeats)
+  states what is left. [R22]
 - **Closed by #992.** A granted `receiver` unicast over RTC to a holder of `subscribe` whose room
   authority does not admit it (its session or member row is in another scope) was frozen to nobody
   and read `acknowledged` with zero recipients. The sending page now refuses it from its cached
   room: under `rtc` it ends `rejected` `unauthorized`, and under `rtc-with-ws-fallback` it moves to
   WS. [T2]
+- **Closed by #997.** A unicast that names no room and asked a `receiver` receipt was delivered,
+  but its origin read neither a receipt nor an ACK. It now has a receipt of one; the entry under
+  [Receipts](#receipts) states what is left. [R21]
 - **Closed by #1000.** On a cluster, an RTC signal relayed to a socket this API process held could
   be lost after the session reconnected to another process, because the relay read the socket's
   currentness from a cache. The relay now reads it uncached, so the signal reaches the process
   that holds the session (`rtc-signaling-cluster-delivery.test.ts`).
 - **Closed by #1004.** A crashed server's sessions stayed in room presence; the presence entry
   under [Delivery and repeats](#delivery-and-repeats) states what is left. [R3]
+- **Closed by #1011.** Over `rtc`, a member that relayed live frames and left the room closed its
+  lanes at once, and the members below it got no live frame until the next layout was accepted,
+  about 0.8 to 1.6 s in local runs; a live frame is not sent again, and make-before-break covers a
+  planned re-plan, not a leave. A relay's `rooms.leave` now drains first: the room re-plans without
+  it while it still relays, and it departs half the overlap after its promotion, so a voluntary
+  leave loses no live frame. Accepted on 2026-12-02 in eight local `six-agent-churn` runs over
+  `rtc`, five with a stable subscriber behind a leaving churner and no frame lost. Found by the
+  membership-churn point of the publication workload family (#995);
+  `packages/tests/shared/multicast/rtc-relay-leave-delivery.test.ts`. Ruled 2026-11-29: "Record it,
+  queue a fix design (Recommended)"; ruled 2026-11-30: "O1 drain, then leave (Recommended)". The
+  three relay entries under [Carriers](#carriers) state what is left: a relay that unloads or
+  crashes, a departure that fails after the drain, and a drain while the room's stage freezes
+  re-plans. [P1, plan item 22]
+- **Closed by #1026.** A page could not learn a topic's fanout or participation before it sent, so
+  the carriers answered one send differently: a member's send on a topic only the server declared
+  granted was carried to every member over RTC and refused by the server over WS, and a live
+  publication on an `outbox` topic was delivered over RTC and refused after the send over WS. The
+  server now advertises its topic policy in `/api/config` and the page refuses both at the origin
+  on every carrier ([API reference, Topic Policy](rallar-api-reference.md#topic-policy)). [A7]
 
 ## Changed by open pull requests
 
 Each line names the open pull request and the entries on this page it changes. None of them is on
 `main`.
 
-- #984: a room unicast of 8,000 bytes or more ([Delivery and repeats](#delivery-and-repeats), fix of
-  a Blocker); WS server README limits 11, 12 and 13 restated and a limit 17 added; a new rolling
-  deploy window ([Upgrade skew](#upgrade-skew)).
-- #997: the receipt of one for a unicast that names no room ([Receipts](#receipts), fix of a
-  Blocker).
-- #1002: the ceiling of one hop-ordered track and its typed refusal ([Ordering](#ordering)); a
-  design, nothing built.
-- #1003: the parked control's two gaps ([Receipts](#receipts)); a design and pins, nothing built.
-- #1005: signing every ordinary RTC room send ([Carriers](#carriers), a Blocker); a design and a
-  desktop measurement, nothing built.
+- #1003: the parked control's two gaps ([Receipts](#receipts)); the design, the pins and the build.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
-- #1008: the caps contract states the frame and payload sizes ([Capacity](#capacity)), and the
-  browser sends the publication stream key as a fixed-length digest, so the 128-character id rule
-  holds for every sender-chosen key.
-- #1010: how fast a lost server's closes run ([Delivery and repeats](#delivery-and-repeats), the
-  presence entry): 1,000 sockets of one lost holder take about 94 s today, over the 90 s bound.
-- #1011: a relay that leaves ([Carriers](#carriers)); the reproduction and a fix design.
+- #1018: a second copy of a live message id under another dedup key is answered as a duplicate of the live id on
+  every carrier, and three limits of that rule are added ([Delivery and repeats](#delivery-and-repeats), [S7]).
+- #1019: latest-wins and replacement supersedence keyed by the proven sender
+  ([Delivery and repeats](#delivery-and-repeats)).
+- #1057: a browser lane states `expired` and the `held-send-expired` outbound diagnostic at the
+  deadline of a send it held; it adds two entries under [Delivery and repeats](#delivery-and-repeats),
+  the lapse residual and the reload limit of plan item 26 (c).
 
-Open and changing no entry here: #998 (lane recipes wait on `rallar.browser.group_state.applied`),
-#999 (a new `message-end-stored` outbound diagnostic), #1007 (a re-sent control keeps its expiry,
-so the WS server does not end its work on a corrupt record) and #1009 (a granted-topic point of the
-publication workload family).
+Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
+which the `durable-takeover` owner waits on after its cancel, and #998 (lane recipes wait on
+`rallar.browser.group_state.applied`). Open and changing no entry here: #1022 (a draft: an
+outbound fact the expiry sweep deleted on the database's clock reads as expired, not corrupt).

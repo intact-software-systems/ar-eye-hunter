@@ -48,7 +48,7 @@ export function groupAppInboxStart(
     input: GroupAppInboxMutationInput
 ): () => Promise<Either<AppInboxFailure, GroupStateInboxDurableResult>> {
     const enqueue = toAuthenticatedGroupAppInboxEnqueue(input);
-    return () => input.runtime.group.processAuthenticatedGroupEntryUntilCompletion(enqueue, input.authority);
+    return () => input.runtime.group.writeAuthenticatedGroupEntryUntilCompletion(enqueue, input.authority);
 }
 
 export function toGroupAppInboxStorageCommandId(

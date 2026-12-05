@@ -6,6 +6,7 @@ import {
     type ALVolatileSessionLimit
 } from '../../volatile-budget/al-volatile-session-budget.ts';
 import { toALVolatileSessionAdmission } from '../../volatile-budget/to-al-volatile-session-admission.ts';
+import type { ALOrderedTrackRateLimit } from '../admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 
 export interface AdmitALOutboundVolatileBudgetInput<TPrepared> {
@@ -48,9 +49,12 @@ function toCapacityRefusedPlan<TPrepared>(
     };
 }
 
-/** The refusal of a `capacity` drop; a congestion drop translated to `capacity` names no limit (D179). */
+/**
+ * The refusal of a `capacity` drop: the volatile bound (D179) or the ordered track's rate (R1) it passed; a congestion
+ * drop translated to `capacity` names no limit.
+ */
 export function toALCapacityRefusedVerdict(
-    limit: ALVolatileSessionLimit | undefined,
+    limit: ALVolatileSessionLimit | ALOrderedTrackRateLimit | undefined,
     detail: string
 ): ALDeliveryAdmissionVerdict {
     return limit === undefined

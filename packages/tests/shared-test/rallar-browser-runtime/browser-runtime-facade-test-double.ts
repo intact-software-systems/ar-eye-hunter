@@ -51,6 +51,7 @@ import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-co
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { createALInboundOrderingCounters } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
+import { AL_ORDERED_TRACK_RATE_LIMITS } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toIdleALOutboundCongestionEpisodeFigures } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
 import { toIdleALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
@@ -65,6 +66,7 @@ import {
     createScriptedStorageFaultPort,
     type ScriptedStorageFaultPort
 } from '@shared/persistence/storage-fault-port.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     createScriptedTransportFaultPort,
     type ScriptedTransportFaultPort
@@ -174,7 +176,8 @@ const IDLE_SESSION_REPORT: RallarMessagesUsage = {
     publication: toIdleALOutboundPublicationStageReport(AL_PUBLICATION_STAGE_LIMITS),
     ordering: createALInboundOrderingCounters(),
     congestionEpisodes: toIdleALOutboundCongestionEpisodeFigures(),
-    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE
+    edgeOrder: IDLE_RALLAR_EDGE_ORDER_USAGE,
+    orderedTrackRate: AL_ORDERED_TRACK_RATE_LIMITS
 };
 
 export const facadeSession: AuthSession = {
@@ -633,6 +636,7 @@ export function toRoomRosterSession(
         generationId: `${sessionId}-generation`,
         connectionGenerationId: `${sessionId}-ws-generation`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         connectedAtEpochMs: nowMs - 5_000,
         lastHeartbeatAtEpochMs: nowMs - 1_000,
@@ -651,6 +655,7 @@ export function toRoomRosterSession(
 /** The session registry's own bounds, driven by the faked clock. */
 function createFacadeDeliveryRegistry(): BrowserRallarDeliveryRegistry {
     return new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: () => Date.now(),
         ...BROWSER_DELIVERY_RETENTION,
         cancel: (msgId) => {

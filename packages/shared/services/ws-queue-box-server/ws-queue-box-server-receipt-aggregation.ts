@@ -8,6 +8,7 @@ import {
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import type { ALQosEffectivePolicy, ALQosInputProvider } from '../../al-contracts/al-policy.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-stores.ts';
+import { isALControlIdentityConflict } from '../../alm/delivery/al-control-identity-conflict.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type {
     ALOutboundDispatchPlan,
@@ -300,7 +301,8 @@ export class WsQueueBoxServerReceiptAggregation {
      * A message the server admitted opens its receipt here, once; one it keeps for admission opens none until its
      * replay admits it. A copy its sender sent again that ingress accepts as a duplicate or a pending admission is
      * answered from the record, to that sender alone, so a lost receipt does not leave the sender resending into
-     * silence; a copy that finds no head opens the record its admission never opened.
+     * silence; of the copies that find no head, only a duplicate by its own key's dedup row opens the record its
+     * admission never opened.
      */
     async writeAdmittedReceipt(admitted: WsQueueBoxServerReceiptAggregation.AdmittedMessage): Promise<void> {
         const { message, originPeerId, neverSentRecipientPeerIds, acceptance } = admitted;
@@ -334,20 +336,23 @@ export class WsQueueBoxServerReceiptAggregation {
      * is ended; a losing `end` is routine, since the last two ACKs of a message often both read a complete set, and
      * the winner's ended work delivers the receipt.
      */
-    async acceptControlMessage(message: ALMessage): Promise<void> {
+    async acceptControlMessage(message: ALMessage): Promise<ALOutboundControlAdmissionResult | undefined> {
         const control = decodeALControlMessage(message).right;
         const { serverPeerId } = this.#dependencies;
         if (
             control?.type === 'ack' &&
             (control.payload.toPeerId !== serverPeerId || isWsQueueBoxServerCountableAck(control.payload, serverPeerId))
         ) {
-            await this.acceptAck(message, control.payload);
-            return;
+            return await this.acceptAck(message, control.payload);
         }
-        await this.#dependencies.acceptServerControl(message);
-        if (control?.type === 'nack' && isWsQueueBoxServerOwnOutsideAudienceNack(control.payload, serverPeerId)) {
+        const admitted = await this.#dependencies.acceptServerControl(message);
+        if (
+            control?.type === 'nack' && !isALControlIdentityConflict(admitted) &&
+            isWsQueueBoxServerOwnOutsideAudienceNack(control.payload, serverPeerId)
+        ) {
             await this.writeOutsideAudienceNack(control.payload);
         }
+        return admitted;
     }
 
     /**
@@ -424,15 +429,18 @@ export class WsQueueBoxServerReceiptAggregation {
         return (await this.#record.read(view.head.opening)).right;
     }
 
-    private async acceptAck(message: ALMessage, ack: ALAckPayload): Promise<void> {
+    /** Undefined for an ACK the record counted or refused; the outbound owner's answer for one it left to that owner. */
+    private async acceptAck(
+        message: ALMessage,
+        ack: ALAckPayload
+    ): Promise<ALOutboundControlAdmissionResult | undefined> {
         const countAtEpochMs = this.nowMs();
         const counted = await this.writeConfirmation(ack);
         if (counted === 'own-not-sent-unproven') {
-            return;
+            return undefined;
         }
         if (counted === 'outbound-owner') {
-            await this.#dependencies.acceptServerControl(message);
-            return;
+            return await this.#dependencies.acceptServerControl(message);
         }
         this.recordDroppedCount(counted);
         try {
@@ -443,6 +451,7 @@ export class WsQueueBoxServerReceiptAggregation {
         finally {
             this.recordCountObservation({ control: message.id, ack, counted, countAtEpochMs });
         }
+        return undefined;
     }
 
     private async readRecordRefusal(
@@ -547,8 +556,9 @@ export class WsQueueBoxServerReceiptAggregation {
 
     /**
      * A recipient that answers a server publication with an outside-audience NACK alone is outside its receipt: the
-     * server's pending row naming it outside proves it, whatever this admission answered, and the record, which ends
-     * the receipt, counts it outside. An ended message's kept row proves nothing, as for a session's ACK.
+     * server's pending row naming it outside proves it, whatever this admission answered short of refusing it, and the
+     * record, which ends the receipt, counts it outside. A NACK the owner refused counts nothing, and an ended message's
+     * kept row proves nothing, as for a session's ACK.
      */
     private async writeOutsideAudienceNack(nack: ALNackPayload): Promise<void> {
         const own = await this.#dependencies.readOwnPendingReceipt(nack.msgId);
@@ -648,8 +658,15 @@ export class WsQueueBoxServerReceiptAggregation {
         }
     }
 
+    /**
+     * Only a duplicate by its own key's dedup row opens the head its admission never opened. A duplicate by its live id
+     * alone, whose head is gone, opens nothing and is answered nothing: the id outlives its head, and a new head would
+     * wait for confirmations no delivery owes (ruled 2026-12-02, "Open nothing; end approved"). A copy kept for
+     * admission may be one, so it never opens a head: with no owner row there is no audience to open with anyway.
+     */
     private async answerCopy(
-        { message, originPeerId, neverSentRecipientPeerIds }: WsQueueBoxServerReceiptAggregation.AdmittedMessage,
+        { message, originPeerId, neverSentRecipientPeerIds, acceptance }:
+            WsQueueBoxServerReceiptAggregation.AdmittedMessage,
         audience: WsQueueBoxServerReceiptAudience,
         terms: WsQueueBoxServerReceiptTerms
     ): Promise<void> {
@@ -657,6 +674,9 @@ export class WsQueueBoxServerReceiptAggregation {
         const read = await this.#record.read(ref);
         if (read.right !== undefined) {
             await this.answerFromView(read.right);
+            return;
+        }
+        if (acceptance?.kind !== 'duplicate' || acceptance.cause !== 'dedup-row') {
             return;
         }
         const ingress = await this.#dependencies.readIngressAdmission(ref.msgId, ref.originPeerId);

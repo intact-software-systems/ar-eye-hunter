@@ -31,6 +31,11 @@ export function toALDeliveryCarrier(source: ALInboundMessageRuntime.Source): ALD
     }
 }
 
+/** The peer a source's message arrived from; the trusted server's own message arrives from its sender. */
+export function toALInboundSourcePeerId(source: ALInboundMessageRuntime.Source, msg: ALMessage): string {
+    return source.kind === 'trusted-server' ? msg.id.senderId : source.peerId;
+}
+
 export function toALRtcPeerSource(peerId: string, message: ALMessage | undefined): ALInboundMessageRuntime.Source {
     const frozen = resolveALFrozenMulticastAudience(message?.targets);
     return frozen === undefined
@@ -153,7 +158,7 @@ export interface ALInboundMessageOwnerSlot {
 /** The fields every stored inbound message owner row carries. */
 export const AL_INBOUND_MESSAGE_OWNER_FIELDS = ['msgId', 'senderId', 'source', 'supersedenceKey'] as const;
 /** The owner row's fields a row may leave out: every reader of the row decodes with these two lists. */
-export const AL_INBOUND_MESSAGE_OWNER_OPTIONAL_FIELDS = ['deliveredLocally', 'originAuthenticated'] as const;
+export const AL_INBOUND_MESSAGE_OWNER_OPTIONAL_FIELDS = ['deliveredLocally'] as const;
 
 export function toALInboundMessageOwnerKey(namespace: string, msgId: string, senderId: string): string {
     return `${namespace}:msg-owner:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`;
@@ -178,23 +183,7 @@ export async function readALInboundMessageOwner(
     );
 }
 
-/**
- * The owner row as it is written: `originAuthenticated` only when the admission was, so an absent key is the row's
- * shape for one that was not, and every row an older build wrote reads that way.
- */
-export type ALStoredInboundMessageOwnerRow = Omit<ALInboundMessageOwner, 'originAuthenticated'> & {
-    readonly originAuthenticated?: true;
-};
-
-export function toALStoredInboundMessageOwnerRow(owner: ALInboundMessageOwner): ALStoredInboundMessageOwnerRow {
-    const { originAuthenticated, ...row } = owner;
-    return originAuthenticated ? { ...row, originAuthenticated } : row;
-}
-
-/**
- * A row written before `deliveredLocally` existed reads as delivered, the only outcome such a build recorded; one
- * without `originAuthenticated` reads as an admission that was not origin-authenticated.
- */
+/** A row written before `deliveredLocally` existed reads as delivered, the only outcome such a build recorded. */
 export function decodeALInboundMessageOwner(value: unknown, slot: ALInboundMessageOwnerSlot): ALInboundMessageOwner {
     const owner = decodeALAdmissionRecord(
         value,
@@ -215,16 +204,12 @@ export function decodeALInboundMessageOwner(value: unknown, slot: ALInboundMessa
     if (owner.deliveredLocally !== undefined && typeof owner.deliveredLocally !== 'boolean') {
         throw new TypeError('Stored inbound message owner local delivery is invalid');
     }
-    if (owner.originAuthenticated !== undefined && owner.originAuthenticated !== true) {
-        throw new TypeError('Stored inbound message owner origin authentication is invalid');
-    }
     return {
         msgId,
         senderId,
         source: decodeALInboundSource(owner.source),
         supersedenceKey: owner.supersedenceKey,
-        deliveredLocally: owner.deliveredLocally ?? true,
-        originAuthenticated: owner.originAuthenticated === true
+        deliveredLocally: owner.deliveredLocally ?? true
     };
 }
 

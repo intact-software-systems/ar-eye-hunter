@@ -9,7 +9,7 @@ import type { InactiveGroupPresenceResult } from '@shared-server/rallar-system/g
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { AuthenticatedGroupMutationEnqueue } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts';
 
-import type { ProcessGroupAppInbox } from '../../src/group-state/group-state-route-contracts.ts';
+import type { WriteGroupAppInbox } from '../../src/group-state/group-state-route-contracts.ts';
 import { toGroupStateCommand } from '../../src/group-state/to-group-state-command.ts';
 import { toGroupStateResponse } from '../../src/group-state/to-group-state-response.ts';
 
@@ -32,6 +32,7 @@ const AUTHENTICATED_HEADERS = {
 const PRESENCE_CONNECT_ROUTE = { path: API_BASE, method: 'PUT' } as const;
 const PRESENCE_HEARTBEAT_ROUTE = { path: `${API_BASE}/heartbeat`, method: 'POST' } as const;
 const PRESENCE_DISCONNECT_ROUTE = { path: `${API_BASE}/disconnect`, method: 'POST' } as const;
+const PRESENCE_DRAIN_ROUTE = { path: `${API_BASE}/drain`, method: 'POST' } as const;
 const EXPECTED_PRESENCE_COMMANDS = [
     {
         type: AppInboxType.GROUP_PRESENCE_CONNECT,
@@ -103,6 +104,26 @@ const EXPECTED_PRESENCE_COMMANDS = [
                 requestId: 'group-route-disconnect-request'
             }
         }
+    },
+    {
+        type: AppInboxType.GROUP_PRESENCE_DRAIN,
+        topicId: AppInboxType.GROUP_PRESENCE_DRAIN,
+        resourceId: 'group-route-drain-request',
+        contextId: 'application=app-1:workspace=workspace-1:group=room-1:caller=alice',
+        senderId: 'alice',
+        traceId: GROUP_ROUTE_TRACE_ID,
+        data: {
+            scope: { applicationId: 'app-1', workspaceId: 'workspace-1' },
+            groupId: 'room-1',
+            sessionId: 'alice-session',
+            request: {
+                generationId: 'generation-drain',
+                principalId: 'alice',
+                actorPrincipalId: 'alice',
+                actorSessionId: 'alice-session',
+                requestId: 'group-route-drain-request'
+            }
+        }
     }
 ] satisfies readonly AuthenticatedGroupMutationEnqueue[];
 
@@ -157,6 +178,15 @@ test('group presence commands retain validation and authenticated envelopes', ()
                 disconnectedAtEpochMs: 4,
                 expiresAtEpochMs: 5,
                 requestId: 'group-route-disconnect-request'
+            }
+        }),
+        toGroupStateCommand({
+            operation: 'drain-group-presence',
+            ...commandBase,
+            request: {
+                generationId: 'generation-drain',
+                ...forgedActor,
+                requestId: 'group-route-drain-request'
             }
         })
     ];
@@ -249,7 +279,7 @@ test(
                     return Promise.resolve(snapshot);
                 }
             },
-            processGroupAppInbox: capturePresenceReceipt(enqueued)
+            writeGroupAppInbox: capturePresenceReceipt(enqueued)
         });
 
         const responses = [
@@ -284,6 +314,13 @@ test(
                 disconnectedAtEpochMs: 4,
                 expiresAtEpochMs: 5,
                 requestId: 'group-route-disconnect-request'
+            }),
+            await requestPresenceMutation(runtime.app, PRESENCE_DRAIN_ROUTE, {
+                generationId: 'generation-drain',
+                principalId: 'forged-principal',
+                actorPrincipalId: 'forged-actor',
+                actorSessionId: 'forged-session',
+                requestId: 'group-route-drain-request'
             })
         ];
 
@@ -291,14 +328,14 @@ test(
             assert.equal(response.status, 200);
             assert.deepEqual(await response.json(), snapshot);
         }
-        assert.equal(currentSnapshotReads, 3);
+        assert.equal(currentSnapshotReads, 4);
         assert.deepEqual(enqueued, EXPECTED_PRESENCE_COMMANDS);
     }
 );
 
 test('a presence connect that names no WebSocket connection generation is rejected before it is enqueued', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
-    const runtime = createGroupStateRouteTestRuntime({ processGroupAppInbox: capturePresenceReceipt(enqueued) });
+    const runtime = createGroupStateRouteTestRuntime({ writeGroupAppInbox: capturePresenceReceipt(enqueued) });
 
     const response = await requestPresenceMutation(runtime.app, PRESENCE_CONNECT_ROUTE, {
         generationId: 'generation-connect',
@@ -317,7 +354,7 @@ test('a presence connect that names no WebSocket connection generation is reject
 
 test('a presence body without a public publication key is rejected before it is enqueued', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
-    const runtime = createGroupStateRouteTestRuntime({ processGroupAppInbox: capturePresenceReceipt(enqueued) });
+    const runtime = createGroupStateRouteTestRuntime({ writeGroupAppInbox: capturePresenceReceipt(enqueued) });
     const privateKey = {
         keyId: 'cn-I_WNMClehiVp51i_0VpOENW1upEerA8sEam5hn-s',
         publicJwk: {
@@ -356,7 +393,7 @@ test('a presence body without a public publication key is rejected before it is 
 
 test('a presence heartbeat whose client aborts mid-body answers a typed client status, not 500', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
-    const runtime = createGroupStateRouteTestRuntime({ processGroupAppInbox: capturePresenceReceipt(enqueued) });
+    const runtime = createGroupStateRouteTestRuntime({ writeGroupAppInbox: capturePresenceReceipt(enqueued) });
     const abortedBody = new ReadableStream<Uint8Array>({
         start(controller) {
             controller.enqueue(new TextEncoder().encode('{"generationId":"generation-'));
@@ -377,7 +414,7 @@ test('a presence heartbeat whose client aborts mid-body answers a typed client s
 
 test('a presence heartbeat body that fails for a reason other than the client stopping answers 500', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
-    const runtime = createGroupStateRouteTestRuntime({ processGroupAppInbox: capturePresenceReceipt(enqueued) });
+    const runtime = createGroupStateRouteTestRuntime({ writeGroupAppInbox: capturePresenceReceipt(enqueued) });
     const failingBody = new ReadableStream<Uint8Array>({
         start(controller) {
             controller.error(new Error('Request body was read twice'));
@@ -409,7 +446,7 @@ test('inactive group presence returns the current snapshot as a no-op', async ()
                 return Promise.resolve(snapshot);
             }
         },
-        processGroupAppInbox: () => Promise.resolve(inactiveResult)
+        writeGroupAppInbox: () => Promise.resolve(inactiveResult)
     });
 
     const response = await requestPresenceMutation(runtime.app, PRESENCE_CONNECT_ROUTE, {
@@ -436,7 +473,7 @@ test('a presence connect naming a dead connection generation answers the stale-g
                 return Promise.resolve(createGroupStateRouteSnapshot('room-1'));
             }
         },
-        processGroupAppInbox: () =>
+        writeGroupAppInbox: () =>
             Promise.reject(
                 new GroupPolicyDeniedError({
                     allowed: false,
@@ -480,7 +517,7 @@ test('group presence route rejects a receipt before its cleanup read', async () 
                 return Promise.resolve(createGroupStateRouteSnapshot('room-1'));
             }
         },
-        processGroupAppInbox: () =>
+        writeGroupAppInbox: () =>
             Promise.resolve(
                 createGroupPresenceReceipt({
                     outcome: 'rejected',
@@ -541,7 +578,7 @@ function createPresenceResponseService(
 
 function capturePresenceReceipt(
     enqueued: AuthenticatedGroupMutationEnqueue[]
-): ProcessGroupAppInbox {
+): WriteGroupAppInbox {
     return (_authority, entry) => {
         enqueued.push(entry);
         return Promise.resolve(
@@ -597,17 +634,17 @@ async function requestPresenceMutation(
 }
 
 test('group REST presence lifecycle requires a valid generation before enqueue', async () => {
-    const processCalls: AuthenticatedGroupMutationEnqueue[] = [];
-    const { app, sessionPath } = createPresenceValidationRuntime(processCalls);
+    const writeCalls: AuthenticatedGroupMutationEnqueue[] = [];
+    const { app, sessionPath } = createPresenceValidationRuntime(writeCalls);
 
     await verifyMalformedPresenceRequests(app, sessionPath);
-    assert.equal(processCalls.length, 0);
+    assert.equal(writeCalls.length, 0);
     await verifyValidPresenceRequests(app, sessionPath);
-    assert.equal(processCalls.length, 3);
+    assert.equal(writeCalls.length, 4);
 });
 
 function createPresenceValidationRuntime(
-    processCalls: AuthenticatedGroupMutationEnqueue[]
+    writeCalls: AuthenticatedGroupMutationEnqueue[]
 ): {
     readonly app: ReturnType<typeof createRejectingGroupStateRouteTestRuntime>['app'];
     readonly sessionPath: string;
@@ -618,8 +655,8 @@ function createPresenceValidationRuntime(
         groupService: {
             readCurrentSnapshot: () => Promise.resolve(snapshot)
         },
-        processGroupAppInbox: (_authority, enqueue) => {
-            processCalls.push(enqueue);
+        writeGroupAppInbox: (_authority, enqueue) => {
+            writeCalls.push(enqueue);
             return Promise.resolve(
                 createGroupPresenceReceipt({ outcome: 'applied', rejection: null })
             );
@@ -655,6 +692,12 @@ async function verifyMalformedPresenceRequests(
                 lastHeartbeatAtEpochMs: 2,
                 disconnectedAtEpochMs: 1
             }
+        },
+        { method: 'POST', path: `${sessionPath}/drain`, body: {} },
+        {
+            method: 'POST',
+            path: `${sessionPath}/drain`,
+            body: { generationId: 'generation-1', publicationKey: null }
         }
     ] as const;
     for (const [index, testCase] of malformed.entries()) {
@@ -679,7 +722,8 @@ async function verifyValidPresenceRequests(
         const testCase of [
             { method: 'PUT', path: sessionPath },
             { method: 'POST', path: `${sessionPath}/heartbeat` },
-            { method: 'POST', path: `${sessionPath}/disconnect` }
+            { method: 'POST', path: `${sessionPath}/disconnect` },
+            { method: 'POST', path: `${sessionPath}/drain` }
         ] as const
     ) {
         const response = await app.request(
@@ -687,14 +731,16 @@ async function verifyValidPresenceRequests(
             {
                 method: testCase.method,
                 headers: AUTHENTICATED_HEADERS,
-                body: JSON.stringify({
-                    generationId: 'generation-1',
-                    lastHeartbeatAtEpochMs: 1,
-                    expiresAtEpochMs: 1,
-                    ...(testCase.method === 'PUT' ? { connectionGenerationId: 'ws-generation-1' } : {}),
-                    ...(testCase.path.endsWith('/disconnect') ? {} : { publicationKey: null }),
-                    ...(testCase.path.endsWith('/disconnect') ? { disconnectedAtEpochMs: 1 } : {})
-                })
+                body: JSON.stringify(
+                    testCase.path.endsWith('/drain') ? { generationId: 'generation-1' } : {
+                        generationId: 'generation-1',
+                        lastHeartbeatAtEpochMs: 1,
+                        expiresAtEpochMs: 1,
+                        ...(testCase.method === 'PUT' ? { connectionGenerationId: 'ws-generation-1' } : {}),
+                        ...(testCase.path.endsWith('/disconnect') ? {} : { publicationKey: null }),
+                        ...(testCase.path.endsWith('/disconnect') ? { disconnectedAtEpochMs: 1 } : {})
+                    }
+                )
             }
         );
         assert.equal(response.status, 200, testCase.path);

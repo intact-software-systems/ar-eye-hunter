@@ -11,6 +11,7 @@ import type {
 } from '../../../al-contracts/publication/al-publication-stage-limits.ts';
 import { toALPublicationLaneKey } from '../../../al-contracts/publication/to-al-publication-stream-key.ts';
 import { retainNewest } from '../../../cache/retain-newest.ts';
+import { settleAllInOrder } from '../../../resilience/settle-all-in-order.ts';
 import { computeMissedCadenceCount, computeNextCadenceAtMs } from '../../../resilience/timing/cadence.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import type { InboxOutboxEngine } from '../../../services/inbox-outbox-engine.ts';
@@ -141,7 +142,7 @@ export class ALOutboundPublicationStage<TContext> {
     private readonly lanes = new Map<string, ALOutboundPublicationLane<TContext>>();
     private readonly ledger: ALOutboundPublicationLedger;
     private disposed = false;
-    /** The opportunities run one at a time, whether the engine's task or a staging on an idle lane started them. */
+    /** The passes run one at a time, whether the engine's task or a staging on an idle lane started them. */
     private opportunities: Promise<void> = Promise.resolve();
 
     constructor(input: ALOutboundPublicationStage.Input<TContext>) {
@@ -364,14 +365,13 @@ export class ALOutboundPublicationStage<TContext> {
         return [...this.lanes.values()].some((lane) => isLaneDue(lane, nowMs));
     }
 
+    /**
+     * The due lanes of a pass submit concurrently (P12): one lane's slow or failing submit holds no other lane of the
+     * same pass. The pass ends once every lane has settled, a failure included.
+     */
     private async runDueOpportunities(): Promise<void> {
         const dueLanes = [...this.lanes.values()].filter((lane) => isLaneDue(lane, this.input.clock.nowMs()));
-        for (const lane of dueLanes) {
-            if (this.disposed) {
-                return;
-            }
-            await this.runOpportunity(lane);
-        }
+        await settleAllInOrder(dueLanes.map((lane) => this.runOpportunity(lane)), () => false);
         if (this.disposed) {
             return;
         }

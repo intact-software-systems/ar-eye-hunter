@@ -48,7 +48,7 @@ export function toALOutboundWorkKey(namespace: string, effectId: string) {
     });
 }
 
-/** The payload as stored: a send keeps its positions only once a recording read them, as an older build wrote it. */
+/** The payload as stored, sparse: a send keeps its positions only once a recording read them. */
 function toALOutboundStoredEffectPayload<TPrepared>(
     payload: ALOutboundDurableEffect<TPrepared>
 ): ALOutboundDurableEffect<TPrepared> | Omit<ALOutboundDurableEffect<TPrepared>, 'sentPositions'> {

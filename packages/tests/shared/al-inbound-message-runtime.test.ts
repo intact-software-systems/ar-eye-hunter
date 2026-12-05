@@ -16,10 +16,11 @@ import {
     type ALAdmissionMemoryState
 } from '@shared/alm/al-admission-backend.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     ALAdmissionCorruptionError,
+    ALInboundMessageRuntime,
     createALInboundAdmissionStore,
     createDefaultInMemoryALInboundRuntimeStores,
     newALAckControlMessage,
@@ -29,7 +30,6 @@ import {
     planALMessageHandling,
     QueueBoxUtilities,
     type ALControlAcceptance,
-    type ALInboundMessageRuntime,
     type ALInboundRuntimeStores,
     type ALMessage,
     type ALMessageHandlingPlan,
@@ -37,7 +37,7 @@ import {
 } from '@shared/mod.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
-import { loseInboundWritesFromNowOn } from './alm/inbound-runtime-test-fixture.ts';
+import { loseInboundWritesFromNowOn, toInboundTestCompetingCommit } from './alm/inbound-runtime-test-fixture.ts';
 import { readInboundTestAcknowledgements } from './alm/read-inbound-test-acknowledgements.ts';
 import { waitForSettledALInboundWork } from './wait-for-al-inbound-work.ts';
 
@@ -167,13 +167,7 @@ describe('ALInboundMessageRuntime', () => {
         const admission = stores.admissionStore;
         const commitBundle = admission.commitBundle.bind(admission);
         const conflict = vi.spyOn(admission, 'commitBundle').mockImplementationOnce(async (bundle) => {
-            expect(
-                await commitBundle({
-                    ...bundle,
-                    mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'),
-                    durableEffects: []
-                })
-            ).toBe('committed');
+            expect(await commitBundle(toInboundTestCompetingCommit(bundle))).toBe('committed');
             return await commitBundle(bundle);
         });
         // Were the owner to write a fourth time, that write would be lost too; the count below pins that it does not.
@@ -221,7 +215,7 @@ describe('ALInboundMessageRuntime', () => {
         await expect.poll(() => restarted.dispatchedTexts).toEqual(['one', 'two']);
         expect(restarted.forwardedIds).toEqual([seq2.id.msgId, seq1.id.msgId]);
         const duplicate = await restarted.runtime.admitIncomingMessage(seq2, source);
-        expect(duplicate.right).toEqual({ kind: 'duplicate' });
+        expect(duplicate.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         expect(restarted.dispatchedTexts).toEqual(['one', 'two']);
         expect(restarted.forwardedIds).toEqual([seq2.id.msgId, seq1.id.msgId]);
     });
@@ -388,8 +382,7 @@ describe('ALInboundMessageRuntime', () => {
                     senderId: 'peer-1',
                     source: { kind: 'ws-client', peerId: 'peer-1', authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' } },
                     supersedenceKey: null,
-                    deliveredLocally: true,
-                    originAuthenticated: false
+                    deliveredLocally: true
                 },
                 expireAtTimestamp
             }, {
@@ -1064,7 +1057,12 @@ function createInboundHarness(
     const forwardedIds: string[] = [];
     const controlAcceptances: ALControlAcceptance[] = [];
 
-    const runtime = createDefaultALInboundMessageRuntime({
+    const runtime = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'self',
+            stores,
+            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -1072,9 +1070,6 @@ function createInboundHarness(
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
         carrier: 'ws',
-        selfPeerId: 'self',
-
-        stores,
         planIncomingMessage: (msg, source, observations) =>
             planALMessageHandling(msg, {
                 selfPeerId: 'self',
@@ -1084,7 +1079,6 @@ function createInboundHarness(
                 overlayNeighborPeerIds: ['peer-2'],
                 ...observations
             }),
-        toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
         dispatchInboxEntry: overrides.dispatchInboxEntry ?? (async (
             entry: ResourceEntry,
             _plan?: ALMessageHandlingPlan

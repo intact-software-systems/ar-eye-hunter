@@ -6,8 +6,8 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
     delayEntry,
+    dequeueNext,
     groupPresenceFacts,
-    processNext,
     queuedTypes,
     releaseEntry,
     requireQueuedType,
@@ -56,10 +56,10 @@ describe('AppInbox websocket close convergence', () => {
             generationId: facts.generationId,
             input: facts.input
         });
-        const staleConnect = processNext(harness.reader);
+        const staleConnect = dequeueNext(harness.reader);
         await pause.reached;
         await enqueueClientClose(harness.client, facts);
-        await processNext(harness.secondReader);
+        await dequeueNext(harness.secondReader);
         authoritativeWrites.length = 0;
         pause.resume();
         await staleConnect;
@@ -84,7 +84,7 @@ describe('AppInbox websocket close convergence', () => {
         expect(await readHeldGenerations(harness)).toEqual([]);
 
         await releaseEntry(harness.queue, connectEntry);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         expect(
             (
                 await harness.clients.readSnapshot({
@@ -121,10 +121,10 @@ describe('AppInbox websocket close convergence', () => {
             harness.queue,
             AppInboxType.GROUP_PRESENCE_CONNECT
         );
-        const staleConnect = processNext(harness.reader);
+        const staleConnect = dequeueNext(harness.reader);
         await pause.reached;
         await enqueueGroupClose(harness.group, facts);
-        await processNext(harness.secondReader);
+        await dequeueNext(harness.secondReader);
         authoritativeWrites.length = 0;
         pause.resume();
         await staleConnect;
@@ -134,7 +134,7 @@ describe('AppInbox websocket close convergence', () => {
         expect(await activeGroupSessionCount(harness, 'interleaved-cleanup-room')).toBe(0);
 
         await releaseEntry(harness.queue, connectEntry);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         const result = await pending;
         expect(result.left).toBeUndefined();
         expect(result.right).toBeDefined();
@@ -150,10 +150,10 @@ describe('AppInbox websocket close convergence', () => {
             generationId: facts.generationId,
             input: facts.input
         });
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         const heldWhileOpen = await readHeldGenerations(harness);
         await enqueueClientClose(harness.client, facts);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         const snapshot = await harness.clients.readSnapshot({
             ...SCOPE,
@@ -186,9 +186,9 @@ describe('AppInbox websocket close convergence', () => {
         );
         await delayEntry(harness.queue, connect);
         await enqueueClientClose(harness.client, facts);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         await releaseEntry(harness.queue, connect);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         const snapshot = await harness.clients.readSnapshot({
             ...SCOPE,
@@ -215,12 +215,12 @@ describe('AppInbox websocket close convergence', () => {
             presence
         });
         await waitForQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_CONNECT);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         expect((await pending).right).toBeDefined();
         expect(await activeGroupSessionCount(harness, 'connect-first-room')).toBe(1);
         const cleanupCount = await enqueueGroupClose(harness.group, facts);
         expect(cleanupCount).toBe(1);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         expect(await activeGroupSessionCount(harness, 'connect-first-room')).toBe(0);
     });
@@ -232,12 +232,12 @@ describe('AppInbox websocket close convergence', () => {
         const presence = groupPresenceFacts(facts, 'presence-revoked-session', PRESENCE_AFTER_SOCKET_MS);
         const pending = enqueueGroupConnect({ harness, groupId: 'revoked-session-room', facts, presence });
         await waitForQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_CONNECT);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         expect((await pending).right).toBeDefined();
         await harness.revokeAuthSession();
 
         await enqueueGroupClose(harness.group, facts);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         expect((await requireQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP)).status)
             .toBe(EntityStatus.COMPLETED);
@@ -249,7 +249,7 @@ describe('AppInbox websocket close convergence', () => {
         await createRoom(harness, 'own-close-room');
         const facts = closedAfterPresence(closeFacts(harness.authSession, 'group-own-close', 36));
         await harness.startAuthorisedWsConnect(facts);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         await connectGroupPresence({
             harness,
             groupId: 'own-close-room',
@@ -258,7 +258,7 @@ describe('AppInbox websocket close convergence', () => {
         });
 
         await enqueueGroupClose(harness.group, facts);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         const late = await connectGroupPresence({
             harness,
             groupId: 'own-close-room',
@@ -268,6 +268,36 @@ describe('AppInbox websocket close convergence', () => {
 
         expect(late).toMatchObject({ status: 'inactive' });
         expect(await activeGroupSessionCount(harness, 'own-close-room')).toBe(0);
+    });
+
+    // The recorded close does not pre-empt the generation policy: the reconnected session holds a live socket of another
+    // generation, so its old generation is stale, as `api-v1-group-state-reconnect-resync.json` expects over HTTP.
+    it('answers a connect naming the recorded closed generation stale-generation while a newer socket is live', async () => {
+        const harness = await createHarness();
+        await createRoom(harness, 'reconnected-stale-room');
+        const closed = closedAfterPresence(closeFacts(harness.authSession, 'group-stale-closed', 41));
+        const reopened = closeFacts(harness.authSession, 'group-stale-reopened', 41 + CLOSE_AFTER_SOCKET_MS + 100);
+        await harness.startAuthorisedWsConnect(closed);
+        await dequeueNext(harness.reader);
+        await enqueueGroupClose(harness.group, closed);
+        await dequeueNext(harness.reader);
+        await enqueueClientClose(harness.client, closed);
+        await dequeueNext(harness.reader);
+        await harness.startAuthorisedWsConnect(reopened);
+        await dequeueNext(harness.reader);
+
+        const pending = enqueueGroupConnect({
+            harness,
+            groupId: 'reconnected-stale-room',
+            facts: closed,
+            presence: groupPresenceFacts(closed, 'presence-stale-closed', CLOSE_AFTER_SOCKET_MS + PRESENCE_AFTER_SOCKET_MS)
+        });
+        await waitForQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_CONNECT);
+        await dequeueNext(harness.reader);
+        const result = await pending;
+
+        expect(result.left).toMatchObject({ status: 403, denial: { code: 'stale-generation' } });
+        expect(await activeGroupSessionCount(harness, 'reconnected-stale-room')).toBe(0);
     });
 
     // Two sockets of one session, as two tabs hold them. With no client-state row naming either, the generation policy
@@ -293,7 +323,7 @@ describe('AppInbox websocket close convergence', () => {
         });
 
         await enqueueGroupClose(harness.group, closedB);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         const lateB = await connectGroupPresence({
             harness,
             groupId: 'two-tab-room',
@@ -334,7 +364,7 @@ describe('AppInbox websocket close convergence', () => {
         });
 
         expect(await enqueueGroupClose(harness.group, socketA)).toBe(1);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         expect(await activeGroupSessionCount(harness, 'reconnected-socket-room')).toBe(1);
     });
@@ -350,7 +380,7 @@ describe('AppInbox websocket close convergence', () => {
         await connectGroupPresence({ harness, groupId: 'relabelled-socket-room', facts: socketB, presence: presence });
 
         expect(await enqueueGroupClose(harness.group, socketA)).toBe(1);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         const sessions = (await harness.groups.listAllPresenceSessions()).filter(
             (session) => session.groupId === 'relabelled-socket-room' && session.disconnectedAtEpochMs === null
@@ -376,9 +406,9 @@ describe('AppInbox websocket close convergence', () => {
             await delayEntry(harness.queue, connect);
             const cleanupCount = await enqueueGroupClose(harness.group, facts);
             expect(cleanupCount).toBe(1);
-            await processNext(harness.reader);
+            await dequeueNext(harness.reader);
             await releaseEntry(harness.queue, connect);
-            await processNext(harness.reader);
+            await dequeueNext(harness.reader);
             await pending;
 
             expect(await activeGroupSessionCount(harness, 'cleanup-first-room')).toBe(0);
@@ -408,11 +438,11 @@ describe('AppInbox websocket close convergence', () => {
             await delayEntry(harness.queue, newerConnect);
 
             await enqueueClientClose(harness.client, newer);
-            await processNext(harness.reader);
+            await dequeueNext(harness.reader);
             await releaseEntry(harness.queue, olderConnect);
-            await processNext(harness.reader);
+            await dequeueNext(harness.reader);
             await releaseEntry(harness.queue, newerConnect);
-            await processNext(harness.reader);
+            await dequeueNext(harness.reader);
 
             const snapshot = await harness.clients.readSnapshot({
                 ...SCOPE,
@@ -433,10 +463,10 @@ describe('AppInbox websocket close convergence', () => {
                 generationId: facts.generationId,
                 input: facts.input
             });
-            await processNext(harness.reader);
+            await dequeueNext(harness.reader);
         }
         await enqueueClientClose(harness.client, older);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         expect(await readHeldGenerations(harness)).toEqual([newer.generationId]);
     });
@@ -451,9 +481,9 @@ describe('AppInbox websocket close convergence', () => {
             generationId: newer.generationId,
             input: newer.input
         });
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         await enqueueClientClose(harness.client, older);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         const snapshot = await harness.clients.readSnapshot({
             ...SCOPE,

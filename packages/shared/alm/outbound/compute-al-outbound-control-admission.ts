@@ -16,6 +16,7 @@ import type {
 } from '../al-runtime-state-stores.ts';
 import { toExpireAtTimestampFromNow, type NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
 import { isALOutsideAudienceNackReason } from '../delivery/is-al-outside-audience-nack-reason.ts';
+import { isALTerminalNackReason } from '../delivery/is-al-terminal-nack-reason.ts';
 import type { ALOutboundAdmissionMutation } from './admission/al-outbound-admission-mutations.ts';
 import {
     toALOutboundMessageFence,
@@ -34,19 +35,27 @@ import {
 import { toALOutboundControlRepairHint } from './control/to-al-outbound-control-repair-hint.ts';
 import {
     isSameALOutboundReceiptClasses,
-    toALOutboundReceiptClasses
+    toALOutboundUnsettledPeerIds
 } from './control/to-al-outbound-receipt-classes.ts';
-import { toALOutboundReceiptExhaustedFact } from './control/to-al-outbound-receipt-exhausted-fact.ts';
+import {
+    toALOutboundEndingRefusals,
+    toALOutboundHopRefusedFact
+} from './control/to-al-outbound-receipt-exhausted-fact.ts';
 import { toALOutboundEndedTimeoutEffectIds } from './control/write-al-outbound-timeout-completions.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from './first-hop/compute-al-outbound-first-hop-wait.ts';
-import { toALOutboundControlMessageEnd } from './message-end/to-al-outbound-control-message-end.ts';
+import {
+    isALOutboundEndingReceiptWrite,
+    toALOutboundControlMessageEnd
+} from './message-end/to-al-outbound-control-message-end.ts';
 import { toALOutboundRepairHintEffectId } from './to-al-outbound-effect-id.ts';
 import {
     acceptALOutboundOutsideAudienceNack,
     acceptALOutboundPendingAckSnapshot,
+    computeALOutboundPeerRefusalWrite,
     isALOutboundReceiptComplete,
     toALOutboundAcknowledgementFact,
-    toALOutboundCompletedHopPeerIds
+    toALOutboundCompletedHopPeerIds,
+    type ALPendingAckWrite
 } from './transition-al-outbound-pending-ack.ts';
 
 export type ALControlHistory =
@@ -101,11 +110,6 @@ export interface ALControlAdmissionRead {
     readonly recipientProof: 'carrier-authenticated' | 'verified' | ALReceiptProofRefusal;
 }
 
-export type ALPendingAckWrite =
-    | Readonly<{ kind: 'unchanged'; }>
-    | Readonly<{ kind: 'remove'; }>
-    | Readonly<{ kind: 'set'; value: ALOutboundPendingAckSnapshot; }>;
-
 export interface ALRepairHintEffectWrite {
     readonly effectId: string;
     readonly payload: Readonly<{
@@ -143,10 +147,11 @@ export function computeALOutboundControlAdmission(
     retention: NormalizedALRuntimeStoreRetentionConfig
 ): ALControlAdmissionCandidate {
     const history = appendControlHistory(read);
-    const pending = computePendingAckWrite(read, history);
-    const terminal = read.parsed.type === 'nack' && isTerminalNack(read.parsed.payload);
-    const receiptEnded = terminal || pending.kind === 'remove' ||
-        (pending.kind === 'set' && isALOutboundReceiptComplete(pending.value));
+    const pending = computePendingAckWrite(read);
+    const ending = isALOutboundEndingReceiptWrite({ read, pending });
+    const terminal = read.parsed.type === 'nack' && isALTerminalNackReason(read.parsed.payload.reason) &&
+        (read.pending === undefined || ending);
+    const receiptEnded = terminal || ending || pending.kind === 'remove';
     const messageEnd = toALOutboundControlMessageEnd({ read, pending });
     return {
         read,
@@ -201,9 +206,9 @@ function toEndedTimers(
 
 /**
  * The delivery facts a committed control states: a relay's refusal of the whole send, or the receipt the control
- * moved -- followed by `receipt-exhausted` when a hop refused the message for good and so ended a receipt it still
- * owed. A control that changed no receipt states nothing. Each fact carries the control's trace, the subject's in
- * production because a control is built with it.
+ * moved -- followed by `receipt-exhausted` when the control ended the receipt unconfirmed: it left the receipt owing
+ * nobody but peers that refused it, or a terminal NACK removed it. A control that changed no receipt states nothing.
+ * Each fact carries the control's trace, the subject's in production because a control is built with it.
  */
 export function toALOutboundControlSettlements(
     candidate: ALControlAdmissionCandidate,
@@ -229,32 +234,24 @@ export function toALOutboundControlSettlements(
         complete: isALOutboundReceiptComplete(snapshot),
         traceId
     });
-    const refused = toRefusedReceiptFact(read, snapshot, traceId);
+    const refused = toRefusedReceiptFact(candidate, snapshot, traceId);
     return refused === undefined ? [acknowledgement] : [acknowledgement, refused];
 }
 
-/**
- * An `expired`, `unauthorized`, `stale`, `membership-fenced`, `held-by-other`, `unsupported` or `no-publish-grant` NACK
- * removed a receipt its hop will never confirm.
- */
+/** The control ended a receipt that is not complete: the fact names the refusals that end it. */
 function toRefusedReceiptFact(
-    read: ALControlAdmissionRead,
+    candidate: ALControlAdmissionCandidate,
     receipt: ALOutboundPendingAckSnapshot,
     traceId: string
 ): ALOutboundSettlementFact | undefined {
-    if (
-        read.parsed.type !== 'nack' || !isTerminalNack(read.parsed.payload) ||
-        isALOutboundReceiptComplete(receipt)
-    ) {
-        return undefined;
-    }
-    const nack = read.parsed.payload;
-    return toALOutboundReceiptExhaustedFact({
-        receipt,
-        exhaustion: { cause: 'hop-refused', hopPeerId: nack.fromPeerId, nackReason: nack.reason },
-        detail: `Hop ${nack.fromPeerId} refused the message: ${nack.reason}.`,
-        traceId
-    });
+    const { read } = candidate;
+    return isALOutboundEndingReceiptWrite(candidate) && !isALOutboundReceiptComplete(receipt)
+        ? toALOutboundHopRefusedFact(
+            receipt,
+            toALOutboundEndingRefusals({ control: read.parsed, source: read.source }, receipt),
+            traceId
+        )
+        : undefined;
 }
 
 export function controlTargetMsgId(parsed: ALParsedControlMessage): string {
@@ -303,11 +300,8 @@ function appendBounded<T>(current: readonly T[], next: T): readonly T[] {
     return [...retained, next];
 }
 
-function computePendingAckWrite(
-    read: ALControlAdmissionRead,
-    history: ALControlHistory
-): ALPendingAckWrite {
-    if (read.parsed.type === 'ack' && history.kind === 'acks') {
+function computePendingAckWrite(read: ALControlAdmissionRead): ALPendingAckWrite {
+    if (read.parsed.type === 'ack') {
         return computeAcknowledgedPendingAckWrite(read, read.parsed.payload);
     }
     if (read.parsed.type === 'nack' && isALOutsideAudienceNackReason(read.parsed.payload.reason) && read.pending) {
@@ -316,9 +310,13 @@ function computePendingAckWrite(
             value: acceptALOutboundOutsideAudienceNack(read.pending, read.parsed.payload.logicalRecipientPeerId)
         };
     }
-    return read.parsed.type === 'nack' && isTerminalNack(read.parsed.payload) && read.pending
+    if (read.parsed.type !== 'nack' || !isALTerminalNackReason(read.parsed.payload.reason) || !read.pending) {
+        return { kind: 'unchanged' };
+    }
+    // The trusted server and a relay that rejects the send speak for every copy of it; a peer only for its own part.
+    return read.source === 'trusted-server' || resolveALOutboundRelayRejection(read) !== undefined
         ? { kind: 'remove' }
-        : { kind: 'unchanged' };
+        : computeALOutboundPeerRefusalWrite(read.pending, read.parsed.payload);
 }
 
 /**
@@ -333,8 +331,7 @@ function computeAcknowledgedPendingAckWrite(read: ALControlAdmissionRead, ack: A
     if (current === undefined || accepted === undefined) {
         return { kind: 'remove' };
     }
-    const owedPeerIds = toALOutboundReceiptClasses(accepted).unconfirmedPeerIds;
-    const next = isALOutboundImpliedNotSubscribedAck(accepted.mode, ack, owedPeerIds)
+    const next = isALOutboundImpliedNotSubscribedAck(accepted.mode, ack, toALOutboundUnsettledPeerIds(accepted))
         ? acceptALOutboundOutsideAudienceNack(accepted, ack.logicalRecipientPeerId)
         : accepted;
     const movesHopLists = isALLogicalReceiptMode(current.mode) && completesHop(read.acknowledgements, ack);
@@ -371,17 +368,6 @@ function toRepairHintEffect(
  */
 export function mayALOutboundControlEndSend(parsed: ALPeerControlMessage): boolean {
     return parsed.type === 'nack' &&
-        (isTerminalNack(parsed.payload) || isALOutboundRelayRejectionReason(parsed.payload.reason) ||
+        (isALTerminalNackReason(parsed.payload.reason) || isALOutboundRelayRejectionReason(parsed.payload.reason) ||
             parsed.payload.reason === 'not-yet-in-sync');
-}
-
-/**
- * A `resync-required`, `held-by-other`, `unsupported` or `no-publish-grant` refusal ends the receipt too: the hop will
- * refuse every resend of the message. An outside-audience NACK (`not-subscribed`, `before-entry`) speaks for one
- * recipient only, so it never ends one.
- */
-function isTerminalNack(nack: ALNackPayload): boolean {
-    return nack.reason === 'expired' || nack.reason === 'unauthorized' || nack.reason === 'stale' ||
-        nack.reason === 'resync-required' || nack.reason === 'membership-fenced' || nack.reason === 'held-by-other' ||
-        nack.reason === 'unsupported' || nack.reason === 'no-publish-grant';
 }

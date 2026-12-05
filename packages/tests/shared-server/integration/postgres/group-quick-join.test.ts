@@ -46,7 +46,7 @@ describe('Postgres Quick Join contention', () => {
         await withQuickJoinCluster(true, async ({ scope, repository, first, second }) => {
             first.runtime.armBarrier();
             const winner = first.runtime.runUntilCompletion(() =>
-                first.runtime.group.processQuickJoinUntilCompletion({
+                first.runtime.group.writeQuickJoinUntilCompletion({
                     traceId: 'trace-test-fixture',
                     scope,
                     request: { requestId: `${scope.applicationId}:winner`, includeEmpty: true }
@@ -55,7 +55,7 @@ describe('Postgres Quick Join contention', () => {
             await first.hold.arrived;
             second.runtime.armBarrier();
             const loser = second.runtime.runUntilCompletion(() =>
-                second.runtime.group.processQuickJoinUntilCompletion({
+                second.runtime.group.writeQuickJoinUntilCompletion({
                     traceId: 'trace-test-fixture',
                     scope,
                     request: { requestId: `${scope.applicationId}:fresh-read`, includeEmpty: true }
@@ -97,7 +97,7 @@ describe('Postgres Quick Join contention', () => {
             const requestId = `${scope.applicationId}:collision`;
             first.runtime.armBarrier();
             const pending = first.runtime.runUntilCompletion(() =>
-                first.runtime.group.processQuickJoinUntilCompletion({
+                first.runtime.group.writeQuickJoinUntilCompletion({
                     traceId: 'trace-test-fixture',
                     scope,
                     request: { requestId, includeEmpty: true }
@@ -134,7 +134,7 @@ describe('Postgres Quick Join contention', () => {
         await withQuickJoinCluster(false, async ({ scope, repository, first }) => {
             const requestId = `${scope.applicationId}:exhausted`;
             const input = { scope, request: { requestId, includeEmpty: true }, traceId: 'trace-quick-join-test' };
-            const pending = first.runtime.group.processQuickJoinUntilCompletion(input, first.authority);
+            const pending = first.runtime.group.writeQuickJoinUntilCompletion(input, first.authority);
             await expect.poll(async () =>
                 (await first.sql<{ count: number; }[]>`
                 select count(*)::int as count from resource_inbox where ri_resource_id = ${requestId}
@@ -162,7 +162,7 @@ describe('Postgres Quick Join contention', () => {
             expect(outcome.left).toMatchObject({ code: 'app-inbox-retry-exhausted', status: 503, retry: { attempts: 20 } });
             expect((await repository.readSnapshot(ref))?.group.activeMemberCount).toBe(1);
             expect((await repository.listEvents(ref)).filter((event) => event.requestId === requestId)).toEqual([]);
-            const replay = await first.runtime.group.processQuickJoinUntilCompletion(input, first.authority);
+            const replay = await first.runtime.group.writeQuickJoinUntilCompletion(input, first.authority);
             expect(replay.left).toEqual(outcome.left);
         });
     }, 45_000);
@@ -171,7 +171,7 @@ describe('Postgres Quick Join contention', () => {
         await withQuickJoinCluster(fallback, async ({ scope, repository, first, second }) => {
             first.runtime.armBarrier();
             const firstResult = first.runtime.runUntilCompletion(() =>
-                first.runtime.group.processQuickJoinUntilCompletion({
+                first.runtime.group.writeQuickJoinUntilCompletion({
                     traceId: 'trace-test-fixture',
                     scope,
                     request: { requestId: `${scope.applicationId}:first`, includeEmpty: true }
@@ -184,7 +184,7 @@ describe('Postgres Quick Join contention', () => {
                 request: { requestId: `${scope.applicationId}:second`, includeEmpty: true },
                 traceId: 'trace-quick-join-test'
             };
-            const secondResult = second.runtime.runUntilCompletion(() => second.runtime.group.processQuickJoinUntilCompletion(secondInput, second.authority));
+            const secondResult = second.runtime.runUntilCompletion(() => second.runtime.group.writeQuickJoinUntilCompletion(secondInput, second.authority));
             await second.hold.arrived;
 
             first.hold.release();
@@ -210,7 +210,7 @@ describe('Postgres Quick Join contention', () => {
                 select ri_attempts::int, ri_status from resource_inbox where ri_resource_id = ${secondInput.request.requestId}
             `;
             expect(queue).toEqual({ ri_attempts: 2, ri_status: 'COMPLETED' });
-            const replay = await second.runtime.group.processQuickJoinUntilCompletion(secondInput, second.authority);
+            const replay = await second.runtime.group.writeQuickJoinUntilCompletion(secondInput, second.authority);
             expect(unwrapAppInboxResult(replay)).toEqual(outcome);
         });
     }, 45_000);

@@ -17,6 +17,7 @@ import {
     type GroupOwnershipTransferAppInboxPayload,
     type GroupPresenceConnectAppInboxPayload,
     type GroupPresenceDisconnectAppInboxPayload,
+    type GroupPresenceDrainAppInboxPayload,
     type GroupPresenceHeartbeatAppInboxPayload,
     type GroupPublicationGrantAppInboxPayload,
     type GroupPublicationRevokeAppInboxPayload,
@@ -33,6 +34,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 
+import { createRelayAcceptedLayoutRow } from '../mutation/group-mutation-test-runtime.ts';
 import {
     createGovernedOperationCase,
     createInviteOperationCase,
@@ -45,7 +47,7 @@ import {
     type OperationMatrixCase
 } from './group-state-inbox-operation-matrix-runtime.ts';
 import { connectPlannedSnapshot } from './group-state-inbox-planned-layout-fixtures.ts';
-import { createAuthorityHarness, processAuthenticated, SCOPE } from './group-state-inbox-test-runtime.ts';
+import { createAuthorityHarness, SCOPE, writeAuthenticated } from './group-state-inbox-test-runtime.ts';
 
 /**
  * Advertised operations the `cases` array below does not carry. Declared so
@@ -118,6 +120,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             AppInboxType.GROUP_MEMBER_UPSERT,
             AppInboxType.GROUP_PRESENCE_CONNECT,
             AppInboxType.GROUP_PRESENCE_HEARTBEAT,
+            AppInboxType.GROUP_PRESENCE_DRAIN,
             AppInboxType.GROUP_PRESENCE_DISCONNECT,
             AppInboxType.GROUP_TRANSPORT_PAUSE,
             AppInboxType.GROUP_TRANSPORT_RESUME,
@@ -129,8 +132,11 @@ describe('GroupStateInboxService authenticated authority', () => {
     it(
         'runs every advertised group operation through real AppGroup phases and one transaction',
         async () => {
-            const harness = await createAuthorityHarness(['owner', 'bob', 'charlie']);
             const groupId = 'operation-matrix-room';
+            // Only a relay may drain (ruling 8), so the drained room's accepted layout makes Bob's session one.
+            const harness = await createAuthorityHarness(['owner', 'bob', 'charlie'], {
+                readAcceptedLayoutRow: async (ref) => ref.groupId === groupId ? createRelayAcceptedLayoutRow(ref, 'bob-session') : null
+            });
             const reconfigureGroupId = 'operation-matrix-reconfigure';
             const phasedGroupId = 'operation-matrix-phased';
             const resetGroupId = 'operation-matrix-reset';
@@ -661,6 +667,28 @@ describe('GroupStateInboxService authenticated authority', () => {
                     }
                 },
                 {
+                    type: AppInboxType.GROUP_PRESENCE_DRAIN,
+                    operation: 'drainPresence',
+                    authority: harness.sessions.bob,
+                    data: {
+                        scope: SCOPE,
+                        groupId,
+                        sessionId: 'bob-session',
+                        request: {
+                            principalId: 'bob',
+                            generationId: 'matrix-generation',
+                            ...bobActor,
+                            requestId: 'matrix-drain'
+                        }
+                    } satisfies GroupPresenceDrainAppInboxPayload,
+                    assertDomain: async () => {
+                        expect(await readMatrixPresenceSession(harness, groupId, 'bob-session')).toMatchObject({
+                            status: 'active',
+                            drainingAtEpochMs: expect.any(Number)
+                        });
+                    }
+                },
+                {
                     type: AppInboxType.GROUP_PRESENCE_DISCONNECT,
                     operation: 'disconnectPresence',
                     authority: harness.sessions.bob,
@@ -891,7 +919,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             // with no planned topology row stored, the fence answers
             // no-planned-layout — proving the dispatch classifier routes the new
             // operation into the lifecycle builder, not the membership fallthrough.
-            const connectResult = await processAuthenticated({
+            const connectResult = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -961,7 +989,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             });
             const ownerActor = { actorPrincipalId: 'owner', actorSessionId: 'owner-session' } as const;
             const contextId = `${SCOPE.applicationId}:${SCOPE.workspaceId}:${groupId}`;
-            const created = await processAuthenticated({
+            const created = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -988,7 +1016,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             });
             expect(created.right).toBeDefined();
 
-            const planned = await processAuthenticated({
+            const planned = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -1010,7 +1038,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             expect(plannedGroup?.lifecycleState).toBe('planned');
 
             const plannedBefore = (await plannedSnapshots.findSnapshotEntry({ ...SCOPE, groupId }))?.entry.revision ?? 0;
-            const connected = await processAuthenticated({
+            const connected = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -1056,7 +1084,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             );
             expect(await acceptedSnapshots.findSnapshotEntry({ ...SCOPE, groupId })).toBeUndefined();
 
-            const activated = await processAuthenticated({
+            const activated = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,

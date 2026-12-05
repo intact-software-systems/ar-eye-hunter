@@ -741,6 +741,7 @@ function recordReceipt(delivery: MessageDeliveryFixture, confirmed: readonly str
         expectedRecipientPeerIds: expected,
         confirmedRecipientPeerIds: confirmed,
         unconfirmedRecipientPeerIds: expected.filter((peerId) => !confirmed.includes(peerId)),
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete,
         traceId: 'trace-arena-director-delivery'

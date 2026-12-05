@@ -158,10 +158,12 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         expect(await fixture.backend.read(`${FENCE_NAMESPACE}:version:second`, (value) => value)).toBe(1);
     });
 
+    // A latest-wins row is keyed by its sender (ruled 2026-12-02), so the commit that moves it is the same sender's, and
+    // the sender version that commit moved is the fence that aborts the stale one.
     it('aborts a moved supersedence observation without a write or a revision bump', async () => {
         const fixture = await createFenceFixture(storage);
         const stale = await readSupersedingBundle(fixture.store, createSupersedingMessage('sender-a', 1));
-        const winner = await readSupersedingBundle(fixture.store, createSupersedingMessage('sender-b', 2));
+        const winner = await readSupersedingBundle(fixture.store, createSupersedingMessage('sender-a', 2));
 
         expect(await fixture.store.commitBundle(winner)).toBe('committed');
         const before = await fixture.readAdmissionState();
@@ -207,7 +209,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         expect(await fixture.readAdmissionState()).toBe(before);
     });
 
-    it('aborts a moved control owner without a write or a revision bump', async () => {
+    it('aborts a moved control owner without a write or a revision bump, and refuses the control on its next attempt', async () => {
         const fixture = await createFenceFixture(storage);
         const control = createFenceControlAdmission(fixture);
         const message = await seedControlObligation(fixture.store);
@@ -222,7 +224,10 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             return await write(operation);
         });
 
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({ kind: 'pending-control' });
+        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({
+            kind: 'rejected',
+            reason: 'AL control has no retained outbound message obligation'
+        });
 
         expect(await fixture.readAdmissionState()).toBe(before);
     });
@@ -270,9 +275,14 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             return await write(operation, executionExpiresAtMs);
         });
 
-        const receipt = createServerReceipt(message, 'admitted', ['peer-1'], {
-            controlMsgId: `receipt-admitted-${message.id.msgId}`,
-            confirmedRecipientPeerIds: ['peer-1']
+        const receipt = createServerReceipt({
+            message,
+            phase: 'admitted',
+            expectedRecipientPeerIds: ['peer-1'],
+            answer: {
+                controlMsgId: `receipt-admitted-${message.id.msgId}`,
+                confirmedRecipientPeerIds: ['peer-1']
+            }
         });
         expect(await receipts.admit(receipt)).toEqual({ kind: 'committed' });
 
@@ -308,7 +318,11 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             return await write(operation);
         });
 
-        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({ kind: 'pending-control' });
+        // The next in-call attempt reads the moved message afresh: the ACK now confirms no peer the receipt waits on.
+        expect(await control.admit(toDeliveredAck(message, Date.now()), 'peer')).toEqual({
+            kind: 'rejected',
+            reason: 'AL acknowledgement confirms no peer of the pending outbound receipt'
+        });
 
         expect(await fixture.readAdmissionState()).toBe(before);
     });
@@ -402,10 +416,12 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             before = await fixture.readAdmissionState();
             return await write(operation);
         });
+        const afterLostAttempt = readStateBeforeNextWrite(fixture, write);
 
-        expect(await control.admit(toRepairControl(message, 3, Date.now()), 'peer')).toEqual({ kind: 'pending-control' });
+        // The next in-call attempt reads the settled repair afresh and commits.
+        expect(await control.admit(toRepairControl(message, 3, Date.now()), 'peer')).toEqual({ kind: 'committed' });
 
-        expect(await fixture.readAdmissionState()).toBe(before);
+        expect(afterLostAttempt()).toBe(before);
     });
 
     it('aborts a retry schedule whose sender version moved without a write or a revision bump', async () => {
@@ -751,6 +767,7 @@ async function seedControlObligation(
                 expectedPeerIds: ['peer-1'],
                 ackedPeerIds: [],
                 outsideAudiencePeerIds: [],
+                refusedPeers: [],
                 timeoutMs: 2_000,
                 maxAttempts: 3,
                 attempts: 0,
@@ -879,6 +896,22 @@ function toFenceSendDispatch(msg: ALMessage): ALOutboundDispatchAdmission.Input<
     };
 }
 
+/**
+ * The admission state as the write after the one a test already queued finds it: what a lost attempt left for the
+ * control's next attempt. Undefined until that write runs.
+ */
+function readStateBeforeNextWrite(
+    fixture: FenceFixture,
+    write: FenceFixture['backend']['write']
+): () => string | undefined {
+    let state: string | undefined;
+    vi.spyOn(fixture.backend, 'write').mockImplementationOnce(async (operation, deadline) => {
+        state = await fixture.readAdmissionState();
+        return await write(operation, deadline);
+    });
+    return () => state;
+}
+
 function createFenceControlAdmission(fixture: FenceFixture): ALOutboundControlAdmission<OutboundTestPayload> {
     return createTestALOutboundControlAdmission({
         admissionStore: fixture.store,
@@ -969,9 +1002,14 @@ function toFenceMessageVersionKey(bundle: ALOutboundCommitBundle<OutboundTestPay
 
 /** The WS server's receipt control `controlMsgId` to the origin of one message, as its aggregation builds it. */
 function createFenceReceiptControl(controlMsgId: string): ALMessage {
-    const receipt = createServerReceipt(createOutboundMessage('receipt-subject'), 'admitted', ['peer-1'], {
-        controlMsgId,
-        confirmedRecipientPeerIds: []
+    const receipt = createServerReceipt({
+        message: createOutboundMessage('receipt-subject'),
+        phase: 'admitted',
+        expectedRecipientPeerIds: ['peer-1'],
+        answer: {
+            controlMsgId,
+            confirmedRecipientPeerIds: []
+        }
     });
     return { ...receipt, constraints: { expiresAtMs: Date.now() + 30_000 } };
 }

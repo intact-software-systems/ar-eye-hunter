@@ -22,7 +22,6 @@ import { createTestGroup } from '../../create-test-group.ts';
 
 export function createWebRtcGroupManager() {
     return {
-        notifyClientPresenceChanged: vi.fn<BrowserStateCacheLifecycle.RtcGroupPort['notifyClientPresenceChanged']>(async () => undefined),
         notifyOverlayTopologyChanged: vi.fn<BrowserStateCacheLifecycle.RtcGroupPort['notifyOverlayTopologyChanged']>(async () => undefined),
         acceptGroupUpdate: vi.fn<BrowserStateCacheLifecycle.RtcGroupPort['acceptGroupUpdate']>(async () => undefined),
         ensureAllGroupsConnected: vi.fn<BrowserStateCacheLifecycle.RtcGroupPort['ensureAllGroupsConnected']>(async () => undefined),
@@ -171,6 +170,7 @@ function toGroupFixtureActiveSessions(input: CreateGroupSnapshotInput): GroupSna
         generationId: `generation-${input.snapshotVersion}`,
         connectionGenerationId: `ws-generation-${input.snapshotVersion}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: input.snapshotVersion,
         status: 'active',
         connectedAtEpochMs: 1,
@@ -413,8 +413,11 @@ export function createPagedSnapshotReceiver(receive: (message: ALMessage) => Pro
 export function toSnapshotPageMessages(message: ALMessage): readonly ALMessage[] {
     const payload = decodeFixtureRecord(JSON.parse(message.payload.resource));
     const topology = message.payload.typeId === AppTopics.overlayTopology;
-    const principal = message.payload.typeId === AppTopics.clientStateSnapshot;
-    const identity = decodeFixtureRecord(payload[topology ? 'groupRef' : principal ? 'principal' : 'group']);
+    const coMemberView = message.payload.typeId === AppTopics.clientStateCoMemberView;
+    const principal = coMemberView || message.payload.typeId === AppTopics.clientStateSnapshot;
+    const identity = coMemberView
+        ? payload
+        : decodeFixtureRecord(payload[topology ? 'groupRef' : principal ? 'principal' : 'group']);
     const scope = {
         kind: principal ? 'principal' as const : 'group' as const,
         applicationId: String(identity.applicationId),

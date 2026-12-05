@@ -1,18 +1,25 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { normalizeALQosPolicy, resolveALMessageExpireAtMs } from '@shared/al-contracts/al-policy.ts';
 import { assertValidRallarWsUserTopicId, isReservedRallarWsTopicId } from '@shared/api/rallar-validation.ts';
+import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import { matchesRallarServerWsSelector } from '@shared/api/ws-topic-policy/matches-rallar-server-ws-selector.ts';
+import type {
+    RallarServerWsFanout,
+    RallarServerWsSelector,
+    RallarServerWsTopicDeclarations
+} from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import { resolveRallarServerWsTopicDeclaration } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-topic-declaration.ts';
+import { resolveRallarServerWsTopicFanout } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-topic-fanout.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { WsGrantedTopicSet } from '../room-publication/ws-granted-topic-set.ts';
 import type {
-    RallarServerWsFanout,
     RallarServerWsHandler,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
     RallarServerWsProxyRule,
     RallarServerWsPublishResult,
-    RallarServerWsSelector,
     RallarServerWsTopicAccess,
     RallarServerWsTopicDefinition,
     RallarServerWsTopicMetadata
@@ -33,17 +40,12 @@ export interface DispatchRallarServerWsProxyRulesInput {
     ) => Promise<RallarServerWsPublishResult>;
 }
 
-export interface ResolveRallarServerWsFanoutsInput {
-    readonly message: ALMessage;
-    readonly topicFanout: RallarServerWsFanout;
-    /** False for a message the router ends at its handlers: a unicast addressed to the server (D57). */
-    readonly publishesTopicFanout: boolean;
-}
-
 export class RallarServerWsTopicRegistry {
     private readonly definitions: RallarServerWsTopicDefinition<JsonWireValue>[] = [];
     private readonly handlers = new Map<string, RegisteredHandler>();
     private readonly proxyRules = new Map<string, RallarServerWsProxyRule<JsonWireValue>>();
+    /** The map's rules in order, changed with it, so the declarations read once stay current. */
+    private readonly proxyRuleList: RallarServerWsProxyRule<JsonWireValue>[] = [];
     private readonly grantedTopics: WsGrantedTopicSet;
 
     constructor(grantedTopics: WsGrantedTopicSet) {
@@ -76,7 +78,10 @@ export class RallarServerWsTopicRegistry {
         if (index < 0) {
             return false;
         }
-        this.definitions.splice(index, 1);
+        const [removed] = this.definitions.splice(index, 1);
+        if (!isRallarServerWsGrantedTopic(this.definitions, removed.topicId)) {
+            this.grantedTopics.delete(removed.topicId);
+        }
         return true;
     }
 
@@ -102,7 +107,7 @@ export class RallarServerWsTopicRegistry {
         const authorize = rule.authorize;
         const transform = rule.transform;
         const targets = rule.targets;
-        this.proxyRules.set(id, {
+        const registered: RallarServerWsProxyRule<JsonWireValue> = {
             ...rule,
             authorize: authorize
                 ? (message, context) => authorize(toTypedMessage(message), context)
@@ -113,15 +118,24 @@ export class RallarServerWsTopicRegistry {
             targets: targets
                 ? (message, context) => targets(toTypedMessage(message), context)
                 : undefined
-        });
-        return () => this.proxyRules.delete(id);
+        };
+        this.proxyRules.set(id, registered);
+        this.proxyRuleList.push(registered);
+        return () => this.deleteProxyRule(id);
     }
 
     find(message: ALMessage): RallarServerWsTopicDefinition<JsonWireValue> | undefined {
-        return this.definitions.find((definition) =>
-            definition.topicId === message.route.topicId &&
-            (definition.typeId === undefined || definition.typeId === message.payload.typeId)
-        );
+        return resolveRallarServerWsTopicDeclaration(this.definitions, message);
+    }
+
+    /** The declared topics, changed in place: a view read once stays current. */
+    get topics(): RallarServerWsTopicDeclarations['topics'] {
+        return this.definitions;
+    }
+
+    /** The proxy rules as routes, changed in place: a view read once stays current. */
+    get proxyRoutes(): RallarServerWsTopicDeclarations['proxyRoutes'] {
+        return this.proxyRuleList;
     }
 
     /**
@@ -133,30 +147,9 @@ export class RallarServerWsTopicRegistry {
         if (definition) {
             return toRallarServerWsTopicAccess(definition);
         }
-        return this.grantedTopics.has(message.route.topicId)
+        return isRallarServerWsGrantedTopic(this.definitions, message.route.topicId)
             ? { participation: 'granted', serverProducerIds: [] }
             : { participation: 'members' };
-    }
-
-    isGrantedTopic(topicId: string): boolean {
-        return this.grantedTopics.has(topicId);
-    }
-
-    /**
-     * The fanouts the router publishes an admitted message on, read from the declarations: each matching proxy
-     * rule's own or the topic's, then the topic's unless a matching rule suppresses it. Running a rule's
-     * `authorize`, `transform` or `targets` here would put application code inside the pure pre-admission check, so
-     * the read is static: a suppressing rule whose `authorize` or `targets` skips it at runtime still leaves the
-     * topic's fanout published (under-refusal), and a rule publishing to `outbox` counts even when it would itself
-     * have skipped (over-refusal). Neither case is reachable in the product today.
-     */
-    resolveFanouts(input: ResolveRallarServerWsFanoutsInput): readonly RallarServerWsFanout[] {
-        const rules = [...this.proxyRules.values()]
-            .filter((rule) => matchesRallarServerWsSelector(rule.from, input.message));
-        const ruleFanouts = rules.map((rule) => resolveRallarServerWsRuleFanout(rule, input.topicFanout));
-        return input.publishesTopicFanout && !rules.some((rule) => rule.suppressDefaultFanout === true)
-            ? [...ruleFanouts, input.topicFanout]
-            : ruleFanouts;
     }
 
     async dispatchHandlers(
@@ -208,7 +201,7 @@ export class RallarServerWsTopicRegistry {
         this.requireDeliveryTime(input.message.raw);
         await input.publish(
             { ...transformed, targets },
-            resolveRallarServerWsRuleFanout(rule, input.topicFanout)
+            resolveRallarServerWsTopicFanout(rule, input.topicFanout)
         );
         return suppressDefaultFanout || (rule.suppressDefaultFanout ?? false);
     }
@@ -243,20 +236,20 @@ export class RallarServerWsTopicRegistry {
         }
     }
 
+    private deleteProxyRule(id: string): boolean {
+        const index = this.proxyRuleList.findIndex((rule) => rule === this.proxyRules.get(id));
+        if (index >= 0) {
+            this.proxyRuleList.splice(index, 1);
+        }
+        return this.proxyRules.delete(id);
+    }
+
     private requireDeliveryTime(message: ALMessage): void {
         const expiresAtMs = resolveALMessageExpireAtMs(message, normalizeALQosPolicy(message).effective);
         if (expiresAtMs !== undefined && expiresAtMs <= Date.now()) {
             throw new NonRetryableException('Inbound message expired before its next application action');
         }
     }
-}
-
-/** The fanout a topic's declaration gives its messages, else the router's default. */
-export function resolveRallarServerWsTopicFanout(
-    definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined,
-    defaultFanout: RallarServerWsFanout
-): RallarServerWsFanout {
-    return definition?.fanout ?? defaultFanout;
 }
 
 export function toRallarServerWsTopicAccess(
@@ -267,13 +260,6 @@ export function toRallarServerWsTopicAccess(
         : { participation: definition.participation, serverProducerIds: [...definition.serverProducerIds] };
 }
 
-function resolveRallarServerWsRuleFanout(
-    rule: RallarServerWsProxyRule<JsonWireValue>,
-    topicFanout: RallarServerWsFanout
-): RallarServerWsFanout {
-    return rule.fanout ?? topicFanout;
-}
-
 function toTypedMessage<T extends RallarServerWsPayload>(
     message: RallarServerWsMessage<JsonWireValue>
 ): RallarServerWsMessage<T> {
@@ -281,17 +267,6 @@ function toTypedMessage<T extends RallarServerWsPayload>(
         ...message,
         payload: message.payload as T
     };
-}
-
-export function matchesRallarServerWsSelector(
-    selector: RallarServerWsSelector,
-    message: Readonly<{
-        route: Pick<ALMessage['route'], 'topicId'>;
-        payload: Pick<ALMessage['payload'], 'typeId'>;
-    }>
-): boolean {
-    return (selector.topicId === undefined || selector.topicId === message.route.topicId) &&
-        (selector.typeId === undefined || selector.typeId === message.payload.typeId);
 }
 
 function assertSelector(selector: RallarServerWsSelector): void {

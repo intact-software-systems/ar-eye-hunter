@@ -216,6 +216,7 @@ describe('client principal and instance persistence convergence', () => {
             expect.objectContaining({ clientInstanceId: 'browser', deviceLabel: 'Laptop' })
         ]);
         expect(after.stateRevision).toBe(before.stateRevision + 2);
-        expect(await outboxFor(runtime, ['profile-race', 'instance-race'])).toHaveLength(4);
+        // Each committed mutation publishes its event; with no live session and no co-member there is no snapshot row.
+        expect(await outboxFor(runtime, ['profile-race', 'instance-race'])).toHaveLength(2);
     });
 });

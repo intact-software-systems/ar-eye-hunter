@@ -10,13 +10,13 @@ import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-li
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     describe,
     expect,
     it
 } from 'vitest';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -100,6 +100,7 @@ function createCarrierGapFixture(gap: CarrierGap): CarrierGapFixture {
     }
     const { context, wsAdmissions } = createCarrierGapAdmissions(origin);
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,
@@ -117,8 +118,7 @@ function createCarrierGapFixture(gap: CarrierGap): CarrierGapFixture {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined,
-        grantedTopics: NO_RTC_GRANTED_TOPICS
+        readPublicationPermissions: () => undefined
     });
     return {
         origin,

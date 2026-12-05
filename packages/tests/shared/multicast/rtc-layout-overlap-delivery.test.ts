@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
-import { planALMessageHandling, resolveALMessageExpireAtMs, type ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
+import { planALMessageHandling, type ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 
 import {
     acceptMeshLayout,
@@ -152,13 +152,6 @@ function readControlEdges(carried: readonly TransportCopy[]): readonly string[] 
             : control.type;
         return [`${copy.fromPeerId}>${copy.toPeerId} ${detail}`];
     });
-}
-
-/** The copy as a sender that stamps no deadline would carry it: no expiry instant and no expiry policy. */
-function toDeadlineFreeCopy(message: ALMessage): ALMessage {
-    const { expiresAtMs: _expiresAtMs, ...constraints } = message.constraints ?? {};
-    const { expiry: _expiry, ...qos } = message.qos ?? {};
-    return { ...message, constraints, qos };
 }
 
 /** A best-effort frame of a position stream with no receipt, as a peer sends many a second. */
@@ -380,23 +373,14 @@ describe('a loop through the union of two layouts', () => {
 
     // Past the visited cap every relay owns every other neighbour, so a copy goes each way round the cycle; each peer
     // stops it at its first repeat, which it neither delivers nor forwards. A dedupe window of 0 does not open the
-    // loop: identity dedupe is held to the frame's deadline, and a semantic-key repeat that is admitted again is
-    // neither delivered nor forwarded again.
+    // loop: a repeat of the id and sender is a duplicate while its message-owner row lives, whatever its key's window.
     it.each(
         [
-            { policy: 'the default dedupe', qos: undefined, reasons: ['admitted', 'duplicate'] },
-            {
-                policy: 'a message-id dedupe window of 0',
-                qos: { dedup: { algo: 'msg-id', opts: { windowMs: 0 } } },
-                reasons: ['admitted', 'duplicate']
-            },
-            {
-                policy: 'a semantic-key dedupe window of 0',
-                qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 0 } } },
-                reasons: ['admitted', 'admitted']
-            }
+            { policy: 'the default dedupe', qos: undefined },
+            { policy: 'a message-id dedupe window of 0', qos: { dedup: { algo: 'msg-id', opts: { windowMs: 0 } } } },
+            { policy: 'a semantic-key dedupe window of 0', qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 0 } } } }
         ] as const
-    )('a copy whose visited list is past its cap stops in a cycle of the union under $policy', async ({ qos, reasons }) => {
+    )('a copy whose visited list is past its cap stops in a cycle of the union under $policy', async ({ qos }) => {
         const mesh = createOverlapMesh({
             sessionIds: ['a', 'b', 'c', 'd'],
             previousTree: CHAIN_PREVIOUS,
@@ -413,40 +397,8 @@ describe('a loop through the union of two layouts', () => {
         for (const peer of mesh.peers.values()) {
             expect(readCopies(peer.delivered, frame)).toBe(1);
         }
-        expect(readAdmissionReasons(mesh.peers.get('c')!, frame)).toEqual(reasons);
-        expect(readAdmissionReasons(mesh.peers.get('d')!, frame)).toEqual(reasons);
-    });
-
-    // A frame that reaches a peer with no deadline (a proof-carrying frame passed on untouched, or a foreign sender's)
-    // holds its message-id dedupe row only for the window. Every copy here arrives without a deadline and 1 s after it
-    // was sent, so each repeat meets a dedupe row that has already expired and is admitted again. The loop still stops:
-    // the local delivery effect is keyed by sender and message id, so the repeat is not delivered again (a per-arrival
-    // effect id delivers it twice), and the outbound admission of the forward finds the message id already sent and
-    // absorbs it as a duplicate (without that check the repeats are forwarded on round the cycle).
-    it('a frame without a deadline and with a dedupe window of 0 still stops at the first repeat in a union with a cycle', async () => {
-        const mesh = createOverlapMesh({
-            sessionIds: ['a', 'b', 'c', 'd'],
-            previousTree: CHAIN_PREVIOUS,
-            promotedTree: CYCLE_PROMOTED
-        });
-        const frame = createPositionFrame({ resourceId: 'no-deadline', qos: { dedup: { algo: 'msg-id', opts: { windowMs: 0 } } } });
-        await enqueueAndDrain(mesh.origin.manager, frame);
-        const first = mesh.origin.channels.b!.sent[0]!;
-        mesh.origin.channels.b!.sent[0] = { ...first, diagnostics: { ...first.diagnostics, visitedPeerIds: VISITED_AT_CAP } };
-
-        const carried = await exchangeUntilQuiet(mesh, {
-            toCarried: (message) => message.id.msgId === frame.id.msgId ? toDeadlineFreeCopy(message) : message,
-            delayMs: 1_000
-        });
-
-        expect(carried.filter((copy) => copy.message.id.msgId === frame.id.msgId).every((copy) => resolveALMessageExpireAtMs(copy.message) === undefined))
-            .toBe(true);
-        expect(readDataEdges(carried, frame)).toEqual(['a>b', 'b>c', 'b>d', 'c>d', 'd>c']);
-        for (const peer of mesh.peers.values()) {
-            expect(readCopies(peer.delivered, frame)).toBe(1);
-        }
-        expect(readAdmissionReasons(mesh.peers.get('c')!, frame)).toEqual(['admitted', 'admitted']);
-        expect(readAdmissionReasons(mesh.peers.get('d')!, frame)).toEqual(['admitted', 'admitted']);
+        expect(readAdmissionReasons(mesh.peers.get('c')!, frame)).toEqual(['admitted', 'duplicate']);
+        expect(readAdmissionReasons(mesh.peers.get('d')!, frame)).toEqual(['admitted', 'duplicate']);
     });
 });
 

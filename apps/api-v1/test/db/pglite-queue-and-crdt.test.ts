@@ -79,7 +79,8 @@ function createInitialCoalescedTopologyWork(groupId: string): ComputedCoalescedA
         timing: {
             window: { debounceMs: 0, maxWaitMs: 0 },
             replanNotBeforeEpochMs: null,
-            expectedMembersArrived: false
+            expectedMembersArrived: false,
+            sessionDrainStarted: false
         },
         senderId: 'rallar-server',
         origin: 'automatic',
@@ -613,7 +614,12 @@ test(
                     groupSnapshot: snapshot,
                     requestedAtEpochMs: nowEpochMs,
                     expireAtEpochMs: FUTURE_MS,
-                    timing: { window: { debounceMs: 0, maxWaitMs: 0 }, replanNotBeforeEpochMs: null, expectedMembersArrived: false },
+                    timing: {
+                        window: { debounceMs: 0, maxWaitMs: 0 },
+                        replanNotBeforeEpochMs: null,
+                        expectedMembersArrived: false,
+                        sessionDrainStarted: false
+                    },
                     senderId: 'fingerprint-gate-worker',
                     origin: 'automatic',
                     previousEntry

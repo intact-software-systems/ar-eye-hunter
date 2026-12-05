@@ -108,7 +108,7 @@ describe('computeConnectionCapSpend', () => {
         expect(full.evictPeerIds).toEqual([]);
     });
 
-    it('an inbound offer from an accepted peer at a full cap closes the early peer an outbound accepted dial would, and never a retained edge', () => {
+    it('an inbound offer from an accepted peer at a full cap closes what an outbound accepted dial would: early peers first, then a replaced layout\'s retained edges oldest first', () => {
         const before = capInput({
             maxPeerConnections: 3,
             knownPeerIds: new Set(['a1', 'c1', 'b1']),
@@ -123,18 +123,34 @@ describe('computeConnectionCapSpend', () => {
         expect(inbound.inbound).toEqual({ verdict: 'admitted', closePeerIds: ['c1'] });
         expect(outbound.evictPeerIds).toEqual(['c1']);
 
-        const noEarly = computeConnectionCapSpend({
+        const noEarly: ConnectionCapSpendInput = {
             ...before,
             knownPeerIds: new Set(['a1', 'b1', 'b2']),
             desiredPeerIds: new Set(['a1', 'a2']),
             earlyDialPeerIds: new Set(),
             retainedPeers: [
-                { peerId: 'b1', earlyDial: false, retainedOrder: 0 },
-                { peerId: 'b2', earlyDial: false, retainedOrder: 1 }
-            ],
+                { peerId: 'b2', earlyDial: false, retainedOrder: 1 },
+                { peerId: 'b1', earlyDial: false, retainedOrder: 0 }
+            ]
+        };
+        expect(computeConnectionCapSpend({ ...noEarly, inboundPeerId: 'a2' }).inbound)
+            .toEqual({ verdict: 'admitted', closePeerIds: ['b1'] });
+        expect(computeConnectionCapSpend({ ...noEarly, knownPeerIds: new Set([...noEarly.knownPeerIds, 'a2']) }).evictPeerIds)
+            .toEqual(['b1']);
+    });
+
+    it('an inbound offer from an accepted peer is refused only when the whole closing order is too short for it', () => {
+        const input = capInput({
+            maxPeerConnections: 2,
+            knownPeerIds: new Set(['a1', 'a3', 'b1']),
+            desiredPeerIds: new Set(['a1', 'a2', 'a3']),
+            retainedPeers: [{ peerId: 'b1', earlyDial: false, retainedOrder: 0 }],
             inboundPeerId: 'a2'
         });
-        expect(noEarly.inbound).toEqual({ verdict: 'refused', closePeerIds: [] });
+
+        expect(computeConnectionCapSpend(input).inbound).toEqual({ verdict: 'refused', closePeerIds: [] });
+        expect(computeConnectionCapSpend({ ...input, maxPeerConnections: 3 }).inbound)
+            .toEqual({ verdict: 'admitted', closePeerIds: ['b1'] });
     });
 
     it('a replaced layout\'s edge that the next plan names again keeps its place among the retained edges', () => {
@@ -153,7 +169,7 @@ describe('computeConnectionCapSpend', () => {
         expect(computeConnectionCapSpend({ ...input, maxPeerConnections: 2 }).evictPeerIds).toEqual(['c1', 'a1']);
     });
 
-    it('with no early peer only retained edges close, oldest first, and an offer at a full cap is refused', () => {
+    it('with no early peer only retained edges close, oldest first, for an outbound dial and an inbound offer alike', () => {
         const retained = [
             { peerId: 'retained-2', earlyDial: false, retainedOrder: 1 },
             { peerId: 'retained-1', earlyDial: false, retainedOrder: 0 }
@@ -170,10 +186,11 @@ describe('computeConnectionCapSpend', () => {
             dialPeerIds: ['peer-b'],
             deferredPeerIds: [],
             evictPeerIds: ['retained-1'],
-            closableEarlyPeerIds: [],
+            closablePeerIds: ['retained-1', 'retained-2'],
             inbound: { verdict: 'refused', closePeerIds: [] }
         });
-        expect(computeConnectionCapSpend({ ...retainedOverCap, inboundPeerId: 'peer-b' }).inbound.verdict).toBe('refused');
+        expect(computeConnectionCapSpend({ ...retainedOverCap, inboundPeerId: 'peer-b' }).inbound)
+            .toEqual({ verdict: 'admitted', closePeerIds: ['retained-1', 'retained-2'] });
         expect(computeConnectionCapSpend({ ...retainedOverCap, maxPeerConnections: 4, inboundPeerId: 'peer-b' }).inbound)
             .toEqual({ verdict: 'admitted', closePeerIds: [] });
 
@@ -189,7 +206,7 @@ describe('computeConnectionCapSpend', () => {
             dialPeerIds: ['peer-d'],
             deferredPeerIds: [],
             evictPeerIds: ['retained-1', 'retained-2'],
-            closableEarlyPeerIds: [],
+            closablePeerIds: ['retained-1', 'retained-2'],
             inbound: { verdict: 'refused', closePeerIds: [] }
         });
     });

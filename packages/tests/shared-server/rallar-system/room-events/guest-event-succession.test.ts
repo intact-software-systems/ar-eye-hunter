@@ -25,7 +25,7 @@ async function presentGuest(f: RetentionDatabaseFixture, location: GroupRef, cha
     const admitted = { sessionId, generationId: 'visit', generationVersion: now, connectedAtEpochMs: now };
     await f.repository.insertPresenceAdmission({ ...location, principalId, updatedAtEpochMs: now, admittedSessions: [admitted] });
     await f.repository.putPresenceSession({ ...location, ...admitted, principalId, connectionGenerationId: 'visit', publicationKey: null,
-        lastHeartbeatAtEpochMs: now, expiresAtEpochMs: now + presenceMs, status: 'active', disconnectedAtEpochMs: null, disconnectReason: null });
+        lastHeartbeatAtEpochMs: now, expiresAtEpochMs: now + presenceMs, status: 'active', disconnectedAtEpochMs: null, disconnectReason: null, drainingAtEpochMs: null });
     return { principalId, sessionId };
 }
 

@@ -13,7 +13,7 @@ import {
 import type { RallarMessagePayload } from '../../../packages/shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessage, RallarMessageHandler } from '../../../packages/shared-web/browser/rallar.ts';
 import type { AuthSession } from '../../../packages/shared/api/api-config.ts';
-import { createClientSnapshotFixture, createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { createMessageDelivery } from '../shared-web/messages/test-message-delivery.ts';
 
 const session: AuthSession = {
@@ -338,9 +338,7 @@ describe('direct Rallar operations', () => {
                             principalId: 'alice-client',
                             username: 'alice',
                             isOnline: true,
-                            activeSessionCount: 1,
-                            activeSessionIds: [session.sessionId],
-                            snapshot: createClientSnapshotFixture({ applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'alice-client' })
+                            lastSeenAtEpochMs: null
                         }
                     ];
                 }

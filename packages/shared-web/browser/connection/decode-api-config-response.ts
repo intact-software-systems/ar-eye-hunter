@@ -1,5 +1,6 @@
 import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS, type ApiConfigResponse } from '@shared/api/api-config.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import { decodeRallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/decode-rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { validateWebSocketHost } from '@shared/websocket/validate-web-socket-host.ts';
 
@@ -22,13 +23,20 @@ export function decodeApiConfigResponse(value: unknown, apiUrl: URL): Either<str
             'The /api/config response names an empty or non-string WS server peer id.'
         );
     }
-    if (clockPeerId !== undefined && (typeof clockPeerId !== 'string' || !clockPeerId || clockPeerId.trim() !== clockPeerId)) {
+    if (
+        clockPeerId !== undefined &&
+        (typeof clockPeerId !== 'string' || !clockPeerId || clockPeerId.trim() !== clockPeerId)
+    ) {
         return Either.ofLeft('The /api/config response names an invalid clock peer id.');
     }
     if (!isRtcReplacedLayoutOverlapMs(rtcReplacedLayoutOverlapMs)) {
         return Either.ofLeft(
             `The /api/config response states no rtcReplacedLayoutOverlapMs that is an integer from 0 to ${MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS}.`
         );
+    }
+    const wsTopicPolicy = decodeRallarServerWsTopicPolicy(value.wsTopicPolicy);
+    if (wsTopicPolicy.right === undefined) {
+        return Either.ofLeft(`The /api/config response states no valid wsTopicPolicy: ${wsTopicPolicy.left}`);
     }
     const webSocketUrl = URL.parse(createWs, wsBaseUrl);
     if (
@@ -42,7 +50,12 @@ export function decodeApiConfigResponse(value: unknown, apiUrl: URL): Either<str
         return Either.ofLeft(hostMismatch);
     }
     return Either.ofRight({
-        apiBaseUrl, wsBaseUrl, endpoints: { createWs }, serverPeerId, rtcReplacedLayoutOverlapMs,
+        apiBaseUrl,
+        wsBaseUrl,
+        endpoints: { createWs },
+        serverPeerId,
+        rtcReplacedLayoutOverlapMs,
+        wsTopicPolicy: wsTopicPolicy.right,
         ...(clockPeerId === undefined ? {} : { clockPeerId })
     });
 }

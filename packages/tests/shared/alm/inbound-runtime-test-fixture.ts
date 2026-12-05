@@ -36,7 +36,7 @@ import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-res
 import type { ALInboundRuntimeDiagnosticsEvent, ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALDeliveryCarrier } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import { decodeALInboundWorkEntry, type ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import {
     readALInboundEffectFacts,
@@ -221,6 +221,12 @@ export interface CreateInboundTestRuntimeInput {
     readonly isRoutedPeerReady?: ALInboundMessageRuntime.Dependencies['isRoutedPeerReady'];
     /** Absent, every gap NACK is granted the wire limit, as on a runtime with no overlay. */
     readonly readGapNackRelayHops?: ALInboundMessageRuntime.Dependencies['readGapNackRelayHops'];
+    /** Absent, the runtime relays no origin-addressed ACK, as a browser session does. */
+    readonly readRelayedAckRejection?: ALInboundMessageRuntime.Dependencies['readRelayedAckRejection'];
+    /** Absent, the runtime relays no session's NACK or repair, as a browser session does. */
+    readonly readRelayedRepairRequestRejection?: ALInboundMessageRuntime.Dependencies['readRelayedRepairRequestRejection'];
+    /** Absent hands no control over, as a runtime without an outbound owner does. */
+    readonly onControlMessage?: ALInboundMessageRuntime.Dependencies['onControlMessage'];
 }
 
 /** The runtime never owns its engine here: a test drives every round it runs beyond a commit's own. */
@@ -260,6 +266,9 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         isLayoutChildPeer: () => false,
         isRoutedPeerReady: input.isRoutedPeerReady ?? (() => false),
         readPendingAdmissionAuthority: input.readPendingAdmissionAuthority,
+        readRelayedAckRejection: input.readRelayedAckRejection,
+        readRelayedRepairRequestRejection: input.readRelayedRepairRequestRejection,
+        onControlMessage: input.onControlMessage,
         onReplayAdmitted: input.onReplayAdmitted,
         dispatchInboxEntry: async (entry) => {
             const msg = decodePersistedALMessage(entry.resource);
@@ -388,11 +397,9 @@ export async function readInboundTestAdmission(
 ): Promise<ALInboundCommitBundle> {
     const nowMs = Date.now();
     const read = await readInboundTestDecisionSurface(admissionStore, msg, nowMs);
-    const plan = planInboundTestMessage(msg, INBOUND_TEST_SOURCE, computeALInboundPlanningObservations(read, false));
+    const plan = planInboundTestMessage(msg, INBOUND_TEST_SOURCE, computeALInboundPlanningObservations(read));
     const facts = readALInboundEffectFacts(nowMs, INBOUND_TEST_EFFECT_PREPARATION, () => AL_GAP_NACK_RELAY_HOP_LIMIT);
     return computeALInboundAdmission({
-        originAuthenticated: false,
-        readmission: false,
         read,
         plan,
         facts,
@@ -453,7 +460,27 @@ export function createInboundTestOrderedDelivery(
 }
 
 /**
- * Lands the message's own provenance row between the next admission's read and its conditional
+ * A competing commit of a row `bundle` observed that leaves its message unadmitted: another sender's message under the
+ * same id names its acknowledging peer in the id's control owner index. Not the message's own provenance row: while
+ * that lives, every copy of the message is a duplicate.
+ */
+export function toInboundTestCompetingCommit(bundle: ALInboundCommitBundle): ALInboundCommitBundle {
+    const observed = bundle.observations.controlOwners?.values ?? [];
+    const competing = { peerId: `competing-peer-${observed.length}`, senderId: 'competing-sender' };
+    return {
+        ...bundle,
+        mutations: [{
+            kind: 'set-control-owners',
+            msgId: bundle.observations.msgId,
+            value: { ambiguous: bundle.observations.controlOwners?.ambiguous ?? false, values: [...observed, competing] },
+            expireAtTimestamp: Date.now() + 60_000
+        }],
+        durableEffects: []
+    };
+}
+
+/**
+ * Lands a competing commit (`toInboundTestCompetingCommit`) between the next admission's read and its conditional
  * write, so the conflict that follows is the store's own fence rejecting a stale decision. Only the
  * interleaving belongs to the caller: both commits are the store's own, and the suite's
  * `vi.restoreAllMocks()` removes the seam.
@@ -461,15 +488,15 @@ export function createInboundTestOrderedDelivery(
 export function setNextInboundCommitConflicted(admissionStore: ALInboundAdmissionStore): void {
     const commitBundle = admissionStore.commitBundle.bind(admissionStore);
     vi.spyOn(admissionStore, 'commitBundle').mockImplementationOnce(async (bundle) => {
-        const competing = await commitBundle({
-            ...bundle,
-            mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'),
-            durableEffects: []
-        });
+        const competing = await commitBundle(toInboundTestCompetingCommit(bundle));
         if (competing !== 'committed') {
             throw new Error(`The competing writer left the surface unmoved: ${competing}`);
         }
-        return await commitBundle(bundle);
+        const status = await commitBundle(bundle);
+        if (status !== 'conflict') {
+            throw new Error(`The store's fence let the stale decision through: ${status}`);
+        }
+        return status;
     });
 }
 
@@ -544,7 +571,7 @@ export function toInboundTestAdmissionOutcomes(diagnostics: readonly ALInboundRu
 }
 
 /**
- * The next admission is parked: its first write loses to a real competing commit of its own provenance row
+ * The next admission is parked: its first write loses to a real competing commit
  * (`setNextInboundCommitConflicted`), and every later one is answered `conflict` without a write. Answers the restore
  * function. The competing commit is the store's commit as it stands, so a seam still armed on it must be restored first.
  */

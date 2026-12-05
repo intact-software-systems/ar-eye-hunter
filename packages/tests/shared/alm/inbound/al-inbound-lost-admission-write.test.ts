@@ -11,18 +11,11 @@ import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
-    createInboundTestRoomMessage,
-    toInboundTestForgedCopy
-} from '../create-inbound-test-room-message.ts';
-import {
-    createInboundTestAdmission,
     createInboundTestMessage,
     createInboundTestRuntime,
     createInboundTestStores,
-    INBOUND_TEST_SENDER_PEER_ID,
     INBOUND_TEST_SOURCE,
     loseNextInboundAdmissionWritesOf,
-    planInboundTestMessage,
     readInboundTestWorkRows,
     restoreInboundWritesOnRetention,
     runInboundWorkDueNow,
@@ -131,28 +124,6 @@ it('admits an admission that loses exactly two writes', async () => {
     expect(readDeliveredIds(fixture)).toEqual(['message-1']);
 });
 
-// A readmission that waits for the first copy's delivery wrote nothing: answered as a lost write, it was read and
-// decided twice more for the same answer before it was retained.
-it('answers a readmission that waits for its first delivery as waiting, and retains it after one attempt', async () => {
-    const plans: string[] = [];
-    const fixture = createRuntime('waiting', (msg) => plans.push(`plan ${msg.id.msgId}`));
-    const wsArrival: ALInboundMessageRuntime.Source = { kind: 'trusted-server' };
-    // Admitted over RTC, which this WS runtime never claims, so the forged copy's delivery stays queued.
-    const rtcArrival: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID };
-    const origin = createInboundTestRoomMessage('queued-first', 'receiver', 'volatile');
-    expect((await fixture.runtime.admitIncomingMessage(toInboundTestForgedCopy(origin), rtcArrival)).right)
-        .toEqual({ kind: 'admitted' });
-
-    const attempt = await createInboundTestAdmission(fixture.stores).attempt(origin, wsArrival, planInboundTestMessage);
-    expect(attempt.right?.kind).toBe('waiting');
-    plans.length = 0;
-
-    expect((await fixture.runtime.admitIncomingMessage(origin, wsArrival)).right).toEqual({ kind: 'pending-admission' });
-    expect(await readRetainedAdmissions(fixture.stores)).toEqual([{ msgId: 'queued-first', status: EntityStatus.NEW, attempts: 0 }]);
-    // One attempt plans twice, before its read and against it; a lane that attempted again would plan twice more.
-    expect(plans).toEqual(['plan queued-first', 'plan queued-first']);
-});
-
 // A store failure that is no conflict was swallowed as a lost write, or arrived wrapped by the retry primitive when the
 // third attempt threw it.
 it('answers a store failure that is no conflict as the lane answers it today, at the first attempt and at the third', async () => {
@@ -196,7 +167,7 @@ it('answers duplicate when its own message was admitted during its lost write', 
         return 'conflict';
     });
 
-    expect((await fixture.runtime.admitIncomingMessage(FIRST, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'duplicate' });
+    expect((await fixture.runtime.admitIncomingMessage(FIRST, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
 
     expect(await readRetainedAdmissions(fixture.stores)).toEqual([]);
     await runInboundWorkDueNow(fixture);

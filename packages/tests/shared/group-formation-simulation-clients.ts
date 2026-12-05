@@ -1,4 +1,3 @@
-import type { ClientInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 // dprint-ignore
 import type {
@@ -42,7 +41,6 @@ export interface RingTopologyIdentity {
 
 export function createSimulatedClient(
     sessionId: string,
-    allSessionIds: readonly string[],
     options: CreateSimulatedClientOptions
 ): SimulatedClient {
     const repositoryManager = new RepositoryManager();
@@ -56,14 +54,6 @@ export function createSimulatedClient(
     );
 
     const groupCache = new LatestRepository<string, GroupSnapshot>();
-    const clientCache = new LatestRepository<string, ClientInfo>();
-    for (const peerSessionId of allSessionIds) {
-        clientCache.set(peerSessionId, {
-            clientId: peerSessionId,
-            sessionId: peerSessionId,
-            isOnline: true
-        });
-    }
 
     const { service } = createSimulatedRtcConnections(sessionId);
 
@@ -71,7 +61,6 @@ export function createSimulatedClient(
         service,
         createTestGroupPeerLedger(service.input.sessionId, {
             groupCache,
-            clientCache,
             plannedOverlayCache: readablePlannedOverlayCache(repositoryManager),
             acceptedOverlayCache: readableAcceptedOverlayCache(repositoryManager)
         }, { maxPeerConnections: options.maxPeerConnections, overlayTransitionGraceMs: options.overlayTransitionGraceMs, now: options.now }),
@@ -187,6 +176,7 @@ function createSimulationGroupSessions(groupId: string, snapshotVersion: number,
         generationId: `generation-${snapshotVersion}`,
         connectionGenerationId: `ws-generation-${snapshotVersion}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: snapshotVersion,
         status: 'active',
         connectedAtEpochMs: 1,

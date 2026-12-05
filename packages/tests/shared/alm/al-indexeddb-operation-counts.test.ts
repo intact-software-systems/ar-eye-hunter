@@ -9,6 +9,7 @@ import { decodeALAdmissionString } from '@shared/alm/al-admission-value-validati
 import {
     createCheckpointALOutboundRuntimeStores,
     createVolatileALInboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -41,6 +42,7 @@ import { EntityStatus, toResourceEntryWithKey, type ResourceEntry } from '@share
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
+import { createManualTimers } from '../resilience/manual-timers.ts';
 import {
     createInboundTestMessage,
     createInboundTestRuntime,
@@ -165,6 +167,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
         let nowMs = NOW_MS;
         const engine = new InboxOutboxEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'al-outbound:counts',
             port,
             queueEngine: engine,
@@ -198,6 +201,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
         const claimed: string[] = [];
         const engine = new InboxOutboxEngine();
         const handler = new ALWorkHandler({
+            timers: createManualTimers(0),
             workerId: 'al-outbound:external-wake',
             port,
             queueEngine: engine,
@@ -230,7 +234,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
 });
 
 describe('outbound default send IndexedDB volume', () => {
-    it('sends one durable message in 11 al-admission and 9 al-work operations', async () => {
+    it('sends one durable message in 10 al-admission and 9 al-work operations', async () => {
         const observer = createCountingIndexedDbOperationObserver();
         // The lane clock stands still, so the send's batch finds the sweep windows the bootstrap spent still closed.
         const laneNowMs = Date.now();
@@ -254,8 +258,9 @@ describe('outbound default send IndexedDB volume', () => {
         // These figures protect the default send's admission and work I/O budget.
         expect(
             counts.byOwner['al-admission'],
-            'one default send spends 11 al-admission operations: its decision read reads its message version too'
-        ).toBe(11);
+            'one default send spends 10 al-admission operations: its decision read reads its message version too, and ' +
+                'no NACK history'
+        ).toBe(10);
         expect(
             counts.byOwner['al-work'],
             'one default send spends 9 al-work operations: its decision read holds the effect row ' +
@@ -276,7 +281,7 @@ describe('outbound volatile send IndexedDB volume', () => {
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'outbound-volatile-send' }),
             volatileStores: createVolatileALOutboundRuntimeStores({
                 decodePrepared: decodeOutboundTestPayload
-            }, budget),
+            }, createVolatileALOutboundMemory({}, budget)),
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
@@ -378,7 +383,7 @@ describe('an idle durable outbound owner beside a volatile send', () => {
         const sent: string[] = [];
         const runtime = createDefaultOutboundTestRuntime({
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'outbound-cold-durable-owner' }),
-            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, undefined),
+            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, undefined)),
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
@@ -418,7 +423,7 @@ describe('an idle durable outbound owner beside a volatile send', () => {
         const sent: string[] = [];
         const runtime = createDefaultOutboundTestRuntime({
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'outbound-idle-durable-owner' }),
-            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, undefined),
+            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, undefined)),
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
@@ -588,6 +593,7 @@ async function readCompletedBatchReleaseOperations(claimCount: number): Promise<
         onBatchSettled = resolve;
     });
     const handler = new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: 'al-outbound:batched-release',
         port,
         queueEngine: engine,

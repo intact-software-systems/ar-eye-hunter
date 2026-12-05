@@ -8,6 +8,9 @@ import {
 
 import { decodeStringLeaves } from '@shared-test/rallar-bb-test/browser/browser-command-placeholders.ts';
 import { hasAuthoredAlmReloadCheckpoints } from '@shared-test/rallar-bb-test/conformance/alm/alm-reload-pair.ts';
+import { computePublicationWorkloadPlan } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/compute-publication-workload-plan.ts';
+import { PUBLICATION_WORKLOAD_FRAME_TYPE_ID } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/to-publication-workload-payload.ts';
+import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
 import { computeDistributedRunTerminalTimeoutSeconds } from '@shared-test/rallar-bb-test/distributed-recipe-targeting/compute-distributed-run-terminal-timeout-seconds.ts';
 import {
     computeDistributedRunRootBudgetMs,
@@ -27,7 +30,9 @@ import {
     HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER,
     HETZNER_DISTRIBUTED_MANIFEST_GREEN_ORDER
 } from '../../../apps/rallar-black-box/src/hetzner/hetzner-manifest-entry.ts';
+import { PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT } from '../../../apps/rallar-black-box/src/hetzner/publication-workload-manifest-entries.ts';
 import { createWorldFleetDistributedManifestCatalog } from '../../../apps/rallar-black-box/src/world-fleet-distributed-manifests.ts';
+import { toHetznerRunManifestPrincipalAgentIds } from '../../../scripts/hosted-rallar/actions/resolve-hetzner-run-manifest-principals.mjs';
 import { toHetznerManifestCommands, toHetznerRecipeCommands } from './hetzner-manifest-test-commands.ts';
 
 interface ExpectedStream {
@@ -91,6 +96,36 @@ function toBoundedWorstCaseTerminalSeconds(manifest: RallarBlackBoxDistributedRu
         worstCaseSeconds,
         computeRootBoundTerminalTimeoutSeconds({ rootBudgetMs, ackTimeoutMs: manifest.ackTimeoutMs, barrier: manifest.barrier })
     );
+}
+
+/**
+ * The granted point's manifest runs each recipe on agents of its own, as many as the point's plan gives its role, and
+ * names the principal of every agent its owner grants: each agent but the owner itself and the non-holders.
+ */
+function expectPublicationWorkloadRoleMap(manifest: RallarBlackBoxDistributedRunManifest): void {
+    const { parameters } = PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT;
+    const plan = computePublicationWorkloadPlan(parameters);
+    const roles = manifest.targetPolicy.mode === 'role-map' ? manifest.targetPolicy.roles : {};
+    const agentIdsOf = (role: string): readonly string[] => roles[`publication-workload-room-1-${role}`] ?? [];
+
+    expect(manifest.recipes.map((selection) => selection.role)).toEqual(manifest.recipes.map((selection) => selection.recipeId));
+    expect(Object.keys(roles)).toEqual(manifest.recipes.map((selection) => selection.recipeId));
+    expect(Object.values(roles).flat()).toEqual(Array.from(new Set(Object.values(roles).flat())));
+    expect({
+        publisher: agentIdsOf('publisher').length,
+        subscriber: agentIdsOf('subscriber').length,
+        'unsubscribed-holder': agentIdsOf('unsubscribed-holder').length,
+        'non-holder': agentIdsOf('non-holder').length
+    }).toEqual({
+        publisher: parameters.publisherCount,
+        subscriber: plan.stableSubscriberCount,
+        'unsubscribed-holder': plan.unsubscribedHolderCount,
+        'non-holder': plan.nonHolderCount
+    });
+    expect(Object.values(roles).flat()).toHaveLength(plan.agentCount);
+    const owner = agentIdsOf('publisher')[0];
+    const grantees = Object.values(roles).flat().filter((agentId) => agentId !== owner && !agentIdsOf('non-holder').includes(agentId));
+    expect(toHetznerRunManifestPrincipalAgentIds(manifest)).toEqual([...grantees].sort());
 }
 
 function toHostedTerminalTimeoutSeconds(manifest: RallarBlackBoxDistributedRunManifest): number {
@@ -192,7 +227,8 @@ describe('Hetzner distributed manifest catalog', () => {
             'apps/rallar-black-box/manifests/hetzner/21-alm-conformance-50-agent-30s.json',
             'apps/rallar-black-box/manifests/hetzner/22-alm-conformance-3-agent.json',
             'apps/rallar-black-box/manifests/hetzner/23-rtc-messages-principal-15-agent-78m-2hz-tree.json',
-            'apps/rallar-black-box/manifests/hetzner/24-view-push-2-agent.json'
+            'apps/rallar-black-box/manifests/hetzner/24-view-push-2-agent.json',
+            'apps/rallar-black-box/manifests/hetzner/25-publication-workload-granted-5-agent-30s.json'
         ]);
         expect(diagnosticPaths.filter((filePath) => !filePath.includes('/matrix/'))).toEqual([
             'apps/rallar-black-box/manifests/hetzner/diagnostic/alm-conformance-6-agent-30s.json',
@@ -260,6 +296,9 @@ describe('Hetzner distributed manifest catalog', () => {
                     'receiver',
                     'recipient-b'
                 ]);
+            }
+            else if (entry.manifest.metadata.family === 'publication-workload') {
+                expectPublicationWorkloadRoleMap(manifest);
             }
             else if (
                 entry.filePath.includes('rtc-messages-principal-') ||
@@ -336,15 +375,16 @@ describe('Hetzner distributed manifest catalog', () => {
             if (['alm-conformance', 'alm-scale'].includes(String(entry.manifest.metadata?.family))) {
                 continue;
             }
+            // The publication workload's granted point sends its own frame type on its granted topic.
+            const selector = entry.manifest.metadata?.family === 'publication-workload'
+                ? { typeId: PUBLICATION_WORKLOAD_FRAME_TYPE_ID, topicId: PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID }
+                : { typeId: 'black-box.group.multicast.position', topicId: 'black-box.group.multicast.position' };
             for (const command of toHetznerManifestCommands(entry.manifest)) {
                 if (command.kind !== 'rtc.connect' || command.transport !== 'messages.rtc') {
                     continue;
                 }
 
-                expect(command.rallar, entry.filePath).toMatchObject({
-                    typeId: 'black-box.group.multicast.position',
-                    topicId: 'black-box.group.multicast.position'
-                });
+                expect(command.rallar, entry.filePath).toMatchObject(selector);
             }
         }
     });

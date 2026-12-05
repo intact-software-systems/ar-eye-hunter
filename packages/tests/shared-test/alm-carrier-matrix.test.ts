@@ -331,6 +331,7 @@ const EXPECTED_OUTCOMES = {
         rtc: toRefusedByTheReceiver('frame', 'invalid-signature'),
         'rtc-with-ws-fallback': toRefusedByTheReceiver('frame', 'invalid-signature')
     },
+    'forged-ordered-sequence': { ws: NOT_APPLICABLE, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED },
     'receipt-without-proof': {
         ws: NOT_APPLICABLE,
         rtc: toRefusedByTheReceiver('receipt', 'missing-proof'),
@@ -352,7 +353,32 @@ const EXPECTED_OUTCOMES = {
         rtc: toRefusedBy('peer', 'resync-required'),
         'rtc-with-ws-fallback': toRefusedBy('peer', 'resync-required')
     },
-    'snapshot-floor-catch-up': { ws: DELIVERED, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED }
+    'snapshot-floor-catch-up': { ws: DELIVERED, rtc: DELIVERED, 'rtc-with-ws-fallback': DELIVERED },
+    'ordered-track-past-its-rate': {
+        ws: toRefusedBy('origin', 'capacity'),
+        rtc: toRefusedBy('origin', 'capacity'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'capacity')
+    },
+    'granted-topic-send-without-grant-row': {
+        ws: toRefusedBy('origin', 'no-publish-grant'),
+        rtc: toRefusedBy('origin', 'no-publish-grant'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'no-publish-grant')
+    },
+    'live-publication-on-outbox-topic': {
+        ws: toRefusedBy('origin', 'unsupported'),
+        rtc: toRefusedBy('origin', 'unsupported'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'unsupported')
+    },
+    'payload-over-declared-topic-limit': {
+        ws: toRefusedBy('origin', 'oversized'),
+        rtc: toRefusedBy('origin', 'oversized'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'oversized')
+    },
+    'topic-ws-does-not-carry': {
+        ws: toRefusedBy('origin', 'unsupported'),
+        rtc: DELIVERED,
+        'rtc-with-ws-fallback': DELIVERED
+    }
 } as const;
 
 const LEFT_SENDER_CELL =
@@ -486,6 +512,9 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['granted-rtc-revoked-publisher', ['rtc', 'rtc-with-ws-fallback']],
     ['granted-rtc-missing-proof', ['rtc']],
     ['granted-rtc-forged-sender', ['rtc']],
+    ['room-rtc-missing-proof', ['rtc', 'rtc-with-ws-fallback']],
+    ['room-rtc-forged-sender', ['rtc', 'rtc-with-ws-fallback']],
+    ['room-rtc-forged-ordered-sequence', ['rtc', 'rtc-with-ws-fallback']],
     ['unsigned-ack-refused', ['rtc', 'rtc-with-ws-fallback']],
     ['forged-recipient-ack', ['rtc']],
     ['reply-correlated', ['ws', 'rtc', 'rtc-with-ws-fallback']],
@@ -493,7 +522,11 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['reply-first-wins', ['ws']],
     ['fenced-rejection', ['ws']],
     ['ordering-resync', ['ws', 'rtc', 'rtc-with-ws-fallback']],
-    ['fenced-catch-up', ['ws', 'rtc']]
+    ['fenced-catch-up', ['ws', 'rtc']],
+    ['ordered-track-rate', ['ws', 'rtc', 'rtc-with-ws-fallback']],
+    ['granted-topic-send-without-grant', ['ws', 'rtc', 'rtc-with-ws-fallback']],
+    ['live-publication-on-outbox-topic', ['ws', 'rtc', 'rtc-with-ws-fallback']],
+    ['payload-over-declared-topic-limit', ['ws', 'rtc', 'rtc-with-ws-fallback']]
 ];
 
 describe('resolveAlmCarrierMatrixCellCarriers', () => {

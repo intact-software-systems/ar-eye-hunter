@@ -20,7 +20,7 @@ import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbou
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import * as shared from '@shared/mod.ts';
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
@@ -329,8 +329,8 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
                 delivered.push(message.id.msgId);
             }
         });
-        const first = createMulticast({ seq: 1, acknowledgeSubtree: false });
-        const second = createMulticast({ seq: 2, acknowledgeSubtree: false });
+        const first = await signAsOrigin(createMulticast({ seq: 1, acknowledgeSubtree: false }));
+        const second = await signAsOrigin(createMulticast({ seq: 2, acknowledgeSubtree: false }));
 
         await fixture.receive(second, 'peer-1');
 

@@ -279,6 +279,7 @@ it.each(BACKEND_KINDS)('states the peers an accepted acknowledgement confirms ov
             expectedRecipientPeerIds: ['peer-1', 'peer-2'],
             confirmedRecipientPeerIds: ['peer-1'],
             unconfirmedRecipientPeerIds: ['peer-2'],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: false,
             traceId: 'trace-outbound-runtime-test-fixture'
@@ -295,6 +296,7 @@ it.each(BACKEND_KINDS)('states the peers an accepted acknowledgement confirms ov
             expectedRecipientPeerIds: ['peer-1', 'peer-2'],
             confirmedRecipientPeerIds: ['peer-1', 'peer-2'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true,
             traceId: 'trace-outbound-runtime-test-fixture'

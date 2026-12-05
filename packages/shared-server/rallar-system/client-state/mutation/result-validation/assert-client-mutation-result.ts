@@ -111,7 +111,8 @@ function assertAppliedWriteResult(value: ValidationRecord): void {
             'viewPublication',
             'viewObservations',
             'viewWatchCleanup',
-            'principalAudienceSessionIds',
+            'ownAudienceSessionIds',
+            'coMemberAudienceSessionIds',
             'persistence'
         ],
         'Client mutation computed'
@@ -126,23 +127,26 @@ function assertAppliedWriteResult(value: ValidationRecord): void {
             'Client mutation computed.idempotency'
         );
     }
-    if (!Array.isArray(value.stateSync) || value.stateSync.length !== 2) {
-        rejectClientMutation('Client mutation computed stateSync must contain snapshot and event');
-    }
-    if (!Array.isArray(value.outbox) || value.outbox.length < 2) {
-        rejectClientMutation('Client mutation computed outbox must contain snapshot and event');
-    }
-    const principalAudienceSessionIds = value.principalAudienceSessionIds;
     if (
-        !Array.isArray(principalAudienceSessionIds) ||
-        principalAudienceSessionIds.some((sessionId) => typeof sessionId !== 'string' || sessionId.length === 0) ||
-        principalAudienceSessionIds.some((sessionId, index) =>
-            index > 0 && sessionId <= principalAudienceSessionIds[index - 1]!
-        )
+        !isSortedSessionIdList(value.ownAudienceSessionIds) || !isSortedSessionIdList(value.coMemberAudienceSessionIds)
     ) {
         rejectClientMutation('Client mutation computed principal audience is invalid');
     }
+    const coMemberViewCount = value.coMemberAudienceSessionIds.length === 0 ? 0 : 1;
+    if (!Array.isArray(value.stateSync) || value.stateSync.length !== 2 + coMemberViewCount) {
+        rejectClientMutation('Client mutation computed stateSync must contain snapshot, event and any co-member view');
+    }
+    if (!Array.isArray(value.outbox) || value.outbox.length < 1 + coMemberViewCount) {
+        rejectClientMutation('Client mutation computed outbox must contain the event and any co-member view');
+    }
     assertClientPersistenceShape(value.persistence);
+}
+
+function isSortedSessionIdList(value: ValidationValue): value is readonly string[] {
+    return Array.isArray(value) &&
+        value.every((sessionId, index) =>
+            typeof sessionId === 'string' && sessionId.length > 0 && (index === 0 || sessionId > value[index - 1]!)
+        );
 }
 
 function assertClientRecordCandidates(value: ValidationRecord): void {

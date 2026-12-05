@@ -25,9 +25,19 @@ session: a bearer token and the `x-client-id` header of a client named in `AUTH_
   (`RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY` in
   [`alm-receipt-diagnostics.ts`](../packages/shared-server/rallar-system/observability/alm-receipt-diagnostics.ts)).
 - `almInbound.losses.lostParks`: parked messages whose park failed ([Parked messages](#parked-messages)).
+- `almInbound.losses.droppedIdentityConflictNacks`: `identity-conflict` NACKs dropped because the refused control's
+  socket was not on the instance, or because the carrier refused the hand-off. Each answers a control refused because a parked control of other content holds its
+  identity; it is sent live only and no row is written for it. A count that rises names a sender reusing control ids.
 - `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
 - `almCapacity.counts`: what each capacity limit would refuse, counted and not enforced
   ([Capacity counters](#capacity-counters)).
+- `appOutbox.exhaustedRowsByType`: the outbox rows whose last attempt (of 20) failed, by the type of work they
+  carry, such as `GROUP_PRESENCE_SUMMARY`; each is also logged once as `Outbox row exhausted its attempts` with its
+  type, queue and attempt count. A counted row's work is not done and nothing retries it: for a presence summary,
+  members keep their summary until the room's next presence or membership change. The count is held in memory, so
+  a restart resets it and each instance counts only the rows it ran; a row whose lease ran out on its last attempt
+  is not counted. A count that rises means that work fails on every attempt: read the logged failures of that
+  type, then check database availability and the instance's load.
 - `alm.deliveredMarkers`: the unexpired delivered markers in the shared inbound store. This one is
   read from the database, so it is the same on every instance.
 
@@ -269,11 +279,11 @@ Receivers of one ordered track stop getting its messages, or get them seconds la
     repair that may not come.
   - A recipient's gap NACK for a hop-ordered send on the live path is refused; an unreceipted
     hop-ordered send's missed copy is not repaired (limit 3).
-  - A track faster than the ruled ceiling. Ruled 2026-11-29: one hop-ordered track faster than
-    about 3 messages a second, sent from a browser, is not a 1.0 mode, and a fast ordered stream
-    uses edge order. The figure was measured on builds before `main` as merged.
+  - A track faster than the ruled ceiling, about 2 messages a second at +5 ms on `main`. A
+    browser refuses its own send past 2 a second, burst 2, on one track (`capacity`,
+    `ordered-track-rate`), so such a track comes from a client without that check (a modified
+    client, or a tab on an older bundle). The WS server's caps do not rate one track yet.
 - What to do: check database latency and `lostParks`; move a fast ordered stream to edge order.
-  Open: #1002 designs the typed refusal of a hop-ordered track faster than the ceiling.
 
 ### A parked control
 
@@ -341,6 +351,9 @@ A sender reads `timed-out`, naming recipients that did not confirm.
   - No live publication on this API, so nothing is resent (limit 5).
   - A receipted send that names no deadline is never resent (limit 9).
   - A recipient lost with a crashed server stays expected (limit 6).
+  - A session whose presence lease lapsed stays present, and expected, until the presence sweep
+    removes it; the sweep runs every 60 s and its interval is not configurable
+    ([limits page, Delivery and repeats](rallar-alm-limits.md#delivery-and-repeats)).
 - What to do: compare `unconfirmedPeerIds` with who is connected; check instance restarts and
   `droppedCounts`. A `timed-out` receipt can name a recipient that has the message, so an
   application must not treat it as proof of non-delivery
@@ -394,7 +407,15 @@ On the server:
 - Always on, with no switch: the receipt losses, the park losses, the receipt diagnostics of the
   last 256 messages, and the WS delivery and outbound diagnostics, which feed the group formation
   metrics (`wsLiveResend`, `wsOutboundRejectedWorkCount`;
-  [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)).
+  [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)), and
+  `wsRoomPublicationNoRecipientCount`
+  ([`create-default-rallar-server.ts`](../apps/api-v1/src/composition/create-default-rallar-server.ts)).
+  `wsRoomPublicationNoRecipientCount` counts the room publications sent live-only (fanout
+  `live-only`, not through the outbox) whose audience, when the WS server read it, named no
+  session but the sender's own, so they reached nobody else; only a server with `database.pubSub`
+  `postgres` publishes live notices and counts them, and a room publication sent on the outbox is
+  never counted. It is non-zero in normal use, as a member alone in a room sends to nobody else, so
+  it explains a missing delivery after the fact and is no alarm.
 - The middleware accepts an inbound diagnostics sink (`wsInboundDiagnostics` in
   [`rallar-middleware-construction.ts`](../packages/shared-server/rallar-system/middleware/rallar-middleware-construction.ts)),
   but api-v1 wires none, and no setting turns it on.
@@ -414,9 +435,29 @@ In the browser, an application passes diagnostics ports with
 they are not diagnostics. `rallar.messages.readUsage()` reads the session's volatile bound and
 ordering counters at any time while connected.
 
-Open: #999 adds a `message-end-stored` outbound diagnostic, shared by the browser and the server,
-stated once a cancelled or ended message's end is stored.
+`message-end-stored` (outbound) is stated once a cancelled or handed-over message's end is stored in
+the durable lane: `committed` by its own commit, or `retained` as a pending `end-message` row that
+any later batch runs first (#999, D790). An end that found nothing to end states nothing, and so
+does a memory lane's. A runtime composed without stores has a memory-backed durable lane, which
+states it for an end that does not outlive the runtime.
+
+`held-send-expired` (outbound) is stated once per message by a browser lane when a send it released
+held, or for a retry, reached the message deadline, before the lane claimed it again or during the
+attempt of that claim; the handle settles `expired`. A copy the lane never held, released after
+the statement, can state it a second time. Check what held it: the carrier that answered `not-ready`
+(an RTC channel not open, a WS socket not ready), the authority that was not ready (`effectKind`
+`admit-message` or `dequeue-message`), or, for a send waiting to retry, the attempts before it that
+failed or threw (their `attempt-settled` facts with `willRetry`). The WS server's lane never states it.
 
 ## Deploys
 
 Follow the [upgrade rule](rallar-alm-upgrade-rule.md#the-rule). Web and API deploy together.
+
+Keep every API host's clock in sync with the PostgreSQL host: a queue retry's due time is written
+from the API process's clock and compared with the database's, so each retry comes early or late by
+the drift between them ([limits page, Delivery and repeats](rallar-alm-limits.md#delivery-and-repeats);
+ruled to change, plan item 30).
+
+Every API process's outbox worker claims every `WS_OUTBOX` row in its database, whatever store
+namespace wrote it. Never point two deployments or two test runs at one database
+([room-send cell, "Running it"](../apps/api-v1/scripts/perf/alm-room-send/README.md#running-it)).

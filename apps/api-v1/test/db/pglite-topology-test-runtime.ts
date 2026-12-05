@@ -103,7 +103,7 @@ export function submitPGliteTopologyCommand(
         : command.operation === 'deleteOverride'
         ? AppInboxType.TOPOLOGY_OVERRIDE_DELETE
         : AppInboxType.TOPOLOGY_RECONFIGURE;
-    return appGroup.processAuthenticatedEntryUntilCompletionResult(
+    return appGroup.writeAuthenticatedEntryUntilCompletionResult(
         {
             type,
             traceId: 'trace-app-inbox-fixture',
@@ -469,6 +469,7 @@ export function topologyGroupSnapshotWithSessions(
         generationId: `generation-${sessionId}`,
         connectionGenerationId: `ws-generation-${sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: nowEpochMs - 1_000,
         connectedAtEpochMs: nowEpochMs - 1_000,
         lastHeartbeatAtEpochMs: nowEpochMs,
@@ -517,6 +518,7 @@ export function topologyGroupSnapshotWithSessionIds(
         generationId: `generation-${sessionId}`,
         connectionGenerationId: `ws-generation-${sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: nowEpochMs - 100,
         connectedAtEpochMs: nowEpochMs - 100,
         lastHeartbeatAtEpochMs: nowEpochMs,

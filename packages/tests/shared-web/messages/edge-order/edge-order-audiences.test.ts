@@ -9,6 +9,7 @@ import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-co
 
 import {
     createEdgeOrderPage,
+    EDGE_ORDER_TEST_GRANTED_MOVES,
     EDGE_ORDER_TEST_MOVES,
     EDGE_ORDER_TEST_ROOM,
     type EdgeOrderPage,
@@ -95,7 +96,7 @@ describe('an edge-ordered room channel: narrowed audiences', () => {
 
     it.each<['ws' | 'rtc']>([['ws'], ['rtc']])('names the room in the envelope of a granted channel\'s send over %s', async (carrier) => {
         const alice = createEdgeOrderPage({ sessionId: 'alice-session' });
-        const granted = alice.messages.room<EdgeOrderTestMove>({ ...EDGE_ORDER_TEST_MOVES, access: 'granted' });
+        const granted = alice.messages.room<EdgeOrderTestMove>(EDGE_ORDER_TEST_GRANTED_MOVES);
 
         await (carrier === 'rtc' ? granted.sendRtc({ n: 1 }) : granted.sendWs({ n: 1 }));
 

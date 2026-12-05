@@ -16,7 +16,7 @@ export class GroupStateInboxService {
                 decodeCommand: (value) => value,
                 encodeResult: (result) => result,
                 handle: async (_command, context) =>
-                    await this.groupStateInboxHandler.processGroupStateMutation(context)
+                    await this.groupStateInboxHandler.writeQueuedGroupStateMutation(context)
             });
         }
         this.handlers.registerHandler({

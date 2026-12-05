@@ -19,6 +19,7 @@ import { FAULT_TIMEOUT_MS } from './alm-conformance-fault-commands.ts';
 import type { AlmConformanceReceiptRoles } from './alm-conformance-receipt-commands.ts';
 import type { AlmConformanceRole } from './alm-conformance-roles.ts';
 import type {
+    AlmCellResettle,
     AlmConformanceCellRoom,
     AlmConformanceContinuationDefinition,
     AlmConformanceLaneFamily,
@@ -42,6 +43,7 @@ import {
 import { toAlmRecipeRunExtensionMetadata } from './alm-recipe-run-extension.ts';
 import type { AlmReloadCheckpoint } from './alm-reload-pair.ts';
 import { toAlmCellCommandPrefix } from './cell/to-alm-cell-command-prefix.ts';
+import { computeAlmCellResettlesBudgetMs } from './cell/to-alm-cell-resettled-rest.ts';
 import { toAlmCellSettledBody } from './cell/to-alm-cell-settled-body.ts';
 import { toCellHistoryMarkedCommands } from './cell/to-cell-history-marked-commands.ts';
 import { resolveAlmConformancePrincipals } from './resolve-alm-conformance-principals.ts';
@@ -96,6 +98,9 @@ import { grantedRtcReceiptedDelivered } from './scenarios/granted-rtc/granted-rt
 import { grantedRtcRelayOnly } from './scenarios/granted-rtc/granted-rtc-relay-only.ts';
 import { grantedRtcRevokedPublisher } from './scenarios/granted-rtc/granted-rtc-revoked-publisher.ts';
 import { grantedRtcUnicastDelivered } from './scenarios/granted-rtc/granted-rtc-unicast-delivered.ts';
+import { handOverMidStream } from './scenarios/hand-over/hand-over-mid-stream.ts';
+import { handOverTrackOrder } from './scenarios/hand-over/hand-over-track-order.ts';
+import { handOverWsLegReorder } from './scenarios/hand-over/hand-over-ws-leg-reorder.ts';
 import { leaderConfirms } from './scenarios/leader-ack/leader-confirms.ts';
 import { leaderOutsideList } from './scenarios/leader-ack/leader-outside-list.ts';
 import { noLeaderRefused } from './scenarios/leader-ack/no-leader-refused.ts';
@@ -130,10 +135,16 @@ import { replyCorrelated } from './scenarios/reply/reply-correlated.ts';
 import { replyFirstWins } from './scenarios/reply/reply-first-wins.ts';
 import { replyTimeoutLate } from './scenarios/reply/reply-timeout-late.ts';
 import { replyUndelivered } from './scenarios/reply/reply-undelivered.ts';
+import { roomRtcForgedOrderedSequence } from './scenarios/room-rtc/room-rtc-forged-ordered-sequence.ts';
+import { roomRtcForgedSender } from './scenarios/room-rtc/room-rtc-forged-sender.ts';
+import { roomRtcMissingProof } from './scenarios/room-rtc/room-rtc-missing-proof.ts';
 import { serverCommand } from './scenarios/server-command.ts';
 import { serverOrderedEntry } from './scenarios/server-ordered-entry.ts';
 import { serverOriginated } from './scenarios/server-originated.ts';
 import { storageUnavailable } from './scenarios/storage-unavailable.ts';
+import { grantedTopicSendWithoutGrant } from './scenarios/topic-policy/granted-topic-send-without-grant.ts';
+import { livePublicationOnOutboxTopic } from './scenarios/topic-policy/live-publication-on-outbox-topic.ts';
+import { payloadOverDeclaredTopicLimit } from './scenarios/topic-policy/payload-over-declared-topic-limit.ts';
 import { subscriptionDelivery } from './scenarios/topic-subscription/subscription-delivery.ts';
 import { subscriptionOrderedEntry } from './scenarios/topic-subscription/subscription-ordered-entry.ts';
 import { subscriptionOrderedOmission } from './scenarios/topic-subscription/subscription-ordered-omission.ts';
@@ -145,6 +156,7 @@ import { unicastFallback } from './scenarios/unicast-fallback.ts';
 import { capacityAge } from './scenarios/volatile-bound/capacity-age.ts';
 import { capacityTracks } from './scenarios/volatile-bound/capacity-tracks.ts';
 import { capacity } from './scenarios/volatile-bound/capacity.ts';
+import { orderedTrackRate } from './scenarios/volatile-bound/ordered-track-rate.ts';
 import { volatileDefault } from './scenarios/volatile-default.ts';
 import { wsUnicastReceipt } from './scenarios/ws-unicast-receipt.ts';
 
@@ -216,6 +228,8 @@ interface AlmConformanceRecipeInput extends AlmConformanceCellPartsInput {
     readonly unconfirmedReceiptRole: AlmConformanceRole | undefined;
     /** Set on every role of a scenario whose longest step outlasts the lane's ordinary recipe budget. */
     readonly recipeRunExtensionMs: number | undefined;
+    /** The definition's mid-body re-settles, which only a barriered cell runs; empty when it declares none. */
+    readonly resettles: readonly AlmCellResettle[];
 }
 
 interface AlmConformanceRoleCell {
@@ -268,6 +282,8 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     fallbackWithinDeadline,
     receiptExhaustedFallback,
     noFallbackAfterDeadline,
+    handOverWsLegReorder,
+    handOverTrackOrder,
     wsUnicastReceipt,
     roomLessUnicastReceipt,
     unicastFallback,
@@ -278,6 +294,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     capacity,
     capacityAge,
     capacityTracks,
+    orderedTrackRate,
     replyCorrelated,
     replyTimeoutLate,
     replyUndelivered,
@@ -295,6 +312,9 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     grantedRtcReceiptedDelivered,
     grantedRtcRevokedPublisher,
     grantedRtcUnicastDelivered,
+    grantedTopicSendWithoutGrant,
+    livePublicationOnOutboxTopic,
+    payloadOverDeclaredTopicLimit,
     backpressureHandsOver,
     backpressureRefused,
     backpressureDeferred,
@@ -305,6 +325,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     fencedDelivery,
     fencedCatchUp,
     fencedRejection,
+    handOverMidStream,
     principalDelivery,
     fixedListDelivery,
     edgeOrderAudiences,
@@ -331,6 +352,9 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     grantedRtcListDelivered,
     grantedRtcListNonHolder,
     grantedRtcListLaneRoles,
+    roomRtcMissingProof,
+    roomRtcForgedSender,
+    roomRtcForgedOrderedSequence,
     receiptedRelayPath,
     grantedRtcRelayOnly,
     grantedRtcOrderedRelay,
@@ -537,12 +561,16 @@ function toRoleCells(
             ...diagnostics,
             commands,
             roomTopology,
+            orderedTrackRate: definition.orderedTrackRate?.roles.includes(role) === true
+                ? definition.orderedTrackRate.figure
+                : undefined,
             receiptRoles: role === 'sender' ? definition.toReceiptRoles?.(input.carrier) : undefined,
             reloadCheckpoint: definition.toReloadCheckpoint?.(step),
             relayedReceiptOrigins: role === 'sender' ? definition.relayedReceiptOrigins : undefined,
             relayedGapRenewalOrigins: role === 'sender' ? definition.relayedGapRenewalOrigins : undefined,
             unconfirmedReceiptRole: role === 'sender' ? definition.unconfirmedReceiptRole : undefined,
-            recipeRunExtensionMs: definition.toRecipeRunExtensionMs?.(step)
+            recipeRunExtensionMs: computeRecipeRunExtensionMs(definition, step),
+            resettles: definition.resettles ?? []
         };
         return { recipeInput, parts: toAlmConformanceCellParts(recipeInput) };
     });
@@ -551,6 +579,19 @@ function toRoleCells(
         recipeInput.role,
         toRoleCell(recipeInput, parts, toAlmCellSettledBody(recipeInput, partsByRole))
     ]));
+}
+
+/**
+ * What the role's recipe runs past the lane's ordinary budget: the cell's own longest step, and in a barriered cell
+ * every re-settle's budget, which no command of its body accounts for. Undefined when neither adds anything.
+ */
+function computeRecipeRunExtensionMs(
+    definition: AlmConformanceScenarioDefinition,
+    step: AlmConformanceStepInput
+): number | undefined {
+    const ownMs = definition.toRecipeRunExtensionMs?.(step);
+    const resettlesMs = computeAlmCellResettlesBudgetMs(step, definition.resettles ?? []);
+    return ownMs === undefined && resettlesMs === 0 ? undefined : (ownMs ?? 0) + resettlesMs;
 }
 
 /** The role's recipe, its prologue then its settled body, and its parts, all with the role's principals resolved. */

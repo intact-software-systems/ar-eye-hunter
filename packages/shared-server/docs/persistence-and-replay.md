@@ -90,8 +90,10 @@ authorised socket generation. Its owner is
   1 s margin, and one poll interval. The bound is a detection bound: it covers
   finding the loss and enqueuing the closes, not running them. AppInbox then
   runs the closes at room-cleanup throughput, and room cleanups in one scope run
-  one after another (a local run of 1,000 sessions in one workspace took 87 s
-  from the lapse to the last completed close). The API runtime refuses to start
+  one after another (since #1010, 1,000 sessions of one lost server in one
+  workspace close in about 30 s locally and 50.5 s on CI from the lapse to the
+  last completed close; `lost-ws-connection-holder-closes.test.ts` asserts under
+  60 s). The API runtime refuses to start
   when its stream lease, the margin and the poll interval sum past 90 s.
 - **A connect accepted but never upgraded:** a connect the lost server accepted
   but never upgraded ends within 90 s plus the time to run one close. Its
@@ -130,13 +132,24 @@ authorised socket generation. Its owner is
   presence on its new socket.
 - **Stated limits:** presence declared without a socket ends by the lease its
   client named, 24 h when it named none; a pushed change whose queued work the
-  lost server had claimed can lag by the outbox lease, five minutes; a delayed
-  presence of a generation stamped between a survivor's close at the lapse and a
-  later-dated clean close of that generation is not refused, and presence
-  expiry removes it; when the whole host sleeps or its virtual machine is
-  paused, the process's monotonic clock can stop with it, and the process then
-  fences at its first refused renewal after it runs again, not at its local
-  deadline; the client-state row's 30-day lease stays as a backstop.
+  lost server had claimed can lag by the outbox lease, five minutes; once a
+  socket's close is recorded, a delayed presence naming its generation that the
+  generation policy admits is refused whatever its stamp (D793), and a replay of
+  an already-recorded command or a no-op of that generation completes `inactive`
+  (the same `200` and snapshot; the stored result and the metric differ), as the
+  time rule already does at or before the close; three cases stay open, each
+  ended by presence expiry: a presence naming the generation, stamped after the
+  close's instant, that commits before the close is recorded, since the close's
+  cleanup ends only presence connected and last heartbeated at or before that
+  instant and a survivor enqueues, within 90 s, a close dated at the lapse,
+  recorded when it runs; a presence the generation policy admits, stamped after
+  the recorded close, naming a generation older than the one the session's close
+  row records, as when two sockets of one session close newer first, as after a
+  later socket of the session has closed too; and a presence naming a generation
+  whose close row has been removed; when the whole host sleeps or its virtual
+  machine is paused, the process's monotonic clock can stop with it, and the
+  process then fences at its first refused renewal after it runs again, not at
+  its local deadline; the client-state row's 30-day lease stays as a backstop.
 - **Second close:** two survivors' closes of one record share their keys and
   are one entry each; a clean close and a survivor's close of one generation
   are two. Whichever runs first ends the rows and closes the guards. A close of
@@ -342,13 +355,37 @@ silent alternate path.
 `RtcTopologyReplayService` is single-flight. Startup, one-second anti-entropy
 polls, database notifications, and local commits only request work; they do not
 process entries inline. Each turn uses bounded pages through
-`RtcTopologyReplayDrain` and `RtcTopologyReplayPageProcessor`.
+`RtcTopologyReplayDrain` and `RtcTopologyReplayPageStep`.
 
 For each publisher, replay reads from the consumer cursor toward current HEAD,
 validates contiguous sequence and exact payload shape, invokes the entry
 handler, and advances the cursor transactionally. An entry handler validates
 the immutable publication but reloads current topology before delivery, so an
 old publication never becomes current authority.
+
+A capture answers `released` when, since the consumer's discovery, stream
+maintenance on any server released its cursor on a lapsed publisher that
+retains nothing, or retired that publisher. The turn skips the publisher, and
+the next discovery gives a kept stream its cursor again. An absent cursor on any
+other publisher is corruption. A cursor insert, at start or in discovery, reads
+the publisher streams before its statement-end foreign-key check, so a
+retirement that commits in between refuses it with a violation of
+`rtc_topology_replay_cursor_publisher_fk`. On that violation alone the
+repository reruns at once, up to three attempts: at start the insert statement,
+in discovery its whole transaction (lease check, insert and cursor read). A
+violation that outlasts them refuses with the database's own error.
+
+A failure in the first turn rejects the service's start. A later turn that fails
+logs a warning with the error and the publisher stream it was reading, or says
+it failed before reading one, and writes nothing; the next wake or poll runs the
+next turn. An entry handler that throws, and so stalls its publisher, logs the
+same kind of line naming that publisher. Turns run on the one-second poll and on
+every notification and local-commit wake, so a stream stuck on one entry fails
+many times a minute: each publisher stream, and discovery on its own, logs its
+first failure at once and then at most one line a minute while it keeps failing.
+That note is in memory only and bounded; a turn in which the publisher succeeds
+clears it, so the next failure logs at once. A turn cut short by shutdown logs
+nothing. A lost lease stops the service instead, through the health failure.
 
 ### Gaps and reconnects
 

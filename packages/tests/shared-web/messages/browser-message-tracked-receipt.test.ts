@@ -39,11 +39,12 @@ import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbou
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
+import { drainUntil } from '../../shared/advance-until.ts';
 import {
     acknowledgeAtOrigin,
     createOriginSnapshot,
@@ -75,6 +76,9 @@ interface DispatchHarnessPublication {
     readonly access: RallarTypedMessageChannelDefinition['access'];
     readonly permissions: GroupPublicationTopicPermissions | undefined;
 }
+
+/** The one topic the server in these tests declares granted. */
+const GRANTED_TOPIC_ID = 'room.granted-chat';
 
 interface DispatchHarnessInput {
     readonly registry: BrowserRallarDeliveryRegistry;
@@ -269,7 +273,8 @@ describe('the receipt an RTC send tracks reaches its handle (R-S3a-4)', () => {
             }
         }));
 
-        await vi.advanceTimersByTimeAsync(0);
+        // The admission signs the room send with real WebCrypto, which fake time does not run.
+        await drainUntil(() => handle.lifecycle().evidence.admittedAtMs !== undefined);
 
         expect(handle.lifecycle().evidence.admittedAtMs).toBeDefined();
         expect(handle.lifecycle()).toMatchObject({ receiptAlgo: 'hop' });
@@ -666,7 +671,7 @@ function createGrantedTopicSend(): ALMessage {
     return newALBroadcastMessage({
         createdAtEpochMs: Date.now(),
         senderId: SESSION_ID,
-        route: toRoute('feed-1'),
+        route: { ...toRoute('feed-1'), topicId: GRANTED_TOPIC_ID },
         scope: 'room',
         typeId: 'chat.message.v1',
         resource: { text: 'feed' },
@@ -710,7 +715,7 @@ function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
 }
 
 function toRoute(resourceId: string): ALMessage['route'] {
-    return { topicId: 'chat', resourceId, contextId: ORIGIN_ROOM.groupId };
+    return { topicId: 'room.chat', resourceId, contextId: ORIGIN_ROOM.groupId };
 }
 
 /** The origin WS client, connected to a native socket that accepts every frame it writes. */
@@ -752,6 +757,7 @@ async function createWsClient(
 
 function createRegistry(): BrowserRallarDeliveryRegistry {
     const registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         ...BROWSER_DELIVERY_RETENTION,
         cancel: () => {}
@@ -765,7 +771,8 @@ function createDispatchHarness({ registry, carrier, admits, publication }: Dispa
     const middleware: ApiMiddleware = createDefaultApiMiddlewareTestDouble({
         middleware: {
             ...(admits.ws === undefined ? {} : { webSocketQueueBox: { enqueueOutboxIfAbsent: admits.ws } }),
-            ...(admits.rtc === undefined ? {} : { rtcRxStreamer: { enqueueOutboxIfAbsent: admits.rtc } })
+            ...(admits.rtc === undefined ? {} : { rtcRxStreamer: { enqueueOutboxIfAbsent: admits.rtc } }),
+            wsTopicPolicy: { topics: [{ topicId: GRANTED_TOPIC_ID, participation: 'granted', fanout: 'outbox' }] }
         }
     });
     const feed = new BrowserDeliverySettlements();
@@ -780,8 +787,7 @@ function createDispatchHarness({ registry, carrier, admits, publication }: Dispa
         deliveries: registry,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => publication.permissions,
-        grantedTopics: NO_RTC_GRANTED_TOPICS
+        readPublicationPermissions: () => publication.permissions
     });
     const canFallback = admits.ws !== undefined && admits.rtc !== undefined;
     return {

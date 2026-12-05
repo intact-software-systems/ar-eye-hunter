@@ -10,6 +10,7 @@ const REQUEST: ALOutboundRepairRequest = {
     trigger: 'ack-timeout',
     repair: { enabled: true, algo: 'retransmit', maxAttempts: 3 },
     failedPeerIds: ['a', 'b', 'c'],
+    refusedPeerIds: [],
     completedHopPeerIds: [],
     missingRanges: []
 };

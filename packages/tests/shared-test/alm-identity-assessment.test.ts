@@ -1006,6 +1006,7 @@ function toTranscriptReceiptValue(handleId: string, sender: RallarBlackBoxTestRe
         expectedRecipientPeerIds: sessions([...roles.confirmed, ...roles.unconfirmed, ...roles.outsideAudience]),
         confirmedRecipientPeerIds: sessions(roles.confirmed),
         unconfirmedRecipientPeerIds: sessions(roles.unconfirmed),
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: sessions(roles.outsideAudience)
     };
 }

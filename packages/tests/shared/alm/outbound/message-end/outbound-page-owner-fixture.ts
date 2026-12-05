@@ -1,6 +1,7 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type {
     ALOutboundMessageRuntime,
+    ALOutboundRuntimeDiagnosticsSink,
     ALOutboundRuntimeStores,
     ALVolatileOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -39,7 +40,11 @@ export interface PageOwner {
  * A message whose resource id starts with `volatile` goes to the memory pair; any other to IndexedDB. The supplied
  * engine is never started, so only the test's batches run the owner's work.
  */
-export function openPageOwner(dbName: string, namespace: string): PageOwner {
+export function openPageOwner(
+    dbName: string,
+    namespace: string,
+    diagnostics?: ALOutboundRuntimeDiagnosticsSink
+): PageOwner {
     const observer = createCountingIndexedDbOperationObserver();
     const stores = createIndexedDbOutboundTestStores({ observer, namespace, dbName });
     const sent: string[] = [];
@@ -48,6 +53,7 @@ export function openPageOwner(dbName: string, namespace: string): PageOwner {
         stores,
         volatileStores,
         queueEngine: new InboxOutboxEngine(),
+        diagnostics,
         planOutgoingMessage: (msg, authority) => ({
             ...OUTBOUND_TEST_SEND_PLANNER(msg, authority),
             lane: msg.route.resourceId.startsWith('volatile') ? 'volatile' : 'durable'

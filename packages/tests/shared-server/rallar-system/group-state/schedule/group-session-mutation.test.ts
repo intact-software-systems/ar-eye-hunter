@@ -8,7 +8,7 @@ import {
 import type { ChangeGroupSessionRequest } from '@shared/api/group-sessions/group-session-schedule.ts';
 import {
     createAuthorityHarness,
-    processAuthenticated,
+    writeAuthenticated,
     requireGroupStateResult,
     SCOPE,
     type AuthorityHarness
@@ -80,7 +80,7 @@ describe('scheduled session commands through AppInbox', () => {
         const request = { ...reservation, action, requestId: 'private-' + action };
         const original = requireGroupStateResult(await change(harness, 'alice', request));
         const replay = requireGroupStateResult(
-            await processAuthenticated({
+            await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.alice,
@@ -143,7 +143,7 @@ describe('scheduled session commands through AppInbox', () => {
             })
         );
         requireGroupStateResult(
-            await processAuthenticated({
+            await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.alice,
@@ -158,7 +158,7 @@ describe('scheduled session commands through AppInbox', () => {
         );
         expect((await harness.repository.findSessionReservationsEntry(ref))?.value.principalIds).toEqual([]);
         requireGroupStateResult(
-            await processAuthenticated({
+            await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -185,7 +185,7 @@ describe('scheduled session commands through AppInbox', () => {
     it('indexes directly admitted members and preserves discovery when they become organizer', async () => {
         const harness = await createSession(30_000);
         requireGroupStateResult(
-            await processAuthenticated({
+            await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.bob,
@@ -201,7 +201,7 @@ describe('scheduled session commands through AppInbox', () => {
         expect((await harness.groupStateService.sessionDirectory.listForPrincipal(SCOPE, 'bob', null)).sessions)
             .toContainEqual(expect.objectContaining({ roomRef: ref, participation: 'admitted', isOrganizer: false }));
         requireGroupStateResult(
-            await processAuthenticated({
+            await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -224,7 +224,7 @@ describe('scheduled session commands through AppInbox', () => {
             await change(harness, 'alice', { requestId: 'reserve-revoked', action: 'reserve', expectedScheduleRevision: 1, startsAtEpochMs: null })
         );
         requireGroupStateResult(
-            await processAuthenticated({
+            await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -386,7 +386,7 @@ describe('scheduled session commands through AppInbox', () => {
 async function createSession(startOffsetMs = 3_600_000, guestBooking = false): Promise<AuthorityHarness> {
     const harness = await createAuthorityHarness(['owner', 'alice', 'bob']);
     requireGroupStateResult(
-        await processAuthenticated({
+        await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -421,7 +421,7 @@ async function readReceiptKeys(harness: AuthorityHarness): Promise<ReadonlySet<s
 }
 
 function change(harness: AuthorityHarness, principalId: string, request: ChangeGroupSessionRequest) {
-    return processAuthenticated({
+    return writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions[principalId],

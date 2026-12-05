@@ -1,9 +1,11 @@
+import { isALRoomSend } from '../../al-contracts/al-audience-narrowing.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import {
     decodeALControlMessage,
     toALControlRecipientPeerId,
     type ALAckPayload,
     type ALNackPayload,
+    type ALPeerControlMessage,
     type ALRepairPayload
 } from '../../al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
@@ -59,11 +61,7 @@ export async function readALInboundMessageAuthorization(
     source: ALInboundMessageRuntime.Source,
     receiver: ALInboundReceiver
 ): Promise<Either<ALMessageRejection, ALMessage>> {
-    if (
-        source.kind !== 'trusted-server' &&
-        (source.kind === 'ws-client' || msg.targets?.mode === 'unicast') &&
-        msg.id.senderId !== source.peerId
-    ) {
+    if (source.kind !== 'trusted-server' && isALSenderBoundToPeer(msg, source) && msg.id.senderId !== source.peerId) {
         return Either.ofLeft({ code: 'unauthorized', message: 'AL origin does not match the authenticated peer' });
     }
     if (source.kind === 'rtc-peer' && msg.targets?.mode === 'unicast' && msg.targets.toPeerId !== receiver.selfPeerId) {
@@ -85,6 +83,16 @@ export async function readALInboundMessageAuthorization(
         }
     }
     return Either.ofRight(msg);
+}
+
+/**
+ * A WS session sends only as itself. Over RTC, every copy that is no room send -- a unicast, or a copy that is
+ * room-scoped by its topic alone -- travels only over its origin's own channel, which no relay forwards; a room send's
+ * origin is proven by the publisher proof RTC requires of it instead (`isRtcPublisherProofRequired`), so no RTC copy is
+ * neither (Q6).
+ */
+function isALSenderBoundToPeer(msg: ALMessage, source: ALInboundMessageRuntime.PeerSource): boolean {
+    return source.kind === 'ws-client' || !isALRoomSend(msg);
 }
 
 /**
@@ -121,7 +129,36 @@ async function readALInboundControlRejection(
     if (source.kind !== 'ws-client' || control.type === 'receipt') {
         return NOT_THIS_RECEIVER;
     }
-    return control.type === 'ack'
-        ? await receiver.readRelayedAckRejection(control.payload, msg.id, source.authenticatedScope)
-        : await receiver.readRelayedRepairRequestRejection(control.payload, msg.id.senderId);
+    return await readALInboundRelayedControlRejection({
+        msg,
+        control,
+        readSenderScope: () => Promise.resolve(source.authenticatedScope),
+        receiver
+    });
+}
+
+/** A WS session's control addressed past this receiver, and where the scope its sender speaks in is read. */
+export interface ReadALInboundRelayedControlRejectionInput {
+    readonly msg: ALMessage;
+    readonly control: ALPeerControlMessage;
+    readonly readSenderScope: () => Promise<StateScope | undefined>;
+    readonly receiver: ALInboundReceiver;
+}
+
+/**
+ * The receiver's checks that read its current audience, for a WS session's control addressed past this receiver: its
+ * receiver ACK for the origin it names, judged in the scope `readSenderScope` answers, or its NACK or repair for that
+ * origin's row. Only an ACK reads the scope; one that answers none leaves the ACK to its admission, which finds no row.
+ */
+export async function readALInboundRelayedControlRejection(
+    input: ReadALInboundRelayedControlRejectionInput
+): Promise<ALMessageRejection | undefined> {
+    const { msg, control, readSenderScope, receiver } = input;
+    if (control.type !== 'ack') {
+        return await receiver.readRelayedRepairRequestRejection(control.payload, msg.id.senderId);
+    }
+    const senderScope = await readSenderScope();
+    return senderScope === undefined
+        ? undefined
+        : await receiver.readRelayedAckRejection(control.payload, msg.id, senderScope);
 }

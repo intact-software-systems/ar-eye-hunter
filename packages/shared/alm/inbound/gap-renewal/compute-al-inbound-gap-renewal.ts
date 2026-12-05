@@ -113,8 +113,11 @@ export function toALInboundGapRenewalEffects(
         msg: read.msg,
         plan: read.plan,
         selfPeerId: input.selfPeerId,
+        observer: read.orderingObserver,
         evictedTrack: read.observations.ordering?.evicted ?? false
     });
+    // Only a track that has delivered nothing holds a start; a gap above a position is an ordinary one.
+    const holdsStart = (read.orderingSnapshot?.lastContiguousSeq ?? 0) === 0;
     const heldStartExpireAtMs = Math.max(
         gapNack.expireAtTimestamp ?? read.nowMs + read.retention.durableEffectTtlMs,
         read.nowMs + read.orderingTrackTtlMs
@@ -129,7 +132,7 @@ export function toALInboundGapRenewalEffects(
             message: toALInboundMessageReference(read.msg),
             traceId: read.msg.id.traceId,
             signsForRecipient: isALInboundRecipientReceiptIntent(gapNack, standing),
-            heldStart: isALOrderingHeldStartRange({ range, start })
+            heldStart: holdsStart && isALOrderingHeldStartRange({ range, start })
         };
         return {
             effectId: toALInboundGapRenewalEffectId(payload),

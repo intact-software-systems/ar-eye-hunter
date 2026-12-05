@@ -9,8 +9,8 @@ import type { UpdateGroupRequest } from '@shared/api/state-types.ts';
 import {
     createAuthorityHarness,
     createRoom,
-    processAuthenticated,
     SCOPE,
+    writeAuthenticated,
     type AuthorityHarness
 } from './group-state-inbox-test-runtime.ts';
 
@@ -111,7 +111,7 @@ describe('listing changes under optimistic concurrency', () => {
 });
 
 async function updateRoom(harness: AuthorityHarness, request: UpdateGroupRequest): Promise<void> {
-    const result = await processAuthenticated({
+    const result = await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions.owner,

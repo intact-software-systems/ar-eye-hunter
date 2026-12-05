@@ -63,6 +63,8 @@ interface HarnessOptions {
     readonly timing?: RallarTimingSink;
     /** The stored planned layout a fenced command reads, when a case needs one. */
     readonly readPlannedLayoutRow?: Parameters<typeof createGroupStateService>[0]['readPlannedLayoutRow'];
+    /** The stored accepted layout a promotion or a drain reads, when a case needs one. */
+    readonly readAcceptedLayoutRow?: Parameters<typeof createGroupStateService>[0]['readAcceptedLayoutRow'];
     /** Lets a case seed durable rows before the harness is constructed. */
     readonly runtimeRepository?: FakeRuntimeStateRepository;
     /** Optional real cache boundary for inbox-to-cache convergence cases. */
@@ -91,7 +93,7 @@ export async function createAuthorityHarness(
         groupStateEventStore: database.groupEventStore,
         serviceId: 'server-12345678',
         readPlannedLayoutRow: options.readPlannedLayoutRow ?? (async () => null),
-        readAcceptedLayoutRow: async () => null,
+        readAcceptedLayoutRow: options.readAcceptedLayoutRow ?? (async () => null),
         now: options.now ?? (() => nowEpochMs),
         timing: options.timing
     });
@@ -197,7 +199,7 @@ export async function createRoom(
     displayName: string
 ): Promise<GroupStateWritten> {
     const owner = harness.sessions.owner;
-    const created = await processAuthenticated({
+    const created = await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: owner,
@@ -230,17 +232,17 @@ export async function createRoom(
     return written;
 }
 
-interface ProcessAuthenticatedInput {
+interface WriteAuthenticatedInput {
     readonly service: GroupStateInboxService;
     readonly reader: InboxQueueReader;
     readonly authority: IssuedAuthSession;
     readonly input: AuthenticatedGroupMutationEnqueue;
 }
 
-export async function processAuthenticated(
-    request: ProcessAuthenticatedInput
-): ReturnType<GroupStateInboxService['processAuthenticatedGroupEntryUntilCompletion']> {
-    const pending = request.service.processAuthenticatedGroupEntryUntilCompletion(
+export async function writeAuthenticated(
+    request: WriteAuthenticatedInput
+): ReturnType<GroupStateInboxService['writeAuthenticatedGroupEntryUntilCompletion']> {
+    const pending = request.service.writeAuthenticatedGroupEntryUntilCompletion(
         request.input,
         request.authority
     );

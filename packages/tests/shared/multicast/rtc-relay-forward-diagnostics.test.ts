@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { commitCompetingOutboundMessageCommit, loseOutboundCommitAttempts } from '../alm/outbound-runtime-test-fixture.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
 import {
     createOriginOverlay,
@@ -42,12 +44,12 @@ function createFrame(reliability: Reliability, resourceId: string): ALMessage {
 }
 
 /**
- * The copy the origin `a` hands its relay `c`: a receipted one frozen to `c` and `d` and signed with `a`'s registered
- * key, which a relay verifies before it forwards it (D756); a best-effort one as it is.
+ * The copy the origin `a` hands its relay `c`: frozen to `c` and `d` and signed with `a`'s registered key, which a
+ * relay verifies before it forwards any room send.
  */
 async function createRelayedFrame(reliability: Reliability, resourceId: string): Promise<ALMessage> {
     const frame = createFrame(reliability, resourceId);
-    return reliability === 'best-effort' ? frame : await signPublication(ROOM_PUBLICATION_CRYPTO, {
+    return await signPublication(ROOM_PUBLICATION_CRYPTO, {
         ...frame,
         targets: toOriginFrozenTargets(['c', 'd'], 4),
         constraints: { ...frame.constraints, expiresAtMs: frame.id.ts + 30_000 }
@@ -67,6 +69,10 @@ function createRelay(tree: Readonly<Record<string, readonly string[]>>, qosProvi
         neighbourPeerIds: tree.c!,
         initialOverlay: createOriginOverlay(tree.c!, tree)
     });
+}
+
+function toExpiredOriginSnapshot(snapshot: GroupSnapshot): GroupSnapshot {
+    return { ...snapshot, group: { ...snapshot.group, expiresAtEpochMs: 0 } };
 }
 
 function readForwardEvents(relay: RtcRelayOverlayFixture): readonly ALOutboundRuntimeDiagnosticsEvent[] {
@@ -188,6 +194,34 @@ describe('a relay\'s forward and its outbound diagnostics', () => {
         await relay.forward(frame, 'a');
 
         expect(readForwardEvents(relay)).toEqual([expect.objectContaining({ outcome: 'unroutable', reason: 'no-route' })]);
+    });
+
+    it('a relay whose forward waits retained pending and whose replay the room then refuses reports the refusal', async () => {
+        const relay = createRelay(CHAIN);
+        const frame = await createRelayedFrame('at-least-once', 'pending-refused');
+        loseOutboundCommitAttempts(relay.outboundAdmissionStore, async (commitBundle, losing) => {
+            // The room expires while the forward's own commit is still losing, so its replay finds no authority.
+            relay.acceptSnapshot(toExpiredOriginSnapshot(createOriginSnapshot(['a', 'c', 'd'], 5)));
+            await commitCompetingOutboundMessageCommit(commitBundle, losing);
+        });
+
+        // The forward's retained admission replays on the work engine's own timer, which is armed only after the
+        // relay's real-time signature verification: each check advances fake time until the forward settles.
+        let settled = false;
+        const forwarded = relay.forward(frame, 'a').finally(() => {
+            settled = true;
+        });
+        await vi.waitFor(() => expect(settled).toBe(true), { timeout: 4_000, interval: 50 });
+        await forwarded;
+
+        expect(readForwardEvents(relay)).toEqual([
+            expect.objectContaining({
+                kind: 'relay-forward-not-enqueued',
+                msgId: frame.id.msgId,
+                typeId: frame.payload.typeId,
+                outcome: 'refused'
+            })
+        ]);
     });
 
     it('an origin\'s own send whose planner drops it reports no relay forward', async () => {

@@ -7,7 +7,9 @@ import { toBrowserSessionALInboundRuntimeStoreId } from '@shared-web/browser/al-
 import {
     configureBrowserALRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
-    resolveBrowserSessionALInboundRuntimeStores
+    createBrowserALVolatileOutboundStores,
+    resolveBrowserSessionALInboundRuntimeStores,
+    type BrowserALVolatileOutboundStores
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import type { BrowserALStorageAvailability } from '@shared-web/browser/al-runtime/browser-al-storage-availability.ts';
 import { readApiBaseUrl } from '@shared-web/browser/api-client-config.ts';
@@ -55,6 +57,10 @@ import type {
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import {
+    ALOrderedTrackRate,
+    type ALOrderedTrackRateLimits
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { ALRuntimeStorage } from '@shared/alm/storage/al-runtime-storage.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -72,12 +78,12 @@ import { readSession } from '@shared/api/auth.ts';
 import { validateAuthoritativeGroupSnapshotList } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Command, type CommandOptions } from '@shared/cache/Command.ts';
-import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
-import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { pairKey } from '@shared/repository/rtt-repository.ts';
@@ -127,6 +133,8 @@ export interface MiddlewareInitOptions {
     readonly readVolatileSessionLimits: () => ALVolatileSessionLimits;
     /** Read once per connect, as the volatile limits are. */
     readonly readPublicationStageLimits: () => ALPublicationStageLimits;
+    /** Read once per connect, as the volatile limits are; the connect's one ordered-track ledger charges against it. */
+    readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
     readonly deliverySettlements: BrowserDeliverySettlements.Carriers;
     readonly diagnosticsPorts: RallarDiagnosticsPorts;
     /** Where both carriers' inbound runtimes hand a message they can no longer order. */
@@ -135,8 +143,6 @@ export interface MiddlewareInitOptions {
     readonly publicationCrypto: Promise<PublicationCrypto>;
     /** Built once per page over its WebCrypto; each connect's RTC overlay verifies granted frames with it. */
     readonly publicationVerifier: RtcPublicationProofVerifierPort;
-    /** The page's granted topics, whose RTC publications the overlay signs with the page's key. */
-    readonly grantedTopics: RtcGrantedTopicReader;
     /** The tab's held subscription tokens, which a granted RTC frame's local delivery reads. */
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
     readonly signal?: AbortSignal;
@@ -199,10 +205,18 @@ export interface InitialiseBrowserTransportInput {
     readonly inboundStores: ALInboundRuntimeStores;
     readonly inboundVolatileStores: ALVolatileInboundRuntimeStores;
     readonly volatileBound: BrowserSessionVolatileBound;
+    /** Built once per connect over one memory backend; the WS client and the RTC overlay each take their own pair. */
+    readonly outboundVolatileStores: BrowserALVolatileOutboundStores;
+    /**
+     * Built once per connect; both carriers' outbounds charge it, so `rtc-with-ws-fallback` cannot split a track
+     * between two buckets (R1). Its own dependency, not the volatile pairs': an ordered room send runs on the durable lane.
+     */
+    readonly orderedTrackRate: ALOrderedTrackRate;
     /** Built once per connect over the session's port; both carriers' runtimes report through it. */
     readonly inboundOrderingCounters: BrowserInboundOrderingCountersSink;
     readonly congestionEpisodes: BrowserOutboundCongestionEpisodesSink;
     readonly publicationStageLimits: ALPublicationStageLimits;
+    readonly wsTopicPolicy: RallarServerWsTopicPolicy;
     /** Built once per connect, under its claim; the WS client and the RTC overlay each take their own. */
     readonly checkpointStores: BrowserALCheckpointStores;
     /** The session's one key, which each group heartbeat registers and the RTC overlay signs with. */
@@ -211,10 +225,18 @@ export interface InitialiseBrowserTransportInput {
     readonly options: BrowserConnectOptions;
 }
 
-/** Dependencies acquired before transport construction: calibrated time, the session key and page verifier. */
+/**
+ * Dependencies acquired before transport construction: calibrated time, the session key, the page verifier and the
+ * advertised topic policy.
+ */
 export type BrowserTransportDependencies = Pick<
     InitialiseBrowserTransportInput,
-    'publicationCrypto' | 'publicationVerifier' | 'nowEpochMs' | 'workNowEpochMs' | 'rttCreationNowEpochMs'
+    | 'publicationCrypto'
+    | 'publicationVerifier'
+    | 'nowEpochMs'
+    | 'workNowEpochMs'
+    | 'rttCreationNowEpochMs'
+    | 'wsTopicPolicy'
 >;
 
 interface BrowserWebSocketTransport {
@@ -322,7 +344,8 @@ export async function initialiseMiddleware(
             rttCreationNowEpochMs: () => readBrowserServerCreationEpochMs(serverClock),
             workNowEpochMs: () => serverClock.readWorkEpochMs(),
             publicationCrypto,
-            publicationVerifier: options.publicationVerifier
+            publicationVerifier: options.publicationVerifier,
+            wsTopicPolicy: apiConfig.wsTopicPolicy
         });
         transports = await initialiseBrowserTransports(transportInput, rtcSignalingTopicId, apiConfig);
         presence = await initialiseBrowserSessionPresence(transportInput, transports);
@@ -409,6 +432,11 @@ export function createBrowserTransportInput(
             }
         ),
         volatileBound,
+        outboundVolatileStores: createBrowserALVolatileOutboundStores(clientData.sessionId, volatileBound.budget, {
+            nowMs: dependencies.nowEpochMs,
+            workNowMs: dependencies.workNowEpochMs
+        }),
+        orderedTrackRate: new ALOrderedTrackRate(options.readOrderedTrackRateLimits()),
         inboundOrderingCounters: new BrowserInboundOrderingCountersSink(options.diagnosticsPorts.inboundDiagnostics),
         congestionEpisodes: new BrowserOutboundCongestionEpisodesSink({
             diagnostics: options.diagnosticsPorts.outboundDiagnostics,
@@ -484,6 +512,8 @@ export function toBrowserMiddleware(
         | 'orderingCounters'
         | 'congestionEpisodes'
         | 'publicationStageLimits'
+        | 'orderedTrackRateLimits'
+        | 'wsTopicPolicy'
         | 'outboundDiagnostics'
         | 'groupStateDiagnostics'
     >
@@ -494,6 +524,8 @@ export function toBrowserMiddleware(
         orderingCounters: input.inboundOrderingCounters,
         congestionEpisodes: input.congestionEpisodes,
         publicationStageLimits: input.publicationStageLimits,
+        orderedTrackRateLimits: input.orderedTrackRate.limits,
+        wsTopicPolicy: input.wsTopicPolicy,
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         groupStateDiagnostics: input.options.diagnosticsPorts.groupStateDiagnostics
     };
@@ -508,7 +540,8 @@ export function toBrowserWebSocketQueueBoxInput(
         nowEpochMs: input.nowEpochMs,
         workNowEpochMs: input.workNowEpochMs,
         qosProvider: input.volatileBound.qosProvider,
-        volatileBudget: input.volatileBound.budget,
+        outboundVolatileStores: input.outboundVolatileStores.wsClient,
+        orderedTrackRate: input.orderedTrackRate,
         checkpointStores: input.checkpointStores.wsClient,
         submissionReadinessFaultPort: input.options.diagnosticsPorts.submissionReadinessFaultPort,
         clientData: input.clientData,
@@ -535,13 +568,17 @@ export function toRtcOverlayMulticastManagerInput(
         nowEpochMs: input.nowEpochMs,
         workNowEpochMs: input.workNowEpochMs,
         qosProvider: input.volatileBound.qosProvider,
-        volatileBudget: input.volatileBound.budget,
+        volatileStores: input.outboundVolatileStores.rtcOverlay,
+        orderedTrackRate: input.orderedTrackRate,
         checkpointStores: input.checkpointStores.rtcOverlay,
         durableWorkOwnership: input.options.durableWorkOwnership,
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         outboundSettlements: input.congestionEpisodes.settlements.rtc,
         faultPort: input.options.diagnosticsPorts.transportFaultPort,
-        grantedTopics: input.options.grantedTopics,
+        // The advertised policy alone makes a topic granted, whether or not the frame names a room.
+        grantedTopics: {
+            isGrantedTopic: (_, topicId) => isRallarServerWsGrantedTopic(input.wsTopicPolicy.topics, topicId)
+        },
         publicationCrypto: input.publicationCrypto,
         publicationVerifier: input.publicationVerifier,
         topicSubscriptions: input.options.topicSubscriptions,
@@ -828,7 +865,6 @@ function createBrowserGroupPeerLedger(input: InitialiseBrowserRtcTransportInput)
         localSessionId: input.clientData.sessionId,
         repositories: {
             groupCache: groupStateSnapshotsRepository.readableGroupStateSnapshotCache(),
-            clientCache: clientStateSnapshotsRepository.readableClientStateSnapshotCache(),
             plannedOverlayCache: overlaysRepository.readablePlannedOverlayCache(),
             acceptedOverlayCache: overlaysRepository.readableAcceptedOverlayCache()
         },

@@ -444,7 +444,7 @@ describe('direct resource outbox writes', () => {
 
     it('resolves logical websocket recipients only while consuming committed work', async () => {
         const producer = await createGroupDeltaProducer();
-        await producer.worker.processReservedEntry(producer.message, producer.entry);
+        await producer.worker.writeReservedEntry(producer.message, producer.entry);
         const entry = await readCommittedGroupDelta(producer);
         const proofReader = new WsOutboxProvenanceReader({ repository: producer.repository, nowMs: Date.now, readPrincipalSessionIds: async () => [] });
         const outbox = new InMemoryQueueBox();
@@ -489,7 +489,7 @@ describe('direct resource outbox writes', () => {
 
     it('treats no current websocket recipient as a post-commit delivery outcome', async () => {
         const producer = await createGroupDeltaProducer();
-        await producer.worker.processReservedEntry(producer.message, producer.entry);
+        await producer.worker.writeReservedEntry(producer.message, producer.entry);
         const entry = await readCommittedGroupDelta(producer);
         const proofReader = new WsOutboxProvenanceReader({ repository: producer.repository, nowMs: Date.now, readPrincipalSessionIds: async () => [] });
         const outbox = new InMemoryQueueBox();
@@ -722,7 +722,8 @@ function createCoalescedTopologyWork(
         timing: {
             window: { debounceMs: 0, maxWaitMs: 0 },
             replanNotBeforeEpochMs: null,
-            expectedMembersArrived: false
+            expectedMembersArrived: false,
+            sessionDrainStarted: false
         },
         senderId: 'server-1',
         origin: 'automatic',
@@ -805,6 +806,7 @@ function createGroupPresenceSession(): GroupPresenceSession {
         generationId: 'generation-alice',
         connectionGenerationId: 'ws-generation-alice',
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         disconnectedAtEpochMs: null,

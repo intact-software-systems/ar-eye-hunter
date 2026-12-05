@@ -24,6 +24,7 @@ import type {
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES,
     createDefaultWsQueueBoxClientService,
@@ -36,7 +37,7 @@ import {
 } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
+import { drainUntil } from '../../shared/advance-until.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -113,6 +114,7 @@ async function openCongestionFixture(): Promise<CongestionFixture> {
     const faults = createScriptedTransportFaultPort();
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         ...BROWSER_DELIVERY_RETENTION,
         cancel: () => {}
@@ -141,8 +143,7 @@ async function openCongestionFixture(): Promise<CongestionFixture> {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined,
-        grantedTopics: NO_RTC_GRANTED_TOPICS
+        readPublicationPermissions: () => undefined
     });
     let sequence = 0;
     return {
@@ -182,7 +183,7 @@ function createCongestionMessage(sequence: number, reliability: 'best-effort' | 
         {
             createdAtEpochMs: Date.now(),
             senderId: 'a',
-            route: { topicId: 'chat', resourceId: `congested-${sequence}`, contextId: 'room' },
+            route: { topicId: 'room.chat', resourceId: `congested-${sequence}`, contextId: 'room' },
             groupRef: ORIGIN_ROOM,
             typeId: TYPE_ID,
             resource: { sequence },
@@ -322,6 +323,8 @@ describe('an at-least-once send under backpressure, through the facade\'s admiss
         fixture.faults.inject(toBackpressureFault('rtc', 'until-cleared'));
 
         const handle = fixture.send('rtc', 'at-least-once');
+        // The admission signs the room send with real WebCrypto, which fake time does not run.
+        await drainUntil(() => handle.lifecycle().evidence.admittedAtMs !== undefined);
         await vi.advanceTimersByTimeAsync(200);
 
         // A retried attempt overwrites its row, so the not-ready outcome is read while the hold lasts.

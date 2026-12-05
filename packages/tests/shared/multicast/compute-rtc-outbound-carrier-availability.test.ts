@@ -157,12 +157,12 @@ describe('toRtcCarrierGapFrozenMessage', () => {
         });
     });
 
-    it('freezes a held granted publication to the subscribe holders its origin names', () => {
+    it('freezes a held granted publication to the subscribe holders its origin names, marked granted (Q5)', () => {
         const message = createRoomMulticast();
         const availability = computeFor({ room: createRoom(), overlay: undefined, message });
 
         expect(toRtcCarrierGapFrozenMessage(message, availability, { selfPeerId: 'a', subscribeHolders: new Set(['c']) })?.targets)
-            .toEqual({ mode: 'multicast', groupRef: ORIGIN_ROOM, recipientPeerIds: ['c'], snapshotVersion: 4 });
+            .toEqual({ mode: 'multicast', groupRef: ORIGIN_ROOM, recipientPeerIds: ['c'], snapshotVersion: 4, granted: true });
     });
 
     it('leaves the audience to the overlay plan when the carrier is available or the room is unobserved', () => {

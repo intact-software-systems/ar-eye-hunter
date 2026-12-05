@@ -160,7 +160,9 @@ describe('the work that keeps the message it names retained', () => {
             pendingAck: undefined,
             acks: [],
             nacks: [],
-            controlOwners: undefined
+            controlOwners: undefined,
+            storedMessage: undefined,
+            liveIdMarker: undefined
         },
         mutations: [{
             kind: 'set-msg-owner',
@@ -169,8 +171,7 @@ describe('the work that keeps the message it names retained', () => {
                 senderId: 'sender',
                 source: { kind: 'rtc-peer', peerId: 'sender' },
                 supersedenceKey: null,
-                deliveredLocally: false,
-                originAuthenticated: false
+                deliveredLocally: false
             },
             expireAtTimestamp: 1_000
         }],

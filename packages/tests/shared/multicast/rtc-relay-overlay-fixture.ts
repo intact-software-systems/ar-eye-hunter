@@ -36,7 +36,7 @@ import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } fro
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
@@ -58,6 +58,7 @@ import {
 } from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { reconcileGroupSnapshotAcceptedLayout } from '@shared/services/group-snapshot-rtc-sync.ts';
 import { toPublicationVerificationCrypto, type PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 import {
     createPassThroughTransportFaultPort,
@@ -135,9 +136,10 @@ export interface RtcRelayOverlayFixture {
      */
     acceptSnapshotPromotion(snapshot: GroupSnapshot, overlay: OverlayInfo): void;
     /**
-     * Accepts a group snapshot that names a new accepted layout this session does not hold planned, as when the snapshot
-     * reaches it before the layout's publication: the mismatched accepted layout is removed and the slot stays empty
-     * until `acceptOverlay` delivers the layout.
+     * Accepts a group snapshot that names a new accepted layout this session does not hold planned, as the browser's
+     * snapshot sync does when the snapshot reaches it before the layout's publication: the mismatched accepted layout is
+     * removed and the slot stays empty until `acceptOverlay` delivers the layout. A session draining in the snapshot,
+     * which that layout does not name, keeps the layout it holds.
      */
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void;
     /** Forwards `message`, received from `fromPeerId`, as the receive pipeline's relay row does, and waits for the work it queued. */
@@ -148,6 +150,8 @@ export interface RtcRelayOverlayFixture {
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
     /** Every diagnostic event the relay's own outbound runtime, which carries its forwards, emitted, in order. */
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
+    /** The store the relay's outbound runtime commits its forwards' admissions to. */
+    readonly outboundAdmissionStore: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>['admissionStore'];
     /** The relay's outbound row for a message it forwarded; absent when none is kept. */
     readOutboundMessage(msgId: string): Promise<ALStoredOutboundMessage | undefined>;
     /** The relay's outbound receipt row for a message it forwarded; absent when none is kept. */
@@ -194,11 +198,13 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     readonly delivered: ALMessage[] = [];
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
+    readonly outboundAdmissionStore: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>['admissionStore'];
 
     constructor(dependencies: RtcRelayOverlaySession.Dependencies, neighbourPeerIds: readonly string[]) {
         this.dependencies = dependencies;
         this.diagnostics = dependencies.diagnostics;
         this.outboundDiagnostics = dependencies.outboundDiagnostics;
+        this.outboundAdmissionStore = dependencies.outboundResources.admissionStore;
         const { connection, service } = dependencies;
         service.setRttReportingPeerIds([]);
         service.onAllInboxMessagesDo({
@@ -287,13 +293,13 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void {
         this.acceptSnapshot(snapshot);
-        const { overlayIds, overlayRepositories, overlays } = this.dependencies;
+        const { overlayIds, overlayRepositories, overlays, selfPeerId } = this.dependencies;
         for (const overlayId of overlayIds) {
-            reconcileAcceptedOverlayIdentity({
+            reconcileGroupSnapshotAcceptedLayout({
+                snapshot,
+                localSessionId: selfPeerId,
                 overlayId,
-                roomRef: snapshot.group,
-                acceptedIdentity: snapshot.group.acceptedLayoutIdentity ?? undefined,
-                manager: overlayRepositories
+                repositories: overlayRepositories
             });
             if (findAcceptedOverlayById(overlayId, overlayRepositories) === undefined) {
                 overlays.delete(overlayId);

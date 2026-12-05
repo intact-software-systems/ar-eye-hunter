@@ -4,13 +4,13 @@ import { onTestFinished } from 'vitest';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import { createCheckpointALOutboundRuntimeStores, createDefaultIndexedDbALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import type {
-    ALCheckpointOutboundRuntimeStores,
+import {
     ALOutboundMessageRuntime,
-    ALOutboundRuntimeDiagnosticsEvent,
-    ALOutboundRuntimeStores
+    type ALCheckpointOutboundRuntimeStores,
+    type ALOutboundRuntimeDiagnosticsEvent,
+    type ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import type { ALDurableWorkCommit, ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
@@ -20,12 +20,12 @@ import {
     createCountingIndexedDbOperationObserver,
     type CountingIndexedDbOperationObserver
 } from '@shared/persistence/indexed-db-operation-observer.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import '../../setup-browser-indexeddb.ts';
 import { GLOBAL_CHECKPOINT_TIMERS, TEST_CHECKPOINT_SETTINGS } from './checkpoint/al-checkpoint-test-support.ts';
+import { createOutboundTestDequeueDependencies } from './create-outbound-test-dequeue-dependencies.ts';
 import { createOutboundRuntimeWithWorkTask, createVolatileOutboundTestStores } from './outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-test-payload.ts';
 
@@ -55,6 +55,8 @@ export interface SessionOutboundTestRuntime<TOwnership extends ALDurableWorkOwne
     /** The admission namespace whose work type the session's runtimes share. */
     readonly namespace: string;
     readDurableProbes(): readonly ALOutboundRuntimeDiagnosticsEvent[];
+    /** Every outbound diagnostic this runtime stated, in order. */
+    readDiagnostics(): readonly ALOutboundRuntimeDiagnosticsEvent[];
 }
 
 export function createOutboundTestSession(): OutboundTestSession {
@@ -71,11 +73,13 @@ export function createOutboundTestSession(): OutboundTestSession {
 /**
  * One runtime of the session on an engine of its own: a message whose resource id starts with
  * `durable` goes to the IndexedDB lane, one starting with `checkpoint` to the checkpoint lane, any
- * other to the runtime's memory lane.
+ * other to the runtime's memory lane. A carrier send records its message, then answers once `sendGate` settles, so a
+ * test can hold the batch that sends it.
  */
 export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWorkOwnership>(
     session: OutboundTestSession,
-    ownership: TOwnership
+    ownership: TOwnership,
+    sendGate: Promise<void> = Promise.resolve()
 ): SessionOutboundTestRuntime<TOwnership> {
     const engine = new InboxOutboxEngine();
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
@@ -88,39 +92,8 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
         storageHealth: new ALStorageHealth({ storeId: session.namespace, storage: (event) => session.storage.push(event) })
     });
     const checkpointStores = createSessionCheckpointTestStores(session, ownership);
-    const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime<OutboundTestPayload>({
-            decodePreparedMessage: decodeOutboundTestPayload,
-            queueEngine: engine,
-            outbox: new InMemoryQueueBox(new Map()),
-            stores,
-            volatileStores: createVolatileOutboundTestStores(),
-            checkpointStores,
-            durableWorkOwnership: ownership,
-            carrier: 'ws',
-            recipientAuthentication: { kind: 'carrier' },
-            toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
-            readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
-            planOutgoingMessage: (msg) => ({
-                msg,
-                dropReasonCode: undefined,
-                lane: toSessionTestLane(msg.route.resourceId),
-                preparedMessages: [{ peer: 'receiver' }]
-            }),
-            sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
-                sent.push(lifecycle.canonicalMessage.route.resourceId);
-                return { status: 'sent', submissionAttempted: true };
-            },
-            diagnostics: (event) => diagnostics.push(event)
-        })
-    );
-    onTestFinished(async () => {
-        const outcomes = await Promise.allSettled([runtime.dispose(), engine.stop()]);
-        const failure = outcomes.find((outcome) => outcome.status === 'rejected');
-        if (failure?.status === 'rejected') {
-            throw failure.reason;
-        }
-    });
+    const runtime = createSessionRuntime({ engine, stores, checkpointStores, ownership, sendGate, sent, diagnostics });
+    stopOnTestFinished(runtime, engine);
     return {
         runtime,
         engine,
@@ -129,8 +102,65 @@ export function createSessionOutboundTestRuntime<TOwnership extends ALDurableWor
         stores,
         sent,
         namespace: stores.admissionStore.namespace,
-        readDurableProbes: () => diagnostics.filter((event) => event.kind === 'readiness-probe' && event.lane === 'durable')
+        readDurableProbes: () => diagnostics.filter((event) => event.kind === 'readiness-probe' && event.lane === 'durable'),
+        readDiagnostics: () => [...diagnostics]
     };
+}
+
+/** What one session runtime is built from: its engine, its stores and the lists its carrier and diagnostics fill. */
+interface SessionRuntimeInput {
+    readonly engine: InboxOutboxEngine;
+    readonly stores: ALOutboundRuntimeStores<OutboundTestPayload>;
+    readonly checkpointStores: ALCheckpointOutboundRuntimeStores<OutboundTestPayload>;
+    readonly ownership: ALDurableWorkOwnership;
+    readonly sendGate: Promise<void>;
+    readonly sent: string[];
+    readonly diagnostics: ALOutboundRuntimeDiagnosticsEvent[];
+}
+
+function createSessionRuntime(input: SessionRuntimeInput): ALOutboundMessageRuntime<OutboundTestPayload> {
+    const { engine, stores, checkpointStores, ownership, sendGate, sent, diagnostics } = input;
+    const planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['planOutgoingMessage'] = (msg) => ({
+        msg,
+        dropReasonCode: undefined,
+        lane: toSessionTestLane(msg.route.resourceId),
+        preparedMessages: [{ peer: 'receiver' }]
+    });
+    return createOutboundRuntimeWithWorkTask(() =>
+        new ALOutboundMessageRuntime<OutboundTestPayload>({
+            ...createDefaultALOutboundRuntimeResources({
+                queueEngine: engine,
+                stores,
+                volatileStores: createVolatileOutboundTestStores(),
+                checkpointStores,
+                durableWorkOwnership: ownership,
+                decodePrepared: decodeOutboundTestPayload
+            }),
+            ...createOutboundTestDequeueDependencies(planOutgoingMessage),
+            decodePreparedMessage: decodeOutboundTestPayload,
+            carrier: 'ws',
+            recipientAuthentication: { kind: 'carrier' },
+            toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
+            readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
+            planOutgoingMessage,
+            sendPreparedMessage: async (_prepared, _phase, lifecycle) => {
+                sent.push(lifecycle.canonicalMessage.route.resourceId);
+                await sendGate;
+                return { status: 'sent', submissionAttempted: true };
+            },
+            diagnostics: (event) => diagnostics.push(event)
+        })
+    );
+}
+
+function stopOnTestFinished(runtime: ALOutboundMessageRuntime<OutboundTestPayload>, engine: InboxOutboxEngine): void {
+    onTestFinished(async () => {
+        const outcomes = await Promise.allSettled([runtime.dispose(), engine.stop()]);
+        const failure = outcomes.find((outcome) => outcome.status === 'rejected');
+        if (failure?.status === 'rejected') {
+            throw failure.reason;
+        }
+    });
 }
 
 /** A session's work ownership a test hands over and whose announced commits it relays itself. */

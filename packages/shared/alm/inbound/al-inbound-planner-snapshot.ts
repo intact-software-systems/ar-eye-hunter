@@ -1,13 +1,11 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import type { ALAckPayload, ALNackPayload, ALPendingAckSnapshot } from '../../al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
-import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
-import {
-    resolveALOrderingPriorSeq,
-    type ALOrderingObservationStatus,
-    type ALOrderingTrackSnapshot
-} from '../../al-contracts/al-runtime.ts';
+import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
+import type { ALOrderingObservationStatus, ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-stores.ts';
+import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
 import { computeALOrderingObservation, type ALOrderingAcceptance } from '../compute-al-ordering-observation.ts';
 import {
     acceptALSupersedenceObservation,
@@ -17,17 +15,28 @@ import {
 import { isALInboundDeliveringPlan } from './admission/al-inbound-not-subscribed-plan.ts';
 import { toALOrderingTrackStartInput } from './admission/is-al-ordering-track-start-owed.ts';
 import {
+    resolveALOrderingObserverPriorSeq,
     resolveALOrderingObserverRole,
     type ALOrderingObserver
 } from './admission/resolve-al-ordering-observer-role.ts';
 import type {
+    ALInboundAdmissionObservations,
+    ALInboundAdmissionRead,
     ALInboundBufferedReleaseReadDto,
+    ALInboundControlOwnerIndex,
     ALInboundDurableEffect,
+    ALInboundMessageOwner,
     ALInboundPlanningObservations,
-    ALInboundSupersedenceReadState
+    ALInboundSupersedenceReadState,
+    ProviderBackedALInboundAdmissionStore,
+    ReadALInboundMessageInput
 } from './al-inbound-admission-store.ts';
+import type { ALInboundStoredMessageRetention } from './al-inbound-canonical-message.ts';
 import type { ALInboundOrderedDeliveryRead } from './al-inbound-durable-effect-store.ts';
 import type { ALInboundOrderedDelivery } from './al-inbound-ordered-delivery.ts';
+import type { ALInboundResolvedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
+import { toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
+import { toALInboundFirstAdmission, type ALInboundLiveIdMarkerRead } from './lane/al-inbound-live-id-marker.ts';
 
 export interface ALInboundPlannerSnapshot {
     readonly msg: ALMessage;
@@ -42,6 +51,11 @@ export interface ALInboundPlannerSnapshot {
     readonly bufferedSnapshots: readonly ALBufferedOrderedMessageSnapshot[];
     readonly orderingTrackTtlMs: number;
     readonly dedupExpiresAt: number | undefined;
+    /**
+     * Holds the owner row of the copy's id and sender, and on the volatile lane its live-id marker, which outlives an
+     * unreceipted owner row; a read never returns either past its expiry.
+     */
+    readonly observations: Pick<ALInboundAdmissionObservations, 'messageOwner' | 'liveIdMarker'>;
     /** The session holding a live claim on an exclusive message's resource key; never read for any other message. */
     readonly claimHolderPeerId: string | undefined;
     readonly supersedence: ALInboundSupersedenceReadState;
@@ -72,17 +86,29 @@ export interface ALInboundStoredPlannerSnapshot {
 }
 
 /**
- * A copy is a duplicate while its dedup row lives, unless it is an origin-authenticated readmission over a first
- * admission that was not (`isALInboundOriginAuthenticatedReadmission`).
+ * Why an arriving copy is a duplicate: a live dedup row of the key it names, or only the live owner row or marker of its
+ * id and sender (ruled 2026-11-29, S7), which a receipt answer tells apart.
+ */
+export type ALInboundDuplicateCause = 'dedup-row' | 'live-id';
+
+export interface ALInboundArrivalPlanningObservations extends ALInboundPlanningObservations {
+    /** `undefined` for a copy that is no duplicate. */
+    readonly duplicateCause: ALInboundDuplicateCause | undefined;
+}
+
+/**
+ * A copy is a duplicate while its dedup row lives, or while the owner row or the live-id marker of its id and sender
+ * lives, whatever dedup key it names.
  */
 export function computeALInboundPlanningObservations(
-    read: ALInboundPlannerSnapshot,
-    readmission: boolean
-): ALInboundPlanningObservations {
+    read: ALInboundPlannerSnapshot
+): ALInboundArrivalPlanningObservations {
+    const duplicateCause = resolveALInboundDuplicateCause(read);
     return {
         nowMs: read.nowMs,
         copy: 'arriving',
-        dedupSeen: read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs && !readmission,
+        dedupSeen: duplicateCause !== undefined,
+        duplicateCause,
         claimHolderPeerId: read.claimHolderPeerId,
         orderingObservation: computeALInboundOrderingAcceptance(read, false).observation,
         supersedenceObservation: computeALSupersedenceObservation({
@@ -99,6 +125,13 @@ export function computeALInboundPlanningObservations(
             trackTtlMs: read.supersedenceTrackTtlMs
         })
     };
+}
+
+function resolveALInboundDuplicateCause(read: ALInboundPlannerSnapshot): ALInboundDuplicateCause | undefined {
+    if (read.dedupExpiresAt !== undefined && read.dedupExpiresAt > read.nowMs) {
+        return 'dedup-row';
+    }
+    return toALInboundFirstAdmission(read.observations) === undefined ? undefined : 'live-id';
 }
 
 /** `copy` is the caller's: a stored copy is admitted for its local delivery, and arriving for a relay's forward of it. */
@@ -176,6 +209,7 @@ export function computeALInboundOrderingAcceptance(
             msg: read.msg,
             plan: read.prePlan,
             selfPeerId: read.selfPeerId,
+            observer: read.orderingObserver,
             evictedTrack: read.orderingTrackEvicted
         }),
         snapshot: read.orderingSnapshot,
@@ -214,7 +248,12 @@ const RETAINED_ORDERING_STATUSES: ReadonlySet<ALOrderingObservationStatus> = new
 function toBufferedPriorSeqs(read: ALInboundPlannerSnapshot): Readonly<Record<number, number>> {
     const priorSeqs: Record<number, number> = {};
     for (const buffered of read.bufferedSnapshots) {
-        const priorSeq = resolveALOrderingPriorSeq(buffered.msg, read.selfPeerId);
+        const priorSeq = resolveALOrderingObserverPriorSeq({
+            msg: buffered.msg,
+            selfPeerId: read.selfPeerId,
+            observer: read.orderingObserver,
+            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
+        });
         if (priorSeq !== undefined) {
             priorSeqs[buffered.seq] = priorSeq;
         }
@@ -256,4 +295,140 @@ export function computeALInboundPredecessorReadiness(
         return { kind: 'waiting' };
     }
     return { kind: 'resync-required', completedThrough: orderedDelivery.completedThrough };
+}
+
+/** The read one session of an arriving copy observed, shaped into the admission's read and its planner snapshot. */
+export interface ToALInboundAdmissionReadInput {
+    readonly namespace: string;
+    readonly request: ReadALInboundMessageInput;
+    readonly messageOwner: ALInboundMessageOwner | undefined;
+    readonly storedMessage: ALInboundStoredMessageRetention;
+    readonly liveIdMarker: ALInboundLiveIdMarkerRead | undefined;
+    readonly dedupExpiresAt: number | undefined;
+    readonly claim: ALInboundAdmissionObservations['claim'];
+    readonly ordering: ProviderBackedALInboundAdmissionStore.OrderingRead;
+    readonly supersedence: ALInboundSupersedenceReadState;
+    readonly deliveryProgress: ALInboundAdmissionObservations['deliveryProgress'];
+    readonly pendingAck: ALPendingAckSnapshot | undefined;
+    readonly acks: readonly ALAckPayload[];
+    readonly nacks: readonly ALNackPayload[];
+    readonly controlOwners: ALInboundControlOwnerIndex | undefined;
+    readonly orderingTrackTtlMs: number;
+    readonly supersedenceTrackTtlMs: number;
+    readonly retention: NormalizedALRuntimeStoreRetentionConfig;
+    readonly durability: ALStoreDurability;
+}
+
+export function toALInboundAdmissionRead(observed: ToALInboundAdmissionReadInput): ALInboundAdmissionRead {
+    const { msg, source, nowMs, prePlan, selfPeerId, orderingObserver } = observed.request;
+    const { ordering, supersedence, dedupExpiresAt, claim, pendingAck, acks, nacks, controlOwners } = observed;
+    return {
+        namespace: observed.namespace,
+        msg,
+        selfPeerId,
+        orderingObserver,
+        fromPeerId: toALInboundSourcePeerId(source, msg),
+        source,
+        prePlan,
+        nowMs,
+        observations: toALInboundAdmissionObservations(observed),
+        pendingAck,
+        acks,
+        nacks,
+        controlOwners,
+        supersedence,
+        dedupExpiresAt,
+        claimHolderPeerId: claim?.holderPeerId,
+        orderingTrackKey: ordering.trackKey,
+        orderingSnapshot: ordering.snapshot,
+        orderingTrackEvicted: ordering.evicted,
+        orderingTrackTtlMs: observed.orderingTrackTtlMs,
+        supersedenceTrackTtlMs: observed.supersedenceTrackTtlMs,
+        retention: observed.retention,
+        durability: observed.durability,
+        bufferedSnapshots: ordering.buffered
+    };
+}
+
+function toALInboundAdmissionObservations(observed: ToALInboundAdmissionReadInput): ALInboundAdmissionObservations {
+    const { msg, prePlan } = observed.request;
+    const { ordering, supersedence, dedupExpiresAt, claim, pendingAck, acks, nacks, controlOwners } = observed;
+    return {
+        msgId: msg.id.msgId,
+        senderId: msg.id.senderId,
+        messageOwner: observed.messageOwner,
+        dedup: { key: prePlan.dedupKey, expiresAtTimestamp: dedupExpiresAt },
+        claim,
+        ordering: ordering.trackKey === undefined
+            ? undefined
+            : {
+                trackKey: ordering.trackKey,
+                snapshot: ordering.snapshot,
+                buffered: ordering.buffered,
+                evicted: ordering.evicted
+            },
+        buffered: undefined,
+        deliveryProgress: observed.deliveryProgress,
+        supersedence,
+        pendingAck,
+        acks,
+        nacks,
+        controlOwners,
+        storedMessage: observed.storedMessage,
+        liveIdMarker: observed.liveIdMarker
+    };
+}
+
+export interface ToALInboundBufferedReleaseReadDtoInput {
+    readonly namespace: string;
+    readonly nowMs: number;
+    readonly snapshot: ALInboundResolvedDeliverySnapshot;
+    readonly messageOwner: ALInboundMessageOwner;
+    readonly deliveryProgress: ALInboundAdmissionObservations['deliveryProgress'];
+    readonly supersedence: ALInboundSupersedenceReadState;
+    readonly pendingAck: ALPendingAckSnapshot | undefined;
+    readonly acks: readonly ALAckPayload[];
+    readonly nacks: readonly ALNackPayload[];
+    readonly controlOwners: ALInboundControlOwnerIndex | undefined;
+    readonly orderingTrackTtlMs: number;
+    readonly supersedenceTrackTtlMs: number;
+    readonly retention: NormalizedALRuntimeStoreRetentionConfig;
+    readonly durability: ALStoreDurability;
+}
+
+export function toALInboundBufferedReleaseReadDto(
+    observed: ToALInboundBufferedReleaseReadDtoInput
+): ALInboundBufferedReleaseReadDto {
+    const { snapshot, messageOwner, supersedence, pendingAck, acks, nacks, controlOwners } = observed;
+    return {
+        kind: 'buffered-release',
+        orderingTrackTtlMs: observed.orderingTrackTtlMs,
+        namespace: observed.namespace,
+        nowMs: observed.nowMs,
+        source: messageOwner.source,
+        observations: {
+            msgId: snapshot.msg.id.msgId,
+            senderId: snapshot.msg.id.senderId,
+            messageOwner,
+            dedup: undefined,
+            claim: undefined,
+            ordering: undefined,
+            buffered: snapshot,
+            deliveryProgress: observed.deliveryProgress,
+            supersedence,
+            pendingAck,
+            acks,
+            nacks,
+            controlOwners,
+            storedMessage: undefined,
+            liveIdMarker: undefined
+        },
+        snapshot,
+        supersedence,
+        supersedenceTrackTtlMs: observed.supersedenceTrackTtlMs,
+        pendingAck,
+        controlOwners,
+        retention: observed.retention,
+        durability: observed.durability
+    };
 }

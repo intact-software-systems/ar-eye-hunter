@@ -367,6 +367,7 @@ function createGroupSnapshotSessions(
         generationId: `generation-${sessionId}`,
         connectionGenerationId: `ws-generation-${sessionId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: input.version,
         status: 'active',
         connectedAtEpochMs: input.version,

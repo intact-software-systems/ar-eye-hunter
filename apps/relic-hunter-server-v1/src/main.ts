@@ -97,7 +97,8 @@ app.get(
         c.json(
             {
                 ...configuration.browser,
-                serverPeerId: rallar.ws.serverPeerId
+                serverPeerId: rallar.ws.serverPeerId,
+                wsTopicPolicy: rallar.ws.getTopicPolicy()
             } satisfies ApiConfigResponse
         )
 );

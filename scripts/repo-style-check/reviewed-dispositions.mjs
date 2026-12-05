@@ -120,7 +120,8 @@ export const reviewedDispositions = Object.freeze([
     }),
     // Untrusted persisted account arrays are checked for bounded length, strings and uniqueness before entering reservation computation.
     Object.freeze({
-        path: 'packages/shared-server/rallar-system/group-state/schedule/reservations/decode-group-session-reservations.ts',
+        path:
+            'packages/shared-server/rallar-system/group-state/schedule/reservations/decode-group-session-reservations.ts',
         rule: 'boundary.unknown',
         symbol: 'decodeGroupSessionReservations',
         maximumMagnitude: 1
@@ -556,13 +557,14 @@ export const reviewedDispositions = Object.freeze([
         maximumMagnitude: 27
     }),
     // One resilience primitive per file (atomic-long, atomic-reference, sliding-window-counter, rate-limiter,
-    // circuit-breaker and the admission, timer and settle owners), each named for its export; the cache folder
-    // precedent above holds 27.
+    // circuit-breaker and the admission, turn, timer and settle owners), each named for its export; the cache folder
+    // precedent above holds 27. 23 since the maintainer's ruling of 2026-12-03, "Move to shared/resilience
+    // (Recommended)": the generic bounded turn queue the ALM work handler composes lives here.
     Object.freeze({
         path: 'packages/shared/resilience',
         rule: 'layout.directory-density',
         symbol: 'resilience',
-        maximumMagnitude: 22
+        maximumMagnitude: 23
     }),
     // One owner per concern of the WS server (dequeue authority, live delivery, track order, receipts, ...) beside the
     // `scope/` subfolder of per-recipient functions; 22 is the current count.
@@ -1295,11 +1297,14 @@ export const reviewedDispositions = Object.freeze([
     // each owner without another folder or forwarding module. Exact object decoding
     // is shared by browser/server boundaries; member presence is a distinct projection,
     // avoiding coupling a new room UI to unrelated client/group compatibility views.
+    // The positive-integer limits decoder sits beside exact object decoding, whose
+    // getOwnNumber it reads: the volatile, publication and ordered-track-rate limits
+    // decode through it, and exact-object-decoding.ts is at its export threshold.
     Object.freeze({
         path: 'packages/shared/api',
         rule: 'layout.directory-density',
         symbol: 'api',
-        maximumMagnitude: 27
+        maximumMagnitude: 28
     }),
     Object.freeze({
         path: 'packages/shared/api',

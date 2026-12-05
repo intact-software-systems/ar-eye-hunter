@@ -19,6 +19,7 @@ import {
     toUnsubscribeCommands
 } from './topic-subscription-commands.ts';
 import {
+    RAISED_PRODUCERS_ORDERED_TRACK_RATE,
     toElectionAppliedCueCommands,
     toElectionAppliedCueWaitCommands,
     toOrderedAbsenceWaits,
@@ -54,6 +55,7 @@ export const subscriptionOrderedOmission: AlmConformanceScenarioDefinition = {
     carriers: TOPIC_SUBSCRIPTION_CARRIERS,
     roles: ALM_CONFORMANCE_FOUR_ROLE_ROLES,
     laneFamily: 'four-role',
+    orderedTrackRate: RAISED_PRODUCERS_ORDERED_TRACK_RATE,
     principalRoles: ['receiver', 'publisher-b', 'sender'],
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: PRODUCERS_START_GRANTS,
@@ -133,9 +135,9 @@ function toOwnerCommands(owner: AlmConformanceStepInput): readonly RallarBlackBo
 }
 
 /**
- * The page keeps its election of the topic until a renewal is refused or its last token is released, the server's
- * revoke notwithstanding, and a further token joins a held election with no request of its own; so the sibling
- * releases its first election before it elects anew, and its new election is active at the server before it lets the
+ * The page keeps its election of the topic until a renewal or a joining token's request is refused, or its last token
+ * is released, the server's revoke notwithstanding; so the sibling releases its first election, which makes that
+ * election's end definite before it elects anew, and its new election is active at the server before it lets the
  * producers publish `p5`. The first election ends `refused` when a 20 s renewal fell inside the revoke window, else
  * `lapsed` by the release; either way the first election is over before the sibling elects anew.
  */

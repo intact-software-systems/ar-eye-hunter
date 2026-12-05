@@ -25,8 +25,7 @@ export interface ComputeALInboundDedupExpiryInput {
 
 /** The provenance, ordering, dedup and claim rows an admitted message owns; its claim lasts as long as the message. */
 export function toALInboundAdmittedMessageMutations(
-    read: ALInboundMessageReadDto,
-    originAuthenticated: boolean
+    read: ALInboundMessageReadDto
 ): readonly ALInboundAdmissionMutation[] {
     const messageDeadlineAtMs = resolveALMessageExpireAtMs(read.msg, read.plan.effective);
     const deadlineAtMs = messageDeadlineAtMs ?? read.nowMs + read.retention.durableEffectTtlMs;
@@ -38,8 +37,7 @@ export function toALInboundAdmittedMessageMutations(
                 senderId: read.msg.id.senderId,
                 source: read.source,
                 supersedenceKey: read.plan.supersedence.key ?? null,
-                deliveredLocally: isALInboundDeliveringPlan(read.plan),
-                originAuthenticated
+                deliveredLocally: isALInboundDeliveringPlan(read.plan)
             },
             expireAtTimestamp: computeALInboundMessageOwnerExpiryMs(read, deadlineAtMs)
         }
@@ -104,7 +102,12 @@ export function toALInboundDeliveryMutations(
     const plan = read.plan;
     const mutations = plan.localDelivery.deferred
         ? []
-        : [...toALInboundSupersedenceMutations(read.supersedenceAcceptance, plan.supersedence.key)];
+        : [
+            ...toALInboundSupersedenceMutations(read.supersedenceAcceptance, {
+                senderId: read.msg.id.senderId,
+                supersedenceKey: plan.supersedence.key
+            })
+        ];
     if (
         (!plan.localDelivery.enabled && !plan.localDelivery.deferred) ||
         plan.orderingRuntime.trackKey === undefined || plan.orderingRuntime.seq === undefined
@@ -142,17 +145,25 @@ export function toALInboundDeliveryMutations(
     return mutations;
 }
 
+/** The stream a message's supersedence rows belong to: its sender's, under the key its plan names. */
+export interface ALInboundSupersedenceStream {
+    readonly senderId: string;
+    readonly supersedenceKey: string | undefined;
+}
+
 export function toALInboundSupersedenceMutations(
     acceptance: ALInboundMessageReadDto['supersedenceAcceptance'],
-    supersedenceKey: string | undefined
+    stream: ALInboundSupersedenceStream
 ): readonly ALInboundAdmissionMutation[] {
+    const { senderId, supersedenceKey } = stream;
     if (!acceptance?.latestWrite || !supersedenceKey) {
         return [];
     }
     return [
-        { kind: 'set-supersedence-latest', supersedenceKey, value: acceptance.latestWrite },
+        { kind: 'set-supersedence-latest', senderId, supersedenceKey, value: acceptance.latestWrite },
         ...acceptance.replacementWrites.map((replacement): ALInboundAdmissionMutation => ({
             kind: 'set-supersedence-replacement',
+            senderId,
             msgId: replacement.msgId,
             value: replacement.value
         }))

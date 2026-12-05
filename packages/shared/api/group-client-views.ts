@@ -1,19 +1,7 @@
-import type { ClientInfo } from './api-config.ts';
 import type { ClientSession, ClientSnapshot } from './client-types.ts';
 import type { GroupSnapshot, GroupStateCausalRevision } from './group-types.ts';
 
-export type AnyClientPresence = ClientInfo | ClientSnapshot;
 export type AnyGroupPresence = GroupSnapshot;
-
-export function readActiveClientSessionIds(
-    snapshot: AnyClientPresence
-): readonly string[] {
-    if ('principal' in snapshot) {
-        return snapshot.activeSessions.map((session) => session.sessionId);
-    }
-
-    return snapshot.isOnline ? [snapshot.sessionId] : [];
-}
 
 export function toClientSnapshotLastSeenAtEpochMs(
     principalLastSeenAtEpochMs: number | null,
@@ -151,4 +139,11 @@ export function isSessionInGroup(
     sessionId: string
 ): boolean {
     return readGroupMemberSessionIds(snapshot).includes(sessionId);
+}
+
+/** Whether the room names `sessionId` an active session that has asked to drain before it leaves. */
+export function isGroupSessionDraining(snapshot: AnyGroupPresence, sessionId: string): boolean {
+    return snapshot.activeSessions.some((session) =>
+        session.sessionId === sessionId && session.drainingAtEpochMs !== null
+    );
 }

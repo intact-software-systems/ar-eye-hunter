@@ -25,16 +25,3 @@ export function createInboundTestRoomMessage(msgId: string, ack: ALAckMode, dura
         id: { ...message.id, msgId }
     };
 }
-
-/** The forger's copy of `origin`: the origin's id and audience, its own content, asking no receipt. */
-export function toInboundTestForgedCopy(origin: ALMessage): ALMessage {
-    return {
-        ...origin,
-        payload: { ...origin.payload, resource: toInboundTestForgedText(origin) },
-        delivery: { reliability: 'best-effort', ack: 'none' }
-    };
-}
-
-export function toInboundTestForgedText(origin: ALMessage): string {
-    return JSON.stringify({ text: `forged ${origin.id.msgId}` });
-}

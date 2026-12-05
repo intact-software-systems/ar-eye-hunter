@@ -114,6 +114,7 @@ async function admitAttemptedMessage(
                     expectedPeerIds: ['receiver'],
                     ackedPeerIds: [],
                     outsideAudiencePeerIds: [],
+                    refusedPeers: [],
                     timeoutMs: 2000,
                     maxAttempts: 3,
                     attempts: 0,

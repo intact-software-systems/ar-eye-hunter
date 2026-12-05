@@ -5,6 +5,10 @@ import { decodeALControlMessage } from '../../../al-contracts/al-control.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
 import { toExpireAtTimestampFromNow } from '../../ALStoreRetention.ts';
+import {
+    validateALParkedControlIdentity,
+    type ALControlIdentityConflict
+} from '../../delivery/al-control-identity-conflict.ts';
 import { computeALVolatileControlRowExpiryMs } from '../../delivery/compute-al-volatile-control-row-expiry-ms.ts';
 import { isALRelayedNackReason } from '../../delivery/is-al-relayed-nack-reason.ts';
 import { resolveALDeliveryReceiptAlgo } from '../../delivery/resolve-al-delivery-receipt-algo.ts';
@@ -19,7 +23,7 @@ import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import { toALInboundPendingControlId } from '../al-inbound-pending-admission.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../al-inbound-runtime-diagnostics.ts';
 import { toALDeliveryCarrier, toALInboundMessageOwnerKey } from '../al-inbound-source-validation.ts';
-import { computeALInboundWorkEntry } from '../al-inbound-work-entry.ts';
+import { computeALInboundWorkEntry, decodeALInboundWorkEntry } from '../al-inbound-work-entry.ts';
 import {
     signALInboundReceiptControls,
     type ALInboundReceiptProofs
@@ -124,6 +128,7 @@ export type ALInboundControlAdmissionResult =
     }>
     | Readonly<{ kind: 'pending-control'; }>
     | Readonly<{ kind: 'rejected'; reason: string; }>
+    | ALControlIdentityConflict
     /** The store could not persist the control, so it wrote nothing; an inline caller answers it not handled. */
     | ALInboundMessageRuntime.UnpersistedControl;
 
@@ -147,7 +152,8 @@ interface ALInboundControlCommit {
 /** A replay that commits owes its caller the same acceptance the inline admission returned. */
 export interface ALInboundControlReplayResult {
     readonly outcome: ALWorkOutcome;
-    readonly acceptance: ALControlAcceptance | undefined;
+    /** What the replay's admission decided; `expired` when its deadline passed before it ran. */
+    readonly admitted: ALInboundControlAdmissionResult | Readonly<{ kind: 'expired'; }>;
     /**
      * The replay's own commit persisted work behind the page its batch read; nothing else announces it.
      * Every committed acknowledgement relays at least the recipient it names, so a commit always writes work.
@@ -199,14 +205,14 @@ export class ALInboundControlAdmission {
     ): Promise<ALInboundControlReplayResult> {
         if (payload.expiresAtMs <= this.clock.nowMs()) {
             evidence?.admissionResult('expired');
-            return { outcome: { status: 'completed' }, acceptance: undefined, wroteWork: false };
+            return { outcome: { status: 'completed' }, admitted: { kind: 'expired' }, wroteWork: false };
         }
-        const result = await this.admitArrival(payload, evidence);
-        evidence?.admissionResult(result.kind);
+        const admitted = await this.admitArrival(payload, evidence);
+        evidence?.admissionResult(admitted.kind);
         return {
-            outcome: { status: result.kind === 'pending-control' ? 'retry' : 'completed' },
-            acceptance: result.kind === 'committed' ? result.acceptance : undefined,
-            wroteWork: result.kind === 'committed'
+            outcome: { status: admitted.kind === 'pending-control' ? 'retry' : 'completed' },
+            admitted,
+            wroteWork: admitted.kind === 'committed'
         };
     }
 
@@ -476,9 +482,9 @@ export class ALInboundControlAdmission {
             return { kind: 'committed', acceptance: admitted.acceptance };
         }
         evidence?.retention('pending');
-        await this.retainPendingControl(arrival, admitted.nowMs);
+        const retained = await this.retainPendingControl(arrival, admitted.nowMs);
         evidence?.retention('returned');
-        return { kind: 'pending-control' };
+        return retained;
     }
 
     /**
@@ -499,7 +505,14 @@ export class ALInboundControlAdmission {
         };
     }
 
-    private async retainPendingControl(arrival: ALInboundControlArrival, nowMs: number): Promise<void> {
+    /**
+     * The slot holds one control: a repeat of the parked one waits on it, and a control of other content under its
+     * identity is refused, writing nothing.
+     */
+    private async retainPendingControl(
+        arrival: ALInboundControlArrival,
+        nowMs: number
+    ): Promise<ALInboundControlAdmissionResult> {
         const expiresAtMs = toExpireAtTimestampFromNow(this.retention.durableEffectTtlMs, nowMs);
         const work = computeALInboundWorkEntry({
             namespace: this.admissionStore.namespace,
@@ -510,7 +523,16 @@ export class ALInboundControlAdmission {
             carrier: arrival.carrier,
             signsForRecipient: false
         });
-        await this.port.retainIfAbsent(work.entry);
+        const retained = await this.port.retainIfAbsent(work.entry);
+        const parked = decodeALInboundWorkEntry(retained, this.admissionStore.namespace).payload;
+        if (parked.kind !== 'admit-control') {
+            throw new ALAdmissionCorruptionError(
+                JSON.stringify(retained.key),
+                new TypeError('A parked control slot holds other work')
+            );
+        }
+        const validated = validateALParkedControlIdentity(arrival.msg, parked.msg);
+        return validated.left ?? { kind: 'pending-control' };
     }
 
     /**

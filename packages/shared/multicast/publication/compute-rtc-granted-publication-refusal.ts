@@ -127,7 +127,7 @@ export function computeRtcGrantedPublicationRefusal(
  * An origin's `unsupported` refusal of a shape RTC cannot carry, named by the targets its sender gave so a fallback
  * carrier takes the send as it was asked; with no refusal, the carried message passes.
  */
-export function toRtcOriginShapeRefusal(
+function toRtcOriginShapeRefusal(
     carried: ALMessage,
     original: ALMessage,
     refusal: string | undefined

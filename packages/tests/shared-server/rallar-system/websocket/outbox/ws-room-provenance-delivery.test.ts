@@ -97,6 +97,7 @@ describe('verified direct room row delivery', () => {
         });
         expect(authorities).toEqual([{
             admittedAudience: ['winner-peer'],
+            audienceJudged: false,
             recipientScope: undefined,
             referenceKey: winner.entry!.key
         }]);

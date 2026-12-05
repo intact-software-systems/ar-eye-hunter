@@ -5,6 +5,7 @@ import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
+import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
 import { ALStorageReadiness } from '../../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../../storage/al-storage-recovery-reporter.ts';
@@ -33,7 +34,7 @@ import { resolveALWorkEntryDueAtMs } from '../../work/read-al-work-ready-at.ts';
 import { retryALInboundLostWrite } from '../admission/retry-al-inbound-lost-write.ts';
 import type { ALInboundGapRenewalEffect, ALInboundPlanner } from '../al-inbound-admission-store.ts';
 import { ALInboundAdmittedDelivery } from '../al-inbound-admitted-delivery.ts';
-import { toALInboundLocalDeliveryEffectIds } from '../al-inbound-effect-intent.ts';
+import { toALInboundLocalDeliveryEffectId } from '../al-inbound-effect-intent.ts';
 import { ALInboundMessageAdmission } from '../al-inbound-message-admission.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '../al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '../al-inbound-ordered-delivery.ts';
@@ -44,7 +45,7 @@ import {
     toALInboundClaimTrace,
     toOldestFirstALInboundDeferredEffects
 } from '../al-inbound-runtime-diagnostics.ts';
-import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
+import { toALDeliveryCarrier, toALInboundSourcePeerId } from '../al-inbound-source-validation.ts';
 import {
     AL_INBOUND_HAND_ON_BATCH_AGE_MS,
     AL_INBOUND_WORK_LEASE_MS,
@@ -61,8 +62,12 @@ import {
     type ALInboundControlAdmissionResult,
     type ALInboundPendingControl
 } from '../control/al-inbound-control-admission.ts';
+import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
+import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
+import { toALInboundRuntimeAdmissionFromControlReplay } from '../control/to-al-inbound-runtime-admission-from-control.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
+import type { ALInboundReceiver } from '../read-al-inbound-message-authorization.ts';
 import {
     AL_INBOUND_WORK_PAGE_SIZE,
     createALInboundWorkSelector,
@@ -109,6 +114,8 @@ export namespace ALInboundStoreLane {
         /** The session ownership the durable lane's work runs under; undefined for the volatile lane, which owns its memory pair. */
         readonly durableWorkOwnership: ALDurableWorkOwnership | undefined;
         readonly runtime: ALInboundMessageRuntime.Dependencies;
+        /** Who the runtime receives for: a parked control's replay asks its audience checks again. */
+        readonly receiver: ALInboundReceiver;
     }
 }
 
@@ -232,13 +239,12 @@ export class ALInboundStoreLane {
         }
         const result = attempt.right!;
         if (result.kind !== 'completed') {
-            // An admission that lost every attempt's write, or that waits for its first delivery, is retained, a
-            // dropped one included: a bundle that writes nothing never meets the fence, so the rolled-back one carried
-            // rows or effects — a NACK among them — that its replay plans afresh against the winner. A lane being
-            // disposed makes no further attempt. Only a retention that left a claimable row is announced —
-            // `pending-admission`, whether this call wrote the row or found one a previous attempt wrote; a
-            // message past its deadline is rejected before the write, or as a row written already expired; and a
-            // row in a terminal status holds no work for the worker.
+            // An admission that lost every attempt's write is retained, a dropped one included: a bundle that writes
+            // nothing never meets the fence, so the rolled-back one carried rows or effects — a NACK among them — that
+            // its replay plans afresh against the winner. A lane being disposed makes no further attempt. Only a
+            // retention that left a claimable row is announced — `pending-admission`, whether this call wrote the row
+            // or found one a previous attempt wrote; a message past its deadline is rejected before the write, or as a
+            // row written already expired; and a row in a terminal status holds no work for the worker.
             return Either.ofRight(this.announceRetention(await this.admission.retainPending(result.pending)));
         }
         if (result.wroteWork) {
@@ -286,12 +292,7 @@ export class ALInboundStoreLane {
         const nowMs = this.readNowMs();
         const broughtDue: ALMessage[] = [];
         for (const msg of msgs) {
-            const due = await Promise.all(
-                toALInboundLocalDeliveryEffectIds(msg).map(async (effectId) =>
-                    await this.writeRetainedDeliveryDueNow(effectId, workType, nowMs)
-                )
-            );
-            if (due.includes(true)) {
+            if (await this.writeRetainedDeliveryDueNow(toALInboundLocalDeliveryEffectId(msg), workType, nowMs)) {
                 broughtDue.push(msg);
             }
         }
@@ -532,6 +533,7 @@ export class ALInboundStoreLane {
                 workerId: this.input.runtime.effectWorkerId,
                 msg: pending.msg,
                 carrier: toALDeliveryCarrier(pending.source),
+                fromPeerId: toALInboundSourcePeerId(pending.source, pending.msg),
                 admitted
             });
         }
@@ -638,15 +640,46 @@ export class ALInboundStoreLane {
         evidence: ALInboundAcknowledgementEvidence | undefined
     ): Promise<ALWorkOutcome> {
         evidence?.beginAttempt(this.input.lane);
+        const rejection = await readALInboundControlReplayRejection({
+            pending: payload,
+            receiver: this.input.receiver,
+            admissionStore: this.input.stores.admissionStore,
+            nowMs: this.readNowMs()
+        });
+        if (rejection !== undefined) {
+            this.recordReplayedControl(payload, Either.ofLeft(rejection));
+            return { status: 'completed' };
+        }
         const replayed = await this.controlAdmission.replay(payload, evidence);
         if (replayed.wroteWork) {
             this.commitWork();
         }
-        if (replayed.acceptance === undefined || this.disposed) {
+        if (this.disposed) {
             return replayed.outcome;
         }
-        const handedOver = await this.dependencies.onControlMessage?.(payload.msg, replayed.acceptance);
+        const handedOver = replayed.admitted.kind === 'committed'
+            ? await this.dependencies.onControlMessage?.(payload.msg, replayed.admitted.acceptance)
+            : undefined;
+        await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
+        this.recordReplayedControl(
+            payload,
+            Either.ofRight(toALInboundRuntimeAdmissionFromControlReplay(replayed.admitted, handedOver))
+        );
         return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
+    }
+
+    /** The row keeps only the carrier the control arrived on, so a replay names no hop. */
+    private recordReplayedControl(
+        pending: ALInboundPendingControl,
+        admitted: Either<ALMessageRejection, ALInboundMessageRuntime.Admission>
+    ): void {
+        recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
+            workerId: this.input.runtime.effectWorkerId,
+            msg: pending.msg,
+            carrier: pending.carrier,
+            fromPeerId: null,
+            admitted
+        });
     }
 
     private createWorkHandler(
@@ -655,6 +688,7 @@ export class ALInboundStoreLane {
     ): ALWorkHandler<ALInboundOrderedDelivery.Position> {
         const { input, dependencies } = this;
         return new ALWorkHandler<ALInboundOrderedDelivery.Position>({
+            timers: createDefaultBackgroundTimers(),
             workerId: input.workerId,
             port: workPort,
             queueEngine: dependencies.queueEngine,

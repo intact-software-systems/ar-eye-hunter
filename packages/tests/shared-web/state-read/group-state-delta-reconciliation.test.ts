@@ -462,7 +462,6 @@ describe('browser group-state delta reconciliation', () => {
 
 class StateCacheRuntime {
     readonly manager = {
-        notifyClientPresenceChanged: vi.fn(async () => undefined),
         notifyOverlayTopologyChanged: vi.fn(async () => undefined),
         acceptGroupUpdate: vi.fn(async () => undefined),
         ensureAllGroupsConnected: vi.fn(async () => undefined),
@@ -792,6 +791,7 @@ function createDeltaGroupSession(
         generationId: `generation-${principalId}`,
         connectionGenerationId: `ws-generation-${principalId}`,
         publicationKey: null,
+        drainingAtEpochMs: null,
         generationVersion: 1,
         status: 'active',
         connectedAtEpochMs: 1,

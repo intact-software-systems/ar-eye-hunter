@@ -4,7 +4,7 @@ import { validateDirectWriteReviewPins } from '../../../../scripts/direct-write-
 
 const STORE = 'alm-inbound-admission';
 const WRITE_ID = 'packages/shared/alm/inbound/al-inbound-admission-store.ts#ALInboundAdmissionStore.admit';
-const PRUNE_ID = 'packages/shared-server/admin/admin-prune-page-worker.ts#AdminPrunePageWorker.processReservedEntry';
+const PRUNE_ID = 'packages/shared-server/admin/admin-prune-page-worker.ts#AdminPrunePageWorker.writeReservedEntry';
 const SESSION_ID = 'packages/shared-server/auth/auth-session-persistence.ts#AuthSessionPersistence';
 const EXCEPTION = `${STORE}/parked-message`;
 const OWNER = 'packages/shared/alm/inbound/al-inbound-message-admission.ts#ALInboundMessageAdmission.retainPending';

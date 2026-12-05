@@ -30,7 +30,8 @@ export function computeALReceiptRecordTally(
     const receipt = {
         expectedPeerIds: [...new Set(head.opening.expectedRecipientPeerIds)],
         ackedPeerIds: toRecipientPeerIds('confirmed'),
-        outsideAudiencePeerIds: toRecipientPeerIds('outside')
+        outsideAudiencePeerIds: toRecipientPeerIds('outside'),
+        refusedPeers: []
     };
     const classes = toALOutboundReceiptClasses(receipt);
     return {

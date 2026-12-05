@@ -130,12 +130,28 @@ function createInput(
         readAlmReceipts: () => ({ capacity: 256, messages: [] }),
         readAlmReceiptLosses: () => ({ droppedCounts: 0, expiredOpenReceipts: 0, unstoredTerminalReceipts: 0, absentEndedHeads: 0, abandonedEndedReceipts: 0 }),
         readAlmCapacity: () => createDefaultWsQueueBoxServerCapacityCounts().getCounts(),
-        readAlmInboundLosses: () => ({ lostParks: 0 }),
+        readAlmInboundLosses: () => ({ lostParks: 0, droppedIdentityConflictNacks: 0 }),
         readCacheSizes: () => ({ groupAudienceSnapshots: 3, groupAudienceMemberships: 5 }),
+        readAppOutboxExhaustedRows: () => ({}),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         crdtAdminRepository: new InMemoryRallarCrdtLogRepository({
             now: () => NOW_EPOCH_MS
         }),
+        ...createStateReaders(),
+        appAdminInboxService: {
+            pruneExpired: rejectUnusedOperation
+        },
+        crdtAdminMutations: {
+            writeCrdtAdminMutation: () => Promise.reject(new Error('mutation not used'))
+        },
+        topologyInboxService: {
+            writeAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
+        }
+    };
+}
+
+function createStateReaders(): Pick<CreateApiV1AdminServicesInput, 'topologyQuery' | 'readLifecyclePolicy' | 'clientStateService' | 'groupStateService'> {
+    return {
         topologyQuery: {
             readTopologyView: rejectUnusedOperation
         },
@@ -157,15 +173,6 @@ function createInput(
                     hasMore: false
                 }),
             listEvents: () => Promise.resolve([])
-        },
-        appAdminInboxService: {
-            pruneExpired: rejectUnusedOperation
-        },
-        crdtAdminMutations: {
-            writeCrdtAdminMutation: () => Promise.reject(new Error('mutation not used'))
-        },
-        topologyInboxService: {
-            processAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
         }
     };
 }

@@ -559,7 +559,8 @@ and never a second dispatch. Each value's outcome is a payload-free
 and the harness's `stats.rallar.alm.publication` report the stage. The WS
 server refuses a volatile best-effort latest-wins publication on a topic whose
 effective fanout is `outbox` at ingress with the NACK reason `unsupported`,
-terminal, since the browser cannot know a topic's fanout. The cells
+terminal; since A7 the page refuses the same send at its origin from the
+topic policy `/api/config` advertises. The cells
 `paced-capacity`, `paced-fairness`, `paced-cancel`, `paced-isolation-resources`
 (two resources of one channel) and `paced-isolation-lists` (two fixed
 recipients, three agents) join the S1-i cells at a 2 000 ms cadence over the
@@ -1320,17 +1321,19 @@ which is what they count, and a hop could still exclude another hop with an
 unsigned outside-audience NACK, as before the slice (closed since by D706, under
 which a hop speaks only for itself); a signed terminal NACK from
 one counted recipient still ends everyone's receipt, now under its own
-signature; a page without SubtleCrypto (an insecure origin) cannot be a counted
+signature (narrowed since by #1027, under which it ends only its sender's
+part); a page without SubtleCrypto (an insecure origin) cannot be a counted
 recipient or the origin of receipted RTC, and the fallback takes such a leg; a
 logically receipted RTC unicast that names no room is refused `unsupported`,
 where before the slice it was admitted. A stored-stage `unsupported` refusal was
 a silent drop: a send held until its freeze that then met a keyless counted
 recipient (or passed the room limit, as before the slice) was neither settled
 nor handed to the fallback, and its handle ran to its deadline; settled in S8-ii
-(below). A held send whose audience was frozen before it was held adopts its
-keys at the dequeue that first sees its room, for each counted recipient the
-room keys; one the room does not key there is sent to, reads `unknown-key` and
-runs to the retry or the fallback. When a not-subscribed recipient's hop-end
+(below). A held send whose audience was frozen before it was held adopted its
+keys at the dequeue that first saw its room, for each counted recipient the
+room keyed; one the room did not key there was sent to, read `unknown-key` and
+ran to the retry or the fallback; since #1047 (2026-12-04, item 26 (b)) that
+dequeue judges it and ends it `rejected` (D585, D597). When a not-subscribed recipient's hop-end
 reaches the relay before its NACK, the relay forwards the hop-end and refuses
 the later NACK, so the child's reason never reaches the origin, which records
 the recipient outside in either order. A forwarded hop-end lost on the
@@ -1456,7 +1459,9 @@ NACK after its own hop-end is refused at a relay as the same statement, as
 before this slice. A dequeue can re-plan an already-sent message (a reload
 between the dispatch commit and the queue row's completion); the keyless freeze
 and the room limit cannot newly refuse one, since the audience and its keys
-freeze once, and no trigger was found for the other `unsupported` producers.
+freeze once, and no trigger was found for the other `unsupported` producers
+(since #1047, 2026-12-04, the keyless freeze also judges an unsigned held row
+frozen before it was held; a sent row is signed, so it is still not judged).
 `forged-recipient-ack` shows `missing-proof` only (a shape-valid garbage proof
 stays a unit forgery), and `receipted-relay-path` asserts neither who relays nor
 the hop count, since the owner's request only asks for the reshape: two sends
@@ -1596,7 +1601,8 @@ recovery has stated limits: a lost only or last frame under `ack: 'none'` is
 not recovered, and renewal held on direct links and not through an `rtc` relay
 until the relay statement rules (D680, D683, D693, D725 to D730 and the
 backlog); and the lost stream
-start over `rtc` is its own slice (D669). The held-send path is built (D696 to
+start over `rtc`, its own slice (D669), was delivered by #868; a start more than
+256 behind is still entered past. The held-send path is built (D696 to
 D700): a send the server keeps starts its receipt when the server admits it, at
 ingress or at its replay, so a send kept behind its room view and then admitted
 reads `admitted` and then `complete` or `timed-out` (D697); a kept send its room

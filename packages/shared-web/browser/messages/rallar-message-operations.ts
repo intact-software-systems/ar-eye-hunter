@@ -12,6 +12,7 @@ import type {
 import type { RallarMessageSelectorInput } from '@shared-web/browser/messages/rallar-message-selectors.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { ALInboundOrderingCounters } from '@shared/alm/inbound/admission/al-inbound-ordering-counters.ts';
+import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALOutboundCongestionEpisodes } from '@shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts';
 import type { ALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import type { ALVolatileSessionReport } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
@@ -43,8 +44,8 @@ export interface RallarEdgeOrderUsage extends EdgeOrderArrivals.Usage, EdgeOrder
  * The volatile ledger beside the matched replies this page's retained deliveries hold, its reply waits in flight,
  * the connect's publication stage: what its live channels hold against the stage's limits and what it settled,
  * the ordering positions the connect's arrivals stated, by status, its congestion episodes: how long each message
- * a carrier deferred waited, across both carriers, cumulative over the connect, and what the page's edge-ordered
- * channels keep and gave up.
+ * a carrier deferred waited, across both carriers, cumulative over the connect, what the page's edge-ordered
+ * channels keep and gave up, and the figures each hop-ordered track is paced to.
  */
 export interface RallarMessagesUsage extends ALVolatileSessionReport {
     readonly repliesHeld: number;
@@ -54,6 +55,12 @@ export interface RallarMessagesUsage extends ALVolatileSessionReport {
     readonly ordering: ALInboundOrderingCounters;
     readonly congestionEpisodes: ALOutboundCongestionEpisodes.Figures;
     readonly edgeOrder: RallarEdgeOrderUsage;
+    /**
+     * The rate the connect's sends on one hop-ordered track (one `orderingKey` in one room, or in none) are admitted
+     * at: `burst` at once, then `sendsPerSecond`. A send past it ends `rejected`, refused `capacity` with limit
+     * `ordered-track-rate`, before any carrier attempt, on every carrier; it can be sent again once the track refills.
+     */
+    readonly orderedTrackRate: ALOrderedTrackRateLimits;
 }
 
 export interface RallarMessagesOperations {

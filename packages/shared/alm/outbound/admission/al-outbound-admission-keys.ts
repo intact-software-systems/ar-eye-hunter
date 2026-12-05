@@ -51,14 +51,6 @@ export function toALOutboundNotYetInSyncRetryKey(namespace: string, msgId: strin
     return `${namespace}:not-yet-in-sync-retry:${msgId}`;
 }
 
-export function toALOutboundSupersedenceLatestKey(namespace: string, supersedenceKey: string): string {
-    return `${namespace}:supersedence:latest:${supersedenceKey}`;
-}
-
-export function toALOutboundSupersedenceReplacementKey(namespace: string, msgId: string): string {
-    return `${namespace}:supersedence:replacement:${msgId}`;
-}
-
 export function toALOutboundControlHistoryKey(namespace: string, kind: string, msgId: string): string {
     return `${namespace}:control:${kind}:${msgId}`;
 }

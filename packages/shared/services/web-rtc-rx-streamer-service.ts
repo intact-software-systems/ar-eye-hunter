@@ -8,6 +8,7 @@ import {
 } from '../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../al-contracts/al-policy.ts';
+import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import {
     ALInboundMessageRuntime,
     type ALInboundRuntimeStores,
@@ -19,7 +20,7 @@ import {
     type ALInboundRuntimeDiagnosticsSink
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALRtcPeerSource } from '../alm/inbound/al-inbound-source-validation.ts';
-import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALOutboundCancelOutcome, ALOutboundEnqueueResult } from '../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALDurableWorkOwnership } from '../alm/work/al-durable-work-ownership.ts';
 import {
@@ -175,7 +176,9 @@ export class WebRtcRxStreamerService {
                 },
                 onControlMessage: async (msg) => {
                     const admitted = await this.multicast.acceptControlMessage(msg);
-                    return admitted.kind === 'storage-unavailable' ? admitted : undefined;
+                    return admitted.kind === 'storage-unavailable' || isALControlIdentityConflict(admitted)
+                        ? admitted
+                        : undefined;
                 },
                 forwardMessage: async ({ msg, fromPeerId }) => {
                     await this.multicast.forwardIfRequired(msg, fromPeerId);

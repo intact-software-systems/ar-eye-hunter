@@ -74,7 +74,7 @@ The `ws-then-rtc` strategy is not a column of the carrier matrix. The limits pag
 1.0 is not yet called. The readiness plan's reading of 2026-11-29 has the scope ruled and none of
 the other exit criteria met in full. Still open: the blockers for loss and duplication (a room
 unicast of 8,000 bytes or more, open in #984; a receipt for a unicast that names no room, open in
-#997; the ceiling of one hop-ordered track, designed in #1002; continuity across a fallback
+#997; continuity across a fallback
 hand-over, designed in #1006; and the matrix's `unproven` cells); the
 lane's `full` scope as a required gate on all three carriers; the first hosted load rung; the trust
 contract, which signs every ordinary RTC room send and is not built; the upgrade rule's reload
@@ -99,7 +99,10 @@ send that the next tab sends again, and a repeated round of the WS server's outb
 The dedup row lives at least 60 s by default, and as long as the message's deadline plus 30 s,
 capped at 60 minutes
 ([`computeALInboundDedupExpiryMs`](../packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts)).
-A copy that arrives after the row expired is delivered again.
+A copy of the same id and sender is also dropped while the message-owner row lives, whatever dedup
+key or window it names: for 60 minutes on a `local-inbox` lane, and until the deadline plus 30 s on a
+page's in-memory lane, where an unreceipted message keeps a small id marker that long, at most 60
+minutes, once its owner row is reclaimed. A copy is delivered again only after these expired.
 
 ### When a handler sees a message twice
 
@@ -313,14 +316,16 @@ The two orders are different promises
   ([Ordering, Repair And Resynchronization](./rallar-api-reference.md#ordering-repair-and-resynchronization)).
   The track continues across a sender's reload.
 
-One hop-ordered track keeps up at about 3 messages a second; at 4 a second every message still
-completes but the track runs seconds behind
-([inbound README](../packages/shared/alm/inbound/README.md#admission-and-invocation-paths)). The
-maintainer ruled on 2026-11-29 that a hop-ordered track faster than that, sent from a browser, is
-not a 1.0 mode: "State the ceiling in the limits page and refuse a faster ordered track with a typed
-value; a fast ordered stream uses edge order." The refusal is not built: today a faster track is
-admitted and falls behind. Open: designed in #1002. Use edge order for a fast ordered stream. The
-ceiling and every ordering limit are under [Ordering](./rallar-alm-limits.md#ordering).
+One hop-ordered track keeps up at about 2 messages a second at +5 ms of database latency on
+`main`. The maintainer ruled on 2026-11-29 that a hop-ordered track faster than that, sent from a
+browser, is not a 1.0 mode: "State the ceiling in the limits page and refuse a faster ordered track
+with a typed value; a fast ordered stream uses edge order." A browser session refuses a send past
+2 a second, with a burst of 2, on one track: the handle ends `rejected` with
+`{ kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }` before any carrier attempt,
+on every carrier. The send took no sequence, so it can be sent again once the track refills
+([Ordering, Repair And Resynchronization](./rallar-api-reference.md#ordering-repair-and-resynchronization)).
+Use edge order for a fast ordered stream. The ceiling and every ordering limit are under
+[Ordering](./rallar-alm-limits.md#ordering).
 
 ## Preview capabilities
 

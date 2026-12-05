@@ -19,7 +19,7 @@ export type ConnectionCapInboundVerdict = 'admitted' | 'held' | 'refused';
 
 export interface ConnectionCapInbound {
     readonly verdict: ConnectionCapInboundVerdict;
-    /** Early peers to close so the offer fits. */
+    /** The head of `closablePeerIds` to close so the offer fits. */
     readonly closePeerIds: readonly PeerId[];
 }
 
@@ -32,26 +32,21 @@ export interface ConnectionCapSpend {
     readonly deferredPeerIds: readonly PeerId[];
     /** What closes, in close order, to bring the known peers within the cap. */
     readonly evictPeerIds: readonly PeerId[];
-    /** The early peers an accepted peer may close for its slot, in close order. */
-    readonly closableEarlyPeerIds: readonly PeerId[];
+    /**
+     * Every known peer an accepted peer may close for its slot, in close order: early peers (retained ones oldest
+     * first, then desired ones), then edges retained from a replaced accepted layout, oldest first, even while a
+     * planned layout names them again.
+     */
+    readonly closablePeerIds: readonly PeerId[];
     /** `refused` when there is no inbound offer. */
     readonly inbound: ConnectionCapInbound;
 }
 
-interface CapClosingOrder {
-    /** Retained early peers oldest first, then desired early peers. */
-    readonly earlyPeerIds: readonly PeerId[];
-    /** Edges retained from a replaced accepted layout, oldest first, even while a planned layout names them again. */
-    readonly replacedPeerIds: readonly PeerId[];
-}
-
 /**
- * The one ranking every spend of the peer-connection cap reads. Accepted peers always fit: outbound they close early
- * peers first (retained ones oldest first, then desired ones), then edges retained from a replaced accepted layout,
- * oldest first; an inbound accepted offer at a full cap closes early peers only, and is refused when there are too few.
- * An early peer takes only a slot that is free after every known peer and every accepted candidate, and never closes
- * anything. With no early peer only retained edges close, and an inbound accepted offer that would exceed the cap is
- * refused.
+ * The one ranking every spend of the peer-connection cap reads. Accepted peers always fit: an outbound dial and an
+ * inbound accepted offer at a full cap alike close the head of `closablePeerIds`, and the offer is refused only when
+ * that whole order is too short for it. An early peer takes only a slot that is free after every known peer and every
+ * accepted candidate, and never closes anything.
  */
 export function computeConnectionCapSpend(input: ConnectionCapSpendInput): ConnectionCapSpend {
     const isAccepted = (peerId: PeerId): boolean =>
@@ -60,18 +55,16 @@ export function computeConnectionCapSpend(input: ConnectionCapSpendInput): Conne
     const acceptedCandidates = input.candidatePeerIds.filter(isAccepted);
     const earlyCandidates = input.candidatePeerIds.filter((peerId) => !isAccepted(peerId));
     const freeSlotCount = Math.max(0, input.maxPeerConnections - input.knownPeerIds.size - acceptedCandidates.length);
-    const closingOrder = computeCapClosingOrder(input, isAccepted);
+    const closablePeerIds = computeCapClosingOrder(input, isAccepted);
     const overflow = input.knownPeerIds.size - input.maxPeerConnections;
 
     return {
         acceptedDialBudget: Math.max(0, input.maxPeerConnections - knownAcceptedCount),
         dialPeerIds: [...acceptedCandidates, ...earlyCandidates.slice(0, freeSlotCount)],
         deferredPeerIds: earlyCandidates.slice(freeSlotCount),
-        evictPeerIds: overflow <= 0
-            ? []
-            : [...closingOrder.earlyPeerIds, ...closingOrder.replacedPeerIds].slice(0, overflow),
-        closableEarlyPeerIds: closingOrder.earlyPeerIds,
-        inbound: computeCapInbound({ input, isAccepted, freeSlotCount, closingOrder })
+        evictPeerIds: overflow <= 0 ? [] : closablePeerIds.slice(0, overflow),
+        closablePeerIds,
+        inbound: computeCapInbound({ input, isAccepted, freeSlotCount, closablePeerIds })
     };
 }
 
@@ -79,7 +72,7 @@ interface CapInboundInput {
     readonly input: ConnectionCapSpendInput;
     readonly isAccepted: (peerId: PeerId) => boolean;
     readonly freeSlotCount: number;
-    readonly closingOrder: CapClosingOrder;
+    readonly closablePeerIds: readonly PeerId[];
 }
 
 function computeCapInbound(inbound: CapInboundInput): ConnectionCapInbound {
@@ -96,15 +89,15 @@ function computeCapInbound(inbound: CapInboundInput): ConnectionCapInbound {
     if (overflow <= 0) {
         return { verdict: 'admitted', closePeerIds: [] };
     }
-    return inbound.closingOrder.earlyPeerIds.length >= overflow
-        ? { verdict: 'admitted', closePeerIds: inbound.closingOrder.earlyPeerIds.slice(0, overflow) }
+    return inbound.closablePeerIds.length >= overflow
+        ? { verdict: 'admitted', closePeerIds: inbound.closablePeerIds.slice(0, overflow) }
         : { verdict: 'refused', closePeerIds: [] };
 }
 
 function computeCapClosingOrder(
     input: ConnectionCapSpendInput,
     isAccepted: (peerId: PeerId) => boolean
-): CapClosingOrder {
+): readonly PeerId[] {
     const retained = input.retainedPeers
         .filter((peer) => input.knownPeerIds.has(peer.peerId) && !isAccepted(peer.peerId))
         .sort((left, right) => left.retainedOrder - right.retainedOrder);
@@ -113,8 +106,9 @@ function computeCapClosingOrder(
         .filter((peerId) =>
             input.desiredPeerIds.has(peerId) && input.earlyDialPeerIds.has(peerId) && !retainedPeerIds.has(peerId)
         );
-    return {
-        earlyPeerIds: [...retained.filter((peer) => peer.earlyDial).map((peer) => peer.peerId), ...knownEarlyPeerIds],
-        replacedPeerIds: retained.filter((peer) => !peer.earlyDial).map((peer) => peer.peerId)
-    };
+    return [
+        ...retained.filter((peer) => peer.earlyDial).map((peer) => peer.peerId),
+        ...knownEarlyPeerIds,
+        ...retained.filter((peer) => !peer.earlyDial).map((peer) => peer.peerId)
+    ];
 }

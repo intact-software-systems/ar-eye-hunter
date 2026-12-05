@@ -385,7 +385,7 @@ test('admin CRDT routes preserve compact lifecycle and erase operations', async 
 interface CreateRecordingOperationsInput {
     readonly pruneExpired?: PruneApiAdminExpiredData.Options['appAdminInbox']['pruneExpired'];
     readonly topology?: RecomputeApiAdminTopology.Options['topologyInbox'][
-        'processAuthenticatedHttpEntryUntilCompletionResult'
+        'writeAuthenticatedHttpEntryUntilCompletionResult'
     ];
     readonly now?: () => number;
 }
@@ -419,7 +419,7 @@ function createRecordingOperations(
     return {
         topologyRecompute: new RecomputeApiAdminTopology({
             topologyInbox: {
-                processAuthenticatedHttpEntryUntilCompletionResult: input.topology ??
+                writeAuthenticatedHttpEntryUntilCompletionResult: input.topology ??
                     (() => Promise.reject(new Error('Unexpected topology recompute')))
             },
             nowEpochMs: input.now ?? (() => NOW_EPOCH_MS)

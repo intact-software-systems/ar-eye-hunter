@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
+
 import { newALAckControlMessage, newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type {
@@ -111,8 +113,7 @@ describe('an acknowledged receipt and its ACK-timeout work row', () => {
                 kind: 'receipt-exhausted',
                 msgId: msg.id.msgId,
                 cause: 'hop-refused',
-                hopPeerId: 'server',
-                nackReason: 'expired'
+                refusals: [{ peerId: 'server', reason: 'expired' }]
             })
         ]);
     });
@@ -126,7 +127,7 @@ describe('an acknowledged receipt and its ACK-timeout work row', () => {
         const leased = await fixture.stores.workQueue.getItem(timeoutKey);
         expect(leased?.status).toBe(EntityStatus.RESERVED);
 
-        await acknowledge(fixture, msg, 'server');
+        await acknowledgeFromAnotherRuntime(fixture, msg, 'server');
 
         expect(await fixture.stores.workQueue.getItem(timeoutKey)).toEqual(leased);
         timeoutRead.release();
@@ -274,8 +275,32 @@ async function acknowledge(
     msg: ALMessage,
     recipientPeerId: string
 ): Promise<void> {
+    expect(await acceptWsQueueBoxClientControlMessage(fixture.runtime, toAck(msg, recipientPeerId))).toEqual({
+        kind: 'committed'
+    });
+}
+
+/**
+ * The ACK as another runtime of the store admits it, beside this runtime's running claim: this runtime's own arrivals
+ * wait for its batch's turn, after that claim.
+ */
+async function acknowledgeFromAnotherRuntime(
+    fixture: ReceiptedSendFixture,
+    msg: ALMessage,
+    recipientPeerId: string
+): Promise<void> {
+    const otherRuntime = createTestALOutboundControlAdmission({
+        ...fixture.stores,
+        nowMs: Date.now,
+        carrier: 'ws',
+        recipientAuthentication: { kind: 'carrier' }
+    });
+    expect(await otherRuntime.admit(toAck(msg, recipientPeerId), 'trusted-server')).toEqual({ kind: 'committed' });
+}
+
+function toAck(msg: ALMessage, recipientPeerId: string): ALMessage {
     const observedAtEpochMs = Date.now();
-    const ack = newALAckControlMessage(
+    return newALAckControlMessage(
         {
             v: 4,
             msgId: `${recipientPeerId}-ack:${msg.id.msgId}`,
@@ -294,7 +319,4 @@ async function acknowledge(
             observedAtEpochMs
         })
     );
-    expect(await acceptWsQueueBoxClientControlMessage(fixture.runtime, ack)).toEqual({
-        kind: 'committed'
-    });
 }

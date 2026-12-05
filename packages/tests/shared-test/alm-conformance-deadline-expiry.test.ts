@@ -92,6 +92,37 @@ describe('ALM conformance deadline expiry', () => {
         }
     });
 
+    it('the rtc recipe waits for the lane\'s held-send-expired diagnostic and the ws recipe does not', () => {
+        for (const carrier of ALM_CONFORMANCE_CARRIERS) {
+            const commands = createAlmConformanceRecipes(conformanceInput(carrier))
+                .find((scenario) => scenario.scenarioId === 'deadline-expiry')?.sender.commands ?? [];
+            const expiredAt = commands.findIndex((command) => command.kind === 'assert' && command.commandId?.endsWith('assert-expired-1') === true);
+            const heldSendWaits = commands.flatMap((command, index) =>
+                command.kind === 'wait' && command.match.kind === 'diagnostic' &&
+                    command.match.payloadFields?.['data.kind'] === 'held-send-expired'
+                    ? [{ command, index }]
+                    : []
+            );
+
+            if (carrier !== 'rtc') {
+                expect(heldSendWaits, carrier).toEqual([]);
+                continue;
+            }
+            expect(heldSendWaits).toHaveLength(1);
+            expect(heldSendWaits[0]!.index).toBeGreaterThan(expiredAt);
+            expect(heldSendWaits[0]!.command).toMatchObject({
+                match: {
+                    kind: 'diagnostic',
+                    topic: 'rallar.browser.alm.outbound_diagnostics',
+                    contains: expect.stringContaining('send-1.value.msgId}'),
+                    payloadFields: { 'data.kind': 'held-send-expired' },
+                    // The cell's history: a lapse the lane stated before the wait began still matches.
+                    sinceCommandIdPrefix: 'alm-rtc-deadline-expiry-sender-'
+                }
+            });
+        }
+    });
+
     it('holds the sender faults until the handle expired, then releases each one', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const deadline = createAlmConformanceRecipes(conformanceInput(carrier))

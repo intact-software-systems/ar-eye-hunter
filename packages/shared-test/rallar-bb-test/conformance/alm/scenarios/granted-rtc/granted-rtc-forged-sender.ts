@@ -5,12 +5,13 @@ import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolv
 import { toPrincipalPlaceholder } from '../../resolve-alm-conformance-principals.ts';
 import { TOPIC_SUBSCRIPTION_SELECTOR } from '../topic-subscription/topic-subscription-commands.ts';
 import { toCueListenCommands, toCueWait } from '../topic-subscription/topic-subscription-publications.ts';
+import { toRefusedReceiverCommands } from './granted-rtc-commands.ts';
+import { LISTENER_AND_PUBLISHER_START_GRANTS } from './granted-rtc-start-grants.ts';
 import {
     toInboundRefusalWait,
-    toRefusedReceiverCommands,
-    toRewritingPublisherCommands
-} from './granted-rtc-commands.ts';
-import { LISTENER_AND_PUBLISHER_START_GRANTS } from './granted-rtc-start-grants.ts';
+    toRewritingPublisherCommands,
+    UNRECEIPTED_DELIVERY
+} from './rtc-publication-commands.ts';
 
 /** The code each page the forged frame reaches refuses it with, as the matrix states it. */
 const FORGED_SENDER_REFUSAL = ALM_CARRIER_MATRIX['frame-with-forged-sender'].cells.rtc.outcome.code;
@@ -31,7 +32,12 @@ export const grantedRtcForgedSender: AlmConformanceScenarioDefinition = {
     messageSelector: TOPIC_SUBSCRIPTION_SELECTOR,
     startGrants: [...LISTENER_AND_PUBLISHER_START_GRANTS, { grantee: 'recipient-b', publish: false, subscribe: false }],
     toSenderCommands: (sender) =>
-        toRewritingPublisherCommands(sender, { forgeSender: { principal: toPrincipalPlaceholder('recipient-b') } }),
+        toRewritingPublisherCommands({
+            publisher: sender,
+            rewrite: { forgeSender: { principal: toPrincipalPlaceholder('recipient-b') } },
+            delivery: UNRECEIPTED_DELIVERY,
+            watchers: ['receiver']
+        }),
     toRecipientCommands: (recipient) =>
         recipient.role === 'receiver'
             ? toRefusedReceiverCommands(recipient, FORGED_SENDER_REFUSAL)

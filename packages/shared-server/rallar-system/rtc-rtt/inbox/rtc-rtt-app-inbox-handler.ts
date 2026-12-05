@@ -43,7 +43,7 @@ export class RtcRttAppInboxHandler {
         });
     }
 
-    async processMutation(
+    async writeQueuedMutation(
         context: AppInboxMessageContext<RtcRttAppInboxResult>,
         rtcRttDependencies: RtcRttAppInboxDependencies
     ): Promise<RtcRttAppInboxResult> {

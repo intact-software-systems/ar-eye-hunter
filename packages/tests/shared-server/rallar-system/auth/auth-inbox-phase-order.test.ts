@@ -99,7 +99,7 @@ describe('auth inbox mutation phase order', () => {
             }
         });
 
-        await expect(handler.processAuthMutation(intent, createContext(intent))).resolves.toBe(result);
+        await expect(handler.writeQueuedAuthMutation(intent, createContext(intent))).resolves.toBe(result);
         expect(actions).toEqual([
             'clock',
             'facts',
@@ -158,7 +158,7 @@ describe('auth inbox mutation phase order', () => {
         });
 
         await expect(
-            handler.processAuthMutation(createIssueSessionIntent(), createContext(createIssueSessionIntent()))
+            handler.writeQueuedAuthMutation(createIssueSessionIntent(), createContext(createIssueSessionIntent()))
         ).rejects.toBe(rejection);
         expect(actions).toEqual([
             'clock',
@@ -190,7 +190,7 @@ describe('auth inbox routing rejection', () => {
         expect(() => decodeAuthMutationIntent({})).toThrow(
             'Auth mutation intent version is invalid'
         );
-        await expect(handler.processAuthMutation(intent, context)).rejects.toThrow(
+        await expect(handler.writeQueuedAuthMutation(intent, context)).rejects.toThrow(
             'Auth AppInbox command identity differs from queue key'
         );
         expect(actions).toEqual([]);

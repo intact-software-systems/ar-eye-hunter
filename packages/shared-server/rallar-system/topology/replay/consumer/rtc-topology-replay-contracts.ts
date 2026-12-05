@@ -12,6 +12,12 @@ export interface RtcTopologyReplayEntryHandler {
     ): Promise<RtcTopologyReplayEntryHandlingResult>;
 }
 
+export interface RtcTopologyReplayTurnFailure {
+    /** The publisher stream the turn was reading when it failed; null when it failed discovering publishers. */
+    readonly publisherStreamId: string | null;
+    readonly error: Error;
+}
+
 export interface RtcTopologyReplayPort {
     initializeConsumer(
         input: RtcTopologyReplayConsumerInput
@@ -80,7 +86,12 @@ export type RtcTopologyReplayPageResult =
             entries: readonly RtcTopologyDeliveryLogEntry[];
             hasMore: boolean;
         }>
-    );
+    )
+    /**
+     * Since the consumer's last discovery, maintenance released its cursor on a lapsed publisher that retains nothing,
+     * or retired the publisher; nothing is left to replay from it.
+     */
+    | Readonly<{ status: 'released'; }>;
 
 export interface RtcTopologyReplayCursorCasInput extends RtcTopologyReplayConsumerInput {
     readonly publisherStreamId: string;

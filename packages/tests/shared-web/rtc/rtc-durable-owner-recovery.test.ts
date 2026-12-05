@@ -23,7 +23,7 @@ import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbou
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { clearSession, writeSession } from '@shared/api/auth.ts';
@@ -43,14 +43,15 @@ import { createTestAuthSession } from '../../shared-server/rallar-system/group-s
 import { createBrowserTestStorage } from '../../shared-test/browser-test-storage.ts';
 import { captureOutboundWorkRunnable, peekOutboundWorkReadyAt } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
-import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
+import { signPublication } from '../../shared/multicast/rtc-publication-proof-fixtures.ts';
+import { createRoomPublicationVerifier } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import {
     installNativeRtcRuntime,
     type NativeRtcRuntime,
     type SimulatedNativeRtcDataChannel
 } from '../../shared/native-rtc-connection-fixture.ts';
-import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
+import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import {
@@ -199,7 +200,7 @@ it.each(['different-origin', 'relay'] as const)('does not grant originating rete
     const old = new RtcRecoveryOwner(sessionId);
     await old.open();
     old.hold();
-    const original = old.original('origin');
+    const original = mode === 'relay' ? await old.relayedOriginal() : old.original('origin');
     if (mode === 'relay') {
         old.observe(['origin', 'receiver']);
         expect(await old.manager.forwardIfRequired(original, 'origin')).not.toEqual([]);
@@ -370,8 +371,8 @@ class RtcRecoveryOwner {
             faultPort: createPassThroughTransportFaultPort(),
             dequeueResilience: createDefaultALOutboundDequeueResilience(),
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
-            publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
+            publicationVerifier: createRoomPublicationVerifier(this.groups),
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: this.connection.input.sessionId
         });
@@ -432,6 +433,7 @@ class RtcRecoveryOwner {
         };
         this.groups.accept(toScopedOverlayId(this.roomRef), {
             ...snapshot,
+            activeSessions: snapshot.activeSessions.map((session) => ({ ...session, publicationKey: ROOM_PUBLICATION_KEY })),
             group: {
                 ...snapshot.group,
                 transportState: 'flowing',
@@ -460,6 +462,16 @@ class RtcRecoveryOwner {
             ),
             delivery: { reliability: 'at-least-once', ack: 'none' }
         };
+    }
+
+    /** The original as `origin` sends it on: frozen to the rest of the room and signed, as every relayed room send is. */
+    relayedOriginal(): Promise<ALMessage> {
+        const message = this.original('origin');
+        return signPublication(ROOM_PUBLICATION_CRYPTO, {
+            ...message,
+            targets: { mode: 'multicast', groupRef: this.roomRef, recipientPeerIds: [this.sessionId, 'receiver', 'other'], snapshotVersion: 1 },
+            constraints: { ...message.constraints, expiresAtMs: message.id.ts + 30_000 }
+        });
     }
 
     /** The track's next keyed room send: it states no `seq` and meets no hold, so the outbound mints and sends it. */

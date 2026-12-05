@@ -27,7 +27,7 @@ import { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-
 import type { ALInboundRuntimeDiagnosticsEvent, ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALInboundWorkEntry, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { ALInboundAcknowledgementEvidence } from '@shared/alm/inbound/control/al-inbound-acknowledgement-evidence.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { ALWorkBatchObservations } from '@shared/alm/work/al-work-batch-observations.ts';
 import { createCountingIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { createScriptedStorageFaultPort } from '@shared/persistence/storage-fault-port.ts';
@@ -179,8 +179,7 @@ class AcknowledgementFixture {
                             senderId: 'origin',
                             source: this.source,
                             supersedenceKey: null,
-                            deliveredLocally: true,
-                            originAuthenticated: false
+                            deliveredLocally: true
                         },
                         expireAtTimestamp
                     },

@@ -4,6 +4,7 @@ import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-s
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { readSession } from '@shared/api/auth.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 /** One browser-wide bound matches the existing shared session/carrier work owner. */
 export const BROWSER_DELIVERY_RETENTION = { retainTerminalMs: 60_000, maxEntries: 512 } as const;
@@ -37,6 +38,7 @@ export function createBrowserDeliveryCancel(
 const nowMs = Date.now;
 const publicationStages = new BrowserPublicationStages();
 const deliveries = new BrowserRallarDeliveryRegistry({
+    timers: createDefaultTimers(),
     nowMs,
     ...BROWSER_DELIVERY_RETENTION,
     cancel: createBrowserDeliveryCancel({

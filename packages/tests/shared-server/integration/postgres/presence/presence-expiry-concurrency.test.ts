@@ -250,7 +250,7 @@ describe('Postgres presence expiry concurrency', () => {
                     sql: setupSql,
                     outputs: outputs.filter((output) => output.domainStatus === 'applied'),
                     kind: 'client',
-                    effects: ['principal-state:snapshot', 'principal-state:event']
+                    effects: ['principal-state:event']
                 });
             }
             finally {
@@ -358,7 +358,7 @@ describe('Postgres presence expiry concurrency', () => {
                     sql: setupSql,
                     outputs: outputs.filter((output) => output.domainStatus === 'applied'),
                     kind: 'client',
-                    effects: ['principal-state:snapshot', 'principal-state:event']
+                    effects: ['principal-state:event']
                 });
                 expect(JSON.stringify(outputs)).not.toMatch(/DATABASE_URL|accessToken|commandMac|app:app/u);
             }
@@ -466,7 +466,7 @@ describe('Postgres presence expiry concurrency', () => {
                 expect(snapshot?.members.find((member) => member.principalId === 'carol')).toMatchObject({
                     status: 'banned'
                 });
-                const ids = outputs.flatMap(output => output.outboxIds);
+                const ids = outputs.flatMap((output) => output.outboxIds);
                 expect(new Set(ids).size).toBe(ids.length);
                 await assertMembershipWorkerOutbox(setupSql, groupRef, 'bob', outputs[0]!);
                 await assertMembershipWorkerOutbox(setupSql, groupRef, 'carol', outputs[1]!);
@@ -759,7 +759,8 @@ describe('Postgres presence expiry concurrency', () => {
                     throw new Error('Expected accepted last-slot receipt');
                 }
                 await assertMembershipWorkerOutbox(setupSql, groupRef, acceptedInput.authority.clientId, {
-                    outboxIds: receipt.outboxIds, domainStatus: receipt.outcome
+                    outboxIds: receipt.outboxIds,
+                    domainStatus: receipt.outcome
                 });
             }
             finally {

@@ -28,8 +28,8 @@ import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/
 import {
     CLIENT_STATE_TEST_SCOPE as SCOPE,
     createAutoAuthorizingClientStateService,
-    processAppInbox,
-    requireRightSnapshot
+    requireRightSnapshot,
+    writeAppInbox
 } from './app-client-inbox-mutation-test-harness.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
 import { LIVE_WS_CONNECTION_HOLDER_LEASES } from './connection-holder/test-support/test-ws-connection-holder.ts';
@@ -67,14 +67,14 @@ function createClientInboxServiceForRegistration(): AppClientInboxService {
 
 describe('AppClientInbox mutation processing', () => {
     it('processes principal, instance, and session mutations through the inbox', async () => {
-        const harness = createMutationProcessingHarness();
+        const harness = createMutationWriteHarness();
         const principal = await upsertPrincipal(harness);
         const instance = await upsertInstance(harness);
         const connected = await connectSession(harness);
         const heartbeat = await heartbeatSession(harness);
         const disconnected = await disconnectSession(harness);
 
-        expectMutationProcessingResults(harness, {
+        expectMutationWriteResults(harness, {
             principal,
             instance,
             connected,
@@ -112,7 +112,7 @@ describe('AppClientInbox mutation processing', () => {
                 }
             );
 
-            const result = await processAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
+            const result = await writeAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
                 type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
                 resourceId: 'upsert-client-fail',
                 contextId: `${SCOPE.applicationId}:${SCOPE.workspaceId}:alice`,
@@ -137,13 +137,13 @@ describe('AppClientInbox mutation processing', () => {
     );
 });
 
-interface MutationProcessingHarness {
+interface MutationWriteHarness {
     readonly connectedAtEpochMs: number;
     readonly reader: InboxQueueReader;
     readonly service: AppClientInboxService;
 }
 
-function createMutationProcessingHarness(): MutationProcessingHarness {
+function createMutationWriteHarness(): MutationWriteHarness {
     const queue = new TestResourceInbox();
     const reader = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
     const results = new TestResourceInboxResults();
@@ -171,8 +171,8 @@ function createMutationProcessingHarness(): MutationProcessingHarness {
     };
 }
 
-function upsertPrincipal(harness: MutationProcessingHarness) {
-    return processAppInbox<ClientPrincipalUpsertAppInboxPayload>(harness.service, harness.reader, {
+function upsertPrincipal(harness: MutationWriteHarness) {
+    return writeAppInbox<ClientPrincipalUpsertAppInboxPayload>(harness.service, harness.reader, {
         type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
         resourceId: 'upsert-client-alice',
         contextId: `${SCOPE.applicationId}:${SCOPE.workspaceId}:alice`,
@@ -190,8 +190,8 @@ function upsertPrincipal(harness: MutationProcessingHarness) {
     });
 }
 
-function upsertInstance(harness: MutationProcessingHarness) {
-    return processAppInbox<ClientInstanceUpsertAppInboxPayload>(harness.service, harness.reader, {
+function upsertInstance(harness: MutationWriteHarness) {
+    return writeAppInbox<ClientInstanceUpsertAppInboxPayload>(harness.service, harness.reader, {
         type: AppInboxType.CLIENT_INSTANCE_UPSERT,
         resourceId: 'upsert-client-alice-instance',
         contextId: `${SCOPE.applicationId}:${SCOPE.workspaceId}:alice`,
@@ -210,8 +210,8 @@ function upsertInstance(harness: MutationProcessingHarness) {
     });
 }
 
-function connectSession(harness: MutationProcessingHarness) {
-    return processAppInbox<ClientSessionConnectAppInboxPayload>(harness.service, harness.reader, {
+function connectSession(harness: MutationWriteHarness) {
+    return writeAppInbox<ClientSessionConnectAppInboxPayload>(harness.service, harness.reader, {
         type: AppInboxType.CLIENT_SESSION_CONNECT,
         resourceId: 'connect-client-alice-session',
         contextId: `${SCOPE.applicationId}:${SCOPE.workspaceId}:alice`,
@@ -235,8 +235,8 @@ function connectSession(harness: MutationProcessingHarness) {
     });
 }
 
-function heartbeatSession(harness: MutationProcessingHarness) {
-    return processAppInbox<ClientSessionHeartbeatAppInboxPayload>(harness.service, harness.reader, {
+function heartbeatSession(harness: MutationWriteHarness) {
+    return writeAppInbox<ClientSessionHeartbeatAppInboxPayload>(harness.service, harness.reader, {
         type: AppInboxType.CLIENT_SESSION_HEARTBEAT,
         resourceId: 'heartbeat-client-alice-session',
         contextId: `${SCOPE.applicationId}:${SCOPE.workspaceId}:alice`,
@@ -259,8 +259,8 @@ function heartbeatSession(harness: MutationProcessingHarness) {
     });
 }
 
-function disconnectSession(harness: MutationProcessingHarness) {
-    return processAppInbox<ClientSessionDisconnectAppInboxPayload>(harness.service, harness.reader, {
+function disconnectSession(harness: MutationWriteHarness) {
+    return writeAppInbox<ClientSessionDisconnectAppInboxPayload>(harness.service, harness.reader, {
         type: AppInboxType.CLIENT_SESSION_DISCONNECT,
         resourceId: 'disconnect-client-alice-session',
         contextId: `${SCOPE.applicationId}:${SCOPE.workspaceId}:alice`,
@@ -281,7 +281,7 @@ function disconnectSession(harness: MutationProcessingHarness) {
     });
 }
 
-interface MutationProcessingResults {
+interface MutationWriteResults {
     readonly principal: Either<AppInboxFailure, ClientStateWritten>;
     readonly instance: Either<AppInboxFailure, ClientStateWritten>;
     readonly connected: Either<AppInboxFailure, ClientStateWritten>;
@@ -289,9 +289,9 @@ interface MutationProcessingResults {
     readonly disconnected: Either<AppInboxFailure, ClientStateWritten>;
 }
 
-function expectMutationProcessingResults(
-    harness: MutationProcessingHarness,
-    results: MutationProcessingResults
+function expectMutationWriteResults(
+    harness: MutationWriteHarness,
+    results: MutationWriteResults
 ): void {
     expect(requireRightSnapshot(results.principal).principal.displayName).toBe('Alice');
     expect(requireRightSnapshot(results.instance).instances[0]).toMatchObject({

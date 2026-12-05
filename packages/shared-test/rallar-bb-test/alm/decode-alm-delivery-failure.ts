@@ -1,7 +1,7 @@
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimit } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
-import type { ALDeliveryFailure } from '@shared/alm/delivery/al-delivery-failure.ts';
+import type { ALDeliveryFailure, ALDeliveryReceiptRefusal } from '@shared/alm/delivery/al-delivery-failure.ts';
 import type {
     ALDeliveryDurabilityDowngrade,
     ALDeliveryRefusalReason,
@@ -9,6 +9,7 @@ import type {
     ALDeliverySkippedReason,
     ALDeliveryUnroutableReason
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALOrderedTrackRateLimit } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageUnavailableCause } from '@shared/alm/storage/al-storage-unavailable.ts';
 import type { ALVolatileSessionLimit } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -36,14 +37,17 @@ export function isAlmRefusalReason(value: string): value is ALDeliveryRefusalRea
     return Object.hasOwn(ALM_REFUSAL_REASONS, value);
 }
 
-const ALM_CAPACITY_LIMIT_NAMES: Readonly<Record<ALVolatileSessionLimit | ALPublicationStageLimit, true>> = {
+const ALM_CAPACITY_LIMIT_NAMES: Readonly<
+    Record<ALVolatileSessionLimit | ALPublicationStageLimit | ALOrderedTrackRateLimit, true>
+> = {
     admissions: true,
     bytes: true,
     age: true,
     tracks: true,
     streams: true,
     'staged-values': true,
-    'staged-bytes': true
+    'staged-bytes': true,
+    'ordered-track-rate': true
 };
 
 const ALM_SKIPPED_REASONS: Readonly<Record<ALDeliverySkippedReason, true>> = {
@@ -98,7 +102,8 @@ const ALM_NACK_REASONS: Readonly<Record<ALNackReason, true>> = {
     unsupported: true,
     'no-publish-grant': true,
     'not-subscribed': true,
-    'before-entry': true
+    'before-entry': true,
+    'identity-conflict': true
 };
 
 /** Keyed by every failure kind, so a new kind fails to compile here instead of decoding as invalid. */
@@ -194,17 +199,27 @@ function decodeAlmReceiptExhaustedFailure(
     if (failure.cause !== 'hop-refused') {
         return Either.ofLeft('failure.cause');
     }
-    const hopPeerId = failure.hopPeerId;
-    if (typeof hopPeerId !== 'string') {
-        return Either.ofLeft('failure.hopPeerId');
-    }
-    return decodeAlmFailureKey(ALM_NACK_REASONS, failure.nackReason, 'nackReason')
-        .mapRight((nackReason): ALDeliveryFailure => ({
+    const refusals = Array.isArray(failure.refusals) && failure.refusals.length > 0
+        ? failure.refusals.map(decodeAlmReceiptRefusal)
+        : [Either.ofLeft<string, ALDeliveryReceiptRefusal>('failure.refusals')];
+    const invalid = refusals.find((refusal) => refusal.left !== undefined);
+    return invalid !== undefined
+        ? Either.ofLeft(invalid.left!)
+        : Either.ofRight({
             kind: 'receipt-exhausted',
             cause: 'hop-refused',
-            hopPeerId,
-            nackReason
-        }));
+            refusals: refusals.map((refusal) => refusal.right!)
+        });
+}
+
+function decodeAlmReceiptRefusal(value: unknown): Either<string, ALDeliveryReceiptRefusal> {
+    const refusal = decodeAlmRuntimeRecord(value);
+    if (typeof refusal.peerId !== 'string') {
+        return Either.ofLeft('failure.refusals.peerId');
+    }
+    const peerId = refusal.peerId;
+    return decodeAlmFailureKey(ALM_NACK_REASONS, refusal.reason, 'refusals.reason')
+        .mapRight((reason): ALDeliveryReceiptRefusal => ({ peerId, reason }));
 }
 
 export function decodeAlmDurabilityDowngrade(value: unknown): Either<string, ALDeliveryDurabilityDowngrade> {
