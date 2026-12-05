@@ -1,6 +1,6 @@
 import { MessageType, ReconfigAlgo } from '@shared-graph/algo-props.ts';
 import { VertexState, type WeightedGraph } from '@shared-graph/graph/graph-props.ts';
-import { updateGroupMesh, type ProcessGroupUpdateMeshResult } from '@shared-graph/graphs-mesh-service.ts';
+import { updateGroupMesh, type UpdateGroupMeshComputedDto } from '@shared-graph/graphs-mesh-service.ts';
 import { validateGroupTopology } from '@shared-graph/group-topology-validation.ts';
 import { DynamicMeshAlgo } from '@shared-graph/mesh/group-dynamics-mesh-types.ts';
 import { insertToMesh } from '@shared-graph/mesh/insert-mesh-algs.ts';
@@ -153,7 +153,7 @@ function computeLeaveOfX(
     globalGraph: WeightedGraph,
     groupGraph: WeightedGraph,
     removeAlgo: DynamicMeshAlgo
-): ProcessGroupUpdateMeshResult {
+): UpdateGroupMeshComputedDto {
     return updateGroupMesh({
         type: MessageType.TO_SERVER_LEAVE,
         fromNode: 'x',
