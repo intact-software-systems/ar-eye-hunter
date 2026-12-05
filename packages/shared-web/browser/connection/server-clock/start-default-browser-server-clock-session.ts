@@ -30,6 +30,32 @@ export async function startDefaultBrowserServerClockSession(
     input: StartDefaultBrowserServerClockSessionInput
 ): Promise<BrowserServerClockSession> {
     input.signal?.throwIfAborted();
+    const session = createDefaultBrowserServerClockSession(input);
+    const signal = input.signal;
+    if (signal) {
+        const cancel = (): void => {
+            void session.close(toError(signal.reason));
+        };
+        signal.addEventListener('abort', cancel, { once: true });
+        session.signal.addEventListener('abort', () => signal.removeEventListener('abort', cancel), { once: true });
+    }
+    try {
+        const acquired = await session.start();
+        session.signal.throwIfAborted();
+        if (acquired.left !== undefined) {
+            throw acquired.left.cause;
+        }
+        return session;
+    }
+    catch (caught) {
+        await session.close(toError(caught));
+        throw caught;
+    }
+}
+
+function createDefaultBrowserServerClockSession(
+    input: StartDefaultBrowserServerClockSessionInput
+): BrowserServerClockSession {
     const clock = new BrowserServerClock({
         ...BROWSER_SERVER_CLOCK_DEFAULTS,
         baseUrl: input.baseUrl,
@@ -38,7 +64,7 @@ export async function startDefaultBrowserServerClockSession(
         fetch: globalThis.fetch.bind(globalThis),
         nowMonotonicMs: () => globalThis.performance.now()
     });
-    const session = new BrowserServerClockSession({
+    return new BrowserServerClockSession({
         clock,
         page: readBrowserPageLifecycle(),
         timers: createDefaultBackgroundTimers(),
@@ -61,24 +87,4 @@ export async function startDefaultBrowserServerClockSession(
                 )
                 : clock.refresh()
     });
-    const signal = input.signal;
-    if (signal) {
-        const cancel = (): void => {
-            void session.close(toError(signal.reason));
-        };
-        signal.addEventListener('abort', cancel, { once: true });
-        session.signal.addEventListener('abort', () => signal.removeEventListener('abort', cancel), { once: true });
-    }
-    try {
-        const acquired = await session.start();
-        session.signal.throwIfAborted();
-        if (acquired.left !== undefined) {
-            throw acquired.left.cause;
-        }
-        return session;
-    }
-    catch (caught) {
-        await session.close(toError(caught));
-        throw caught;
-    }
 }
