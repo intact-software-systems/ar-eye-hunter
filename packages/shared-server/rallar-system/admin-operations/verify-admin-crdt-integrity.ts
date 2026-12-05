@@ -27,7 +27,7 @@ export class VerifyAdminCrdtIntegrity {
         this.options = options;
     }
 
-    async execute(
+    async run(
         input: AdminOperationWriteRequest<VerifyAdminCrdtIntegrity.Request>
     ): Promise<RallarCrdtIntegrityReport> {
         const { document } = input.request;
@@ -49,7 +49,7 @@ export class VerifyAdminCrdtIntegrity {
                     documentId: document.documentId
                 }
             },
-            execute: async () => await this.options.repository.verifyIntegrity(document)
+            run: async () => await this.options.repository.verifyIntegrity(document)
         });
     }
 }

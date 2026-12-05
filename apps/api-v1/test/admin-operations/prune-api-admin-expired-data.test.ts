@@ -17,7 +17,7 @@ test('admin prune exposes typed AppInbox failure facts', async () => {
 
     await assert.rejects(
         () =>
-            prune.execute({
+            prune.run({
                 adminSession: {
                     clientId: 'platform-admin',
                     username: 'admin',

@@ -11,7 +11,7 @@ export class EraseApiAdminCrdt {
         this.mutations = mutations;
     }
 
-    async execute(
+    async run(
         request: AdminOperationMutationRequest<JsonWireValue>
     ): Promise<CrdtAdminEraseResult> {
         const result = await this.mutations.writeCrdtAdminMutation({

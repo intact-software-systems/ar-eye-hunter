@@ -43,7 +43,7 @@ describe('ExportAdminCrdtDebug', () => {
             }
         });
 
-        const result = await exportDebug.execute({
+        const result = await exportDebug.run({
             adminSession: createAdminSession(),
             request: { document: DOCUMENT },
             traceId: 'trace-admin-crdt-debug-export'

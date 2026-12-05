@@ -28,7 +28,7 @@ export class RecomputeApiAdminTopology {
         this.options = options;
     }
 
-    async execute(
+    async run(
         input: RecomputeApiAdminTopology.Input
     ): Promise<TopologyReconfigureInboxResult> {
         const requestPayload = {

@@ -54,7 +54,7 @@ export class PSqlAdminStateReader {
         this.clientState = new PSqlAdminClientStateReader(sql, options);
     }
 
-    async execute(input: AdminOperationReadRequest): Promise<AdminOperationsStateResponse> {
+    async run(input: AdminOperationReadRequest): Promise<AdminOperationsStateResponse> {
         return input.scope ? await this.readScoped(input.scope) : await this.readGlobal();
     }
 

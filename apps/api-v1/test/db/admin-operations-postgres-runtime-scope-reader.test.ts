@@ -41,7 +41,7 @@ test('admin state reader uses encoded runtime-state scope keys', async () => {
             nowEpochMs: () => 1_700_000_000_000
         });
 
-        const state = await reader.execute({
+        const state = await reader.run({
             adminSession: createAdminSession(),
             scope: { applicationId, workspaceId }
         });
@@ -89,7 +89,7 @@ test(
             const reader = new PSqlAdminStateReader(sql, {
                 nowEpochMs: () => 1_700_000_000_100
             });
-            const state = await reader.execute({
+            const state = await reader.run({
                 adminSession: createAdminSession(),
                 scope: { applicationId, workspaceId: '_' }
             });
@@ -123,7 +123,7 @@ test(
             });
 
             await assert.rejects(
-                () => reader.execute({ adminSession: createAdminSession(), scope }),
+                () => reader.run({ adminSession: createAdminSession(), scope }),
                 (error) =>
                     error instanceof Error &&
                     'code' in error &&
@@ -195,7 +195,7 @@ test(
 
                 await assert.rejects(
                     () =>
-                        reader.execute({
+                        reader.run({
                             adminSession: createAdminSession(),
                             scope: {
                                 applicationId: 'ops-alias-app',
@@ -261,7 +261,7 @@ test('admin state reader treats encoded scope prefixes literally', async () => {
             nowEpochMs: () => 1_700_000_000_000
         });
 
-        const state = await reader.execute({
+        const state = await reader.run({
             adminSession: createAdminSession(),
             scope: { applicationId, workspaceId }
         });
@@ -380,7 +380,7 @@ test(
                 nowEpochMs: () => 1_700_000_000_000
             });
 
-            const state = await reader.execute({
+            const state = await reader.run({
                 adminSession: createAdminSession(),
                 scope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
             });
@@ -477,7 +477,7 @@ test(
                 nowEpochMs: () => 1_700_000_000_000
             });
 
-            const state = await reader.execute({
+            const state = await reader.run({
                 adminSession: createAdminSession(),
                 scope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
             });
@@ -557,7 +557,7 @@ test('admin state reader keeps online identity scoped globally', async () => {
             nowEpochMs: () => 1_700_000_000_000
         });
 
-        const state = await reader.execute({
+        const state = await reader.run({
             adminSession: createAdminSession()
         });
 
@@ -606,7 +606,7 @@ test(
                 nowEpochMs: () => 1_700_000_000_000
             });
 
-            const state = await reader.execute({
+            const state = await reader.run({
                 adminSession: createAdminSession()
             });
 
@@ -634,7 +634,7 @@ test('admin state reader fails closed on corrupt global group rows', async () =>
         });
 
         await assert.rejects(
-            () => reader.execute({ adminSession: createAdminSession() }),
+            () => reader.run({ adminSession: createAdminSession() }),
             (error) =>
                 error instanceof Error &&
                 'code' in error &&
@@ -695,7 +695,7 @@ test('admin state reader rejects global noncanonical group keys', async () => {
             });
 
             await assert.rejects(
-                () => reader.execute({ adminSession: createAdminSession() }),
+                () => reader.run({ adminSession: createAdminSession() }),
                 (error) =>
                     error instanceof Error &&
                     'code' in error &&
@@ -737,7 +737,7 @@ test(
                 nowEpochMs: () => 1_700_000_000_000
             });
 
-            const state = await reader.execute({ adminSession: createAdminSession() });
+            const state = await reader.run({ adminSession: createAdminSession() });
 
             assert.equal(state.groups.totalActiveMembers, 1);
             assert.equal(state.groups.onlineMembers, 1);
@@ -754,7 +754,7 @@ test(
                 nowEpochMs: () => 1_700_000_000_000
             });
 
-            await reader.execute({ adminSession: createAdminSession() });
+            await reader.run({ adminSession: createAdminSession() });
 
             assert.equal(guard.runtimeJsonScanCount, 3);
         });
