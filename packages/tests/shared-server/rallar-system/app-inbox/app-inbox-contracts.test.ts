@@ -3,7 +3,7 @@ import { decodeAppInboxEnqueue } from '@shared-server/rallar-system/app-inbox/ap
 import {
     AppInboxType,
     toAppInboxCommandAttempt,
-    type AppInboxExecutionMetadata
+    type AppInboxAttemptMetadata
 } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { Reservator } from '@shared/queuebox/dequeue/dequeue-controller.ts';
@@ -13,14 +13,14 @@ import { describe, expect, it } from 'vitest';
 
 describe('toAppInboxCommandAttempt', () => {
     it('reads the attempt count from the entry and the trace from the stored envelope', () => {
-        expect(toAppInboxCommandAttempt(createExecutionMetadata())).toEqual({
+        expect(toAppInboxCommandAttempt(createAttemptMetadata())).toEqual({
             attemptCount: 3,
             traceId: 'trace-app-inbox-command-attempt'
         });
     });
 });
 
-function createExecutionMetadata(): AppInboxExecutionMetadata {
+function createAttemptMetadata(): AppInboxAttemptMetadata {
     const enqueue = decodeAppInboxEnqueue({
         type: AppInboxType.CLIENT_SESSION_CONNECT,
         topicId: AppInboxType.CLIENT_SESSION_CONNECT,

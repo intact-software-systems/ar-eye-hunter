@@ -8,7 +8,7 @@ import {
 
 import {
     AppInboxType,
-    type AppInboxExecutionMetadata
+    type AppInboxAttemptMetadata
 } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import {
     assertAuthorisedWsConnectOperation,
@@ -239,7 +239,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read,
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -274,7 +274,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: emptyRead(command),
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -316,7 +316,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: { ...readAfterWrite(command, connected), idempotency: entryValue(connected.idempotency, 0) },
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -329,7 +329,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: emptyRead(command),
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -353,7 +353,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: emptyRead(command),
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -376,7 +376,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: emptyRead(command),
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -396,7 +396,7 @@ describe('client mutation operation validation', () => {
         const connectedCommand = connectCommand();
         const connected = requireWrite(computeClientMutation({ command: connectedCommand, read: emptyRead(connectedCommand) }));
         const command = expiryCommand();
-        const context = createExecutionMetadata();
+        const context = createAttemptMetadata();
         const input = {
             context,
             pageInput: { atEpochMs: 8_000, afterKey: null },
@@ -428,7 +428,7 @@ describe('client mutation operation validation', () => {
     });
 });
 
-function createExecutionMetadata(): AppInboxExecutionMetadata {
+function createAttemptMetadata(): AppInboxAttemptMetadata {
     const entry: ResourceEntry = {
         key: { topicId: 'app-inbox.client-state', resourceId: 'operation-test', contextId: 'client-state' },
         resource: '{}',
