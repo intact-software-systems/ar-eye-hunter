@@ -216,7 +216,7 @@ describe('a socket close that ends a pinned move participant', () => {
             moveId: 'move-1',
             sessionId: harness.authSession.sessionId,
             generationId: 'move-presence-move-source-room',
-            generationVersion: expect.any(Number),
+            generationVersion: facts.input.connectedAtEpochMs + PRESENCE_AFTER_SOCKET_MS,
             departedAtEpochMs: expect.any(Number)
         }]);
     });
