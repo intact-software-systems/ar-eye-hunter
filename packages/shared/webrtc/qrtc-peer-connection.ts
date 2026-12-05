@@ -1151,7 +1151,7 @@ export class QRtcPeerConnection {
                     this.status.state = QRtcSessionState.Failed;
                     this.clearDisconnectTimer();
 
-                    this.handleReconnect()
+                    this.scheduleReconnect()
                         .catch((caught) => console.error('Error handling reconnect', toError(caught)));
 
                     callbacks.onFailed?.();
@@ -1632,7 +1632,7 @@ export class QRtcPeerConnection {
         );
     }
 
-    async handleReconnect(): Promise<void> {
+    async scheduleReconnect(): Promise<void> {
         const pc = this.status.pc;
         if (!pc) {
             return;
@@ -1753,7 +1753,7 @@ export class QRtcPeerConnection {
                 this.status.disconnectTimer = undefined;
                 this.diagnostics.disconnectTimerFiredCount++;
                 if (pc.connectionState === 'disconnected') {
-                    this.handleReconnect()
+                    this.scheduleReconnect()
                         .catch((caught) => console.error('Error handling reconnect', toError(caught)));
                 }
             },

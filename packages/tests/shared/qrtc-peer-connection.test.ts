@@ -1006,8 +1006,8 @@ describe('QRtcPeerConnection', () => {
             ignoredOfferCollisionCount: 1
         });
 
-        await peer.handleReconnect();
-        await peer.handleReconnect();
+        await peer.scheduleReconnect();
+        await peer.scheduleReconnect();
         expect(peer.readDiagnostics()).toMatchObject({
             reconnectAttemptCount: 1,
             reconnectAttemptsInFlight: 1,
@@ -1026,11 +1026,11 @@ describe('QRtcPeerConnection', () => {
         });
 
         for (const delayMs of [4_000, 8_000, 16_000, 32_000]) {
-            await peer.handleReconnect();
+            await peer.scheduleReconnect();
             await vi.advanceTimersByTimeAsync(delayMs);
         }
         expect(restartIce).toHaveBeenCalledTimes(5);
-        await peer.handleReconnect();
+        await peer.scheduleReconnect();
 
         expect(native.connectionState).toBe('closed');
         expect(peer.isReadyToConnect()).toBe(true);
@@ -1203,7 +1203,7 @@ describe('QRtcPeerConnection', () => {
             const retiredNegotiation = native.onnegotiationneeded;
             native.connectionState = 'disconnected';
             native.onconnectionstatechange?.call(native, new Event('connectionstatechange'));
-            await peer.handleReconnect();
+            await peer.scheduleReconnect();
             expect(vi.getTimerCount()).toBe(2);
 
             peer.reset();

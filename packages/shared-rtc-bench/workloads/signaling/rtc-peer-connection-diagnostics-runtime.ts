@@ -287,7 +287,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     }
 
     reconnect(): Promise<void> {
-        return this.peer.handleReconnect();
+        return this.peer.scheduleReconnect();
     }
 
     drainSignaling(): Promise<void> {
@@ -297,7 +297,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     async exhaustReconnects(): Promise<void> {
         // Accepted B01 input: one retry followed by the exhausted starting state.
         this.peer.status.reconnectAttempts = 5;
-        await this.peer.handleReconnect();
+        await this.peer.scheduleReconnect();
     }
 
     readDiagnostics(): QRtcPeerConnection.Diagnostics {
