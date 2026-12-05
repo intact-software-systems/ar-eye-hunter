@@ -11,13 +11,13 @@ import type { ConnectClientSessionRequest, DisconnectClientSessionRequest, Heart
 
 import type { ClientStatePhaseTestDriver, ClientStateTestAuthorisedWsInput } from './client-state-test-driver-contracts.ts';
 
-export type ClientStateTestMutationExecutor = (
+export type ClientStateTestMutationWriter = (
     inputFactory: () => Parameters<typeof toClientMutationCommand>[0]
 ) => Promise<ClientStateWritten>;
 
 export interface ClientStateTestOperationContext {
     readonly service: ClientStateService;
-    readonly writeMutation: ClientStateTestMutationExecutor;
+    readonly writeMutation: ClientStateTestMutationWriter;
     readonly nextId: () => string;
 }
 

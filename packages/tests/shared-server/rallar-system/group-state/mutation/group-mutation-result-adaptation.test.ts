@@ -4,7 +4,7 @@ import { TestGroupStateEventStore } from '@shared-test/shared-server/test-group-
 import type { CreateGroupRequest } from '@shared/api/state-types.ts';
 import { describe, expect, it } from 'vitest';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
-import { GroupStateTestMutationExecutor } from '../group-state-test-mutation-executor.ts';
+import { GroupStateTestMutationWriter } from '../group-state-test-mutation-writer.ts';
 import { createTestAuthSession, createTestGroupStateRuntime, type TestGroupStateRuntime } from '../group-state-test-runtime.ts';
 import { SCOPE } from './group-mutation-test-runtime.ts';
 
@@ -42,7 +42,7 @@ describe('group mutation result adaptation', () => {
         };
         await runtime.service.createGroup(SCOPE, request);
         const computed = await computeCreateReplay(runtime, request);
-        const executor = new GroupStateTestMutationExecutor({
+        const writer = new GroupStateTestMutationWriter({
             durableService: runtime.durable,
             runtimeRepository,
             groupStateEventStoreFor,
@@ -51,13 +51,13 @@ describe('group mutation result adaptation', () => {
         });
 
         observeResultAdapter = true;
-        const written = await executor.toMutationResult('createGroup', computed);
+        const written = await writer.toMutationResult('createGroup', computed);
         expect.soft(resultStoreCreations).toBe(1);
         expect.soft(written.result?.snapshot.group.groupId).toBe('result-adapter-room');
         expect.soft(written.result?.event?.eventId).toBe(computed.receipt.eventId);
 
         resultStoreCreations = 0;
-        const receipt = await executor.toMutationResult('createGroup', computed, true);
+        const receipt = await writer.toMutationResult('createGroup', computed, true);
         expect.soft(resultStoreCreations).toBe(1);
         expect(receipt).toBe(computed.receipt);
     });

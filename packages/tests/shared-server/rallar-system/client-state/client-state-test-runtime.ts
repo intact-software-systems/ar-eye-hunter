@@ -35,7 +35,7 @@ import { TestClientStateEventStore } from '@shared-test/shared-server/test-clien
 import type { ClientStatePhaseTestDriver } from './client-state-test-driver-contracts.ts';
 import {
     createClientStateTestDriverOperations,
-    type ClientStateTestMutationExecutor,
+    type ClientStateTestMutationWriter,
     type ClientStateTestOperationContext
 } from './client-state-test-operations.ts';
 import {
@@ -52,7 +52,7 @@ export const TEST_WS_OUTBOUND_ADMISSION_NAMESPACE = toServerWsQBoxALOutboundAdmi
 const TEST_AUTH_ISSUED_AT_EPOCH_MS = 0;
 const TEST_AUTH_EXPIRES_AT_EPOCH_MS = 253_402_300_799_000;
 
-interface ClientStateTestExecutorInput {
+interface ClientStateTestWriterInput {
     readonly runtimeRepository: RuntimeStateOptimisticTransactionalRepositoryLike;
     readonly eventStore: TestClientStateEventStore;
     readonly authSessions: AuthSessionRepository;
@@ -99,7 +99,7 @@ export function createClientStatePhaseTestDriver(
     let commandSequence = 0;
     const context: ClientStateTestOperationContext = {
         service,
-        writeMutation: createClientStateTestMutationExecutor({
+        writeMutation: createClientStateTestMutationWriter({
             runtimeRepository,
             eventStore,
             authSessions: new AuthSessionRepository(runtimeRepository),
@@ -124,9 +124,9 @@ export function createClientStateTestDriver(
     );
 }
 
-function createClientStateTestMutationExecutor(
-    input: ClientStateTestExecutorInput
-): ClientStateTestMutationExecutor {
+function createClientStateTestMutationWriter(
+    input: ClientStateTestWriterInput
+): ClientStateTestMutationWriter {
     const attemptsByCommandId = new Map<string, number>();
     return async (inputFactory) => {
         const commandInput = inputFactory();
@@ -157,7 +157,7 @@ function createClientStateTestMutationExecutor(
 }
 
 async function prepareClientStateTestMutation(
-    context: ClientStateTestExecutorInput,
+    context: ClientStateTestWriterInput,
     input: ClientMutationCommandInput,
     attempt: number
 ): Promise<ClientMutationComputed> {
@@ -195,7 +195,7 @@ async function prepareClientStateTestMutation(
 }
 
 async function writeClientStateTestMutation(
-    context: ClientStateTestExecutorInput,
+    context: ClientStateTestWriterInput,
     computed: ClientMutationComputedWrite
 ): Promise<void> {
     await timeClientStateMutationCommit(
