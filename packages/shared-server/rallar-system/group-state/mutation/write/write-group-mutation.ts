@@ -15,7 +15,7 @@ export async function writeGroupMutation(
     transaction: PSqlSql,
     computed: Pick<GroupMutationComputedWrite, 'persistence' | 'outboxWrites' | 'receipt'>
 ): Promise<GroupMutationReceipt> {
-    await executeGuardedGroupMutationBatch(transaction, computed.persistence.guardedBatch);
+    await writeGuardedGroupMutationBatch(transaction, computed.persistence.guardedBatch);
     if (computed.persistence.lifecyclePolicyWrite) {
         await writeLifecyclePolicy(transaction, computed.persistence.lifecyclePolicyWrite);
     }
@@ -28,7 +28,7 @@ export async function writeGroupMutation(
     return computed.receipt;
 }
 
-async function executeGuardedGroupMutationBatch(
+async function writeGuardedGroupMutationBatch(
     transaction: PSqlSql,
     computed: RuntimeStateGuardedBatchWrite
 ): Promise<void> {
