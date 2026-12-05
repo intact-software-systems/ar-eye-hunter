@@ -11,7 +11,7 @@ export class UpdateApiAdminCrdtLifecycle {
         this.mutations = mutations;
     }
 
-    async execute(
+    async run(
         request: AdminOperationMutationRequest<JsonWireValue>
     ): Promise<RallarCrdtDocumentMetadata> {
         const result = await this.mutations.writeCrdtAdminMutation({

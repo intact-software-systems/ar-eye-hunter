@@ -40,7 +40,7 @@ test('admin topology recompute materializes the authenticated request facts', as
         }
     });
 
-    const result = await recompute.execute({
+    const result = await recompute.run({
         adminSession: {
             clientId: 'platform-admin',
             username: 'admin',

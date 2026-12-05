@@ -31,7 +31,7 @@ test('named PostgreSQL admin readers aggregate their owned statistics', async ()
         const crdtReader = new PSqlAdminCrdtReader(sql, options);
         const systemReader = new PSqlAdminSystemReader(sql, options);
 
-        const queues = await queueReader.execute({ adminSession: createAdminSession() });
+        const queues = await queueReader.run({ adminSession: createAdminSession() });
         assert.equal(queues.queueRows.total, 3);
         assert.equal(queues.queueRows.expired, 1);
         assert.deepEqual(queues.queueRows.byTypeStatus, [
@@ -42,7 +42,7 @@ test('named PostgreSQL admin readers aggregate their owned statistics', async ()
         assert.equal(queues.resultRows.total, 2);
         assert.equal(queues.resultRows.expired, 1);
 
-        const state = await stateReader.execute({
+        const state = await stateReader.run({
             adminSession: createAdminSession(),
             scope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
         });
@@ -53,7 +53,7 @@ test('named PostgreSQL admin readers aggregate their owned statistics', async ()
         assert.equal(state.events.recentClientEvents, 1);
         assert.equal(state.events.recentGroupEvents, 1);
 
-        const crdt = await crdtReader.execute({
+        const crdt = await crdtReader.run({
             adminSession: createAdminSession(),
             scope: { applicationId: 'app-1', workspaceId: 'workspace-1' }
         });
@@ -65,7 +65,7 @@ test('named PostgreSQL admin readers aggregate their owned statistics', async ()
         assert.equal(crdt.storage.snapshots, 1);
         assert.equal(crdt.storage.storedUpdateBytes, 42);
 
-        const system = await systemReader.execute({ adminSession: createAdminSession() });
+        const system = await systemReader.run({ adminSession: createAdminSession() });
         assert.equal(system.runtimeState.rows, 7);
         assert.equal(system.runtimeState.expiredRows, 2);
         assert.equal(system.appData.rows, 2);
@@ -139,9 +139,9 @@ test('admin stats bound recent events and expire active groups logically', async
         const stateReader = new PSqlAdminStateReader(sql, { nowEpochMs: () => nowEpochMs });
         const systemReader = new PSqlAdminSystemReader(sql, { nowEpochMs: () => nowEpochMs });
 
-        const scopedState = await stateReader.execute({ adminSession: createAdminSession(), scope });
-        const globalState = await stateReader.execute({ adminSession: createAdminSession() });
-        const system = await systemReader.execute({ adminSession: createAdminSession() });
+        const scopedState = await stateReader.run({ adminSession: createAdminSession(), scope });
+        const globalState = await stateReader.run({ adminSession: createAdminSession() });
+        const system = await systemReader.run({ adminSession: createAdminSession() });
 
         assert.equal(scopedState.events.recentClientEvents, 1);
         assert.equal(scopedState.events.recentGroupEvents, 1);
@@ -205,8 +205,8 @@ test('admin stats fail closed on contract violations in both scopes', async () =
             const reader = new PSqlAdminStateReader(sql, { nowEpochMs: () => nowEpochMs });
             for (
                 const read of [
-                    () => reader.execute({ adminSession: createAdminSession() }),
-                    () => reader.execute({ adminSession: createAdminSession(), scope })
+                    () => reader.run({ adminSession: createAdminSession() }),
+                    () => reader.run({ adminSession: createAdminSession(), scope })
                 ]
             ) {
                 await assert.rejects(
@@ -244,8 +244,8 @@ test('admin stats count canonical group expiries in both scopes', async () => {
             });
         }
         const reader = new PSqlAdminStateReader(sql, { nowEpochMs: () => nowEpochMs });
-        const globalState = await reader.execute({ adminSession: createAdminSession() });
-        const scopedState = await reader.execute({ adminSession: createAdminSession(), scope });
+        const globalState = await reader.run({ adminSession: createAdminSession() });
+        const scopedState = await reader.run({ adminSession: createAdminSession(), scope });
         assert.equal(globalState.groups.activeGroups, 2);
         assert.equal(scopedState.groups.activeGroups, 2);
     });
@@ -288,9 +288,9 @@ test('admin stats apply a custom recent-event window within scope', async () => 
         const stateReader = new PSqlAdminStateReader(sql, readerOptions);
         const systemReader = new PSqlAdminSystemReader(sql, readerOptions);
 
-        const scopedState = await stateReader.execute({ adminSession: createAdminSession(), scope });
-        const globalState = await stateReader.execute({ adminSession: createAdminSession() });
-        const system = await systemReader.execute({ adminSession: createAdminSession() });
+        const scopedState = await stateReader.run({ adminSession: createAdminSession(), scope });
+        const globalState = await stateReader.run({ adminSession: createAdminSession() });
+        const system = await systemReader.run({ adminSession: createAdminSession() });
 
         assert.equal(scopedState.events.recentClientEvents, 1);
         assert.equal(scopedState.events.recentGroupEvents, 1);
@@ -329,7 +329,7 @@ test('admin stats order queue topPressure by descending count', async () => {
             nowEpochMs: () => 1_700_000_000_000
         });
 
-        const queues = await reader.execute({ adminSession: createAdminSession() });
+        const queues = await reader.run({ adminSession: createAdminSession() });
 
         assert.deepEqual(queues.queueRows.topPressure.slice(0, 3), [
             { typeId: 'ZZ_HIGH', status: 'PENDING', count: 3 },

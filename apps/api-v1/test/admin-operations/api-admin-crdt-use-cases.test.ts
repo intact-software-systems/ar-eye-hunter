@@ -53,7 +53,7 @@ test('compact admin CRDT returns only a compact result', async () => {
         }
     }));
 
-    const result = await compact.execute(createRequest());
+    const result = await compact.run(createRequest());
 
     assert.equal(result.snapshot.snapshotId, 'snapshot-1');
     assert.equal(calls[0]?.operation, 'compact');
@@ -63,7 +63,7 @@ test('lifecycle admin CRDT returns only document metadata', async () => {
     const calls: CrdtAdminMutationInput[] = [];
     const lifecycle = new UpdateApiAdminCrdtLifecycle(createMutations(calls, METADATA));
 
-    const result = await lifecycle.execute(createRequest());
+    const result = await lifecycle.run(createRequest());
 
     assert.equal(result.documentKey, METADATA.documentKey);
     assert.equal(calls[0]?.operation, 'lifecycle');
@@ -83,7 +83,7 @@ test('erase admin CRDT returns only an erasure result', async () => {
         metadata: METADATA
     }));
 
-    const result = await erase.execute(createRequest());
+    const result = await erase.run(createRequest());
 
     assert.equal(result.auditEvent.kind, 'erase');
     assert.equal(calls[0]?.operation, 'erase');

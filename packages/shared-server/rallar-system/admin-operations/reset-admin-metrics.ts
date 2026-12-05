@@ -35,7 +35,7 @@ export class ResetAdminMetrics {
         this.options = options;
     }
 
-    async execute(
+    async run(
         input: AdminOperationWriteRequest<AdminMetricsResetRequest>
     ): Promise<AdminMetricsResetResultResponse> {
         const categories = input.request.categories ?? ADMIN_METRICS_RESET_CATEGORIES;
@@ -55,7 +55,7 @@ export class ResetAdminMetrics {
                     categories: categories.join(',')
                 }
             },
-            execute: () => Promise.resolve(this.reset(categories)),
+            run: () => Promise.resolve(this.reset(categories)),
             readResultDetails: (result) => ({
                 changed: result.changed,
                 operationStatus: result.status

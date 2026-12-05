@@ -12,7 +12,7 @@ export namespace RunTimedAdminOperation {
     export interface Input<TResult> {
         readonly timing: RallarTimingSink | undefined;
         readonly event: RallarTimingEventInput;
-        readonly execute: () => Promise<TResult>;
+        readonly run: () => Promise<TResult>;
         readonly readResultDetails?: (result: TResult) => RallarTimingDetails;
     }
 }
@@ -22,7 +22,7 @@ export async function runTimedAdminOperation<TResult>(
 ): Promise<TResult> {
     const startedAt = nowMs();
     try {
-        const result = await input.execute();
+        const result = await input.run();
         recordRallarTiming({
             sink: input.timing,
             event: {

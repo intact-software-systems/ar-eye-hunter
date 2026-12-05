@@ -29,7 +29,7 @@ describe('ResetAdminMetrics', () => {
             }
         });
 
-        const result = await resetMetrics.execute({
+        const result = await resetMetrics.run({
             adminSession: createAdminSession(),
             request: {
                 requestId: 'reset-1',
@@ -86,7 +86,7 @@ describe('ResetAdminMetrics', () => {
             }
         });
 
-        const result = await resetMetrics.execute({
+        const result = await resetMetrics.run({
             adminSession: createAdminSession(),
             request: { categories: ['group-formation'] },
             traceId: 'trace-admin-metrics-reset-formation'
