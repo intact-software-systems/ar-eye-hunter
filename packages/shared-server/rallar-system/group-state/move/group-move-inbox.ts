@@ -111,13 +111,13 @@ export function registerGroupMoveInbox(registry: AppInboxHandlerRegistry, input:
         type: AppInboxType.GROUP_MOVE_EXPIRE,
         decodeCommand: decodeGroupMoveDeadline,
         encodeResult: (result: GroupMove | null) => encodeAppInboxResult(result, 'Group move deadline result'),
-        handle: (command, context) => writeQueuedGroupMoveDeadline(input, command, context)
+        writeQueuedCommand: (command, context) => writeQueuedGroupMoveDeadline(input, command, context)
     });
     registry.registerHandler({
         type: AppInboxType.GROUP_MOVE,
         decodeCommand: decodeGroupMoveCommand,
         encodeResult: (result: GroupMove) => encodeAppInboxResult(result, 'Group move result'),
-        handle: (command, context) => writeQueuedGroupMove(input, command, context)
+        writeQueuedCommand: (command, context) => writeQueuedGroupMove(input, command, context)
     });
 }
 

@@ -61,7 +61,7 @@ test('PGlite AppInbox reclaims a reservation abandoned past its lease and refuse
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             decodeCommand: (value) => value,
             encodeResult: (result) => result,
-            handle: async (_command, context) => {
+            writeQueuedCommand: async (_command, context) => {
                 const completionInput = {
                     ...handlerRuntime.transactionWriter.readCompletionFacts(context),
                     status: EntityStatus.COMPLETED,

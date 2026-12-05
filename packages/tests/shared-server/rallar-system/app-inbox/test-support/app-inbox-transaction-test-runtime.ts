@@ -199,7 +199,7 @@ class AtomicAppInboxService {
             type,
             decodeCommand: (value) => value,
             encodeResult: (result) => decodeJsonWireValue(result, 'Test AppInbox result'),
-            handle: handler
+            writeQueuedCommand: handler
         });
     }
 

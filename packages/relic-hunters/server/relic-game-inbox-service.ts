@@ -61,7 +61,7 @@ export class RelicGameInboxService {
             encodeResult: (result: RelicGameMutationService.Result) =>
                 encodeJsonWireValue(result, 'Relic mutation result'),
             decodeResult: (value, ingress) => decodeRelicGameResult(value, ingress.command),
-            handle: (ingress, context) => this.mutateGame(ingress, context)
+            writeQueuedCommand: (ingress, context) => this.mutateGame(ingress, context)
         });
     }
 

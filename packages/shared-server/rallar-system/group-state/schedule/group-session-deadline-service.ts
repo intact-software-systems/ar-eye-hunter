@@ -81,7 +81,7 @@ export class GroupSessionDeadlineService {
             materialize: (command) => command,
             encodeResult: (result) => decodeJsonWireValue(result, 'Session deadline result'),
             decodeResult: decodeGroupSessionDeadline,
-            handle: (command, context) => this.wakeDeadline(command, context)
+            writeQueuedCommand: (command, context) => this.wakeDeadline(command, context)
         });
     }
 

@@ -98,7 +98,7 @@ export class MatchmakingService {
             }),
             encodeResult: (result) => decodeJsonWireValue(result, 'Matchmaking result'),
             decodeResult: decodeMatchmakingResult,
-            handle: (command, context) => this.writeQueuedCommand(command, context)
+            writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
         });
     }
 
@@ -121,7 +121,7 @@ export class MatchmakingService {
                 }
                 return result;
             },
-            handle: (command, context) => this.writeQueuedExpiry(command, context)
+            writeQueuedCommand: (command, context) => this.writeQueuedExpiry(command, context)
         });
     }
 
