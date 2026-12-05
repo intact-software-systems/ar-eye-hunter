@@ -58,7 +58,7 @@ export class GroupStateTestMutationExecutor {
         this.dependencies = dependencies;
     }
 
-    async executeAuthenticated(
+    async writeAuthenticated(
         descriptor: GroupMutationDescriptor,
         authority: IssuedAuthSession,
         receiptOnly: boolean,
@@ -97,7 +97,7 @@ export class GroupStateTestMutationExecutor {
         return await this.toMutationResult(ingress.command.operation, computed, receiptOnly);
     }
 
-    async executeInternal(
+    async writeInternal(
         command: GroupStateTestMaintenanceCommand,
         authority: GroupMutationFacts['internalAuthority'],
         atEpochMs: number,

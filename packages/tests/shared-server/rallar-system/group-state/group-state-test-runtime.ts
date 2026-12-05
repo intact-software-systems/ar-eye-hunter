@@ -220,7 +220,7 @@ function createAuthenticatedTestGroupStateService({
                     : String(request.actorSessionId ?? `${principalId}-session`);
                 const authority = createTestAuthSession(principalId, sessionId);
                 await authSessions.putSession(authority);
-                return await mutationExecutor.executeAuthenticated(
+                return await mutationExecutor.writeAuthenticated(
                     descriptor,
                     authority,
                     method.endsWith('Receipt'),
@@ -256,7 +256,7 @@ function createTestGroupStateMaintenanceService({
         );
         const results: GroupStateWritten[] = [];
         for (const session of sessions) {
-            const computed = await mutationExecutor.executeInternal(
+            const computed = await mutationExecutor.writeInternal(
                 // As the WebSocket lifecycle names a socket's own close.
                 toSessionCleanupCommand(session, disconnectedAtEpochMs, 'socket-closed'),
                 'session-cleanup',
@@ -274,7 +274,7 @@ function createTestGroupStateMaintenanceService({
         );
         const results: GroupStateWritten[] = [];
         for (const session of sessions) {
-            const computed = await mutationExecutor.executeInternal(
+            const computed = await mutationExecutor.writeInternal(
                 toExpiryCommand(session, atEpochMs),
                 'expiry',
                 atEpochMs,
