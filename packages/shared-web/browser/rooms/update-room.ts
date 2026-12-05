@@ -42,10 +42,10 @@ export interface RunRoomTargetMutationInput<TResult extends GroupSnapshot | Grou
     readonly resolveOperationScope: (scope?: StateScope) => StateScope | undefined;
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
-    readonly writeRoomMutation: (input: RunRoomTargetMutationWriteInput<TResult>) => Promise<TResult>;
+    readonly writeRoomMutation: (input: WriteRoomMutationInput<TResult>) => Promise<TResult>;
 }
 
-interface RunRoomTargetMutationWriteInput<TResult> {
+interface WriteRoomMutationInput<TResult> {
     readonly roomId: string;
     readonly session: AuthSession;
     readonly scope: StateScope;
