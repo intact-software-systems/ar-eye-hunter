@@ -1,10 +1,11 @@
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
-import type { GroupEventType, GroupPresenceSession } from '@shared/api/group-types.ts';
+import type { Group, GroupEventType, GroupPresenceSession } from '@shared/api/group-types.ts';
 import {
     observeRoomDirectorLoss,
     observeRoomDirectorPresence
 } from '@shared/api/room-directors/room-director-succession-presence.ts';
 import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
+import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { roomEventSignal } from '../../../room-events/room-event-deadline.ts';
 
 import { toExpiredAwareInsertCandidate } from '../../presence/group-expired-state-authority.ts';
@@ -42,82 +43,10 @@ export function computeGroupPresenceWrite({
     presenceAdmission = null,
     presenceSummaryWork = 'enqueue'
 }: ComputeGroupPresenceWriteInput): GroupMutationComputed {
-    const stored = requireGroup(read, command.aggregateRef);
-    let guard: PresenceGuardCandidate;
-    if (operation === 'insert') {
-        guard = {
-            kind: 'presence',
-            ...toExpiredAwareInsertCandidate(read.expiredTargetPresenceEntry, session)
-        };
-    }
-    else {
-        const predecessor = read.targetPresence;
-        if (predecessor === null) {
-            throw new TypeError('Group presence write is missing its predecessor');
-        }
-        guard = operation === 'update'
-            ? {
-                kind: 'presence',
-                operation: 'update',
-                value: session,
-                expectedRevision: predecessor.entry.revision
-            }
-            : {
-                kind: 'presence',
-                operation: 'delete',
-                value: session,
-                expectedRevision: predecessor.entry.revision
-            };
-    }
-    const current = stored.value;
-    const appointment = readRallarGroupDirectorAppointment(current.metadata);
-    let metadata = current.metadata;
-    if (
-        appointment?.principalId === session.principalId && appointment.sessionId === session.sessionId &&
-        readRoomDirectorSuccession(metadata)
-    ) {
-        if (command.operation === 'disconnectPresence') {
-            const lostAt = Math.min(facts.attemptAtEpochMs, session.expiresAtEpochMs);
-            metadata = observeRoomDirectorLoss(metadata, lostAt);
-        }
-        else {
-            metadata = observeRoomDirectorPresence(metadata, session, facts.attemptAtEpochMs);
-        }
-    }
-    const revised = metadata === current.metadata ? undefined : {
-        ...current,
-        metadata,
-        snapshotVersion: current.snapshotVersion + 1,
-        metadataVersion: current.metadataVersion + 1
-    };
-    const eventSignals = [];
-    if (current.eventRoom) {
-        const lobby = { ...command.aggregateRef, groupId: current.eventRoom.lobbyGroupId };
-        const signalFacts = { createdAtEpochMs: facts.nowEpochMs, traceId: facts.traceId, serviceId: facts.serviceId };
-        if (session.disconnectedAtEpochMs !== null) {
-            eventSignals.push(
-                roomEventSignal({
-                    kind: 'departure',
-                    causeId: command.commandId,
-                    lobby,
-                    dueAtEpochMs: Math.min(
-                        current.expiresAtEpochMs ?? Number.MAX_SAFE_INTEGER,
-                        session.disconnectedAtEpochMs + current.eventRoom.emptyReturnWindowMs
-                    )
-                }, signalFacts).entry
-            );
-        }
-        if (current.eventRoom.recoverOrganizer && command.operation !== 'heartbeatPresence') {
-            eventSignals.push(
-                roomEventSignal({
-                    kind: 'organizer',
-                    causeId: command.commandId,
-                    lobby,
-                    dueAtEpochMs: facts.nowEpochMs
-                }, signalFacts).entry
-            );
-        }
-    }
+    const current = requireGroup(read, command.aggregateRef).value;
+    const guard = computePresenceGuard(read, session, operation);
+    const step = { command, facts, session, current };
+    const revised = computeDirectorPresenceRevision(step);
     return computeGroupMutationWriteResult({
         command,
         read,
@@ -133,10 +62,83 @@ export function computeGroupPresenceWrite({
         subscriptionEffects: [],
         subscriptionOutcome: null,
         extraOutboxEntries: [
-            ...eventSignals,
+            ...computeRoomEventSignals(step),
             ...computeGroupPresenceMoveDeparture({ ref: command.aggregateRef, read, facts })
         ],
         presenceAdmission,
         presenceSummaryWork: revised ? 'enqueue' : presenceSummaryWork
     });
+}
+
+function computePresenceGuard(
+    read: GroupMutationRead,
+    session: GroupPresenceSession,
+    operation: ComputeGroupPresenceWriteInput['operation']
+): PresenceGuardCandidate {
+    if (operation === 'insert') {
+        return { kind: 'presence', ...toExpiredAwareInsertCandidate(read.expiredTargetPresenceEntry, session) };
+    }
+    const predecessor = read.targetPresence;
+    if (predecessor === null) {
+        throw new TypeError('Group presence write is missing its predecessor');
+    }
+    return operation === 'update'
+        ? { kind: 'presence', operation: 'update', value: session, expectedRevision: predecessor.entry.revision }
+        : { kind: 'presence', operation: 'delete', value: session, expectedRevision: predecessor.entry.revision };
+}
+
+interface PresenceWriteStep {
+    readonly command: ComputeGroupPresenceWriteInput['command'];
+    readonly facts: GroupMutationFacts;
+    readonly session: GroupPresenceSession;
+    readonly current: Group;
+}
+
+/** The group revised by the appointed director's presence or loss; undefined when its metadata does not change. */
+function computeDirectorPresenceRevision({ command, facts, session, current }: PresenceWriteStep): Group | undefined {
+    const appointment = readRallarGroupDirectorAppointment(current.metadata);
+    let metadata = current.metadata;
+    if (
+        appointment?.principalId === session.principalId && appointment.sessionId === session.sessionId &&
+        readRoomDirectorSuccession(metadata)
+    ) {
+        metadata = command.operation === 'disconnectPresence'
+            ? observeRoomDirectorLoss(metadata, Math.min(facts.attemptAtEpochMs, session.expiresAtEpochMs))
+            : observeRoomDirectorPresence(metadata, session, facts.attemptAtEpochMs);
+    }
+    return metadata === current.metadata ? undefined : {
+        ...current,
+        metadata,
+        snapshotVersion: current.snapshotVersion + 1,
+        metadataVersion: current.metadataVersion + 1
+    };
+}
+
+/** The event room's departure and organizer-recovery signals this presence write commits. */
+function computeRoomEventSignals({ command, facts, session, current }: PresenceWriteStep): ResourceEntry[] {
+    if (!current.eventRoom) {
+        return [];
+    }
+    const lobby = { ...command.aggregateRef, groupId: current.eventRoom.lobbyGroupId };
+    const signalFacts = { createdAtEpochMs: facts.nowEpochMs, traceId: facts.traceId, serviceId: facts.serviceId };
+    const signals: ResourceEntry[] = [];
+    if (session.disconnectedAtEpochMs !== null) {
+        const dueAtEpochMs = Math.min(
+            current.expiresAtEpochMs ?? Number.MAX_SAFE_INTEGER,
+            session.disconnectedAtEpochMs + current.eventRoom.emptyReturnWindowMs
+        );
+        signals.push(
+            roomEventSignal({ kind: 'departure', causeId: command.commandId, lobby, dueAtEpochMs }, signalFacts).entry
+        );
+    }
+    if (current.eventRoom.recoverOrganizer && command.operation !== 'heartbeatPresence') {
+        const organizer = {
+            kind: 'organizer' as const,
+            causeId: command.commandId,
+            lobby,
+            dueAtEpochMs: facts.nowEpochMs
+        };
+        signals.push(roomEventSignal(organizer, signalFacts).entry);
+    }
+    return signals;
 }
