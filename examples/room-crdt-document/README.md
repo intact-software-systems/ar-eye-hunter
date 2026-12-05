@@ -37,7 +37,7 @@ const added = await doc.applyLocal({
     ]
 });
 added.foldLeft((refusal) => {
-    renderNotStored(refusal.update.updateId, refusal.reason);
+    renderTooLarge(refusal.payloadBytes, refusal.maxPayloadBytes);
 });
 
 await doc.applyLocal({

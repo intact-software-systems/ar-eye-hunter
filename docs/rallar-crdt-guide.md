@@ -119,10 +119,20 @@ a canonical ref, never a snapshot's `group`.
 `Either` from `@shared/resilience/Either.ts`. `Right` is the update envelope:
 the edit is applied, and the local document reads it once the call answers. The update
 remains pending until the server durable append path accepts it, or until the
-document stays local-only. A send that was deferred or failed for a reason that
-can pass (no carrier, a timeout, storage) also answers `Right`: the update
-stays pending and a later `sync()` sends it. `Left` means the edit was not
-applied.
+document stays local-only. A send that was deferred, or that a carrier failed
+for a reason that can pass (no carrier, a timeout, a carrier's outbox that
+could not store it), also answers `Right`: the update stays pending and a later
+`sync()` sends it. `Left` means the edit was not applied.
+
+The call rejects instead in two cases. When the edit cannot be built,
+encrypted or applied (an invalid payload, an encryption failure, a closed
+document), nothing of it is kept. When the document's own local store, the
+broadcast to other tabs, or a `metrics` sink fails after the edit was applied,
+the edit is applied already: the update is pending and is listed in
+`failedPendingUpdates()` with `retryable: true` and the failure's text, unless
+a refused send already listed it with `retryable: false`, and a later `sync()`
+sends it. Do not make the edit again; that applies it a second time as a new
+update.
 
 ### A refused update
 
@@ -171,8 +181,11 @@ a reconnect. The page then refuses that update when it sends it:
 - Later updates from this page name it as a parent. A peer that has not
   received it holds those later updates as dependency-blocked until it has.
 - `sync()` sends it again, the page refuses it again, and the listed entry is
-  left as it is. A `sync()` that sent nothing else ends `deferred` with the
-  refusal's text as its `reason`.
+  left as it is. A `sync()` that sent nothing else ends `deferred`, and its
+  `reason` is the first reason a carrier gave during that sync, taking the
+  updates in `pendingUpdates()` order and each update's carriers in strategy
+  order. When the refused update is the only one pending and its first carrier
+  refused it, that is the refusal's text.
 
 The application learns of such a refusal from `failedPendingUpdates()` and
 `health()`; neither the mutation's answer nor the sync result states it.

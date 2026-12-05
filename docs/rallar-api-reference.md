@@ -1836,8 +1836,9 @@ declares none: the server answers those after the send, as before.
 A declared limit binds a peer-to-peer send that no server would have carried.
 The CRDT topics declare one (16 KiB for an update, 64 KiB for a sync frame), so
 a CRDT update over 16 KiB, which peers used to receive over RTC while the
-server refused it, is now refused at the origin on both carriers. CRDT states
-that to its caller: the mutation method answers `Left`, and the update stays
+server refused it, is now refused at the origin on both carriers. CRDT refuses
+such an edit before it is applied: the mutation method answers `Left`, and the
+edit is not applied. An update applied before the page knew the limit stays
 pending and is listed failed (see [A refused update](#a-refused-update)).
 
 **Limits:** the policy is the one the page read at its last connect.
@@ -3344,12 +3345,21 @@ result.fold(
 ```
 
 - `Right` is the update envelope. The edit is applied and the update is
-  pending. This is also the answer when the send was deferred or failed for a
-  reason that can pass (no carrier, a timeout, storage): a later `sync()` sends
-  the update again.
+  pending. This is also the answer when the send was deferred or a carrier
+  failed it for a reason that can pass (no carrier, a timeout, a carrier's
+  outbox that could not store it): a later `sync()` sends the update again.
 - `Left` is `RallarCrdtUpdateRefusal`:
   `{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`.
   The edit was not applied.
+- The call rejects when the edit cannot be built, encrypted or applied (an
+  invalid payload, an encryption failure, a closed document); nothing of the
+  edit is kept. It also rejects when the document's own local store, the
+  broadcast to other tabs, or a `metrics` sink fails after the edit was
+  applied. The edit is then applied: the update is pending and is listed in
+  `failedPendingUpdates()` with `retryable: true` and the failure's text,
+  unless a refused send already listed it with `retryable: false`, and a later
+  `sync()` sends it. Do not make the edit again; that applies it a second time
+  as a new update.
 
 Before an edit enters the document, the page builds its update without
 applying it and measures it as its message dispatch counts a send: the UTF-8
@@ -3359,6 +3369,9 @@ is encrypted. `maxPayloadBytes` is the smaller of the update topic's declared
 by default), which the page keeps through a disconnect and a logout until its
 next connect reads the policy again, and the page's own message payload limit
 (`messages.maxPayloadBytes`, 64 KiB by default). `payloadBytes` is over it.
+Two mutations started without awaiting each other are built, measured and
+applied in call order, so the second names the first as a parent when both
+are applied.
 
 After a `Left`, the document is as it was before the call:
 
@@ -3369,9 +3382,6 @@ After a `Left`, the document is as it was before the call:
 - Nothing is sent to a carrier, so no peer and no server sees it.
 - `operationGroupUpdateIds()` does not list it, and the next edit does not name
   it as a parent.
-- Two mutations started without awaiting each other are built, measured and
-  applied in call order, so the second names the first as a parent when both
-  are applied.
 
 What the application can do is keep each edit under the limit, for example by
 splitting a large value across several edits.
@@ -3399,8 +3409,11 @@ refusal as follows:
   received it holds each of them as dependency-blocked and applies none until
   it has.
 - `sync()` sends it again and the page refuses it again. The listed entry is
-  left as it is. A `sync()` that sent nothing else ends `deferred` with the
-  refusal's text as its `reason`.
+  left as it is. A `sync()` that sent nothing else ends `deferred`, and its
+  `reason` is the first reason a carrier gave during that sync, taking the
+  updates in `pendingUpdates()` order and each update's carriers in strategy
+  order. When the refused update is the only one pending and its first carrier
+  refused it, that is the refusal's text.
 - `health()` reads `lastLiveSendStatus: 'failed'` until the next send replaces
   it, and the refusal's text in `lastSyncError`. A later `applyLocal` that a
   carrier admits does not clear `lastSyncError`; a `sync()` that does not end

@@ -5483,6 +5483,8 @@ sync on, in that browser's other tabs; the update stays pending, is listed in
 `health().failedPendingUpdateCount`; a peer receives it only inside a sync response it asked this
 page for; an update made while no carrier was up answers `Right`, and a later `sync()` that the
 page refuses lists it failed in the same way.
+Superseded by the refuse-before-applying ruling of 2026-12-05 below: `Left` now means the edit was
+not applied, and this bookkeeping stays only for an update applied before the page knew the limit.
 
 Confirmed by the maintainer on 2026-12-05, each asked on its own with every option, answers word
 for word: question 1, "Either with typed Left (Recommended)"; question 2, "Stays pending, listed
@@ -5496,13 +5498,13 @@ the edit is applied, in #1044; land #1044 as built and refuse before applying in
 raise the update limit to 64 KiB; state the fork as a limit. Answer, word for word: "Refuse before
 applying, in #1044 (Recommended)". What it means: CRDT measures the update before the engine
 applies it; over the limit the edit never enters the document, and `Left` means "not applied". The
-bookkeeping of question 2 stays for an update that was applied before the page knew the limit. Not
-built yet.
+bookkeeping of question 2 stays for an update that was applied before the page knew the limit. Built
+in #1044.
 
 Ruled on 2026-12-05, where the helper that unwraps a mutation's answer lives. Options put: move the
 black-box runtime's other four CRDT files into its `crdt/` folder now; leave the one-file folder;
 raise the runtime folder's reviewed cap to 22. Answer, word for word: "Move the CRDT files in now
-(Recommended)". In #1044, not built yet.
+(Recommended)". Built in #1044.
 
 Ruled on 2026-12-05, the two questions #1034 left. The router's own payload limit, which covers a
 topic that declares none and equals the page's own 64 KiB today: options "Advertise and bind it"
@@ -5522,7 +5524,8 @@ build now with subagents, or merge `main` only and build after the reset; answer
 Ruled on 2026-12-05, three points of refusing before applying, each asked alone with every option.
 Decided from the code, not asked: CRDT reads the update topic's limit from the topic policy the page
 read at its last connect, the one the dispatch binds, and measures with the same shared rule
-(`isRallarServerWsOversizedPayload`); a constant in the page would copy the server's default, which
+(`resolveRallarServerWsMaxPayloadBytes`, which the dispatch's `isRallarServerWsOversizedPayload`
+reads too); a constant in the page would copy the server's default, which
 `maxUpdateBytes` can change. What `Left` carries when nothing was applied: options "Sizes, no
 update", "Keep the update field" (an envelope that was never applied, stored or sent) and "Bare
 refusal"; answer, word for word: "Sizes, no update (Recommended)", so `Left` is
@@ -5535,6 +5538,10 @@ against a default" and "Second Left kind"; answer, word for word: "Right, listed
 options "Check the smaller" (measure against the smaller of the declared limit and the page's own,
 with the same `Left`) and "Declared limit only"; answer, word for word: "Check the smaller
 (Recommended)".
+
+Built in #1044, with one addition from the final review: the page keeps the topic policy it read at
+its last connect through a disconnect and a logout, until its next connect reads it again, so an
+edit made while disconnected is still measured against the declared limit.
 
 ### R10, 2026-12-02: decisions taken overnight, and questions A, B and C; all ruled on 2026-12-03
 

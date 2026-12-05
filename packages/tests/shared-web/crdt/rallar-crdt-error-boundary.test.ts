@@ -67,12 +67,15 @@ describe('Rallar CRDT public caught-error boundaries', () => {
             if (cause instanceof Error) {
                 expect(caught).toBe(cause);
             }
+            // The call rejected, yet the edit is applied: pending, and listed failed as retryable.
             expect(document.failedPendingUpdates()).toEqual([
                 expect.objectContaining({
                     reason: 'application metric failed',
+                    retryable: true,
                     update: expect.objectContaining({ payload: batch })
                 })
             ]);
+            expect(document.pendingUpdates()).toEqual([expect.objectContaining({ payload: batch })]);
             expect(document.read()).toEqual({ title: 'applied title' });
         }
         finally {
