@@ -8,7 +8,7 @@ describe('group-state AppInbox durable result decoding', () => {
     it('returns the exact terminal left for a malformed completed group result', async () => {
         const harness = await createAuthorityHarness(['owner']);
         const authority = harness.sessions.owner;
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             {
                 traceId: 'trace-test-fixture',
                 type: AppInboxType.GROUP_CREATE,

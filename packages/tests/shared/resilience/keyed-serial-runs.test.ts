@@ -6,6 +6,13 @@ import {
 
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 
+import { createManualTimers } from './manual-timers.ts';
+
+/** Lets every task that is due start, and arm its hold, before the clock moves. */
+async function settleTurns(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 describe('keyed serial runs', () => {
     it('runs the tasks of one key one at a time, in the order they were given', async () => {
         const runs = new KeyedSerialRuns<string>();
@@ -43,6 +50,14 @@ describe('keyed serial runs', () => {
         expect(ran).toEqual(['free']);
     });
 
+    it('gives each task\'s result to its own caller', async () => {
+        const runs = new KeyedSerialRuns<string>();
+
+        const results = await Promise.all([runs.run('k', async () => 'first'), runs.run('k', () => 2)]);
+
+        expect(results).toEqual(['first', 2]);
+    });
+
     it('gives a failed task\'s error to its own caller, and runs the next task of the key all the same', async () => {
         const runs = new KeyedSerialRuns<string>();
         const ran: string[] = [];
@@ -76,5 +91,77 @@ describe('keyed serial runs', () => {
         first.resolve();
         await idle;
         expect(steps).toEqual(['first', 'idle']);
+    });
+
+    it('starts the key\'s next task once a task held the key for its hold bound, and still gives that task its own result', async () => {
+        const timers = createManualTimers(0);
+        const runs = new KeyedSerialRuns<string>({ timers, maxHoldMs: 1_000 });
+        const stuck = Promise.withResolvers<string>();
+        const steps: string[] = [];
+        const held = runs.run('k', async () => {
+            steps.push('start stuck');
+            return await stuck.promise;
+        });
+        const next = runs.run('k', () => {
+            steps.push('next');
+        });
+
+        await settleTurns();
+        await timers.advance(999);
+        expect(steps).toEqual(['start stuck']);
+        await timers.advance(1);
+        await next;
+        expect(steps).toEqual(['start stuck', 'next']);
+
+        stuck.resolve('late');
+        expect(await held).toBe('late');
+    });
+
+    it('tells a task it no longer holds its key once its hold bound passed and the key\'s next task started', async () => {
+        const timers = createManualTimers(0);
+        const runs = new KeyedSerialRuns<string>({ timers, maxHoldMs: 1_000 });
+        const stuck = Promise.withResolvers<void>();
+        const holds: string[] = [];
+        const held = runs.run('k', async (turn) => {
+            holds.push(`stuck at its start: ${turn.holdsKey()}`);
+            await stuck.promise;
+            holds.push(`stuck once it settles: ${turn.holdsKey()}`);
+        });
+        const next = runs.run('k', (turn) => {
+            holds.push(`next: ${turn.holdsKey()}`);
+        });
+
+        await settleTurns();
+        await timers.advance(1_000);
+        await next;
+        stuck.resolve();
+        await held;
+
+        expect(holds).toEqual(['stuck at its start: true', 'next: true', 'stuck once it settles: false']);
+    });
+
+    it('counts the hold bound from the task\'s start, and drops its timer when the task settles first', async () => {
+        const timers = createManualTimers(0);
+        const runs = new KeyedSerialRuns<string>({ timers, maxHoldMs: 1_000 });
+        const first = Promise.withResolvers<void>();
+        const steps: string[] = [];
+        void runs.run('k', async () => await first.promise);
+        void runs.run('k', () => new Promise<void>(() => steps.push('second started')));
+        const third = runs.run('k', () => {
+            steps.push('third');
+        });
+
+        await settleTurns();
+        await timers.advance(600);
+        first.resolve();
+        await settleTurns();
+        await timers.advance(600);
+        expect(steps).toEqual(['second started']);
+        await timers.advance(400);
+        await third;
+        await settleTurns();
+
+        expect(steps).toEqual(['second started', 'third']);
+        expect(timers.pendingCount()).toBe(0);
     });
 });

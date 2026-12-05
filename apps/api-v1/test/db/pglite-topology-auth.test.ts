@@ -80,7 +80,7 @@ interface AcceptedTopologyHttpCommand {
     readonly result: TopologyAppInboxResult;
 }
 
-interface ProcessedTopologyCommand {
+interface WrittenTopologyCommand {
     readonly command: TopologyAppInboxCommand;
     readonly result: Either<AppInboxFailure, TopologyAppInboxResult>;
 }
@@ -412,10 +412,10 @@ test(
                 Number(outboxCountBeforeReplay?.count)
             );
 
-            const processCommand = async (
+            const writeTopologyCommand = async (
                 requestId: string,
                 payload: TopologyAppInboxRequestPayload
-            ): Promise<ProcessedTopologyCommand> => {
+            ): Promise<WrittenTopologyCommand> => {
                 const command = toTopologyAppInboxCommand({
                     actor: first.actor,
                     groupRef,
@@ -432,13 +432,13 @@ test(
                 return { command, result: await pending };
             };
             assert.ok(
-                (await processCommand(
+                (await writeTopologyCommand(
                     'topology-clear-durable-base',
                     { operation: 'putConfig', config: { degreeLimit: 4 } }
                 )).result.right
             );
             assert.ok(
-                (await processCommand(
+                (await writeTopologyCommand(
                     'topology-clear-override-base',
                     {
                         operation: 'putOverride',
@@ -448,7 +448,7 @@ test(
                     }
                 )).result.right
             );
-            const durableUpdateUnderOverride = await processCommand(
+            const durableUpdateUnderOverride = await writeTopologyCommand(
                 'topology-durable-under-full-override',
                 { operation: 'putConfig', config: { degreeLimit: 3 } }
             );
@@ -459,7 +459,7 @@ test(
             assert.equal(underOverride.temporary?.expiresAtEpochMs, nowEpochMs + 60_000);
             assert.equal(underOverride.effective.degreeLimit, 4);
 
-            const cleared = await processCommand(
+            const cleared = await writeTopologyCommand(
                 'topology-clear-durable-field',
                 { operation: 'putConfig', config: { degreeLimit: null } }
             );
@@ -470,7 +470,7 @@ test(
             assert.equal(afterClear.effective.meshParamK, 3);
 
             assert.ok(
-                (await processCommand(
+                (await writeTopologyCommand(
                     'topology-clear-override-field',
                     {
                         operation: 'putOverride',
@@ -483,7 +483,7 @@ test(
             assert.equal((await topologyRuntimeOwners.query.readConfig(groupRef)).effective.degreeLimit, 5);
 
             assert.ok(
-                (await processCommand(
+                (await writeTopologyCommand(
                     'topology-overwrite-after-clear',
                     { operation: 'putConfig', config: { degreeLimit: 7 } }
                 )).result.right

@@ -10,6 +10,7 @@ import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-li
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     describe,
     expect,
@@ -99,6 +100,7 @@ function createCarrierGapFixture(gap: CarrierGap): CarrierGapFixture {
     }
     const { context, wsAdmissions } = createCarrierGapAdmissions(origin);
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

@@ -54,15 +54,34 @@ export class BoundedDueSchedule<T> {
         if (earliest === undefined || earliest.dueAtMs > nowMs) {
             return undefined;
         }
-        this.entries.delete(earliest.key);
-        const ownerCount = this.countByOwner.get(earliest.owner) ?? 0;
-        if (ownerCount <= 1) {
-            this.countByOwner.delete(earliest.owner);
-        }
-        else {
-            this.countByOwner.set(earliest.owner, ownerCount - 1);
-        }
+        this.deleteEntry(earliest);
         return earliest;
+    }
+
+    /** Removes the entry `key` holds, freeing its slot and its owner's; answers whether one was held. */
+    remove(key: string): boolean {
+        return this.take(key) !== undefined;
+    }
+
+    /** Removes and returns the entry `key` holds, or nothing when it holds none. */
+    take(key: string): BoundedDueSchedule.Entry<T> | undefined {
+        const entry = this.entries.get(key);
+        if (entry !== undefined) {
+            this.deleteEntry(entry);
+        }
+        return entry;
+    }
+
+    /** Removes and returns every entry `owner` holds, in scheduling order. */
+    takeOwned(owner: string): readonly BoundedDueSchedule.Entry<T>[] {
+        if (!this.countByOwner.has(owner)) {
+            return [];
+        }
+        const owned = [...this.entries.values()].filter((entry) => entry.owner === owner);
+        for (const entry of owned) {
+            this.deleteEntry(entry);
+        }
+        return owned;
     }
 
     getNextDueAtMs(): number | undefined {
@@ -72,6 +91,17 @@ export class BoundedDueSchedule<T> {
     clear(): void {
         this.entries.clear();
         this.countByOwner.clear();
+    }
+
+    private deleteEntry(entry: BoundedDueSchedule.Entry<T>): void {
+        this.entries.delete(entry.key);
+        const ownerCount = this.countByOwner.get(entry.owner) ?? 0;
+        if (ownerCount <= 1) {
+            this.countByOwner.delete(entry.owner);
+        }
+        else {
+            this.countByOwner.set(entry.owner, ownerCount - 1);
+        }
     }
 
     private getEarliest(): BoundedDueSchedule.Entry<T> | undefined {

@@ -12,14 +12,15 @@ import {
     type BrowserStateCacheLifecycle,
     type StateCacheChangeListener
 } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
+import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import type { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
-import { readActiveClientSessionIds } from '@shared/api/group-client-views.ts';
+import { toClientCoMemberView, type ClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
+import { toClientStateSnapshotRepositoryKey } from '@shared/repository/client-state-snapshot-repository-key.ts';
 import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 
@@ -30,8 +31,10 @@ export interface RallarStateCacheReadPort {
     /** Whether the cache ever held the room, which outlives the snapshot's TTL. */
     wasGroupSnapshotObserved(roomRef: GroupRef): boolean;
     findFirstGroupRefForSession(sessionId: string): GroupRef | undefined;
-    readClientSnapshots(): readonly ClientSnapshot[];
-    findClientSnapshot(principalId: string): ClientSnapshot | undefined;
+    /** The caller's own snapshot as its view, then every cached co-member view. */
+    readClientViews(): readonly ClientCoMemberView[];
+    /** The principal's highest-revision view in any scope; the caller decides whether that scope is its own. */
+    findClientView(principalId: string): ClientCoMemberView | undefined;
 }
 
 export interface RallarStateSnapshotAcceptanceInput {
@@ -74,10 +77,21 @@ export function createRallarStateCacheReadPort(): RallarStateCacheReadPort {
             groupStateSnapshotsRepository.wasGroupStateSnapshotObservedByRef(roomRef),
         findFirstGroupRefForSession: (sessionId) =>
             groupStateSnapshotsRepository.findFirstGroupStateSnapshotRefSessionIdIsIn(sessionId),
-        readClientSnapshots: () => clientStateSnapshotsRepository.getAllClientStateSnapshots(),
-        findClientSnapshot: (principalId) =>
-            clientStateSnapshotsRepository.findClientStateSnapshotByPrincipalId(principalId)
+        readClientViews,
+        findClientView: (principalId) =>
+            readClientViews()
+                .filter((view) => view.principalId === principalId)
+                .toSorted((left, right) => right.stateRevision - left.stateRevision)
+                .at(0)
     };
+}
+
+function readClientViews(): readonly ClientCoMemberView[] {
+    const own = clientStateSnapshotsRepository.getAllClientStateSnapshots().map(toClientCoMemberView);
+    const ownKeys = new Set(own.map(toClientStateSnapshotRepositoryKey));
+    const coMembers = clientCoMemberViewsRepository.getAllClientCoMemberViews()
+        .filter((view) => !ownKeys.has(toClientStateSnapshotRepositoryKey(view)));
+    return [...own, ...coMembers];
 }
 
 export namespace RallarStateStore {
@@ -168,15 +182,15 @@ export class RallarStateStore implements RallarStatePort {
     }
 
     peopleState(): RallarPeopleState {
-        const clients = this.readClientSnapshots().sort((left, right) =>
+        const views = this.readClientViews().sort((left, right) =>
             toPersonName(left).localeCompare(toPersonName(right))
         );
-        return { people: clients.map(toPerson), clients };
+        return { people: views.map(toPerson) };
     }
 
     person(principalId: string): RallarPerson | undefined {
-        const snapshot = this.findClientSnapshot(principalId);
-        return snapshot ? toPerson(snapshot) : undefined;
+        const view = this.findClientView(principalId);
+        return view ? toPerson(view) : undefined;
     }
 
     onPeopleChange(
@@ -192,15 +206,13 @@ export class RallarStateStore implements RallarStatePort {
         return () => subscription.unsubscribe();
     }
 
-    private readClientSnapshots(): ClientSnapshot[] {
-        return [...this.input.stateCache.readClientSnapshots()].filter((snapshot) =>
-            this.isInDefaultScope(snapshot.principal)
-        );
+    private readClientViews(): ClientCoMemberView[] {
+        return this.input.stateCache.readClientViews().filter((view) => this.isInDefaultScope(view));
     }
 
-    private findClientSnapshot(principalId: string): ClientSnapshot | undefined {
-        const snapshot = this.input.stateCache.findClientSnapshot(principalId);
-        return snapshot && this.isInDefaultScope(snapshot.principal) ? snapshot : undefined;
+    private findClientView(principalId: string): ClientCoMemberView | undefined {
+        const view = this.input.stateCache.findClientView(principalId);
+        return view && this.isInDefaultScope(view) ? view : undefined;
     }
 
     private isInDefaultScope(value: StateScope): boolean {
@@ -217,20 +229,16 @@ function toClientInfo(session: AuthSession): ClientInfo {
     };
 }
 
-function toPerson(snapshot: ClientSnapshot): RallarPerson {
+function toPerson(view: ClientCoMemberView): RallarPerson {
     return {
-        principalId: snapshot.principal.principalId,
-        username: snapshot.principal.username,
-        displayName: snapshot.principal.displayName ?? undefined,
-        isOnline: snapshot.isOnline,
-        activeSessionCount: snapshot.activeSessionCount,
-        activeSessionIds: readActiveClientSessionIds(snapshot),
-        snapshot
+        principalId: view.principalId,
+        username: view.username,
+        displayName: view.displayName ?? undefined,
+        isOnline: view.isOnline,
+        lastSeenAtEpochMs: view.lastSeenAtEpochMs
     };
 }
 
-function toPersonName(snapshot: ClientSnapshot): string {
-    return (
-        snapshot.principal.displayName ?? snapshot.principal.username ?? snapshot.principal.principalId
-    );
+function toPersonName(view: ClientCoMemberView): string {
+    return view.displayName ?? view.username;
 }

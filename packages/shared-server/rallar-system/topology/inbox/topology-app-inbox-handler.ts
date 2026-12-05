@@ -208,7 +208,7 @@ export class TopologyAppInboxHandler {
         });
     }
 
-    async processMutation(
+    async writeQueuedMutation(
         context: AppInboxMessageContext<TopologyAppInboxResult>,
         owners: TopologyAppInboxMutationOwners
     ): Promise<TopologyAppInboxResult> {
@@ -220,14 +220,14 @@ export class TopologyAppInboxHandler {
         });
         const completionFacts = this.dependencies.transactionWriter.readCompletionFacts(context);
         if (authority.kind === 'topology-reconfigure') {
-            return await this.processTopologyReconfigureMutation({
+            return await this.writeQueuedTopologyReconfigureMutation({
                 context,
                 authority,
                 mutation: owners.reconfigureMutation,
                 completionFacts
             });
         }
-        return await this.processTopologyConfigMutation({
+        return await this.writeQueuedTopologyConfigMutation({
             context,
             command: toTopologyConfigMutationCommand(authority.command),
             mutation: owners.configMutationService,
@@ -235,7 +235,7 @@ export class TopologyAppInboxHandler {
         });
     }
 
-    private async processTopologyConfigMutation(
+    private async writeQueuedTopologyConfigMutation(
         { context, command, mutation, completionFacts }: TopologyAppInboxHandler.ConfigMutationInput
     ): Promise<TopologyAppInboxResult> {
         const read = await mutation.read(command);
@@ -271,7 +271,7 @@ export class TopologyAppInboxHandler {
         return result;
     }
 
-    private async processTopologyReconfigureMutation(
+    private async writeQueuedTopologyReconfigureMutation(
         { context, authority, mutation, completionFacts }: TopologyAppInboxHandler.ReconfigureMutationInput
     ): Promise<TopologyReconfigureInboxResult> {
         if (authority.command.payload.operation !== 'reconfigureTopology') {

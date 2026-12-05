@@ -1,19 +1,7 @@
-import type { ClientInfo } from './api-config.ts';
 import type { ClientSession, ClientSnapshot } from './client-types.ts';
 import type { GroupSnapshot, GroupStateCausalRevision } from './group-types.ts';
 
-export type AnyClientPresence = ClientInfo | ClientSnapshot;
 export type AnyGroupPresence = GroupSnapshot;
-
-export function readActiveClientSessionIds(
-    snapshot: AnyClientPresence
-): readonly string[] {
-    if ('principal' in snapshot) {
-        return snapshot.activeSessions.map((session) => session.sessionId);
-    }
-
-    return snapshot.isOnline ? [snapshot.sessionId] : [];
-}
 
 export function toClientSnapshotLastSeenAtEpochMs(
     principalLastSeenAtEpochMs: number | null,

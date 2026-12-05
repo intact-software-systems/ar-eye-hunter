@@ -103,7 +103,7 @@ export class RelicGameInboxService {
         return outcome.fold(throwRelicInboxFailure, (result) => result);
     }
 
-    async execute(
+    async writeCommandUntilCompletion(
         command: RelicGameMutationService.CommandInput,
         createInitialState: () => Promise<RelicGameState>
     ): Promise<RelicGameMutationService.Result> {

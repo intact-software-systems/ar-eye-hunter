@@ -195,7 +195,7 @@ describe('Postgres runtime-state prefix selection', () => {
 
             const state = await new PSqlAdminStateReader(sql, {
                 nowEpochMs: () => nowEpochMs
-            }).execute({
+            }).run({
                 adminSession: {
                     clientId: 'platform-admin',
                     username: 'admin',

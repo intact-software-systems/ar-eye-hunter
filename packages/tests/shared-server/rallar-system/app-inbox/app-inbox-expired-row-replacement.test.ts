@@ -257,7 +257,7 @@ describe('AppInbox expired row replacement', () => {
             );
             const create = async (requestId: string, displayName: string) => {
                 const minimumEntries = (await queue.getAllKeys()).length + 1;
-                const pending = service.processAuthenticatedGroupEntryUntilCompletion(
+                const pending = service.writeAuthenticatedGroupEntryUntilCompletion(
                     {
                         traceId: 'trace-test-fixture',
                         type: AppInboxType.GROUP_CREATE,

@@ -40,7 +40,6 @@ const FRESH_DOCUMENT_RECOVERY_WAITS = [
  */
 const PRINCIPAL_TRACK_ENTRY_WAITS = [
     'server-ordered-entry-sender-entered',
-    'server-ordered-entry-receiver-entered',
     'server-ordered-entry-sibling-entered'
 ] as const;
 

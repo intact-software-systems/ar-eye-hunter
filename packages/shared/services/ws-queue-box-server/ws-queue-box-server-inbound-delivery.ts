@@ -9,6 +9,7 @@ import {
     type ALQosInputProvider
 } from '../../al-contracts/al-policy.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
+import { toALInboundSourcePeerId } from '../../alm/inbound/al-inbound-source-validation.ts';
 import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -104,7 +105,7 @@ export class WsQueueBoxServerInboundDelivery {
         source: ALInboundMessageRuntime.Source,
         observations: ALMessagePlanningObservations
     ): ALMessageHandlingPlan {
-        const fromPeerId = source.kind === 'trusted-server' ? message.id.senderId : source.peerId;
+        const fromPeerId = toALInboundSourcePeerId(source, message);
         const resolvedPeerIds = this.#targetResolution.resolveInboundRecipients(message)
             .map((recipient) => recipient.peerId);
         const { recipientPeerIds, groupMemberPeerIds } = resolveWsQueueBoxServerInboundRecipients({
@@ -198,6 +199,14 @@ export class WsQueueBoxServerInboundDelivery {
                 nextHopPeerIds.join(', ')
             }`
         );
+        this.sendForward(message, nextHopPeerIds, source);
+    }
+
+    private sendForward(
+        message: ALMessage,
+        nextHopPeerIds: readonly string[],
+        source: ALInboundMessageRuntime.Source
+    ): void {
         const encoded = this.#liveDelivery.tryEncodeDirectMessage(message);
         if (!encoded) {
             return;

@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
+import { computeGroupMoveDeadline, validateGroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/compute-group-move-mutation.ts';
 import { computeGroupMove } from '@shared-server/rallar-system/group-state/move/compute-group-move.ts';
+import { groupMoveClaimSlots } from '@shared-server/rallar-system/group-state/move/group-move-claims.ts';
+import type { GroupMoveDepartureDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
+import type { GroupMoveService } from '@shared-server/rallar-system/group-state/move/group-move-service.ts';
 import type { PartyRecord } from '@shared-server/rallar-system/parties/persistence/party-record.ts';
+import type { RuntimeStateEntry } from '@shared-server/runtime-state/runtime-state-repository.ts';
+import { decodePersistedALMessageRow } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { GroupMove } from '@shared/api/mutation/group-move.ts';
+import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
 import { createGroupAuthorityRead, groupRef, presenceFor } from '../mutation/group-mutation-test-runtime.ts';
+import { toGroupMoveDeparture } from './group-move-departure-fixture.ts';
 
 function sourceRoom(): GroupSnapshot {
     const read = createGroupAuthorityRead({ activeMemberCount: 2 }, {
@@ -187,5 +195,81 @@ describe('group move consent and lifecycle', () => {
 
         expect(applyMove(null, 'propose', { source: spectating }).participants.map((participant) => participant.principalId)).toEqual(['alice']);
         expect(spectating.members.find((member) => member.principalId === 'bob')?.role).toBe('spectator');
+    });
+});
+
+function storedMoveEntry(key: string, value: object): RuntimeStateEntry {
+    return { key, value: JSON.stringify(value), expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP, updatedTimestamp: '1', revision: 3 };
+}
+
+function departureRead(move: GroupMove, command: GroupMoveDepartureDeadline, nowEpochMs = 5_000): GroupMoveService.DeadlineRead {
+    const identity = { source: move.source, moveId: move.moveId };
+    const record = { move, credentials: [] };
+    const claims = groupMoveClaimSlots(identity, move.participants).map((slot) => {
+        const value = { ...identity, principalId: slot.principalId };
+        return { ...slot, current: move.status === 'proposed' ? { entry: storedMoveEntry(slot.key, value), value } : null };
+    });
+    return {
+        serviceId: 'move-test',
+        finishedRetentionMs: 86_400_000,
+        command,
+        traceId: 'departure-test',
+        nowEpochMs,
+        storage: { identity, record: { entry: storedMoveEntry('move', record), value: record }, claims }
+    };
+}
+
+function invalidatedPrincipals(computed: GroupMoveService.Computed): string[] {
+    return computed.outbox.map((write) => decodePersistedALMessageRow(write.entry))
+        .filter((message) => message.route.topicId === 'view.invalidated')
+        .map((message) => JSON.parse(message.payload.resource).principalId)
+        .sort();
+}
+
+describe('group move cancel on a pinned participant departure', () => {
+    it.each(['alice', 'bob'])('cancels for everyone when the pinned generation of %s ended', (principalId) => {
+        const proposal = applyMove(null, 'propose');
+        const read = departureRead(proposal, toGroupMoveDeparture(proposal, principalId, 5_000));
+        const computed = computeGroupMoveDeadline(read);
+        expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
+        expect(computed).toMatchObject({
+            kind: 'participant-departure',
+            result: { status: 'cancelled', reason: 'source-roster-changed', completedAtEpochMs: 5_000 }
+        });
+        if (computed.kind !== 'participant-departure' || computed.mutation === null) {
+            throw new Error('Expected a terminal departure write');
+        }
+        expect(computed.mutation.storage.effects.filter((effect) => effect.operation === 'delete').map((effect) => effect.namespace).sort())
+            .toEqual(['group_move_participant_claims', 'group_move_participant_claims', 'group_move_source_claims']);
+        expect(invalidatedPrincipals(computed.mutation)).toEqual(['alice', 'bob']);
+    });
+
+    it.each([
+        ['another generation id', { generationId: 'bob-reloaded' }],
+        ['another generation version', { generationVersion: 2_000 }],
+        ['a session that is not pinned', { sessionId: 'carol-session' }]
+    ])('writes nothing for %s', (_case, unpinned) => {
+        const proposal = applyMove(null, 'propose');
+        const departure = { ...toGroupMoveDeparture(proposal, 'bob', 5_000), ...unpinned };
+        expect(computeGroupMoveDeadline(departureRead(proposal, departure)))
+            .toEqual({ kind: 'participant-departure', result: null, mutation: null });
+    });
+
+    it('writes nothing once the move is terminal', () => {
+        const committed = applyMove(readyMove(), 'commit');
+        expect(computeGroupMoveDeadline(departureRead(committed, toGroupMoveDeparture(committed, 'bob', 5_000))))
+            .toEqual({ kind: 'participant-departure', result: null, mutation: null });
+    });
+
+    it('leaves a proposal past its expiry to the expiry command', () => {
+        const proposal = applyMove(null, 'propose');
+        expect(computeGroupMoveDeadline(departureRead(proposal, toGroupMoveDeparture(proposal, 'bob', 5_000), proposal.expiresAtEpochMs)))
+            .toEqual({ kind: 'participant-departure', result: null, mutation: null });
+    });
+
+    it('writes nothing when the move is gone', () => {
+        const proposal = applyMove(null, 'propose');
+        const read = { ...departureRead(proposal, toGroupMoveDeparture(proposal, 'bob', 5_000)), storage: null };
+        expect(computeGroupMoveDeadline(read)).toEqual({ kind: 'participant-departure', result: null, mutation: null });
     });
 });

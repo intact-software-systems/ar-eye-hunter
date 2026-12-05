@@ -1,0 +1,126 @@
+import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
+
+import {
+    ALM_INBOUND_DIAGNOSTICS_TOPIC,
+    toDiagnosticWait,
+    toOrderingPositionWait
+} from '../../alm-conformance-diagnostic-waits.ts';
+import { toResultAssertion } from '../../alm-conformance-message-commands.ts';
+import { toOrderingKey, type AlmConformanceOrderedSendOptions } from '../../alm-conformance-ordering-commands.ts';
+import { toReceivedCommand } from '../../alm-conformance-receiver-commands.ts';
+import type {
+    AlmConformanceMessageStepInput,
+    AlmConformanceStepInput
+} from '../../alm-conformance-scenario-definition.ts';
+import { toScenarioTypeId } from '../../alm-conformance-step-identities.ts';
+
+/** A hand-over cell's sends: ordered, receipted by every recipient, and durable, so the server records the WS copy. */
+export const HAND_OVER_SEND_OPTIONS: AlmConformanceOrderedSendOptions = {
+    ack: 'receiver',
+    durability: 'local-outbox'
+};
+
+/** The detail a recipient's admission states for a copy below its position on the track (`al-policy.ts`). */
+const STALE_DROP_REASON = 'Ordering runtime rejected message as stale';
+
+type HandOverFact = readonly [field: string, expected: string];
+
+const HANDED_OVER_LEG_FACTS: readonly HandOverFact[] = [['carrierFallback.from', 'rtc'], ['carrierFallback.to', 'ws']];
+const HANDED_OVER_FACTS: readonly HandOverFact[] = [...HANDED_OVER_LEG_FACTS, ['carrierFallback.reason', 'not-ready']];
+
+/**
+ * An admission-time hand-over is the refused RTC leg's evidence row, not a `carrierFallback`: the RTC row reads `refused`
+ * `congested` before the WS row.
+ */
+const CONGESTED_AT_ADMISSION_FACTS: readonly HandOverFact[] = [
+    ['attemptCarriers.0', 'rtc'],
+    ['attemptOutcomes.0', 'refused'],
+    ['attemptRefusalReasons.0', 'congested'],
+    ['attemptCarriers.1', 'ws']
+];
+
+/**
+ * The send of `step.index` was handed from its RTC leg to WS on `not-ready` attempts (D56), read on the acknowledged
+ * observation `toReachedCommands` made of it.
+ */
+export function toHandedOverToWsAssertions(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
+    return toAcknowledgedFactAssertions(step, HANDED_OVER_FACTS);
+}
+
+/** The send of `step.index` was handed from its RTC leg to WS after admission, for whichever reason. */
+export function toHandedOverLegAssertions(step: AlmConformanceMessageStepInput): readonly RallarBlackBoxTestCommand[] {
+    return toAcknowledgedFactAssertions(step, HANDED_OVER_LEG_FACTS);
+}
+
+/**
+ * The send of `step.index`, one of several held at once, was handed from its RTC leg to WS after admission: on its own
+ * `not-ready` attempts, or taken as `track-order` by a higher send of the track whose third attempt came first (ruling
+ * 9). Each leg's attempts run on their own schedule, so which of the held sends triggers first is not fixed.
+ */
+export function toHandedOverWithTrackAssertions(
+    step: AlmConformanceMessageStepInput
+): readonly RallarBlackBoxTestCommand[] {
+    return [
+        ...toHandedOverLegAssertions(step),
+        toResultAssertion({
+            step,
+            name: `assert-carrierFallback-reason-${step.index}`,
+            resultName: `observe-acknowledged-${step.index}`,
+            field: 'carrierFallback.reason',
+            operator: 'matches',
+            expected: '^(not-ready|track-order)$'
+        })
+    ];
+}
+
+/** The send of `step.index` was refused `congested` at RTC admission and went to WS at once (D185). */
+export function toCongestedAtAdmissionAssertions(
+    step: AlmConformanceMessageStepInput
+): readonly RallarBlackBoxTestCommand[] {
+    return toAcknowledgedFactAssertions(step, CONGESTED_AT_ADMISSION_FACTS);
+}
+
+function toAcknowledgedFactAssertions(
+    step: AlmConformanceMessageStepInput,
+    facts: readonly HandOverFact[]
+): readonly RallarBlackBoxTestCommand[] {
+    return facts.map(([field, expected]) =>
+        toResultAssertion({
+            step,
+            name: `assert-${field.replaceAll('.', '-')}-${step.index}`,
+            resultName: `observe-acknowledged-${step.index}`,
+            field,
+            operator: 'equals',
+            expected
+        })
+    );
+}
+
+/**
+ * The recipient reads the track's `count` sends in sequence order, none twice, and states no omission, no refused entry
+ * and no stale copy on it: a copy the hand-over moved to WS neither skips a send RTC carries nor lands behind one.
+ */
+export function toInOrderOnceRecipientCommands(
+    recipient: AlmConformanceStepInput,
+    count: number
+): readonly RallarBlackBoxTestCommand[] {
+    const track = toOrderingKey(recipient);
+    return [
+        toReceivedCommand({ ...recipient, index: count, count, absent: false, ascendingBy: 'seq' }),
+        toReceivedCommand({ ...recipient, index: count + 1, count: count + 1, absent: true }),
+        toOrderingPositionWait(recipient, { name: 'no-omitted', status: 'omitted', track, absent: true }),
+        toOrderingPositionWait(recipient, { name: 'no-before-entry', status: 'before-entry', track, absent: true }),
+        toDiagnosticWait({
+            step: recipient,
+            name: 'no-stale',
+            topic: ALM_INBOUND_DIAGNOSTICS_TOPIC,
+            historyFrom: 'cell',
+            payloadFields: {
+                'data.kind': 'admission-outcome',
+                'data.typeId': toScenarioTypeId(recipient),
+                'data.reason': STALE_DROP_REASON
+            },
+            absent: true
+        })
+    ];
+}

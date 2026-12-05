@@ -47,7 +47,7 @@ test('PGlite client connect conflicts when close commits after lifecycle read', 
         } as const;
         const pause = pauseNextAuthorisedWsConnectRead(harness.clientState);
         const connectEntry = await harness.startAuthorisedWsConnect(connectInput);
-        const staleConnect = processNext(harness.reader);
+        const staleConnect = dequeueNext(harness.reader);
         await pause.reached;
 
         await harness.client.enqueueAuthorisedWsClientDisconnect({
@@ -55,7 +55,7 @@ test('PGlite client connect conflicts when close commits after lifecycle read', 
             disconnectedAtEpochMs: connectedAtEpochMs + 1,
             reason: 'socket-closed'
         });
-        await processNext(harness.secondReader);
+        await dequeueNext(harness.secondReader);
         pause.resume();
         await staleConnect;
 
@@ -86,7 +86,7 @@ test('PGlite group connect conflicts when cleanup commits after lifecycle read',
         const wsStartedAtEpochMs = Date.now() - 900;
         const presenceGenerationId = crypto.randomUUID();
         const pause = pauseNextLifecycleRead(harness.groupState);
-        const pending = harness.group.processAuthenticatedGroupEntryUntilCompletion({
+        const pending = harness.group.writeAuthenticatedGroupEntryUntilCompletion({
             type: AppInboxType.GROUP_PRESENCE_CONNECT,
             traceId: 'trace-ws-close-fixture',
             resourceId: `presence-${presenceGenerationId}`,
@@ -111,7 +111,7 @@ test('PGlite group connect conflicts when cleanup commits after lifecycle read',
             }
         }, harness.authority);
         const connectKey = await waitForTypeKey(sql, AppInboxType.GROUP_PRESENCE_CONNECT);
-        const staleConnect = processNext(harness.reader);
+        const staleConnect = dequeueNext(harness.reader);
         await pause.reached;
 
         await harness.group.enqueueGroupSessionCleanup({
@@ -123,7 +123,7 @@ test('PGlite group connect conflicts when cleanup commits after lifecycle read',
             disconnectedAtEpochMs: wsStartedAtEpochMs + 1,
             reason: 'socket-closed'
         });
-        await processNext(harness.secondReader);
+        await dequeueNext(harness.secondReader);
         pause.resume();
         await staleConnect;
 
@@ -159,21 +159,21 @@ test('PGlite group presence completion can precede its causal summary revision',
             senderPeerId: 'ws-server'
         });
         outboxReader.onOutboxMessageDo(AppOutboxType.GROUP_PRESENCE_SUMMARY, {
-            onMessage: async (message, entry) => await summaryWork.processReservedEntry(message, entry)
+            onMessage: async (message, entry) => await summaryWork.writeReservedEntry(message, entry)
         }, [GROUP_PRESENCE_SUMMARY_TOPIC]);
         outboxReader.onOutboxMessageDo(AppOutboxType.RTC_TOPOLOGY_RECOMPUTE, {
             onMessage: () => Promise.resolve()
         }, [RTC_TOPOLOGY_OUTBOX_TOPIC]);
 
         await createRoom(harness, groupId, sql);
-        await processNextOutbox(outboxReader);
+        await dequeueNextOutbox(outboxReader);
         const beforeConnect = await harness.groups.readSnapshot(groupRef);
         assert.ok(beforeConnect);
         assert.equal(beforeConnect.onlineMemberCount, 0);
 
         const generationId = crypto.randomUUID();
         const connectedAtEpochMs = Date.now() - 100;
-        const pending = harness.group.processAuthenticatedGroupEntryUntilCompletion({
+        const pending = harness.group.writeAuthenticatedGroupEntryUntilCompletion({
             type: AppInboxType.GROUP_PRESENCE_CONNECT,
             traceId: 'trace-ws-close-fixture',
             resourceId: `presence-${generationId}`,
@@ -198,7 +198,7 @@ test('PGlite group presence completion can precede its causal summary revision',
             }
         }, harness.authority);
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         assert.ok((await pending).right);
         const [queuedSummary] = await sql<{ count: string | number; }[]>`
       select count(*) as count from resource_inbox
@@ -213,7 +213,7 @@ test('PGlite group presence completion can precede its causal summary revision',
         assert.equal(whileSummaryQueued.onlineMemberCount, 0);
         assert.deepEqual(whileSummaryQueued.causalRevision, beforeConnect.causalRevision);
 
-        await processNextOutbox(outboxReader);
+        await dequeueNextOutbox(outboxReader);
         const afterSummary = await harness.groups.readSnapshot(groupRef);
         assert.ok(afterSummary);
         assert.equal(afterSummary.onlineMemberCount, 1);
@@ -242,9 +242,9 @@ test('PGlite client close tombstone suppresses a delayed AppInbox connect row', 
             disconnectedAtEpochMs: connectedAtEpochMs + 1,
             reason: 'socket-closed'
         });
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         await release(sql, connectEntry.key);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         const snapshot = await harness.clients.readSnapshot({
             ...SCOPE,
@@ -268,7 +268,7 @@ test('PGlite group cleanup tombstone suppresses a delayed presence connect row',
         const wsStartedAtEpochMs = Date.now() - 900;
         const presenceGenerationId = crypto.randomUUID();
         const presenceConnectedAtEpochMs = wsStartedAtEpochMs - 50;
-        const pending = harness.group.processAuthenticatedGroupEntryUntilCompletion({
+        const pending = harness.group.writeAuthenticatedGroupEntryUntilCompletion({
             type: AppInboxType.GROUP_PRESENCE_CONNECT,
             traceId: 'trace-ws-close-fixture',
             resourceId: `presence-${presenceGenerationId}`,
@@ -306,9 +306,9 @@ test('PGlite group cleanup tombstone suppresses a delayed presence connect row',
             }),
             1
         );
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         await release(sql, connectKey);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         assert.ok((await pending).right);
 
         const snapshot = await harness.groups.readSnapshot({ ...SCOPE, groupId });
@@ -328,7 +328,7 @@ test('PGlite lost-close group guard has bounded physical expiry before cleanup',
         const wsStartedAtEpochMs = Date.now() - 500;
         const wsGenerationId = 'pglite-lost-close-ws-generation';
         const presenceGenerationId = crypto.randomUUID();
-        const pending = harness.group.processAuthenticatedGroupEntryUntilCompletion({
+        const pending = harness.group.writeAuthenticatedGroupEntryUntilCompletion({
             type: AppInboxType.GROUP_PRESENCE_CONNECT,
             traceId: 'trace-ws-close-fixture',
             resourceId: `presence-${presenceGenerationId}`,
@@ -353,7 +353,7 @@ test('PGlite lost-close group guard has bounded physical expiry before cleanup',
             }
         }, harness.authority);
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         assert.ok((await pending).right);
         assert.equal(
             (await harness.groups.listAllPresenceSessions()).filter((session) => session.groupId === groupId && session.disconnectedAtEpochMs === null).length,
@@ -382,7 +382,7 @@ test('PGlite lost-close group guard has bounded physical expiry before cleanup',
             disconnectedAtEpochMs: wsStartedAtEpochMs + 100,
             reason: 'socket-closed'
         });
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         assert.deepEqual(
             (await harness.groups.listAllPresenceSessions()).filter((session) => session.groupId === groupId && session.disconnectedAtEpochMs === null),
@@ -403,7 +403,7 @@ test('PGlite cleanup of another socket generation leaves the presence its own so
         await createRoom(harness, groupId, sql);
         const wsStartedAtEpochMs = Date.now() - 500;
         const presenceGenerationId = crypto.randomUUID();
-        const pending = harness.group.processAuthenticatedGroupEntryUntilCompletion({
+        const pending = harness.group.writeAuthenticatedGroupEntryUntilCompletion({
             type: AppInboxType.GROUP_PRESENCE_CONNECT,
             traceId: 'trace-ws-close-fixture',
             resourceId: `presence-${presenceGenerationId}`,
@@ -428,7 +428,7 @@ test('PGlite cleanup of another socket generation leaves the presence its own so
             }
         }, harness.authority);
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
         assert.ok((await pending).right);
 
         await harness.group.enqueueGroupSessionCleanup({
@@ -440,7 +440,7 @@ test('PGlite cleanup of another socket generation leaves the presence its own so
             disconnectedAtEpochMs: wsStartedAtEpochMs + 100,
             reason: 'socket-closed'
         });
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         assert.deepEqual(
             (await harness.groups.listAllPresenceSessions())
@@ -456,7 +456,7 @@ async function createRoom(
     groupId: string,
     sql: PGliteSql
 ): Promise<void> {
-    const pending = harness.group.processAuthenticatedGroupEntryUntilCompletion({
+    const pending = harness.group.writeAuthenticatedGroupEntryUntilCompletion({
         type: AppInboxType.GROUP_CREATE,
         traceId: 'trace-ws-close-fixture',
         resourceId: `create-${groupId}`,
@@ -477,15 +477,15 @@ async function createRoom(
         }
     }, harness.authority);
     await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
     assert.ok((await pending).right);
 }
 
-async function processNext(reader: InboxQueueReader): Promise<void> {
+async function dequeueNext(reader: InboxQueueReader): Promise<void> {
     await reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
 }
 
-async function processNextOutbox(reader: OutboxQueueReader): Promise<void> {
+async function dequeueNextOutbox(reader: OutboxQueueReader): Promise<void> {
     await reader.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
 }
 

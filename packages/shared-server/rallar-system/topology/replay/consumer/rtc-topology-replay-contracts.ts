@@ -1,15 +1,21 @@
 import type { RtcTopologyDeliveryLogEntry } from '../delivery/rtc-topology-delivery-contracts.ts';
 
-export interface RtcTopologyReplayEntryHandlingResult {
+export interface RtcTopologyReplayEntryResult {
     readonly status: 'delivered' | 'current-repair' | 'no-local-recipient' | 'send-failed' | 'gap';
 }
 
-export interface RtcTopologyReplayEntryHandler {
-    handle(
+export interface RtcTopologyReplayEntryStep {
+    replay(
         entry: RtcTopologyDeliveryLogEntry,
         databaseNowEpochMs: number,
         signal: AbortSignal
-    ): Promise<RtcTopologyReplayEntryHandlingResult>;
+    ): Promise<RtcTopologyReplayEntryResult>;
+}
+
+export interface RtcTopologyReplayTurnFailure {
+    /** The publisher stream the turn was reading when it failed; null when it failed discovering publishers. */
+    readonly publisherStreamId: string | null;
+    readonly error: Error;
 }
 
 export interface RtcTopologyReplayPort {
@@ -80,7 +86,12 @@ export type RtcTopologyReplayPageResult =
             entries: readonly RtcTopologyDeliveryLogEntry[];
             hasMore: boolean;
         }>
-    );
+    )
+    /**
+     * Since the consumer's last discovery, maintenance released its cursor on a lapsed publisher that retains nothing,
+     * or retired the publisher; nothing is left to replay from it.
+     */
+    | Readonly<{ status: 'released'; }>;
 
 export interface RtcTopologyReplayCursorCasInput extends RtcTopologyReplayConsumerInput {
     readonly publisherStreamId: string;

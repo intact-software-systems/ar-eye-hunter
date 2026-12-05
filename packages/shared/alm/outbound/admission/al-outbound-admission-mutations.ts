@@ -12,9 +12,11 @@ import type {
     ALOutboundSentMessageSnapshot
 } from '../../al-runtime-state-stores.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
-import type {
-    ALLatestSupersedenceValue,
-    ALReplacementSupersedenceValue
+import {
+    toALSupersedenceLatestKey,
+    toALSupersedenceReplacementKey,
+    type ALLatestSupersedenceValue,
+    type ALReplacementSupersedenceValue
 } from '../../compute-al-supersedence-observation.ts';
 import { computeALReceiptRetentionExpiryMs } from '../../delivery/compute-al-receipt-retention-expiry-ms.ts';
 import type { ALOutboundMessageReference } from '../al-outbound-canonical-message.ts';
@@ -24,9 +26,7 @@ import {
     toALOutboundMessageOwnerKey,
     toALOutboundOriginMessageKey,
     toALOutboundRepairAttemptKey,
-    toALOutboundSentMessageKey,
-    toALOutboundSupersedenceLatestKey,
-    toALOutboundSupersedenceReplacementKey
+    toALOutboundSentMessageKey
 } from './al-outbound-admission-keys.ts';
 import type {
     ALOutboundCommitBundle,
@@ -146,12 +146,14 @@ export type ALOutboundAdmissionMutation =
     }>
     | Readonly<{
         kind: 'set-supersedence-latest';
+        senderId: string;
         supersedenceKey: string;
         expected: ALLatestSupersedenceValue | undefined;
         value: ALLatestSupersedenceValue;
     }>
     | Readonly<{
         kind: 'set-supersedence-replacement';
+        senderId: string;
         msgId: string;
         value: ALReplacementSupersedenceValue;
         /** The predecessor's row this admission read before writing; undefined when it read none. */
@@ -192,6 +194,8 @@ export interface CreateALOutboundAdmissionMutationsInput {
     readonly namespace: string;
     /** Where the sender's ordering-track heads live: this pair's namespace, or the one its session's pairs share. */
     readonly orderingHeadNamespace: string;
+    /** Where each supersedence key's latest message lives: this pair's namespace, or the one its session's pairs share. */
+    readonly supersedenceNamespace: string;
     readonly canonicalScope: string;
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     readonly supersedenceTrackTtlMs: number;
@@ -269,6 +273,7 @@ export class ALOutboundAdmissionMutations {
     };
     private readonly namespace: string;
     private readonly orderingHeadNamespace: string;
+    private readonly supersedenceNamespace: string;
     private readonly canonicalScope: string;
     private readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     private readonly supersedenceTrackTtlMs: number;
@@ -277,6 +282,7 @@ export class ALOutboundAdmissionMutations {
     constructor(input: CreateALOutboundAdmissionMutationsInput) {
         this.namespace = input.namespace;
         this.orderingHeadNamespace = input.orderingHeadNamespace;
+        this.supersedenceNamespace = input.supersedenceNamespace;
         this.canonicalScope = input.canonicalScope;
         this.retention = input.retention;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
@@ -610,14 +616,18 @@ export class ALOutboundAdmissionMutations {
         switch (mutation.kind) {
             case 'set-supersedence-latest':
                 return {
-                    key: toALOutboundSupersedenceLatestKey(this.namespace, mutation.supersedenceKey),
+                    key: toALSupersedenceLatestKey(
+                        this.supersedenceNamespace,
+                        mutation.senderId,
+                        mutation.supersedenceKey
+                    ),
                     value: mutation.value,
                     expireAtTimestamp: mutation.value.updatedAtMs + this.supersedenceTrackTtlMs,
                     guard: { kind: 'supersedence-latest', expected: mutation.expected }
                 };
             case 'set-supersedence-replacement':
                 return {
-                    key: toALOutboundSupersedenceReplacementKey(this.namespace, mutation.msgId),
+                    key: toALSupersedenceReplacementKey(this.namespace, mutation.senderId, mutation.msgId),
                     value: mutation.value,
                     expireAtTimestamp: mutation.value.updatedAtMs + this.supersedenceTrackTtlMs,
                     guard: undefined

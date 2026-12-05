@@ -36,7 +36,7 @@ import { decodeALOutboundTransportMessage, type ALOutboundTransportMessage } fro
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
@@ -150,6 +150,8 @@ export interface RtcRelayOverlayFixture {
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
     /** Every diagnostic event the relay's own outbound runtime, which carries its forwards, emitted, in order. */
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
+    /** The store the relay's outbound runtime commits its forwards' admissions to. */
+    readonly outboundAdmissionStore: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>['admissionStore'];
     /** The relay's outbound row for a message it forwarded; absent when none is kept. */
     readOutboundMessage(msgId: string): Promise<ALStoredOutboundMessage | undefined>;
     /** The relay's outbound receipt row for a message it forwarded; absent when none is kept. */
@@ -196,11 +198,13 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     readonly delivered: ALMessage[] = [];
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
     readonly outboundDiagnostics: readonly ALOutboundRuntimeDiagnosticsEvent[];
+    readonly outboundAdmissionStore: ALOutboundMessageRuntime.Resources<ALOutboundTransportMessage>['admissionStore'];
 
     constructor(dependencies: RtcRelayOverlaySession.Dependencies, neighbourPeerIds: readonly string[]) {
         this.dependencies = dependencies;
         this.diagnostics = dependencies.diagnostics;
         this.outboundDiagnostics = dependencies.outboundDiagnostics;
+        this.outboundAdmissionStore = dependencies.outboundResources.admissionStore;
         const { connection, service } = dependencies;
         service.setRttReportingPeerIds([]);
         service.onAllInboxMessagesDo({

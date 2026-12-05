@@ -103,7 +103,7 @@ export function submitPGliteTopologyCommand(
         : command.operation === 'deleteOverride'
         ? AppInboxType.TOPOLOGY_OVERRIDE_DELETE
         : AppInboxType.TOPOLOGY_RECONFIGURE;
-    return appGroup.processAuthenticatedEntryUntilCompletionResult(
+    return appGroup.writeAuthenticatedEntryUntilCompletionResult(
         {
             type,
             traceId: 'trace-app-inbox-fixture',

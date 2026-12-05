@@ -103,7 +103,7 @@ export class TemporaryEventService {
             materialize: command => command,
             encodeResult: result => ({ revision: result.revision }),
             decodeResult: decodeEventResult,
-            handle: (command, context) => this.execute(command, context)
+            handle: (command, context) => this.writeQueuedCommand(command, context)
         });
         this.expire = dependencies.appInbox.register({
             type: 'app:rallar-events:deadline',
@@ -157,7 +157,7 @@ export class TemporaryEventService {
             traceId: context.message.id.traceId, authority: { audience: [creation.principalId], fences: [] } }, context, { revision: after.revision });
     }
 
-    private async execute(input: RoomEventMutation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
+    private async writeQueuedCommand(input: RoomEventMutation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
         const before = await this.repository.read(input.lobby);
         const nowEpochMs = this.dependencies.nowEpochMs();
         const authority = await this.authority.readMutation(input, before?.value ?? null, nowEpochMs);

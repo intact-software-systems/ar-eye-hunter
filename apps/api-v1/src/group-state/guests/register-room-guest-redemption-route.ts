@@ -17,7 +17,7 @@ export function registerRoomGuestRedemptionRoute(app: Hono, dependencies: GroupS
             const request = await readGuestRedemption(context);
             const credential = await toRoomGuestCredential(roomRef, request.guestSecret);
             dependencies.groupAdmissionQuota.require({ family: 'join-admission', groupRef: roomRef, principalId: credential.clientId });
-            const receipt = await dependencies.processGuestAdmission({
+            const receipt = await dependencies.writeGuestAdmission({
                 roomRef, principalId: credential.clientId, invitationVerifier: await hashRoomInvitationSecret(request.invitationSecret),
                 ...(request.displayName === undefined ? {} : { displayName: request.displayName }),
                 guestTransport: { sessionId: credential.sessionId, accessTokenDigest: await hashAuthSecret(credential.accessToken) },

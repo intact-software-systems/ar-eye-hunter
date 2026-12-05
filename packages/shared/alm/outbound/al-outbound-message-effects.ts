@@ -1,7 +1,10 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
+import { toALOriginUnstatedMessage } from '../../al-contracts/al-runtime.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY, retryAfterAttempt } from '../../queuebox/ResourceInboxRetryPolicy.ts';
 import { toError } from '../../resilience/to-error.ts';
+import type { ALDeliveryAdmissionVerdict } from '../delivery/al-delivery-lifecycle.ts';
 import type { ALWorkAttemptResult } from '../work/al-work-handler.ts';
 import type { ALWorkOutcome } from '../work/al-work-queue-port.ts';
 import type {
@@ -23,6 +26,7 @@ import type {
 } from './al-outbound-message-runtime.ts';
 import type { ALOutboundPendingAdmission } from './al-outbound-pending-admission.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
+import { writeALOutboundRelayForwardDiagnostic } from './lane/write-al-outbound-relay-forward-diagnostic.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
 
 export namespace ALOutboundMessageEffects {
@@ -62,10 +66,10 @@ export class ALOutboundMessageEffects<TPrepared> {
         if (pending.kind !== 'admit-message' || !msg) {
             throw new NonRetryableException('Pending work has no canonical admission');
         }
-        const runtime = this.dependencies.runtime;
         evidence?.recordStage('pending-authority');
-        const authority = await runtime.readPendingAdmissionAuthority?.(msg, pending.preparedMessages) ??
-            { status: 'authorized' };
+        const authority =
+            await this.dependencies.runtime.readPendingAdmissionAuthority?.(msg, pending.preparedMessages) ??
+                { status: 'authorized' };
         const nowMs = this.readNowMs();
         evidence?.recordAuthority(authority.status, nowMs);
         const skip = computeALOutboundRetainedAdmissionSkip({
@@ -77,11 +81,33 @@ export class ALOutboundMessageEffects<TPrepared> {
             authority
         });
         if (skip) {
-            if (skip.settlement) {
-                this.dependencies.settlements(skip.settlement);
-            }
+            this.settleSkippedAdmission(skip, msg, pending);
             return skip.outcome;
         }
+        await this.commitPendingMessage(effect.entry, { msg, pending }, evidence);
+        return { status: 'completed' };
+    }
+
+    private settleSkippedAdmission(
+        skip: ALOutboundRetainedAdmissionSkip,
+        msg: ALMessage,
+        pending: ALOutboundPendingAdmission<TPrepared>
+    ): void {
+        if (!skip.settlement) {
+            return;
+        }
+        this.dependencies.settlements(skip.settlement);
+        if (skip.outcome.status === 'completed') {
+            this.writeRelayForwardEnd(msg, pending, toALOutboundSkippedAdmissionVerdict(skip.settlement));
+        }
+    }
+
+    private async commitPendingMessage(
+        entry: ALOutboundEffectSnapshot<TPrepared>['entry'],
+        retained: Readonly<{ msg: ALMessage; pending: ALOutboundPendingAdmission<TPrepared>; }>,
+        evidence: ALOutboundReceiptWorkEvidence | undefined
+    ): Promise<void> {
+        const { msg, pending } = retained;
         evidence?.recordStage('pending-commit');
         const result = await this.dependencies.dispatchAdmission.commit({
             msg,
@@ -90,7 +116,7 @@ export class ALOutboundMessageEffects<TPrepared> {
             intent: 'enqueue',
             phase: 'immediate',
             origin: 'drain',
-            options: { pendingAdmission: effect.entry }
+            options: { pendingAdmission: entry }
         });
         evidence?.recordAdmission(result.computed.verdict.kind, result.committed);
         evidence?.recordStage('pending-settlement');
@@ -101,7 +127,22 @@ export class ALOutboundMessageEffects<TPrepared> {
             verdict: result.computed.verdict,
             trackedReceiptAlgo: result.computed.trackedReceiptAlgo
         });
-        return { status: 'completed' };
+        this.writeRelayForwardEnd(msg, pending, result.computed.verdict);
+    }
+
+    /**
+     * A relay's forward retained pending ends here, so its refusal is stated as the forward's own enqueue would be. A
+     * runtime without `isRelayForward` (WS client and server) holds only its own sends.
+     */
+    private writeRelayForwardEnd(
+        msg: ALMessage,
+        pending: ALOutboundPendingAdmission<TPrepared>,
+        verdict: ALDeliveryAdmissionVerdict | undefined
+    ): void {
+        const runtime = this.dependencies.runtime;
+        if (verdict !== undefined && runtime.isRelayForward?.(pending.preparedMessages) === true) {
+            writeALOutboundRelayForwardDiagnostic(runtime.diagnostics, msg, verdict);
+        }
     }
 
     /**
@@ -136,17 +177,7 @@ export class ALOutboundMessageEffects<TPrepared> {
         const traceId = lifecycle.canonicalMessage.id.traceId;
         const guards = await this.dependencies.admissionStore.readSendGuards(lifecycle.canonicalMessage);
         if (guards.kind === 'superseded') {
-            this.dependencies.settlements({
-                kind: 'attempt-settled',
-                msgId,
-                traceId,
-                attemptId: send.attemptId,
-                outcome: 'superseded',
-                submissionAttempted: false,
-                detail: 'A newer message superseded this attempt before its carrier ran.',
-                willRetry: false
-            });
-            return { status: 'completed' };
+            return this.writeSupersededBeforeTransport(send, msgId, traceId);
         }
         // An ended message, or a complete receipt, already stated its settlement; this attempt owes none of its own.
         if (guards.kind === 'ended' || (guards.receiptState && isALOutboundReceiptComplete(guards.receiptState))) {
@@ -167,14 +198,38 @@ export class ALOutboundMessageEffects<TPrepared> {
         if (lifecycle.signal.aborted) {
             return this.writeCancelledBeforeTransport(send, msgId);
         }
-        return await this.writeTransportAttempt(send);
+        const canonicalMessage = toALOutboundCopyAtSend(
+            lifecycle.canonicalMessage,
+            this.dependencies.runtime.carrier,
+            guards.carrierPriorSeq
+        );
+        return await this.writeTransportAttempt(send, { ...lifecycle, canonicalMessage });
     }
 
+    private writeSupersededBeforeTransport(
+        send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
+        msgId: string,
+        traceId: string
+    ): ALWorkAttemptResult {
+        this.dependencies.settlements({
+            kind: 'attempt-settled',
+            msgId,
+            traceId,
+            attemptId: send.attemptId,
+            outcome: 'superseded',
+            submissionAttempted: false,
+            detail: 'A newer message superseded this attempt before its carrier ran.',
+            willRetry: false
+        });
+        return { status: 'completed' };
+    }
+
+    /** The carrier sends the copy the lifecycle names: the canonical message with its carrier prior as of this send. */
     private async writeTransportAttempt(
-        send: ALOutboundMessageEffects.PreparedSend<TPrepared>
+        send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
+        lifecycle: ALOutboundMessageRuntime.SendLifecycle
     ): Promise<ALWorkAttemptResult> {
         const runtime = this.dependencies.runtime;
-        const { lifecycle } = send;
         const retry = retryAfterAttempt(DEFAULT_RESOURCE_INBOX_RETRY_POLICY, send.attempts, runtime.random());
         const sendResult = await runtime.sendPreparedMessage(send.payload.prepared, send.payload.phase, lifecycle);
         const timing = {
@@ -346,6 +401,16 @@ function toALOutboundRetainedAdmissionSkipSettlement(
         : undefined;
 }
 
+/** The verdict a skip's terminal settlement states; an expiry is stated as the expired verdict it amounts to. */
+function toALOutboundSkippedAdmissionVerdict(
+    settlement: ALOutboundSettlementFact
+): ALDeliveryAdmissionVerdict | undefined {
+    if (settlement.kind === 'admission') {
+        return settlement.verdict;
+    }
+    return settlement.kind === 'expired' ? { kind: 'expired', detail: settlement.detail } : undefined;
+}
+
 function toALOutboundRetainedDispatchPlan<TPrepared>(
     msg: ALMessage,
     pending: ALOutboundPendingAdmission<TPrepared>
@@ -373,4 +438,22 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
         & {
             [Field in Exclude<keyof ALOutboundCapturedPolicy, 'persist'>]: ALOutboundDispatchPlan<TPrepared>[Field];
         };
+}
+
+/**
+ * The copy a carrier sends of the canonical message. Over WS it states the carrier prior read for this send. Over RTC
+ * it states no origin's word: the word is the WS server's alone, and the durable pairs share their canonical rows, so a
+ * row a WS leg's hand-over replaced may hold it while the RTC pair can still send (a hand-over that failed).
+ */
+function toALOutboundCopyAtSend(
+    message: ALMessage,
+    carrier: ALDeliveryCarrier,
+    carrierPriorSeq: number | undefined
+): ALMessage {
+    if (carrier === 'rtc') {
+        return toALOriginUnstatedMessage(message);
+    }
+    return message.ordering === undefined || carrierPriorSeq === message.ordering.carrierPriorSeq
+        ? message
+        : { ...message, ordering: { ...message.ordering, carrierPriorSeq } };
 }

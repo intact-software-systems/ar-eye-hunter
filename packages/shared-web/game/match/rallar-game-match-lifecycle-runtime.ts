@@ -44,7 +44,10 @@ export class RallarGameMatchLifecycleRuntime<TInput, TIntent, TSnapshot, TEvent,
         this.subscriptions
             .add(this.input.config.rallar.rooms.onChange(() => this.input.status.refresh()))
             .add(this.input.config.rallar.people.onChange(() => this.input.status.refresh()))
-            .add(this.input.config.rallar.director.onStatus((status) => this.input.status.refresh(status)))
+            .add(this.input.config.rallar.director.onStatus((status) => {
+                this.input.status.refresh(status);
+                this.input.directorRelay.startHeldSync();
+            }))
             .add(this.input.config.rallar.rtc.onStatus(() => this.input.status.refresh()))
             .add(this.input.config.rallar.messages.ws.onMessage<RallarMessagePayload>(
                 { topicId: this.input.config.topicId, typeId: this.input.typeIds.capability },

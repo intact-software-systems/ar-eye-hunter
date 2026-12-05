@@ -150,7 +150,7 @@ describe('admin prune retry lifetime', () => {
 
         for (let attempt = 1; attempt <= DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts; attempt += 1) {
             try {
-                await worker.processReservedEntry(createRetryEntry(attempt));
+                await worker.writeReservedEntry(createRetryEntry(attempt));
                 throw new Error('Expected admin prune progress conflict');
             }
             catch (error) {

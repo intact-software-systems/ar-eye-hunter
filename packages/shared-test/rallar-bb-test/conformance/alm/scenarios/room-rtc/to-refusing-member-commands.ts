@@ -1,13 +1,17 @@
 import type { RallarBlackBoxTestCommand } from '../../../../rallar-black-box-test-contracts.ts';
 
+import type { AlmConformanceRole } from '../../alm-conformance-roles.ts';
 import type { AlmConformanceStepInput } from '../../alm-conformance-scenario-definition.ts';
 import {
     toInboundRefusalWait,
     toRefusedFrameCommands,
-    toUndeliveredWait,
+    toUndeliveredCommands,
     type RtcInboundRefusal
 } from '../granted-rtc/rtc-publication-commands.ts';
 import { toCueListenCommands, toCueWait } from '../topic-subscription/topic-subscription-publications.ts';
+
+/** The members that each claim the sender's publication never reached them, which the sender's hold outlasts. */
+export const REFUSING_MEMBERS: readonly AlmConformanceRole[] = ['receiver', 'recipient-b'];
 
 /**
  * Both members drop the sender's rewritten room frame `unauthorized` for `refusal` and deliver nothing: the receiver
@@ -23,6 +27,6 @@ export function toRefusingMemberCommands(
             ...toCueListenCommands(member),
             toInboundRefusalWait(member, refusal),
             toCueWait(member, 'refused'),
-            toUndeliveredWait(member)
+            ...toUndeliveredCommands(member)
         ];
 }

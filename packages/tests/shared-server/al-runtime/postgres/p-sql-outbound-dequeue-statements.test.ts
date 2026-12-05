@@ -24,12 +24,15 @@ import type {
     ALOutboundCommitBundle,
     ALOutboundPlanner
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
-import type { ALOutboundMessageRuntime, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import {
+    ALOutboundMessageRuntime,
+    type ALOutboundRuntimeStores
+} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import {
     createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundMessageRuntime
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+    createDefaultALOutboundRuntimeResources
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALOutboundDequeuedAdmission } from '@shared/alm/outbound/lane/al-outbound-dequeued-admission.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
@@ -42,10 +45,11 @@ import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { recordPGliteStatements, type RecordedPGliteStatements } from '../../../../../apps/api-v1/test/db/record-p-glite-statements.ts';
+import { createOutboundTestDequeueDependencies } from '../../../shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import {
+    createFirstServerReceipt,
     createOutboundMessage,
     createOutboundRuntimeWithWorkTask,
-    createServerReceipt,
     OUTBOUND_TEST_SEND_PLANNER,
     runOutboundWorkTask
 } from '../../../shared/alm/outbound-runtime-test-fixture.ts';
@@ -387,7 +391,7 @@ async function enqueueRows(
 /** The server's page: three receipt controls, each of its own message, among two frames each on a track of its own. */
 async function enqueueMixedServerRows(outbox: QueueBoxResourceEntryRepository): Promise<ResourceEntry[]> {
     const receipts = ['1', '2', '3'].map((index): ALMessage => ({
-        ...createServerReceipt(createOutboundMessage(`subject-${index}`), 'admitted', ['peer-1']),
+        ...createFirstServerReceipt({ message: createOutboundMessage(`subject-${index}`), phase: 'admitted', expectedRecipientPeerIds: ['peer-1'] }),
         constraints: { expiresAtMs: Date.now() + 30_000 }
     }));
     const frames = ['1', '2'].map((index): ALMessage => {
@@ -461,14 +465,17 @@ function createDequeueLane(
     });
     const sent: ALMessage[] = [];
     const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime({
+        new ALOutboundMessageRuntime({
+            ...createDefaultALOutboundRuntimeResources({
+                stores,
+                nowMs: Date.now,
+                decodePrepared: decodeOutboundTestPayload
+            }),
+            ...createOutboundTestDequeueDependencies(planner),
             decodePreparedMessage: decodeOutboundTestPayload,
-            outbox: stores.workQueue,
-            stores,
             dequeue: { types: new Set(['outbox']), resilience: createDefaultALOutboundDequeueResilience() },
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
-            nowMs: Date.now,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
             planOutgoingMessage: planner,

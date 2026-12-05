@@ -704,24 +704,24 @@ export class QRtcDataChannel {
         if (this.status.dc !== dataChannel) {
             return;
         }
-        const rawProcessed = await this.dispatchRawMessage(event);
+        const isRawDelivered = await this.dispatchRawMessage(event);
         this.countReceived(event);
         if (this.onMessageCallbacks.size === 0) {
-            if (!rawProcessed) {
+            if (!isRawDelivered) {
                 console.warn('Received message with no registered callbacks');
             }
             return;
         }
 
-        await this.dispatchApplicationMessage(dataChannel, event, rawProcessed);
+        await this.dispatchApplicationMessage(dataChannel, event, isRawDelivered);
     }
 
     private async dispatchApplicationMessage(
         dataChannel: RTCDataChannel,
         event: MessageEvent<RtcDataChannelPayload>,
-        rawProcessed: boolean
+        isRawDelivered: boolean
     ): Promise<void> {
-        let isProcessed = rawProcessed;
+        let isDelivered = isRawDelivered;
         let message: RtcApplicationMessage = event.data;
         let hasDecoded = false;
         for (const subscription of this.onMessageCallbacks.values()) {
@@ -733,7 +733,7 @@ export class QRtcDataChannel {
                     const validated = validateJsonMessageSize(event.data, subscription.callback.maxMessageBytes);
                     if (validated.left) {
                         await subscription.callback.onRejected?.(validated.left, event);
-                        isProcessed = true;
+                        isDelivered = true;
                         continue;
                     }
                 }
@@ -743,7 +743,7 @@ export class QRtcDataChannel {
                         hasDecoded = true;
                     }
                     catch {
-                        if (!rawProcessed) {
+                        if (!isRawDelivered) {
                             console.error('Failed to parse WebRTC JSON message');
                         }
                         return;
@@ -756,13 +756,13 @@ export class QRtcDataChannel {
                     continue;
                 }
                 await subscription.callback.onMessage(message, event);
-                isProcessed = true;
+                isDelivered = true;
             }
             catch (error) {
                 console.error('Callback onMessage failed', toError(error));
             }
         }
-        if (!isProcessed) {
+        if (!isDelivered) {
             console.warn('Received message with unknown callback type');
         }
     }
@@ -974,18 +974,18 @@ export class QRtcDataChannel {
     }
 
     private async dispatchRawMessage(event: MessageEvent<RtcDataChannelPayload>): Promise<boolean> {
-        let isProcessed = false;
+        let isDelivered = false;
         for (const callback of this.onRawMessageCallbacks.values()) {
             try {
                 await callback.onMessage(event.data, event);
-                isProcessed = true;
+                isDelivered = true;
             }
             catch (e) {
                 console.error('Callback onRawMessage failed', toError(e));
             }
         }
 
-        return isProcessed;
+        return isDelivered;
     }
 
     private enqueueBackPressuredSend(

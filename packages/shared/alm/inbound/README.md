@@ -8,7 +8,7 @@ separate application evidence.
 
 ## Construction and registration
 
-[`createDefaultALInboundRuntimeResources`](./create-default-al-inbound-message-runtime.ts)
+[`createDefaultALInboundRuntimeResources`](./create-default-al-inbound-runtime-resources.ts)
 assembles the store, clock, entry construction port, worker identity, and existing
 QueueBox engine. The WS client and server construct the runtime in
 [`WsQueueBoxClientService`](../../services/ws-queue-box-client-service.ts) and
@@ -1019,10 +1019,26 @@ below `seq`, within the repair window (`p` at most 256). It then treats the copy
 copy and asks the gap `1` to `p` through the gap NACK, renewal and release path above. The record speaks only for the
 copy's frozen audience, so a copy whose audience does not name the recipient enters as it always did: the WS server,
 ordering hop of every track, is never in an RTC copy's frozen audience, so the RTC admission's message a client hands
-over to it after admission enters there. A copy of a client's own WS send carries no frozen audience (the server keeps
-the audience it freezes at ingress beside the message, not in it), and neither does a unicast copy, so a WS client
-enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its frozen multicast verbatim, so a WS
-client that audience names takes the rule on the server's copy, with the server's own record for it. Any
+over to it after admission enters there, unless the client states a carrier prior on it. A browser origin's WS-leg copy
+that states `carrierPriorSeq` above `0` owes the WS server the start instead: the server opens the track at `0`,
+buffers the copy and asks for that one WS send alone, since the sequences between went over RTC, or over WS where the
+server's receipt already answered for them or the origin can no longer write them again
+([`toALOrderingTrackStartSeq`](./admission/is-al-ordering-track-start-owed.ts) starts the held start range there),
+under the same plan and eviction rules and the same bounded hold; the WS send it waits for follows its own carrier
+prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
+alone, so a copy sent again to answer the gap NACK names the WS send still outstanding then, not the one its admission
+named. That reaches the server only where it reads the arriving copy: a server that already parks the message as a
+pending admission keeps the first copy's `carrierPriorSeq` in that row
+([`al-inbound-message-admission.ts`](./al-inbound-message-admission.ts), `retainPending`), takes a re-sent copy that
+differs from it by the origin's word alone as the same message, and replays the parked copy. A copy that follows no
+WS send the server may still be waiting for states `0`, and a server that lost the track
+(a restart, another instance) enters at it; one that names a send takes one gap round per lower WS send the origin can
+still write and has no confirmation of (an `ack: 'none'` send stays named while it is servable), within the bounded
+hold. A copy of a client's own WS send carries no
+frozen audience (the server keeps the audience it freezes at ingress beside the message, not in it), and neither does a
+unicast copy, so a WS client enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its
+frozen multicast verbatim, so a WS client that audience names takes the rule on the server's copy, with the server's
+own record for it. Any
 other recipient with no snapshot enters a recorded track at its copy (`entered`); one whose position `L` the copy's
 prior meets, with the sequence past `L + 1`, delivers it `omitted`; a
 prior ahead of `L` is a gap that ends at the prior; a prior behind `L`, `0` on a held track, or a copy without a
@@ -1347,13 +1363,18 @@ delete-if-revision guard per written key, while the store-level re-read of the o
 runs before the transaction opens and fences nothing by itself. The arbitration rests on what the
 three share: every key the two writers of the stale-read then sequential-commit schedule arbitrate
 on — the dedup key, the supersedence latest, the ordering track, the message owner, and on the
-outbound side the supersedence latest and the sender version — is one both writers write, so the
-written-key guard decides the schedule alike on all three. The schedule module
+outbound side the sender version — is one both writers write, so the written-key guard decides the
+schedule alike on all three. The schedule module
 [`al-shared-key-arbitration.test.ts`](../../../tests/shared/alm/al-shared-key-arbitration.test.ts)
 is the proof: it runs that schedule over memory, IndexedDB and pglite for both stores and names,
 per case, the written key whose guard decides it — the dedup key, the supersedence latest, the
-ordering track, the outbound supersedence latest and the outbound sender version, which two messages of one sender,
-each on its own ordering track, share and nothing else; the same-message
+ordering track and the outbound sender version, which two messages of one sender, each on its own ordering track,
+share and nothing else. A supersedence latest is one sender's row (below), so its two writers are one sender's
+messages. On the outbound side every commit that writes a latest row fences its sender's version and moves it, so the
+version decides two writers of one key before the latest row's own guard is read; that guard decides one case alone,
+a latest row that expires between a decision's read and its commit, which moves no version
+([`outbound-supersedence-concurrency.test.ts`](../../../tests/shared/alm/outbound-supersedence-concurrency.test.ts)).
+The same-message
 case of
 [`inbound-supersedence-concurrency.test.ts`](../../../tests/shared/alm/inbound-supersedence-concurrency.test.ts)
 covers the message owner on the same three backends. An admission, send, or ACK against a different
@@ -1372,6 +1393,27 @@ outlive the owned work the same bundle writes; a bundle whose provenance expires
 rejected. For the fresh volatile pair alone, `retainUntilMs` is an upper bound: its existing
 maintenance turn can remove the full envelope earlier once no live direct work, buffered
 slot or owed child-forwarding receipt requires it. Owner and receipt facts remain held.
+
+A latest-wins message keys its supersedence rows by its sender
+([`compute-al-supersedence-observation.ts`](../compute-al-supersedence-observation.ts), the one pair of key builders
+both admission stores use): the stream's latest row is
+`<namespace>:supersedence:latest:<senderId>:<supersedenceKey>` and a replaced message's row is
+`<namespace>:supersedence:replacement:<senderId>:<msgId>`, with `msg.id.senderId` the sender, so another sender naming
+the same key, or a `replacesMsgId` naming another sender's message, writes rows of its own sender alone. The plan, the
+owner row, the wire `qos.supersedence` and diagnostics keep the key the application named. At the WS server the sender
+is the one the origin check proved; at a browser over WS, the one the server proved; over RTC, a room send's by the
+publication proof every hop verifies, and any other copy's by the channel it must arrive over. The sender id and the application's key are joined by `:`, so a sender id holding
+`:` could meet another sender's key; a session id is server-minted and fixed-format, with no `:`: `session-` and 24
+base64url characters
+([`derive-auth-mutation-id.ts`](../../../shared-server/rallar-system/auth/mutation/derive-auth-mutation-id.ts)), or
+`guest-session-` and 64 hex digits
+([`room-guest-credential.ts`](../../../shared-server/rallar-system/auth/credentials/room-guest-credential.ts)). Of the
+earlier key shapes, `supersedence:latest:<supersedenceKey>` and `supersedence:replacement:<msgId>`, rows of the old
+shapes are not migrated; one whose key begins with a sender id and `:` can be read as that sender's row until it
+expires (one 5-minute TTL). A stream's first value after the change is judged against no latest row of the new shape. The maintainer ruled the stream per sender on
+2026-11-30 ("Own streams only (Recommended)") and the row shapes on 2026-12-02 ("Re-key in approved stores
+(Recommended)", "At the store row key (Recommended)", "msg.id.senderId (Recommended)", "Key it by sender
+(Recommended)").
 
 ## Replay authority and deadlines
 

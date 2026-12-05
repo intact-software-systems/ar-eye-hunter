@@ -2593,6 +2593,29 @@
       "description": "No-browser API-v1 cross-principal isolation: two principals in the same workspace without a shared group prove own client-state.snapshot delivery, then expect.absent proves neither socket ever receives a frame targeted at the other principal (requires damped group formation)."
     },
     {
+      "id": "api-v1-co-member-client-view",
+      "recipe": "tests/api-v1/api-v1-co-member-client-view.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-co-member-client-view",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 co-member client view: two principals share one group; the co-member completes the other principal's eight-field client-state.co-member-view and never observes that principal's full client-state.snapshot page or client-state.event, while the principal's own session completes its full snapshot and receives its event."
+    },
+    {
       "id": "api-v1-member-stats-negative-shape",
       "recipe": "tests/api-v1/api-v1-member-stats-negative-shape.json",
       "category": "api-v1-black-box",

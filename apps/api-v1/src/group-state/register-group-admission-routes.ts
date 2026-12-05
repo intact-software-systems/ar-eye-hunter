@@ -51,7 +51,7 @@ function registerJoinGroupRoute(
                 });
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'join-group',
@@ -90,7 +90,7 @@ function registerAcceptGroupInviteRoute(
                 });
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'accept-group-invite',
@@ -124,7 +124,7 @@ function registerRotateGroupJoinCodeRoute(
                 const groupId = context.req.param('groupId');
                 const response = toGroupStateResponse({
                     kind: 'join-code',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'rotate-group-join-code',
@@ -160,7 +160,7 @@ function registerCreateGroupInviteRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'create-group-invite',
@@ -197,7 +197,7 @@ function registerGrantGroupAdmissionRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'grant-group-admission',
@@ -234,7 +234,7 @@ function registerDeclineGroupAdmissionRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'decline-group-admission',
@@ -271,7 +271,7 @@ function registerRevokeGroupInviteRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'revoke-group-invite',

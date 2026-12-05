@@ -26,7 +26,7 @@ describe('the presence summary write conflict (D304)', () => {
             return result;
         });
 
-        const outcome = await producer.worker.processReservedEntry(producer.message, producer.entry);
+        const outcome = await producer.worker.writeReservedEntry(producer.message, producer.entry);
 
         expect(outcome).toBeInstanceOf(ResourceInboxHandlerRetryableConflict);
         expect(outcome).toMatchObject({
@@ -40,7 +40,7 @@ describe('the presence summary write conflict (D304)', () => {
         competing.mockRestore();
         // The next attempt recomputes from the fresh rows; the competing value is not a valid summary, so it is cleared.
         await producer.repository.deleteByKey(PRESENCE_SUMMARIES_NAMESPACE, summaryKey);
-        await expect(producer.worker.processReservedEntry(producer.message, producer.entry)).resolves.toBeUndefined();
+        await expect(producer.worker.writeReservedEntry(producer.message, producer.entry)).resolves.toBeUndefined();
         const [summary] = await producer.repository.findAllEntries(PRESENCE_SUMMARIES_NAMESPACE);
         expect(summary?.key).toBe(summaryKey);
         expect(summary?.value).not.toContain('competing');
@@ -52,7 +52,7 @@ describe('the presence summary write conflict (D304)', () => {
         const producer = await createGroupDeltaProducer(undefined, (event) => timings.push(event));
         vi.spyOn(producer.worker, 'write').mockRejectedValueOnce(new Error('simulated transaction rollback'));
 
-        await expect(producer.worker.processReservedEntry(producer.message, producer.entry))
+        await expect(producer.worker.writeReservedEntry(producer.message, producer.entry))
             .rejects.toThrow('simulated transaction rollback');
         expect(timings.filter((event) => event.operation === 'committed-output-observed')).toEqual([]);
     });
@@ -62,7 +62,7 @@ describe('the presence summary write conflict (D304)', () => {
             throw new Error('timing sink failed');
         });
 
-        await expect(producer.worker.processReservedEntry(producer.message, producer.entry)).resolves.toBeUndefined();
+        await expect(producer.worker.writeReservedEntry(producer.message, producer.entry)).resolves.toBeUndefined();
         await expect(readCommittedGroupDelta(producer)).resolves.toBeDefined();
     });
 });

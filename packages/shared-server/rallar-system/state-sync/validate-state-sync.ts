@@ -3,7 +3,13 @@ import {
     validateAuthoritativeClientSnapshot,
     validateAuthoritativeGroupSnapshot
 } from '@shared/api/authoritative-state-validation.ts';
-import type { ClientEvent, ClientPrincipalRef, ClientSnapshot } from '@shared/api/client-types.ts';
+import {
+    decodeClientCoMemberView,
+    type ClientCoMemberView,
+    type ClientEvent,
+    type ClientPrincipalRef,
+    type ClientSnapshot
+} from '@shared/api/client-types.ts';
 import { validateGroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupEvent, GroupRef, GroupSnapshot, GroupStateCausalRevision } from '@shared/api/group-types.ts';
 import type {
@@ -101,6 +107,13 @@ export function validateClientStateSyncEffect(
         }
         return;
     }
+    if (effect.payloadKind === 'co-member-view') {
+        const view = decodeClientCoMemberView(effect.payload);
+        if (!sameClientRef(computed.aggregateRef, view) || view.stateRevision !== computed.acceptedCausalRevision) {
+            throw new TypeError('Computed client state sync co-member view differs from accepted authority');
+        }
+        return;
+    }
     throw new TypeError('Computed client state sync payload kind is invalid');
 }
 
@@ -154,7 +167,7 @@ export function isValidGroupCausalRevision(
 
 function sameClientRef(
     ref: ClientPrincipalRef,
-    value: ClientSnapshot | ClientEvent
+    value: ClientSnapshot | ClientEvent | ClientCoMemberView
 ): boolean {
     const candidate = 'principal' in value ? value.principal : value;
     return ref.applicationId === candidate.applicationId &&

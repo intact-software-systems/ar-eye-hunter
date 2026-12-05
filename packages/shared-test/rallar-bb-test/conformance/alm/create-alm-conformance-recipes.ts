@@ -98,6 +98,9 @@ import { grantedRtcReceiptedDelivered } from './scenarios/granted-rtc/granted-rt
 import { grantedRtcRelayOnly } from './scenarios/granted-rtc/granted-rtc-relay-only.ts';
 import { grantedRtcRevokedPublisher } from './scenarios/granted-rtc/granted-rtc-revoked-publisher.ts';
 import { grantedRtcUnicastDelivered } from './scenarios/granted-rtc/granted-rtc-unicast-delivered.ts';
+import { handOverMidStream } from './scenarios/hand-over/hand-over-mid-stream.ts';
+import { handOverTrackOrder } from './scenarios/hand-over/hand-over-track-order.ts';
+import { handOverWsLegReorder } from './scenarios/hand-over/hand-over-ws-leg-reorder.ts';
 import { leaderConfirms } from './scenarios/leader-ack/leader-confirms.ts';
 import { leaderOutsideList } from './scenarios/leader-ack/leader-outside-list.ts';
 import { noLeaderRefused } from './scenarios/leader-ack/no-leader-refused.ts';
@@ -141,6 +144,7 @@ import { serverOriginated } from './scenarios/server-originated.ts';
 import { storageUnavailable } from './scenarios/storage-unavailable.ts';
 import { grantedTopicSendWithoutGrant } from './scenarios/topic-policy/granted-topic-send-without-grant.ts';
 import { livePublicationOnOutboxTopic } from './scenarios/topic-policy/live-publication-on-outbox-topic.ts';
+import { payloadOverDeclaredTopicLimit } from './scenarios/topic-policy/payload-over-declared-topic-limit.ts';
 import { subscriptionDelivery } from './scenarios/topic-subscription/subscription-delivery.ts';
 import { subscriptionOrderedEntry } from './scenarios/topic-subscription/subscription-ordered-entry.ts';
 import { subscriptionOrderedOmission } from './scenarios/topic-subscription/subscription-ordered-omission.ts';
@@ -278,6 +282,8 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     fallbackWithinDeadline,
     receiptExhaustedFallback,
     noFallbackAfterDeadline,
+    handOverWsLegReorder,
+    handOverTrackOrder,
     wsUnicastReceipt,
     roomLessUnicastReceipt,
     unicastFallback,
@@ -308,6 +314,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     grantedRtcUnicastDelivered,
     grantedTopicSendWithoutGrant,
     livePublicationOnOutboxTopic,
+    payloadOverDeclaredTopicLimit,
     backpressureHandsOver,
     backpressureRefused,
     backpressureDeferred,
@@ -318,6 +325,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     fencedDelivery,
     fencedCatchUp,
     fencedRejection,
+    handOverMidStream,
     principalDelivery,
     fixedListDelivery,
     edgeOrderAudiences,

@@ -15,12 +15,14 @@ import {
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     describe,
     expect,
     it,
     vi
 } from 'vitest';
+import { createManualTimers } from '../../shared/resilience/manual-timers.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
@@ -53,6 +55,7 @@ function createFallbackFixture(
 ): FallbackFixture {
     const { context, admissions, handedOver } = createFallbackCarrierDoubles(wsVerdict, handOverError);
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,
@@ -184,6 +187,7 @@ function toExhausted(msgId: string, carrier: ALDeliveryCarrier): ALDeliverySettl
         atMs: Date.now(),
         mode: 'receiver',
         confirmedPeerIds: [],
+        refusedPeerIds: [],
         unconfirmedPeerIds: ['peer-1'],
         outsideAudiencePeerIds: [],
         cause: 'budget',
@@ -219,6 +223,7 @@ function toReceipt(
         expectedRecipientPeerIds: ['peer-1'],
         confirmedRecipientPeerIds: confirmed,
         unconfirmedRecipientPeerIds: ['peer-1'].filter((peerId) => !confirmed.includes(peerId)),
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: confirmed.length === 1,
         traceId: 'trace-browser-message-fallback-controller'
@@ -403,5 +408,29 @@ describe('post-admission fallback within the deadline (D56)', () => {
         expect(handle.lifecycle().state).toBe('cancelled');
         expect(fixture.handedOver).toEqual([]);
         expect(fixture.admissions.map((admission) => admission.carrier)).toEqual(['rtc']);
+    });
+
+    it('lets a track\'s next task start once the registry\'s timers count 10.5 s of a task holding it without settling', async () => {
+        const timers = createManualTimers(0);
+        const deliveries = new BrowserRallarDeliveryRegistry({
+            nowMs: Date.now,
+            timers,
+            retainTerminalMs: 60_000,
+            maxEntries: 512,
+            cancel: () => {}
+        });
+        const ran: string[] = [];
+        void deliveries.runInTrackOrder('track', () => new Promise<void>(() => {}));
+        const next = deliveries.runInTrackOrder('track', async () => {
+            ran.push('next');
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        await timers.advance(10_499);
+        expect(ran).toEqual([]);
+        await timers.advance(1);
+        await next;
+
+        expect(ran).toEqual(['next']);
     });
 });

@@ -24,7 +24,7 @@ import { ALInboundMessageAdmission } from '@shared/alm/inbound/al-inbound-messag
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALInboundWorkEntry, type ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
@@ -486,6 +486,36 @@ it('answers the same pending message from another source as retained, keeping th
 
     expect(await admission.retainPending({ ...fixture.work.payload, source: { kind: 'trusted-server' } })).toEqual({ kind: 'pending-admission' });
     expect(await stores.workQueue.getItem(fixture.work.entry.key)).toEqual(before);
+});
+
+it('answers a re-sent copy that differs from the kept one only by the origin\'s word to the WS server as retained', async () => {
+    const stores = createDefaultInMemoryALInboundRuntimeStores();
+    const runtime = new ALInboundMessageRuntime({
+        ...runtimeDependencies(stores, [], []),
+        readPendingAdmissionAuthority: async () => ({ kind: 'retry', retryAfterMs: 50 })
+    });
+    onTestFinished(() => runtime.dispose());
+    const unicast = newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'sender',
+        route: { topicId: 'chat', resourceId: 'message', contextId: 'room' },
+        toPeerId: 'receiver',
+        typeId: 'chat',
+        resource: {},
+        options: { ttlMs: 60_000 }
+    });
+    const firstSent: ALMessage = {
+        ...unicast,
+        ordering: { orderingKey: 'chat', seq: 2, originPriorSeqByRecipient: {}, carrierPriorSeq: 1 }
+    };
+    expect(await runtime.retainIncomingMessage(firstSent, PENDING_SOURCE)).toEqual({ kind: 'pending-admission' });
+    const before = await stores.workQueue.getAllKeys();
+
+    // The origin states its carrier prior again at each send: the server confirmed 1 in between.
+    const resent: ALMessage = { ...firstSent, ordering: { ...firstSent.ordering!, carrierPriorSeq: 0 } };
+
+    expect(await runtime.retainIncomingMessage(resent, PENDING_SOURCE)).toEqual({ kind: 'pending-admission' });
+    expect(await stores.workQueue.getAllKeys()).toEqual(before);
 });
 
 it('never retains malformed, forged, unknown-control or planner-rejected ingress', async () => {

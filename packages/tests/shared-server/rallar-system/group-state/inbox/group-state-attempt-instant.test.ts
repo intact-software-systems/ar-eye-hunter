@@ -17,7 +17,7 @@ import { RtcTopologySnapshotRepository } from '@shared-server/rallar-system/topo
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import { connectPlannedSnapshot } from './group-state-inbox-planned-layout-fixtures.ts';
 import { presenceConnectEnqueue } from './group-state-inbox-presence-fixtures.ts';
-import { createAuthorityHarness, processAuthenticated, SCOPE, type AuthorityHarness } from './group-state-inbox-test-runtime.ts';
+import { createAuthorityHarness, SCOPE, writeAuthenticated, type AuthorityHarness } from './group-state-inbox-test-runtime.ts';
 
 /** How far the lane's clock runs ahead of the enqueue-time capture, as a lane backlog would put it. */
 const LANE_WAIT_MS = 7_000;
@@ -34,7 +34,7 @@ describe('group mutation attempt instant', () => {
         const harness = await createPlannedGroupHarness(groupId);
         const timersBefore = new Set(harness.database.outboxEntries.keys());
 
-        await processAsOwner(harness, connectEnqueue(groupId, await readFormationEpoch(harness, groupId)));
+        await writeAsOwner(harness, connectEnqueue(groupId, await readFormationEpoch(harness, groupId)));
 
         const laneAtEpochMs = harness.nowEpochMs + LANE_WAIT_MS;
         const group = (await harness.repository.readSnapshot({ ...SCOPE, groupId }))?.group;
@@ -52,7 +52,7 @@ describe('group mutation attempt instant', () => {
         const harness = await createPlannedGroupHarness(groupId);
         harness.setLaneWaitMs(-250);
 
-        await processAsOwner(harness, connectEnqueue(groupId, await readFormationEpoch(harness, groupId)));
+        await writeAsOwner(harness, connectEnqueue(groupId, await readFormationEpoch(harness, groupId)));
 
         const group = (await harness.repository.readSnapshot({ ...SCOPE, groupId }))?.group;
         expect(group?.lifecycleState).toBe('connecting');
@@ -63,10 +63,10 @@ describe('group mutation attempt instant', () => {
         const groupId = 'attempt-instant-expiring-room';
         const harness = await createLaneDelayedHarness({});
         harness.setLaneWaitMs(0);
-        await processAsOwner(harness, createPhasedGroupEnqueue(groupId, harness.nowEpochMs + 3_000));
+        await writeAsOwner(harness, createPhasedGroupEnqueue(groupId, harness.nowEpochMs + 3_000));
         harness.setLaneWaitMs(LANE_WAIT_MS);
 
-        const updated = await processAuthenticated({
+        const updated = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -89,10 +89,10 @@ describe('group mutation attempt instant', () => {
         const groupId = 'attempt-instant-session-room';
         const harness = await createLaneDelayedHarness({});
         harness.setLaneWaitMs(0);
-        await processAsOwner(harness, createPhasedGroupEnqueue(groupId));
+        await writeAsOwner(harness, createPhasedGroupEnqueue(groupId));
         harness.setLaneWaitMs(SESSION_LIFETIME_MS + 1_000);
 
-        const updated = await processAuthenticated({
+        const updated = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -114,10 +114,10 @@ describe('group mutation attempt instant', () => {
     it('dates a director appointment at the lane\'s attempt, not at enqueue', async () => {
         const groupId = 'attempt-instant-director-room';
         const harness = await createLaneDelayedHarness({});
-        await processAsOwner(harness, createPhasedGroupEnqueue(groupId));
-        await processAsOwner(harness, presenceConnectEnqueue(groupId, 'owner', harness.nowEpochMs));
+        await writeAsOwner(harness, createPhasedGroupEnqueue(groupId));
+        await writeAsOwner(harness, presenceConnectEnqueue(groupId, 'owner', harness.nowEpochMs));
 
-        const appointed = await processAsOwner(harness, directorAppointEnqueue(groupId));
+        const appointed = await writeAsOwner(harness, directorAppointEnqueue(groupId));
 
         expect(appointed.left?.message).toBeUndefined();
         const group = (await harness.repository.readSnapshot({ ...SCOPE, groupId }))?.group;
@@ -162,8 +162,8 @@ async function createPlannedGroupHarness(groupId: string): Promise<LaneDelayedHa
             return entry ? { snapshot: entry.value, revision: entry.entry.revision } : null;
         }
     });
-    await processAsOwner(harness, createPhasedGroupEnqueue(groupId));
-    await processAsOwner(harness, planEnqueue(groupId));
+    await writeAsOwner(harness, createPhasedGroupEnqueue(groupId));
+    await writeAsOwner(harness, planEnqueue(groupId));
     return harness;
 }
 
@@ -171,8 +171,8 @@ async function readFormationEpoch(harness: AuthorityHarness, groupId: string): P
     return (await harness.repository.readSnapshot({ ...SCOPE, groupId }))?.group.formationEpoch ?? 0;
 }
 
-async function processAsOwner(harness: AuthorityHarness, input: AuthenticatedGroupMutationEnqueue) {
-    const result = await processAuthenticated({
+async function writeAsOwner(harness: AuthorityHarness, input: AuthenticatedGroupMutationEnqueue) {
+    const result = await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions.owner,

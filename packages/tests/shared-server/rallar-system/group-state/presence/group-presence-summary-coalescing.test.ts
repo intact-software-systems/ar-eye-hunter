@@ -73,7 +73,7 @@ describe('group presence summary coalescing', () => {
         const seeded = await fixture.seedConnectedGroup('timed-coalesced-room', 3);
         const pending = await fixture.enqueue(seeded.entries);
 
-        await fixture.process(pending[0]!);
+        await fixture.reserveAndWrite(pending[0]!);
 
         const committed = await fixture.readCommittedOutbox(seeded.ref);
         const observed = timingEvents.filter((event) => event.operation === 'committed-output-observed');
@@ -100,14 +100,14 @@ describe('group presence summary coalescing', () => {
         const reference = await fixture.seedConnectedGroup('reference-room', 10);
         let referenceCalls: readonly string[] = [];
         for (const entry of reference.entries) {
-            referenceCalls = await fixture.processAlone(entry);
+            referenceCalls = await fixture.reserveAndWriteAlone(entry);
         }
         const coalesced = await fixture.seedConnectedGroup('coalesced-room', 10);
         const pending = await fixture.enqueue(coalesced.entries);
         const summaryBefore = await fixture.readSummary(coalesced.ref);
         fixture.repositoryCalls.length = 0;
 
-        await fixture.process(pending[0]!);
+        await fixture.reserveAndWrite(pending[0]!);
 
         expect(fixture.repositoryCalls).toEqual(referenceCalls);
         for (const entry of pending) {
@@ -145,7 +145,7 @@ describe('group presence summary coalescing', () => {
         const pending = await fixture.enqueue(seeded.entries);
         vi.mocked(computeGroupPresenceSummary).mockClear();
 
-        await fixture.process(pending[0]!);
+        await fixture.reserveAndWrite(pending[0]!);
 
         expect(await fixture.readCommittedDeltas(seeded.ref)).toHaveLength(10);
         expect(computeGroupPresenceSummary).toHaveBeenCalledTimes(2);
@@ -157,7 +157,7 @@ describe('group presence summary coalescing', () => {
         const pending = await fixture.enqueue(seeded.entries);
         fixture.workPageReads.length = 0;
 
-        await fixture.process(pending[0]!);
+        await fixture.reserveAndWrite(pending[0]!);
 
         expect(fixture.workPageReads).toEqual(['pages:NEW,RETRY', 'page:NEW', 'page:RETRY']);
     });
@@ -169,7 +169,7 @@ describe('group presence summary coalescing', () => {
         const firstPending = await fixture.enqueue(first.entries);
         const secondPending = await fixture.enqueue(second.entries);
 
-        await fixture.process(firstPending[1]!);
+        await fixture.reserveAndWrite(firstPending[1]!);
 
         for (const entry of firstPending) {
             expect((await fixture.resources.entries.findByKey(entry.key))?.status, entry.key.resourceId).toBe(
@@ -188,13 +188,13 @@ describe('group presence summary coalescing', () => {
     it('completes a summary whose replan successor at the same causal revision is already queued behind a reserved head', async () => {
         const fixture = await createCoalescingFixture();
         const seeded = await fixture.seedConnectedGroup('queued-successor-room', 3);
-        await fixture.processAlone(seeded.entries[0]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[0]!);
         await fixture.reserveTopologyHead(seeded.ref);
-        await fixture.processAlone(seeded.entries[1]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[1]!);
         const queuedSuccessor = (await fixture.readTopologyRows(seeded.ref))[1]!;
         const [third] = await fixture.enqueue([seeded.entries[2]!]);
 
-        await expect(fixture.process(third!)).resolves.toBeUndefined();
+        await expect(fixture.reserveAndWrite(third!)).resolves.toBeUndefined();
 
         expect((await fixture.resources.entries.findByKey(third!.key))?.status).toBe(EntityStatus.COMPLETED);
         const topology = await fixture.readTopologyRows(seeded.ref);
@@ -206,14 +206,14 @@ describe('group presence summary coalescing', () => {
     it('still fails a summary as corruption when the row under its successor key is not that replan request', async () => {
         const fixture = await createCoalescingFixture();
         const seeded = await fixture.seedConnectedGroup('foreign-successor-room', 3);
-        await fixture.processAlone(seeded.entries[0]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[0]!);
         await fixture.reserveTopologyHead(seeded.ref);
-        await fixture.processAlone(seeded.entries[1]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[1]!);
         const queuedSuccessor = (await fixture.readTopologyRows(seeded.ref))[1]!;
         await fixture.replaceStoredResource(queuedSuccessor.key, '{"foreign":true}');
         const [third] = await fixture.enqueue([seeded.entries[2]!]);
 
-        await expect(fixture.process(third!)).rejects.toBeInstanceOf(ResourceInboxInvariantCorruptionError);
+        await expect(fixture.reserveAndWrite(third!)).rejects.toBeInstanceOf(ResourceInboxInvariantCorruptionError);
 
         expect((await fixture.readTopologyRows(seeded.ref))[1]!.resource).toBe('{"foreign":true}');
     });
@@ -221,9 +221,9 @@ describe('group presence summary coalescing', () => {
     it('fails a summary as corruption, writing nothing, when a decodable row of another revision holds its successor key', async () => {
         const fixture = await createCoalescingFixture();
         const seeded = await fixture.seedConnectedGroup('other-revision-successor-room', 3);
-        await fixture.processAlone(seeded.entries[0]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[0]!);
         await fixture.reserveTopologyHead(seeded.ref);
-        await fixture.processAlone(seeded.entries[1]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[1]!);
         const queuedSuccessor = (await fixture.readTopologyRows(seeded.ref))[1]!;
         const otherRevision = toOtherRevisionSuccessorResource(queuedSuccessor.resource);
         const queuedRevision = decodeSuccessorRevision(otherRevision);
@@ -235,7 +235,7 @@ describe('group presence summary coalescing', () => {
         await fixture.replaceStoredResource(queuedSuccessor.key, otherRevision);
         const [third] = await fixture.enqueue([seeded.entries[2]!]);
 
-        await expect(fixture.process(third!)).rejects.toBeInstanceOf(ResourceInboxInvariantCorruptionError);
+        await expect(fixture.reserveAndWrite(third!)).rejects.toBeInstanceOf(ResourceInboxInvariantCorruptionError);
 
         expect((await fixture.readTopologyRows(seeded.ref))[1]!.resource).toBe(otherRevision);
         expect(await fixture.readCommittedDeltas(seeded.ref)).toHaveLength(2);
@@ -244,13 +244,13 @@ describe('group presence summary coalescing', () => {
     it('answers a pending replan at the queue backoff, writing nothing, when its revision\'s successor failed for good', async () => {
         const fixture = await createCoalescingFixture();
         const seeded = await fixture.seedConnectedGroup('failed-successor-room', 3);
-        await fixture.processAlone(seeded.entries[0]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[0]!);
         await fixture.reserveTopologyHead(seeded.ref);
-        await fixture.processAlone(seeded.entries[1]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[1]!);
         await fixture.failStoredRow((await fixture.readTopologyRows(seeded.ref))[1]!.key, EntityStatus.FAILED);
         const [third] = await fixture.enqueue([seeded.entries[2]!]);
 
-        const outcome = await fixture.process(third!);
+        const outcome = await fixture.reserveAndWrite(third!);
 
         expect(outcome).toBeInstanceOf(ResourceInboxHandlerRetryableConflict);
         expect(outcome?.code).toBe('group-presence-summary-replan-pending');
@@ -262,12 +262,12 @@ describe('group presence summary coalescing', () => {
     it('answers a short typed conflict, writing nothing, when the successor it observed changed before its write', async () => {
         const fixture = await createCoalescingFixture(undefined, undefined, { mode: 'stale-successor' });
         const seeded = await fixture.seedConnectedGroup('changed-successor-room', 3);
-        await fixture.processAlone(seeded.entries[0]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[0]!);
         await fixture.reserveTopologyHead(seeded.ref);
-        await fixture.processAlone(seeded.entries[1]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[1]!);
         const [third] = await fixture.enqueue([seeded.entries[2]!]);
 
-        const outcome = await fixture.process(third!);
+        const outcome = await fixture.reserveAndWrite(third!);
 
         expect(outcome?.code).toBe('group-presence-summary-replan-changed');
         expect(outcome?.retryDelayMs).toBe(GROUP_PRESENCE_SUMMARY_CONFLICT_RETRY_DELAY_MS);
@@ -277,10 +277,10 @@ describe('group presence summary coalescing', () => {
     it('answers a short typed conflict when another writer queued the replan head after this summary read none', async () => {
         const fixture = await createCoalescingFixture(undefined, undefined, { mode: 'blind' });
         const seeded = await fixture.seedConnectedGroup('lost-head-room', 2);
-        await fixture.processAlone(seeded.entries[0]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[0]!);
         const [second] = await fixture.enqueue([seeded.entries[1]!]);
 
-        const outcome = await fixture.process(second!);
+        const outcome = await fixture.reserveAndWrite(second!);
 
         expect(outcome).toBeInstanceOf(ResourceInboxHandlerRetryableConflict);
         expect(outcome?.code).toBe('group-presence-summary-replan-changed');
@@ -297,7 +297,7 @@ describe('group presence summary coalescing', () => {
         async ({ head: headState, settledAs }) => {
             const fixture = await createCoalescingFixture();
             const seeded = await fixture.seedConnectedGroup(`unsupported-head-room-${headState}`, 2);
-            await fixture.processAlone(seeded.entries[0]!);
+            await fixture.reserveAndWriteAlone(seeded.entries[0]!);
             const [head] = await fixture.readTopologyRows(seeded.ref);
             const unsupported = toEarlierALEnvelopeVersionResource(head!.resource, 3);
             await fixture.replaceStoredResource(head!.key, unsupported);
@@ -306,7 +306,7 @@ describe('group presence summary coalescing', () => {
             }
             const [second] = await fixture.enqueue([seeded.entries[1]!]);
 
-            await expect(fixture.process(second!)).rejects.toThrow(/not coalesced topology work/);
+            await expect(fixture.reserveAndWrite(second!)).rejects.toThrow(/not coalesced topology work/);
 
             const topology = await fixture.readTopologyRows(seeded.ref);
             expect(topology.map((row) => row.resource)).toEqual([unsupported]);
@@ -318,15 +318,15 @@ describe('group presence summary coalescing', () => {
         const topologyRead: { mode: TopologyReadMode; } = { mode: 'blind' };
         const fixture = await createCoalescingFixture(undefined, undefined, topologyRead);
         const seeded = await fixture.seedConnectedGroup('released-siblings-room', 4);
-        await fixture.processAlone(seeded.entries[0]!);
+        await fixture.reserveAndWriteAlone(seeded.entries[0]!);
         const pending = await fixture.enqueue(seeded.entries.slice(1));
-        expect(await fixture.process(pending[0]!)).toBeInstanceOf(ResourceInboxHandlerRetryableConflict);
+        expect(await fixture.reserveAndWrite(pending[0]!)).toBeInstanceOf(ResourceInboxHandlerRetryableConflict);
         const released = await Promise.all(pending.slice(1).map(async (entry) => await fixture.resources.entries.findByKey(entry.key)));
         expect(released.map((entry) => entry?.status)).toEqual([EntityStatus.RETRY, EntityStatus.RETRY]);
         topologyRead.mode = 'as-stored';
         await new Promise((resolve) => setTimeout(resolve, 5));
 
-        await expect(fixture.process(released[0]!)).resolves.toBeUndefined();
+        await expect(fixture.reserveAndWrite(released[0]!)).resolves.toBeUndefined();
 
         for (const entry of released) {
             expect((await fixture.resources.entries.findByKey(entry!.key))?.status, entry!.key.resourceId).toBe(
@@ -340,7 +340,7 @@ describe('group presence summary coalescing', () => {
         const seeded = await fixture.seedConnectedGroup('payload-bounded-room', LARGE_PAGE_CONNECTS, 'widest');
         const pending = await fixture.enqueue(seeded.entries);
 
-        await expect(fixture.process(pending[0]!)).resolves.toBeUndefined();
+        await expect(fixture.reserveAndWrite(pending[0]!)).resolves.toBeUndefined();
 
         const afterFirstPage = await Promise.all(pending.map(async (entry) => (await fixture.resources.entries.findByKey(entry.key))!));
         const completed = afterFirstPage.filter((entry) => entry.status === EntityStatus.COMPLETED);
@@ -350,7 +350,7 @@ describe('group presence summary coalescing', () => {
         expect(released.length).toBeGreaterThan(0);
         await new Promise((resolve) => setTimeout(resolve, 5));
 
-        await expect(fixture.process(released[0]!)).resolves.toBeUndefined();
+        await expect(fixture.reserveAndWrite(released[0]!)).resolves.toBeUndefined();
 
         for (const entry of pending) {
             expect((await fixture.resources.entries.findByKey(entry.key))?.status, entry.key.resourceId).toBe(
@@ -390,9 +390,9 @@ interface CoalescingFixture {
     /** Queues rows and returns them as stored, which is what a reservation observes. */
     enqueue(entries: readonly ResourceEntry[]): Promise<readonly ResourceEntry[]>;
     /** Reserves the row from its stored status, NEW or due RETRY, and hands it to the worker; resolves with its outcome. */
-    process(entry: ResourceEntry): Promise<ResourceInboxHandlerRetryableConflict | undefined>;
+    reserveAndWrite(entry: ResourceEntry): Promise<ResourceInboxHandlerRetryableConflict | undefined>;
     /** Queues and expands one row while no sibling is pending; returns the repository calls the expansion made. */
-    processAlone(entry: ResourceEntry): Promise<readonly string[]>;
+    reserveAndWriteAlone(entry: ResourceEntry): Promise<readonly string[]>;
     readSummary(ref: GroupRef): Promise<GroupPresenceSummary>;
     readCommittedDeltas(ref: GroupRef): Promise<readonly GroupStateDeltaEnvelope[]>;
     readCommittedOutbox(ref: GroupRef): Promise<readonly ResourceEntry[]>;
@@ -479,7 +479,7 @@ async function createCoalescingFixture(
         timing: timingEvents === undefined ? undefined : (event) => timingEvents.push(event),
         wakeQueue
     });
-    const process = createReservedSummaryProcessor(queue, worker);
+    const reserveAndWrite = createReservedSummaryWriter(queue, worker);
     const enqueue = createStoredEntryEnqueuer(resources);
     return {
         resources,
@@ -488,11 +488,11 @@ async function createCoalescingFixture(
         seedConnectedGroup: async (groupId, connectCount, identifiers = 'compact') =>
             await seedConnectedGroup({ repository, groupId, connectCount, now, identifiers }),
         enqueue,
-        process,
-        processAlone: async (entry) => {
+        reserveAndWrite,
+        reserveAndWriteAlone: async (entry) => {
             const [stored] = await enqueue([entry]);
             repositoryCalls.length = 0;
-            await process(stored!);
+            await reserveAndWrite(stored!);
             return [...repositoryCalls];
         },
         readSummary: async (ref) => await readSummary(repository, ref),
@@ -547,10 +547,10 @@ function createStoredEntryEnqueuer(resources: PSqlResourceInboxRepository): Coal
 }
 
 /** Runs the fixture through the real reservation-to-worker handoff. */
-function createReservedSummaryProcessor(
+function createReservedSummaryWriter(
     queue: PSqlQueueBox,
     worker: GroupPresenceSummaryWork
-): CoalescingFixture['process'] {
+): CoalescingFixture['reserveAndWrite'] {
     return async (entry) => {
         const reserved = [...(await queue.reserveEntries({
             typeIds: new Set([EnqueuedType.APP_OUTBOX]),
@@ -561,7 +561,7 @@ function createReservedSummaryProcessor(
         if (reserved === undefined) {
             throw new Error(`Expected to reserve ${entry.key.resourceId}`);
         }
-        return await worker.processReservedEntry(decodePersistedALMessage(reserved.resource), reserved);
+        return await worker.writeReservedEntry(decodePersistedALMessage(reserved.resource), reserved);
     };
 }
 

@@ -4,10 +4,7 @@ import type {
     PeerId
 } from '../../api/api-config.ts';
 import { toWebRtcGroupKey } from '../../api/api-type-utils.ts';
-import type {
-    AnyClientPresence,
-    AnyGroupPresence
-} from '../../api/group-client-views.ts';
+import type { AnyGroupPresence } from '../../api/group-client-views.ts';
 import type { GroupRef } from '../../api/group-types.ts';
 import type { ReadableKeyedValues } from '../../cache/RepositoryInterfaces.ts';
 import { toError } from '../../resilience/to-error.ts';
@@ -56,7 +53,6 @@ function resolveMaxPeerConnections(requested: number | undefined): number {
 export namespace WebRtcGroupPeerLedger {
     export interface Repositories {
         readonly groupCache: ReadableKeyedValues<string, AnyGroupPresence>;
-        readonly clientCache: ReadableKeyedValues<string, AnyClientPresence>;
         readonly plannedOverlayCache?: ReadableKeyedValues<string, OverlayInfo>;
         readonly acceptedOverlayCache?: ReadableKeyedValues<string, OverlayInfo>;
     }
@@ -84,7 +80,6 @@ export class WebRtcGroupPeerLedger {
 
     public readonly localSessionId: PeerId;
     public readonly groupCache: ReadableKeyedValues<string, AnyGroupPresence>;
-    public readonly clientCache: ReadableKeyedValues<string, AnyClientPresence>;
     public readonly plannedOverlayCache?: ReadableKeyedValues<string, OverlayInfo>;
     public readonly acceptedOverlayCache?: ReadableKeyedValues<string, OverlayInfo>;
     public readonly maxPeerConnections: number;
@@ -94,7 +89,6 @@ export class WebRtcGroupPeerLedger {
     constructor(config: WebRtcGroupPeerLedger.Config) {
         this.localSessionId = config.localSessionId;
         this.groupCache = config.repositories.groupCache;
-        this.clientCache = config.repositories.clientCache;
         this.plannedOverlayCache = config.repositories.plannedOverlayCache;
         this.acceptedOverlayCache = config.repositories.acceptedOverlayCache;
         this.maxPeerConnections = resolveMaxPeerConnections(config.maxPeerConnections);

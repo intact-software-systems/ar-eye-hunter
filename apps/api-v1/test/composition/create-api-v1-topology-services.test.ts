@@ -12,6 +12,7 @@ import { RtcTopologySnapshotRepository } from '@shared-server/rallar-system/topo
 import { GroupTopologyPlanningService } from '@shared-server/rallar-system/topology/planning/group-topology-planning-service.ts';
 import { RallarRtcTopologyService } from '@shared-server/rallar-system/topology/runtime/rallar-rtc-topology-service.ts';
 import type { GroupMember, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
+import { GROUP_PRESENCE_SUMMARY_TOPIC } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
 
 import type { GroupFormationRttMutationEvent } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import { createTestGroup } from '../../../../packages/tests/create-test-group.ts';
@@ -66,6 +67,28 @@ test('topology composition installs canonical owners and RTT policy inputs', asy
     assert.deepEqual(formationEvents, []);
 });
 
+test('the formation read counts the group\'s presence-summary work under the context the queue stores it under', async () => {
+    const counted: { readonly topicId: string; readonly contextId: string; }[] = [];
+    const services = createApiV1TopologyServices({
+        ...createServicesInput(new FakeRuntimeStateRepository(), createGroupSnapshot(), []),
+        pendingPresenceSummaryWorkReader: {
+            countPendingByTopicAndContextId: (topicId, contextId) => {
+                counted.push({ topicId, contextId });
+                return Promise.resolve(3);
+            }
+        }
+    });
+    // The raw context `["application-with-a-long-id","main","room-1"]` is 46 characters, so the queue stores the
+    // rows under its bounded hash.
+    const ref = { applicationId: 'application-with-a-long-id', workspaceId: 'main', groupId: 'room-1' };
+
+    assert.equal(await services.readPendingPresenceSummaryWorkCount(ref), 3);
+    assert.deepEqual(counted, [{
+        topicId: GROUP_PRESENCE_SUMMARY_TOPIC,
+        contextId: '--application-with-a--1zjbjnhjgo6p5'
+    }]);
+});
+
 test('RTT policy inputs read the reporting pair\'s presence rows by key suffix, never the whole namespace', async () => {
     const runtimeStateRepository = new ReadBatchFakeRuntimeStateRepository();
     const snapshot = createGroupSnapshot();
@@ -96,6 +119,9 @@ function createServicesInput(
         pendingReplanReader: {
             findByKey: () => Promise.reject(new Error('pending replan not read by construction test')),
             readPendingByTopicAndContextId: () => Promise.reject(new Error('pending replan not read by construction test'))
+        },
+        pendingPresenceSummaryWorkReader: {
+            countPendingByTopicAndContextId: () => Promise.reject(new Error('pending presence-summary work not read by construction test'))
         },
         runtimeStateRepository,
         groupStateRepository: new GroupStateRepository(

@@ -116,7 +116,7 @@ Implement people/presence UI using Rallar people.
 Requirements:
 - Use rallar.people.refresh and rallar.people.onChange.
 - Use rallar.people.onEvent for client state events.
-- Display online status from RallarPerson.isOnline and activeSessionCount.
+- Display online status from RallarPerson.isOnline and last seen from RallarPerson.lastSeenAtEpochMs.
 - Add tests for presence updates after state-sync events.
 ```
 

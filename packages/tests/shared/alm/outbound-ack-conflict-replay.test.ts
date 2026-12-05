@@ -29,6 +29,7 @@ import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-out
 import type { ALOutboundClaimRun } from '@shared/alm/outbound/lane/settle-al-outbound-claim.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
@@ -73,6 +74,7 @@ it.each(
         });
         const message = createTrackedMessage();
         const registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: clock,
             retainTerminalMs: 60_000,
             maxEntries: 10,
@@ -217,6 +219,7 @@ it.each(
         const message = createTrackedMessage();
         const held = { ...createTrackedMessage(), id: { ...message.id, msgId: 'held' } };
         const registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: clock,
             retainTerminalMs: 60_000,
             maxEntries: 10,

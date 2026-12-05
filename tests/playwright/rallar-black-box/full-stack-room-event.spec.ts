@@ -524,6 +524,50 @@ for (const oldBrowser of ['open', 'closed', 'open with an idle recipient']) {
     });
 }
 
+test('a pickup guest who opens a court alert enters their court while the page refreshes the event after start', async ({ page, browser, baseURL }) => {
+    test.skip(!config.enabled, config.skipReason);
+    const lobby = { applicationId: 'club', workspaceId: crypto.randomUUID(), groupId: 'pickup' };
+    const operator = await openEvent(page, lobby, 'create');
+    const invitationSecret = await operator.evaluate(async ({ event, rallar, createRoomGuestSecret }, { lobby, invitationModule }) => {
+        const { hashRoomInvitationSecret }: typeof import('@shared/api/room-guests/invitation.ts') = await import(invitationModule);
+        const secret = createRoomGuestSecret();
+        await rallar.rooms.update({ roomRef: lobby, maxMembers: 2 });
+        await rallar.rooms.update({ roomRef: lobby, guestInvitationVerifier: await hashRoomInvitationSecret(secret) });
+        await event.act({ action: 'create', courts: [{ groupId: 'east', capacity: 1 }], claimWindowMs: 90_000, closesAt: Date.now() + 240_000 });
+        await event.act({ action: 'propose', partyId: 'host', players: [rallar.session()!.clientId] });
+        await event.enterCourt();
+        return secret;
+    }, { lobby, invitationModule: '/@fs' + fileURLToPath(new URL('../../../packages/shared/api/room-guests/invitation.ts', import.meta.url)) });
+    const guest = await browser.newPage({ baseURL });
+    const exampleUrl = '/@fs' + fileURLToPath(new URL('../../../examples/pickup-event/index.html', import.meta.url));
+    try {
+        await guest.route('**/event.json', route => route.fulfill({ json: { lobby, invitationSecret, apiBaseUrl: config.apiBaseUrl } }));
+        await guest.goto(exampleUrl);
+        await guest.getByRole('button', { name: 'Join event' }).click();
+        await guest.getByRole('button', { name: 'Join queue' }).click();
+        await expect(guest.getByRole('status')).toHaveText('Waiting for a court.');
+        await operator.evaluate(({ event }) => event.act({ action: 'release', groupId: 'east', occurrence: 1, requeue: false }));
+        await expect(guest.getByRole('status')).toHaveText('Your court is ready: east');
+        await guest.goto('about:blank');
+        let eventReads = 0;
+        const refreshHeld = Promise.withResolvers<void>();
+        const releaseRefresh = Promise.withResolvers<void>();
+        await guest.route('**/event', async route => {
+            if (route.request().method() === 'GET' && ++eventReads === 2) {
+                refreshHeld.resolve();
+                await releaseRefresh.promise;
+            }
+            await route.continue();
+        });
+        const alert = { type: 'rallar-court-ready', lobby, offerRevision: 1, tag: 'a'.repeat(32) };
+        await guest.goto(exampleUrl + '#' + new URLSearchParams({ courtAlert: JSON.stringify(alert) }));
+        await refreshHeld.promise;
+        await guest.getByRole('button', { name: 'Enter east' }).click();
+        releaseRefresh.resolve();
+        await expect(guest.getByRole('status')).toHaveText('Court assigned: east');
+    } finally { await guest.close(); }
+});
+
 test('signed-out visitors create a pickup event and play on two independently released courts', async ({ page, browser, baseURL }) => {
     test.skip(!config.enabled, config.skipReason);
     const scope = { applicationId: 'pickup-event', workspaceId: crypto.randomUUID() };

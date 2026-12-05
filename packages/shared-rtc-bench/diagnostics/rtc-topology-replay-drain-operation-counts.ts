@@ -5,7 +5,7 @@ import type {
     RtcTopologyReplayConsumerInput,
     RtcTopologyReplayCursorCasInput,
     RtcTopologyReplayCursorSnapshot,
-    RtcTopologyReplayEntryHandlingResult,
+    RtcTopologyReplayEntryResult,
     RtcTopologyReplayPageInput,
     RtcTopologyReplayPageResult,
     RtcTopologyReplayPort
@@ -68,7 +68,7 @@ export async function runRtcTopologyReplayDrainOperationWorkloads(): Promise<Rtc
 
 interface WorkloadInput {
     readonly entryCount: number;
-    readonly outcome: RtcTopologyReplayEntryHandlingResult['status'];
+    readonly outcome: RtcTopologyReplayEntryResult['status'];
     readonly gap?: boolean;
 }
 
@@ -80,8 +80,8 @@ async function runWorkload(input: WorkloadInput): Promise<RtcTopologyReplayDrain
         consumerStreamId: STREAM_ID,
         repository,
         scheduler,
-        entryHandler: {
-            handle: async () => {
+        entryStep: {
+            replay: async () => {
                 operations.handledEntries += 1;
                 return { status: input.outcome };
             }
@@ -266,6 +266,7 @@ function operationCountingScheduler(
     operations: MutableOperationCounts
 ): RtcTopologyReplayServiceScheduler {
     return {
+        nowMs: () => performance.now(),
         repeat: () => () => undefined,
         yield: () => {
             operations.yieldedTurns += 1;

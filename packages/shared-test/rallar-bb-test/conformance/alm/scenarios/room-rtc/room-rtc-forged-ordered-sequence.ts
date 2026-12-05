@@ -32,10 +32,11 @@ const ORIGIN_PUBLICATION = 'origin';
  * S2 as D759 states it: recipient-b forges the origin's ordered track unsigned. Once its snapshot names its own key, its
  * page names each frame it signed on the cell's ordering key as the sender's, that member's live session, and deletes
  * the proof, so each forged copy states the origin's id and the next sequence of the origin's track, the first of them
- * sequence 1, asking no receipt. The receiver drops each for its missing proof and cues; recipient-b then releases its
- * rewrite and cues, and only then does the sender, its own key named, publish sequence 1 of that track asking a
- * `receiver` receipt. The forged copy reached the receiver first, yet the origin's own copy ends `acknowledged`, and
- * the receiver enters the track at it, prior 0, with no omission, and never delivers a forged copy.
+ * sequence 1, asking no receipt. The receiver drops each for its missing proof and cues, and cues again once its window
+ * for a delivered forged copy closed; recipient-b then releases its rewrite and cues, and only then does the sender,
+ * its own key named, publish sequence 1 of that track asking a `receiver` receipt. The forged copy reached the receiver
+ * first, yet the origin's own copy ends `acknowledged`, and the receiver enters the track at it, prior 0, with no
+ * omission, and never delivers a forged copy.
  */
 export const roomRtcForgedOrderedSequence: AlmConformanceScenarioDefinition = {
     scenarioId: 'room-rtc-forged-ordered-sequence',
@@ -53,11 +54,12 @@ export const roomRtcForgedOrderedSequence: AlmConformanceScenarioDefinition = {
 /** The forger publishes unsigned, asking no receipt, on the origin's track until the receiver refused a forged copy. */
 function toForgerCommands(forger: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
-        ...toRewritingPublisherCommands(
-            forger,
-            { forgeUnsignedSender: { principal: toPrincipalPlaceholder('sender') } },
-            { ack: 'none', reliability: 'at-least-once', orderingKey: toOrderingKey(forger) }
-        ),
+        ...toRewritingPublisherCommands({
+            publisher: forger,
+            rewrite: { forgeUnsignedSender: { principal: toPrincipalPlaceholder('sender') } },
+            delivery: { ack: 'none', reliability: 'at-least-once', orderingKey: toOrderingKey(forger) },
+            watchers: ['receiver']
+        }),
         ...toCueSendCommands(forger, 'released')
     ];
 }

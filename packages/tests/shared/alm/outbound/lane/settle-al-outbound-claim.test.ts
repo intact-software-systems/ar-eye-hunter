@@ -33,7 +33,7 @@ it.each([
 
     const settled = await settleALOutboundClaim({
         attempt: Promise.resolve({ status: 'completed' }),
-        observed: { evidence: undefined, work: { effectId: 'effect-1', payloadKind: 'send-prepared' } },
+        observed: { evidence: undefined, work: { effectId: 'effect-1', payloadKind: 'send-prepared' }, heldSend: undefined },
         claim: CLAIM,
         claimRun: { expedited: true, run: 2 },
         batchIndex: 0,

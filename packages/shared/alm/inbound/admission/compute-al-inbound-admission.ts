@@ -110,6 +110,7 @@ function computeALInboundMessageRead(
     return {
         kind: 'incoming',
         orderingTrackTtlMs: read.orderingTrackTtlMs,
+        orderingObserver: read.orderingObserver,
         namespace: read.namespace,
         msg: expiresAtMs === undefined ? read.msg : toALInboundMessageWithDeadline(read.msg, expiresAtMs),
         fromPeerId: read.fromPeerId,
@@ -260,10 +261,10 @@ export function computeALInboundBufferedRelease(
                 )
             },
             ...(deliverable
-                ? toALInboundSupersedenceMutations(
-                    supersedenceAcceptance,
-                    read.snapshot.plan.supersedence.key
-                )
+                ? toALInboundSupersedenceMutations(supersedenceAcceptance, {
+                    senderId: read.snapshot.msg.id.senderId,
+                    supersedenceKey: read.snapshot.plan.supersedence.key
+                })
                 : []),
             ...acknowledgements.mutations
         ],

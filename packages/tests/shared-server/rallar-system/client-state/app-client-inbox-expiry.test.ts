@@ -260,7 +260,7 @@ async function seedClientExpirySession(
         'alice',
         'alice-session'
     );
-    const seeded = service.processAuthenticatedEntryUntilCompletion(
+    const seeded = service.writeAuthenticatedEntryUntilCompletion(
         {
             traceId: 'trace-test-fixture',
             type: AppInboxType.CLIENT_SESSION_CONNECT,

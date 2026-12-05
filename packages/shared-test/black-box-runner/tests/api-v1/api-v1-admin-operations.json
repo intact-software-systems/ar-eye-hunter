@@ -253,6 +253,7 @@
               }
             },
             "groupFormationMetrics": {
+              "wsRoomPublicationNoRecipientCount": "integer",
               "wsLiveResend": {
                 "republished": "integer",
                 "recipientsResent": "integer",
@@ -379,6 +380,10 @@
             "groupAudienceSnapshots": "integer",
             "groupAudienceMemberships": "integer"
           },
+          "appOutbox": {
+            "processLocal": true,
+            "exhaustedRowsByType": {}
+          },
           "alm": {
             "processLocal": false,
             "deliveredMarkers": "integer"
@@ -467,6 +472,7 @@
           "groupFormation": {
             "processLocal": true,
             "metrics": {
+              "wsRoomPublicationNoRecipientCount": "integer",
               "wsLiveResend": {
                 "republished": "integer",
                 "recipientsResent": "integer",

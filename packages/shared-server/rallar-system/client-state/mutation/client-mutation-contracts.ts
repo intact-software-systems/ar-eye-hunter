@@ -324,7 +324,8 @@ export type ClientMutationDomainAppliedWrite = Readonly<{
     viewWatchCleanup: RuntimeStateGuardedBatchWrite | null;
     stateSync: readonly ComputedClientStateSync[];
     outbox: readonly ClientMutationOutboxWrite[];
-    principalAudienceSessionIds: readonly string[];
+    ownAudienceSessionIds: readonly string[];
+    coMemberAudienceSessionIds: readonly string[];
 }>;
 
 /** One state-sync message and the outbox row that carries it. */

@@ -50,7 +50,7 @@ function useArenaRtcLaneReadiness(input: ArenaRtcLifecycleInput): void {
         }
 
         return startArenaRtcLaneReadiness(input, input.roomId);
-    }, [input.connectionState, input.isCurrentNetworkGeneration, input.roomId]);
+    }, [input.connectionState, input.roomId]);
 }
 function useArenaSnapshotLaneSync(input: ArenaRtcLifecycleInput): void {
     useEffect(() => {
@@ -100,12 +100,16 @@ function useArenaSnapshotLaneSync(input: ArenaRtcLifecycleInput): void {
         input.runBestEffortNetworkTask
     ]);
 }
+/**
+ * The readiness loop lives as long as its connection and room: the match bumps the network generation when it
+ * starts, after this loop began, so a generation check here would stop the loop from dialing a peer the topology
+ * names after that start.
+ */
 function startArenaRtcLaneReadiness(input: ArenaRtcLifecycleInput, roomId: string): () => void {
-    const generation = input.networkGenerationRef.current;
     const controller = new AbortController();
     const signal = controller.signal;
 
-    const refresh = () => refreshArenaRtcLanes({ lifecycle: input, roomId, generation, signal });
+    const refresh = () => refreshArenaRtcLanes({ lifecycle: input, roomId, signal });
 
     void refresh();
     const interval = window.setInterval(() => void refresh(), 2_500);
@@ -117,18 +121,17 @@ function startArenaRtcLaneReadiness(input: ArenaRtcLifecycleInput, roomId: strin
 interface ArenaRtcLaneRefresh {
     readonly lifecycle: ArenaRtcLifecycleInput;
     readonly roomId: string;
-    readonly generation: number;
     readonly signal: AbortSignal;
 }
 async function refreshArenaRtcLanes(
-    { lifecycle: input, roomId, generation, signal }: ArenaRtcLaneRefresh
+    { lifecycle: input, roomId, signal }: ArenaRtcLaneRefresh
 ): Promise<void> {
-    if (!input.isCurrentNetworkGeneration(generation) || signal.aborted) {
+    if (signal.aborted) {
         return;
     }
     const next: RtcLaneStatus[] = [];
     for (const laneId of ARENA_RTC_LANE_IDS) {
-        if (!input.isCurrentNetworkGeneration(generation) || signal.aborted) {
+        if (signal.aborted) {
             return;
         }
         try {
@@ -157,7 +160,7 @@ async function refreshArenaRtcLanes(
             });
         }
     }
-    if (input.isCurrentNetworkGeneration(generation) && !signal.aborted) {
+    if (!signal.aborted) {
         input.setRtcLanes(next);
     }
 }

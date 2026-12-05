@@ -48,7 +48,7 @@ function registerRemoveGroupMemberRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'remove-group-member',
@@ -85,7 +85,7 @@ function registerBanGroupMemberRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'ban-group-member',
@@ -122,7 +122,7 @@ function registerUnbanGroupMemberRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'unban-group-member',
@@ -159,7 +159,7 @@ function registerSetGroupMemberRoleRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'set-group-member-role',
@@ -195,7 +195,7 @@ function registerTransferGroupOwnershipRoute(
                 const authSession = await requireRoomParticipantSession({ request: context.req, roomRef: { ...scope, groupId }, dependencies, guestScope: 'temporary-room' });
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(
+                    written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
                             operation: 'transfer-group-ownership',
@@ -246,7 +246,7 @@ function registerUpsertSelfGroupMemberRoute(
                 authorization.assertSelfServiceMemberStatus(request.status);
                 const written = toGroupStateResponse({
                     kind: 'mutation',
-                    written: await dependencies.processGroupAppInbox(authSession, command)
+                    written: await dependencies.writeGroupAppInbox(authSession, command)
                 });
                 return context.json(toPendingMemberGroupSnapshot(written.snapshot, authSession.clientId));
             }

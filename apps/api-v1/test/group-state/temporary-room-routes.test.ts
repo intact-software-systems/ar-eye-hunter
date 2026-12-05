@@ -80,7 +80,7 @@ test('an empty private game ends previews, guest reads and replayed redemption a
         isTemporaryGroupAvailable: async (_group, at) => at < 200,
         groupService: { readCurrentSnapshot: async () => snapshot },
         readGroupSnapshot: async () => ({ source: 'durable', status: 'found', snapshot }),
-        processGuestAdmission: async () => Either.ofRight({ status: 'ok', result: { snapshot, event: null } }) });
+        writeGuestAdmission: async () => Either.ofRight({ status: 'ok', result: { snapshot, event: null } }) });
     const groupPath = scopePath + '/groups/court';
     const post = (path: string, body: object) => runtime.app.request(groupPath + path, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)

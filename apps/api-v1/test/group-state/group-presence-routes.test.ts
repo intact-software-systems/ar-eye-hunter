@@ -9,7 +9,7 @@ import type { InactiveGroupPresenceResult } from '@shared-server/rallar-system/g
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { AuthenticatedGroupMutationEnqueue } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts';
 
-import type { ProcessGroupAppInbox } from '../../src/group-state/group-state-route-contracts.ts';
+import type { WriteGroupAppInbox } from '../../src/group-state/group-state-route-contracts.ts';
 import { toGroupStateCommand } from '../../src/group-state/to-group-state-command.ts';
 import { toGroupStateResponse } from '../../src/group-state/to-group-state-response.ts';
 
@@ -279,7 +279,7 @@ test(
                     return Promise.resolve(snapshot);
                 }
             },
-            processGroupAppInbox: capturePresenceReceipt(enqueued)
+            writeGroupAppInbox: capturePresenceReceipt(enqueued)
         });
 
         const responses = [
@@ -335,7 +335,7 @@ test(
 
 test('a presence connect that names no WebSocket connection generation is rejected before it is enqueued', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
-    const runtime = createGroupStateRouteTestRuntime({ processGroupAppInbox: capturePresenceReceipt(enqueued) });
+    const runtime = createGroupStateRouteTestRuntime({ writeGroupAppInbox: capturePresenceReceipt(enqueued) });
 
     const response = await requestPresenceMutation(runtime.app, PRESENCE_CONNECT_ROUTE, {
         generationId: 'generation-connect',
@@ -354,7 +354,7 @@ test('a presence connect that names no WebSocket connection generation is reject
 
 test('a presence body without a public publication key is rejected before it is enqueued', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
-    const runtime = createGroupStateRouteTestRuntime({ processGroupAppInbox: capturePresenceReceipt(enqueued) });
+    const runtime = createGroupStateRouteTestRuntime({ writeGroupAppInbox: capturePresenceReceipt(enqueued) });
     const privateKey = {
         keyId: 'cn-I_WNMClehiVp51i_0VpOENW1upEerA8sEam5hn-s',
         publicJwk: {
@@ -393,7 +393,7 @@ test('a presence body without a public publication key is rejected before it is 
 
 test('a presence heartbeat whose client aborts mid-body answers a typed client status, not 500', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
-    const runtime = createGroupStateRouteTestRuntime({ processGroupAppInbox: capturePresenceReceipt(enqueued) });
+    const runtime = createGroupStateRouteTestRuntime({ writeGroupAppInbox: capturePresenceReceipt(enqueued) });
     const abortedBody = new ReadableStream<Uint8Array>({
         start(controller) {
             controller.enqueue(new TextEncoder().encode('{"generationId":"generation-'));
@@ -414,7 +414,7 @@ test('a presence heartbeat whose client aborts mid-body answers a typed client s
 
 test('a presence heartbeat body that fails for a reason other than the client stopping answers 500', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
-    const runtime = createGroupStateRouteTestRuntime({ processGroupAppInbox: capturePresenceReceipt(enqueued) });
+    const runtime = createGroupStateRouteTestRuntime({ writeGroupAppInbox: capturePresenceReceipt(enqueued) });
     const failingBody = new ReadableStream<Uint8Array>({
         start(controller) {
             controller.error(new Error('Request body was read twice'));
@@ -446,7 +446,7 @@ test('inactive group presence returns the current snapshot as a no-op', async ()
                 return Promise.resolve(snapshot);
             }
         },
-        processGroupAppInbox: () => Promise.resolve(inactiveResult)
+        writeGroupAppInbox: () => Promise.resolve(inactiveResult)
     });
 
     const response = await requestPresenceMutation(runtime.app, PRESENCE_CONNECT_ROUTE, {
@@ -473,7 +473,7 @@ test('a presence connect naming a dead connection generation answers the stale-g
                 return Promise.resolve(createGroupStateRouteSnapshot('room-1'));
             }
         },
-        processGroupAppInbox: () =>
+        writeGroupAppInbox: () =>
             Promise.reject(
                 new GroupPolicyDeniedError({
                     allowed: false,
@@ -517,7 +517,7 @@ test('group presence route rejects a receipt before its cleanup read', async () 
                 return Promise.resolve(createGroupStateRouteSnapshot('room-1'));
             }
         },
-        processGroupAppInbox: () =>
+        writeGroupAppInbox: () =>
             Promise.resolve(
                 createGroupPresenceReceipt({
                     outcome: 'rejected',
@@ -578,7 +578,7 @@ function createPresenceResponseService(
 
 function capturePresenceReceipt(
     enqueued: AuthenticatedGroupMutationEnqueue[]
-): ProcessGroupAppInbox {
+): WriteGroupAppInbox {
     return (_authority, entry) => {
         enqueued.push(entry);
         return Promise.resolve(
@@ -634,17 +634,17 @@ async function requestPresenceMutation(
 }
 
 test('group REST presence lifecycle requires a valid generation before enqueue', async () => {
-    const processCalls: AuthenticatedGroupMutationEnqueue[] = [];
-    const { app, sessionPath } = createPresenceValidationRuntime(processCalls);
+    const writeCalls: AuthenticatedGroupMutationEnqueue[] = [];
+    const { app, sessionPath } = createPresenceValidationRuntime(writeCalls);
 
     await verifyMalformedPresenceRequests(app, sessionPath);
-    assert.equal(processCalls.length, 0);
+    assert.equal(writeCalls.length, 0);
     await verifyValidPresenceRequests(app, sessionPath);
-    assert.equal(processCalls.length, 4);
+    assert.equal(writeCalls.length, 4);
 });
 
 function createPresenceValidationRuntime(
-    processCalls: AuthenticatedGroupMutationEnqueue[]
+    writeCalls: AuthenticatedGroupMutationEnqueue[]
 ): {
     readonly app: ReturnType<typeof createRejectingGroupStateRouteTestRuntime>['app'];
     readonly sessionPath: string;
@@ -655,8 +655,8 @@ function createPresenceValidationRuntime(
         groupService: {
             readCurrentSnapshot: () => Promise.resolve(snapshot)
         },
-        processGroupAppInbox: (_authority, enqueue) => {
-            processCalls.push(enqueue);
+        writeGroupAppInbox: (_authority, enqueue) => {
+            writeCalls.push(enqueue);
             return Promise.resolve(
                 createGroupPresenceReceipt({ outcome: 'applied', rejection: null })
             );

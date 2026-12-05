@@ -13,7 +13,7 @@ import {
     parseAuthoritativeGroupSnapshot,
     parseAuthoritativeOverlayTopologySnapshot
 } from '@shared/api/authoritative-state-validation.ts';
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import { decodeClientCoMemberView, type ClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import {
@@ -34,7 +34,7 @@ interface LocalWsCompletedSnapshot {
     readonly revision: string;
     readonly route: ALMessage['route'];
     readonly targets: ALMessage['targets'];
-    readonly snapshot: ClientSnapshot | GroupSnapshot | RallarOverlayTopologySnapshot;
+    readonly snapshot: ClientSnapshot | ClientCoMemberView | GroupSnapshot | RallarOverlayTopologySnapshot;
 }
 
 export interface LocalWsMessage {
@@ -45,41 +45,66 @@ export interface LocalWsMessage {
     readonly retainedBytes: number;
 }
 
+interface CompletedSnapshotIdentity {
+    readonly snapshot: LocalWsCompletedSnapshot['snapshot'];
+    readonly kind: StateSnapshotPage['scope']['kind'];
+    readonly resourceId: string;
+    readonly revision: string;
+}
+
+function toCompletedSnapshotIdentity(topicId: string, resource: string, scope: StateScope): CompletedSnapshotIdentity {
+    switch (topicId) {
+        case AppTopics.clientStateSnapshot: {
+            const client = parseAuthoritativeClientSnapshot(resource, scope);
+            return {
+                snapshot: client,
+                kind: 'principal',
+                resourceId: client.principal.principalId,
+                revision: `revision=${client.stateRevision}`
+            };
+        }
+        case AppTopics.clientStateCoMemberView: {
+            const view = decodeClientCoMemberView(JSON.parse(resource));
+            if (view.applicationId !== scope.applicationId || view.workspaceId !== scope.workspaceId) {
+                throw new TypeError('Client co-member view belongs to another scope');
+            }
+            return {
+                snapshot: view,
+                kind: 'principal',
+                resourceId: view.principalId,
+                revision: `revision=${view.stateRevision}`
+            };
+        }
+        case AppTopics.overlayTopology: {
+            const topology = parseAuthoritativeOverlayTopologySnapshot(resource, scope);
+            const causal = topology.sourceGroupStateCausalRevision;
+            return {
+                snapshot: topology,
+                kind: 'group',
+                resourceId: topology.groupRef.groupId,
+                revision: JSON.stringify([causal.groupRevision, causal.presenceRevision, topology.version])
+            };
+        }
+        default: {
+            const group = parseAuthoritativeGroupSnapshot(resource, scope);
+            const causal = group.causalRevision;
+            return {
+                snapshot: group,
+                kind: 'group',
+                resourceId: group.group.groupId,
+                revision: `group=${causal.groupRevision};presence=${causal.presenceRevision}`
+            };
+        }
+    }
+}
+
 function computeCompletedSnapshot(
     completed: CompletedStateSnapshot,
     scope: StateScope
 ): Either<ALMessageRejection, LocalWsCompletedSnapshot> {
     const { page, envelope, resource } = completed;
     try {
-        let snapshot: LocalWsCompletedSnapshot['snapshot'];
-        let resourceId: string;
-        let revision: string;
-        let kind: StateSnapshotPage['scope']['kind'];
-        if (page.topicId === AppTopics.clientStateSnapshot) {
-            const client = parseAuthoritativeClientSnapshot(resource, scope);
-            snapshot = client;
-            resourceId = client.principal.principalId;
-            revision = `revision=${client.stateRevision}`;
-            kind = 'principal';
-        }
-        else if (page.topicId === AppTopics.overlayTopology) {
-            const topology = parseAuthoritativeOverlayTopologySnapshot(resource, scope);
-            snapshot = topology;
-            resourceId = topology.groupRef.groupId;
-            revision = JSON.stringify([
-                topology.sourceGroupStateCausalRevision.groupRevision,
-                topology.sourceGroupStateCausalRevision.presenceRevision,
-                topology.version
-            ]);
-            kind = 'group';
-        }
-        else {
-            const group = parseAuthoritativeGroupSnapshot(resource, scope);
-            snapshot = group;
-            resourceId = group.group.groupId;
-            revision = `group=${group.causalRevision.groupRevision};presence=${group.causalRevision.presenceRevision}`;
-            kind = 'group';
-        }
+        const { snapshot, kind, resourceId, revision } = toCompletedSnapshotIdentity(page.topicId, resource, scope);
         if (page.scope.kind !== kind || page.scope.resourceId !== resourceId || page.revision !== revision) {
             return Either.ofLeft({
                 code: 'malformed',

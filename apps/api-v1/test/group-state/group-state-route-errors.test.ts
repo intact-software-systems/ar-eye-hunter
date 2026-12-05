@@ -70,7 +70,7 @@ test('group route adapter preserves canonical AppInbox status code and message',
     const { app } = createRejectingGroupStateRouteTestRuntime({
         session: createLiveGroupStateRouteAuthSession('alice'),
         groupService: {},
-        processGroupAppInbox: () => Promise.reject(failure)
+        writeGroupAppInbox: () => Promise.reject(failure)
     });
 
     const response = await app.request(
@@ -148,7 +148,7 @@ test('group mutation routes return stable lifecycle policy error codes', async (
             groupService: {
                 readSnapshot: () => Promise.resolve(ownerSnapshot)
             },
-            processGroupAppInbox: () =>
+            writeGroupAppInbox: () =>
                 Promise.reject(
                     new GroupPolicyDeniedError({
                         allowed: false,

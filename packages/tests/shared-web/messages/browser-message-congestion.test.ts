@@ -24,6 +24,7 @@ import type {
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES,
     createDefaultWsQueueBoxClientService,
@@ -36,6 +37,7 @@ import {
 } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { drainUntil } from '../../shared/advance-until.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -112,6 +114,7 @@ async function openCongestionFixture(): Promise<CongestionFixture> {
     const faults = createScriptedTransportFaultPort();
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         ...BROWSER_DELIVERY_RETENTION,
         cancel: () => {}
@@ -320,6 +323,8 @@ describe('an at-least-once send under backpressure, through the facade\'s admiss
         fixture.faults.inject(toBackpressureFault('rtc', 'until-cleared'));
 
         const handle = fixture.send('rtc', 'at-least-once');
+        // The admission signs the room send with real WebCrypto, which fake time does not run.
+        await drainUntil(() => handle.lifecycle().evidence.admittedAtMs !== undefined);
         await vi.advanceTimersByTimeAsync(200);
 
         // A retried attempt overwrites its row, so the not-ready outcome is read while the hold lasts.

@@ -2,7 +2,7 @@
 
 Queue item 36 of `plans/active/alm-v1-production-readiness.md` (P13), ruled on 2026-12-03: "Read the
 director first (Recommended)". This document is the read and the runs. It decides nothing: it ends
-in a question for the maintainer. A temporary document, like the others in this folder; the plan
+in a question for the maintainer, ruled since. A temporary document, like the others in this folder; the plan
 holds the ruling.
 
 Read on `main` `02e623473`; the caps' enforcement read on the draft #1029 at `c6b12a2b8`. A
@@ -240,7 +240,10 @@ replaces it as evidence.
 
 ## The question for the maintainer
 
-Not decided here. The plan's P13 stays at Decide, and #1029 stays unmerged, until this is ruled.
+Ruled on 2026-12-05, after this document was written: option 1, "One pose frame a tick
+(Recommended)", and, asked next, a slice that scopes the limits by stream so the heartbeat has a
+bucket of its own, "Yes, queue a slice". They are queue items 37 and 38 of the plan, each design
+first; #1029 stays unmerged until item 37 is on `main`. The question as it was put:
 
 **What carries the director's pose feed once the WS caps are enforced?**
 

@@ -25,7 +25,7 @@ export class ExportAdminCrdtDebug {
         this.options = options;
     }
 
-    async execute(
+    async run(
         input: AdminOperationWriteRequest<ExportAdminCrdtDebug.Request>
     ): Promise<RallarCrdtDebugBundle> {
         const { document } = input.request;
@@ -48,7 +48,7 @@ export class ExportAdminCrdtDebug {
                     documentId: document.documentId
                 }
             },
-            execute: async () =>
+            run: async () =>
                 await this.options.repository.exportDebugBundle(document, {
                     reason: input.request.reason ?? 'api-v1-admin-operations-debug-export',
                     redaction: input.request.redactPayloads === false

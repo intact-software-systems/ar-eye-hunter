@@ -233,7 +233,7 @@ export async function enqueueGroupFormationCommand(
     command: GroupFormationCommand
 ): Promise<QueuedGroupFormationCommand> {
     await command.input.runtime.authSessions.putSession(command.input.authority);
-    const result = command.input.runtime.group.processAuthenticatedGroupEntryUntilCompletion(
+    const result = command.input.runtime.group.writeAuthenticatedGroupEntryUntilCompletion(
         command.enqueue,
         command.input.authority
     );

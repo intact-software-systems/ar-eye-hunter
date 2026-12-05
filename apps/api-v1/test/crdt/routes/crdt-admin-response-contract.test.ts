@@ -83,7 +83,7 @@ interface AppInboxPersistenceRow {
     readonly result_status: string | null;
 }
 
-interface PostAndProcessRawResult {
+interface PostAndDequeueRawResult {
     readonly response: Response;
     readonly body: JsonWireObject;
 }
@@ -333,7 +333,7 @@ function createCrdtAdminApp(input: CreateCrdtAdminAppInput): Hono {
 }
 
 async function verifyMissingDocumentResponse(harness: CrdtAdminRouteHarness): Promise<void> {
-    const missing = await postAndProcessRaw({
+    const missing = await postAndDequeueRaw({
         ...harness,
         path: '/api/crdt/admin/documents/compact/requests/missing-route-request',
         body: {
@@ -358,7 +358,7 @@ async function verifyQuotaRejectionResponse(harness: CrdtAdminRouteHarness): Pro
         document: DOCUMENT_WIRE,
         reason: 'quota-rejected-route'
     };
-    const rejected = await postAndProcessRaw({
+    const rejected = await postAndDequeueRaw({
         ...harness,
         path,
         body: request
@@ -411,7 +411,7 @@ async function verifyStrictCrdtHttpIdempotency(harness: CrdtAdminRouteHarness): 
 async function verifyStrictCrdtReplayAndConflict(harness: CrdtAdminRouteHarness): Promise<StrictCrdtRequestIdentity> {
     const requestId = 'strict-crdt-request-0001';
     const compactPath = `/api/crdt/admin/documents/compact/requests/${requestId}`;
-    const first = await postAndProcess({
+    const first = await postAndDequeue({
         ...harness,
         path: compactPath,
         body: { document: DOCUMENT_WIRE, reason: 'strict-replay' }
@@ -449,7 +449,7 @@ async function verifyStrictCrdtOperationAndActorIsolation(
     identity: StrictCrdtRequestIdentity
 ): Promise<void> {
     const { requestId, compactPath } = identity;
-    const operation = await postAndProcess({
+    const operation = await postAndDequeue({
         ...harness,
         path: `/api/crdt/admin/documents/rebuild-projection/requests/${requestId}`,
         body: { document: DOCUMENT_WIRE, projectionId: 'strict-projection' }
@@ -464,7 +464,7 @@ async function verifyStrictCrdtOperationAndActorIsolation(
         issuedAtEpochMs: Date.now(),
         expiresAtEpochMs: Date.now() + 60_000
     });
-    const actor = await postAndProcess({
+    const actor = await postAndDequeue({
         ...harness,
         app: otherAdmin,
         path: compactPath,
@@ -491,7 +491,7 @@ async function verifyStrictCrdtOperationAndActorIsolation(
 async function verifyStrictCrdtDocumentIsolation(harness: CrdtAdminRouteHarness): Promise<void> {
     const missingRequestId = 'strict-missing-document-0001';
     for (const documentId of ['missing-a', 'missing-b']) {
-        const missing = await postAndProcessRaw({
+        const missing = await postAndDequeueRaw({
             ...harness,
             path: `/api/crdt/admin/documents/compact/requests/${missingRequestId}`,
             body: { document: { ...DOCUMENT_WIRE, documentId }, reason: 'document-isolation' }
@@ -554,7 +554,7 @@ async function verifyMalformedStrictCrdtDurableResult(
     const requestId = 'strict-crdt-malformed-result';
     const path = `/api/crdt/admin/documents/compact/requests/${requestId}`;
     const request = { document: DOCUMENT_WIRE, reason: 'malformed-result' };
-    await postAndProcess({ ...harness, path, body: request });
+    await postAndDequeue({ ...harness, path, body: request });
     const beforeReplay = await mutationCounts(harness.sql, harness.documentKey);
     const corrupted = await harness.sql<Readonly<{ ris_resource_id: string; }>[]>`
     update resource_inbox_results
@@ -579,7 +579,7 @@ async function verifyMalformedStrictCrdtDurableResult(
 }
 
 async function verifyCompactResponse(harness: CrdtAdminRouteHarness): Promise<void> {
-    const compact = await postAndProcess({
+    const compact = await postAndDequeue({
         ...harness,
         path: '/api/crdt/admin/documents/compact/requests/compact-route-request',
         body: {
@@ -596,7 +596,7 @@ async function verifyCompactResponse(harness: CrdtAdminRouteHarness): Promise<vo
 }
 
 async function verifyLifecycleResponse(harness: CrdtAdminRouteHarness): Promise<void> {
-    const lifecycle = await postAndProcess({
+    const lifecycle = await postAndDequeue({
         ...harness,
         path: '/api/crdt/admin/documents/lifecycle/requests/lifecycle-route-request',
         body: {
@@ -619,7 +619,7 @@ async function verifyLifecycleResponse(harness: CrdtAdminRouteHarness): Promise<
 async function verifyEraseResponseAndAuditDelivery(
     harness: CrdtAdminRouteHarness
 ): Promise<void> {
-    const erase = await postAndProcess({
+    const erase = await postAndDequeue({
         ...harness,
         path: '/api/crdt/admin/documents/erase/requests/erase-route-request-id',
         body: {
@@ -797,7 +797,7 @@ async function readStrictAppInboxPersistence(
     };
 }
 
-interface PostAndProcessInput {
+interface PostAndDequeueInput {
     readonly app: Hono;
     readonly inbox: InboxQueueReader;
     readonly sql: PGliteSql;
@@ -805,8 +805,8 @@ interface PostAndProcessInput {
     readonly body: JsonWireValue;
 }
 
-async function postAndProcess(
-    input: PostAndProcessInput
+async function postAndDequeue(
+    input: PostAndDequeueInput
 ): Promise<JsonWireObject> {
     const { app, inbox, sql, path, body } = input;
     const responsePending = app.request(path, {
@@ -819,9 +819,9 @@ async function postAndProcess(
     return await readJsonRecord(await responsePending);
 }
 
-async function postAndProcessRaw(
-    input: PostAndProcessInput
-): Promise<PostAndProcessRawResult> {
+async function postAndDequeueRaw(
+    input: PostAndDequeueInput
+): Promise<PostAndDequeueRawResult> {
     const { app, inbox, sql, path, body } = input;
     const responsePending = app.request(path, {
         method: 'POST',
@@ -838,7 +838,7 @@ async function postJson(
     app: Hono,
     path: string,
     body: JsonWireValue
-): Promise<PostAndProcessRawResult> {
+): Promise<PostAndDequeueRawResult> {
     const response = await app.request(path, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },

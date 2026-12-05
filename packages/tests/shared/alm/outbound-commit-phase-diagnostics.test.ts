@@ -32,8 +32,11 @@ type CommitPhasesEvent = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'com
 type ControlAdmissionEvent = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'control-admission'; }>;
 type DrainEvent = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'effect-drain' | 'effect-drain-started'; }>;
 
-/** The admission read chain a first send walks: client record, message version, stored message, canonical pair, control. */
-const FIRST_SEND_READ_OPERATIONS = 10;
+/**
+ * The admission read chain a first send walks: client record, message version, stored message, canonical pair, control.
+ * Its control tracking reads the receipt row and the ACKs, not the NACK history, which only a repair read returns.
+ */
+const FIRST_SEND_READ_OPERATIONS = 9;
 
 afterEach(() => {
     vi.restoreAllMocks();

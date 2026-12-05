@@ -33,7 +33,7 @@ function createGrantedSnapshot(): GroupSnapshot {
 }
 
 function createCapturingRuntime(enqueued: AuthenticatedGroupMutationEnqueue[], snapshot: GroupSnapshot) {
-    return createGroupStateRouteTestRuntime({ processGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot) });
+    return createGroupStateRouteTestRuntime({ writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot) });
 }
 
 test('the grant route enqueues GROUP_PUBLICATION_GRANT with the path requestId as resourceId', async () => {

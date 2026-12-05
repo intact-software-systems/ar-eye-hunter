@@ -5,6 +5,7 @@ import { AL_RECEIPT_DEADLINE_GRACE_MS } from '@shared/al-contracts/al-control.ts
 import { InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import {
     createVolatileALInboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS } from '@shared/alm/ALStoreRetention.ts';
@@ -58,7 +59,7 @@ describe('a volatile session over a simulated hour', () => {
         const budget = new ALVolatileSessionBudget(AL_VOLATILE_SESSION_LIMITS);
         const volatileStores = createVolatileALOutboundRuntimeStores(
             { namespace: 'long-run', decodePrepared: decodeOutboundTestPayload },
-            budget
+            createVolatileALOutboundMemory({}, budget)
         );
         const backend = captureEvictingBackend(volatileStores.evictExpired);
         const runtime = createDefaultOutboundTestRuntime({

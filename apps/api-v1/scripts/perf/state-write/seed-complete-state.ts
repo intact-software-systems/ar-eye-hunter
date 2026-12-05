@@ -80,7 +80,7 @@ async function seedBenchmarkGroup(context: BenchmarkSeedContext, groupIndex: num
     const groupId = `group-${groupIndex}`;
     await runAppInboxPumpUntilCompletion(
         runtime,
-        runtime.group.processAuthenticatedGroupEntryUntilCompletion(
+        runtime.group.writeAuthenticatedGroupEntryUntilCompletion(
             {
                 traceId: newALTraceId(),
                 type: AppInboxType.GROUP_CREATE,
@@ -133,7 +133,7 @@ async function seedClientPrincipal(input: BenchmarkSeedClient): Promise<void> {
     const { runtime, scope, authority, principalId, clientIndex, contextId } = input;
     await runAppInboxPumpUntilCompletion(
         runtime,
-        runtime.client.processAuthenticatedEntryUntilCompletion(
+        runtime.client.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: newALTraceId(),
                 type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
@@ -162,7 +162,7 @@ async function seedClientInstance(input: BenchmarkSeedClient): Promise<void> {
     const { runtime, scope, authority, principalId, clientIndex, contextId } = input;
     await runAppInboxPumpUntilCompletion(
         runtime,
-        runtime.client.processAuthenticatedEntryUntilCompletion(
+        runtime.client.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: newALTraceId(),
                 type: AppInboxType.CLIENT_INSTANCE_UPSERT,
