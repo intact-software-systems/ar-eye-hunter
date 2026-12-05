@@ -2,6 +2,7 @@ import { GROUP_MOVE_PROPOSAL_TTL_MS, type GroupMove } from '@shared/api/mutation
 import { Either } from '@shared/resilience/Either.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '../../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
+import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../../auth/persistence/auth-storage-keys.ts';
 import {
     validateComputedEitherProjection,
@@ -19,9 +20,13 @@ import {
 import { computeGroupMoveAdmission, type GroupMoveAdmissionResult } from './compute-group-move-admission.ts';
 import { computeGroupMove, type GroupMoveRejection } from './compute-group-move.ts';
 import { decodeGroupMoveRecord, type GroupMoveRecord } from './group-move-codec.ts';
-import type { GroupMoveHistoryDeadline } from './group-move-deadline.ts';
+import type {
+    GroupMoveDepartureDeadline,
+    GroupMoveHistoryDeadline,
+    GroupMoveProposalDeadline
+} from './group-move-deadline.ts';
 import { computeGroupMoveHistoryPublication, computeGroupMovePublication } from './group-move-outbox.ts';
-import { computeGroupMoveStorage } from './group-move-repository.ts';
+import { computeGroupMoveStorage, type GroupMoveRepository } from './group-move-repository.ts';
 import type { GroupMoveService } from './group-move-service.ts';
 
 export function computeGroupMoveMutation(
@@ -151,66 +156,117 @@ export function validateGroupMoveMutation(
     return validateComputedEitherProjection(computeGroupMoveMutation(read), computed, 'group move');
 }
 
-export function computeGroupMoveExpiry(read: GroupMoveService.ExpiryRead): GroupMoveService.ExpiryComputed {
-    if ('kind' in read.command) {
-        return computeHistoryExpiry(read, read.command);
+export function computeGroupMoveDeadline(read: GroupMoveService.DeadlineRead): GroupMoveService.DeadlineComputed {
+    const { command } = read;
+    if (!('kind' in command)) {
+        return computeProposalExpiry(read, command);
     }
-    const previous = read.storage?.record?.value;
+    return command.kind === 'terminal-retention'
+        ? computeHistoryExpiry(read, command)
+        : computeDepartureCancel(read, command);
+}
+
+function computeProposalExpiry(
+    read: GroupMoveService.DeadlineRead,
+    command: GroupMoveProposalDeadline
+): GroupMoveService.DeadlineComputed {
+    const target = resolveStoredMove(read);
+    const previous = target?.record.value.move;
     if (
-        !previous || previous.move.createdAtEpochMs !== read.command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
-        previous.move.expiresAtEpochMs !== read.command.expiresAtEpochMs
+        target === null || previous?.createdAtEpochMs !== command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
+        previous.expiresAtEpochMs !== command.expiresAtEpochMs
     ) {
         return { kind: 'proposal-expiry', result: null, mutation: null };
     }
-    if (previous.move.status !== 'proposed') {
-        return { kind: 'proposal-expiry', result: previous.move, mutation: null };
+    if (previous.status !== 'proposed') {
+        return { kind: 'proposal-expiry', result: previous, mutation: null };
     }
-    if (read.nowEpochMs < previous.move.expiresAtEpochMs) {
+    if (read.nowEpochMs < previous.expiresAtEpochMs) {
         throw new Error('Group move deadline is not due; retry after the deadline');
     }
     const result: GroupMove = {
-        ...previous.move,
+        ...previous,
         status: 'expired',
         reason: 'proposal-expired',
         completedAtEpochMs: read.nowEpochMs
     };
-    const storage = computeGroupMoveStorage({
-        read: read.storage!,
+    return { kind: 'proposal-expiry', result, mutation: computeTerminalWrite({ read, target, result }) };
+}
+
+/** Any pinned participant, not only the organizer: the pinned cohort broke, so the move can no longer commit. */
+function computeDepartureCancel(
+    read: GroupMoveService.DeadlineRead,
+    command: GroupMoveDepartureDeadline
+): GroupMoveService.DeadlineComputed {
+    const target = resolveStoredMove(read);
+    const move = target?.record.value.move;
+    const pinned = move?.participants.some((participant) =>
+        participant.sessionId === command.sessionId && participant.generationId === command.generationId &&
+        participant.generationVersion === command.generationVersion
+    );
+    if (target === null || move?.status !== 'proposed' || read.nowEpochMs >= move.expiresAtEpochMs || !pinned) {
+        return { kind: 'participant-departure', result: null, mutation: null };
+    }
+    const result: GroupMove = {
+        ...move,
+        status: 'cancelled',
+        reason: 'source-roster-changed',
+        completedAtEpochMs: read.nowEpochMs
+    };
+    return { kind: 'participant-departure', result, mutation: computeTerminalWrite({ read, target, result }) };
+}
+
+interface StoredMove {
+    readonly storage: GroupMoveRepository.Read;
+    readonly record: RuntimeStateEntryValue<GroupMoveRecord>;
+}
+
+function resolveStoredMove(read: GroupMoveService.DeadlineRead): StoredMove | null {
+    const storage = read.storage;
+    return storage?.record ? { storage, record: storage.record } : null;
+}
+
+interface TerminalWriteInput {
+    readonly read: GroupMoveService.DeadlineRead;
+    readonly target: StoredMove;
+    readonly result: GroupMove;
+}
+
+function computeTerminalWrite({ read, target, result }: TerminalWriteInput): GroupMoveService.Computed {
+    const { storage, record } = target;
+    const terminal = computeGroupMoveStorage({
+        read: storage,
         record: { move: result, credentials: [] },
         terminalRetentionMs: read.finishedRetentionMs
     });
-    const prepared = storage.fold((rejection) => {
-        throw new TypeError(`Expiry claim invariant: ${rejection.message}`);
+    const prepared = terminal.fold((rejection) => {
+        throw new TypeError(`Terminal move claim invariant: ${rejection.message}`);
     }, (value) => value);
     const publication = computeGroupMovePublication({
         move: result,
-        revision: read.storage!.record!.entry.revision + 1,
+        revision: record.entry.revision + 1,
         createdAtEpochMs: read.nowEpochMs,
         retentionMs: read.finishedRetentionMs,
         serviceId: read.serviceId,
         traceId: read.traceId,
-        previousStatus: previous.move.status
+        previousStatus: record.value.move.status
     });
     return {
-        kind: 'proposal-expiry',
         result,
-        mutation: {
-            result,
-            authority: null,
-            admissions: [],
-            outbox: publication.outbox,
-            storage: computeRuntimeStateGuardedBatchWrite({
-                ...prepared,
-                effects: [...prepared.effects, ...publication.provenance]
-            })
-        }
+        authority: null,
+        admissions: [],
+        outbox: publication.outbox,
+        storage: computeRuntimeStateGuardedBatchWrite({
+            ...prepared,
+            effects: [...prepared.effects, ...publication.provenance]
+        })
     };
 }
 
 function computeHistoryExpiry(
-    read: GroupMoveService.ExpiryRead,
+    read: GroupMoveService.DeadlineRead,
     command: GroupMoveHistoryDeadline
-): GroupMoveService.ExpiryComputed {
+): GroupMoveService.DeadlineComputed {
     if (read.nowEpochMs < command.dueAtEpochMs) {
         throw new Error('Group move history removal is not due');
     }
@@ -238,11 +294,11 @@ function computeHistoryExpiry(
     };
 }
 
-export function validateGroupMoveExpiry(
-    read: GroupMoveService.ExpiryRead,
-    computed: GroupMoveService.ExpiryComputed
+export function validateGroupMoveDeadline(
+    read: GroupMoveService.DeadlineRead,
+    computed: GroupMoveService.DeadlineComputed
 ): readonly ComputedDataValidationIssue[] {
-    return validateComputedProjection(computeGroupMoveExpiry(read), computed, 'group move expiry');
+    return validateComputedProjection(computeGroupMoveDeadline(read), computed, 'group move deadline');
 }
 
 function nextRecord(read: GroupMoveService.Read, move: GroupMove): GroupMoveRecord {

@@ -458,7 +458,7 @@ function createGroupStateInboxServiceFactory(
         );
         installGroupMoveDeadline({
             outboxQueueReader,
-            enqueue: (command, traceId) => service.enqueueGroupMoveExpiry(command, traceId),
+            enqueue: (command, traceId) => service.enqueueGroupMoveDeadline(command, traceId),
             now: input.nowEpochMs
         });
         return service;

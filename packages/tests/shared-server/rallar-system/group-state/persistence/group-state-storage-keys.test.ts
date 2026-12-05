@@ -361,6 +361,7 @@ function createMutationRead(): GroupMutationRead {
         activeMembers: null,
         plannedLayoutRow: null,
         lobbyState: null,
+        targetMoveClaim: null,
         connectTriggerLatch: null,
         acceptedLayoutRow: null
     } as GroupMutationRead;
