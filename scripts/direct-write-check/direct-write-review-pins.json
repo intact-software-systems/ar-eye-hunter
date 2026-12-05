@@ -36,6 +36,25 @@
       ]
     },
     {
+      "id": "alm-outbound-admission/pending-ack-refused-list",
+      "store": "alm-outbound-admission",
+      "state": "approved",
+      "openConditions": [],
+      "writes": [
+        {
+          "owner": "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.writePendingAckChange",
+          "callers": [
+            "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.applyControlAdmission"
+          ],
+          "selfCalls": [],
+          "portCalls": {
+            "remove": 1,
+            "set": 1
+          }
+        }
+      ]
+    },
+    {
       "id": "alm-receipt-record/confirmation-row",
       "store": "alm-receipt-record",
       "state": "approved",
@@ -474,6 +493,14 @@
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
     },
+    "rowFamilies packages/shared/alm/compute-al-supersedence-observation.ts#toALSupersedenceLatestKey": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission", "alm-outbound-admission"]
+    },
+    "rowFamilies packages/shared/alm/compute-al-supersedence-observation.ts#toALSupersedenceReplacementKey": {
+      "class": "transport-direct",
+      "stores": ["alm-inbound-admission", "alm-outbound-admission"]
+    },
     "rowFamilies packages/shared/alm/inbound/al-inbound-canonical-message.ts#toALInboundMessageKey": {
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"]
@@ -485,6 +512,9 @@
     "rowFamilies packages/shared/alm/inbound/al-inbound-ordering-validation.ts#toALInboundBufferedTrackPrefix": {
       "class": "transport-direct",
       "stores": ["alm-inbound-admission"]
+    },
+    "rowFamilies packages/shared/alm/inbound/lane/al-inbound-live-id-marker.ts#toALInboundLiveIdMarkerKey": {
+      "class": "browser-or-memory"
     },
     "rowFamilies packages/shared/alm/inbound/al-inbound-source-validation.ts#toALInboundMessageOwnerKey": {
       "class": "transport-direct",
@@ -535,14 +565,6 @@
       "stores": ["alm-outbound-admission"]
     },
     "rowFamilies packages/shared/alm/outbound/admission/al-outbound-admission-keys.ts#toALOutboundSentMessageKey": {
-      "class": "transport-direct",
-      "stores": ["alm-outbound-admission"]
-    },
-    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-admission-keys.ts#toALOutboundSupersedenceLatestKey": {
-      "class": "transport-direct",
-      "stores": ["alm-outbound-admission"]
-    },
-    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-admission-keys.ts#toALOutboundSupersedenceReplacementKey": {
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
     },
@@ -728,7 +750,7 @@
     "transactionOpeners packages/shared-server/queuebox/postgres/p-sql-resource-inbox-entry-repository.ts#PSqlResourceInboxEntryRepository.writeMaterializedIfAbsentOrReplaceExpired": {
       "class": "queue-machinery"
     },
-    "transactionOpeners packages/shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts#AdminPrunePageWorker.processReservedEntry": {
+    "transactionOpeners packages/shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts#AdminPrunePageWorker.writeReservedEntry": {
       "class": "downstream-work"
     },
     "transactionOpeners packages/shared-server/rallar-system/app-inbox/app-inbox-retry-finalization.ts#finalizeAppInboxRetry": {

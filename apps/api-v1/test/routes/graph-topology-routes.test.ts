@@ -42,10 +42,10 @@ const TOPOLOGY_MUTATION_CASES = [
 ] as const;
 
 test('topology mutations expose only path-owned request identities', async () => {
-    const calls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const calls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const app = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             calls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -217,11 +217,11 @@ test('topology writes require group manager or platform admin auth', async () =>
     );
     assert.equal(memberDenied.status, 403);
 
-    const ownerCalls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const ownerCalls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const ownerApp = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             ownerCalls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -244,12 +244,12 @@ test('topology writes require group manager or platform admin auth', async () =>
         config: toCanonicalGroupTopologyConfigPatch({ topologyKind: 'tree' })
     });
 
-    const adminCalls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const adminCalls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const adminApp = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('platform-admin', 'admin-session'),
         adminClientIds: ['platform-admin'],
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             adminCalls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -275,13 +275,13 @@ test('topology writes require group manager or platform admin auth', async () =>
 
 test('all topology mutation routes submit complete AppInbox commands', async () => {
     const appInboxCommands: Array<{
-        authority: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[0];
-        enqueue: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1];
+        authority: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[0];
+        enqueue: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1];
     }> = [];
     const app = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: (authority, enqueue) => {
+        writeTopologyAppInbox: (authority, enqueue) => {
             appInboxCommands.push({ authority, enqueue });
             return createTopologyAppInboxResult(enqueue);
         }
@@ -369,7 +369,7 @@ test('topology AppInbox reservations preserve scoped target components', async (
         const app = createRouteApp({
             group: createGroupSnapshot(ref.groupId, ['owner'], ref),
             session: createIssuedSession('owner', 'owner-session'),
-            processTopologyAppInbox: (_authority, reservation) => {
+            writeTopologyAppInbox: (_authority, reservation) => {
                 contexts.push({
                     callerId: reservation.callerId,
                     groupRef: reservation.groupRef
@@ -406,11 +406,11 @@ test('topology AppInbox reservations preserve scoped target components', async (
 test(
     'topology mutations return after commit while explicit reconfigure forwards options',
     async () => {
-        const calls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+        const calls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
         const app = createRouteApp({
             group: createGroupSnapshot('room-1', ['owner']),
             session: createIssuedSession('owner', 'owner-session'),
-            processTopologyAppInbox: (_authority, reservation) => {
+            writeTopologyAppInbox: (_authority, reservation) => {
                 calls.push(reservation);
                 return createTopologyAppInboxResult(reservation);
             }
@@ -479,11 +479,11 @@ test(
 );
 
 test('all noncanonical topology mutation paths return 404 without enqueue', async () => {
-    const calls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const calls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const app = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             calls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -512,11 +512,11 @@ test('all noncanonical topology mutation paths return 404 without enqueue', asyn
 });
 
 test('all topology mutation routes reject header and body request identities', async () => {
-    const calls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const calls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const app = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             calls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -584,7 +584,7 @@ test('graph topology routes map missing groups and validation errors', async () 
     const invalidApp = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: () => {
+        writeTopologyAppInbox: () => {
             throw Object.assign(new Error('invalid config'), {
                 status: 422,
                 issues: [{
@@ -614,7 +614,7 @@ test('graph topology routes map missing groups and validation errors', async () 
     }]);
 });
 
-function createRouteApp(options: {
+interface RouteAppOptions {
     readonly group?: GroupSnapshot;
     readonly session?: ReturnType<typeof createIssuedSession>;
     readonly adminClientIds?: readonly string[];
@@ -622,29 +622,22 @@ function createRouteApp(options: {
     readonly graphDiagnostics?: Partial<graphTopologyRoutes.GraphTopologyRouteDependencies['graphDiagnostics']>;
     readonly topologyQuery?: Partial<graphTopologyRoutes.GraphTopologyRouteDependencies['topologyQuery']>;
     readonly readPlannedLayoutFingerprint?: graphTopologyRoutes.GraphTopologyRouteDependencies['readPlannedLayoutFingerprint'];
+    readonly readPendingPresenceSummaryWorkCount?: graphTopologyRoutes.GraphTopologyRouteDependencies['readPendingPresenceSummaryWorkCount'];
     readonly readLifecyclePolicy?: graphTopologyRoutes.GraphTopologyRouteDependencies['readLifecyclePolicy'];
     readonly topologyPlanning?: Partial<graphTopologyRoutes.GraphTopologyRouteDependencies['topologyPlanning']>;
-    readonly processTopologyAppInbox?: graphTopologyRoutes.ProcessTopologyAppInbox;
+    readonly writeTopologyAppInbox?: graphTopologyRoutes.WriteTopologyAppInbox;
     readonly onCurrentGroupRead?: () => void;
     readonly strictReadAuthorization?: boolean;
     readonly reshapeGates?: graphTopologyRoutes.GraphTopologyRouteDependencies['reshapeGates'];
-}): Hono {
+}
+
+function createRouteApp(options: RouteAppOptions): Hono {
     const app = createTracedApiTestApp();
     graphTopologyRoutes.registerGraphTopologyRoutes(app, {
-        isTemporaryGroupAvailable: async () => { throw new Error('Unexpected temporary room availability read'); },
-        groupStateService: {
-            readCurrentSnapshot: (ref: GroupRef) => {
-                options.onCurrentGroupRead?.();
-                return Promise.resolve(
-                    options.group &&
-                        options.group.group.applicationId === ref.applicationId &&
-                        options.group.group.workspaceId === ref.workspaceId &&
-                        options.group.group.groupId === ref.groupId
-                        ? options.group
-                        : undefined
-                );
-            }
+        isTemporaryGroupAvailable: async () => {
+            throw new Error('Unexpected temporary room availability read');
         },
+        groupStateService: createRouteGroupStateService(options),
         requireApiAuthSession: options.requireApiAuthSession ??
             (() => Promise.resolve(options.session ?? createIssuedSession('owner', 'owner-session'))),
         adminClientIds: options.adminClientIds ?? [],
@@ -661,49 +654,77 @@ function createRouteApp(options: {
             readGroupGraphDiagnostic: options.graphDiagnostics?.readGroupGraphDiagnostic ??
                 ((groupRef) => Either.ofRight(createGraphResponse(groupRef)))
         },
-        topologyQuery: {
-            readTopologyView: options.topologyQuery?.readTopologyView ??
-                ((groupRef) =>
-                    Promise.resolve({
-                        groupRef,
-                        overlayId: 'overlay',
-                        snapshot: null,
-                        acceptedSnapshot: null,
-                        config: createTopologyConfigView(),
-                        pending: null
-                    })),
-            readConfig: options.topologyQuery?.readConfig ??
-                (() => Promise.resolve(createTopologyConfigView())),
-            readOverride: options.topologyQuery?.readOverride ??
-                (() => Promise.resolve(undefined))
-        },
+        topologyQuery: createRouteTopologyQuery(options),
         topologyPlanning: {
             readTopologyPlanningAuthority: options.topologyPlanning?.readTopologyPlanningAuthority ??
-                ((input) =>
-                    Promise.resolve({
-                        group: input.knownGroup ??
-                            createGroupSnapshot(input.groupRef.groupId, ['alice'], {
-                                applicationId: input.groupRef.applicationId,
-                                workspaceId: input.groupRef.workspaceId
-                            }),
-                        config: createTopologyConfigView(),
-                        kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
-                        rttReportingDegreeLimit: 5,
-                        rttMeasurements: [],
-                        rttReplanMinimumLayoutAgeMs: 15_000,
-                        replanning: 'auto',
-                        reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
-                        nowEpochMs: 123_456
-                    }))
+                readDefaultPlanningAuthority
         },
         readPlannedLayoutFingerprint: options.readPlannedLayoutFingerprint ?? (() => Promise.resolve(null)),
+        readPendingPresenceSummaryWorkCount: options.readPendingPresenceSummaryWorkCount ?? (() => Promise.resolve(0)),
         reshapeGates: options.reshapeGates ?? { readTopologyReshapeGate: () => Promise.resolve(null) },
-        processTopologyAppInbox: options.processTopologyAppInbox ??
+        writeTopologyAppInbox: options.writeTopologyAppInbox ??
             ((_authority, reservation) => createTopologyAppInboxResult(reservation)),
         now: () => 123_456
     });
     return app;
 }
+
+function createRouteGroupStateService(
+    options: RouteAppOptions
+): graphTopologyRoutes.GraphTopologyRouteDependencies['groupStateService'] {
+    return {
+        readCurrentSnapshot: (ref: GroupRef) => {
+            options.onCurrentGroupRead?.();
+            return Promise.resolve(
+                options.group &&
+                    options.group.group.applicationId === ref.applicationId &&
+                    options.group.group.workspaceId === ref.workspaceId &&
+                    options.group.group.groupId === ref.groupId
+                    ? options.group
+                    : undefined
+            );
+        }
+    };
+}
+
+function createRouteTopologyQuery(
+    options: RouteAppOptions
+): graphTopologyRoutes.GraphTopologyRouteDependencies['topologyQuery'] {
+    return {
+        readTopologyView: options.topologyQuery?.readTopologyView ??
+            ((groupRef) =>
+                Promise.resolve({
+                    groupRef,
+                    overlayId: 'overlay',
+                    snapshot: null,
+                    acceptedSnapshot: null,
+                    config: createTopologyConfigView(),
+                    pending: null
+                })),
+        readConfig: options.topologyQuery?.readConfig ??
+            (() => Promise.resolve(createTopologyConfigView())),
+        readOverride: options.topologyQuery?.readOverride ??
+            (() => Promise.resolve(undefined))
+    };
+}
+
+const readDefaultPlanningAuthority: graphTopologyRoutes.GraphTopologyRoutePlanning['readTopologyPlanningAuthority'] = (
+    input
+) => Promise.resolve({
+    group: input.knownGroup ??
+        createGroupSnapshot(input.groupRef.groupId, ['alice'], {
+            applicationId: input.groupRef.applicationId,
+            workspaceId: input.groupRef.workspaceId
+        }),
+    config: createTopologyConfigView(),
+    kindHysteresisWidths: { meshExitWidth: 0, treeExitWidth: 0 },
+    rttReportingDegreeLimit: 5,
+    rttMeasurements: [],
+    rttReplanMinimumLayoutAgeMs: 15_000,
+    replanning: 'auto',
+    reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),
+    nowEpochMs: 123_456
+});
 
 function createTopologyConfigView() {
     const effective: EffectiveGroupTopologyConfig = {
@@ -723,8 +744,8 @@ function createTopologyConfigView() {
 }
 
 async function createTopologyAppInboxResult(
-    reservation: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1]
-): ReturnType<graphTopologyRoutes.ProcessTopologyAppInbox> {
+    reservation: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1]
+): ReturnType<graphTopologyRoutes.WriteTopologyAppInbox> {
     const command = await reservation.materialize();
     if (command.operation === 'reconfigureTopology') {
         return {
@@ -814,41 +835,57 @@ function createGroupSnapshot(
             created: createPrincipalAuditStamp(1, 'owner'),
             updated: createPrincipalAuditStamp(1, 'owner')
         }),
-        members: memberPrincipalIds.map((principalId, index) => ({
-            ...scope,
-            groupId,
-            principalId,
-            role: index === 0 ? 'owner' : 'member',
-            status: 'active',
-            joined: createPrincipalAuditStamp(1, 'owner'),
-            updated: createPrincipalAuditStamp(1, 'owner'),
-            invitedByPrincipalId: null,
-            invitationExpiresAtEpochMs: null,
-            left: null,
-            removed: null,
-            banned: null
-        })),
-        activeSessions: memberPrincipalIds.map((principalId) => ({
-            ...scope,
-            groupId,
-            principalId,
-            sessionId: `${principalId}-session`,
-            generationId: `${principalId}-generation`,
-            connectionGenerationId: `${principalId}-ws-generation`,
-            publicationKey: null,
-            drainingAtEpochMs: null,
-            generationVersion: 1,
-            connectedAtEpochMs: 1,
-            lastHeartbeatAtEpochMs: 1,
-            expiresAtEpochMs: 60_000,
-            status: 'active',
-            disconnectedAtEpochMs: null,
-            disconnectReason: null
-        })),
+        members: createGroupMembers(groupId, memberPrincipalIds, scope),
+        activeSessions: createActiveSessions(groupId, memberPrincipalIds, scope),
         memberCount: memberPrincipalIds.length,
         onlineMemberCount: memberPrincipalIds.length,
         publicationGrants: []
     };
+}
+
+function createGroupMembers(
+    groupId: string,
+    memberPrincipalIds: readonly string[],
+    scope: StateScope
+): GroupSnapshot['members'] {
+    return memberPrincipalIds.map((principalId, index) => ({
+        ...scope,
+        groupId,
+        principalId,
+        role: index === 0 ? 'owner' : 'member',
+        status: 'active',
+        joined: createPrincipalAuditStamp(1, 'owner'),
+        updated: createPrincipalAuditStamp(1, 'owner'),
+        invitedByPrincipalId: null,
+        invitationExpiresAtEpochMs: null,
+        left: null,
+        removed: null,
+        banned: null
+    }));
+}
+
+function createActiveSessions(
+    groupId: string,
+    memberPrincipalIds: readonly string[],
+    scope: StateScope
+): GroupSnapshot['activeSessions'] {
+    return memberPrincipalIds.map((principalId) => ({
+        ...scope,
+        groupId,
+        principalId,
+        sessionId: `${principalId}-session`,
+        generationId: `${principalId}-generation`,
+        connectionGenerationId: `${principalId}-ws-generation`,
+        publicationKey: null,
+        drainingAtEpochMs: null,
+        generationVersion: 1,
+        connectedAtEpochMs: 1,
+        lastHeartbeatAtEpochMs: 1,
+        expiresAtEpochMs: 60_000,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null
+    }));
 }
 
 function createPrincipalAuditStamp(atEpochMs: number, principalId: string) {
@@ -1370,9 +1407,43 @@ test('formation view carries exactly the fields the view declares', async () => 
         'managerPrincipalIds',
         'maxFormationAttempts',
         'pending',
+        'pendingPresenceSummaryWorkCount',
         'readiness',
         'remediation'
     ]);
+});
+
+test('formation view counts the room pending presence-summary work after reading the planning snapshot', async () => {
+    const reads: string[] = [];
+    const countedRefs: GroupRef[] = [];
+    const app = createRouteApp({
+        group: createGroupSnapshot('room-1', ['owner']),
+        topologyPlanning: {
+            readTopologyPlanningAuthority: (input) => {
+                reads.push('planning-snapshot');
+                return readDefaultPlanningAuthority(input);
+            }
+        },
+        readPendingPresenceSummaryWorkCount: (ref) => {
+            reads.push('presence-summary-count');
+            countedRefs.push(ref);
+            return Promise.resolve(2);
+        }
+    });
+
+    const view = await readFormationView(app);
+
+    assert.equal(view.pendingPresenceSummaryWorkCount, 2);
+    assert.deepEqual(countedRefs, [{ ...TEST_SCOPE, groupId: 'room-1' }]);
+    assert.deepEqual(reads, ['planning-snapshot', 'presence-summary-count']);
+});
+
+test('formation view reports no pending presence-summary work when the room has none queued', async () => {
+    const app = createRouteApp({ group: createGroupSnapshot('room-1', ['owner']) });
+
+    const view = await readFormationView(app);
+
+    assert.equal(view.pendingPresenceSummaryWorkCount, 0);
 });
 
 const HELD_GATE: TopologyReshapeGateState = {
@@ -1509,7 +1580,7 @@ test('room guest can read only its active room topology during the guest lease',
     const credential = await toRoomGuestCredential(room, 'ab'.repeat(32));
     const headers = { authorization: 'Bearer ' + credential.accessToken, 'x-client-id': credential.clientId };
     const snapshot = createGroupSnapshot('room-1', [credential.clientId]);
-    const members = snapshot.members.map(member => ({ ...member, guestLease: { admittedAtEpochMs: 0, expiresAtEpochMs: 9999999999999 } }));
+    const members = snapshot.members.map((member) => ({ ...member, guestLease: { admittedAtEpochMs: 0, expiresAtEpochMs: 9999999999999 } }));
     const app = createRouteApp({ group: { ...snapshot, members }, strictReadAuthorization: true, session: createIssuedSession('ordinary', 'ordinary') });
     assert.equal((await app.request(TOPOLOGY_MUTATION_BASE, { headers })).status, 200);
     assert.equal((await app.request(TOPOLOGY_MUTATION_BASE.replace('room-1', 'unrelated'), { headers })).status, 403);

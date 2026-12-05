@@ -8,7 +8,7 @@ separate application evidence.
 
 ## Construction and registration
 
-[`createDefaultALInboundRuntimeResources`](./create-default-al-inbound-message-runtime.ts)
+[`createDefaultALInboundRuntimeResources`](./create-default-al-inbound-runtime-resources.ts)
 assembles the store, clock, entry construction port, worker identity, and existing
 QueueBox engine. The WS client and server construct the runtime in
 [`WsQueueBoxClientService`](../../services/ws-queue-box-client-service.ts) and
@@ -123,8 +123,9 @@ WS server and Node keep the always-owned default.
   own 60 s schedule; this is idempotent. After the volatile pair's ordinary expiry sweep,
   that same turn can also release a canonical envelope whose direct work has completed
   ([`evictTerminalVolatileInboundMessages`](./admission/evict-terminal-volatile-inbound-messages.ts)) and
-  which no buffered slot or owed child-forwarding receipt still needs. Its owner, dedup and
-  control facts keep their original retention. A pending or queued admission write prevents
+  which no buffered slot or owed child-forwarding receipt still needs, and the owner row of an
+  unreceipted message that no control fact names. Its dedup and control facts keep their
+  original retention, and so does its live-id marker (below). A pending or queued admission write prevents
   this early release; the durable and checkpoint pairs keep their existing policy.
 - **The age limit bounds counted admissions, not tracks.** Every pair keeps an ordering
   track's snapshot for `orderingTrackTtlMs`, the repository's 1 h, the volatile pair too
@@ -208,6 +209,24 @@ a receiver keeps the row: a replay after the cap and before a deadline further o
 that names no deadline keeps the window. `semantic-key` dedup keeps the window whatever the deadline, since held
 to the deadline it would drop new messages that share the key. Memory, IndexedDB and the WS server's PostgreSQL
 store write the row through the one mutation.
+
+A copy is also `duplicate` while the message-owner row of its id and sender lives, whatever dedup key it names: another
+`semanticKey`, `msg-id+sender` after `msg-id` or the reverse, or its own key past that key's window
+([`computeALInboundPlanningObservations`](./al-inbound-planner-snapshot.ts), ruled 2026-11-29 and 2026-12-02, S7). So
+a dedup window shorter than the owner row no longer readmits the same id and sender: the windows above decide only how
+long a copy under the same key with another id, or from another sender, is dropped. The owner row lives
+`msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane. There the sweep reclaims
+an unreceipted message's owner row early, so the admission also writes a live-id marker of its id and sender
+([`al-inbound-live-id-marker.ts`](./lane/al-inbound-live-id-marker.ts), ruled 2026-12-02, "Keep a small id marker"): a
+key and the one fact a later copy reads from the owner row, whether the first admission delivered the message here (a
+repeated own ACK), in the lane's memory, never in a database, and nothing the sweep decodes. It is kept until the
+deadline plus the 30 s receipt grace and at most `msgOwnerTtlMs`; the lane's expiry sweep removes it then, so the markers are bounded by their lifetime: a receiver holds
+about (deadline + 30 s) × rate of them, 90 per unreceipted message a second for a 60 s deadline and at most 3,600 (the
+hour cap) for one that names no deadline or a longer one. An entry costs about 200 bytes (its key, its row object and its
+map slot), not the few tens of bytes the ruling's option text said; the count bound stands. The planning reads the owner
+row and, on the volatile lane, the marker in the same read session as the dedup row, on every carrier, and the commit's
+guard reads the marker again. Such a copy writes the duplicate path's rows and gets its answers, as a same-key
+duplicate does.
 
 What is partitioned per carrier is which QueueBox work rows a runtime may
 claim. [`toALInboundWorkType`](./al-inbound-work-entry.ts) types a work row
@@ -453,8 +472,9 @@ held holds its own on the same carrier as the first, so each receipt is confirme
 slot holding `collectionEntries` (256) pairs, the most its decoder reads, records no further pair, whose copy then
 draws no answer at the release.
 
-No retried copy is delivered locally twice: a copy meets the dedup row. The one admitted message is handed to the
-application again only when its own work runs twice: an ordered delivery's completion that hands the work back (below,
+No retried copy is delivered locally twice: a copy meets the dedup row, or the owner row of its id and sender. The
+one admitted message is handed to the application again only when its own work runs twice: an ordered delivery's
+completion that hands the work back (below,
 "A delivery's completion"), a crash between dispatch and completion, or a second instance that claims the work after
 the first one's lease ran out. A next hop outside the frozen audience reads complete at the origin once
 its own terminal hop-end arrives, which confirms no recipient but completes its hop in the origin's hop view, so a
@@ -1350,13 +1370,18 @@ delete-if-revision guard per written key, while the store-level re-read of the o
 runs before the transaction opens and fences nothing by itself. The arbitration rests on what the
 three share: every key the two writers of the stale-read then sequential-commit schedule arbitrate
 on — the dedup key, the supersedence latest, the ordering track, the message owner, and on the
-outbound side the supersedence latest and the sender version — is one both writers write, so the
-written-key guard decides the schedule alike on all three. The schedule module
+outbound side the sender version — is one both writers write, so the written-key guard decides the
+schedule alike on all three. The schedule module
 [`al-shared-key-arbitration.test.ts`](../../../tests/shared/alm/al-shared-key-arbitration.test.ts)
 is the proof: it runs that schedule over memory, IndexedDB and pglite for both stores and names,
 per case, the written key whose guard decides it — the dedup key, the supersedence latest, the
-ordering track, the outbound supersedence latest and the outbound sender version, which two messages of one sender,
-each on its own ordering track, share and nothing else; the same-message
+ordering track and the outbound sender version, which two messages of one sender, each on its own ordering track,
+share and nothing else. A supersedence latest is one sender's row (below), so its two writers are one sender's
+messages. On the outbound side every commit that writes a latest row fences its sender's version and moves it, so the
+version decides two writers of one key before the latest row's own guard is read; that guard decides one case alone,
+a latest row that expires between a decision's read and its commit, which moves no version
+([`outbound-supersedence-concurrency.test.ts`](../../../tests/shared/alm/outbound-supersedence-concurrency.test.ts)).
+The same-message
 case of
 [`inbound-supersedence-concurrency.test.ts`](../../../tests/shared/alm/inbound-supersedence-concurrency.test.ts)
 covers the message owner on the same three backends. An admission, send, or ACK against a different
@@ -1375,6 +1400,27 @@ outlive the owned work the same bundle writes; a bundle whose provenance expires
 rejected. For the fresh volatile pair alone, `retainUntilMs` is an upper bound: its existing
 maintenance turn can remove the full envelope earlier once no live direct work, buffered
 slot or owed child-forwarding receipt requires it. Owner and receipt facts remain held.
+
+A latest-wins message keys its supersedence rows by its sender
+([`compute-al-supersedence-observation.ts`](../compute-al-supersedence-observation.ts), the one pair of key builders
+both admission stores use): the stream's latest row is
+`<namespace>:supersedence:latest:<senderId>:<supersedenceKey>` and a replaced message's row is
+`<namespace>:supersedence:replacement:<senderId>:<msgId>`, with `msg.id.senderId` the sender, so another sender naming
+the same key, or a `replacesMsgId` naming another sender's message, writes rows of its own sender alone. The plan, the
+owner row, the wire `qos.supersedence` and diagnostics keep the key the application named. At the WS server the sender
+is the one the origin check proved; at a browser over WS, the one the server proved; over RTC, a room send's by the
+publication proof every hop verifies, and any other copy's by the channel it must arrive over. The sender id and the application's key are joined by `:`, so a sender id holding
+`:` could meet another sender's key; a session id is server-minted and fixed-format, with no `:`: `session-` and 24
+base64url characters
+([`derive-auth-mutation-id.ts`](../../../shared-server/rallar-system/auth/mutation/derive-auth-mutation-id.ts)), or
+`guest-session-` and 64 hex digits
+([`room-guest-credential.ts`](../../../shared-server/rallar-system/auth/credentials/room-guest-credential.ts)). Of the
+earlier key shapes, `supersedence:latest:<supersedenceKey>` and `supersedence:replacement:<msgId>`, rows of the old
+shapes are not migrated; one whose key begins with a sender id and `:` can be read as that sender's row until it
+expires (one 5-minute TTL). A stream's first value after the change is judged against no latest row of the new shape. The maintainer ruled the stream per sender on
+2026-11-30 ("Own streams only (Recommended)") and the row shapes on 2026-12-02 ("Re-key in approved stores
+(Recommended)", "At the store row key (Recommended)", "msg.id.senderId (Recommended)", "Key it by sender
+(Recommended)").
 
 ## Replay authority and deadlines
 

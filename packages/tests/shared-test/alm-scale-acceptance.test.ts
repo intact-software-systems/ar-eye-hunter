@@ -336,6 +336,7 @@ function createTrafficReceipt(scenario: TrafficScenario, handleId: string): Blac
             ? ['director-session']
             : confirmedPlayers,
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         attempts: 1,
         attemptOutcomes: [],

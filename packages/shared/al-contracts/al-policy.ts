@@ -85,6 +85,10 @@ export interface ALDedupOptions {
 }
 
 export interface ALSupersedenceOptions {
+    /**
+     * Scoped to the message's sender: latest-wins compares a message only with its own sender's messages of this key,
+     * so two senders naming one key keep two streams, and `replacesMsgId` reaches only the sender's own messages.
+     */
     readonly supersedenceKey?: string;
     readonly replacesMsgId?: string;
 }

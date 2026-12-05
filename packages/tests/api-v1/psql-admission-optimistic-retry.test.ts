@@ -22,22 +22,27 @@ import {
     type ALInboundAdmissionRead,
     type ALInboundAdmissionStore
 } from '@shared/alm/inbound/al-inbound-admission-store.ts';
-import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { decodeALInboundWorkEntry, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { toALOutboundOriginMessageKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import { createALOutboundAdmissionStore } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { decodeALOutboundPreparedMessage } from '@shared/alm/outbound/al-outbound-effect-validation.ts';
-import type { ALOutboundMessageRuntime, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import {
+    ALOutboundMessageRuntime,
+    type ALOutboundRuntimeStores
+} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { decodeALOutboundWorkEntry, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { toALInboundMessageKey } from '@shared/alm/inbound/al-inbound-canonical-message.ts';
 import { createPSqlAdmissionTestStorage, type PSqlAdmissionTestStorage } from '../shared-server/al-runtime/postgres/create-p-sql-admission-test-storage.ts';
+import { createOutboundTestDequeueDependencies } from '../shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import { loseInboundWritesFromNowOn } from '../shared/alm/inbound-runtime-test-fixture.ts';
 
 const AUTHENTICATED_SCOPE = { applicationId: 'app', workspaceId: 'workspace' };
@@ -58,7 +63,7 @@ describe('PSql admission optimistic retry', () => {
             maxDeliveredMarkers: undefined
         });
         const message = createInboundMessage('inbound-conflict');
-        conflictNextInboundCommit({ storage, namespace, msg: message, nowMs: Date.now });
+        conflictNextInboundCommit({ storage, namespace, msg: message, nowMs: Date.now, row: 'owner' });
 
         await expect(store.commitBundle({
             admissionExpiresAtMs: null,
@@ -135,7 +140,7 @@ describe('PSql admission optimistic retry', () => {
             return observed;
         });
         const msg = createInboundMessage('inbound-runtime-retry');
-        conflictNextInboundCommit({ storage, namespace: store.namespace, msg, nowMs: Date.now });
+        conflictNextInboundCommit({ storage, namespace: store.namespace, msg, nowMs: Date.now, row: 'envelope' });
         // The first write meets that CAS loss in the store's own transaction; every later attempt's write is lost too,
         // so the admission is retained however often its owner looks again.
         vi.spyOn(store, 'commitBundle').mockImplementationOnce(store.commitBundle.bind(store));
@@ -170,7 +175,7 @@ describe('PSql admission optimistic retry', () => {
         await restarted.ready();
         await expect.poll(() => deliveredMessageIds).toEqual([msg.id.msgId]);
         expect((await readIncoming(restartedStore, msg, Date.now())).dedupExpiresAt).toBeGreaterThan(Date.now());
-        expect((await restarted.admitIncomingMessage(msg, source)).right).toEqual({ kind: 'duplicate' });
+        expect((await restarted.admitIncomingMessage(msg, source)).right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
         expect(deliveredMessageIds).toEqual([msg.id.msgId]);
     });
 
@@ -353,7 +358,12 @@ function createInboundTestRuntime(
     deliveredMessageIds: string[],
     controls: ALMessage[]
 ): ALInboundMessageRuntime {
-    const runtime = createDefaultALInboundMessageRuntime({
+    const runtime = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'self',
+            stores,
+            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -361,8 +371,6 @@ function createInboundTestRuntime(
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
         carrier: 'ws',
-        selfPeerId: 'self',
-        stores,
         planIncomingMessage: (msg, source, observations) =>
             planALMessageHandling(msg, {
                 selfPeerId: 'self',
@@ -372,7 +380,6 @@ function createInboundTestRuntime(
                 overlayNeighborPeerIds: [],
                 ...observations
             }),
-        toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
         dispatchInboxEntry: async (entry) => {
             deliveredMessageIds.push(decodePersistedALMessage(entry.resource).id.msgId);
         },
@@ -388,15 +395,24 @@ function createInboundTestRuntime(
 function createOutboxOnlyTestRuntime(
     stores: ALOutboundRuntimeStores<ALMessage>
 ): ALOutboundMessageRuntime<ALMessage> {
-    const runtime = createDefaultALOutboundMessageRuntime({
+    const planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<ALMessage>['planOutgoingMessage'] = (msg) => ({
+        msg,
+        dropReasonCode: undefined,
+        lane: 'durable',
+        preparedMessages: []
+    });
+    const runtime = new ALOutboundMessageRuntime({
+        ...createDefaultALOutboundRuntimeResources({
+            stores,
+            decodePrepared: decodeALOutboundPreparedMessage
+        }),
+        ...createOutboundTestDequeueDependencies(planOutgoingMessage),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
-        outbox: stores.workQueue,
-        stores,
         toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
         readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
         decodePreparedMessage: decodeALOutboundPreparedMessage,
-        planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'durable', preparedMessages: [] }),
+        planOutgoingMessage,
         sendPreparedMessage: async () => {
             throw new Error('An outbox-only admission must not submit a transport send');
         }
@@ -469,24 +485,32 @@ interface ConflictingInboundCommitInput {
     readonly namespace: string;
     readonly msg: ALMessage;
     readonly nowMs: () => number;
+    /**
+     * The competitor's row the commit also writes: the message's owner row, after which every copy is a duplicate, or
+     * its canonical envelope, which leaves the message unadmitted for a later attempt.
+     */
+    readonly row: 'owner' | 'envelope';
 }
 
-function conflictNextInboundCommit({ storage, namespace, msg, nowMs }: ConflictingInboundCommitInput): void {
+function conflictNextInboundCommit({ storage, namespace, msg, nowMs, row }: ConflictingInboundCommitInput): void {
     const begin = storage.sql.begin;
+    const { msgId, senderId } = msg.id;
+    const competing = row === 'owner'
+        ? {
+            key: `${namespace}:msg-owner:${encodeURIComponent(msgId)}:${encodeURIComponent(senderId)}`,
+            value: { msgId, senderId, source: { kind: 'ws-client', peerId: senderId, authenticatedScope: AUTHENTICATED_SCOPE }, supersedenceKey: null }
+        }
+        : {
+            key: toALInboundMessageKey(namespace, { senderId, msgId }),
+            value: { msgId, senderId, msg, retainUntilMs: nowMs() + 60_000 }
+        };
     vi.spyOn(storage.sql, 'begin').mockImplementationOnce(async (write) => {
-        await storage.repository.upsert(
-            {
-                namespace,
-                key: `${namespace}:msg-owner:${encodeURIComponent(msg.id.msgId)}:${encodeURIComponent(msg.id.senderId)}`,
-                value: JSON.stringify({
-                    msgId: msg.id.msgId,
-                    senderId: msg.id.senderId,
-                    source: { kind: 'ws-client', peerId: msg.id.senderId, authenticatedScope: AUTHENTICATED_SCOPE },
-                    supersedenceKey: null
-                }),
-                expireAtTimestamp: nowMs() + 60_000
-            }
-        );
+        await storage.repository.upsert({
+            namespace,
+            key: competing.key,
+            value: JSON.stringify(competing.value),
+            expireAtTimestamp: nowMs() + 60_000
+        });
         return await begin(write);
     });
 }

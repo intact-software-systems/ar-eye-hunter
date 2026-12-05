@@ -45,6 +45,7 @@ import {
     type RtcOriginOverlayFixture
 } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import {
+    createFirstServerReceipt,
     createOutboundTestRuntimeFor,
     createServerOrderingReport,
     createServerReceipt,
@@ -309,9 +310,11 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         await sendOnRtc(origin, 'rtc-1', 1);
         const receipted = await enqueueMinted(ws, createRoomBroadcast('receipted-2', 'all-logical-recipients'));
         expect(
-            await ws.acceptServerControl(createServerReceipt(receipted, 'complete', ['b', 'c'], {
-                controlMsgId: 'receipt-complete-receipted-2',
-                confirmedRecipientPeerIds: ['b', 'c']
+            await ws.acceptServerControl(createServerReceipt({
+                message: receipted,
+                phase: 'complete',
+                expectedRecipientPeerIds: ['b', 'c'],
+                answer: { controlMsgId: 'receipt-complete-receipted-2', confirmedRecipientPeerIds: ['b', 'c'] }
             }))
         ).toEqual({ kind: 'committed' });
         expect(await ws.acceptServerControl(createServerOrderingReport(receipted, ['b', 'c']))).toEqual({ kind: 'committed' });

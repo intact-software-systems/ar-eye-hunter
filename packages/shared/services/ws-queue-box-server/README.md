@@ -106,6 +106,17 @@ as `Handoff.judgedDrops` and every other instance's send as the notice's
 A dequeue that passed the captured audience through (no filters wired, a session
 invalidation, a row admitted to no audience) hands no judgement: the authority's
 `audienceJudged` carries that one decision from `readCurrentAudience`.
+The planner reads the same decision (`ALOutboundPlanningAuthority.audienceJudged`,
+and `RepairRequest.audienceJudged` on a repair). With no cluster publisher, a
+dequeue of a frozen-audience row whose audience no re-check judged at that
+attempt plans nobody: the row completes having sent nothing and opens no receipt
+wait, and when it was admitted to a non-empty audience it is reported
+`no-current-recipient`; only the awaited-connection hold, which re-checks its one
+session, can still deliver it. That includes a row whose authority was read for
+another row (a canonical row that won). With a cluster publisher the dequeue
+sends nobody itself and each instance's send re-checks, as before. A repair of a
+frozen-audience row whose audience no re-check judged resends to nobody, with or
+without a cluster publisher, and reports nothing.
 
 ## Private receipt evidence
 
@@ -292,10 +303,22 @@ its frame's hold in flight at once, since enforcement would answer it there.
   (`isInstanceLocalRtcSignal`, injected by the middleware as `isExemptSignal`;
   none when the service is built without one), and holds a track as long as
   either lane's store keeps it (the stores' `orderingTrackTtlMs`, an hour by
-  default). A sender that holds nothing (an empty ledger, no track the stores
-  still keep, both buckets full) is evicted, at most once a minute, on a later
-  call of the gate. A control is not judged at all: the ingress passes it before
-  it resolves any policy.
+  default). The ledger counts each message id once: the inbound admission
+  answers any copy of a live id and sender as a duplicate whatever dedup key,
+  deadline or size it names, and stores nothing for it (see the inbound README's
+  [dedup retention](../../alm/inbound/README.md#dedup-retention)). A copy that
+  claims another sender id never reaches the gate: the inbound authority's origin
+  check refuses it first. A copy the gate charged can still be refused past the
+  gate without being stored (a stale ordering sequence, superseded, held by
+  another session, unmet requirements), and a later copy of that id stored in its
+  place, so a copy of a charged id raises the charge to its larger bytes and later
+  deadline, under the age and byte bounds; one no larger and no longer-lived
+  spends only the send buckets and is judged no further, so a clock that stepped
+  back cannot refuse it. The ledger holds one release per charged id, which a
+  raise moves in place, so its releases never outnumber its live messages. A sender that holds nothing
+  (an empty ledger, no track the stores still keep, both buckets full) is
+  evicted, at most once a minute, on a later call of the gate. A control is not
+  judged at all: the ingress passes it before it resolves any policy.
 
 The three wiring conditions `resolveWsQueueBoxServerMessageDeadline` states hold:
 the gates read the inbound runtime's own clock (`inboundRuntime.clock`, which the

@@ -505,8 +505,8 @@ Each question is recorded with the words it was asked in, the options offered, a
     - Answer: "Share one memory backend (Recommended)".
     - Both carriers' volatile pairs of one session use one memory backend, so the latest-value row is shared on the
       volatile lane as it is on the durable one. Slice 1 builds it.
-11. 2026-12-03, a question from slice 1's sixth fix round, decided under the maintainer's overnight instruction of
-    2026-12-02, to be confirmed. Asked: "Fallback continuity slice 1 (#1006), fix round 6. Every WS-leg send now states
+11. 2026-12-03, a question from slice 1's sixth fix round, first decided under the maintainer's overnight instruction
+    of 2026-12-02 and confirmed by the maintainer on 2026-12-03. Asked: "Fallback continuity slice 1 (#1006), fix round 6. Every WS-leg send now states
     the origin's word, plain `ws` sends included. A send whose sequence the application set past the track's head (1,
     then 300) reaches the server with a carrier prior, which reads 2 to 299 as sent over RTC and passes 300 as an
     omission; the receiver, which the server's copy gives no record, reads a gap past the repair window and invokes its
@@ -527,7 +527,10 @@ Each question is recorded with the words it was asked in, the options offered, a
         receiver, which changes the matrix row a gate asserts; not decided overnight.
     - Taken: "A skipping send states no word". A hand-over mints nothing and keeps the word its RTC admission gave its
       sequence.
-12. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
+    - Answer: "Skipping send: no word (Recommended)".
+    - That is the option recorded above as "A skipping send states no word (Recommended)", as built.
+12. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+    maintainer on 2026-12-03. Question: "T1
     slice 2 (#1030). In a cluster one instance dequeues a WS-leg row, and that instance rarely holds the origin's
     socket. The report is live only (ruling 2), so it cannot go through the control outbox, which writes a row. Where
     should the report be sent from?"
@@ -543,7 +546,10 @@ Each question is recorded with the words it was asked in, the options offered, a
       (`al-ordering-report:<fnv1a64(origin, msgId)>`), so a repeat is the same report and moves nothing.
     - Cost if wrong: a cluster bridge that sends a control it did not dequeue; reverting it is one call, and the
       reports then reach only an origin on the dequeuing instance.
-13. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
+    - Answer: "Every instance (Recommended)", the option recorded above as "Every instance, from the row's cluster
+      notice (Recommended)", as built.
+13. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+    maintainer on 2026-12-03. Question: "T1
     slice 2 (#1030). Ruling 1 says the browser asks for the report on every ordered room send its WS leg carries under
     `rtc-with-ws-fallback`. But every WS first admission of a sequenced room send on a shared head (plain `ws` and
     `ws-then-rtc` too) adds its sequence to the room floor, and only a report takes it off. Which sends should ask?"
@@ -567,7 +573,14 @@ Each question is recorded with the words it was asked in, the options offered, a
         rest retained); reports add about 3 % to its conflicts.
     - Cost if wrong: one live control per WS-leg sequenced room row outside the strategy; narrowing it later means a
       floor rule for sends that ask no report.
-14. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed. Question: "T1
+    - Answer: "Every WS-leg copy (Recommended)", the option recorded above as "Every WS-leg copy that states the
+      origin's word (Recommended)", as built. Put to the maintainer in the AppInbox rule's words: "This writes outside
+      AppInbox: each report the origin page receives is one control admission and one commit that writes a
+      `sent-position` row per reached recipient in the page's own alm-outbound-admission store, on the transport
+      admission path, which departs from the rule that every incoming database mutation goes through AppInbox; the
+      wider the set of sends that ask, the more such commits. What AppInbox would cost instead: not measured."
+14. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+    maintainer on 2026-12-03. Question: "T1
     slice 2 (#1030). The server's receipt and its ordering report each had a builder in `al-control.ts`
     (`newALReceiptControlMessage`, `newALOrderingReportControlMessage`), which left the file at 12 runtime value exports
     (the changed-style gate's responsibility-count threshold). `@shared/mod.ts` re-exports the whole file. Should the
@@ -585,9 +598,11 @@ Each question is recorded with the words it was asked in, the options offered, a
     - Taken: "One builder, `newALServerControlMessage(id, control)`".
     - Cost if wrong: a consumer outside this repository that imports `newALReceiptControlMessage` from `@shared/mod.ts`
       no longer finds it. Restoring it is one exported function, which takes the file back to 12 exports.
+    - Answer: "One builder (Recommended)", the option recorded above as "One builder,
+      `newALServerControlMessage(id, control)` (Recommended)", as built.
 
-15. 2026-12-03, decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed; corrected and
-    re-decided in the final small round the same day. Question: "T1 slice 2 (#1030). The ordering report's commit was
+15. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02, corrected and re-decided in
+    the final small round the same day, and confirmed by the maintainer on 2026-12-03. Question: "T1 slice 2 (#1030). The ordering report's commit was
     fenced on the sender, so it conflicted with every concurrent admission of the same sender on any track. Only
     reports write the shared `ordering-head` sent positions (`compute-al-outbound-ordering-report-admission.ts`);
     recording admissions write their pair's own namespace (`al-outbound-admission-mutations.ts`,
@@ -629,6 +644,22 @@ Each question is recorded with the words it was asked in, the options offered, a
     - The benchmark is committed as `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`,
       skipped unless `RALLAR_ORDERING_REPORT_COST_MEASUREMENT=1`; the unit lane selects it, so it needs no
       `tests/manual-suites.json` entry (the registry owns only files no CI command selects).
+    - Answer: "Fence only dropped ones (Recommended)", the option recorded above as "Fence the sender only for a report
+      whose sequence the floor dropped (Recommended, taken)", as built.
+16. 2026-12-03, the registry entry of slice 1 (#1006), put by the controller session to the maintainer. Numbered 16
+    because slice 2's branch already holds 12 to 15. Asked: "#1006 (T1 slice 1, fallback continuity) adds one entry to
+    docs/app-inbox-direct-write-registry.md and its pins: the row family `toALOutboundSentPositionTrackPrefix`, class
+    transport-direct, store alm-outbound-admission. Do you accept that registry entry? What I checked on its head
+    ce25559c6: the function is a key prefix for the `sent-position` rows, whose family is already on main
+    (`toALOutboundSentPositionKey`); it is used in one place, the admission reads (al-outbound-admission-reads.ts:876),
+    and in a key decoder, never in a write; `check:direct-writes` reports +1 −0 ~0, that entry alone, and fails without
+    it because the check records every exported key builder of the store. So by my reading this adds no new, moved or
+    widened write outside AppInbox; the check does not see everything, so that is a reading, not a proof."
+    - Options:
+      - "Accept the entry (Recommended)"
+      - "No entry: make it private"
+      - "Hold #1006"
+    - Answer: "Accept the entry (Recommended)".
 
 ### The design after `main` moved (2026-12-02, `7ed657d10`)
 
@@ -759,6 +790,31 @@ Merge with #1005 (every ordinary RTC room send signed, `main` 9fb620a18, 2026-12
 - **The parked inbound admission still compares re-sent copies without the origin's word.** #1005 deleted the
   readmission and the owner row's `originAuthenticated` mark but did not touch the comparison; a re-send from the
   stored row carries the same stored proof.
+
+Merge with main 02e623473 (A7, R10, P4, 2026-12-03):
+
+- **An origin refusal takes no track turn and mints nothing (A7).** The dispatch reads the advertised topic policy and
+  the cached publish grant before any leg; a refused send settles at once, outside its track's order, and the
+  outbound runtime, which mints at admission, never sees it. So a refused lower send holds no track run and leaves no
+  sequence the WS server waits on: the next WS send takes the next sequence. A handed-over leg whose WS re-admission
+  the origin then refuses (its grant revoked meanwhile) ends alone, `rejected`; its WS leg wrote no sent row, so the
+  next WS send's carrier prior names no WS sequence below it. Pinned in `browser-message-track-hand-over.test.ts`,
+  each red when the refused leg takes its track's turn or the re-admission ignores the refusal.
+- **A terminal NACK on a handed-over send ends that send alone (R10 rule 2).** Over WS the trusted server's terminal
+  NACK ends the whole send it names, as on `main`; the lower legs taken with it (`track-order`) and later sends of the
+  track keep their receipt rows. A recipient's late RTC terminal NACK of a handed-over send is refused on RTC, where the
+  message ended at its hand-over, and ends nothing of its WS leg. Pinned in `al-outbound-ws-leg-origin-record.test.ts`;
+  the late NACK's pin is red without the ended-message control check. Settlements are keyed by msgId throughout, so
+  no code path joins the legs of a track at control admission.
+- **P4's control turn shares no path with the track turn.** P4 admits only a control or a receipt in the WS or RTC
+  lane batch's turn (`ALWorkHandler.runInTurn`); the track turn (`KeyedSerialRuns`, 10.5 s) wraps only the dispatch's
+  WS first admissions and hand-overs, whose awaits (the RTC admission, the RTC hand-over, the WS enqueue) never go
+  through `runInTurn`. A control's settlement reaches the registry synchronously and starts a hand-over with `void`,
+  so no control turn waits on a track turn and no track turn waits on a control turn: no deadlock and no double hold,
+  each bound runs on its own timer. A receipt P4 defers by up to one batch step (3 s) only makes the carrier-prior
+  walk name a lower WS send the server already answered, which a server that kept the track passes and one that lost
+  it asks for once: conservative, never a reordering. Not pinned by a test, since no shared path exists.
+- The bundles crossed both budgets: 345.0 and 448.1 KiB, raised to 346 and 449.
 
 Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
 dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
@@ -1062,17 +1118,13 @@ Final small round (2026-12-03, on `9319bb10d`):
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
 changes browser code measures both bundle budgets after merging `main`:
 
-- the facade `browser/rallar.ts` measured 342.4 of 343 KiB on slice 1 merged with `main` bd0b69b55 (main's budget is 341),
-  and 343.6 of 344 KiB on slice 2 merged with slice 1;
-- the headless agent measured 445.1 of 446 KiB on the same tree (main's budget is 444), and 446.2 of 447 KiB on slice 2
-  merged with slice 1;
-- on slice 2 merged with `main` 1990046cb the facade measured 345.2 of 346 KiB (main's budget is 343) and the headless
-  agent 448.2 of 449 KiB (main's budget is 445);
-- the facade measured 343.9 of 345 KiB on slice 1 merged with `main` 9fb620a18 (main's budget is 343; 344.1 merged with
-  c1f7ff893), and the headless agent 446.9 of 448 KiB on the same tree (main's budget is 445; 447.2 merged with
-  c1f7ff893);
-- on slice 2 merged with slice 1 ce25559c6 (which carries `main` 9fb620a18) the facade measured 344.8 of 345 KiB and the
-  headless agent 447.7 of 448 KiB, slice 1's budgets, so slice 2 lowered its own 346 and 449 to them.
+- the facade `browser/rallar.ts` measured 348.250 KiB (356,608 bytes) on slice 1 merged with `main` fb1812882,
+  against main's budget of 346.2, so its budget is 348.3, to the tenth `main` now uses (347.12 merged with 34b7e7ed4,
+  345.95 with ea5e6e0e2, 345.8 with d3c6abf17, 345.7 with 1d2af9433, 345.6 with 6104ed608, 345.0 with 02e623473, 343.9
+  with 9fb620a18, 344.1 with c1f7ff893);
+- the headless agent measured 451.677 KiB on the same tree, against main's budget of 449.6, so its budget is 451.7
+  (450.005 merged with 34b7e7ed4, 449.03 with ea5e6e0e2, 449.0 with d3c6abf17, 448.7 with 1d2af9433, 448.8 with
+  6104ed608, 448.1 with 02e623473, 446.9 with 9fb620a18, 447.2 with c1f7ff893).
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 

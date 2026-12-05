@@ -33,7 +33,7 @@ import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.t
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -58,7 +58,6 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { advanceUntil } from '../../shared/advance-until.ts';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import {
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
@@ -651,8 +650,7 @@ function createReceiptLoopOrigin(
         deliveries: owners.registry,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined,
-        grantedTopics: NO_RTC_GRANTED_TOPICS
+        readPublicationPermissions: () => undefined
     });
     const message = createReceiptLoopMessage(expectation);
     const delivery: BrowserRallarMessageDispatch.Delivery = {

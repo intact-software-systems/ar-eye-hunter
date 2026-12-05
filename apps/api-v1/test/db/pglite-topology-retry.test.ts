@@ -137,7 +137,9 @@ test(
             const createRouteApp = (service: TopologyInboxService) => {
                 const app = createTracedApiTestApp();
                 graphTopologyRoutes.registerGraphTopologyRoutes(app, {
-        isTemporaryGroupAvailable: async () => { throw new Error('Unexpected temporary room availability read'); },
+                    isTemporaryGroupAvailable: async () => {
+                        throw new Error('Unexpected temporary room availability read');
+                    },
                     strictReadAuthorization: false,
                     groupStateService: {
                         readCurrentSnapshot: (ref) => groupRepository.readSnapshot(ref)
@@ -148,11 +150,12 @@ test(
                     },
                     topologyQuery: topologyRuntime.query,
                     topologyPlanning: topologyRuntime.planning,
-                    processTopologyAppInbox: (authSession, enqueue) => graphTopologyRoutes.processTopologyAppInbox(service, authSession, enqueue),
+                    writeTopologyAppInbox: (authSession, enqueue) => graphTopologyRoutes.writeTopologyAppInbox(service, authSession, enqueue),
                     requireApiAuthSession: () => Promise.resolve(authority),
                     adminClientIds: [],
                     readLifecyclePolicy: () => Promise.resolve({ status: 'absent' as const }),
                     readPlannedLayoutFingerprint: () => Promise.resolve(null),
+                    readPendingPresenceSummaryWorkCount: () => Promise.resolve(0),
                     reshapeGates: { readTopologyReshapeGate: () => Promise.resolve(null) },
                     now: () => nowEpochMs
                 });

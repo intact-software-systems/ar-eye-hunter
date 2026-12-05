@@ -3,7 +3,6 @@ import { isALControlTypeId } from '../al-contracts/al-control-type-ids.ts';
 import { decodePersistedALMessage } from '../al-contracts/al-message-persistence-validation.ts';
 import {
     ALMessageHandlingPlan,
-    ALQosEffectivePolicy,
     ALQosInputProvider,
     ALQosNormalizationInput,
     ALQosNormalizationResult,
@@ -41,7 +40,6 @@ import {
 import {
     decodeALOutboundTransportMessage,
     reconstructALOutboundTransportMessage,
-    toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
@@ -93,6 +91,12 @@ import {
     type RtcCarrierGapAdmission,
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
+import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
+import {
+    toRtcNoDispatchReason,
+    toRtcPlannedOutboundDispatch,
+    toRtcUnaddressedDispatchPlan
+} from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
 import { isRtcOriginRouteUnavailable } from './is-rtc-origin-route-unavailable.ts';
 import {
@@ -126,7 +130,6 @@ import { toALLayoutPlanningContext } from './room-authority/to-al-layout-plannin
 import { RtcOutboundSubmission } from './rtc-outbound-submission.ts';
 import { toALOutboundDropReasonCodeFromHandlingPlan } from './to-al-outbound-drop-reason-code-from-handling-plan.ts';
 import { toRtcControlHandoffError } from './to-rtc-control-handoff-error.ts';
-import { toRtcNoRouteDispatchPlan } from './to-rtc-no-route-dispatch-plan.ts';
 import { toRtcSentPositionRecordingPlan } from './to-rtc-sent-position-recording-plan.ts';
 import {
     computeRtcBroadcastScopeRefusal,
@@ -149,6 +152,29 @@ type RtcOutgoingPlanStage = 'admission' | 'dequeue' | 'replan' | 'hand-over';
 
 /** The plans that re-send a stored own message: each re-reads the origin's publish grant on a granted topic (S3-R8). */
 const RTC_STORED_SEND_STAGES: ReadonlySet<RtcOutgoingPlanStage> = new Set(['replan', 'dequeue']);
+
+type RtcOutboundCarrierHooks = Pick<
+    ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>,
+    | 'carrier'
+    | 'recipientAuthentication'
+    | 'decodePreparedMessage'
+    | 'dequeue'
+    | 'toOutboxEntry'
+    | 'readMessageFromEntry'
+>;
+
+type RtcOutboundMessageHooks = Pick<
+    ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>,
+    | 'planOutgoingMessage'
+    | 'planDequeuedMessage'
+    | 'signAdmittedMessage'
+    | 'afterDequeueAdmission'
+    | 'readPendingAdmissionAuthority'
+    | 'readDequeuedAdmissionAuthority'
+    | 'isRelayForward'
+    | 'sendPreparedMessage'
+    | 'planRepairMessage'
+>;
 
 /** An origin plan's message as carried and as its sender gave it, its policy, and whether it re-sends a stored copy. */
 interface RtcOriginRefusalInput {
@@ -296,52 +322,72 @@ export class WebRtcOverlayMulticastManager {
             qosProvider: dependencies.qosProvider,
             diagnostics: dependencies.outboundDiagnostics
         });
-        this.outboundRuntime = new ALOutboundMessageRuntime<ALOutboundTransportMessage>(
-            {
-                ...dependencies.outboundRuntime,
-                carrier: 'rtc',
-                recipientAuthentication: createRtcRecipientAuthentication({
-                    crypto: dependencies.publicationCrypto,
-                    groupCache: dependencies.groupCache,
-                    nowEpochMs: () => this.clock.nowMs()
-                }),
-                decodePreparedMessage: decodeALOutboundTransportMessage,
-                dequeue: {
-                    types: WebRtcOverlayMulticastManager.OUTBOX_DEQUEUE_TYPES,
-                    resilience: dependencies.dequeueResilience
-                },
-                toOutboxEntry: (msg) =>
-                    QueueBoxUtilities.toResourceEntryFromMsg(
-                        msg,
-                        WebRtcOverlayMulticastManager.ENQUEUE_TYPE,
-                        dependencies.creationNow()
-                    ),
-                readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
-                // A plan without authority is a new admission's; a retained message is planned with its captured one.
-                planOutgoingMessage: (msg, authority) =>
-                    this.planOutgoingMessage(msg, authority === undefined ? 'admission' : 'replan'),
-                planDequeuedMessage: (msg) => this.planOutgoingMessage(msg, 'dequeue'),
-                signAdmittedMessage: async (msg) => await this.#publications.signAdmitted(msg),
-                afterDequeueAdmission: undefined,
-                readPendingAdmissionAuthority: async (message, prepared) =>
-                    this.readPendingAdmissionAuthority(message, prepared),
-                readDequeuedAdmissionAuthority: async (message) => this.readPendingAdmissionAuthority(message, []),
-                sendPreparedMessage: async (prepared, _phase, lifecycle) =>
-                    await this.sendPreparedMessage(
-                        reconstructALOutboundTransportMessage(prepared, lifecycle.canonicalMessage),
-                        lifecycle,
-                        prepared.ingressPeerId
-                    ),
-                planRepairMessage: async (msg, request) =>
-                    this.#publications.planRepair(
-                        msg,
-                        request,
-                        (isTargetAdmitted) => this.planRepairMessage(msg, request, isTargetAdmitted)
-                    ),
-                diagnostics: dependencies.outboundDiagnostics,
-                settlements: dependencies.outboundSettlements
-            }
-        );
+        this.outboundRuntime = this.createOutboundRuntime(dependencies);
+    }
+
+    private createOutboundRuntime(
+        dependencies: WebRtcOverlayMulticastManager.Dependencies
+    ): ALOutboundMessageRuntime<ALOutboundTransportMessage> {
+        return new ALOutboundMessageRuntime<ALOutboundTransportMessage>({
+            ...dependencies.outboundRuntime,
+            ...this.createOutboundCarrierHooks(dependencies),
+            ...this.createOutboundMessageHooks(),
+            diagnostics: dependencies.outboundDiagnostics,
+            settlements: dependencies.outboundSettlements
+        });
+    }
+
+    private createOutboundCarrierHooks(
+        dependencies: WebRtcOverlayMulticastManager.Dependencies
+    ): RtcOutboundCarrierHooks {
+        return {
+            carrier: 'rtc',
+            recipientAuthentication: createRtcRecipientAuthentication({
+                crypto: dependencies.publicationCrypto,
+                groupCache: dependencies.groupCache,
+                nowEpochMs: () => this.clock.nowMs()
+            }),
+            decodePreparedMessage: decodeALOutboundTransportMessage,
+            dequeue: {
+                types: WebRtcOverlayMulticastManager.OUTBOX_DEQUEUE_TYPES,
+                resilience: dependencies.dequeueResilience
+            },
+            toOutboxEntry: (msg) =>
+                QueueBoxUtilities.toResourceEntryFromMsg(
+                    msg,
+                    WebRtcOverlayMulticastManager.ENQUEUE_TYPE,
+                    dependencies.creationNow()
+                ),
+            readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource)
+        };
+    }
+
+    private createOutboundMessageHooks(): RtcOutboundMessageHooks {
+        return {
+            // A plan without authority is a new admission's; a retained message is planned with its captured one.
+            planOutgoingMessage: (msg, authority) =>
+                this.planOutgoingMessage(msg, authority === undefined ? 'admission' : 'replan'),
+            planDequeuedMessage: (msg) => this.planOutgoingMessage(msg, 'dequeue'),
+            signAdmittedMessage: async (msg) => await this.#publications.signAdmitted(msg),
+            afterDequeueAdmission: undefined,
+            readPendingAdmissionAuthority: async (message, prepared) =>
+                this.readPendingAdmissionAuthority(message, prepared),
+            readDequeuedAdmissionAuthority: async (message) => this.readPendingAdmissionAuthority(message, []),
+            // A forward's copies keep the hop it arrived from; the session's own sends name none.
+            isRelayForward: (prepared) => prepared.some((copy) => copy.ingressPeerId !== null),
+            sendPreparedMessage: async (prepared, _phase, lifecycle) =>
+                await this.sendPreparedMessage(
+                    reconstructALOutboundTransportMessage(prepared, lifecycle.canonicalMessage),
+                    lifecycle,
+                    prepared.ingressPeerId
+                ),
+            planRepairMessage: async (msg, request) =>
+                this.#publications.planRepair(
+                    msg,
+                    request,
+                    (isTargetAdmitted) => this.planRepairMessage(msg, request, isTargetAdmitted)
+                )
+        };
     }
 
     getOrCreateMulticaster(overlayId: OverlayId): WebRtcOverlayMulticaster {
@@ -813,16 +859,8 @@ export class WebRtcOverlayMulticastManager {
     private computeOriginRefusal(
         input: RtcOriginRefusalInput
     ): Either<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage> {
-        const { msg, original, policy, storedSend } = input;
-        return computeRtcBroadcastScopeRefusal(msg)
-            .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
-                (refusal) => Either.ofLeft(refusal),
-                (carried) => computeRtcExclusiveRefusal(carried, original, policy.effective)
-            )
-            .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
-                (refusal) => Either.ofLeft(refusal),
-                (carried) => this.#publications.computeOriginRefusal({ carried, original, storedSend })
-            )
+        const { original, policy } = input;
+        return this.computeOriginCarriageRefusal(input)
             .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
                 (refusal) => Either.ofLeft(refusal),
                 (carried) =>
@@ -838,21 +876,42 @@ export class WebRtcOverlayMulticastManager {
             )
             .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
                 (refusal) => Either.ofLeft(refusal),
-                (frozen) =>
-                    computeRtcReceiptKeyRefusal({
-                        msg: frozen,
-                        original,
-                        effective: policy.effective,
-                        room: this.readOutboundObservation(frozen).room,
-                        canVerify: this.canVerify,
-                        storedSend,
-                        nowMs: this.clock.nowMs()
-                    })
+                (frozen) => this.computeOriginReceiptKeyRefusal(frozen, input)
             )
             .flatMap(
                 (refusal) => Either.ofLeft(refusal),
                 (carried) => computeRtcLeaderRefusal(carried, original)
             );
+    }
+
+    /** Whether the RTC carrier may carry the send at all: its broadcast scope, its exclusivity and its publication. */
+    private computeOriginCarriageRefusal(
+        { msg, original, policy, storedSend }: RtcOriginRefusalInput
+    ): Either<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage> {
+        return computeRtcBroadcastScopeRefusal(msg)
+            .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
+                (refusal) => Either.ofLeft(refusal),
+                (carried) => computeRtcExclusiveRefusal(carried, original, policy.effective)
+            )
+            .flatMap<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage>(
+                (refusal) => Either.ofLeft(refusal),
+                (carried) => this.#publications.computeOriginRefusal({ carried, original, storedSend })
+            );
+    }
+
+    private computeOriginReceiptKeyRefusal(
+        frozen: ALMessage,
+        { original, policy, storedSend }: RtcOriginRefusalInput
+    ): Either<ALOutboundDispatchPlan<ALOutboundTransportMessage>, ALMessage> {
+        return computeRtcReceiptKeyRefusal({
+            msg: frozen,
+            original,
+            effective: policy.effective,
+            room: this.readOutboundObservation(frozen).room,
+            canVerify: this.canVerify,
+            storedSend,
+            nowMs: this.clock.nowMs()
+        });
     }
 
     private planOriginatingDispatch(
@@ -863,7 +922,7 @@ export class WebRtcOverlayMulticastManager {
         const alreadyOwned = stage === 'dequeue';
         const context = availability.kind === 'available' ? availability.context : undefined;
         if (!msg.targets) {
-            return this.toUnaddressedDispatchPlan(msg, this.readOutgoingQosPolicy(msg, context).effective);
+            return toRtcUnaddressedDispatchPlan(msg, this.readOutgoingQosPolicy(msg, context).effective);
         }
         if (msg.targets.mode === 'unicast') {
             return this.planOutboundDispatch(msg, this.planDirectDispatch(msg));
@@ -1001,30 +1060,6 @@ export class WebRtcOverlayMulticastManager {
         );
     }
 
-    private toUnaddressedDispatchPlan(
-        msg: ALMessage,
-        effective: ALQosEffectivePolicy
-    ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
-        if (!msg.forwarding?.nextHopPeerIds?.length) {
-            return {
-                dropReason: `Skipping RTC outbound message ${msg.id.msgId} without targets or next hop`,
-                dropReasonCode: 'no-route',
-                lane: 'volatile',
-                msg,
-                preparedMessages: []
-            };
-        }
-        return {
-            dropReasonCode: undefined,
-            lane: resolveALOutboundStoreDurability(effective.durability.algo),
-            msg,
-            preparedMessages: [toALOutboundTransportMessage(msg)],
-            ackTracking: toALOutboundAckTrackingPlan(effective, msg.forwarding.nextHopPeerIds),
-            repairTracking: toALOutboundRepairTrackingPlan(effective),
-            supersedenceTracking: toALOutboundSupersedenceTrackingPlan(effective, msg)
-        };
-    }
-
     private planOutboundDispatch(
         msg: ALMessage,
         plan: OverlayMulticastDispatchPlan
@@ -1042,7 +1077,7 @@ export class WebRtcOverlayMulticastManager {
 
         if (plan.transportMessages.length === 0) {
             return {
-                dropReason: this.describeNoDispatchReason(plan),
+                dropReason: toRtcNoDispatchReason(plan),
                 // A repair request has a real (if unimplemented) route; only the no-transport default is routeless.
                 dropReasonCode: plan.handlingPlan.repair.enabled ? 'planner-drop' : 'no-route',
                 lane: 'volatile',
@@ -1062,27 +1097,7 @@ export class WebRtcOverlayMulticastManager {
             };
         }
 
-        return {
-            dropReasonCode: undefined,
-            lane: resolveALOutboundStoreDurability(plan.handlingPlan.effective.durability.algo),
-            msg,
-            preparedMessages: plan.transportMessages.map(toALOutboundTransportMessage),
-            receiptNextHopPeerIds: plan.transportMessages.flatMap((message) =>
-                message.forwarding?.nextHopPeerIds ?? []
-            ),
-            ackTracking: toALOutboundAckTrackingPlan(
-                plan.handlingPlan.effective,
-                plan.transportMessages
-                    .map((message) => message.forwarding?.nextHopPeerIds?.[0])
-                    .filter((peerId): peerId is string => peerId !== undefined)
-            ),
-            retryTracking: toALOutboundRetryTrackingPlan(plan.handlingPlan.effective),
-            repairTracking: toALOutboundRepairTrackingPlan(plan.handlingPlan.effective),
-            supersedenceTracking: toALOutboundSupersedenceTrackingPlan(
-                plan.handlingPlan.effective,
-                plan.transportMessages[0]
-            )
-        };
+        return toRtcPlannedOutboundDispatch(msg, plan);
     }
 
     private readMissingImmediatePeer(plan: OverlayMulticastDispatchPlan): string | undefined {
@@ -1092,15 +1107,6 @@ export class WebRtcOverlayMulticastManager {
         return plan.transportMessages
             .map((message) => message.forwarding?.nextHopPeerIds?.[0])
             .find((peerId) => peerId !== undefined && !this.connectionService.readPeer(peerId)?.channel);
-    }
-
-    private describeNoDispatchReason(plan: OverlayMulticastDispatchPlan): string {
-        if (plan.handlingPlan.repair.enabled) {
-            return `Repair requested via ${plan.handlingPlan.repair.algo} but not implemented in RTC multicast manager: ` +
-                `${plan.handlingPlan.repair.reason ?? 'No reason provided'}`;
-        }
-
-        return 'Skipping RTC outbound dispatch without planned transport messages';
     }
 
     private async sendPreparedMessage(
@@ -1124,6 +1130,14 @@ export class WebRtcOverlayMulticastManager {
             ingressPeerId,
             msg.forwarding?.nextHopPeerIds?.[0]
         );
+        return this.toAdmissionSendRefusal(admission, ingressPeerId, lifecycle) ?? this.submission.send(msg, lifecycle);
+    }
+
+    private toAdmissionSendRefusal(
+        admission: RtcRoomSnapshotAdmission,
+        ingressPeerId: string | null,
+        lifecycle: ALOutboundMessageRuntime.SendLifecycle
+    ): ALOutboundPreparedSendResult | undefined {
         // An admitted origin keeps its captured edge until its own deadline. Current topology
         // still denies native submission; a later attempt must pass this same authority check.
         if (
@@ -1142,7 +1156,7 @@ export class WebRtcOverlayMulticastManager {
         if (admission.kind === 'unauthorized') {
             return { status: 'no-targets', submissionAttempted: false, reason: admission.reason };
         }
-        return this.submission.send(msg, lifecycle);
+        return undefined;
     }
 
     private readPendingAdmissionAuthority(
@@ -1234,9 +1248,23 @@ export class WebRtcOverlayMulticastManager {
             return undefined;
         }
 
+        const admission = this.readTargetedRepairAdmission(msg, peerId);
+        if (admission.kind === 'unauthorized' || admission.kind === 'pending') {
+            return {
+                dropReason: admission.kind === 'pending' ? 'not-yet-in-sync' : 'unauthorized',
+                dropReasonCode: admission.kind === 'pending' ? 'not-yet-in-sync' : 'unauthorized',
+                lane: 'volatile',
+                msg,
+                preparedMessages: []
+            };
+        }
+        return this.planTargetedRepairCopy(msg, peerId, repair);
+    }
+
+    private readTargetedRepairAdmission(msg: ALMessage, peerId: string): RtcRoomSnapshotAdmission {
         const roomRef = readALTargetGroupRef(msg);
         const { overlayId, layoutChanges } = this.readOutboundObservation(msg);
-        const admission = computeRtcRoomSnapshotAdmission({
+        return computeRtcRoomSnapshotAdmission({
             message: msg,
             snapshot: roomRef ? this.readGroupSnapshotByRef(roomRef) : undefined,
             overlay: overlayId ? this.overlayCache.read(overlayId) : undefined,
@@ -1247,15 +1275,13 @@ export class WebRtcOverlayMulticastManager {
             ingressHopVerdict: 'judged',
             nowMs: this.clock.nowMs()
         });
-        if (admission.kind === 'unauthorized' || admission.kind === 'pending') {
-            return {
-                dropReason: admission.kind === 'pending' ? 'not-yet-in-sync' : 'unauthorized',
-                dropReasonCode: admission.kind === 'pending' ? 'not-yet-in-sync' : 'unauthorized',
-                lane: 'volatile',
-                msg,
-                preparedMessages: []
-            };
-        }
+    }
+
+    private planTargetedRepairCopy(
+        msg: ALMessage,
+        peerId: string,
+        repair: ALOutboundRepairTrackingPlan
+    ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
         const normalized = this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg));
         return {
             dropReasonCode: undefined,

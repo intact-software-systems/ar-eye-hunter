@@ -131,6 +131,7 @@ function openShot(payload: ScaleWirePayload, starts: ShotStart[]): RallarMessage
             expectedRecipientPeerIds: ['director-session'],
             confirmedRecipientPeerIds: ['director-session'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true,
             traceId: 'trace-alm-scale-cadence'
@@ -795,6 +796,7 @@ class ScaleCohort {
             expectedRecipientPeerIds: expected,
             confirmedRecipientPeerIds: confirmed,
             unconfirmedRecipientPeerIds: unconfirmed,
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: unconfirmed.length === 0,
             traceId: 'trace-alm-scale-cadence'
@@ -1026,6 +1028,7 @@ it.each([
                 expectedRecipientPeerIds: ['director-session'],
                 confirmedRecipientPeerIds: ['director-session'],
                 unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete: true,
                 traceId: 'trace-alm-scale-cadence'

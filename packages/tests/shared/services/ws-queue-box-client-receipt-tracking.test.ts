@@ -109,6 +109,7 @@ describe('WS client receipt tracking for a receiver room send', () => {
             expectedRecipientPeerIds: ['b', 'c'],
             confirmedRecipientPeerIds: ['b'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: ['c'],
             complete: true
         });
@@ -493,6 +494,7 @@ describe('WS client receipt admission edges', () => {
                 expectedRecipientPeerIds: ['b', 'c'],
                 confirmedRecipientPeerIds: confirmed,
                 unconfirmedRecipientPeerIds: unconfirmed,
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete
             },

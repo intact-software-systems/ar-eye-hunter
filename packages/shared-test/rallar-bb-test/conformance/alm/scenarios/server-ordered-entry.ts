@@ -22,14 +22,24 @@ import {
 import { toCommandId, toConnectionName } from '../alm-conformance-step-identities.ts';
 import { toAlmCellRequestId, toAlmCellRequestIdSuffix } from '../cell/to-alm-cell-request-id.ts';
 import { toPrincipalPlaceholder } from '../resolve-alm-conformance-principals.ts';
+import { toCueStep } from './receipted-audience.ts';
+import { SUBSCRIPTION_ABSENCE_MS } from './topic-subscription/topic-subscription-budgets.ts';
+import {
+    toCueListenCommands,
+    toCueSendCommands,
+    toCueWait
+} from './topic-subscription/topic-subscription-publications.ts';
 
 const PRINCIPAL_WRITE_COUNT = 3;
+const PRINCIPAL_WRITE_PREFIX = 'profile-';
+const WRITTEN_CUE = 'written';
 const PRINCIPAL_WRITE_TIMEOUT_MS = 5_000;
 const ORDERING_POSITION = 'ordering-position';
 
 /**
  * The server orders a principal's client-state events on its own producer track, and a principal's event reaches its
- * own sessions and every co-member's. The sender writes its principal three times.
+ * own sessions only: a co-member learns the principal's change through the co-member view, never the event. The
+ * sender writes its principal three times.
  * The lane starts the sender last and each recipient only once its connect barrier released
  * (`runRecipesOnAgents` with `toStartOrder` in `tests/playwright/rallar-black-box/full-stack-agent-run.ts`,
  * `startRecipientRecipeRun` in `tests/playwright/rallar-black-box/full-stack-helpers.ts`), so in the family's first
@@ -37,12 +47,12 @@ const ORDERING_POSITION = 'ordering-position';
  * session enters above seq 1, prior 0, the nonzero-entry witness that before Slice 5 read a gap from 1. The exact seq
  * is not the cell's: on one API the track also carries every earlier lane connect of the principal.
  * The sibling, the principal's second session, enters the same track, prior 0, at its session's first copy on it.
- * The receiver, a co-member of another principal, enters the sender principal's track, prior 0, at its session's first
- * copy on it.
  * The prior-0 entry is a fact of the session, which outlives the cell (the rule at `toCellHistoryMarkedCommands`), so
  * the entry wait reads the page's whole history, matched on the track of the cell's own arrival: an earlier cell's
- * entry satisfies it, so it does not show that this cell's connects produced one. No page states `before-entry` in the
- * window after the last write's copy arrived.
+ * entry satisfies it, so it does not show that this cell's connects produced one. Neither page states `before-entry`
+ * in the window after the last write's copy arrived.
+ * The receiver, a session of another principal in the same room, waits for the sender's cue that its writes arrived
+ * and hears no client-state event of the sender's principal in the cell.
  */
 export const serverOrderedEntry: AlmConformanceScenarioDefinition = {
     scenarioId: 'server-ordered-entry',
@@ -55,10 +65,43 @@ export const serverOrderedEntry: AlmConformanceScenarioDefinition = {
     principalRoles: ['sender'],
     toSenderCommands: (sender) => [
         ...toPrincipalUpsertCommands(sender, PRINCIPAL_WRITE_COUNT),
-        ...toOrderingEntryCommands({ step: sender, aboveFirstSeq: true })
+        ...toOrderingEntryCommands({ step: sender, aboveFirstSeq: true }),
+        ...toCueSendCommands(toCueStep(sender), WRITTEN_CUE)
     ],
-    toRecipientCommands: (recipient) => toOrderingEntryCommands({ step: recipient, aboveFirstSeq: false })
+    toRecipientCommands: (recipient) =>
+        recipient.role === 'sibling'
+            ? toOrderingEntryCommands({ step: recipient, aboveFirstSeq: false })
+            : toCoMemberCommands(recipient)
 };
+
+/**
+ * The receiver arms its cue subscription first, so the sender's cue cannot pass it. The cue leaves the sender only
+ * after its last write's copy arrived on its own page, so the absence covers the writes.
+ */
+function toCoMemberCommands(receiver: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
+    const cue = toCueStep(receiver);
+    return [
+        ...toCueListenCommands(cue),
+        toCueWait(cue, WRITTEN_CUE),
+        {
+            kind: 'wait',
+            commandId: toCommandId(receiver, 'no-sender-event'),
+            match: {
+                kind: 'message',
+                topic: 'rallar.browser.ws.message',
+                connection: toConnectionName(receiver),
+                payloadFields: {
+                    'data.topicId': AppTopics.clientStateEvent,
+                    'data.payload.principalId': toPrincipalPlaceholder('sender')
+                },
+                payloadPath: 'data.payload.requestId',
+                contains: toAlmCellRequestIdSuffix({ ...receiver, role: 'sender' }, PRINCIPAL_WRITE_PREFIX)
+            },
+            absent: true,
+            timeoutMs: SUBSCRIPTION_ABSENCE_MS
+        }
+    ];
+}
 
 interface OrderingEntryInput {
     readonly step: AlmConformanceStepInput;
@@ -84,7 +127,7 @@ function toPrincipalUpsertCommand(sender: AlmConformanceStepInput, n: number): R
     const { applicationId, workspaceId } = sender.input.group;
     return {
         kind: 'http.request',
-        commandId: toCommandId(sender, `profile-${n}`),
+        commandId: toCommandId(sender, toPrincipalWriteName(n)),
         timeoutMs: toBudgetMs(PRINCIPAL_WRITE_TIMEOUT_MS, sender.input.deadlineMs),
         metadata: {
             purpose: 'Write the signed-in principal, so the server publishes a client-state event to its sessions.'
@@ -105,12 +148,12 @@ function toPrincipalUpsertCommand(sender: AlmConformanceStepInput, n: number): R
 }
 
 function toPrincipalWriteName(n: number): string {
-    return `profile-${n}`;
+    return `${PRINCIPAL_WRITE_PREFIX}${n}`;
 }
 
 /**
- * The page's lanes hear `client-state.event` alone on this cell. A page also enters every co-member principal's
- * track, so an entry on the sender principal's track names it: the ordering key and the server's peer id of the
+ * The page's lanes hear `client-state.event` alone on this cell. A page also enters its other sessions' tracks, so an
+ * entry on the sender principal's track names it: the ordering key and the server's peer id of the
  * last write's copy, which the page waits for first, so the absence window after it covers every write.
  */
 function toOrderingEntryCommands({ step, aboveFirstSeq }: OrderingEntryInput): readonly RallarBlackBoxTestCommand[] {

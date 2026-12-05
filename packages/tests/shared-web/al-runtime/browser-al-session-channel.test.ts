@@ -25,6 +25,23 @@ const SETTLEMENT: ALDeliverySettlement = {
     traceId: 'trace-browser-al-session-channel'
 };
 
+/** The acknowledgement fact as a build from before the refused lists relayed it: no `refusedRecipientPeerIds`. */
+const EARLIER_BUILD_ACKNOWLEDGEMENT = {
+    kind: 'acknowledgement',
+    msgId: 'message-1',
+    carrier: 'ws',
+    atMs: 1,
+    mode: 'receiver',
+    confirmedHopPeerIds: [],
+    unconfirmedHopPeerIds: [],
+    expectedRecipientPeerIds: ['peer-b'],
+    confirmedRecipientPeerIds: ['peer-b'],
+    unconfirmedRecipientPeerIds: [],
+    outsideAudienceRecipientPeerIds: [],
+    complete: true,
+    traceId: 'trace-browser-al-session-channel'
+};
+
 /** Like the browser's `BroadcastChannel`, a closed port throws on post. */
 class ClosableBroadcastChannel extends FakeBroadcastChannel {
     private closed = false;
@@ -124,7 +141,7 @@ describe('browser AL session channel', () => {
         const heard: ALDurableWorkCommit[] = [];
         tab.channel.onCommitted((commit) => heard.push(commit));
         const raw = new FakeBroadcastChannel('rallar-alm:app%3Aone:work%20space:session-1');
-        const envelope = { version: 1, sessionKey: 'app%3Aone:work%20space:session-1', instanceId: 'tab-b' };
+        const envelope = { version: 2, sessionKey: 'app%3Aone:work%20space:session-1', instanceId: 'tab-b' };
         const bodies = [
             { kind: 'settlement', settlement: SETTLEMENT },
             { kind: 'committed', workType: 'AL_OUTBOUND:a', rows: ROWS }
@@ -133,13 +150,59 @@ describe('browser AL session channel', () => {
         for (const body of bodies) {
             raw.postMessage({ ...envelope, instanceId: 'tab-a', ...body });
             raw.postMessage({ ...envelope, sessionKey: 'app%3Aone:work%20space:session-2', ...body });
-            raw.postMessage({ ...envelope, version: 2, ...body });
+            raw.postMessage({ ...envelope, version: 3, ...body });
             raw.postMessage({ ...envelope, ...body });
         }
         await flushChannel();
 
         expect(tab.applied).toEqual([SETTLEMENT]);
         expect(heard).toEqual([COMMIT]);
+    });
+
+    // The bodies are not decoded, so the version is the only guard between two builds: an earlier build's
+    // acknowledgement has no refused list, and applying it would throw in this build's lifecycle.
+    it('ignores what a tab of an earlier build posts as version 1, a settlement and a commit alike', async () => {
+        const tab = createTab({ sessionId: 'session-1', instanceId: 'tab-a' });
+        const heard: ALDurableWorkCommit[] = [];
+        tab.channel.onCommitted((commit) => heard.push(commit));
+        const earlierBuild = new FakeBroadcastChannel('rallar-alm:app%3Aone:work%20space:session-1');
+        const envelope = { version: 1, sessionKey: 'app%3Aone:work%20space:session-1', instanceId: 'tab-b' };
+
+        earlierBuild.postMessage({ ...envelope, kind: 'settlement', settlement: EARLIER_BUILD_ACKNOWLEDGEMENT });
+        earlierBuild.postMessage({ ...envelope, kind: 'committed', workType: 'AL_OUTBOUND:a', rows: ROWS });
+        await flushChannel();
+
+        expect(tab.applied).toEqual([]);
+        expect(heard).toEqual([]);
+    });
+
+    // An earlier build's tab hands on version 1 alone, so it ignores everything this build posts.
+    it('posts every message as version 2', async () => {
+        const posted: object[] = [];
+        const listening = new FakeBroadcastChannel('rallar-alm:app%3Aone:work%20space:session-1');
+        listening.onmessage = (event) => posted.push(event.data);
+        const tab = createTab({ sessionId: 'session-1', instanceId: 'tab-a' });
+
+        tab.channel.relaySettlement(SETTLEMENT);
+        tab.channel.announceCommit(COMMIT);
+        await flushChannel();
+
+        expect(posted).toEqual([
+            {
+                version: 2,
+                sessionKey: 'app%3Aone:work%20space:session-1',
+                instanceId: 'tab-a',
+                kind: 'settlement',
+                settlement: SETTLEMENT
+            },
+            {
+                version: 2,
+                sessionKey: 'app%3Aone:work%20space:session-1',
+                instanceId: 'tab-a',
+                kind: 'committed',
+                ...COMMIT
+            }
+        ]);
     });
 
     it('ignores a post after close: it neither throws nor reaches another tab', async () => {

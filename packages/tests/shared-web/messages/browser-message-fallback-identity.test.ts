@@ -36,7 +36,6 @@ import { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import { BrowserTypedMessageChannels } from '@shared-web/browser/messages/browser-typed-message-channels.ts';
 import { EdgeOrderSendStreams } from '@shared-web/browser/messages/edge-order/edge-order-send-streams.ts';
-import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
@@ -46,7 +45,6 @@ import type { ALOutboundDispatchPlan, ALOutboundEnqueueResult, ALOutboundMessage
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 beforeEach(() => {
@@ -80,6 +78,7 @@ describe('typed message fallback identity', () => {
             atMs: serverNowMs,
             mode: 'receiver',
             confirmedPeerIds: [],
+            refusedPeerIds: [],
             unconfirmedPeerIds: ['b'],
             outsideAudiencePeerIds: [],
             cause: 'budget',
@@ -120,6 +119,7 @@ describe('typed message fallback identity', () => {
             atMs: Date.now(),
             mode: 'receiver',
             confirmedPeerIds: [],
+            refusedPeerIds: [],
             unconfirmedPeerIds: ['b'],
             outsideAudiencePeerIds: [],
             cause: 'budget',
@@ -494,6 +494,7 @@ describe('typed message fallback identity', () => {
             atMs: Date.now(),
             mode: 'receiver',
             confirmedPeerIds: [],
+            refusedPeerIds: [],
             unconfirmedPeerIds: ['peer-1'],
             outsideAudiencePeerIds: [],
             cause: 'budget',
@@ -563,6 +564,7 @@ describe('typed message fallback identity', () => {
             atMs: Date.now(),
             mode: 'receiver',
             confirmedPeerIds: [],
+            refusedPeerIds: [],
             unconfirmedPeerIds: ['peer-1'],
             outsideAudiencePeerIds: [],
             cause: 'budget',
@@ -591,6 +593,7 @@ describe('typed message fallback identity', () => {
             atMs: Date.now(),
             mode: 'receiver',
             confirmedPeerIds: [],
+            refusedPeerIds: [],
             unconfirmedPeerIds: ['peer-1'],
             outsideAudiencePeerIds: [],
             cause: 'budget',
@@ -716,8 +719,7 @@ function createChannel(input: ChannelInput): ChannelFixture {
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
-            readPublicationPermissions: () => undefined,
-            grantedTopics: NO_RTC_GRANTED_TOPICS
+            readPublicationPermissions: () => undefined
         }),
         inputValidator,
         connect: async () => context,
@@ -739,7 +741,6 @@ function createChannel(input: ChannelInput): ChannelFixture {
                 throw new Error('No channel in this test subscribes.');
             }
         },
-        grantedTopics: new BrowserGrantedTopics({ findGroupSnapshot: () => undefined }),
         edgeOrder: { declareEdgeOrder: () => {} }
     });
     return {

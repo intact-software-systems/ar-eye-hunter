@@ -5,7 +5,7 @@ import { resolveGroupLifecyclePolicyPreset } from '@shared/api/group-lifecycle/g
 import { describe, expect, it } from 'vitest';
 import { toGroupMutationErrorResponse } from '../../../../../../apps/api-v1/src/group-state/group-state-route-errors.ts';
 import { toApiMutationRouteFailure } from '../../../../../../apps/api-v1/src/routes/api-mutation-route-failure.ts';
-import { createAuthorityHarness, createRoom, processAuthenticated, SCOPE } from './group-state-inbox-test-runtime.ts';
+import { createAuthorityHarness, createRoom, SCOPE, writeAuthenticated } from './group-state-inbox-test-runtime.ts';
 
 describe('lifecycle policy denial boundary', () => {
     it.each(
@@ -65,7 +65,7 @@ describe('lifecycle policy denial boundary', () => {
                 request: { requestId, actorPrincipalId: scenario.actor, actorSessionId: `${scenario.actor}-session` }
             }
         } satisfies AuthenticatedGroupMutationEnqueue;
-        const first = await processAuthenticated({ service: harness.service, reader: harness.reader, authority: harness.sessions[scenario.actor], input });
+        const first = await writeAuthenticated({ service: harness.service, reader: harness.reader, authority: harness.sessions[scenario.actor], input });
         expect(first.left).toEqual({
             type: 'app-inbox-failure',
             code: scenario.code,
@@ -88,10 +88,10 @@ describe('lifecycle policy denial boundary', () => {
             formationAttemptCount: 0
         });
         await policies.writePolicy(ref, resolveGroupLifecyclePolicyPreset('managed'));
-        const replay = await processAuthenticated({ service: harness.service, reader: harness.reader, authority: harness.sessions[scenario.actor], input });
+        const replay = await writeAuthenticated({ service: harness.service, reader: harness.reader, authority: harness.sessions[scenario.actor], input });
         expect(replay.left).toEqual(firstFailure);
         expect(await harness.repository.listEvents(ref)).toHaveLength(1);
-        const fresh = await processAuthenticated({
+        const fresh = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions[scenario.actor],

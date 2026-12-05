@@ -1,4 +1,5 @@
-import type { ClientSnapshot } from '@shared/api/client-types.ts';
+import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
+import { toClientCoMemberView, type ClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
 import { compareGroupCausalRevision } from '@shared/api/group-client-views.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -14,12 +15,26 @@ export interface GroupStateSnapshotAdoptionOptions {
     readonly assertCanMutate?: () => void;
 }
 
+/** The caller keeps its own full snapshot; every other principal is held only as its co-member view. */
 export function acceptClientStateSnapshots(
     snapshots: readonly ClientSnapshot[],
+    scope: StateScope,
+    ownPrincipalId: string
+): boolean {
+    const inScope = snapshots.filter((snapshot) => isSameStateScope(snapshot.principal, scope));
+    const own = inScope.filter((snapshot) => snapshot.principal.principalId === ownPrincipalId);
+    const coMembers = inScope.filter((snapshot) => snapshot.principal.principalId !== ownPrincipalId);
+    const isOwnUpdated = clientStateSnapshotsRepository.setClientStateSnapshots(own);
+    const isCoMemberUpdated = acceptClientCoMemberViews(coMembers.map(toClientCoMemberView), scope);
+    return isOwnUpdated || isCoMemberUpdated;
+}
+
+export function acceptClientCoMemberViews(
+    views: readonly ClientCoMemberView[],
     scope: StateScope
 ): boolean {
-    return clientStateSnapshotsRepository.setClientStateSnapshots(
-        snapshots.filter((snapshot) => isClientSnapshotInScope(snapshot, scope))
+    return clientCoMemberViewsRepository.setClientCoMemberViews(
+        views.filter((view) => isSameStateScope(view, scope))
     );
 }
 
@@ -147,13 +162,6 @@ function acceptGroupStateSnapshots(
     return groupStateSnapshotsRepository.setGroupStateSnapshots(
         snapshots.filter((snapshot) => isGroupSnapshotInScope(snapshot, scope))
     );
-}
-
-function isClientSnapshotInScope(
-    snapshot: ClientSnapshot,
-    scope: StateScope
-): boolean {
-    return isSameStateScope(snapshot.principal, scope);
 }
 
 function isGroupSnapshotInScope(

@@ -26,8 +26,8 @@ import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type * as AuthModule from '@shared/api/auth.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -1025,7 +1025,7 @@ describe('Rallar typed message channel', () => {
         await carriers.idle();
 
         // Both carriers admit into the session's one inbound store pair, so the second copy is a duplicate there.
-        expect([overRtc.right, overWs.right]).toEqual([{ kind: 'admitted' }, { kind: 'duplicate' }]);
+        expect([overRtc.right, overWs.right]).toEqual([{ kind: 'admitted' }, { kind: 'duplicate', cause: 'dedup-row' }]);
         expect(received).toEqual(['rtc']);
     });
 
@@ -1130,16 +1130,18 @@ function createSharedInboundCarriers(callbacks: {
 }): SharedInboundCarriers {
     const stores = createDefaultInMemoryALInboundRuntimeStores();
     const [ws, rtc] = (['ws', 'rtc'] as const).map((carrier) => {
-        const runtime = createDefaultALInboundMessageRuntime({
+        const runtime = new ALInboundMessageRuntime({
+            ...createDefaultALInboundRuntimeResources({
+                selfPeerId: 'session-1',
+                stores,
+                toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+            }),
             readUpstreamPeerId: () => undefined,
             readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
             isRoutedPeerReady: () => false,
             isLayoutChildPeer: () => false,
             receiptProofs: { kind: 'carrier-authenticated' },
             orderingObserver: 'addressed',
-            selfPeerId: 'session-1',
-            stores,
-            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
             carrier,
             planIncomingMessage: (msg, _source, observations) =>
                 planALMessageHandling(msg, {

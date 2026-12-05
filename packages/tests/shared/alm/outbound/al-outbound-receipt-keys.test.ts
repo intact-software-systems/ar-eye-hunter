@@ -85,6 +85,7 @@ describe.each(BACKENDS)('outbound receipt keys over %s', (_name, createStores) =
             unconfirmedHopPeerIds: [],
             confirmedRecipientPeerIds: ['r1', 'r2'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true
         });
@@ -220,6 +221,7 @@ function toPendingSnapshot(obligation: ReceiptTestObligation, observedAtMs: numb
         expectedPeerIds: obligation.expectedPeerIds,
         ackedPeerIds: [],
         outsideAudiencePeerIds: [],
+        refusedPeers: [],
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,

@@ -21,7 +21,7 @@ describe('group-state AppInbox transaction failure boundaries', () => {
         async (failurePhase) => {
             const harness = await createGroupStateTransactionBoundaryHarness(failurePhase);
 
-            await expect(harness.handler.processGroupStateMutation(harness.context)).rejects.toThrow(
+            await expect(harness.handler.writeQueuedGroupStateMutation(harness.context)).rejects.toThrow(
                 `controlled ${failurePhase} failure`
             );
 
@@ -47,7 +47,7 @@ describe('group-state AppInbox transaction failure boundaries', () => {
         );
 
         const before = [...harness.outboxEntries.entries()];
-        await expect(harness.handler.processGroupStateMutation(harness.context)).rejects.toThrow(
+        await expect(harness.handler.writeQueuedGroupStateMutation(harness.context)).rejects.toThrow(
             'controlled transaction-commit-return failure'
         );
 

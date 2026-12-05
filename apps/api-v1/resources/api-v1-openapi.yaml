@@ -3301,7 +3301,11 @@ paths:
         While the session holds a live client-state session,
         `connectionGenerationId` must be one of its live connection
         generations; a closed socket's generation is refused `403`
-        (`stale-generation`).
+        (`stale-generation`). Otherwise, a connect naming the generation of
+        the session's recorded socket close (the newest-started socket of the
+        session in that application and workspace whose close is recorded)
+        writes no presence, whatever its `connectedAtEpochMs`, and answers
+        `200` with the group's current snapshot.
         An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found").
       security:
@@ -6706,6 +6710,26 @@ components:
                     last admission on its track.
                 processLocal:
                   type: boolean
+        - type: object
+          required: [appOutbox]
+          properties:
+            appOutbox:
+              type: object
+              required: [exhaustedRowsByType, processLocal]
+              properties:
+                exhaustedRowsByType:
+                  type: object
+                  additionalProperties:
+                    type: integer
+                    minimum: 1
+                  description: >-
+                    The outbox rows this process released FAILED after their last attempt failed, since it started,
+                    keyed by the type of work each carries. A row whose lease lapses on its last attempt stays
+                    RESERVED and is not counted. Counted in memory and never stored: a restart resets it, and in a
+                    cluster each server counts only the rows it ran. A counted row's work is not done and is not
+                    retried.
+                processLocal:
+                  type: boolean
 
     RtcTopologyAdminMetrics:
       type: object
@@ -8188,7 +8212,7 @@ components:
 
     ApiConfig:
       type: object
-      required: [apiBaseUrl, wsBaseUrl, endpoints, serverPeerId, rtcReplacedLayoutOverlapMs]
+      required: [apiBaseUrl, wsBaseUrl, endpoints, serverPeerId, rtcReplacedLayoutOverlapMs, wsTopicPolicy]
       properties:
         apiBaseUrl:
           type: string
@@ -8222,7 +8246,94 @@ components:
             layout's connection closes, whichever comes first; 0 disables it. A browser reads it once per connect and
             refuses a body without it.
           example: 15000
+        wsTopicPolicy:
+          $ref: '#/components/schemas/WsTopicPolicy'
       additionalProperties: true
+
+    WsTopicPolicy:
+      type: object
+      description: >-
+        The WebSocket server's topic policy as declared when this response was answered: its defaults, each declared
+        topic's participation, fanout and payload limit, and each proxy route's selector and fanout, with no callback,
+        producer list or scope. A client reads it at every connect and asks the server's own topic-policy rules of it
+        before it sends, so it can refuse at the origin a send the server would refuse. The server stays the authority:
+        its refusal after the send still answers a client that holds an older policy, as across a deploy. A browser
+        refuses a body without it.
+      required: [defaultFanout, allowImplicitUserTopics, topics, proxyRoutes]
+      properties:
+        defaultFanout:
+          $ref: '#/components/schemas/WsTopicFanout'
+        allowImplicitUserTopics:
+          type: boolean
+          description: Whether the server carries an undeclared `app.*` or `room.*` topic as a `members` topic.
+        topics:
+          type: array
+          items:
+            $ref: '#/components/schemas/WsTopicPolicyTopic'
+        proxyRoutes:
+          type: array
+          items:
+            $ref: '#/components/schemas/WsTopicPolicyProxyRoute'
+      additionalProperties: false
+
+    WsTopicFanout:
+      type: string
+      enum: [live-only, outbox, none]
+      description: What the server does with an admitted message's copy - deliver it live, store it in the outbox, or neither.
+
+    WsTopicPolicyTopic:
+      type: object
+      description: >-
+        A declared topic. A declaration without `typeId` meets every type id on its topic; the first declaration a
+        message's topic id and type id meet decides it. `fanout` is resolved, never left to the default.
+      required: [topicId, participation, fanout]
+      properties:
+        topicId:
+          type: string
+          minLength: 1
+        typeId:
+          type: string
+          description: An empty type id meets no message.
+        participation:
+          type: string
+          enum: [members, granted, server]
+        fanout:
+          $ref: '#/components/schemas/WsTopicFanout'
+        maxPayloadBytes:
+          type: number
+          description: >-
+            The payload resource's UTF-8 byte limit the declaration names, binding every carrier: a client refuses at
+            the origin a larger send on WS and on RTC alike. Absent: the declaration names none, and the server's own
+            limit, which it does not state, applies on WS.
+      additionalProperties: false
+
+    WsTopicPolicyProxyRoute:
+      type: object
+      description: >-
+        A proxy route the server publishes a matching message on: on its own `fanout`, else the fanout of the topic the
+        message meets, and also on the topic's fanout unless `suppressDefaultFanout` is true.
+      required: [from, suppressDefaultFanout]
+      properties:
+        from:
+          $ref: '#/components/schemas/WsTopicSelector'
+        fanout:
+          $ref: '#/components/schemas/WsTopicFanout'
+        suppressDefaultFanout:
+          type: boolean
+      additionalProperties: false
+
+    WsTopicSelector:
+      type: object
+      description: >-
+        A topic id, a type id, or both, at least one of them non-empty; an absent field matches every value and an
+        empty one matches none.
+      minProperties: 1
+      properties:
+        topicId:
+          type: string
+        typeId:
+          type: string
+      additionalProperties: false
 
     ApiEndpoints:
       type: object
@@ -9235,6 +9346,7 @@ components:
         - layoutStale
         - pending
         - heldReshape
+        - pendingPresenceSummaryWorkCount
         - maxFormationAttempts
         - condition
         - remediation
@@ -9288,6 +9400,15 @@ components:
           anyOf:
             - { $ref: '#/components/schemas/HeldTopologyReshape' }
             - { type: 'null' }
+        pendingPresenceSummaryWorkCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            How many of the group's presence-summary work rows the queue will still attempt (waiting, in a retry's
+            backoff or executing), counted at this read after the snapshot causalRevision names; 0 means no
+            presence-summary work of a write up to that revision is still queued, though the deltas that work wrote
+            may still be in delivery. A row that exhausted its attempts or expired is not counted.
         groupRef:
           $ref: '#/components/schemas/GroupRef'
         lifecycleState:

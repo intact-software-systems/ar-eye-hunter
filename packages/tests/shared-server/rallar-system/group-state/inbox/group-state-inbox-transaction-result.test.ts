@@ -77,7 +77,7 @@ describe('group-state AppInbox transaction result boundary', () => {
     it('persists the exact durable result without a handler-owned cache effect', async () => {
         const harness = await createGroupStateTransactionBoundaryHarness();
 
-        const created = await harness.handler.processGroupStateMutation(harness.context);
+        const created = await harness.handler.writeQueuedGroupStateMutation(harness.context);
         if (!('status' in created) || created.status !== 'created') {
             throw new TypeError('createGroup must resolve to a created group-state write.');
         }
@@ -99,14 +99,14 @@ describe('group-state AppInbox transaction result boundary', () => {
         });
         expect(harness.observedSnapshots).toEqual([]);
         expect(harness.readWakeCount()).toBe(1);
-        expect([...harness.outboxEntries.values()].map(row => row.key.topicId).sort()).toEqual(['app-outbox.group-presence-summary', 'view.invalidated']);
+        expect([...harness.outboxEntries.values()].map((row) => row.key.topicId).sort()).toEqual(['app-outbox.group-presence-summary', 'view.invalidated']);
     });
 
     it('records one formation mutation metric only after the commit succeeds', async () => {
         const harness = await createGroupStateTransactionBoundaryHarness();
 
         expect(harness.formationMutationEvents).toEqual([]);
-        await harness.handler.processGroupStateMutation(harness.context);
+        await harness.handler.writeQueuedGroupStateMutation(harness.context);
 
         expect(harness.formationMutationEvents).toEqual([{ operation: 'createGroup', outcome: 'write' }]);
     });
@@ -130,7 +130,7 @@ describe('group-state AppInbox transaction result boundary', () => {
         };
 
         await expect(
-            harness.handler.processGroupStateMutation(malformedContext)
+            harness.handler.writeQueuedGroupStateMutation(malformedContext)
         ).rejects.toThrow('App inbox group mutation ingress is malformed.');
         expect(harness.reachedStages).toEqual([]);
         expect(await harness.repository.readSnapshot(harness.groupRef)).toBeUndefined();
@@ -153,7 +153,7 @@ describe('group-state AppInbox transaction result boundary', () => {
         };
 
         await expect(
-            harness.handler.processGroupStateMutation(malformedContext)
+            harness.handler.writeQueuedGroupStateMutation(malformedContext)
         ).rejects.toThrow('App inbox group mutation ingress is malformed.');
         expect(harness.reachedStages).toEqual([]);
         expect(await harness.repository.readSnapshot(harness.groupRef)).toBeUndefined();
@@ -204,6 +204,7 @@ describe('group-state AppInbox transaction result boundary', () => {
                 }),
                 isObservedAtClosed: () => true,
                 isGenerationClosed: () => true,
+                isGenerationRecordedClosed: () => true,
                 computeClosed: () => {
                     throw new Error('Presence connect must not compute a close state');
                 },
@@ -339,7 +340,7 @@ describe('group-state AppInbox transaction result boundary', () => {
             }).telemetry,
             encodeResult: (result) => encodeAppInboxResult(result, 'Inactive group presence result')
         };
-        const result = await handler.processGroupStateMutation(context);
+        const result = await handler.writeQueuedGroupStateMutation(context);
         expect(JSON.stringify(result)).toBe('{"status":"inactive","sessionId":"inactive-session","generationId":"inactive-generation"}');
         expect(actions).toEqual(['completion', 'inactive-transaction']);
     });

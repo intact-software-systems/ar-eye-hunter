@@ -95,6 +95,7 @@ const unknownObservation = {
     expectedRecipientPeerIds: [],
     confirmedRecipientPeerIds: [],
     unconfirmedRecipientPeerIds: [],
+    refusedRecipientPeerIds: [],
     outsideAudienceRecipientPeerIds: [],
     reason: undefined,
     backpressured: false,
@@ -180,6 +181,7 @@ it('projects queued, submitted and acknowledged evidence without bridging settle
         expectedRecipientPeerIds: [],
         confirmedRecipientPeerIds: [],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         reason: undefined,
         backpressured: false,
@@ -223,6 +225,7 @@ it('projects queued, submitted and acknowledged evidence without bridging settle
         expectedRecipientPeerIds: ['peer-1', 'peer-2', 'peer-3'],
         confirmedRecipientPeerIds: ['peer-1', 'peer-2'],
         unconfirmedRecipientPeerIds: ['peer-3'],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: false,
         traceId: 'trace-delivery'
@@ -235,6 +238,7 @@ it('projects queued, submitted and acknowledged evidence without bridging settle
         expectedRecipientPeerIds: ['peer-1', 'peer-2', 'peer-3'],
         confirmedRecipientPeerIds: ['peer-1', 'peer-2'],
         unconfirmedRecipientPeerIds: ['peer-3'],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         attempts: 1
     });
@@ -249,6 +253,7 @@ it('projects queued, submitted and acknowledged evidence without bridging settle
         expectedRecipientPeerIds: ['peer-1', 'peer-2', 'peer-3'],
         confirmedRecipientPeerIds: ['peer-1', 'peer-2', 'peer-3'],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: true,
         traceId: 'trace-delivery'

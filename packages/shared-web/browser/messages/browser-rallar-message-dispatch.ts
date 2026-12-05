@@ -27,7 +27,10 @@ import type { ALStorageUnavailable } from '@shared/alm/storage/al-storage-unavai
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
-import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
+import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
+import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
+import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import type { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/browser-server-clock-session.ts';
@@ -87,7 +90,7 @@ export namespace BrowserRallarMessageDispatch {
         /** The leg takes over a copy another carrier already admitted (D56), with the sequence that admission fixed. */
         readonly admittedCopy: boolean;
         readonly payloadIssues: readonly RallarValidationIssue[];
-        /** A lane send's is `members`; a granted delivery is checked against the room's cached grants before its leg. */
+        /** A lane send's is `members`; a channel's `granted` must agree with the advertised topic policy. */
         readonly access: RallarTypedMessageChannelDefinition['access'];
         readonly onStorageUnavailable: RallarStorageUnavailablePolicy;
         /** Defined exactly for a live channel's send, which is staged and paced before its first leg (D471). */
@@ -101,8 +104,6 @@ export namespace BrowserRallarMessageDispatch {
         readonly publicationStages: BrowserPublicationStages;
         /** The session principal's effective permissions on a topic in the room's cached snapshot; none cached, undefined. */
         readPublicationPermissions(roomRef: GroupRef, topicId: string): GroupPublicationTopicPermissions | undefined;
-        /** A lane send on a granted topic is a granted delivery as a granted channel's send is. */
-        readonly grantedTopics: RtcGrantedTopicReader;
     }
 }
 
@@ -135,7 +136,7 @@ export class BrowserRallarMessageDispatch {
             });
             return;
         }
-        void this.writeLeg(delivery, epoch, refusal);
+        void this.writeLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
     }
 
     /**
@@ -150,11 +151,12 @@ export class BrowserRallarMessageDispatch {
         const refusal = this.readAdmissionRefusal(delivery);
         const { stampAtOpportunity } = delivery.publication;
         if (refusal !== undefined || stampAtOpportunity === undefined) {
-            await this.writeLeg(delivery, epoch, refusal);
+            await this.writeLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
             return;
         }
         const stamped = { ...delivery, ...stampAtOpportunity(delivery.message) };
-        await this.writeLeg(stamped, epoch, this.readAdmissionRefusal(stamped));
+        const stampedRefusal = this.readAdmissionRefusal(stamped);
+        await this.writeLeg(toRefusedLeg(stamped, stampedRefusal), epoch, stampedRefusal);
     }
 
     private verifyCapture(delivery: BrowserRallarMessageDispatch.Delivery): void {
@@ -387,35 +389,62 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * A granted delivery names its room. The cached snapshot's publish refusal is advisory and spares either carrier;
-     * without one the server decides (D500).
+     * The advertised topic policy, asked in the WS server's own order: the topic, its declared payload limit, its
+     * fanout, then participation. A declared limit binds every leg; a topic the server does not carry declares none. A
+     * fanout is what the WS server does with its own copy, so it binds no leg on a topic the server does not carry;
+     * participation binds a granted topic id on every leg, carried or not. A topic is granted exactly when the policy
+     * declares it so; a granted delivery names its room, and the cached snapshot's publish refusal is advisory and
+     * spares either carrier; without one the server decides (D500).
      */
     private readPublicationRefusal(
         delivery: BrowserRallarMessageDispatch.Delivery
     ): ALDeliveryAdmissionVerdict | undefined {
-        const { message } = delivery;
+        const { message, access } = delivery;
+        const { wsTopicPolicy: policy, webSocketQueueBox } = delivery.context.middleware;
+        const topicId = message.route.topicId;
+        const carried = isRallarServerWsCarriedTopic(policy, message);
+        if (!carried && delivery.carrier === 'ws') {
+            return toUnsupported('The WS server carries no such topic.');
+        }
+        if (isRallarServerWsOversizedPayload(policy.topics, message, Infinity)) {
+            return { kind: 'refused', reason: 'oversized', detail: 'The payload is over its topic\'s declared limit.' };
+        }
+        // A connect that knows no server peer addresses no unicast to it.
+        if (carried && isRallarServerWsRefusedLivePublication(policy, message, webSocketQueueBox.serverPeerId ?? '')) {
+            return toUnsupported('A live publication never enters the outbox this topic is stored in.');
+        }
+        if (!isRallarServerWsGrantedTopic(policy.topics, topicId)) {
+            return access === 'granted' ? toUnsupported('The server does not declare this topic granted.') : undefined;
+        }
         const roomRef = readALTargetGroupRef(message);
-        if (!this.isGrantedDelivery(delivery, roomRef)) {
-            return undefined;
-        }
         if (roomRef === undefined) {
-            return { kind: 'refused', reason: 'unsupported', detail: 'A granted channel\'s send names a room.' };
+            return toUnsupported('A granted topic\'s send names a room.');
         }
-        const permissions = this.input.readPublicationPermissions(roomRef, message.route.topicId);
-        if (permissions !== undefined && !permissions.publish) {
-            return {
-                kind: 'refused',
-                reason: 'no-publish-grant',
-                detail: 'The room grants this principal no publish.'
-            };
-        }
-        return undefined;
+        return this.input.readPublicationPermissions(roomRef, topicId)?.publish === false
+            ? { kind: 'refused', reason: 'no-publish-grant', detail: 'The room grants this principal no publish.' }
+            : undefined;
     }
+}
 
-    private isGrantedDelivery(delivery: BrowserRallarMessageDispatch.Delivery, roomRef: GroupRef | undefined): boolean {
-        return delivery.access === 'granted' ||
-            this.input.grantedTopics.isGrantedTopic(roomRef, delivery.message.route.topicId);
-    }
+function toUnsupported(detail: string): ALDeliveryAdmissionVerdict {
+    return { kind: 'refused', reason: 'unsupported', detail };
+}
+
+/** An RTC leg carries a topic the WS server does not: a peer-only topic, by design. */
+function isUncarriedWsLeg(delivery: BrowserRallarMessageDispatch.Delivery): boolean {
+    return delivery.carrier === 'ws' &&
+        !isRallarServerWsCarriedTopic(delivery.context.middleware.wsTopicPolicy, delivery.message);
+}
+
+/**
+ * An origin refusal binds every carrier, so it ends the send on its first leg; only a WS leg's uncarried topic is
+ * the other carrier's to carry.
+ */
+function toRefusedLeg(
+    delivery: BrowserRallarMessageDispatch.Delivery,
+    refusal: CapturedMessageAdmission | undefined
+): BrowserRallarMessageDispatch.Delivery {
+    return refusal === undefined || isUncarriedWsLeg(delivery) ? delivery : { ...delivery, canFallback: false };
 }
 
 /**

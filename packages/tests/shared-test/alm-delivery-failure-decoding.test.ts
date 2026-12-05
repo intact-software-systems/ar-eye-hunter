@@ -13,6 +13,7 @@ const OBSERVATION = {
     expectedRecipientPeerIds: ['relay-session'],
     confirmedRecipientPeerIds: [],
     unconfirmedRecipientPeerIds: ['relay-session'],
+    refusedRecipientPeerIds: [],
     outsideAudienceRecipientPeerIds: [],
     attempts: 1,
     attemptOutcomes: ['sent'],
@@ -49,20 +50,12 @@ describe('the typed failure a delivery observation carries (D75, C2)', () => {
             {
                 kind: 'receipt-exhausted',
                 cause: 'hop-refused',
-                hopPeerId: 'relay-session',
-                nackReason: 'stale'
+                refusals: [{ peerId: 'relay-session', reason: 'stale' }]
             },
             {
                 kind: 'receipt-exhausted',
                 cause: 'hop-refused',
-                hopPeerId: 'relay-session',
-                nackReason: 'not-subscribed'
-            },
-            {
-                kind: 'receipt-exhausted',
-                cause: 'hop-refused',
-                hopPeerId: 'relay-session',
-                nackReason: 'before-entry'
+                refusals: [{ peerId: 'r1', reason: 'expired' }, { peerId: 'r2', reason: 'membership-fenced' }]
             },
             { kind: 'expired' }
         ] satisfies readonly ALDeliveryFailure[]
@@ -93,18 +86,19 @@ describe('the typed failure a delivery observation carries (D75, C2)', () => {
         { failure: { kind: 'unroutable', reason: 'planner-drop' }, field: 'failure.reason' },
         { failure: { kind: 'attempt-failed', outcome: 'sent' }, field: 'failure.outcome' },
         { failure: { kind: 'receipt-exhausted', cause: 'timeout' }, field: 'failure.cause' },
+        { failure: { kind: 'receipt-exhausted', cause: 'hop-refused' }, field: 'failure.refusals' },
+        { failure: { kind: 'receipt-exhausted', cause: 'hop-refused', refusals: [] }, field: 'failure.refusals' },
         {
-            failure: { kind: 'receipt-exhausted', cause: 'hop-refused', nackReason: 'stale' },
-            field: 'failure.hopPeerId'
+            failure: { kind: 'receipt-exhausted', cause: 'hop-refused', refusals: [{ reason: 'stale' }] },
+            field: 'failure.refusals.peerId'
         },
         {
             failure: {
                 kind: 'receipt-exhausted',
                 cause: 'hop-refused',
-                hopPeerId: 'relay-session',
-                nackReason: 'late'
+                refusals: [{ peerId: 'r1', reason: 'expired' }, { peerId: 'relay-session', reason: 'late' }]
             },
-            field: 'failure.nackReason'
+            field: 'failure.refusals.reason'
         }
     ])('refuses a failure whose $field is unusable', ({ failure, field }) => {
         expect(() => decodeAlmDeliveryResultValue({ ...OBSERVATION, failure }))
@@ -146,6 +140,7 @@ describe('the durability downgrade a delivery observation carries', () => {
             expectedRecipientPeerIds: ['recipient-b', 'recipient-c'],
             confirmedRecipientPeerIds: ['recipient-b'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: ['recipient-c']
         };
 

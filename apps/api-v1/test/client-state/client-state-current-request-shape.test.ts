@@ -10,13 +10,13 @@ import {
 } from './client-state-route-test-runtime.ts';
 
 test('client REST mutations reject non-object JSON before AppInbox enqueue', async () => {
-    let processCount = 0;
+    let writeCount = 0;
     const app = createClientRouteApp(
         createClientRouteDeps({
             session: createAuthSession('alice'),
             clientService: {},
-            processClientAppInbox: () => {
-                processCount += 1;
+            writeClientAppInbox: () => {
+                writeCount += 1;
                 return Promise.resolve(toClientStateWritten(createClientSnapshot('alice')));
             }
         })
@@ -36,5 +36,5 @@ test('client REST mutations reject non-object JSON before AppInbox enqueue', asy
     );
 
     assert.equal(response.status, 400);
-    assert.equal(processCount, 0);
+    assert.equal(writeCount, 0);
 });

@@ -27,6 +27,7 @@ import { AL_OUTBOUND_COMMIT_ATTEMPTS, ALOutboundControlAdmission } from '@shared
 import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
 import type { ALWorkClaim } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { BoundedTurnQueue } from '@shared/resilience/bounded-turn-queue.ts';
 
 import { createOutboundMessage, createOutboundTestRuntimeFor } from '../outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound-test-payload.ts';
@@ -75,6 +76,8 @@ interface ProbeResult {
     readonly admissions: readonly ControlAdmissionEvent[];
     readonly arrivals: ReadonlyMap<string, number>;
     readonly drains: readonly DrainEvent[];
+    /** How many arrivals the lane's running batch took in a turn; the others it admitted directly. */
+    readonly turns: number;
 }
 
 type ControlAdmissionEvent = Extract<ALOutboundRuntimeDiagnosticsEvent, { kind: 'control-admission'; }> & {
@@ -180,6 +183,7 @@ async function runProbe(opDelayMs: number): Promise<ProbeResult> {
     instrumentFenceChecks(fenceChecks, backend);
     const claimRuns: ClaimRun[] = [];
     instrumentClaimWriters(claimRuns, elapsed);
+    const turns = instrumentTurnWriters();
     const admissions: ControlAdmissionEvent[] = [];
     const drains: DrainEvent[] = [];
     const runtime = createOutboundTestRuntimeFor<OutboundTestPayload>({
@@ -233,7 +237,7 @@ async function runProbe(opDelayMs: number): Promise<ProbeResult> {
     );
     const windowMs = elapsed() - gapStartMs;
     await runtime.dispose();
-    return { opDelayMs, claimRuns, windowMs, fenceChecks, moves, admissions, arrivals, drains };
+    return { opDelayMs, claimRuns, windowMs, fenceChecks, moves, admissions, arrivals, drains, turns: turns.count };
 }
 
 /** The handler's private run of one claim, reached through its prototype as a probe of its internals must. */
@@ -259,6 +263,27 @@ function instrumentClaimWriters(claimRuns: ClaimRun[], elapsed: () => number): v
             run.endedAtMs = elapsed();
         });
     });
+}
+
+/**
+ * A turn runs in the batch's async context, so each keeps the label of the arrival that handed it; counts the turns the
+ * batch took.
+ */
+function instrumentTurnWriters(): { readonly count: number; } {
+    const handler = ALWorkHandler.prototype;
+    const runInTurn = handler.runInTurn;
+    vi.spyOn(handler, 'runInTurn').mockImplementation(function<T> (this: ALWorkHandler, task: () => Promise<T>) {
+        return runInTurn.call(this, AsyncLocalStorage.bind(task)) as Promise<T>;
+    });
+    const queue = BoundedTurnQueue.prototype;
+    const offer = queue.offer;
+    const taken = { count: 0 };
+    vi.spyOn(queue, 'offer').mockImplementation(function<T> (this: BoundedTurnQueue, task: () => Promise<T>) {
+        const answer = offer.call(this, task) as Promise<T> | undefined;
+        taken.count += answer === undefined ? 0 : 1;
+        return answer;
+    });
+    return taken;
 }
 
 /** Records each control's fence check: the version its decision read against the version its write found. */
@@ -363,6 +388,7 @@ interface ProbeSummary {
     readonly parkToFirstReplayMs: Record<string, number>;
     readonly replayOrder: string;
     readonly expeditedClaims: number;
+    readonly turns: number;
 }
 
 /** Which committed writes a lost fence check stood behind: every move after its expected version up to the current one. */
@@ -466,7 +492,8 @@ function summarize(result: ProbeResult): ProbeSummary {
         replayOrder: result.claimRuns.filter((run) => run.label.startsWith('replay:')).map((run) =>
             `${run.label.slice('replay:gap-'.length)}@${run.startedAtMs}`
         ).join(' '),
-        expeditedClaims: result.drains.reduce((sum, drain) => sum + drain.expeditedCount, 0)
+        expeditedClaims: result.drains.reduce((sum, drain) => sum + drain.expeditedCount, 0),
+        turns: result.turns
     };
 }
 
@@ -482,9 +509,14 @@ describe('AL outbound control fence contention on a slow store (probe)', () => {
             for (const check of result.fenceChecks.filter((fence) => !fence.held)) {
                 expect(toLostTo(check, result.moves).length, JSON.stringify(check)).toBeGreaterThan(0);
             }
-            // On a slow store a direct attempt loses the per-message fence: to the lane's claims and to other directs.
+            // On a slow store the arrivals meet the lane's running batch, which admits them in its turns between two of
+            // its claims instead of beside them (P4).
+            // There the batch is the only other writer of the held message, so no arrival loses all its attempts and
+            // parks. On a faster store an arrival can find no batch running, admit directly, and lose to a batch that
+            // starts beside it.
             if (opDelayMs >= 50) {
-                expect(summary.directLost).toBeGreaterThan(0);
+                expect(summary.turns).toBeGreaterThan(0);
+                expect(summary.directParked).toBe(0);
             }
             // An arrival parks only once all its in-call attempts lost, so it lost at least that many fences or work
             // checks; each parked control is replayed (F2).

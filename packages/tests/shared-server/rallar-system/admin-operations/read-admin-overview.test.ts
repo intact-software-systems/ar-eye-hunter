@@ -71,6 +71,7 @@ describe('ReadAdminOverview', () => {
                     },
                     almInbound: { losses: { lostParks: 0, droppedIdentityConflictNacks: 0 }, processLocal: true },
                     caches: { groupAudienceSnapshots: 0, groupAudienceMemberships: 0, processLocal: true },
+                    appOutbox: { exhaustedRowsByType: {}, processLocal: true },
                     alm: { deliveredMarkers: 0, processLocal: false }
                 })
         });

@@ -2,6 +2,7 @@ import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-co
 import { toALSequenceMintTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { hasALDeliveryDurableWork } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { resolveWsQueueBoxServerProvenScope } from '@shared/services/ws-queue-box-server/scope/resolve-ws-queue-box-server-recipient-scope.ts';
 import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -21,7 +22,6 @@ import {
     toRallarServerWsOutboxPublishResult
 } from './rallar-server-ws-publish-result.ts';
 import type {
-    RallarServerWsFanout,
     RallarServerWsPublishInputDto,
     RallarServerWsPublishResult,
     RallarServerWsRoomAudience,

@@ -8,7 +8,7 @@ import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-
 import type { GroupMoveRequest } from '@shared/api/mutation/group-move.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
-import { createAuthorityHarness, createResilience, createRoom, processAuthenticated, SCOPE, waitForQueueEntry } from './group-state-inbox-test-runtime.ts';
+import { createAuthorityHarness, createResilience, createRoom, SCOPE, waitForQueueEntry, writeAuthenticated } from './group-state-inbox-test-runtime.ts';
 
 function request(action: GroupMoveRequest['action']): GroupMoveRequest {
     return {
@@ -28,7 +28,7 @@ describe('group moves through AppInbox', () => {
         const harness = await createAuthorityHarness(['owner'], { timing: (event) => timings.push(event) });
         await createRoom(harness, 'source', 'Source');
         await createRoom(harness, 'destination', 'Destination');
-        const connected = await processAuthenticated({
+        const connected = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -56,7 +56,7 @@ describe('group moves through AppInbox', () => {
         });
         expect(connected.left).toBeUndefined();
         async function act(action: GroupMoveRequest['action']) {
-            const pending = harness.service.processGroupMoveUntilCompletion({ request: request(action), traceId: 'move-test' }, harness.sessions.owner);
+            const pending = harness.service.writeGroupMoveUntilCompletion({ request: request(action), traceId: 'move-test' }, harness.sessions.owner);
             await waitForQueueEntry(harness.queue);
             await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
             return (await pending).fold((failure) => {
@@ -70,11 +70,11 @@ describe('group moves through AppInbox', () => {
         expect(timings.filter((event) => event.component === 'group-move' && event.requestId === 'move-commit').map((event) => [event.operation, event.status]))
             .toEqual([['read', 'ok'], ['compute', 'ok'], ['validate', 'ok'], ['write', 'ok']]);
         expect(timings.some((event) => event.component === 'app-inbox-phase' && event.operation === 'transaction')).toBe(true);
-        const replay = await harness.service.processGroupMoveUntilCompletion({ request: request('commit'), traceId: 'retry' }, harness.sessions.owner);
+        const replay = await harness.service.writeGroupMoveUntilCompletion({ request: request('commit'), traceId: 'retry' }, harness.sessions.owner);
         expect(replay.right).toEqual(committed);
         expect((await harness.repository.readSnapshot(request('commit').destination))?.memberCount).toBe(1);
         await expect(
-            harness.service.processGroupMoveUntilCompletion(
+            harness.service.writeGroupMoveUntilCompletion(
                 { request: { ...request('commit'), action: 'cancel' }, traceId: 'different-command' },
                 harness.sessions.owner
             )

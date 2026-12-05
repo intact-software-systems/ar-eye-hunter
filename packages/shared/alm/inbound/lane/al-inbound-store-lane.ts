@@ -6,6 +6,7 @@ import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.t
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
+import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
 import { ALStorageReadiness } from '../../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../../storage/al-storage-recovery-reporter.ts';
@@ -45,7 +46,7 @@ import {
     toALInboundClaimTrace,
     toOldestFirstALInboundDeferredEffects
 } from '../al-inbound-runtime-diagnostics.ts';
-import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
+import { toALDeliveryCarrier, toALInboundSourcePeerId } from '../al-inbound-source-validation.ts';
 import {
     AL_INBOUND_HAND_ON_BATCH_AGE_MS,
     AL_INBOUND_WORK_LEASE_MS,
@@ -64,6 +65,7 @@ import {
 } from '../control/al-inbound-control-admission.ts';
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
+import { toALInboundRuntimeAdmissionFromControlReplay } from '../control/to-al-inbound-runtime-admission-from-control.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
 import type { ALInboundReceiver } from '../read-al-inbound-message-authorization.ts';
@@ -540,6 +542,7 @@ export class ALInboundStoreLane {
                 workerId: this.input.runtime.effectWorkerId,
                 msg: pending.msg,
                 carrier: toALDeliveryCarrier(pending.source),
+                fromPeerId: toALInboundSourcePeerId(pending.source, pending.msg),
                 admitted
             });
         }
@@ -653,24 +656,39 @@ export class ALInboundStoreLane {
             nowMs: this.readNowMs()
         });
         if (rejection !== undefined) {
-            recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
-                workerId: this.input.runtime.effectWorkerId,
-                msg: payload.msg,
-                carrier: payload.carrier,
-                admitted: Either.ofLeft(rejection)
-            });
+            this.recordReplayedControl(payload, Either.ofLeft(rejection));
             return { status: 'completed' };
         }
         const replayed = await this.controlAdmission.replay(payload, evidence);
         if (replayed.wroteWork) {
             this.commitWork();
         }
-        if (replayed.acceptance === undefined || this.disposed) {
+        if (this.disposed) {
             return replayed.outcome;
         }
-        const handedOver = await this.dependencies.onControlMessage?.(payload.msg, replayed.acceptance);
+        const handedOver = replayed.admitted.kind === 'committed'
+            ? await this.dependencies.onControlMessage?.(payload.msg, replayed.admitted.acceptance)
+            : undefined;
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
+        this.recordReplayedControl(
+            payload,
+            Either.ofRight(toALInboundRuntimeAdmissionFromControlReplay(replayed.admitted, handedOver))
+        );
         return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
+    }
+
+    /** The row keeps only the carrier the control arrived on, so a replay names no hop. */
+    private recordReplayedControl(
+        pending: ALInboundPendingControl,
+        admitted: Either<ALMessageRejection, ALInboundMessageRuntime.Admission>
+    ): void {
+        recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
+            workerId: this.input.runtime.effectWorkerId,
+            msg: pending.msg,
+            carrier: pending.carrier,
+            fromPeerId: null,
+            admitted
+        });
     }
 
     private createWorkHandler(
@@ -679,6 +697,7 @@ export class ALInboundStoreLane {
     ): ALWorkHandler<ALInboundOrderedDelivery.Position> {
         const { input, dependencies } = this;
         return new ALWorkHandler<ALInboundOrderedDelivery.Position>({
+            timers: createDefaultBackgroundTimers(),
             workerId: input.workerId,
             port: workPort,
             queueEngine: dependencies.queueEngine,

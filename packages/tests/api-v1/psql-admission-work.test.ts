@@ -371,6 +371,7 @@ describe('PostgreSQL outbound admission', () => {
                         expectedPeerIds: ['peer-1'],
                         ackedPeerIds: [],
                         outsideAudiencePeerIds: [],
+                        refusedPeers: [],
                         timeoutMs: 2_000,
                         maxAttempts: 3,
                         attempts: 0,

@@ -412,6 +412,7 @@ function toReceiptsFabricatedValue(
         expectedRecipientPeerIds: confirmed,
         confirmedRecipientPeerIds: confirmed,
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         attempts: 1,
         attemptOutcomes: ['sent'],

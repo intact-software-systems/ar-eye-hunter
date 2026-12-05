@@ -7,7 +7,7 @@ import { toGroupMutationErrorResponse } from '../../../../../../apps/api-v1/src/
 import { toApiMutationRouteFailure } from '../../../../../../apps/api-v1/src/routes/api-mutation-route-failure.ts';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import { createTestGroupStateService } from '../group-state-test-runtime.ts';
-import { createAuthorityHarness, createRoom, processAuthenticated, SCOPE } from './group-state-inbox-test-runtime.ts';
+import { createAuthorityHarness, createRoom, SCOPE, writeAuthenticated } from './group-state-inbox-test-runtime.ts';
 
 describe('missing group denial boundary', () => {
     it('preserves the domain error in the service test adapter before snapshot loading', async () => {
@@ -50,7 +50,7 @@ describe('missing group denial boundary', () => {
                 }
             }
         } satisfies AuthenticatedGroupMutationEnqueue;
-        const first = await processAuthenticated({
+        const first = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -87,7 +87,7 @@ describe('missing group denial boundary', () => {
         });
 
         await createRoom(harness, groupId, 'Created later');
-        const replay = await processAuthenticated({
+        const replay = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -97,7 +97,7 @@ describe('missing group denial boundary', () => {
         expect((await harness.repository.readSnapshot(ref))?.group.displayName).toBe('Created later');
         expect(await harness.repository.listEvents(ref)).toHaveLength(1);
 
-        const fresh = await processAuthenticated({
+        const fresh = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,

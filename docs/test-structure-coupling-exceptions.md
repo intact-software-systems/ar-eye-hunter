@@ -4616,7 +4616,7 @@ moved or changed test.
       "coverageRelation": "The test claims ten pending connects of one group as one page through the real worker on PGlite, proves ten committed deltas, and counts the summary computation across the page's expansions and their validation.",
       "interactionRequirement": {
         "interactionKind": "count",
-        "ownedPort": "computeGroupPresenceSummary within GroupPresenceSummaryWork.processReservedEntry for one claimed page",
+        "ownedPort": "computeGroupPresenceSummary within GroupPresenceSummaryWork.writeReservedEntry for one claimed page",
         "observableEffect": "API main-thread CPU on every presence-summary claim: recomputing the summary and snapshot per expansion and again per validation made a page of N rows cost O(N squared) in member assembly.",
         "requiredConstraint": "Exactly two summary computations per page, one computing the shared state and one checking it, independent of the page's row count.",
         "failureRationale": "Recomputing the shared state per expansion yields the same deltas and summary, so only the call count distinguishes the per-page computation from the per-row one."
@@ -4952,21 +4952,6 @@ moved or changed test.
         "observableEffect": "The engine schedules its next pass at the readiness the stage last handed it, or falls back to its idle ceiling once that readiness is cleared.",
         "requiredConstraint": "The last wakeAt of each pass names the minimum next opportunity over the stage's lanes, and undefined once no lane is scheduled.",
         "failureRationale": "The engine keeps task readiness privately, and readLane already reports the right next opportunity per lane, so only the last readiness handed to the port shows a stage that computed its schedule but stalled a lane until the idle ceiling or kept an idle engine waking."
-      }
-    },
-    {
-      "id": "alm-publication-stage-absorbs-submit-failure",
-      "domain": "ALM outbound publication stage failure ownership",
-      "owner": "Rallar shared maintainers",
-      "summary": "A submit port that rejects settles each value of that opportunity as an admission failure and is never rethrown into the session engine as a task failure.",
-      "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#settles each selected value failed when submit throws and keeps the engine task healthy",
-      "coverageRelation": "The test stages one value against a submit that rejects, runs a real engine pass, reads the admission failed settlement of that value, and observes the engine's task failure reporter.",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "InboxOutboxEngine.Dependencies reportTaskFailure for the al-outbound-publication-stage task",
-        "observableEffect": "A rejected runnable is reported once as an owned task failure, which production logs as a failed queue task.",
-        "requiredConstraint": "No task failure is reported for an opportunity whose submit rejected, because the stage already settled each selected value.",
-        "failureRationale": "A stage that settled each value and then rethrew would still produce the expected admission failed settlement; only the absent reporter call shows the failure stayed with the stage."
       }
     },
     {
@@ -11799,17 +11784,6 @@ moved or changed test.
       "owner": "Rallar shared maintainers",
       "rationale": "With every lane idle the stage must clear its engine readiness with undefined, the D470 rule that an idle stage asks the engine for no pacing work.",
       "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#wakes the engine at the earliest next opportunity and not at all once every lane is idle"
-    },
-    {
-      "id": "test-structure-coupling-43b0cad5b4b1283b",
-      "path": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "alm-publication-stage-absorbs-submit-failure",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Rallar shared maintainers",
-      "rationale": "The absent task failure report is the witness that the rejected submit stayed with the stage after it settled the value failed.",
-      "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#settles each selected value failed when submit throws and keeps the engine task healthy"
     },
     {
       "id": "test-structure-coupling-ff2b94d5e880ebcb",

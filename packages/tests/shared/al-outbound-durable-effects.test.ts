@@ -193,7 +193,7 @@ describe('AL outbound durable effect lifecycle', () => {
         await runtime2.dispose();
     });
 
-    it('drains a repair effect committed while the current batch is claiming', async () => {
+    it('drains a repair effect committed by a control that arrived while the current batch was claiming', async () => {
         const sent: Array<OutboundTestPayload> = [];
         const stores = createDefaultOutboundTestStores();
         const msg = createOutboundMessage('msg-control-during-claim');
@@ -240,8 +240,8 @@ describe('AL outbound durable effect lifecycle', () => {
         // Admission must not be drained here: its batch is the one this test holds at the claim.
         expect((await runtime.enqueueIfAbsent(msg)).verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 1 });
         await claimStarted.promise;
-        // The control commits while the batch that owes the send is still claiming.
-        await runtime.acceptControlMessage(
+        // The control arrives while the batch that owes the send is still claiming; that batch admits it in its turn.
+        const admitted = runtime.acceptControlMessage(
             newALNackControlMessage(
                 { v: 4, msgId: 'control-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-durable-effects' },
                 toTestALNackPayload({
@@ -256,6 +256,7 @@ describe('AL outbound durable effect lifecycle', () => {
             'peer'
         );
         releaseClaim.resolve();
+        expect(await admitted).toEqual({ kind: 'committed' });
 
         // A gap NACK naming no missing range asks for the message itself, so its hint is a `repair` trigger.
         await expect.poll(() => sent).toEqual([

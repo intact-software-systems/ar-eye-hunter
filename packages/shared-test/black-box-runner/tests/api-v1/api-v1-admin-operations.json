@@ -379,6 +379,10 @@
             "groupAudienceSnapshots": "integer",
             "groupAudienceMemberships": "integer"
           },
+          "appOutbox": {
+            "processLocal": true,
+            "exhaustedRowsByType": {}
+          },
           "alm": {
             "processLocal": false,
             "deliveredMarkers": "integer"

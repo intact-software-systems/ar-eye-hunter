@@ -74,7 +74,7 @@ describe('convergent group and presence state', () => {
     });
 
     it('routes authenticated protocol enqueues through the discriminated descriptor contract', () => {
-        expectTypeOf<InstanceType<typeof GroupStateInboxHandler>['processGroupStateMutation']>()
+        expectTypeOf<InstanceType<typeof GroupStateInboxHandler>['writeQueuedGroupStateMutation']>()
             .parameter(0)
             .toEqualTypeOf<AppInboxMessageContext<GroupStateInboxDurableResult>>();
         expectTypeOf<Parameters<typeof toGroupMutationDescriptor>[0]>().toEqualTypeOf<AuthenticatedGroupMutationEnqueue>();

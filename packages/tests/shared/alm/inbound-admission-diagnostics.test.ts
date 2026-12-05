@@ -157,6 +157,7 @@ it.each(['memory', 'indexeddb'] as const)(
             carrier: 'rtc',
             outcome: 'committed',
             reason: 'admitted',
+            fromPeerId: INBOUND_TEST_SENDER_PEER_ID,
             traceId: 'trace-committed-delivery',
             corrId: 'committed-delivery'
         }]);
@@ -338,10 +339,33 @@ it('an expired retained admission states rejected / expired once', async () => {
 
     expect(admitted.right).toEqual({ kind: 'pending-admission' });
     await expect.poll(() => claimsOf(diagnostics).length).toBeGreaterThanOrEqual(1);
-    expect(admissionOutcomesOf(diagnostics).map(({ workerId, msgId, outcome, reason, traceId }) => ({ workerId, msgId, outcome, reason, traceId })))
+    expect(
+        admissionOutcomesOf(diagnostics).map(({ workerId, msgId, outcome, reason, fromPeerId, traceId }) => ({
+            workerId,
+            msgId,
+            outcome,
+            reason,
+            fromPeerId,
+            traceId
+        }))
+    )
         .toEqual([
-            { workerId: DIAGNOSTICS_WORKER_ID, msgId: 'retained-expired', outcome: 'pending', reason: 'pending-admission', traceId: 'trace-retained-expired' },
-            { workerId: DIAGNOSTICS_WORKER_ID, msgId: 'retained-expired', outcome: 'rejected', reason: 'expired', traceId: 'trace-retained-expired' }
+            {
+                workerId: DIAGNOSTICS_WORKER_ID,
+                msgId: 'retained-expired',
+                outcome: 'pending',
+                reason: 'pending-admission',
+                fromPeerId: INBOUND_TEST_SENDER_PEER_ID,
+                traceId: 'trace-retained-expired'
+            },
+            {
+                workerId: DIAGNOSTICS_WORKER_ID,
+                msgId: 'retained-expired',
+                outcome: 'rejected',
+                reason: 'expired',
+                fromPeerId: INBOUND_TEST_SENDER_PEER_ID,
+                traceId: 'trace-retained-expired'
+            }
         ]);
     expect(delivered).toEqual([]);
 });
@@ -374,6 +398,7 @@ it.each(['memory', 'indexeddb'] as const)(
             carrier: 'rtc',
             outcome: 'unauthorized',
             reason: 'unauthorized',
+            fromPeerId: INBOUND_TEST_SENDER_PEER_ID,
             traceId: 'trace-unauthorized-drop',
             corrId: 'unauthorized-drop'
         }]);

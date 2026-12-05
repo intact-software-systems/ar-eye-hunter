@@ -45,10 +45,10 @@ class DirectorStatusCache implements RallarStateCacheReadPort {
     wasGroupSnapshotObserved(): boolean {
         return this.readGroupSnapshots().length > 0;
     }
-    readClientSnapshots() {
+    readClientViews() {
         return [];
     }
-    findClientSnapshot() {
+    findClientView() {
         return undefined;
     }
     onCacheChange() {

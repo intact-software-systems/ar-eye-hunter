@@ -20,7 +20,6 @@ import {
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 describe('required capture at final message admission', () => {
@@ -86,8 +85,7 @@ describe('required capture at final message admission', () => {
                 deliveries,
                 sessionDeliveries,
                 publicationStages: new BrowserPublicationStages(),
-                readPublicationPermissions: () => undefined,
-                grantedTopics: NO_RTC_GRANTED_TOPICS
+                readPublicationPermissions: () => undefined
             });
             const message = newALBroadcastMessage(
                 {
@@ -160,8 +158,7 @@ describe('required capture at final message admission', () => {
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
-            readPublicationPermissions: () => undefined,
-            grantedTopics: NO_RTC_GRANTED_TOPICS
+            readPublicationPermissions: () => undefined
         });
         const message = newALBroadcastMessage({
             createdAtEpochMs: 1,
@@ -269,8 +266,7 @@ describe('required capture at final message admission', () => {
                 deliveries,
                 sessionDeliveries,
                 publicationStages: new BrowserPublicationStages(),
-                readPublicationPermissions: () => undefined,
-                grantedTopics: NO_RTC_GRANTED_TOPICS
+                readPublicationPermissions: () => undefined
             });
             const message = newALMulticastMessage(
                 {

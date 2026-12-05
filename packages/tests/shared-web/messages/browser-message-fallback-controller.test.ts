@@ -22,7 +22,6 @@ import {
     it,
     vi
 } from 'vitest';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createManualTimers } from '../../shared/resilience/manual-timers.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
@@ -74,8 +73,7 @@ function createFallbackFixture(
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
-        readPublicationPermissions: () => undefined,
-        grantedTopics: NO_RTC_GRANTED_TOPICS
+        readPublicationPermissions: () => undefined
     });
     return {
         admissions,
@@ -189,6 +187,7 @@ function toExhausted(msgId: string, carrier: ALDeliveryCarrier): ALDeliverySettl
         atMs: Date.now(),
         mode: 'receiver',
         confirmedPeerIds: [],
+        refusedPeerIds: [],
         unconfirmedPeerIds: ['peer-1'],
         outsideAudiencePeerIds: [],
         cause: 'budget',
@@ -224,6 +223,7 @@ function toReceipt(
         expectedRecipientPeerIds: ['peer-1'],
         confirmedRecipientPeerIds: confirmed,
         unconfirmedRecipientPeerIds: ['peer-1'].filter((peerId) => !confirmed.includes(peerId)),
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: confirmed.length === 1,
         traceId: 'trace-browser-message-fallback-controller'

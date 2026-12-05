@@ -95,6 +95,7 @@ function ownPendingReceipt(): NonNullable<Awaited<ReturnType<WsQueueBoxServerRec
             expectedPeerIds: ['b', 'c'],
             ackedPeerIds: [],
             outsideAudiencePeerIds: ['b'],
+            refusedPeers: [],
             timeoutMs: 2_000,
             maxAttempts: 3,
             attempts: 1,

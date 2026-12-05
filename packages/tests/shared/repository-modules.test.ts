@@ -23,7 +23,6 @@ import {
     findClientStateSnapshotByRef,
     getAllClientStateSnapshots,
     onClientStateSnapshotChange,
-    readableClientStateSnapshotCache,
     setClientStateSnapshotByPrincipalId,
     toClientStateSnapshotRepositoryKey,
     waitForClientStateSnapshotChangesIdle
@@ -920,7 +919,7 @@ describe('repository modules', () => {
     it('requires explicit configuration and isolates custom managers', () => {
         const isolatedManager = new RepositoryManager();
 
-        expect(() => readableClientStateSnapshotCache(isolatedManager)).toThrow(
+        expect(() => getAllClientStateSnapshots(isolatedManager)).toThrow(
             'Repository not found: shared.repository.client-state-snapshots'
         );
 

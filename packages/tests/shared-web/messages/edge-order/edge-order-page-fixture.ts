@@ -5,7 +5,6 @@ import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/brows
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserRallarMessagesController } from '@shared-web/browser/messages/browser-rallar-messages-controller.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
-import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { RallarRoomMessageChannelDefinition } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
@@ -47,6 +46,19 @@ export const EDGE_ORDER_TEST_MOVES: RallarRoomMessageChannelDefinition = {
     order: 'edge'
 };
 
+/** The one topic the server in these tests declares granted. */
+const GRANTED_TOPIC_ID = 'room.granted-moves';
+
+/**
+ * The edge-ordered channel on the granted topic, which only granted principals publish on and only an elected session
+ * receives.
+ */
+export const EDGE_ORDER_TEST_GRANTED_MOVES: RallarRoomMessageChannelDefinition = {
+    ...EDGE_ORDER_TEST_MOVES,
+    topicId: GRANTED_TOPIC_ID,
+    access: 'granted'
+};
+
 /**
  * One browser page's messaging stack over a middleware double. What the page hands a carrier is recorded, in
  * admission order, for a test to carry to another page in whatever order its case needs.
@@ -86,7 +98,10 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         serverTime: createDefaultBrowserServerClockFixture(() => Date.now()),
         middleware: {
             rtcRxStreamer: { enqueueOutboxIfAbsent: admit('rtc') },
-            webSocketQueueBox: { enqueueOutboxIfAbsent: admit('ws') }
+            webSocketQueueBox: { enqueueOutboxIfAbsent: admit('ws') },
+            wsTopicPolicy: {
+                topics: [{ topicId: GRANTED_TOPIC_ID, participation: 'granted', fanout: 'outbox' }]
+            }
         }
     });
     const rtcCallbacks = new Map<string, Parameters<typeof context.middleware.rtcRxStreamer.onInboxMessageDo>[1]>();
@@ -158,7 +173,6 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         resolveRoomSendFence: (_room, explicit) => ({ minSnapshotVersion: explicit, rosterVersion: undefined }),
         readMessageMaxPayloadBytes: () => input.maxPayloadBytes ?? 64 * 1024,
         readPublicationPermissions: () => undefined,
-        grantedTopics: new BrowserGrantedTopics({ findGroupSnapshot: () => undefined }),
         readInboundDiagnostics: () => (event) => diagnostics.push(event)
     });
     return {
@@ -190,6 +204,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
                 expectedRecipientPeerIds: [RECIPIENT_PEER_ID],
                 confirmedRecipientPeerIds: [RECIPIENT_PEER_ID],
                 unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete: true,
                 traceId: message.id.traceId

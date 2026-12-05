@@ -22,7 +22,6 @@ import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-de
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { vi, type Mock } from 'vitest';
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 interface BrowserMessageSenderFixture {
     readonly sender: BrowserRallarMessageSender;
@@ -80,8 +79,7 @@ export function createBrowserMessageSenderFixture(
             deliveries: registry,
             sessionDeliveries,
             publicationStages,
-            readPublicationPermissions: () => undefined,
-            grantedTopics: NO_RTC_GRANTED_TOPICS
+            readPublicationPermissions: () => undefined
         }),
         inputValidator: new BrowserMessageInputValidator({ readMaxPayloadBytes: () => maxPayloadBytes }),
         connect,

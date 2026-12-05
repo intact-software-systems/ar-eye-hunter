@@ -30,6 +30,7 @@ export function computeALOutboundDispatchPlan<TPrepared>(
         source,
         authority === undefined ? undefined : {
             admittedAudience: toAttemptAudience(authority.admittedAudience, rechecked?.admittedAudience),
+            audienceJudged: rechecked?.audienceJudged === true,
             admittedConnectionGenerationIds: stored?.policy.admittedConnectionGenerationIds,
             recipientScope: authority.recipientScope,
             principalTargetId: authority.principalTargetId,

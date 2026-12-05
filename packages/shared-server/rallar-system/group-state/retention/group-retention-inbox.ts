@@ -40,7 +40,7 @@ export function registerGroupRetentionInbox(
         type: AppInboxType.GROUP_RETENTION_RECONCILE,
         decodeCommand: decodeGroupRetentionCommand,
         encodeResult: (result: GroupRetentionService.Result) => encodeAppInboxResult(result, 'Group retention result'),
-        handle: (command, context) => processGroupRetention({ command, context, dependencies })
+        handle: (command, context) => writeQueuedGroupRetention({ command, context, dependencies })
     });
 }
 
@@ -56,13 +56,13 @@ export function toGroupRetentionEnqueue(ingress: GroupRetentionService.Ingress):
     };
 }
 
-interface ProcessGroupRetentionInput {
+interface WriteQueuedGroupRetentionInput {
     readonly command: GroupRetentionService.Command;
     readonly context: AppInboxMessageContext<GroupRetentionService.Result>;
     readonly dependencies: GroupRetentionInboxDependencies;
 }
 
-async function processGroupRetention(input: ProcessGroupRetentionInput): Promise<GroupRetentionService.Result> {
+async function writeQueuedGroupRetention(input: WriteQueuedGroupRetentionInput): Promise<GroupRetentionService.Result> {
     const { command, context, dependencies } = input;
     const ingress = decodeGroupRetentionIngress(context.enqueue.authority);
     if (!jsonEquals(command, ingress.command) || !jsonEquals(context.enqueue, toGroupRetentionEnqueue(ingress))) {

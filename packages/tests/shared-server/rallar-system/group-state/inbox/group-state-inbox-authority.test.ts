@@ -34,12 +34,12 @@ import {
     createAuthorityHarness,
     createResilience,
     createRoom,
-    processAuthenticated,
     requireGroupStateResult,
     SCOPE,
     TestResourceInbox,
     TestResourceInboxResults,
-    waitForQueueEntry
+    waitForQueueEntry,
+    writeAuthenticated
 } from './group-state-inbox-test-runtime.ts';
 
 describe('GroupStateInboxService authenticated authority', () => {
@@ -66,7 +66,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             contextId: 'application=ar-eye-hunter:workspace=default:group=operation-isolation-room',
             senderId: 'owner'
         } as const;
-        const created = await processAuthenticated({
+        const created = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -92,7 +92,7 @@ describe('GroupStateInboxService authenticated authority', () => {
         });
         expect(requireGroupStateResult(created).status).toBe('created');
 
-        const joined = await processAuthenticated({
+        const joined = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -136,7 +136,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             { namespace: summaryWrite.namespace, key: summaryWrite.key, value: summaryWrite.value, expireAtTimestamp: summaryWrite.expireAtTimestamp }
         );
 
-        const updated = await processAuthenticated({
+        const updated = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -188,7 +188,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             }
         };
 
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             input,
             harness.sessions.owner
         );
@@ -245,7 +245,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             }
         };
 
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             input,
             harness.sessions.owner
         );
@@ -325,7 +325,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             }
         );
 
-        const created = await processAuthenticated({
+        const created = await writeAuthenticated({
             service,
             reader,
             authority: owner,
@@ -353,7 +353,7 @@ describe('GroupStateInboxService authenticated authority', () => {
         expect(requireGroupStateResult(created).status).toBe('created');
 
         await expect(
-            processAuthenticated({
+            writeAuthenticated({
                 service,
                 reader,
                 authority: attacker,
@@ -405,7 +405,7 @@ describe('GroupStateInboxService authenticated authority', () => {
     it('rejects an attacker bearer mutating another principal presence session', async () => {
         const harness = await createAuthorityHarness(['owner', 'victim', 'attacker']);
         await createRoom(harness, 'presence-authority-room', 'Presence Authority Room');
-        await processAuthenticated({
+        await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -428,7 +428,7 @@ describe('GroupStateInboxService authenticated authority', () => {
                 }
             }
         });
-        await processAuthenticated({
+        await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.victim,
@@ -459,7 +459,7 @@ describe('GroupStateInboxService authenticated authority', () => {
         });
 
         await expect(
-            processAuthenticated({
+            writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.attacker,
@@ -519,7 +519,7 @@ describe('GroupStateInboxService authenticated authority', () => {
                 }
             }
         };
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             input,
             harness.sessions.owner
         );

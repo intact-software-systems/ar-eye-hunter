@@ -213,6 +213,11 @@ type ALDeliverySettlementStatement =
         expectedRecipientPeerIds: readonly string[];
         confirmedRecipientPeerIds: readonly string[];
         unconfirmedRecipientPeerIds: readonly string[];
+        /**
+         * Expected recipients that refused the message in their own word, in the order admitted. An origin whose receipt
+         * row is built from the WS server's receipt control never lists one; the WS server's own facts may.
+         */
+        refusedRecipientPeerIds: readonly string[];
         /** Expected recipients that answered they are outside the audience: neither confirmed nor unconfirmed. */
         outsideAudienceRecipientPeerIds: readonly string[];
         complete: boolean;
@@ -230,6 +235,7 @@ type ALDeliverySettlementStatement =
             atMs: number;
             mode: ALReceiptMode;
             confirmedPeerIds: readonly string[];
+            refusedPeerIds: readonly string[];
             unconfirmedPeerIds: readonly string[];
             outsideAudiencePeerIds: readonly string[];
             detail: string;
@@ -273,6 +279,10 @@ type ALDeliverySettlementStatement =
     /** A live send entered its publication stage: the first verdict, before the stage selects it for admission. */
     | Readonly<{ kind: 'staged'; msgId: string; carrier: ALDeliveryCarrier; atMs: number; }>;
 
+/**
+ * A browser relays this to the session's other tabs undecoded: a change of its shape bumps the envelope version in
+ * `packages/shared-web/browser/al-runtime/browser-al-session-channel.ts`.
+ */
 export type ALDeliverySettlement =
     & ALDeliverySettlementStatement
     & Readonly<{
@@ -320,7 +330,12 @@ export interface ALDeliveryReceiptEvidence {
     readonly expectedRecipientPeerIds: readonly string[];
     readonly confirmedRecipientPeerIds: readonly string[];
     readonly unconfirmedRecipientPeerIds: readonly string[];
-    /** The expected recipients outside the audience; the expected list is the other three together. */
+    /**
+     * The expected recipients that refused the message in their own word, in the order admitted. Always empty for a
+     * `ws` origin, whose server's receipt names no refusal.
+     */
+    readonly refusedRecipientPeerIds: readonly string[];
+    /** The expected recipients outside the audience; the expected list is the other four together. */
     readonly outsideAudienceRecipientPeerIds: readonly string[];
 }
 
@@ -450,6 +465,7 @@ export function createInitialALDeliveryLifecycle(
             expectedRecipientPeerIds: [],
             confirmedRecipientPeerIds: [],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             relayRejection: undefined,
             receiptDowngrade: undefined,

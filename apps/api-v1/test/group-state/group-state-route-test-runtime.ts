@@ -24,7 +24,7 @@ import type {
     GroupStateRouteAuthSession,
     GroupStateRouteDependencies,
     GroupStateRouteService,
-    ProcessGroupAppInbox
+    WriteGroupAppInbox
 } from '../../src/group-state/group-state-route-contracts.ts';
 import { registerGroupStateRoutes } from '../../src/group-state/register-group-state-routes.ts';
 import { createGroupAdmissionQuota, type GroupAdmissionQuota } from '../../src/services/group-admission-rate-limit.ts';
@@ -48,19 +48,19 @@ export interface GroupStateRouteTestRuntimeInput {
     readonly requireApiAuthSession?: GroupStateRouteDependencies[
         'requireApiAuthSession'
     ];
-    readonly processGroupAppInbox?: GroupStateRouteDependencies[
-        'processGroupAppInbox'
+    readonly writeGroupAppInbox?: GroupStateRouteDependencies[
+        'writeGroupAppInbox'
     ];
     readonly guestTransferWindowMsByApplication?: GroupStateRouteDependencies['guestTransferWindowMsByApplication'];
     readonly guestBookingByApplication?: GroupStateRouteDependencies['guestBookingByApplication'];
     readonly guestEventPolicies?: GroupStateRouteDependencies['guestEventPolicies'];
     readonly createGuestEvent?: GroupStateRouteDependencies['createGuestEvent'];
     readonly temporaryRoomPolicies?: GroupStateRouteDependencies['temporaryRoomPolicies'];
-    readonly processGuestBooking?: GroupStateRouteDependencies['processGuestBooking'];
-    readonly processTemporaryRoomCreation?: GroupStateRouteDependencies['processTemporaryRoomCreation'];
-    readonly processGuestAdmission?: GroupStateRouteDependencies['processGuestAdmission'];
-    readonly processQuickJoin?: GroupStateRouteDependencies['processQuickJoin'];
-    readonly processGroupMove?: GroupStateRouteDependencies['processGroupMove'];
+    readonly writeGuestBooking?: GroupStateRouteDependencies['writeGuestBooking'];
+    readonly writeTemporaryRoomCreation?: GroupStateRouteDependencies['writeTemporaryRoomCreation'];
+    readonly writeGuestAdmission?: GroupStateRouteDependencies['writeGuestAdmission'];
+    readonly writeQuickJoin?: GroupStateRouteDependencies['writeQuickJoin'];
+    readonly writeGroupMove?: GroupStateRouteDependencies['writeGroupMove'];
     readonly listGroupMoves?: GroupStateRouteDependencies['listGroupMoves'];
     readonly groupAdmissionQuota?: GroupAdmissionQuota;
     readonly hydrateStateSyncSnapshotCaches?: GroupStateRouteDependencies[
@@ -104,8 +104,8 @@ export function createRejectingGroupStateRouteTestRuntime(
     input: GroupStateRouteTestRuntimeInput = {}
 ): GroupStateRouteTestRuntime {
     const session = input.session ?? createLiveGroupStateRouteAuthSession('alice');
-    const processGroupAppInbox = input.processGroupAppInbox ?? rejectUnexpectedGroupMutation;
-    return createGroupStateRouteTestRuntime({ ...input, session, processGroupAppInbox });
+    const writeGroupAppInbox = input.writeGroupAppInbox ?? rejectUnexpectedGroupMutation;
+    return createGroupStateRouteTestRuntime({ ...input, session, writeGroupAppInbox });
 }
 
 export function createGroupStateRouteTestDependencies(
@@ -123,18 +123,18 @@ export function createGroupStateRouteTestDependencies(
         },
         rtcRttRepository: input.rtcRttRepository ?? { listMeasurementEntriesForEndpoints: () => Promise.resolve([]) },
         requireApiAuthSession,
-        processGroupAppInbox: input.processGroupAppInbox ?? defaultProcessGroupAppInbox,
-        processGroupMove: input.processGroupMove ?? (() => Promise.reject(new Error('Unexpected group move mutation'))),
+        writeGroupAppInbox: input.writeGroupAppInbox ?? defaultWriteGroupAppInbox,
+        writeGroupMove: input.writeGroupMove ?? (() => Promise.reject(new Error('Unexpected group move mutation'))),
         listGroupMoves: input.listGroupMoves ?? (() => Promise.reject(new Error('Unexpected group move recovery'))),
         guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication ?? {},
         guestBookingByApplication: input.guestBookingByApplication ?? {},
         guestEventPolicies: input.guestEventPolicies ?? {},
         createGuestEvent: input.createGuestEvent ?? { submit: async () => { throw new Error('Unexpected guest event creation'); } },
         temporaryRoomPolicies: input.temporaryRoomPolicies ?? {},
-        processGuestBooking: input.processGuestBooking ?? (() => Promise.reject(new Error('Unexpected guest booking'))),
-        processTemporaryRoomCreation: input.processTemporaryRoomCreation ?? (() => Promise.reject(new Error('Unexpected temporary room creation'))),
-        processGuestAdmission: input.processGuestAdmission ?? (() => Promise.reject(new Error('Unexpected guest admission'))),
-        processQuickJoin: input.processQuickJoin ?? (() => Promise.reject(new Error('Unexpected Quick Join mutation'))),
+        writeGuestBooking: input.writeGuestBooking ?? (() => Promise.reject(new Error('Unexpected guest booking'))),
+        writeTemporaryRoomCreation: input.writeTemporaryRoomCreation ?? (() => Promise.reject(new Error('Unexpected temporary room creation'))),
+        writeGuestAdmission: input.writeGuestAdmission ?? (() => Promise.reject(new Error('Unexpected guest admission'))),
+        writeQuickJoin: input.writeQuickJoin ?? (() => Promise.reject(new Error('Unexpected Quick Join mutation'))),
         groupAdmissionQuota: input.groupAdmissionQuota ?? createGroupAdmissionQuota({
             windowMs: 60_000,
             joinPrincipal: 60,
@@ -163,8 +163,8 @@ export function createRejectingGroupStateRouteTestDependencies(
     input: GroupStateRouteTestRuntimeInput = {}
 ): GroupStateRouteDependencies {
     const session = input.session ?? createLiveGroupStateRouteAuthSession('alice');
-    const processGroupAppInbox = input.processGroupAppInbox ?? rejectUnexpectedGroupMutation;
-    return createGroupStateRouteTestDependencies({ ...input, session, processGroupAppInbox });
+    const writeGroupAppInbox = input.writeGroupAppInbox ?? rejectUnexpectedGroupMutation;
+    return createGroupStateRouteTestDependencies({ ...input, session, writeGroupAppInbox });
 }
 
 export function createGroupStateRouteAuthSession(
@@ -311,7 +311,7 @@ export function toGroupStateWritten(snapshot: GroupSnapshot): GroupStateWritten 
 export function captureGroupStateRouteWrite(
     enqueued: AuthenticatedGroupMutationEnqueue[],
     snapshot: GroupSnapshot
-): ProcessGroupAppInbox {
+): WriteGroupAppInbox {
     return (_authority, entry) => {
         enqueued.push(entry);
         return Promise.resolve(toGroupStateRouteDurableResult(entry, snapshot));
@@ -394,12 +394,12 @@ function createGroupStateRouteService(
     };
 }
 
-const defaultProcessGroupAppInbox: ProcessGroupAppInbox = (_authority, entry) =>
+const defaultWriteGroupAppInbox: WriteGroupAppInbox = (_authority, entry) =>
     Promise.resolve(
         toGroupStateRouteDurableResult(entry, createGroupStateRouteSnapshot('room-1'))
     );
 
-const rejectUnexpectedGroupMutation: ProcessGroupAppInbox = () =>
+const rejectUnexpectedGroupMutation: WriteGroupAppInbox = () =>
     Promise.reject(new Error('Unexpected group mutation'));
 
 function toGroupStateRouteDurableResult(

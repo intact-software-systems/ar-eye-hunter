@@ -25,7 +25,7 @@ import {
     AL_OUTBOUND_WORK_PAGE_SIZE,
     computeALOutboundWorkEntry
 } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALOutboundDequeuedAdmission } from '@shared/alm/outbound/lane/al-outbound-dequeued-admission.ts';
 import {
     createALOutboundReceiptWorkEvidence,

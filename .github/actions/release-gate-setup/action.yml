@@ -10,7 +10,7 @@ inputs:
     required: false
     default: '1.4.4'
   playwright:
-    description: Install Playwright Chromium and its system dependencies.
+    description: Install Playwright Chromium and its system dependencies, reading the dependencies' apt archives from a cache.
     required: false
     default: 'false'
 runs:
@@ -33,7 +33,60 @@ runs:
       shell: bash
       run: npm ci
 
+    # The install's slow download has been its system packages from the apt mirror, not the browsers, so the cache
+    # holds only apt's archives of those packages, keyed on the runner image and the locked Playwright version. Every
+    # cache step may fail: apt then downloads whatever is missing or out of date, as it does without a cache.
+    - name: Resolve the Playwright apt archive cache key
+      id: playwright-apt-cache-key
+      if: ${{ inputs.playwright == 'true' }}
+      continue-on-error: true
+      shell: bash
+      run: |
+        playwright_version="$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")"
+        echo "key=playwright-apt-archives-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-unknown}-${ImageVersion:-unknown}-${playwright_version}" >>"$GITHUB_OUTPUT"
+
+    - name: Restore the Playwright apt archives
+      id: playwright-apt-cache
+      if: ${{ inputs.playwright == 'true' }}
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      # continue-on-error covers a failed restore, not a slow one; give up after one minute and let apt download.
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+      with:
+        key: ${{ steps.playwright-apt-cache-key.outputs.key }}
+        path: ~/.cache/playwright-apt-archives
+
+    - name: Offer the cached Playwright apt archives to apt
+      if: ${{ inputs.playwright == 'true' }}
+      continue-on-error: true
+      shell: bash
+      run: |
+        if compgen -G ~/.cache/playwright-apt-archives/'*.deb' >/dev/null; then
+          sudo cp ~/.cache/playwright-apt-archives/*.deb /var/cache/apt/archives/
+        fi
+
     - name: Install Playwright Chromium
       if: ${{ inputs.playwright == 'true' }}
       shell: bash
       run: npx playwright install --with-deps chromium
+
+    - name: Collect the Playwright apt archives
+      id: playwright-apt-collect
+      if: ${{ inputs.playwright == 'true' && steps.playwright-apt-cache.outputs.cache-hit != 'true' }}
+      continue-on-error: true
+      shell: bash
+      run: |
+        if compgen -G '/var/cache/apt/archives/*.deb' >/dev/null; then
+          mkdir -p ~/.cache/playwright-apt-archives
+          cp /var/cache/apt/archives/*.deb ~/.cache/playwright-apt-archives/
+          echo "collected=true" >>"$GITHUB_OUTPUT"
+        fi
+
+    - name: Save the Playwright apt archives
+      if: ${{ inputs.playwright == 'true' && steps.playwright-apt-cache.outputs.cache-hit != 'true' && steps.playwright-apt-collect.outputs.collected == 'true' }}
+      continue-on-error: true
+      uses: actions/cache/save@v6
+      with:
+        key: ${{ steps.playwright-apt-cache-key.outputs.key }}
+        path: ~/.cache/playwright-apt-archives

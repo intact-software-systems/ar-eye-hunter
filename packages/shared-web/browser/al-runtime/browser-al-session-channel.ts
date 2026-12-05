@@ -3,6 +3,12 @@ import type { ALDurableWorkCommit } from '@shared/alm/work/al-durable-work-owner
 import type { ALWorkCommittedRows } from '@shared/alm/work/al-work-readiness-memory.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
+/**
+ * The bodies cross tabs undecoded, so this number is the only guard between two builds of the page: a tab ignores
+ * every message of another version. Bump it whenever a body's shape changes, a settlement's included.
+ */
+const BROWSER_AL_SESSION_CHANNEL_VERSION = 2;
+
 export namespace BrowserALSessionChannel {
     /** The part of `BroadcastChannel` the session channel uses. */
     export interface Port {
@@ -25,7 +31,7 @@ export namespace BrowserALSessionChannel {
     }
 
     export interface Envelope {
-        readonly version: 1;
+        readonly version: typeof BROWSER_AL_SESSION_CHANNEL_VERSION;
         readonly sessionKey: string;
         /** The posting channel object's, so it can recognise its own echo. */
         readonly instanceId: string;
@@ -99,12 +105,17 @@ export class BrowserALSessionChannel {
     }
 
     private post(body: BrowserALSessionChannel.Body): void {
-        this.port?.postMessage({ version: 1, sessionKey: this.sessionKey, instanceId: this.input.instanceId, ...body });
+        this.port?.postMessage({
+            version: BROWSER_AL_SESSION_CHANNEL_VERSION,
+            sessionKey: this.sessionKey,
+            instanceId: this.input.instanceId,
+            ...body
+        });
     }
 
     private receive(message: Partial<BrowserALSessionChannel.Message>): void {
         if (
-            message.version !== 1 ||
+            message.version !== BROWSER_AL_SESSION_CHANNEL_VERSION ||
             message.sessionKey !== this.sessionKey ||
             message.instanceId === this.input.instanceId
         ) {

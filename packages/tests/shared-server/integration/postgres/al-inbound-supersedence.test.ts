@@ -26,7 +26,27 @@ import { createRuntimeStatePostgresSql, requirePostgresDatabaseUrl } from '../..
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
+// A latest-wins row is keyed by its sender (ruled 2026-12-02), so the decisions that share it are one sender's.
 describe('Postgres inbound shared supersedence', () => {
+    // sender-b names sender-a's key from another connection: its row is its own, so both commit and both rows remain.
+    postgresIt('commits two senders on one key across concurrent connections and keeps both latest rows', async () => {
+        const [firstStores, secondStores] = await createStores();
+        const first = firstStores.admissionStore;
+        const second = secondStores.admissionStore;
+        const fromA = createMessage('sender-a', 1);
+        const fromB = createMessage('sender-b', 2);
+        const aDecision = await readDecision(first, fromA);
+        const bDecision = await readDecision(second, fromB);
+
+        expect(await Promise.all([first.commitBundle(aDecision.bundle), second.commitBundle(bDecision.bundle)]))
+            .toEqual(['committed', 'committed']);
+
+        expect((await readDecision(first, createMessage('sender-a', 3))).read.supersedence.latest?.latestMsgId)
+            .toBe(fromA.id.msgId);
+        expect((await readDecision(first, createMessage('sender-b', 4))).read.supersedence.latest?.latestMsgId)
+            .toBe(fromB.id.msgId);
+    });
+
     postgresIt('admits independent messages from the same sender across concurrent connections', async () => {
         const [firstStores, secondStores] = await createStores();
         const first = firstStores.admissionStore;
@@ -66,7 +86,7 @@ describe('Postgres inbound shared supersedence', () => {
         const first = firstStores.admissionStore;
         const second = secondStores.admissionStore;
         const older = createMessage('sender-a', 1);
-        const newer = createMessage('sender-b', 2);
+        const newer = createMessage('sender-a', 2);
         const oldDecision = await readDecision(first, older);
         const newDecision = await readDecision(second, newer);
 
@@ -90,7 +110,7 @@ describe('Postgres inbound shared supersedence', () => {
         const first = firstStores.admissionStore;
         const second = secondStores.admissionStore;
         const older = createMessage('sender-a', 1);
-        const newer = createMessage('sender-b', 2);
+        const newer = createMessage('sender-a', 2);
         const oldDecision = await readDecision(first, older);
         const newDecision = await readDecision(second, newer);
 
@@ -108,6 +128,30 @@ describe('Postgres inbound shared supersedence', () => {
         expect(refreshed.plan.supersedence.status).toBe('superseded');
     });
 });
+
+// Ruled 2026-11-29 (caps S7): a copy of a live id and sender is a duplicate whatever dedup key it names, on every
+// instance of a cluster, since the owner row it reads is the shared store's.
+describe('Postgres inbound live message id', () => {
+    postgresIt('answers a copy under another dedup key on another connection as a duplicate of the live id, writing no owner row', async () => {
+        const [firstStores, secondStores] = await createStores();
+        const message = createMessage('live-id-sender', 1);
+        const underK1 = withSemanticKey(message, 'K1');
+        expect(await firstStores.admissionStore.commitBundle((await readDecision(firstStores.admissionStore, underK1)).bundle))
+            .toBe('committed');
+
+        const copy = await readDecision(secondStores.admissionStore, withSemanticKey(message, 'K2'));
+
+        expect(copy.read.dedupExpiresAt).toBeUndefined();
+        expect(copy.plan.dropReasonCode).toBe('duplicate');
+        expect(copy.bundle.mutations.map((mutation) => mutation.kind)).not.toContain('set-msg-owner');
+        expect(await secondStores.admissionStore.commitBundle(copy.bundle)).toBe('committed');
+        expect(await claimWork(firstStores)).toHaveLength(1);
+    });
+});
+
+function withSemanticKey(message: ALMessage, semanticKey: string): ALMessage {
+    return { ...message, qos: { ...message.qos, dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey } } } };
+}
 
 async function createStores(): Promise<readonly [ALInboundRuntimeStores, ALInboundRuntimeStores]> {
     const namespace = `inbound-supersedence-${crypto.randomUUID()}`;

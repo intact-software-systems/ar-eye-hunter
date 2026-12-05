@@ -1,9 +1,10 @@
-/** Logical minimum effects; receipts enumerate every physical snapshot carrier. */
+/**
+ * Logical minimum effects; receipts enumerate every physical snapshot carrier. A profile or instance write carries its
+ * event, plus its full snapshot pages only for the principal's own live sessions.
+ */
 export const PRODUCTION_STATE_WRITE_MUTATION_CONTRACT = Object.freeze({
     'profile-instance': Object.freeze([
-        'principal-state:snapshot',
         'principal-state:event',
-        'principal-state:snapshot',
         'principal-state:event'
     ]),
     membership: Object.freeze(['group-presence-summary', 'room-access']),
@@ -67,7 +68,7 @@ export function matchesStateWriteOutboxContract(command, receipt, effects) {
         if (command.kind === 'profile-instance') {
             const eventCount = kinds.filter((kind) => kind === 'principal-state:event').length;
             const snapshotCount = kinds.filter((kind) => kind === 'principal-state:snapshot').length;
-            return eventCount === 1 && snapshotCount >= 1 && eventCount + snapshotCount === kinds.length;
+            return eventCount === 1 && eventCount + snapshotCount === kinds.length;
         }
         return sameIdentities(kinds, expected);
     });

@@ -32,6 +32,8 @@ import type {
 import {
     acceptALSupersedenceObservation,
     computeALSupersedenceObservation,
+    toALSupersedenceLatestKey,
+    toALSupersedenceReplacementKey,
     type ALReplacementSupersedenceValue
 } from '../../compute-al-supersedence-observation.ts';
 import {
@@ -59,8 +61,6 @@ import {
     toALOutboundOriginMessageKey,
     toALOutboundRepairAttemptKey,
     toALOutboundSentMessageKey,
-    toALOutboundSupersedenceLatestKey,
-    toALOutboundSupersedenceReplacementKey,
     toALOutboundVersionKey,
     type ALOutboundPendingAckRef
 } from './al-outbound-admission-keys.ts';
@@ -173,8 +173,12 @@ export interface ReadALOutboundCapturedPolicyInput {
     readonly timing?: ALOutboundCapturedPolicyTimingInvocation;
 }
 
-/** One supersedence read: the key's pointer, the message's own row, and a named predecessor's row. */
+/**
+ * One supersedence read, all under the message's sender: the key's pointer, the message's own row, and a named
+ * predecessor's row.
+ */
 export interface ALOutboundSupersedenceReadInput {
+    readonly senderId: string;
     readonly key: string | undefined;
     readonly msgId: string;
     /** Undefined skips that read: only an admission, which rewrites the predecessor's row, compares it. */
@@ -324,6 +328,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             ? applyALOutboundCapturedPolicy(
                 planner(msg, {
                     admittedAudience: stored.policy.admittedAudience,
+                    audienceJudged: false,
                     admittedConnectionGenerationIds: stored.policy.admittedConnectionGenerationIds,
                     recipientScope: stored.policy.recipientScope,
                     principalTargetId: stored.policy.principalTargetId,
@@ -337,8 +342,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
         if (msg && plan) {
             requireALOutboundPlannedMessage(msg, plan.msg);
         }
-        const [control, firstHopWait] = await Promise.all([
+        const [control, nacks, firstHopWait] = await Promise.all([
             this.readControlTracking(session, msgId, senderId),
+            this.readNacks(session, msgId),
             this.readFirstHopWait(session, msgId)
         ]);
         return {
@@ -350,6 +356,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             storedMessage: stored,
             sentSnapshot,
             ...control,
+            nacks,
             firstHopWait,
             plan
         };
@@ -370,6 +377,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             return false;
         }
         const read = await this.readSupersedenceState(session, {
+            senderId: msg.id.senderId,
             key: tracking.key,
             msgId: msg.id.msgId,
             replacesMsgId: undefined
@@ -661,31 +669,32 @@ export class ALOutboundAdmissionReads<TPrepared> {
         session: ALAdmissionReadSession,
         input: ALOutboundSupersedenceReadInput
     ): Promise<ALOutboundSupersedenceReadState> {
-        const { key, msgId, replacesMsgId } = input;
+        const { senderId, key, msgId, replacesMsgId } = input;
         if (!key) {
             return {};
         }
         const [latest, replacement, replacesReplacement] = await Promise.all([
             this.readValue(
                 session,
-                toALOutboundSupersedenceLatestKey(this.supersedenceNamespace, key),
+                toALSupersedenceLatestKey(this.supersedenceNamespace, senderId, key),
                 (value) => decodeALAdmissionSupersedenceValue(value, 'latest')
             ),
-            this.readReplacementSupersedence(session, msgId),
+            this.readReplacementSupersedence(session, senderId, msgId),
             replacesMsgId === undefined || replacesMsgId === msgId
                 ? undefined
-                : this.readReplacementSupersedence(session, replacesMsgId)
+                : this.readReplacementSupersedence(session, senderId, replacesMsgId)
         ]);
         return { key, latest, replacement, replacesReplacement };
     }
 
     private async readReplacementSupersedence(
         session: ALAdmissionReadSession,
+        senderId: string,
         msgId: string
     ): Promise<ALReplacementSupersedenceValue | undefined> {
         return await this.readValue(
             session,
-            toALOutboundSupersedenceReplacementKey(this.namespace, msgId),
+            toALSupersedenceReplacementKey(this.namespace, senderId, msgId),
             (value) => decodeALAdmissionSupersedenceValue(value, 'replacement')
         );
     }
@@ -982,18 +991,17 @@ export class ALOutboundAdmissionReads<TPrepared> {
         );
     }
 
-    /** Without a known origin there is no receipt row to address; the rest is keyed by the message alone. */
+    /** Without a known origin there is no receipt row to address; the ACKs are keyed by the message alone. */
     private async readControlTracking(
         session: ALAdmissionReadSession,
         msgId: string,
         originPeerId: string | undefined
-    ): Promise<Pick<ALOutboundRepairReadDto<never>, 'pendingAck' | 'acks' | 'nacks'>> {
-        const [pendingAck, acks, nacks] = await Promise.all([
+    ): Promise<Pick<ALOutboundRepairReadDto<never>, 'pendingAck' | 'acks'>> {
+        const [pendingAck, acks] = await Promise.all([
             originPeerId === undefined ? undefined : this.readPendingAck(session, { originPeerId, msgId }),
-            this.readAcks(session, msgId),
-            this.readNacks(session, msgId)
+            this.readAcks(session, msgId)
         ]);
-        return { pendingAck, acks, nacks };
+        return { pendingAck, acks };
     }
 
     /** The repair attempts each requester has spent on the message: only a dispatch charges them. */
@@ -1050,6 +1058,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const { session, outgoing, plan, nowMs } = input;
         const supersedenceInput = toALOutboundSupersedenceInput(plan.msg, plan);
         const supersedence = await this.readSupersedenceState(session, {
+            senderId: outgoing.msg.id.senderId,
             key: supersedenceInput?.key,
             msgId: outgoing.msg.id.msgId,
             replacesMsgId: supersedenceInput?.replacesMsgId

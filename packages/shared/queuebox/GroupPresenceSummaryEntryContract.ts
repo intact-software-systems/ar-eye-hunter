@@ -1,13 +1,13 @@
 import { Temporal } from '@js-temporal/polyfill';
 
-import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../al-contracts/al-contract.ts';
+import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage, type ALPayload } from '../al-contracts/al-contract.ts';
 import { decodeALTraceId } from '../al-contracts/trace/al-trace-id.ts';
 import { EnqueuedType } from '../api/api-config.ts';
 import { validateAuthoritativeGroupEvent } from '../api/authoritative-state-validation.ts';
 import type { GroupEvent, GroupRef, GroupStateCausalRevision } from '../api/group-types.ts';
 
-import { toAppQueueCreatedBy, toAppQueueKey } from './AppQueueIdentity.ts';
-import { EntityStatus, isKeysEqual, type ResourceEntry } from './ResourceEntry.ts';
+import { toAppQueueContextId, toAppQueueCreatedBy, toAppQueueKey } from './AppQueueIdentity.ts';
+import { EntityStatus, isKeysEqual, type Audit, type Key, type ResourceEntry } from './ResourceEntry.ts';
 
 export const GROUP_PRESENCE_SUMMARY_EFFECT_KIND = 'group-presence-summary';
 export const GROUP_PRESENCE_SUMMARY_OUTBOX_TYPE = 'GROUP_PRESENCE_SUMMARY';
@@ -44,6 +44,11 @@ const WORK_KEYS = [
 ] as const;
 const RESOURCE_ENTRY_STATUSES = new Set<string>(Object.values(EntityStatus));
 
+/** The stored queue context every presence-summary work row of one group shares. */
+export function toGroupPresenceSummaryQueueContextId(ref: GroupRef): string {
+    return toAppQueueContextId(toGroupPresenceSummaryContextId(ref));
+}
+
 export function computeGroupPresenceSummaryEntry(
     work: GroupPresenceSummaryWorkData,
     senderId: string,
@@ -52,31 +57,46 @@ export function computeGroupPresenceSummaryEntry(
     requireCanonicalGroupPresenceSummaryWork(work);
     requireNonEmptyString(senderId);
 
-    const causalIdentity = [
-        `group=${work.acceptedCausalRevision.groupRevision}`,
-        `presence=${work.acceptedCausalRevision.presenceRevision}`
-    ].join(';');
-    const resourceId = [work.commandId, work.effectKind, causalIdentity].join(':');
-    const contextId = JSON.stringify([
-        work.aggregateRef.applicationId,
-        work.aggregateRef.workspaceId,
-        work.aggregateRef.groupId
-    ]);
+    const resourceId = toGroupPresenceSummaryResourceId(work);
+    const contextId = toGroupPresenceSummaryContextId(work.aggregateRef);
     const key = toAppQueueKey({
         topicId: GROUP_PRESENCE_SUMMARY_TOPIC,
         resourceId,
         contextId
     });
     const createdBy = toAppQueueCreatedBy(senderId);
-    const envelope = {
-        type: GROUP_PRESENCE_SUMMARY_OUTBOX_TYPE,
-        topicId: GROUP_PRESENCE_SUMMARY_TOPIC,
-        resourceId,
-        contextId,
-        senderId: createdBy,
-        data: work
-    } as const;
-    const message: ALMessage = {
+    const message = toGroupPresenceSummaryMessage({ work, key, resourceId, contextId, createdBy, traceId });
+
+    return {
+        key,
+        resource: JSON.stringify(message),
+        typeId: EnqueuedType.APP_OUTBOX,
+        status: EntityStatus.NEW,
+        audit: toGroupPresenceSummaryEntryAudit(work, createdBy),
+        dequeueAudit: { attempts: 0 }
+    };
+}
+
+interface GroupPresenceSummaryMessageInput {
+    readonly work: GroupPresenceSummaryWorkData;
+    readonly key: Key;
+    readonly resourceId: string;
+    readonly contextId: string;
+    readonly createdBy: string;
+    readonly traceId: string;
+}
+
+function toGroupPresenceSummaryResourceId(work: GroupPresenceSummaryWorkData): string {
+    const causalIdentity = [
+        `group=${work.acceptedCausalRevision.groupRevision}`,
+        `presence=${work.acceptedCausalRevision.presenceRevision}`
+    ].join(';');
+    return [work.commandId, work.effectKind, causalIdentity].join(':');
+}
+
+function toGroupPresenceSummaryMessage(input: GroupPresenceSummaryMessageInput): ALMessage {
+    const { work, key, resourceId, createdBy, traceId } = input;
+    return {
         id: {
             v: AL_MESSAGE_ENVELOPE_VERSION,
             msgId: resourceId,
@@ -96,32 +116,42 @@ export function computeGroupPresenceSummaryEntry(
             reliability: 'at-least-once',
             ack: 'none'
         },
-        payload: {
-            typeId: GROUP_PRESENCE_SUMMARY_OUTBOX_TYPE,
-            contentType: 'application/json',
-            resource: JSON.stringify(envelope)
-        },
+        payload: toGroupPresenceSummaryPayload(input),
         audit: {
             createdBy,
             createdTs: work.createdAtEpochMs
         }
     };
+}
+
+function toGroupPresenceSummaryPayload(input: GroupPresenceSummaryMessageInput): ALPayload {
+    const envelope = {
+        type: GROUP_PRESENCE_SUMMARY_OUTBOX_TYPE,
+        topicId: GROUP_PRESENCE_SUMMARY_TOPIC,
+        resourceId: input.resourceId,
+        contextId: input.contextId,
+        senderId: input.createdBy,
+        data: input.work
+    } as const;
+    return {
+        typeId: GROUP_PRESENCE_SUMMARY_OUTBOX_TYPE,
+        contentType: 'application/json',
+        resource: JSON.stringify(envelope)
+    };
+}
+
+function toGroupPresenceSummaryEntryAudit(
+    work: GroupPresenceSummaryWorkData,
+    createdBy: string
+): Audit {
     const createdTs = Temporal.Instant.fromEpochMilliseconds(work.createdAtEpochMs)
         .toZonedDateTimeISO('UTC')
         .toPlainDateTime();
-
     return {
-        key,
-        resource: JSON.stringify(message),
-        typeId: EnqueuedType.APP_OUTBOX,
-        status: EntityStatus.NEW,
-        audit: {
-            date: createdTs.toPlainTime(),
-            createdBy,
-            createdTs,
-            expiryTs: Temporal.Instant.fromEpochMilliseconds(work.expireAtEpochMs)
-        },
-        dequeueAudit: { attempts: 0 }
+        date: createdTs.toPlainTime(),
+        createdBy,
+        createdTs,
+        expiryTs: Temporal.Instant.fromEpochMilliseconds(work.expireAtEpochMs)
     };
 }
 
@@ -364,4 +394,8 @@ function requireOptionalInstant(value: unknown): void {
     if (value !== undefined) {
         requireInstant(value);
     }
+}
+
+function toGroupPresenceSummaryContextId(ref: GroupRef): string {
+    return JSON.stringify([ref.applicationId, ref.workspaceId, ref.groupId]);
 }

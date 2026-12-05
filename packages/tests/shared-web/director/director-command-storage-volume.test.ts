@@ -19,7 +19,6 @@ import {
 } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import {
     createDefaultOutboundTestRuntime,
     createIndexedDbOutboundTestStores
@@ -118,7 +117,6 @@ function createCommandTransport(sender: BrowserRallarMessageSender): BrowserDire
                 throw new Error('No channel in this test subscribes.');
             }
         },
-        grantedTopics: new BrowserGrantedTopics({ findGroupSnapshot: () => undefined }),
         edgeOrder: { declareEdgeOrder: () => {} }
     });
     return new BrowserDirectorRelayTransport({
@@ -164,6 +162,7 @@ function recordDirectorReceipt(
         expectedRecipientPeerIds: ['director'],
         confirmedRecipientPeerIds: ['director'],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: true,
         traceId: 'trace-director-command-storage-volume'

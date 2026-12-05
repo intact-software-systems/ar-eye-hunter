@@ -222,7 +222,8 @@ describe('the granted rtc cells', () => {
     it('creates a cell that names a principal only for a caller that names each of them, so a hosted manifest has none', () => {
         const namesPrincipal = ({ scenarioId }: AlmConformanceScenario) =>
             scenarioId.startsWith('granted-rtc-') || scenarioId.startsWith('subscription-') ||
-            scenarioId.startsWith('room-rtc-') || scenarioId === 'server-ordered-entry';
+            scenarioId.startsWith('room-rtc-') || scenarioId === 'server-ordered-entry' ||
+            scenarioId === 'granted-topic-send-without-grant';
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const unnamed = createAlmConformanceRecipes({ ...toConformanceInput(carrier), principalIdsByRole: {} });
             const named = createAlmConformanceRecipes(toConformanceInput(carrier));
@@ -242,6 +243,8 @@ describe('the granted rtc cells', () => {
             'granted-rtc-receipted-delivered',
             'granted-rtc-revoked-publisher',
             'granted-rtc-unicast-delivered',
+            // The topic-policy cell revokes its receiver's own permissions before it sends.
+            'granted-topic-send-without-grant',
             // The same-principal cell grants the sender's principal, which its sibling shares.
             'granted-rtc-principal-delivered',
             // A room cell's publisher names its own principal to wait for its key: recipient-b forges in the ordered
@@ -1042,6 +1045,75 @@ describe('the room rtc cells', () => {
                 .toBeLessThan(toStepIndex(scenario.receiver, '-received-origin'));
         });
     });
+});
+
+describe('a rewriting publisher\'s release', () => {
+    /** Each cell whose publishing page releases a rewrite hold, with the role of that page and its recipe. */
+    const toRewritingCells = (carrier: AlmConformanceCarrier) =>
+        createAlmConformanceRecipes(toConformanceInput(carrier)).flatMap((scenario) =>
+            scenario.roles.flatMap((role) => {
+                const recipe = toAlmConformanceRoleRecipe(scenario, role);
+                return toNestedRecipeCommands(recipe).some((command) => command.commandId?.endsWith('-rewrite-release'))
+                    ? [{ scenario, publisher: role }]
+                    : [];
+            })
+        );
+
+    /** The roles whose undelivered cue the publisher waits for, in its recipe's order. */
+    const toUndeliveredCueSenders = (recipe: RallarBlackBoxTestRecipe | undefined) =>
+        toNestedRecipeCommands(recipe).flatMap((command) => {
+            const sender = /-cue-(.+)-undelivered-received$/u.exec(command.commandId ?? '')?.[1];
+            return sender === undefined ? [] : [sender];
+        });
+
+    const ROOM_RTC_PUBLISHERS = [
+        'room-rtc-missing-proof:sender',
+        'room-rtc-forged-sender:sender',
+        'room-rtc-forged-ordered-sequence:recipient-b'
+    ];
+
+    it.each(
+        [
+            ['rtc', ['granted-rtc-missing-proof:sender', 'granted-rtc-forged-sender:sender', ...ROOM_RTC_PUBLISHERS]],
+            ['rtc-with-ws-fallback', ROOM_RTC_PUBLISHERS]
+        ] as const
+    )(
+        'over %s releases a hold in each cell that forges or strips a room frame, so the order below binds them all',
+        (carrier, publishers) => {
+            expect(toRewritingCells(carrier).map(({ scenario, publisher }) => `${scenario.scenarioKey}:${publisher}`))
+                .toEqual(publishers);
+        }
+    );
+
+    /**
+     * A publication still queued when the publisher heard its cue writes its frames after the cue: run 47174166760
+     * released the hold between the two frames of such a publication, and the receiver delivered the genuine one
+     * inside its absence window. The hold must outlast every window that claims the publication's absence.
+     */
+    it.each(['rtc', 'rtc-with-ws-fallback'] as const)(
+        'over %s holds until each member that claims the publication absent closed that window and cued so',
+        (carrier) => {
+            for (const { scenario, publisher } of toRewritingCells(carrier)) {
+                const publisherRecipe = toAlmConformanceRoleRecipe(scenario, publisher);
+                const watchers = scenario.roles.filter((role) => toPublicationAbsences(toAlmConformanceRoleRecipe(scenario, role)).includes('publication'));
+
+                expect(watchers.length, scenario.scenarioKey).toBeGreaterThan(0);
+                // A publisher waiting for a member that never cues would hold until its cue wait times out.
+                expect(toUndeliveredCueSenders(publisherRecipe), scenario.scenarioKey).toEqual(watchers);
+                for (const watcher of watchers) {
+                    const watcherRecipe = toAlmConformanceRoleRecipe(scenario, watcher);
+                    const cue = `-cue-${watcher}-undelivered`;
+
+                    expect(toStepIndex(watcherRecipe, '-absent-publication'), `${scenario.scenarioKey} ${watcher}`)
+                        .toBeLessThan(toStepIndex(watcherRecipe, cue));
+                    expect(toStepIndex(publisherRecipe, `${cue}-received`), `${scenario.scenarioKey} ${watcher}`)
+                        .toBeLessThan(toStepIndex(publisherRecipe, '-rewrite-release'));
+                    expect(toStepIndex(publisherRecipe, '-publish'), scenario.scenarioKey)
+                        .toBeLessThan(toStepIndex(publisherRecipe, `${cue}-received`));
+                }
+            }
+        }
+    );
 });
 
 describeDeclaredStartStates('granted-rtc-', GRANTED_RTC_START_STATES);

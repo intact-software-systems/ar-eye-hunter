@@ -33,7 +33,7 @@ import {
     type ALVolatileInboundRuntimeStores
 } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
-import { createDefaultALInboundRuntimeResources } from '../../alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '../../alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { ALInboundParkLosses } from '../../alm/inbound/lane/al-inbound-park-losses.ts';
 import type { ALOutboundPlanningAuthority } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
@@ -50,7 +50,7 @@ import { reconstructALOutboundTransportMessage } from '../../alm/outbound/al-out
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '../../alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '../../alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALOutboundDequeuedAdmission } from '../../alm/outbound/lane/al-outbound-dequeued-admission.ts';
 import {
     createALOutboundReceiptWorkEvidence,
@@ -664,7 +664,11 @@ export class WsQueueBoxServerService {
             toRepairOutsideDrops(audience.dropped, narrowed),
             'durable'
         );
-        return this.outboundPlanning.planRepairMessage(message, { ...narrowed, admittedAudience: audience.eligible });
+        return this.outboundPlanning.planRepairMessage(message, {
+            ...narrowed,
+            admittedAudience: audience.eligible,
+            audienceJudged: audience.judged
+        });
     }
 
     /**
@@ -692,6 +696,7 @@ export class WsQueueBoxServerService {
             clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
+            audienceJudged: authority?.audienceJudged === true,
             recipientScope: authority?.recipientScope,
             principalTargetId: authority?.principalTargetId,
             sessionInvalidation: authority?.sessionInvalidation,
@@ -902,6 +907,7 @@ export class WsQueueBoxServerService {
             clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
+            audienceJudged: false,
             recipientScope: authority?.recipientScope
         });
         const outgoingMessage = dispatchPlan.lane !== 'volatile'
@@ -1209,7 +1215,8 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
         decodePrepared: decodeWsQueueBoxServerPreparedMessage,
         canonicalQueue: input.outbox,
         stores: input.outboundStores,
-        queueEngine: input.queueEngine
+        queueEngine: input.queueEngine,
+        sharesDurableWork: true
     });
     return new WsQueueBoxServerService({
         creationNow,

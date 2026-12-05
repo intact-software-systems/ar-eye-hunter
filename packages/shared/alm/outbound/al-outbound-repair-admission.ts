@@ -30,8 +30,15 @@ import type { ALOutboundControlAdmissionResult } from './control/read-al-outboun
 import { resolveALOutboundReplanRefusalSettlement } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
 import { toALOutboundControlRepairHint } from './control/to-al-outbound-control-repair-hint.ts';
 import { toALOutboundEndReceiptBundle } from './control/to-al-outbound-end-receipt-bundle.ts';
-import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
-import { toALOutboundReceiptExhaustedFact } from './control/to-al-outbound-receipt-exhausted-fact.ts';
+import {
+    isALOutboundReceiptRefused,
+    toALOutboundReceiptClasses,
+    toALOutboundStandingRefusals
+} from './control/to-al-outbound-receipt-classes.ts';
+import {
+    toALOutboundHopRefusedFact,
+    toALOutboundReceiptExhaustedFact
+} from './control/to-al-outbound-receipt-exhausted-fact.ts';
 import { writeALOutboundControlAdmissionDiagnostic } from './control/write-al-outbound-control-admission-diagnostic.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import {
@@ -71,7 +78,7 @@ export namespace ALOutboundRepairAdmission {
         readonly messageExpiresAtMs: number;
     }
 
-    /** The read whose fences a receipt's next window commits under, and whether the window hints a repair of the message. */
+    /** The read a receipt's next window commits under the fences of, and whether the window hints a repair. */
     export interface NextAckWindow {
         readonly read: ALOutboundMessageEndRead;
         readonly hintsRepair: boolean;
@@ -165,6 +172,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             recipientScope: read.plan?.recipientScope,
             sessionInvalidation: read.plan?.sessionInvalidation,
             accountView: read.plan?.accountView,
+            refusedPeerIds: [],
             completedHopPeerIds: [],
             repair: read.plan?.repairTracking ?? { enabled: false, algo: 'none', maxAttempts: 0 }
         });
@@ -244,8 +252,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
             await this.commitClearPendingAck(msg, read);
             return;
         }
-        const refusal = read.plan &&
-            resolveALOutboundReplanRefusalSettlement(msg, toALOutboundAdmissionVerdict(read.plan), 'ack-timeout');
+        const refusal = resolveReceiptRefusal(msg, read, pending);
         if (refusal) {
             await this.commitRefusedReceipt(msg, read, refusal);
             return;
@@ -289,8 +296,9 @@ export class ALOutboundRepairAdmission<TPrepared> {
     }
 
     /**
-     * A re-plan refused for good ends the message under the version its decision read: a same-sender commit since, such
-     * as a completing ACK, conflicts and the retry decides again; the commit's success states the refusal once.
+     * A re-plan refused for good, or a receipt that owes nobody but peers that refused it, ends the message under the
+     * version its decision read: a same-sender commit since, such as a completing ACK, conflicts and the retry decides
+     * again; the commit's success states the refusal once.
      */
     private async commitRefusedReceipt(
         msg: ALMessage,
@@ -439,4 +447,22 @@ export class ALOutboundRepairAdmission<TPrepared> {
             }
         };
     }
+}
+
+/**
+ * The refusal that ends a receipt at its timeout: it owes nobody but peers that refused it, which a control's commit
+ * leaves ended but a re-plan that replaced its expected set may leave open (a targeted RTC repair under any mode but
+ * `subtree` replaces it with the one peer that asked, which may be one that refused), or else the re-plan refuses the
+ * message for good.
+ */
+function resolveReceiptRefusal<TPrepared>(
+    msg: ALMessage,
+    read: ALOutboundRepairReadDto<TPrepared>,
+    pending: ALOutboundPendingAckSnapshot
+): ALOutboundSettlementFact | undefined {
+    if (isALOutboundReceiptRefused(pending)) {
+        return toALOutboundHopRefusedFact(pending, toALOutboundStandingRefusals(pending), msg.id.traceId);
+    }
+    return read.plan &&
+        resolveALOutboundReplanRefusalSettlement(msg, toALOutboundAdmissionVerdict(read.plan), 'ack-timeout');
 }

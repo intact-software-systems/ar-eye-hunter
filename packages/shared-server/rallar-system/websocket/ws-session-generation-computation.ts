@@ -134,6 +134,19 @@ export function isWsSessionObservedAtClosed(
 }
 
 /**
+ * The generation the session's close row records as closed, named by id: that socket has closed whatever instant a
+ * later command carries. An open guard, or a close row of another generation, records no close of it.
+ */
+export function isWsSessionGenerationRecordedClosed(
+    generationId: string,
+    read: WsSessionGenerationLifecycleRead
+): boolean {
+    requireString(generationId, 'WebSocket generation id');
+    requireLifecycleRead(read.identity, read);
+    return read.state?.status === 'closed' && read.state.generationId === generationId;
+}
+
+/**
  * A close always records over an open guard. Over a closed one, a close of the generation it already names is a no-op:
  * the first close's instant, reason and expiry stand. Between closes of two generations the newer generation's close is
  * kept, with the later of their expiries.
@@ -225,15 +238,7 @@ export function decodeWsSessionCloseHighWaterState(
         state.status === 'closed' ? [...HIGH_WATER_FIELDS, 'disconnectedAtEpochMs', 'reason'] : HIGH_WATER_FIELDS,
         'WebSocket session close high-water state'
     );
-    const scope = decodeWsSessionHighWaterScope(state.scope);
-    requireString(state.sessionId, 'WebSocket session id');
-    const decodedIdentity: WsSessionHighWaterIdentity = {
-        scope,
-        sessionId: state.sessionId
-    };
-    if (!sameIdentity(decodedIdentity, identity)) {
-        throw invalidHighWaterState();
-    }
+    const decodedIdentity = decodeHighWaterIdentity(state, identity);
     requireString(state.generationId, 'WebSocket generation id');
     const generationStartedAtEpochMs = decodeEpoch(
         state.generationStartedAtEpochMs,
@@ -252,7 +257,27 @@ export function decodeWsSessionCloseHighWaterState(
     if (state.status === 'closed') {
         return decodeClosedHighWater(state, generation, expireAtEpochMs);
     }
+    return decodeOpenHighWater(generation, expireAtEpochMs);
+}
 
+/** The row's own scope and session, which must be the identity it was read for. */
+function decodeHighWaterIdentity(
+    state: JsonWireObject,
+    identity: WsSessionHighWaterIdentity
+): WsSessionHighWaterIdentity {
+    const scope = decodeWsSessionHighWaterScope(state.scope);
+    requireString(state.sessionId, 'WebSocket session id');
+    const decodedIdentity: WsSessionHighWaterIdentity = {
+        scope,
+        sessionId: state.sessionId
+    };
+    if (!sameIdentity(decodedIdentity, identity)) {
+        throw invalidHighWaterState();
+    }
+    return decodedIdentity;
+}
+
+function decodeOpenHighWater(generation: WsSessionGenerationFacts, expireAtEpochMs: number): WsSessionOpenGuardState {
     const decoded: WsSessionOpenGuardState = {
         version: 3,
         status: 'open',

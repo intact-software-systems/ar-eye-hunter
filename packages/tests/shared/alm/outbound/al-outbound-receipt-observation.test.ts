@@ -9,10 +9,7 @@ import { newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import {
-    createDefaultALOutboundDequeueResilience,
-    createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import {
     createALOutboundReceiptWorkEvidence,
     type ALOutboundReceiptWorkObservation
@@ -24,6 +21,7 @@ import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { TestWebSocket } from '../../websocket/test-web-socket.ts';
+import { createOutboundTestDequeueDependencies } from '../create-outbound-test-dequeue-dependencies.ts';
 import { drainEngine } from '../outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload } from '../outbound-test-payload.ts';
 
@@ -81,7 +79,7 @@ it.each(['enabled', 'absent', 'construction-throws', 'batch-construction-throws'
             ...resources,
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
-            dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
+            ...createOutboundTestDequeueDependencies(plan),
             receiptWorkCapture: capture === 'absent' ? undefined : {
                 batchObservations: capture === 'batch-construction-throws' ? FailedObservationBatch : ALWorkBatchObservations,
                 createEvidence: capture === 'construction-throws'
@@ -97,17 +95,12 @@ it.each(['enabled', 'absent', 'construction-throws', 'batch-construction-throws'
             toOutboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'receipt-test', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
             planOutgoingMessage: plan,
-            planDequeuedMessage: plan,
             decodePreparedMessage: decodeOutboundTestPayload,
             sendPreparedMessage: async (prepared, _phase, lifecycle) => {
                 socket.send(prepared.text!);
                 lifecycle.deferReceiptObservation?.(recordTransportObservation);
                 return { status: 'sent', submissionAttempted: true };
-            },
-            afterDequeueAdmission: undefined,
-            planRepairMessage: undefined,
-            diagnostics: undefined,
-            settlements: undefined
+            }
         });
         onTestFinished(() => runtime.dispose());
         expect((await runtime.enqueueIfAbsent(receipt)).verdict).toEqual({ kind: 'admitted', durable: true, queuedAttempts: 1 });

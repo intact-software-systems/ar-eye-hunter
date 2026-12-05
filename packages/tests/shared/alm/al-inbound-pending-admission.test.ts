@@ -24,7 +24,7 @@ import { ALInboundMessageAdmission } from '@shared/alm/inbound/al-inbound-messag
 import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALInboundWorkEntry, type ALPersistedInboundEffect } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
@@ -40,6 +40,7 @@ import {
     restoreInboundWritesOnRetention,
     setNextInboundAdmissionParked,
     toInboundTestAdmissionOutcomes,
+    toInboundTestCompetingCommit,
     type CreateInboundTestRuntimeInput,
     type InboundTestRuntime
 } from './inbound-runtime-test-fixture.ts';
@@ -1013,9 +1014,7 @@ async function retainConflictedAdmission(stores: ALInboundRuntimeStores): Promis
     const commit = stores.admissionStore.commitBundle.bind(stores.admissionStore);
     vi.spyOn(stores.admissionStore, 'commitBundle').mockImplementationOnce(async (bundle) => {
         // A genuine prior observation changes at the existing conditional write boundary.
-        expect(await commit({ ...bundle, mutations: bundle.mutations.filter((mutation) => mutation.kind === 'set-msg-owner'), durableEffects: [] })).toBe(
-            'committed'
-        );
+        expect(await commit(toInboundTestCompetingCommit(bundle))).toBe('committed');
         const result = await commit(bundle);
         expect(result).toBe('conflict');
         return result;

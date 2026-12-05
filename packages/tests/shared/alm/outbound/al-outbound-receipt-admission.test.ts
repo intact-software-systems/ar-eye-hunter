@@ -1,6 +1,8 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createTestALOutboundOrderingReportAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
+
 import {
     newALBroadcastMessage,
     newALRoute,
@@ -27,6 +29,7 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
 import { ORIGIN_ROOM } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import {
+    createFirstServerReceipt,
     createOutboundTestRuntimeFor,
     createServerOrderingReport,
     createServerReceipt,
@@ -109,8 +112,15 @@ describe('the WS leg\'s ordering report admission on a head both carriers share'
         const fixture = createReceiptAdmissionFixture();
         const sends = await sendRoomBroadcasts(fixture, ['first', 'second']);
         const trackKey = toALOrderingTrackKey(sends[0]!)!;
+        // The later report is admitted by another runtime of the store: this runtime's own arrivals take turns.
+        const otherRuntime = createTestALOutboundOrderingReportAdmission({
+            ...fixture.stores.ws,
+            nowMs: Date.now,
+            carrier: 'ws',
+            recipientAuthentication: { kind: 'carrier' }
+        });
         fixture.beforeNextCommit.push(async () => {
-            expect(await fixture.ws.acceptServerControl(createServerOrderingReport(sends[1]!, ['a'])))
+            expect(await otherRuntime.admit(createServerOrderingReport(sends[1]!, ['a'])))
                 .toEqual({ kind: 'committed' });
         });
 
@@ -127,7 +137,7 @@ describe('the WS leg\'s ordering report admission on a head both carriers share'
         const [send] = await sendRoomBroadcasts(fixture, ['first']);
         const trackKey = toALOrderingTrackKey(send!)!;
 
-        expect(await fixture.ws.acceptServerControl(createServerReceipt(send!, phase, ['a', 'b'])))
+        expect(await fixture.ws.acceptServerControl(createFirstServerReceipt({ message: send!, phase, expectedRecipientPeerIds: ['a', 'b'] })))
             .toEqual({ kind: 'committed' });
 
         expect(fixture.commits.at(-1)).toEqual({ kinds: ['set-pending-ack'], status: 'committed' });
@@ -167,9 +177,14 @@ describe('a server receipt and the end of its message', () => {
         const [send] = await sendRoomBroadcasts(fixture, ['first']);
 
         expect(
-            await fixture.ws.acceptServerControl(createServerReceipt(send!, phase, ['a', 'b'], {
-                controlMsgId: `receipt-${phase}`,
-                confirmedRecipientPeerIds: confirmed
+            await fixture.ws.acceptServerControl(createServerReceipt({
+                message: send!,
+                phase,
+                expectedRecipientPeerIds: ['a', 'b'],
+                answer: {
+                    controlMsgId: `receipt-${phase}`,
+                    confirmedRecipientPeerIds: confirmed
+                }
             }))
         ).toEqual({ kind: 'committed' });
 
@@ -184,7 +199,8 @@ describe('a server receipt and the end of its message', () => {
         const fixture = createReceiptAdmissionFixture();
         const [send] = await sendRoomBroadcasts(fixture, ['first']);
 
-        expect(await fixture.ws.acceptServerControl(createServerReceipt(send!, 'admitted', ['a', 'b']))).toEqual({ kind: 'committed' });
+        expect(await fixture.ws.acceptServerControl(createFirstServerReceipt({ message: send!, phase: 'admitted', expectedRecipientPeerIds: ['a', 'b'] })))
+            .toEqual({ kind: 'committed' });
 
         expect((await fixture.stores.ws.admissionStore.readStoredMessage(send!.id.msgId))?.ended).toBe(false);
     });
@@ -192,9 +208,11 @@ describe('a server receipt and the end of its message', () => {
     it('a timed-out receipt that confirms nobody after the admitted one ends the message as it stands', async () => {
         const fixture = createReceiptAdmissionFixture();
         const [send] = await sendRoomBroadcasts(fixture, ['first']);
-        expect(await fixture.ws.acceptServerControl(createServerReceipt(send!, 'admitted', ['a', 'b']))).toEqual({ kind: 'committed' });
+        expect(await fixture.ws.acceptServerControl(createFirstServerReceipt({ message: send!, phase: 'admitted', expectedRecipientPeerIds: ['a', 'b'] })))
+            .toEqual({ kind: 'committed' });
 
-        expect(await fixture.ws.acceptServerControl(createServerReceipt(send!, 'timed-out', ['a', 'b']))).toEqual({ kind: 'committed' });
+        expect(await fixture.ws.acceptServerControl(createFirstServerReceipt({ message: send!, phase: 'timed-out', expectedRecipientPeerIds: ['a', 'b'] })))
+            .toEqual({ kind: 'committed' });
 
         expect(fixture.commits.at(-1)).toEqual({
             kinds: ['set-pending-ack', 'end-sent-message', 'delete-repair-attempt'],
@@ -202,9 +220,14 @@ describe('a server receipt and the end of its message', () => {
         });
         expect((await fixture.stores.ws.admissionStore.readStoredMessage(send!.id.msgId))?.ended).toBe(true);
         expect(
-            await fixture.ws.acceptServerControl(createServerReceipt(send!, 'timed-out', ['a', 'b'], {
-                controlMsgId: 'receipt-timed-out-again',
-                confirmedRecipientPeerIds: []
+            await fixture.ws.acceptServerControl(createServerReceipt({
+                message: send!,
+                phase: 'timed-out',
+                expectedRecipientPeerIds: ['a', 'b'],
+                answer: {
+                    controlMsgId: 'receipt-timed-out-again',
+                    confirmedRecipientPeerIds: []
+                }
             }))
         ).toEqual({ kind: 'rejected', reason: 'AL receipt names a message that has ended' });
     });
@@ -212,13 +235,19 @@ describe('a server receipt and the end of its message', () => {
     it.each(['admitted', 'complete', 'timed-out'] as const)('a %s receipt after a terminal one is refused: the message has ended', async (phase) => {
         const fixture = createReceiptAdmissionFixture();
         const [send] = await sendRoomBroadcasts(fixture, ['first']);
-        expect(await fixture.ws.acceptServerControl(createServerReceipt(send!, 'timed-out', ['a', 'b']))).toEqual({ kind: 'committed' });
+        expect(await fixture.ws.acceptServerControl(createFirstServerReceipt({ message: send!, phase: 'timed-out', expectedRecipientPeerIds: ['a', 'b'] })))
+            .toEqual({ kind: 'committed' });
         const committed = fixture.commits.length;
 
         expect(
-            await fixture.ws.acceptServerControl(createServerReceipt(send!, phase, ['a', 'b'], {
-                controlMsgId: `receipt-after-end-${phase}`,
-                confirmedRecipientPeerIds: ['a', 'b']
+            await fixture.ws.acceptServerControl(createServerReceipt({
+                message: send!,
+                phase,
+                expectedRecipientPeerIds: ['a', 'b'],
+                answer: {
+                    controlMsgId: `receipt-after-end-${phase}`,
+                    confirmedRecipientPeerIds: ['a', 'b']
+                }
             }))
         ).toEqual({ kind: 'rejected', reason: 'AL receipt names a message that has ended' });
         expect(fixture.commits).toHaveLength(committed);

@@ -37,6 +37,20 @@ interface CompareALSupersedenceVersionInput {
     readonly rightTs: number;
 }
 
+/**
+ * A latest-wins row belongs to one sender's stream: the key the application named, under the message's sender, so
+ * another sender naming the same key starts a stream of its own. The inbound and the outbound admission stores both
+ * key their rows so.
+ */
+export function toALSupersedenceLatestKey(namespace: string, senderId: string, supersedenceKey: string): string {
+    return `${namespace}:supersedence:latest:${senderId}:${supersedenceKey}`;
+}
+
+/** A replacement row marks one sender's message replaced; a `replacesMsgId` reaches only its own sender's messages. */
+export function toALSupersedenceReplacementKey(namespace: string, senderId: string, msgId: string): string {
+    return `${namespace}:supersedence:replacement:${senderId}:${msgId}`;
+}
+
 export function computeALSupersedenceObservation(
     input: ComputeALSupersedenceObservationInput
 ): ALSupersedenceObservation {

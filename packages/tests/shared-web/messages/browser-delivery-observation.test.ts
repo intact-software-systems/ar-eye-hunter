@@ -33,6 +33,7 @@ describe('browser session delivery observation', () => {
             expectedRecipientPeerIds: ['current-hop'],
             confirmedRecipientPeerIds: ['current-hop'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true,
             traceId: 'trace-browser-delivery-observation'

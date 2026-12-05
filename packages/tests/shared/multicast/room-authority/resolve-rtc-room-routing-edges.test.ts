@@ -320,6 +320,11 @@ describe('resolveRtcRoomRoutingEdges with a planned layout held', () => {
         expect(edges.awaitedEdgePeerIds).toEqual([]);
     });
 
+    it('awaits no neighbour of a planned layout the accepted one has passed', () => {
+        const passed = layout({ ...planned, overlayVersion: 1, sourceGroupStateCausalRevision: { groupRevision: 1, presenceRevision: 1 } });
+        expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: layoutChanges({ planned: passed }) })).awaitedEdgePeerIds).toEqual([]);
+    });
+
     it('right after a promotion the planned slot equals the accepted layout, so nobody is awaited', () => {
         for (const changes of [layoutChanges({ planned: accepted }), layoutChanges({ planned: accepted, transitions: [] })]) {
             expect(resolveRtcRoomRoutingEdges(input({ layoutChanges: changes })).awaitedEdgePeerIds).toEqual([]);

@@ -10,11 +10,11 @@ import { createDefaultInMemoryALOutboundRuntimeStores } from '../al-runtime-stor
 import { ALWAYS_OWNED_AL_DURABLE_WORK, type ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
 import type { ALOutboundPreparedMessageDecoder } from './admission/al-outbound-admission-store.ts';
 import type { ALOrderedTrackRate } from './admission/sequencing/al-ordered-track-rate.ts';
-import {
+import type {
+    ALCheckpointOutboundRuntimeStores,
     ALOutboundMessageRuntime,
-    type ALCheckpointOutboundRuntimeStores,
-    type ALOutboundRuntimeStores,
-    type ALVolatileOutboundRuntimeStores
+    ALOutboundRuntimeStores,
+    ALVolatileOutboundRuntimeStores
 } from './al-outbound-message-runtime.ts';
 
 export interface DefaultALOutboundRuntimeResourceInput<TPrepared> {
@@ -33,37 +33,11 @@ export interface DefaultALOutboundRuntimeResourceInput<TPrepared> {
     readonly queueEngine?: InboxOutboxEngine;
     /** The browser's per-connect session claim; absent, the runtime owns its durable work. */
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
-}
-
-export interface CreateDefaultALOutboundMessageRuntimeDependencies<TPrepared>
-    extends
-        Omit<DefaultALOutboundRuntimeResourceInput<TPrepared>, 'decodePrepared'>,
-        Pick<
-            ALOutboundMessageRuntime.Dependencies<TPrepared>,
-            | 'carrier'
-            | 'recipientAuthentication'
-            | 'toOutboxEntry'
-            | 'readMessageFromEntry'
-            | 'planOutgoingMessage'
-            | 'sendPreparedMessage'
-            | 'decodePreparedMessage'
-        >,
-        Partial<
-            Pick<
-                ALOutboundMessageRuntime.Dependencies<TPrepared>,
-                | 'planDequeuedMessage'
-                | 'afterDequeueAdmission'
-                | 'planRepairMessage'
-                | 'hopPeerIds'
-                | 'diagnostics'
-                | 'dequeueTiming'
-                | 'readDequeueAuthority'
-                | 'settlements'
-                | 'signAdmittedMessage'
-            >
-        > {
-    readonly outbox: QueueBoxResourceEntryRepository;
-    readonly dequeue?: ALOutboundMessageRuntime.DequeueSource;
+    /**
+     * Whether another process claims the durable pair's rows too. Absent, none does: a browser's durable work is
+     * drained by one runtime of its session and a memory pair belongs to its runtime. The WS server says `true`.
+     */
+    readonly sharesDurableWork?: boolean;
 }
 
 const DEQUEUE_CIRCUIT_OPEN_MS = 10_000;
@@ -80,30 +54,6 @@ export function createDefaultALOutboundDequeueResilience(): ResourceInboxResilie
             duration
         )
     );
-}
-
-export function createDefaultALOutboundMessageRuntime<TPrepared>(
-    dependencies: CreateDefaultALOutboundMessageRuntimeDependencies<TPrepared>
-): ALOutboundMessageRuntime<TPrepared> {
-    return new ALOutboundMessageRuntime({
-        ...dependencies,
-        ...createDefaultALOutboundRuntimeResources({
-            ...dependencies,
-            decodePrepared: dependencies.decodePreparedMessage,
-            canonicalQueue: dependencies.outbox
-        }),
-        dequeue: dependencies.dequeue ??
-            { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
-        planDequeuedMessage: dependencies.planDequeuedMessage ?? dependencies.planOutgoingMessage,
-        afterDequeueAdmission: dependencies.afterDequeueAdmission,
-        planRepairMessage: dependencies.planRepairMessage,
-        hopPeerIds: dependencies.hopPeerIds,
-        recipientAuthentication: dependencies.recipientAuthentication,
-        diagnostics: dependencies.diagnostics,
-        dequeueTiming: dependencies.dequeueTiming,
-        readDequeueAuthority: dependencies.readDequeueAuthority,
-        settlements: dependencies.settlements
-    });
 }
 
 export function createDefaultALOutboundRuntimeResources<TPrepared>(
@@ -141,6 +91,7 @@ export function createDefaultALOutboundRuntimeResources<TPrepared>(
         random: input.random ?? Math.random,
         queueEngine: input.queueEngine ?? new InboxOutboxEngine(),
         ownsQueueEngine: input.queueEngine === undefined,
-        durableWorkOwnership: input.durableWorkOwnership ?? ALWAYS_OWNED_AL_DURABLE_WORK
+        durableWorkOwnership: input.durableWorkOwnership ?? ALWAYS_OWNED_AL_DURABLE_WORK,
+        sharesDurableWork: input.sharesDurableWork ?? false
     };
 }

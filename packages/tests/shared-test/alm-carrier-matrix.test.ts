@@ -358,6 +358,26 @@ const EXPECTED_OUTCOMES = {
         ws: toRefusedBy('origin', 'capacity'),
         rtc: toRefusedBy('origin', 'capacity'),
         'rtc-with-ws-fallback': toRefusedBy('origin', 'capacity')
+    },
+    'granted-topic-send-without-grant-row': {
+        ws: toRefusedBy('origin', 'no-publish-grant'),
+        rtc: toRefusedBy('origin', 'no-publish-grant'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'no-publish-grant')
+    },
+    'live-publication-on-outbox-topic': {
+        ws: toRefusedBy('origin', 'unsupported'),
+        rtc: toRefusedBy('origin', 'unsupported'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'unsupported')
+    },
+    'payload-over-declared-topic-limit': {
+        ws: toRefusedBy('origin', 'oversized'),
+        rtc: toRefusedBy('origin', 'oversized'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'oversized')
+    },
+    'topic-ws-does-not-carry': {
+        ws: toRefusedBy('origin', 'unsupported'),
+        rtc: DELIVERED,
+        'rtc-with-ws-fallback': DELIVERED
     }
 } as const;
 
@@ -503,7 +523,10 @@ const EXPECTED_CELL_CARRIERS: readonly (readonly [AlmCarrierMatrixScenarioKey, r
     ['fenced-rejection', ['ws']],
     ['ordering-resync', ['ws', 'rtc', 'rtc-with-ws-fallback']],
     ['fenced-catch-up', ['ws', 'rtc']],
-    ['ordered-track-rate', ['ws', 'rtc', 'rtc-with-ws-fallback']]
+    ['ordered-track-rate', ['ws', 'rtc', 'rtc-with-ws-fallback']],
+    ['granted-topic-send-without-grant', ['ws', 'rtc', 'rtc-with-ws-fallback']],
+    ['live-publication-on-outbox-topic', ['ws', 'rtc', 'rtc-with-ws-fallback']],
+    ['payload-over-declared-topic-limit', ['ws', 'rtc', 'rtc-with-ws-fallback']]
 ];
 
 describe('resolveAlmCarrierMatrixCellCarriers', () => {

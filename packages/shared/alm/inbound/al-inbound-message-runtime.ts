@@ -22,16 +22,18 @@ import type { ALVolatileSessionBudget } from '../volatile-budget/al-volatile-ses
 import type { ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
 import type { ALOrderingObserver } from './admission/resolve-al-ordering-observer-role.ts';
 import type { ALInboundAdmissionStore, ALInboundPlanner } from './al-inbound-admission-store.ts';
+import type { ALInboundDuplicateCause } from './al-inbound-planner-snapshot.ts';
 import type { ALInboundResyncRequired } from './al-inbound-resync-required.ts';
 import {
     recordALInboundAdmissionOutcome,
     type ALInboundRuntimeDiagnosticsSink
 } from './al-inbound-runtime-diagnostics.ts';
-import { toALDeliveryCarrier } from './al-inbound-source-validation.ts';
+import { toALDeliveryCarrier, toALInboundSourcePeerId } from './al-inbound-source-validation.ts';
 import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-acknowledgement-evidence.ts';
 import type { ALInboundControlAdmissionResult } from './control/al-inbound-control-admission.ts';
 import { isALOriginAcknowledgement } from './control/is-al-origin-acknowledgement.ts';
 import { sendALInboundIdentityConflictNack } from './control/send-al-inbound-identity-conflict-nack.ts';
+import { toALInboundRuntimeAdmissionFromControl } from './control/to-al-inbound-runtime-admission-from-control.ts';
 import { admitALInboundVolatileBudget } from './lane/admit-al-inbound-volatile-budget.ts';
 import type { ALInboundParkLosses } from './lane/al-inbound-park-losses.ts';
 import { ALInboundStoreLane } from './lane/al-inbound-store-lane.ts';
@@ -91,7 +93,9 @@ export namespace ALInboundMessageRuntime {
     }
 
     export type Acceptance =
-        | { readonly kind: 'admitted' | 'duplicate' | 'resync-required' | 'disposed' | 'pending-admission'; }
+        | { readonly kind: 'admitted' | 'resync-required' | 'disposed' | 'pending-admission'; }
+        /** `own-echo`: at a WS client, its own message the server echoed back, which it never plans. */
+        | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause | 'own-echo'; }
         | {
             readonly kind: 'not-admitted';
             readonly reason: string;
@@ -418,6 +422,7 @@ export class ALInboundMessageRuntime {
             workerId: this.dependencies.effectWorkerId,
             msg,
             carrier: toALDeliveryCarrier(source),
+            fromPeerId: toALInboundSourcePeerId(source, msg),
             admitted
         });
     }
@@ -487,19 +492,10 @@ export class ALInboundMessageRuntime {
             const admitted = terminalOrigin
                 ? { kind: 'not-handled' as const }
                 : await this.admitControlInLanes(msg, source, evidence);
-            if (admitted.kind === 'pending-control') {
-                result = { kind: 'pending-admission' };
-                return result;
-            }
-            const unpersisted = admitted.kind === 'storage-unavailable'
-                ? admitted
+            const handedOver = admitted.kind === 'pending-control' || admitted.kind === 'storage-unavailable'
+                ? undefined
                 : await this.handOverControl(msg, admitted);
-            result = unpersisted === undefined
-                ? { kind: 'control', handled: admitted.kind === 'committed' && admitted.acceptance.handled }
-                : {
-                    kind: 'unpersisted-control',
-                    unavailable: { cause: unpersisted.cause, detail: unpersisted.detail }
-                };
+            result = toALInboundRuntimeAdmissionFromControl(admitted, handedOver);
             return result;
         }
         finally {

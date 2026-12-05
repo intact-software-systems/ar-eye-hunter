@@ -1,6 +1,9 @@
-import type { RallarServerWsFanout } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
-import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateRallarWsUserTopicId, type RallarValidationIssue } from '@shared/api/rallar-validation.ts';
+import {
+    RALLAR_SERVER_WS_FANOUTS,
+    type RallarServerWsFanout
+} from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { ApiV1GrantedWsTopicConfiguration } from './api-v1-configuration.ts';
@@ -8,7 +11,6 @@ import type { ApiV1GrantedWsTopicConfiguration } from './api-v1-configuration.ts
 type Issues = RallarValidationIssue[];
 
 const TOPIC_KEYS: ReadonlySet<string> = new Set(['topicId', 'typeId', 'fanout', 'serverProducerIds']);
-const FANOUTS: ReadonlySet<string> = new Set<RallarServerWsFanout>(['live-only', 'outbox', 'none']);
 
 /** The configured granted topics: exact keys, a user topic id, a known fanout, the producers' ids, each topic once. */
 export function decodeApiV1GrantedWsTopics(
@@ -78,8 +80,8 @@ function isJsonObject(value: unknown): value is ApiJsonObject {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isFanout(value: unknown): value is RallarServerWsFanout {
-    return typeof value === 'string' && FANOUTS.has(value);
+function isFanout(value: ApiJsonValue | undefined): value is RallarServerWsFanout {
+    return RALLAR_SERVER_WS_FANOUTS.some((fanout) => fanout === value);
 }
 
 function isNonEmptyStringList(value: unknown): value is readonly string[] {
