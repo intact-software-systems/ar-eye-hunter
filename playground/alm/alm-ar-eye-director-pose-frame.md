@@ -68,6 +68,10 @@ contains `browser/director`.
 
 ## The open points
 
+Ruled on 2026-12-05, each as recommended; the plan's section 8 ("Put by #1078") records each
+question, its options and the answer word for word. Point 3 was settled by the maintainer's
+instruction of the same day and not asked.
+
 1. **The cadence.** The ruling's example is 100 ms. Recommended: **100 ms**, 10 frames a second,
    which leaves about 9 of the RTC carrier's 20 for the snapshot, the heartbeat and the director's
    shot, hit and pickup events. Alternatives: 66 ms (15 a second; 4 left for everything else, so a
