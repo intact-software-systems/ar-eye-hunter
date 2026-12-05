@@ -63,6 +63,9 @@ const ORDERED_TRACK_RATE_PROLOGUES: Readonly<Record<string, Readonly<{ figure: '
     'subscription-ordered-entry': { figure: 'raised', roles: ['sender', 'publisher-b'] },
     'subscription-ordered-omission': { figure: 'raised', roles: ['sender', 'publisher-b'] },
     'subscription-ordered-reconnect': { figure: 'raised', roles: ['sender', 'publisher-b'] },
+    'hand-over-track-order': { figure: 'raised', roles: ['sender'] },
+    'hand-over-ws-leg-reorder': { figure: 'raised', roles: ['sender'] },
+    'hand-over-mid-stream': { figure: 'raised', roles: ['sender'] },
     'ordered-track-rate': { figure: 'shipped', roles: ['sender'] }
 };
 

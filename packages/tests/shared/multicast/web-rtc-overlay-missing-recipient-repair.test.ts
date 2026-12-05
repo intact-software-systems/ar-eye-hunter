@@ -17,7 +17,7 @@ import {
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALReceiptMode } from '@shared/al-contracts/al-policy.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
-import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import {
     decodeALOutboundTransportMessage,
     toALOutboundTransportMessage
@@ -595,7 +595,7 @@ describe('the RTC origin retry of a receiver receipt', () => {
     )('admits $label receiver send from an origin alone in its room to the $lane pair', async ({ durability, lane, durable }) => {
         const volatileStores = createVolatileALOutboundRuntimeStores(
             { decodePrepared: decodeALOutboundTransportMessage },
-            undefined
+            createVolatileALOutboundMemory({}, undefined)
         );
         const fixture = createRtcOriginOverlayFixture({
             snapshot: createOriginSnapshot(['a'], 4),

@@ -2493,6 +2493,14 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "An exported key builder of the outbound admission store; each names one row family in runtime_state_store."
     },
     {
+      "id": "packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundSentPositionTrackPrefix",
+      "class": "transport-direct",
+      "stores": [
+        "alm-outbound-admission"
+      ],
+      "basis": "An exported key builder of the outbound admission store; each names one row family in runtime_state_store."
+    },
+    {
       "id": "packages/shared/alm/outbound/al-outbound-canonical-message.ts#toALOutboundCanonicalKey",
       "class": "transport-direct",
       "stores": [

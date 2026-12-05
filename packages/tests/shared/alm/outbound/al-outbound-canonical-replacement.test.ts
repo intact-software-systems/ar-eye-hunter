@@ -60,6 +60,24 @@ describe('the replacement of a canonical row', () => {
         expect(isALOutboundCanonicalReplacement(false, toRetainedEntry(REQUESTED), toEntry(ADMITTED))).toBe(false);
     });
 
+    it('replaces a minted row by a WS leg that adds the origin\'s word to it alone', () => {
+        expect(isALOutboundCanonicalReplacement(false, toEntry(ADMITTED), toEntry(toStated(ADMITTED)))).toBe(true);
+    });
+
+    it('keeps an unminted retained request against a stating candidate outside a replay', () => {
+        const unminted: ALMessage = { ...FROZEN, ordering: { orderingKey: 'feed', epoch: 1 } };
+
+        expect(isALOutboundCanonicalReplacement(false, toRetainedEntry(unminted), toEntry(toStated(ADMITTED)))).toBe(false);
+    });
+
+    it('keeps a minted row against a stating candidate that differs from it by more than the origin\'s word', () => {
+        const changed = { ...ADMITTED, payload: { ...ADMITTED.payload, resource: '{"changed":true}' } };
+        const unsigned = { ...ADMITTED, proof: undefined };
+
+        expect(isALOutboundCanonicalReplacement(false, toEntry(ADMITTED), toEntry(toStated(changed)))).toBe(false);
+        expect(isALOutboundCanonicalReplacement(false, toEntry(unsigned), toEntry(toStated(ADMITTED)))).toBe(false);
+    });
+
     it('answers no replacement, reading no retained row, for a candidate that neither freezes nor mints', () => {
         expect(isALOutboundCanonicalReplacement(false, toMalformedEntry(), toEntry(HELD))).toBe(false);
     });
@@ -74,6 +92,11 @@ describe('a canonical row frozen by a plan', () => {
         expect(() => isALOutboundCanonicalRowFrozenBy(toMalformedEntry(), FROZEN)).toThrow(ALAdmissionCorruptionError);
     });
 });
+
+/** The message with the origin's word to the WS server, as a WS leg's first admission states it. */
+function toStated(message: ALMessage): ALMessage {
+    return { ...message, ordering: { ...message.ordering, originPriorSeqByRecipient: { c: 1 }, carrierPriorSeq: 1 } };
+}
 
 function toEntry(message: ALMessage): ResourceEntry {
     return QueueBoxUtilities.toResourceEntryFromMsg(message, 'AL_OUTBOUND_MESSAGE', CREATED_AT);

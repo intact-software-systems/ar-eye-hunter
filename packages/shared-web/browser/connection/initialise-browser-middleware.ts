@@ -7,7 +7,9 @@ import { toBrowserSessionALInboundRuntimeStoreId } from '@shared-web/browser/al-
 import {
     configureBrowserALRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
-    resolveBrowserSessionALInboundRuntimeStores
+    createBrowserALVolatileOutboundStores,
+    resolveBrowserSessionALInboundRuntimeStores,
+    type BrowserALVolatileOutboundStores
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import type { BrowserALStorageAvailability } from '@shared-web/browser/al-runtime/browser-al-storage-availability.ts';
 import { readApiBaseUrl } from '@shared-web/browser/api-client-config.ts';
@@ -203,6 +205,8 @@ export interface InitialiseBrowserTransportInput {
     readonly inboundStores: ALInboundRuntimeStores;
     readonly inboundVolatileStores: ALVolatileInboundRuntimeStores;
     readonly volatileBound: BrowserSessionVolatileBound;
+    /** Built once per connect over one memory backend; the WS client and the RTC overlay each take their own pair. */
+    readonly outboundVolatileStores: BrowserALVolatileOutboundStores;
     /**
      * Built once per connect; both carriers' outbounds charge it, so `rtc-with-ws-fallback` cannot split a track
      * between two buckets (R1). Its own dependency, not the volatile pairs': an ordered room send runs on the durable lane.
@@ -429,6 +433,10 @@ export function createBrowserTransportInput(
             }
         ),
         volatileBound,
+        outboundVolatileStores: createBrowserALVolatileOutboundStores(clientData.sessionId, volatileBound.budget, {
+            nowMs: dependencies.nowEpochMs,
+            workNowMs: dependencies.workNowEpochMs
+        }),
         orderedTrackRate: new ALOrderedTrackRate(options.readOrderedTrackRateLimits()),
         inboundOrderingCounters: new BrowserInboundOrderingCountersSink(options.diagnosticsPorts.inboundDiagnostics),
         congestionEpisodes: new BrowserOutboundCongestionEpisodesSink({
@@ -533,7 +541,7 @@ export function toBrowserWebSocketQueueBoxInput(
         nowEpochMs: input.nowEpochMs,
         workNowEpochMs: input.workNowEpochMs,
         qosProvider: input.volatileBound.qosProvider,
-        volatileBudget: input.volatileBound.budget,
+        outboundVolatileStores: input.outboundVolatileStores.wsClient,
         orderedTrackRate: input.orderedTrackRate,
         checkpointStores: input.checkpointStores.wsClient,
         submissionReadinessFaultPort: input.options.diagnosticsPorts.submissionReadinessFaultPort,
@@ -561,7 +569,7 @@ export function toRtcOverlayMulticastManagerInput(
         nowEpochMs: input.nowEpochMs,
         workNowEpochMs: input.workNowEpochMs,
         qosProvider: input.volatileBound.qosProvider,
-        volatileBudget: input.volatileBound.budget,
+        volatileStores: input.outboundVolatileStores.rtcOverlay,
         orderedTrackRate: input.orderedTrackRate,
         checkpointStores: input.checkpointStores.rtcOverlay,
         durableWorkOwnership: input.options.durableWorkOwnership,

@@ -1,4 +1,6 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
+import { toALOriginUnstatedMessage } from '../../al-contracts/al-runtime.ts';
 import { NonRetryableException } from '../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY, retryAfterAttempt } from '../../queuebox/ResourceInboxRetryPolicy.ts';
 import { toError } from '../../resilience/to-error.ts';
@@ -196,7 +198,12 @@ export class ALOutboundMessageEffects<TPrepared> {
         if (lifecycle.signal.aborted) {
             return this.writeCancelledBeforeTransport(send, msgId);
         }
-        return await this.writeTransportAttempt(send);
+        const canonicalMessage = toALOutboundCopyAtSend(
+            lifecycle.canonicalMessage,
+            this.dependencies.runtime.carrier,
+            guards.carrierPriorSeq
+        );
+        return await this.writeTransportAttempt(send, { ...lifecycle, canonicalMessage });
     }
 
     private writeSupersededBeforeTransport(
@@ -217,11 +224,12 @@ export class ALOutboundMessageEffects<TPrepared> {
         return { status: 'completed' };
     }
 
+    /** The carrier sends the copy the lifecycle names: the canonical message with its carrier prior as of this send. */
     private async writeTransportAttempt(
-        send: ALOutboundMessageEffects.PreparedSend<TPrepared>
+        send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
+        lifecycle: ALOutboundMessageRuntime.SendLifecycle
     ): Promise<ALWorkAttemptResult> {
         const runtime = this.dependencies.runtime;
-        const { lifecycle } = send;
         const retry = retryAfterAttempt(DEFAULT_RESOURCE_INBOX_RETRY_POLICY, send.attempts, runtime.random());
         const sendResult = await runtime.sendPreparedMessage(send.payload.prepared, send.payload.phase, lifecycle);
         const timing = {
@@ -430,4 +438,22 @@ function toALOutboundRetainedDispatchPlan<TPrepared>(
         & {
             [Field in Exclude<keyof ALOutboundCapturedPolicy, 'persist'>]: ALOutboundDispatchPlan<TPrepared>[Field];
         };
+}
+
+/**
+ * The copy a carrier sends of the canonical message. Over WS it states the carrier prior read for this send. Over RTC
+ * it states no origin's word: the word is the WS server's alone, and the durable pairs share their canonical rows, so a
+ * row a WS leg's hand-over replaced may hold it while the RTC pair can still send (a hand-over that failed).
+ */
+function toALOutboundCopyAtSend(
+    message: ALMessage,
+    carrier: ALDeliveryCarrier,
+    carrierPriorSeq: number | undefined
+): ALMessage {
+    if (carrier === 'rtc') {
+        return toALOriginUnstatedMessage(message);
+    }
+    return message.ordering === undefined || carrierPriorSeq === message.ordering.carrierPriorSeq
+        ? message
+        : { ...message, ordering: { ...message.ordering, carrierPriorSeq } };
 }

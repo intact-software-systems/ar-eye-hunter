@@ -76,9 +76,9 @@ const RTC_ACKNOWLEDGEMENT: ALDeliverySettlement = {
 };
 
 describe('the declared retryable outcomes (D56)', () => {
-    it('declares the not-ready bound and the three post-admission reasons', () => {
+    it('declares the not-ready bound, the three post-admission reasons and the track-order hand-over (ruling 9)', () => {
         expect(AL_FALLBACK_NOT_READY_ATTEMPTS).toBe(3);
-        expectTypeOf<ALDeliveryFallbackReason>().toEqualTypeOf<'not-ready' | 'not-yet-in-sync-exhausted' | 'receipt-exhausted'>();
+        expectTypeOf<ALDeliveryFallbackReason>().toEqualTypeOf<'not-ready' | 'not-yet-in-sync-exhausted' | 'receipt-exhausted' | 'track-order'>();
     });
 
     it('keeps capacity out of the refusals that hand over: a send over the bound ends rejected (D78, C1)', () => {

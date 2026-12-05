@@ -44,6 +44,7 @@ import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-de
 import type { ALOutboundDispatchPlan, ALOutboundEnqueueResult, ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
 beforeEach(() => {
@@ -601,7 +602,7 @@ describe('typed message fallback identity', () => {
         });
 
         const stated = () =>
-            recorded.mock.results.flatMap((result) => result.type === 'return' ? result.value : [])
+            recorded.mock.results.flatMap((result) => result.type === 'return' ? result.value.settlements : [])
                 .map((settlement) => [settlement.carrier, settlement.kind, settlement.traceId]);
         await vi.waitFor(() => expect(stated()).toContainEqual(['ws', 'admission', 'trace-hand-over']));
         expect(stated()).toEqual([
@@ -685,6 +686,7 @@ function createChannel(input: ChannelInput): ChannelFixture {
     });
     const inputValidator = new BrowserMessageInputValidator({ readMaxPayloadBytes: () => 64 * 1024 });
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

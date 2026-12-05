@@ -11,6 +11,7 @@ describe('AL admission policy transitions', () => {
     it('reports only the newly contiguous sequence while peeking buffered releases', () => {
         const observation = computeALOrderingObservation({
             role: 'recipient',
+            observer: 'addressed',
             selfPeerId: 'receiver',
             bufferedPriorSeqs: {},
             evictedTrack: false,
