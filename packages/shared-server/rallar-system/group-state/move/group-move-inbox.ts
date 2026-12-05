@@ -41,7 +41,7 @@ import {
     decodeGroupMoveDeadline,
     GROUP_MOVE_DEADLINE_TOPIC,
     groupMoveDeadlineDueAt,
-    isGroupMoveDeadlineDueAsCommitted,
+    isGroupMoveDeadlineDueAgainstRowCreation,
     toGroupMoveDeadlineRoute,
     type GroupMoveDeadline
 } from './group-move-deadline.ts';
@@ -257,7 +257,7 @@ export function installGroupMoveDeadline(input: InstallGroupMoveDeadlineInput): 
                 !jsonEquals(message.route, key) || message.id.msgId !== key.resourceId ||
                 message.targets !== undefined ||
                 message.payload.typeId !== AppOutboxType.GROUP_MOVE_DEADLINE ||
-                !isGroupMoveDeadlineDueAsCommitted(command, message.id.ts) ||
+                !isGroupMoveDeadlineDueAgainstRowCreation(command, message.id.ts) ||
                 message.constraints?.expiresAtMs === undefined ||
                 message.constraints.expiresAtMs <= groupMoveDeadlineDueAt(command)
             ) {

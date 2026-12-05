@@ -25,7 +25,7 @@ export interface GroupMoveHistoryDeadline extends GroupMoveClaim {
     readonly principalIds: readonly string[];
 }
 
-/** A pinned participant's presence generation ended; due at the instant its presence command committed it. */
+/** A pinned participant's presence generation ended; due at its row's creation stamp, the attempt clock of the presence command that wrote it. */
 export interface GroupMoveDepartureDeadline extends GroupMoveClaim {
     readonly kind: 'participant-departure';
     readonly sessionId: string;
@@ -160,7 +160,10 @@ export function groupMoveDeadlineDueAt(command: GroupMoveDeadline): number {
 }
 
 /** A departure is due at its row's creation stamp; every other deadline lies after it. */
-export function isGroupMoveDeadlineDueAsCommitted(command: GroupMoveDeadline, createdAtEpochMs: number): boolean {
+export function isGroupMoveDeadlineDueAgainstRowCreation(
+    command: GroupMoveDeadline,
+    createdAtEpochMs: number
+): boolean {
     const dueAtEpochMs = groupMoveDeadlineDueAt(command);
     return 'kind' in command && command.kind === 'participant-departure'
         ? dueAtEpochMs === createdAtEpochMs
