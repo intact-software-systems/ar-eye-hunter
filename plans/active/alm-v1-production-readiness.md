@@ -5543,3 +5543,131 @@ here; the controller session relayed the answers. Each is a stored-row change on
   it with the receipt record's review": question 2 of
   `plans/active/app-inbox-direct-writes-review.md`. Answer: "Stated limit for 1.0 (Recommended)",
   the first option. Nothing is built; the limits page states it.
+- **#1035's four "Not determined" points, ruled 2026-12-04 and read after the merge.** The ruling,
+  as the maintainer was shown it and answered it, copied from the controller's record and not
+  reworded: Options: "Read them after the merge (Recommended)" (the R10 session reads the four in
+  code after #1035 is in main, states each on the limits page under "Upgrade skew", brings back
+  anything worse than a per-message corrupt record); "State them as unknowns"; "Determine before
+  the merge". Answer: "Read them after the merge (Recommended)". Read on `main` at `ec7677195`,
+  from the code alone; nothing was run and no previous build was started. The limits page states
+  each under "Upgrade skew"; point 1 as "Stated; not ruled", points 2, 3 and 4 as "Stated limit for
+  1.0" since the rulings recorded below:
+  1. The tab that holds the session's WebSocket can be another than the durable owner: the server
+     gives the socket to the last connect, the replaced tab's client does not reconnect after that
+     close, and the owner lock stays with the first connect until it ends. The tab with the socket
+     logs and drops a receipt for a row the other build's owner wrote; the owner, without a
+     socket, ends the send itself. How long two tabs stay so is not determined by reading; the
+     entry names the run that would determine it.
+  2. Over RTC a control for such a row throws in the outbound owner, is caught by the data
+     channel's dispatch, logged and dropped; the connection stays open and no other frame is
+     affected.
+  3. No end follows the `willRetry` attempt: the work is dropped as a corrupt record, nothing is
+     retried, the lane stores no end, and the handle reads `expired` at its own deadline once it
+     is read or waited on.
+  4. The server's receipt record survives a restart on PostgreSQL and not on a memory-only
+     server, and its rows did not change, so each build reads the other's record; the server's
+     own `pending-ack` row is read for a server publication.
+
+  Nothing worse than a per-message corrupt record was found among the four: no stuck store, no
+  wholesale refusal, no crash. One finding does not depend on the two builds and is not written up
+  as a limit: with two tabs of one session connected, the durable owner can be the tab without
+  the socket, and its `ws` sends then answer `not-ready` until they expire. It went to the
+  controller as a question, with the code path.
+
+  Points 2, 3 and 4 were ruled on 2026-12-04, each asked alone. The three rulings, as the
+  maintainer was shown them and answered them, copied from the controller's record and not
+  reworded. Point 1 stayed "Stated; not ruled" until the two-page test's result, recorded after
+  point 4 below.
+
+  - **Point 2.** Question: "Draft #1053 states four upgrade-skew points of #1035 on the limits
+    page as 'Stated; not ruled'. Point 2, read from the code, not run: over RTC, an ACK or NACK for
+    a receipted send whose pending-ack row the other build wrote is logged ('Callback onMessage
+    failed') and dropped where it arrives. The channel and peer connection stay open, the peer
+    that sent the control is told nothing, no other frame is affected, and that one send gets no
+    receipt, no retry and no hand-over to WS. It applies only to receipted durable sends in flight
+    across a reload over the deploy, or taken over by a tab of the other build. How do you rule it
+    for 1.0?" Options: "Stated limit for 1.0 (Recommended)": The limits page says it as a limit of
+    a deploy that changes the receipt row; nothing is built. It costs one unreceipted send per
+    message caught across the deploy. "Catch and end the send": A slice of its own: the RTC path
+    catches the corrupt row and the send ends with a stated cause instead of silence. It adds work
+    to the 1.0 queue. "Leave it not ruled": The entry stays 'Stated; not ruled' on the limits page
+    and comes back to you later. Answer: "Stated limit for 1.0 (Recommended)"
+  - **Point 3.** Question: "#1053, point 3, read from the code, not run: when a tab of the other
+    build takes over a receipted durable send after its first attempt, the send states a failed
+    attempt marked willRetry, but the work engine then drops that work for good as a corrupt
+    record and logs it. So nothing is retried, willRetry is untrue in this one case, and the lane
+    states and stores no end. A handle in that tab reads 'expired' at the message's own deadline
+    once it is read or waited on; an application that only listens is told nothing. How do you
+    rule it for 1.0?" Options: "Stated limit for 1.0 (Recommended)": The limits page says it as a
+    limit of a deploy that changes the receipt row; nothing is built. A listener-only application
+    misses the end of the sends caught across the deploy. "State an end for it": A slice of its
+    own: a work dropped as a corrupt record states an end to listeners, and willRetry is false
+    there. It adds work to the 1.0 queue, on every carrier. "Leave it not ruled": The entry stays
+    'Stated; not ruled' on the limits page and comes back to you later. Answer: "Stated limit for
+    1.0 (Recommended)"
+  - **Point 4.** Question: "#1053, point 4, read from the code, not run: the WS server's receipt
+    record survives an API restart on PostgreSQL and is lost, with every open receipt, on a
+    memory-only server. #1035 did not change the record's rows, so each build reads the other's
+    record, and a client's receipted send in flight across the deploy keeps every ACK counted
+    before the stop. Only a server's own publication in flight across the deploy fails by itself,
+    logged and dropped. The entry's remedy is 'nothing planned; letting receipted sends drain
+    before the stop avoids it'. How do you rule it for 1.0?" Options: "Stated limit for 1.0
+    (Recommended)": The limits page says it as it is; nothing is built. A memory-only server loses
+    open receipts at a restart, and a server publication caught across a deploy is dropped. "Drain
+    before the stop": A slice of its own: the API's stop waits for open receipted sends up to a
+    bound before it exits. It adds work to the 1.0 queue and lengthens a deploy. "Leave it not
+    ruled": The entry stays 'Stated; not ruled' on the limits page and comes back to you later.
+    Answer: "Stated limit for 1.0 (Recommended)"
+  - **Point 1, after the two-page test.** The test of draft #1067 ran on `main` at `47f383b51` and
+    observed what was read: the newer tab takes the socket, the older tab's closes as
+    `connection-replaced` and does not reconnect, the durable-owner lock stays with the older tab,
+    and a durable `ws` send from either tab answers `not-ready` and expires; the receiver gets only
+    the send made while the older tab was alone. It lasts for as long as both tabs stay open, which
+    settles the "not determined" of point 1. The reach, read from the code and not run: a channel
+    that declares `local-outbox` or `local-inbox`. The limits page now states point 1 as "Change
+    ruled; not started", with the ruled change. The pull request that builds the change corrects
+    the entry again. The three rulings of 2026-12-05 that set this entry, as the maintainer was
+    shown them and answered them, copied from the controller's record and not reworded:
+    - **#1053's position.** Question: "#1053 (documents only: #1035's four upgrade-skew points on the
+      limits page) has points 2, 3 and 4 done as stated limits and its draft checks green. Its point 1
+      is the two-tab behaviour, which you ruled is fixed for 1.0, design first. It has no ruled
+      position among the drafts. When should it land?" Options: "When the design is answered
+      (Recommended)": After your answer to the two-tab design, the R10 session writes point 1 to match
+      it, I mark #1053 ready and ask you for its merge, even if #1044 is still in work. One short
+      documents-only turn. "Now, point 1 as it stands": Point 1 stays 'Stated; not ruled' with a line
+      that a fix is ruled and designed; I mark #1053 ready now and ask for its merge. The page is
+      corrected again when the fix lands. "After #1030": #1053 waits behind #1044, #1046 and #1030 and
+      lands with whatever the design ruling says by then. Answer: "When the design is answered
+      (Recommended)"
+    - **Whether the fix stands with the narrower reach.** Question: "A correction to what I showed you
+      before you ruled 'Fix for 1.0, design first'. My option text said that until the fix lands
+      'every session with two tabs loses its durable ws sends'. The design (draft #1070) reads it
+      narrower, from the code, not run: the full failure needs a channel that declares local-outbox or
+      local-inbox. Neither game declares one: Relic's commands are local-checkpoint, which the new tab
+      still sends, unsaved, and AR Eye keeps its session per tab by default. Today the failure is met
+      by the black-box app and by any application that declares a durable lane. The design's
+      recommended fix is small: one browser file, no server code, no stored row, no wire change. With
+      that narrower reach, does your ruling stand?" Options: "Yes, still fix for 1.0 (Recommended)":
+      The fix is one browser file and removes a failure every application with a durable lane would
+      meet; I put the design's questions to you next. "Stated limit for 1.0 instead": Nothing is
+      built: the limits page says a session open in two tabs gets no durable ws sends while both stay
+      open, #1067's test pins it, and the design is kept for after 1.0. "Fix, but after the drafts":
+      The ruling stands, but the build waits behind #1044, #1046 and #1030 instead of being scheduled
+      now; I still put the design's questions to you next. Answer: "Yes, still fix for 1.0
+      (Recommended)"
+    - **The design.** Question: "With two tabs of one session open, the newer tab has the socket and
+      the older tab keeps the durable-owner lock, so durable ws sends from both expire (#1067). How
+      should the socket and the owner be kept on one page? (The design's question 1, draft #1070; its
+      recommendation first. None of the four adds, moves or widens a database write on an incoming
+      path; none changes server code.)" Options: "End the replaced tab's connect (Recommended)": The
+      newer tab becomes the owner at once and sends what the older tab left; the older tab is
+      disconnected and its sends are refused at the call. One browser file; no new state, no row,
+      channel or wire change. "Replaced tab stays a waiting tab": The older tab hands the lock over
+      but keeps admitting durable sends, which the newer tab sends. It is what the API reference
+      describes. Ownership must become reversible in four shared files and two browser files, and a
+      checkpoint is restored while the page that wrote it still holds its rows. "Owner tab retakes the
+      socket": The older tab reconnects and the newer tab loses its socket. Small, but the tab the
+      user just opened receives nothing, and one session in two browser profiles replaces itself
+      without end. "Owner sends through the other tab": The lock and the socket stay apart and frames
+      cross tabs. A new protocol between tabs, and two builds stop hearing each other. Answer: "End
+      the replaced tab's connect (Recommended)"

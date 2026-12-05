@@ -1,18 +1,37 @@
+import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { createDefaultAppInboxQueueMessage } from '@shared-server/rallar-system/app-inbox/app-inbox-queue-entry.ts';
 import { AppInboxQueueEntryWriter } from '@shared-server/rallar-system/app-inbox/client/app-inbox-queue-entry-writer.ts';
 import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
+import {
+    GROUP_MOVE_PARTICIPANT_CLAIMS_NAMESPACE,
+    groupMovePrincipalKey
+} from '@shared-server/rallar-system/group-state/move/group-move-claims.ts';
+import { decodeGroupMoveDeadline, type GroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
 import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { SESSIONS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { toGroupSessionCleanupEnqueue } from '@shared-server/rallar-system/group-state/presence/group-presence-service.ts';
 import { readGroupSessionCleanupCandidates } from '@shared-server/rallar-system/group-state/presence/group-session-cleanup.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
-import type { GroupPresenceSession, GroupScope } from '@shared/api/group-types.ts';
+import { decodePersistedALMessageRow } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import type { GroupPresenceSession, GroupRef, GroupScope } from '@shared/api/group-types.ts';
 import type { ConnectGroupPresenceSessionRequest } from '@shared/api/state-types.ts';
+import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
+import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { describe, expect, it } from 'vitest';
 
 import { ReadBatchFakeRuntimeStateRepository } from '../../../runtime-state/test-support/read-batch-fake-runtime-state-repository.ts';
+import { dequeueNext, groupPresenceFacts, requireQueuedType } from '../../app-inbox/test-support/app-inbox-queue-entry-test-helpers.ts';
 import { TestResourceInbox } from '../../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { createAppInboxWsCloseHarness, createAuthorisedWsCloseFacts } from '../../app-inbox/test-support/app-inbox-ws-close-test-harness.ts';
+import {
+    closedAfterPresence,
+    connectGroupPresence,
+    createRoom,
+    enqueueGroupClose,
+    PRESENCE_AFTER_SOCKET_MS,
+    readActiveConnectionGenerations
+} from '../../app-inbox/test-support/app-inbox-ws-close-test-steps.ts';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import { createTestAuthSession } from '../group-state-test-runtime.ts';
 import { groupRef } from '../mutation/group-mutation-test-runtime.ts';
@@ -161,6 +180,59 @@ describe('generation change, same session', () => {
         })).rejects.toMatchObject({ denial: { code: 'stale-generation' } });
     });
 });
+
+describe('a socket close that ends a pinned move participant', () => {
+    it('stores the departure signal only for the room the move proposes to leave, across every room the close ends', async () => {
+        const harness = await createAppInboxWsCloseHarness();
+        const facts = closedAfterPresence(createAuthorisedWsCloseFacts(harness.authSession, 'move-socket', 0));
+        for (const groupId of ['move-source-room', 'other-room']) {
+            await createRoom(harness, groupId);
+            await connectGroupPresence({
+                harness,
+                groupId,
+                facts,
+                presence: groupPresenceFacts(facts, `move-presence-${groupId}`, PRESENCE_AFTER_SOCKET_MS)
+            });
+        }
+        const source: GroupRef = { applicationId: 'ar-eye-hunter', workspaceId: 'default', groupId: 'move-source-room' };
+        await harness.runtimeRepository.upsert({
+            namespace: GROUP_MOVE_PARTICIPANT_CLAIMS_NAMESPACE,
+            key: groupMovePrincipalKey(source, harness.authSession.clientId),
+            value: JSON.stringify({ source, moveId: 'move-1', principalId: harness.authSession.clientId }),
+            expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+        });
+        const outboxBefore = new Set(harness.outboxEntries.keys());
+
+        await enqueueGroupClose(harness.group, facts);
+        await dequeueNext(harness.reader);
+
+        expect((await requireQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP)).status)
+            .toBe(EntityStatus.COMPLETED);
+        expect(await readActiveConnectionGenerations(harness, 'move-source-room')).toEqual([]);
+        expect(await readActiveConnectionGenerations(harness, 'other-room')).toEqual([]);
+        expect(readStoredMoveDeadlines(harness.outboxEntries, outboxBefore)).toEqual([{
+            kind: 'participant-departure',
+            source,
+            moveId: 'move-1',
+            sessionId: harness.authSession.sessionId,
+            generationId: 'move-presence-move-source-room',
+            generationVersion: facts.input.connectedAtEpochMs + PRESENCE_AFTER_SOCKET_MS,
+            departedAtEpochMs: expect.any(Number)
+        }]);
+    });
+});
+
+/** The move deadlines among the outbox rows stored after the given keys were already there. */
+function readStoredMoveDeadlines(
+    outboxEntries: ReadonlyMap<string, ResourceEntry>,
+    before: ReadonlySet<string>
+): readonly GroupMoveDeadline[] {
+    return [...outboxEntries.entries()]
+        .filter(([key]) => !before.has(key))
+        .map(([, entry]) => decodePersistedALMessageRow(entry))
+        .filter((message) => message.payload.typeId === 'GROUP_MOVE_DEADLINE')
+        .map((message) => decodeGroupMoveDeadline(JSON.parse(message.payload.resource)));
+}
 
 interface SessionInput {
     readonly groupId: string;

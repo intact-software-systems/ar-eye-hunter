@@ -58,6 +58,7 @@ export function createPersistenceMutationRead(): GroupMutationRead {
         activeMembers: null,
         plannedLayoutRow: null,
         lobbyState: null,
+        targetMoveClaim: null,
         connectTriggerLatch: null,
         acceptedLayoutRow: null
     };
