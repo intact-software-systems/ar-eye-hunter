@@ -16,6 +16,16 @@ import {
 } from '../../../apps/rallar-black-box/src/recipe-console/analyze/analyze-worker-request-boundary.ts';
 import { createAnalyzeWorkerRuntime } from '../../../apps/rallar-black-box/src/recipe-console/analyze/analyze-worker-runtime.ts';
 import { createDefaultRecipeConsoleScaleFixture, createRecipeConsoleScaleFixture } from '../../../packages/shared-test/rallar-bb-test/scale-fixture.ts';
+import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+
+type ProjectionNode =
+    | string
+    | number
+    | boolean
+    | null
+    | undefined
+    | readonly ProjectionNode[]
+    | Readonly<{ [key: string]: ProjectionNode; }>;
 
 describe('Recipe Console Analyze worker runtime', () => {
     it('accepts transferred bytes without parsing and derives one bounded model only after start', async () => {
@@ -75,7 +85,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                 jsonlFilePassCount: 2,
                 jsonlRowParseCount: fixture.counts.sourceRows
             });
-            expect(allNumbersFinite(complete?.telemetry)).toBe(true);
+            expect(allNumbersFinite(decodeProjectionNode(complete?.telemetry))).toBe(true);
             expect(posted.find((row) => row.message.type === 'complete')?.transfer)
                 .toEqual([complete?.exportBytes]);
         }
@@ -407,18 +417,18 @@ describe('Recipe Console Analyze worker runtime', () => {
             (message): message is Extract<AnalyzeWorkerResponse, { type: 'complete'; }> => message.type === 'complete'
         );
         expect(complete).toBeDefined();
-        expect(maxArrayLength(complete?.projection)).toBeLessThanOrEqual(64);
-        expectBoundedWorkerProjection(complete?.projection);
-        expectBoundedWorkerProjection(complete?.initialWindow);
-        expectBoundedWorkerProjection(complete?.selected);
-        expect(recursiveKeys(complete?.projection)).not.toEqual(expect.arrayContaining([
+        expect(maxArrayLength(decodeProjectionNode(complete?.projection))).toBeLessThanOrEqual(64);
+        expectBoundedWorkerProjection(decodeProjectionNode(complete?.projection));
+        expectBoundedWorkerProjection(decodeProjectionNode(complete?.initialWindow));
+        expectBoundedWorkerProjection(decodeProjectionNode(complete?.selected));
+        expect(recursiveKeys(decodeProjectionNode(complete?.projection))).not.toEqual(expect.arrayContaining([
             'files',
             'snapshots',
             'catalog',
             'events',
             'results'
         ]));
-        expect(recursiveKeys(complete?.projection).some((key) => key.toLocaleLowerCase().startsWith('raw'))).toBe(false);
+        expect(recursiveKeys(decodeProjectionNode(complete?.projection)).some((key) => key.toLocaleLowerCase().startsWith('raw'))).toBe(false);
         expect(JSON.parse(new TextDecoder().decode(complete?.exportBytes)))
             .toMatchObject({
                 distributedRunId: complete?.projection.distributedRunId,
@@ -466,7 +476,7 @@ describe('Recipe Console Analyze worker runtime', () => {
                 type: 'selection-complete';
             }> => message.type === 'selection-complete'
         );
-        expectBoundedWorkerProjection(selectionComplete?.selected);
+        expectBoundedWorkerProjection(decodeProjectionNode(selectionComplete?.selected));
 
         await harness.runtime.receiveRequest({
             type: 'tune',
@@ -495,15 +505,15 @@ describe('Recipe Console Analyze worker runtime', () => {
         expect(tune?.facade.analysis.spa?.verdict)
             .toEqual(complete?.projection.analysis.spa?.verdict);
         expect(tune?.facade.analysis.spa).not.toHaveProperty('report');
-        expectBoundedWorkerProjection(tune?.facade);
-        expect(recursiveKeys(tune?.facade)).not.toEqual(expect.arrayContaining([
+        expectBoundedWorkerProjection(decodeProjectionNode(tune?.facade));
+        expect(recursiveKeys(decodeProjectionNode(tune?.facade))).not.toEqual(expect.arrayContaining([
             'files',
             'snapshots',
             'catalog',
             'events',
             'results'
         ]));
-        expect(allNumbersFinite(tune?.telemetry)).toBe(true);
+        expect(allNumbersFinite(decodeProjectionNode(tune?.telemetry))).toBe(true);
 
         await harness.runtime.receiveRequest({
             type: 'tune',
@@ -528,7 +538,7 @@ describe('Recipe Console Analyze worker runtime', () => {
     it('round-trips oversized evidence authority through a bounded opaque handle', async () => {
         const fixture = createRecipeConsoleScaleFixture({ eventCount: 3, resultCount: 3 });
         const eventLines = fixture.files['events.jsonl']?.split('\n') ?? [];
-        const firstEvent = JSON.parse(eventLines[0] ?? '{}') as Record<string, unknown>;
+        const firstEvent = JSON.parse(eventLines[0] ?? '{}') as Record<string, ApiJsonValue>;
         firstEvent.eventId = `${'oversized-evidence-id-'.repeat(100_000)}tail`;
         eventLines[0] = JSON.stringify(firstEvent);
         const hostileFixture = {
@@ -975,18 +985,40 @@ function messages(rows: readonly AnalyzeWorkerEnvelope[]): AnalyzeWorkerResponse
     return rows.map((row) => row.message);
 }
 
-function allNumbersFinite(value: unknown): boolean {
+function decodeProjectionNode(value: unknown): ProjectionNode {
+    if (value === null || value === undefined) {
+        return value;
+    }
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+        return value;
+    }
+    if (Array.isArray(value)) {
+        return value.map(decodeProjectionNode);
+    }
+    if (typeof value === 'object') {
+        return Object.fromEntries(
+            Object.entries(value).map(([key, child]) => [key, decodeProjectionNode(child)])
+        );
+    }
+    throw new TypeError(`A worker projection holds a ${typeof value}.`);
+}
+
+function isProjectionList(value: ProjectionNode): value is readonly ProjectionNode[] {
+    return Array.isArray(value);
+}
+
+function allNumbersFinite(value: ProjectionNode): boolean {
     if (!value || typeof value !== 'object') {
         return false;
     }
     return Object.values(value).every((item) => typeof item !== 'number' || Number.isFinite(item));
 }
 
-function recursiveKeys(value: unknown): string[] {
+function recursiveKeys(value: ProjectionNode): string[] {
     if (!value || typeof value !== 'object') {
         return [];
     }
-    if (Array.isArray(value)) {
+    if (isProjectionList(value)) {
         return value.flatMap(recursiveKeys);
     }
     return Object.entries(value).flatMap(([key, child]) => [
@@ -995,17 +1027,17 @@ function recursiveKeys(value: unknown): string[] {
     ]);
 }
 
-function maxArrayLength(value: unknown): number {
+function maxArrayLength(value: ProjectionNode): number {
     if (!value || typeof value !== 'object') {
         return 0;
     }
-    if (Array.isArray(value)) {
+    if (isProjectionList(value)) {
         return Math.max(value.length, ...value.map(maxArrayLength));
     }
     return Math.max(0, ...Object.values(value).map(maxArrayLength));
 }
 
-function expectBoundedWorkerProjection(value: unknown): void {
+function expectBoundedWorkerProjection(value: ProjectionNode): void {
     expect(maxArrayLength(value)).toBeLessThanOrEqual(
         ANALYZE_PROJECTION_MAX_ARRAY_LENGTH
     );
@@ -1016,14 +1048,14 @@ function expectBoundedWorkerProjection(value: unknown): void {
         .toBeLessThanOrEqual(ANALYZE_PROJECTION_MAX_SERIALIZED_BYTES);
 }
 
-function maxUtf8StringBytes(value: unknown): number {
+function maxUtf8StringBytes(value: ProjectionNode): number {
     if (typeof value === 'string') {
         return new TextEncoder().encode(value).byteLength;
     }
     if (!value || typeof value !== 'object') {
         return 0;
     }
-    if (Array.isArray(value)) {
+    if (isProjectionList(value)) {
         return Math.max(0, ...value.map(maxUtf8StringBytes));
     }
     return Math.max(

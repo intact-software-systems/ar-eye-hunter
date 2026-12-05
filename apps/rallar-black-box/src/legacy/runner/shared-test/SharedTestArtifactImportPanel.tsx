@@ -1,6 +1,7 @@
 import {
     parseBlackBoxRunnerArtifactBundle,
-    type BlackBoxRunnerArtifactBundleFiles
+    type BlackBoxRunnerArtifactBundleFiles,
+    type BlackBoxRunnerArtifactEvent
 } from '@shared-test/black-box-runner/artifacts/artifact-reader.ts';
 import {
     BLACK_BOX_RUNNER_ARTIFACT_BUNDLE_CONTRACT
@@ -16,11 +17,11 @@ const SHARED_TEST_ARTIFACT_FILE_NAMES = [
     ...BLACK_BOX_RUNNER_ARTIFACT_BUNDLE_CONTRACT.optionalFiles
 ] as const;
 
-function artifactEventTitle(event: Record<string, unknown>): string {
+function artifactEventTitle(event: BlackBoxRunnerArtifactEvent): string {
     return String(event.name ?? event.connection ?? event.kind ?? 'event');
 }
 
-function artifactEventDetail(event: Record<string, unknown>): string {
+function artifactEventDetail(event: BlackBoxRunnerArtifactEvent): string {
     return (
         [event.status, event.transport, event.action, event.connection]
             .filter(Boolean)

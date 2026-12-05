@@ -43,7 +43,7 @@ export function createAnalyzeWorkerClient(
     const watchdogMs = input.watchdogMs ?? 30_000;
     const exports = createAnalyzeExportBlobRetention();
     let candidate: WorkerOwner | undefined;
-    let accepted: WorkerOwner | undefined;
+    let accepted: WorkerOwner | undefined = undefined;
     let operationGeneration = 0;
     let disposed = false;
 

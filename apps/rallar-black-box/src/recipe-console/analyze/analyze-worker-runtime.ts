@@ -54,7 +54,7 @@ export function createAnalyzeWorkerRuntime(
             artifact: AnalyzeWorkerArtifactOffer;
         }>
         | undefined;
-    let active: AnalyzeWorkerActiveModel | undefined;
+    let active: AnalyzeWorkerActiveModel | undefined = undefined;
     let disposed = false;
     let highestOperationGeneration = -1;
     let startedOperationGeneration = -1;
