@@ -215,7 +215,7 @@ describe('InMemoryQueueBox value ownership', () => {
                     reserved = firstValue(
                         await queue.reserveRetryExhaustionFinalizations(
                             new Set([entry.typeId]),
-                            { processingAttempts: 1, maxToReserve: 1, staleAfterMs: 1 }
+                            { maxComputeAttempts: 1, maxToReserve: 1, staleAfterMs: 1 }
                         )
                     ).entry;
                     break;

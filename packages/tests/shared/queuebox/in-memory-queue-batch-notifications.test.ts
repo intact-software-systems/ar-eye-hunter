@@ -89,7 +89,7 @@ it.each(['overdue', 'exhausted'] as const)('commits the complete %s reservation 
         ? await queue.reserveOverdueRetryEntries(new Set(['checkpoint.work']), 9_000, 2)
         : await queue.reserveRetryExhaustionFinalizations(new Set(['checkpoint.work']), {
             maxToReserve: 2,
-            processingAttempts: 20,
+            maxComputeAttempts: 20,
             staleAfterMs: 1_000
         });
     const attempts = selection === 'overdue' ? 2 : 21;

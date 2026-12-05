@@ -202,7 +202,7 @@ async function finalizeExhaustedALWork(
         return [];
     }
     const reserved = await queue.reserveRetryExhaustionFinalizations(new Set(workTypes), {
-        processingAttempts: AL_WORK_MAX_ATTEMPTS,
+        maxComputeAttempts: AL_WORK_MAX_ATTEMPTS,
         maxToReserve: maxCount,
         staleAfterMs: leaseMs
     });

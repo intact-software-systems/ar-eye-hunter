@@ -26,13 +26,13 @@ export class PSqlResourceInboxFinalizationRepository {
     async findRetryExhaustionFinalizationsSkipLocked(
         typeIds: ReadonlySet<string>,
         staleAfterMs: number,
-        options: Readonly<{ processingAttempts: number; maxToReserve: number; allowedTopicIds?: ReadonlySet<string>; }>
+        options: Readonly<{ maxComputeAttempts: number; maxToReserve: number; allowedTopicIds?: ReadonlySet<string>; }>
     ): Promise<Map<string, ResourceEntry>> {
         if (!Number.isSafeInteger(staleAfterMs) || staleAfterMs < 0) {
             throw new Error('Finalization stale duration must be a non-negative safe integer');
         }
-        if (!Number.isSafeInteger(options.processingAttempts) || options.processingAttempts < 1) {
-            throw new Error('Finalization processing attempts must be a positive safe integer');
+        if (!Number.isSafeInteger(options.maxComputeAttempts) || options.maxComputeAttempts < 1) {
+            throw new Error('Finalization max compute attempts must be a positive safe integer');
         }
         if (!Number.isSafeInteger(options.maxToReserve) || options.maxToReserve < 0) {
             throw new Error('Finalization reservation limit must be a non-negative safe integer');
@@ -50,7 +50,7 @@ export class PSqlResourceInboxFinalizationRepository {
         ]}::text[]))
               and ri_status = ${EntityStatus.RESERVED}
               and expire_ts > (now() at time zone 'UTC')
-              and ri_attempts >= ${options.processingAttempts}
+              and ri_attempts >= ${options.maxComputeAttempts}
               and ri_attempts < ${Number.MAX_SAFE_INTEGER}
               and start_ts is not null
               and start_ts <= (now() - (${staleAfterMs} * interval '1 millisecond')) at time zone 'UTC'
@@ -63,7 +63,7 @@ export class PSqlResourceInboxFinalizationRepository {
 
     async startFinalizationRecovery(
         entry: ResourceEntry,
-        processingAttempts: number
+        maxComputeAttempts: number
     ): Promise<Either<EntryReservationSkipped, ResourceEntry>> {
         if (entry.dequeueAudit.attempts >= Number.MAX_SAFE_INTEGER) {
             throw new RangeError('Resource inbox finalization reservation generation overflow');
@@ -81,7 +81,7 @@ export class PSqlResourceInboxFinalizationRepository {
               and ri_status = ${EntityStatus.RESERVED}
               and expire_ts > (now() at time zone 'UTC')
               and ri_attempts = ${entry.dequeueAudit.attempts}
-              and ri_attempts >= ${processingAttempts}
+              and ri_attempts >= ${maxComputeAttempts}
               and ri_attempts < ${Number.MAX_SAFE_INTEGER}
             returning *
         `;

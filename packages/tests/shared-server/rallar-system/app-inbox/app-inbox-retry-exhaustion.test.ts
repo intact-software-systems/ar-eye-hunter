@@ -153,7 +153,7 @@ describe('AppInbox retry exhaustion', () => {
         });
         expect(telemetry).toEqual([
             expect.objectContaining({
-                processingAttempts: 20,
+                maxComputeAttempts: 20,
                 reservationAttempt: 20,
                 lane: 'NEW',
                 classification: 'retryable',
