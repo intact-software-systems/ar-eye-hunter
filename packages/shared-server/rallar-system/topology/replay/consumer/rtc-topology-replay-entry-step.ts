@@ -17,8 +17,8 @@ import { computeRtcTopologyPublicationOutbox } from '../../publication/rtc-topol
 import { toDeliverableTopologySnapshot } from '../deliverable-topology-snapshot.ts';
 import type { RtcTopologyDeliveryLogEntry } from '../delivery/rtc-topology-delivery-contracts.ts';
 import type {
-    RtcTopologyReplayEntryHandler,
-    RtcTopologyReplayEntryHandlingResult
+    RtcTopologyReplayEntryResult,
+    RtcTopologyReplayEntryStep
 } from './rtc-topology-replay-contracts.ts';
 import { decideRtcTopologyReplayEntry } from './rtc-topology-replay-decision.ts';
 
@@ -41,7 +41,7 @@ interface RtcTopologyReplayLiveSender {
     sendToTargetsWithResult(input: WsServerLiveSendInputDto): Readonly<{ status: WsServerLiveSendStatus; }>;
 }
 
-export namespace RtcTopologyReplayEntryHandlerService {
+export namespace RtcTopologyReplayEntryStepService {
     export interface Options {
         readonly publications: RtcTopologyReplayPublicationReader;
         readonly outbox: RtcTopologyReplayOutboxReader;
@@ -52,14 +52,14 @@ export namespace RtcTopologyReplayEntryHandlerService {
     }
 }
 
-export class RtcTopologyReplayEntryHandlerService implements RtcTopologyReplayEntryHandler {
+export class RtcTopologyReplayEntryStepService implements RtcTopologyReplayEntryStep {
     readonly #publications: RtcTopologyReplayPublicationReader;
     readonly #outbox: RtcTopologyReplayOutboxReader;
     readonly #snapshots: RtcTopologyReplaySnapshotReader;
     readonly #acceptedSnapshots: RtcTopologyReplaySnapshotReader;
     readonly #sender: RtcTopologyReplayLiveSender;
 
-    constructor(options: RtcTopologyReplayEntryHandlerService.Options) {
+    constructor(options: RtcTopologyReplayEntryStepService.Options) {
         this.#publications = options.publications;
         this.#outbox = options.outbox;
         this.#snapshots = options.snapshots;
@@ -67,11 +67,11 @@ export class RtcTopologyReplayEntryHandlerService implements RtcTopologyReplayEn
         this.#sender = options.sender;
     }
 
-    async handle(
+    async replay(
         entry: RtcTopologyDeliveryLogEntry,
         databaseNowEpochMs: number,
         signal: AbortSignal
-    ): Promise<RtcTopologyReplayEntryHandlingResult> {
+    ): Promise<RtcTopologyReplayEntryResult> {
         throwIfAborted(signal);
         // The decision compares against the planned row: it is written in the
         // same transaction as every publication, so the log can never run
@@ -116,7 +116,7 @@ export class RtcTopologyReplayEntryHandlerService implements RtcTopologyReplayEn
         return this.#sendPages({ messages, signal, isCurrentRepair });
     }
 
-    #sendPages(input: SendRtcTopologyPagesInput): RtcTopologyReplayEntryHandlingResult {
+    #sendPages(input: SendRtcTopologyPagesInput): RtcTopologyReplayEntryResult {
         const { messages, signal, isCurrentRepair } = input;
         let delivered = false;
         for (const message of messages) {

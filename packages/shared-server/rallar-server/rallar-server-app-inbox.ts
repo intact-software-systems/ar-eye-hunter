@@ -98,7 +98,7 @@ export namespace RallarServerAppInbox {
         /** Validates the exact stored result against the validated retained winner, including its captured facts. */
         readonly decodeResult: (value: JsonWireValue, command: Command) => Result;
         /** One delivery, one full read -> compute -> validate -> commit attempt. QueueBox owns retries. */
-        readonly handle: (command: Command, context: AppInboxMessageContext<Result>) => Promise<Result>;
+        readonly writeQueuedCommand: (command: Command, context: AppInboxMessageContext<Result>) => Promise<Result>;
     }
 
     /** The trace travels on the admitted envelope only; the retained command and its identity never carry it. */
@@ -169,7 +169,7 @@ export class RallarServerAppInbox {
             type: registered.type,
             decodeCommand: (data: JsonWireValue) => data,
             encodeResult: registered.encodeResult,
-            handle: (_data, context) => this.runRegisteredAttempt(registered, context)
+            writeQueuedCommand: (_data, context) => this.runRegisteredAttempt(registered, context)
         });
         return Object.freeze({
             enqueue: (input: RallarServerAppInbox.EnqueueInput<Command>) => this.enqueue(registered, input),
@@ -230,7 +230,7 @@ export class RallarServerAppInbox {
         Object.freeze(context);
         this.activeContexts.add(context);
         try {
-            const result = await registration.handle(command, context);
+            const result = await registration.writeQueuedCommand(command, context);
             if (this.handlers.transactionWriter.read(context).state !== 'transaction-finalized') {
                 throw new TypeError('Application AppInbox handler returned without committing its mutation');
             }

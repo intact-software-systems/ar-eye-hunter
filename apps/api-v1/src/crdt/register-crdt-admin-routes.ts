@@ -260,10 +260,10 @@ function forbidden(message: string): Error {
 
 async function withAdminError<TResult>(
     context: Context,
-    execute: () => Promise<TResult>
+    run: () => Promise<TResult>
 ): Promise<Response> {
     try {
-        const result = await execute();
+        const result = await run();
         return context.json({ ok: true, result });
     }
     catch (caught) {

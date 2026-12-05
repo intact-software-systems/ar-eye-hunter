@@ -2,6 +2,7 @@ import type { CachedClientStateService } from '@shared-server/rallar-system/clie
 import { readPrincipalSessionIds } from '@shared-server/rallar-system/websocket/read-principal-session-ids.ts';
 import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import type { ClientPrincipalRef } from '@shared/api/client-types.ts';
+import type { WsDeliveryDiagnosticsSink } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 
 import type { ApiV1DatabaseConfiguration } from '../configuration/api-v1-configuration.ts';
 import type { ApiV1DatabaseNotificationPort } from '../db/api-v1-database-lifecycle.ts';
@@ -14,6 +15,7 @@ export interface CreateApiV1WsLivePublicationInput {
     readonly mode: ApiV1DatabaseConfiguration['pubSub'];
     readonly notification: ApiV1DatabaseNotificationPort | null;
     readonly nowEpochMs: () => number;
+    readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink;
     /**
      * The uncached read: a server reply skips its notice when the socket written here is current, and a cached snapshot
      * can still name the generation of a session that has reconnected to another process since.
@@ -37,6 +39,8 @@ export function createApiV1WsLivePublication(
         publisherId: myPublisherId,
         readPrincipalSessionIds: (ref) =>
             readPrincipalSessionIds(ref, { nowEpochMs: input.nowEpochMs, readClientSnapshot }),
-        readConnectionCurrentness: (connection) => readAuthorisedWsConnectionCurrentness(connection, readClientSnapshot)
+        readConnectionCurrentness: (connection) =>
+            readAuthorisedWsConnectionCurrentness(connection, readClientSnapshot),
+        deliveryDiagnostics: input.deliveryDiagnostics
     };
 }

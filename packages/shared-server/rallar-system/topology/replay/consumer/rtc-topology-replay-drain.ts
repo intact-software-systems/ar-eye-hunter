@@ -8,7 +8,7 @@ import type {
     RtcTopologyReplayTurnFailure
 } from './rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
-import { RtcTopologyReplayPageProcessor } from './rtc-topology-replay-page-processor.ts';
+import { RtcTopologyReplayPageStep } from './rtc-topology-replay-page-step.ts';
 import { rotateRtcTopologyReplayPublishers } from './rtc-topology-replay-scheduler.ts';
 import type { RtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
 
@@ -24,7 +24,7 @@ export namespace RtcTopologyReplayDrain {
     export interface Dependencies {
         readonly consumerStreamId: string;
         readonly repository: Pick<RtcTopologyReplayPort, 'discoverPublishers' | 'capturePage'>;
-        readonly pageProcessor: RtcTopologyReplayPageProcessor;
+        readonly pageStep: RtcTopologyReplayPageStep;
         readonly policy: RtcTopologyReplayServicePolicy;
         readonly failureLog: RtcTopologyReplayTurnFailureLog;
         readonly diagnostics?: RtcTopologyReplayDiagnosticsSink;
@@ -34,7 +34,7 @@ export namespace RtcTopologyReplayDrain {
 export class RtcTopologyReplayDrain {
     readonly #consumerStreamId: string;
     readonly #repository: Pick<RtcTopologyReplayPort, 'discoverPublishers' | 'capturePage'>;
-    readonly #pageProcessor: RtcTopologyReplayPageProcessor;
+    readonly #pageStep: RtcTopologyReplayPageStep;
     readonly #policy: RtcTopologyReplayServicePolicy;
     readonly #failureLog: RtcTopologyReplayTurnFailureLog;
     readonly #diagnostics: RtcTopologyReplayDiagnosticsSink | undefined;
@@ -44,7 +44,7 @@ export class RtcTopologyReplayDrain {
     constructor(dependencies: RtcTopologyReplayDrain.Dependencies) {
         this.#consumerStreamId = dependencies.consumerStreamId;
         this.#repository = dependencies.repository;
-        this.#pageProcessor = dependencies.pageProcessor;
+        this.#pageStep = dependencies.pageStep;
         this.#policy = dependencies.policy;
         this.#failureLog = dependencies.failureLog;
         this.#diagnostics = dependencies.diagnostics;
@@ -139,7 +139,7 @@ export class RtcTopologyReplayDrain {
             if (result.status === 'page') {
                 observation.entryCount += result.entries.length;
             }
-            const outcome = await this.#pageProcessor.process({
+            const outcome = await this.#pageStep.replay({
                 result,
                 publisherStreamId,
                 signal

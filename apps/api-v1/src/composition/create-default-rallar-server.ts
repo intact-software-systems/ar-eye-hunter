@@ -205,6 +205,7 @@ function createDefaultRallarServerWsOptions(
             mode: input.configuration.database.pubSub,
             notification: input.databaseLifecycle.notification,
             nowEpochMs,
+            deliveryDiagnostics: runtime.groupFormationMetrics.wsDelivery,
             clientStates: runtime.clientStateService
         }),
         ...input.ws

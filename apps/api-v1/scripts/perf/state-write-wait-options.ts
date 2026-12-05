@@ -5,12 +5,12 @@ import {
 } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 
 // Bounds transaction and queue-processing overhead beyond the complete retry schedule.
-export const STATE_WRITE_BENCHMARK_APP_INBOX_PROCESSING_MARGIN_MS = 60_000;
+export const STATE_WRITE_BENCHMARK_APP_INBOX_WAIT_MARGIN_MS = 60_000;
 
 const maximumRetryDelayMs = resourceInboxRetryHorizonMs(
     DEFAULT_RESOURCE_INBOX_RETRY_POLICY
 );
-const waitMaxElapsedMsecs = maximumRetryDelayMs + STATE_WRITE_BENCHMARK_APP_INBOX_PROCESSING_MARGIN_MS;
+const waitMaxElapsedMsecs = maximumRetryDelayMs + STATE_WRITE_BENCHMARK_APP_INBOX_WAIT_MARGIN_MS;
 
 if (!Number.isSafeInteger(waitMaxElapsedMsecs) || waitMaxElapsedMsecs <= 0) {
     throw new RangeError('State-write benchmark AppInbox wait budget is invalid');

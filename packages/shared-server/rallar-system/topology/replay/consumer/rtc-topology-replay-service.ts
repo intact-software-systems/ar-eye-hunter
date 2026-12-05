@@ -2,13 +2,13 @@ import type { RtcTopologyReplayWakeSource } from '@shared/rtc/rtc-topology-repla
 
 import { RtcTopologyDeliveryLeaseLostError } from '../delivery/rtc-topology-delivery-stream-service.ts';
 import type {
-    RtcTopologyReplayEntryHandler,
+    RtcTopologyReplayEntryStep,
     RtcTopologyReplayPort,
     RtcTopologyReplayServicePolicy
 } from './rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
 import { RtcTopologyReplayDrain } from './rtc-topology-replay-drain.ts';
-import { RtcTopologyReplayPageProcessor } from './rtc-topology-replay-page-processor.ts';
+import { RtcTopologyReplayPageStep } from './rtc-topology-replay-page-step.ts';
 import {
     defaultRtcTopologyReplayScheduler,
     type RtcTopologyReplayServiceScheduler
@@ -22,7 +22,7 @@ export namespace RtcTopologyReplayService {
     export interface Dependencies {
         readonly consumerStreamId: string;
         readonly repository: RtcTopologyReplayPort;
-        readonly entryHandler: RtcTopologyReplayEntryHandler;
+        readonly entryStep: RtcTopologyReplayEntryStep;
         readonly hydrateGap: (signal: AbortSignal) => Promise<void>;
         readonly policy: RtcTopologyReplayServicePolicy;
         readonly scheduler?: RtcTopologyReplayServiceScheduler;
@@ -60,10 +60,10 @@ export class RtcTopologyReplayService {
             ...RTC_TOPOLOGY_REPLAY_FAILURE_LOG_POLICY,
             nowMs: () => scheduler.nowMs()
         });
-        const pageProcessor = new RtcTopologyReplayPageProcessor({
+        const pageStep = new RtcTopologyReplayPageStep({
             consumerStreamId: dependencies.consumerStreamId,
             repository: dependencies.repository,
-            entryHandler: dependencies.entryHandler,
+            entryStep: dependencies.entryStep,
             hydrateGap: dependencies.hydrateGap,
             failureLog: this.#failureLog,
             diagnostics: dependencies.diagnostics
@@ -71,7 +71,7 @@ export class RtcTopologyReplayService {
         this.#drain = new RtcTopologyReplayDrain({
             consumerStreamId: dependencies.consumerStreamId,
             repository: dependencies.repository,
-            pageProcessor,
+            pageStep,
             policy: dependencies.policy,
             failureLog: this.#failureLog,
             diagnostics: dependencies.diagnostics

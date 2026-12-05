@@ -407,7 +407,15 @@ On the server:
 - Always on, with no switch: the receipt losses, the park losses, the receipt diagnostics of the
   last 256 messages, and the WS delivery and outbound diagnostics, which feed the group formation
   metrics (`wsLiveResend`, `wsOutboundRejectedWorkCount`;
-  [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)).
+  [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)), and
+  `wsRoomPublicationNoRecipientCount`
+  ([`create-default-rallar-server.ts`](../apps/api-v1/src/composition/create-default-rallar-server.ts)).
+  `wsRoomPublicationNoRecipientCount` counts the room publications sent live-only (fanout
+  `live-only`, not through the outbox) whose audience, when the WS server read it, named no
+  session but the sender's own, so they reached nobody else; only a server with `database.pubSub`
+  `postgres` publishes live notices and counts them, and a room publication sent on the outbox is
+  never counted. It is non-zero in normal use, as a member alone in a room sends to nobody else, so
+  it explains a missing delivery after the fact and is no alarm.
 - The middleware accepts an inbound diagnostics sink (`wsInboundDiagnostics` in
   [`rallar-middleware-construction.ts`](../packages/shared-server/rallar-system/middleware/rallar-middleware-construction.ts)),
   but api-v1 wires none, and no setting turns it on.
@@ -421,6 +429,7 @@ In the browser, an application passes diagnostics ports with
 - `storage`: every ALM storage event (`ALStorageEvent`); it replaces `onStorageReset`.
 - `signalingDiagnostics`: RTC signalling.
 - `groupStateDiagnostics`: each change of the group cache.
+- `serverClockDiagnostics`: each failed server-clock renewal attempt.
 - `indexedDbOperationObserver`: IndexedDB operations.
 
 `transportFaultPort` and `submissionReadinessFaultPort` in the same input inject faults for tests;

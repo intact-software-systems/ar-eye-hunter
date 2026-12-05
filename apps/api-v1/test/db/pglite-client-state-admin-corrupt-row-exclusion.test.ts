@@ -41,7 +41,7 @@ async function readAdminState(sql: PGliteSql, scope?: StateScope) {
     const reader = new PSqlAdminStateReader(sql, {
         nowEpochMs: () => 1_700_000_000_000
     });
-    return await reader.execute({ adminSession: createAdminSession(), scope });
+    return await reader.run({ adminSession: createAdminSession(), scope });
 }
 
 async function insertCorruptAdminClientRows(

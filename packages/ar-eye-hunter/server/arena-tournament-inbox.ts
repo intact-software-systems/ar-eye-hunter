@@ -40,7 +40,7 @@ export function registerArenaTournamentInbox(
         encodeResult: (result: ArenaTournamentMutation.Result) =>
             encodeJsonWireValue(result, 'Arena tournament result'),
         decodeResult: decodeArenaTournamentMutationResult,
-        handle: async (command, context) => {
+        writeQueuedCommand: async (command, context) => {
             const read = await mutations.read(command, context.message.id.traceId);
             const computed = mutations.compute(read);
             const issue = mutations.validate(read, computed)[0];

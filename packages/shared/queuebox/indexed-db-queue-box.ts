@@ -953,6 +953,10 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
             operation.release();
         }
     }
+
+    async readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean> {
+        return Temporal.Instant.compare(this.#now(), expiryTs) >= 0;
+    }
 }
 
 interface IndexedDbReservationSelection {
@@ -1094,7 +1098,7 @@ function computeIndexedDbFinalizationReservation(
         const selectedDueTs = resolveRetryExhaustionDueTimestamp({
             typeIds: input.typeIds,
             stored,
-            processingAttempts: input.options.processingAttempts,
+            maxAttempts: input.options.maxAttempts,
             now: input.now,
             staleBefore
         });
@@ -1119,7 +1123,7 @@ function computeIndexedDbFinalizationReservation(
 interface RetryExhaustionSelectionInput {
     readonly typeIds: ReadonlySet<string>;
     readonly stored: StoredResourceEntry;
-    readonly processingAttempts: number;
+    readonly maxAttempts: number;
     readonly now: Temporal.Instant;
     readonly staleBefore: Temporal.Instant;
 }
@@ -1133,7 +1137,7 @@ function resolveRetryExhaustionDueTimestamp(
         !input.typeIds.has(input.stored.typeId) ||
         input.stored.status !== EntityStatus.RESERVED ||
         isStoredQueueEntryExpired(input.stored, input.now) ||
-        input.stored.dequeueAudit.attempts < input.processingAttempts ||
+        input.stored.dequeueAudit.attempts < input.maxAttempts ||
         input.stored.dequeueAudit.attempts >= Number.MAX_SAFE_INTEGER ||
         startTs === undefined ||
         Temporal.Instant.compare(startTs, input.staleBefore) > 0
@@ -1158,7 +1162,7 @@ function hasIndexedDbFinalizationWork(input: IndexedDbFinalizationWorkInput): bo
         resolveRetryExhaustionDueTimestamp({
             typeIds: new Set([EnqueuedType.APP_INBOX]),
             stored,
-            processingAttempts: input.maxAttempts,
+            maxAttempts: input.maxAttempts,
             now: input.now,
             staleBefore
         }) !== undefined

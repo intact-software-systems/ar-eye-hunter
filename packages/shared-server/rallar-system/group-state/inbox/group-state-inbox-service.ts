@@ -1,5 +1,3 @@
-import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/reservations/guest-booking-command.ts';
-import { toGroupGuestSeatExpiryCommand, type GroupGuestSeatDeadline } from '../schedule/group-guest-seat-deadline.ts';
 import { newALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import type { QuickJoinGroupResult } from '@shared/api/mutation/group-quick-join.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -7,6 +5,8 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
+import { toGroupGuestSeatExpiryCommand, type GroupGuestSeatDeadline } from '../schedule/group-guest-seat-deadline.ts';
+import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/reservations/guest-booking-command.ts';
 
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import {
@@ -37,17 +37,27 @@ import type { RallarTimingSink } from '../../observability/timing.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import { GroupMutationAuthorizationError } from '../group-mutation-authority.ts';
-import type { AuthorizedGroupMutation, GroupStateService, GroupStateWritten } from '../group-state-service-contracts.ts';
-import type { GroupMutationCommand } from '../mutation/group-mutation-contracts.ts';
-import { toTemporaryGroupCreationCommand, type TemporaryGroupCreation } from '../mutation/membership/temporary-group-creation.ts';
-import { toGroupGuestAdmissionCommand, type GroupGuestAdmission } from '../mutation/membership/group-guest-admission.ts';
+import type {
+    AuthorizedGroupMutation,
+    GroupStateService,
+    GroupStateWritten
+} from '../group-state-service-contracts.ts';
 import type { GroupMoveDeadline } from '../move/group-move-deadline.ts';
 import {
     registerGroupMoveInbox,
     submitGroupMove,
-    toGroupMoveExpiryEnqueue,
+    toGroupMoveDeadlineEnqueue,
     type GroupMoveInboxRequest
 } from '../move/group-move-inbox.ts';
+import type { GroupMutationCommand } from '../mutation/group-mutation-contracts.ts';
+import {
+    toGroupGuestAdmissionCommand,
+    type GroupGuestAdmission
+} from '../mutation/membership/group-guest-admission.ts';
+import {
+    toTemporaryGroupCreationCommand,
+    type TemporaryGroupCreation
+} from '../mutation/membership/temporary-group-creation.ts';
 import {
     toGroupSessionCleanupEnqueue,
     writeGroupSessionCleanup
@@ -217,13 +227,17 @@ export class GroupStateInboxService {
 
     async enqueueSessionSeatSettlement({ command, atEpochMs, traceId }: GroupSystemCommandSubmission): Promise<void> {
         const ingress = await this.groupStateService.captureSessionSeatDeadlineMutationIngress(command, atEpochMs);
-        await this.queueEntryWriter.enqueue({ ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_SESSION_SEATS_SETTLE, ingress), traceId });
+        await this.queueEntryWriter.enqueue({
+            ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_SESSION_SEATS_SETTLE, ingress),
+            traceId
+        });
     }
 
     async enqueueTimelineSettlement({ command, atEpochMs, traceId }: GroupSystemCommandSubmission): Promise<void> {
         const ingress = await this.groupStateService.captureTimelineDeadlineMutationIngress(command, atEpochMs);
         await this.queueEntryWriter.enqueue({
-            ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_TIMELINE_SETTLE, ingress), traceId
+            ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_TIMELINE_SETTLE, ingress),
+            traceId
         });
     }
 
@@ -293,17 +307,20 @@ export class GroupStateInboxService {
         return await this.writeGuestCommandUntilCompletion(toGroupGuestAdmissionCommand(input), input.traceId);
     }
 
-    async writeGuestBookingUntilCompletion(input: GuestBookingCommand & { readonly traceId: string }) {
+    async writeGuestBookingUntilCompletion(input: GuestBookingCommand & { readonly traceId: string; }) {
         return await this.writeGuestCommandUntilCompletion(toGuestBookingCommand(input), input.traceId);
     }
 
     async writeTemporaryGroupCreationUntilCompletion(
-        input: TemporaryGroupCreation & Readonly<{ traceId: string }>
+        input: TemporaryGroupCreation & Readonly<{ traceId: string; }>
     ): Promise<Either<AppInboxFailure, GroupStateWritten>> {
         return await this.writeGuestCommandUntilCompletion(toTemporaryGroupCreationCommand(input), input.traceId);
     }
 
-    private async writeGuestCommandUntilCompletion(command: GroupMutationCommand, traceId: string): Promise<Either<AppInboxFailure, GroupStateWritten>> {
+    private async writeGuestCommandUntilCompletion(
+        command: GroupMutationCommand,
+        traceId: string
+    ): Promise<Either<AppInboxFailure, GroupStateWritten>> {
         const ingress = await this.groupStateService.captureGuestMembershipMutationIngress(command, this.nowEpochMs());
         const received = {
             ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_GUEST_ADMIT, ingress),
@@ -318,12 +335,18 @@ export class GroupStateInboxService {
     }
 
     async enqueueGuestSeatExpiry(deadline: GroupGuestSeatDeadline, traceId: string): Promise<void> {
-        const ingress = await this.groupStateService.captureGuestMembershipMutationIngress(toGroupGuestSeatExpiryCommand(deadline), this.nowEpochMs());
-        await this.queueEntryWriter.enqueue({ ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_GUEST_EXPIRE, ingress), traceId });
+        const ingress = await this.groupStateService.captureGuestMembershipMutationIngress(
+            toGroupGuestSeatExpiryCommand(deadline),
+            this.nowEpochMs()
+        );
+        await this.queueEntryWriter.enqueue({
+            ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_GUEST_EXPIRE, ingress),
+            traceId
+        });
     }
 
-    async enqueueGroupMoveExpiry(command: GroupMoveDeadline, traceId: string): Promise<ResourceEntry> {
-        return await this.queueEntryWriter.enqueue({ ...toGroupMoveExpiryEnqueue(command, this.serviceId), traceId });
+    async enqueueGroupMoveDeadline(command: GroupMoveDeadline, traceId: string): Promise<ResourceEntry> {
+        return await this.queueEntryWriter.enqueue({ ...toGroupMoveDeadlineEnqueue(command, this.serviceId), traceId });
     }
 
     async writeGroupMoveUntilCompletion(input: GroupMoveInboxRequest, authority: IssuedAuthSession) {
@@ -449,14 +472,14 @@ export class GroupStateInboxService {
             type: AppInboxType.GROUP_QUICK_JOIN,
             decodeCommand: decodeGroupQuickJoinCommand,
             encodeResult: (result: QuickJoinGroupResult) => encodeAppInboxResult(result, 'Quick Join result'),
-            handle: async (command, context) => await this.writeQueuedQuickJoin(command, context)
+            writeQueuedCommand: async (command, context) => await this.writeQueuedQuickJoin(command, context)
         });
         this.registerGroupMutationHandlers();
         this.handlers.registerHandler({
             type: AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP,
             decodeCommand: decodeGroupPresenceSessionCleanupAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Group cleanup AppInbox result'),
-            handle: async (payload, context) =>
+            writeQueuedCommand: async (payload, context) =>
                 await writeGroupSessionCleanup({
                     facts: payload,
                     attemptCount: context.entry.dequeueAudit.attempts,
@@ -490,7 +513,7 @@ export class GroupStateInboxService {
                 type,
                 decodeCommand: (value) => decodeGroupStateAppInboxCommand(type, value),
                 encodeResult: encodeGroupStateResult,
-                handle: writeGroupStateMutation
+                writeQueuedCommand: writeGroupStateMutation
             });
         }
     }

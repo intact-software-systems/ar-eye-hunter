@@ -68,11 +68,11 @@ export function createApiV1AdminOperationUseCases(
         overview: new ReadAdminOverview({
             nowEpochMs: input.nowEpochMs,
             serverId: input.serviceId,
-            readQueues: async (request) => await queues.execute(request),
-            readState: async (request) => await state.execute(request),
-            readCrdt: async (request) => await crdt.execute(request),
-            readSystem: async (request) => await system.execute(request),
-            readRealtime: async (request) => await realtime.execute(request)
+            readQueues: async (request) => await queues.run(request),
+            readState: async (request) => await state.run(request),
+            readCrdt: async (request) => await crdt.run(request),
+            readSystem: async (request) => await system.run(request),
+            readRealtime: async (request) => await realtime.run(request)
         }),
         queues,
         realtime,

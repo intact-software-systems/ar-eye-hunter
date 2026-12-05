@@ -98,7 +98,7 @@ export class MatchmakingService {
             }),
             encodeResult: (result) => decodeJsonWireValue(result, 'Matchmaking result'),
             decodeResult: decodeMatchmakingResult,
-            handle: (command, context) => this.execute(command, context)
+            writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
         });
     }
 
@@ -121,11 +121,11 @@ export class MatchmakingService {
                 }
                 return result;
             },
-            handle: (command, context) => this.executeExpiry(command, context)
+            writeQueuedCommand: (command, context) => this.writeQueuedExpiry(command, context)
         });
     }
 
-    private async executeExpiry(
+    private async writeQueuedExpiry(
         command: MatchmakingDeadline,
         context: AppInboxMessageContext<MatchmakingDeadline>
     ): Promise<MatchmakingDeadline> {
@@ -154,7 +154,7 @@ export class MatchmakingService {
         });
     }
 
-    private async execute(
+    private async writeQueuedCommand(
         command: MatchmakingCommand,
         context: AppInboxMessageContext<MatchmakingMutationResult>
     ): Promise<MatchmakingMutationResult> {

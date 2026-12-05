@@ -47,7 +47,7 @@ export class ReadAdminRealtime {
     }
 
     /** Reads the process-local metrics at once, so a failing one throws before the store's marker count is read. */
-    execute(input: AdminOperationReadRequest): Promise<AdminOperationsRealtimeResponse> {
+    run(input: AdminOperationReadRequest): Promise<AdminOperationsRealtimeResponse> {
         const processLocal = {
             ...createAdminOperationBaseResponse({
                 nowEpochMs: this.options.nowEpochMs,

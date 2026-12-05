@@ -76,7 +76,7 @@ describe('ReadAdminOverview', () => {
                 })
         });
 
-        await expect(readOverview.execute({
+        await expect(readOverview.run({
             adminSession: createAdminSession()
         })).resolves.toMatchObject({
             generatedAtEpochMs: NOW_EPOCH_MS,

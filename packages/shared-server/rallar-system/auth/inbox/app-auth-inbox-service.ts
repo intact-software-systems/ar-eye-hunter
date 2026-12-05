@@ -180,7 +180,7 @@ export class AppAuthInboxService {
                 type,
                 decodeCommand: decodeAuthMutationIntent,
                 encodeResult: (result) => encodeAppInboxResult(result, 'Auth AppInbox result'),
-                handle: async (command, context) =>
+                writeQueuedCommand: async (command, context) =>
                     await this.authInboxHandler.writeQueuedAuthMutation(command, context)
             });
         }

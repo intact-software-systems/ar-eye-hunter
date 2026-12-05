@@ -14,8 +14,8 @@ import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.t
 import type { PSqlResourceInboxEntryRepository } from '@shared-server/queuebox/postgres/p-sql-resource-inbox-entry-repository.ts';
 import type { PSqlResourceInboxFinalizationRepository } from '@shared-server/queuebox/postgres/p-sql-resource-inbox-finalization-repository.ts';
 import type {
-    PSqlResourceInboxReservationRepository,
-    StartProcessingEntitySkipped
+    EntryReservationSkipped,
+    PSqlResourceInboxReservationRepository
 } from '@shared-server/queuebox/postgres/p-sql-resource-inbox-reservation-repository.ts';
 import type { ResourceInboxEntryInsertValues } from '@shared-server/queuebox/postgres/resource-inbox-entry-insert-values.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
@@ -130,8 +130,8 @@ describe('PSqlQueueBox', () => {
         const timedOut = createEntry('timed-out', EntityStatus.RESERVED);
         const repo = createQueueBoxRepositoryFixture({
             findTimedOutReservedEntriesSkipLocked: async () => new Map<string, ResourceEntry>([[timedOut.db!.id, timedOut]]),
-            startProcessingEntity: async (entry) =>
-                Either.ofLeft<StartProcessingEntitySkipped, ResourceEntry>({
+            reserveEntry: async (entry) =>
+                Either.ofLeft<EntryReservationSkipped, ResourceEntry>({
                     kind: 'expired-or-missing' as const,
                     key: entry.key
                 })
@@ -165,7 +165,7 @@ describe('PSqlQueueBox', () => {
             }
         };
         const findFinalizations = vi.fn(async () => new Map<string, ResourceEntry>([[exhausted.db!.id, exhausted]]));
-        const startFinalizationRecovery = vi.fn(async () => Either.ofRight<StartProcessingEntitySkipped, ResourceEntry>(recovered));
+        const startFinalizationRecovery = vi.fn(async () => Either.ofRight<EntryReservationSkipped, ResourceEntry>(recovered));
         const repo = createQueueBoxRepositoryFixture({
             findRetryExhaustionFinalizationsSkipLocked: findFinalizations,
             startFinalizationRecovery
@@ -175,7 +175,7 @@ describe('PSqlQueueBox', () => {
         const selected = await queue.reserveRetryExhaustionFinalizations(
             new Set([EnqueuedType.APP_INBOX]),
             {
-                processingAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 1,
                 staleAfterMs: 5 * 60 * 1000
             }
@@ -184,7 +184,7 @@ describe('PSqlQueueBox', () => {
         expect(findFinalizations).toHaveBeenCalledWith(
             new Set([EnqueuedType.APP_INBOX]),
             5 * 60 * 1000,
-            { processingAttempts: 20, maxToReserve: 1 }
+            { maxAttempts: 20, maxToReserve: 1 }
         );
         expect(startFinalizationRecovery).toHaveBeenCalledWith(exhausted, 20);
         expect([...selected.values()][0]).toEqual({
@@ -221,19 +221,19 @@ describe('PSqlQueueBox', () => {
                 startTs: Temporal.Now.instant().subtract({ minutes: 10 })
             }
         };
-        const startProcessingEntity = vi.fn(async (
+        const reserveEntry = vi.fn(async (
             entry: ResourceEntry,
             maxAttempts: number = 20
         ) => entry.dequeueAudit.attempts >= maxAttempts
-            ? Either.ofLeft<StartProcessingEntitySkipped, ResourceEntry>({
+            ? Either.ofLeft<EntryReservationSkipped, ResourceEntry>({
                 kind: 'expired-or-missing',
                 key: entry.key
             })
-            : Either.ofRight<StartProcessingEntitySkipped, ResourceEntry>(entry)
+            : Either.ofRight<EntryReservationSkipped, ResourceEntry>(entry)
         );
         const repo = createQueueBoxRepositoryFixture({
             findTimedOutReservedEntriesSkipLocked: async () => new Map<string, ResourceEntry>([[exhausted.db!.id, exhausted]]),
-            startProcessingEntity
+            reserveEntry
         });
         const queue = new PSqlQueueBox(repo, Temporal.Now.instant);
 
@@ -244,7 +244,7 @@ describe('PSqlQueueBox', () => {
         });
 
         expect(reserved.size).toBe(0);
-        expect(startProcessingEntity).toHaveBeenCalledWith(exhausted, 2);
+        expect(reserveEntry).toHaveBeenCalledWith(exhausted, 2);
     });
 
     it('threads the attempt budget and lease through the one-statement PostgreSQL work advertisement', async () => {
@@ -460,7 +460,7 @@ describe('PSqlQueueBox', () => {
         const findOverdueRetryEntriesSkipLocked = vi.fn(async () => new Map<string, ResourceEntry>([[retry.db!.id, retry]]));
         const repo = createQueueBoxRepositoryFixture({
             findOverdueRetryEntriesSkipLocked,
-            startProcessingEntity: async (entry) =>
+            reserveEntry: async (entry) =>
                 Either.ofRight({
                     ...entry,
                     status: EntityStatus.RESERVED,
@@ -504,7 +504,7 @@ interface PSqlQueueBoxTestRepositoryOverrides {
     replaceIfObserved?: PSqlResourceInboxEntryRepository['replaceIfObserved'];
     writeComputedIfAbsentOrReplaceExpired?: PSqlResourceInboxEntryRepository['writeComputedIfAbsentOrReplaceExpired'];
     releaseReserved?: PSqlResourceInboxReservationRepository['releaseReserved'];
-    startProcessingEntity?: PSqlResourceInboxReservationRepository['startProcessingEntity'];
+    reserveEntry?: PSqlResourceInboxReservationRepository['reserveEntry'];
     startFinalizationRecovery?: PSqlResourceInboxFinalizationRepository['startFinalizationRecovery'];
 }
 
@@ -538,8 +538,8 @@ function createQueueBoxRepositoryFixture(overrides: PSqlQueueBoxTestRepositoryOv
             findTimedOutReservedEntriesSkipLocked: overrides.findTimedOutReservedEntriesSkipLocked ?? vi.fn(async () => new Map<string, ResourceEntry>()),
             findOverdueRetryEntriesSkipLocked: overrides.findOverdueRetryEntriesSkipLocked ?? vi.fn(async () => new Map<string, ResourceEntry>()),
             releaseReserved: overrides.releaseReserved ?? vi.fn(async (computed) => computed.map(() => null)),
-            startProcessingEntity: overrides.startProcessingEntity ??
-                vi.fn<PSqlResourceInboxReservationRepository['startProcessingEntity']>(async (entry) => Either.ofRight(entry))
+            reserveEntry: overrides.reserveEntry ??
+                vi.fn<PSqlResourceInboxReservationRepository['reserveEntry']>(async (entry) => Either.ofRight(entry))
         } satisfies Partial<PSqlResourceInboxReservationRepository>
     );
     Object.assign(
