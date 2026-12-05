@@ -54,7 +54,7 @@ import {
     type GameRealtimeMessage,
     type PlayerPose
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
-import type { ArenaPeerShotMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-handlers.ts';
+import type { ArenaPeerShotMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-acceptance.ts';
 import { toValidatedPlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/to-validated-player-pose.ts';
 import { createDeterministicAvatarProfile } from '../../../apps/ar-eye-hunter-v1/src/game/avatarProfile.ts';
 import { colorForId } from '../../../apps/ar-eye-hunter-v1/src/game/color.ts';

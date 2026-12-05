@@ -137,7 +137,7 @@ lost is only a WS copy that arrives after a later RTC copy of the same stream.
 - **Between direct peers the pose event is a second copy.** It carries the same `PlayerPose`, and
   on a player's page it writes the same remote-player map the data-channel `player-pose` writes,
   under the same sequence guard (`messages/arena-director-peer-message.ts`,
-  `messages/use-arena-peer-message-handlers.ts`). It also writes the pose into the page's copy of
+  `messages/use-arena-peer-message-acceptance.ts`). It also writes the pose into the page's copy of
   the snapshot, which the director's snapshot replaces at most once a second. So in a room below
   five, where every pair has a channel, a lost pose event changes little (read; not run with
   events withheld).

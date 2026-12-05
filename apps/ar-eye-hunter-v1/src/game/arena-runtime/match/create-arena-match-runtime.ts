@@ -11,7 +11,7 @@ import type { ArenaEvent, ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.t
 import type { GameRealtimeMessage } from '../../arena-contracts.ts';
 import { createArenaRallarGameMatch, type ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import { isCurrentArenaPlayerSession } from '../arena-participation.ts';
-import type { ArenaPeerMessageHandlers } from '../messages/use-arena-peer-message-handlers.ts';
+import type { ArenaPeerMessageAcceptance } from '../messages/use-arena-peer-message-acceptance.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
 import { acceptArenaMatchInput } from './handlers/accept-arena-match-input.ts';
@@ -23,7 +23,7 @@ export interface ArenaMatchRuntimeInput
             ArenaStateAcceptance,
             'acceptRematchIntent' | 'acceptMatchStartIntent' | 'acceptPickup' | 'acceptPlayerHit'
         >,
-        ArenaPeerMessageHandlers {
+        ArenaPeerMessageAcceptance {
     readonly nowMs: () => number;
     readonly acceptDirectorOutput: (message: GameRealtimeMessage, isCurrent: () => boolean) => void;
     readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;

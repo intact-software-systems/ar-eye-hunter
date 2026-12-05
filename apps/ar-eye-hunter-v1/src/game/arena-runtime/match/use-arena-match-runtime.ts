@@ -18,7 +18,7 @@ import {
 } from '../../arena-contracts.ts';
 import { GAME_SNAPSHOT_LANE_ID } from '../../rallar-game-match-adapter.ts';
 import type { ArenaConnectionState, DirectorAttemptSource } from '../arena-connection-contracts.ts';
-import type { ArenaPeerShotMessage } from '../messages/use-arena-peer-message-handlers.ts';
+import type { ArenaPeerShotMessage } from '../messages/use-arena-peer-message-acceptance.ts';
 import { createArenaMatchRuntime, type ArenaMatchRuntimeInput } from './create-arena-match-runtime.ts';
 
 interface ArenaMatchLifecycleInput extends ArenaMatchRuntimeInput {
