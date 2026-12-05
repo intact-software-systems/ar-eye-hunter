@@ -51,15 +51,15 @@ export class RallarGameMatchLifecycleRuntime<TInput, TIntent, TSnapshot, TEvent,
             .add(this.input.config.rallar.rtc.onStatus(() => this.input.status.refresh()))
             .add(this.input.config.rallar.messages.ws.onMessage<RallarMessagePayload>(
                 { topicId: this.input.config.topicId, typeId: this.input.typeIds.capability },
-                async (message) => await this.input.election.handleCapabilityMessage(message)
+                async (message) => await this.input.election.applyCapabilityMessage(message)
             ))
             .add(this.input.config.rallar.realtime.onJson<RallarMessagePayload>(
                 this.input.laneIds.input,
-                async (message) => await this.input.routing.handleRealtimeInputOrPresence(message)
+                async (message) => await this.input.routing.routeRealtimeInputOrPresence(message)
             ))
             .add(this.input.config.rallar.realtime.onJson<RallarMessagePayload>(
                 this.input.laneIds.snapshot,
-                async (message) => await this.input.routing.handleRealtimeSnapshot(message)
+                async (message) => await this.input.routing.routeRealtimeSnapshot(message)
             ));
 
         await this.refreshReliableEgress();

@@ -188,16 +188,16 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
                     await this.applyRemoteUpdate(update, transport);
                 },
                 onSyncRequest: async (request, transport) => {
-                    await this.handleSyncRequest(request, transport);
+                    await this.answerSyncRequest(request, transport);
                 },
                 onSyncResponse: async (response, transport) => {
-                    await this.handleSyncResponse(response, transport);
+                    await this.applySyncResponse(response, transport);
                 },
                 onAppendResponse: async (response) => {
-                    await this.durable.handleAppendResponse(response);
+                    await this.durable.applyAppendResponse(response);
                 },
                 onCatchUpResponse: async (response, transport) => {
-                    await this.durable.handleResponse(response, transport);
+                    await this.durable.applyCatchUpResponse(response, transport);
                 }
             })
         ];
@@ -237,7 +237,7 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
         }
     }
 
-    private async handleSyncRequest(
+    private async answerSyncRequest(
         request: RallarCrdtSyncRequestEnvelope,
         transport: RallarCrdtTransportKind
     ): Promise<void> {
@@ -280,7 +280,7 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
         }
     }
 
-    private async handleSyncResponse(
+    private async applySyncResponse(
         response: RallarCrdtSyncResponseEnvelope,
         transport: RallarCrdtTransportKind
     ): Promise<void> {

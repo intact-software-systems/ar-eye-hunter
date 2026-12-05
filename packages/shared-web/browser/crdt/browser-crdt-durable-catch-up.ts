@@ -87,7 +87,7 @@ export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperat
         }
 
         try {
-            await this.handleResponse(
+            await this.applyCatchUpResponse(
                 await this.options.durableCatchUp(
                     this.createRequest('http-catch-up-request')
                 ),
@@ -105,7 +105,7 @@ export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperat
         }
     }
 
-    public async handleResponse(
+    public async applyCatchUpResponse(
         response: RallarCrdtCatchUpResponseEnvelope,
         transport: RallarCrdtTransportKind | undefined
     ): Promise<void> {
@@ -139,7 +139,7 @@ export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperat
         }
     }
 
-    public async handleAppendResponse(
+    public async applyAppendResponse(
         response: RallarCrdtAppendResponseEnvelope<TPayload>
     ): Promise<void> {
         if (toRallarCrdtDocumentKey(response.document) !== this.options.documentKey) {

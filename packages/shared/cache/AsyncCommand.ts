@@ -1,3 +1,5 @@
+import { toError } from '../resilience/to-error.ts';
+
 export type AsyncCommandTimeoutEvent<TKey> = Readonly<{
     key: TKey;
     timeoutMs: number;
@@ -16,7 +18,7 @@ export type AsyncCommandWatch<TResource, TKey> = Readonly<{
         event: AsyncCommandTimeoutEvent<TKey>
     ) => void | Promise<void>;
     onError?: (
-        error: unknown,
+        error: Error,
         resource: TResource,
         event: AsyncCommandTimeoutEvent<TKey>
     ) => void;
@@ -39,7 +41,7 @@ export class AsyncCommand<TKey, TResource> {
 
         const startedAtEpochMs = Date.now();
         const timeout = setTimeout(
-            () => this.handleTimeout(input, startedAtEpochMs),
+            () => this.expire(input, startedAtEpochMs),
             input.timeoutMs
         );
 
@@ -76,7 +78,7 @@ export class AsyncCommand<TKey, TResource> {
         return this.pending.has(key);
     }
 
-    private handleTimeout(
+    private expire(
         input: AsyncCommandWatch<TResource, TKey>,
         startedAtEpochMs: number
     ): void {
@@ -101,6 +103,6 @@ export class AsyncCommand<TKey, TResource> {
 
         void Promise.resolve()
             .then(() => input.onTimeout(input.resource, event))
-            .catch((error) => input.onError?.(error, input.resource, event));
+            .catch((error) => input.onError?.(toError(error), input.resource, event));
     }
 }

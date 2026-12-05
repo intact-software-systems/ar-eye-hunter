@@ -139,7 +139,7 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
             routeEnvelope: async (envelope, kind, handler) => {
                 await this.routing.routeEnvelope(envelope, kind, handler);
             },
-            handleEnvelope: async (input) => await this.routing.handleRelayEnvelope(input),
+            routeRelayEnvelope: async (input) => await this.routing.routeRelayEnvelope(input),
             syncRequested: (atEpochMs) => this.status.recordSyncRequest(atEpochMs)
         });
     }
