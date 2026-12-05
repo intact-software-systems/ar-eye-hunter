@@ -154,11 +154,12 @@ async function writeRtcTopologyWork(input: WriteRtcTopologyWorkInput): Promise<v
         await deferredCriterionPetitioner?.request(accepted.work, mutationRead, facts.traceId);
         return;
     }
-    const computationInput = await readRtcTopologyWorkComputationInput({
-        ...attempt,
-        entry,
-        reservationFinish
-    });
+    await writeComputedRtcTopologyWork({ ...attempt, entry, reservationFinish });
+}
+
+async function writeComputedRtcTopologyWork(input: ReadRtcTopologyWorkComputationInput): Promise<void> {
+    const { options, facts, reservationFinish } = input;
+    const computationInput = await readRtcTopologyWorkComputationInput(input);
     if (computationInput === null) {
         // The group is gone: there is no layout to plan or remove, so the row is settled work (D290).
         await writeRtcTopologyWorkCompletion(options.database, reservationFinish);
