@@ -44,6 +44,11 @@ export type RallarCrdtDocument<TValue = unknown, TPayload extends RallarCrdtOper
         read(): TValue;
         conflicts(): readonly RallarCrdtConflict[];
         apply(update: RallarCrdtUpdateEnvelope<TPayload>): RallarCrdtApplyResult;
+        /** Builds the replica's next local update from the payload and leaves the document unchanged. */
+        createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload>;
+        /** Applies an update `createLocalUpdate` built: its parents are all seen, so a rejection or a block throws. */
+        applyLocalUpdate(update: RallarCrdtUpdateEnvelope<TPayload>): void;
+        /** Builds the replica's next local update and applies it. */
         applyLocal(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload>;
         snapshot(reason?: string): RallarCrdtSnapshotEnvelope<TValue>;
         importSnapshot(snapshot: RallarCrdtSnapshotEnvelope<TValue>): void;
@@ -477,7 +482,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
         };
     }
 
-    public applyLocal(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload> {
+    public createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload> {
         const payloadValidation = validateRallarCrdtOperationBatch(
             payload,
             '$.payload',
@@ -487,9 +492,8 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             throw new Error(formatRallarCrdtValidation(payloadValidation));
         }
 
-        const lamport = this.clock.tick();
+        const clock = this.clock.computeNextTick();
         const parents = this.compactParentIds(payload);
-        const clock = this.clock.snapshot();
         const updateWithoutHash: RallarCrdtUpdateEnvelope<TPayload> = {
             protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
             document: this.ref,
@@ -497,7 +501,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             replicaId: this.replicaId,
             actorId: this.actorId,
             sessionId: this.sessionId,
-            lamport,
+            lamport: clock.maxLamport,
             parents,
             schemaVersion: this.schemaVersion,
             operationVersion: this.operationVersion,
@@ -508,11 +512,13 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             },
             payload
         };
-        const update = {
+        return {
             ...updateWithoutHash,
             hash: hashRallarCrdtUpdateEnvelope(updateWithoutHash)
         };
+    }
 
+    public applyLocalUpdate(update: RallarCrdtUpdateEnvelope<TPayload>): void {
         const result = this.apply(update);
         if (
             result.status === 'rejected' ||
@@ -523,7 +529,11 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
                     `Could not apply local CRDT update: ${result.status}.`
             );
         }
+    }
 
+    public applyLocal(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload> {
+        const update = this.createLocalUpdate(payload);
+        this.applyLocalUpdate(update);
         return update;
     }
 
@@ -673,7 +683,12 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
     ): void {
         this.dependencyBlocked.delete(update.updateId);
         this.updates.set(update.updateId, update);
-        this.clock.observe(update.lamport);
+        if (update.replicaId === this.replicaId) {
+            this.clock.observeOwn(update.lamport);
+        }
+        else {
+            this.clock.observe(update.lamport);
+        }
     }
 
     private drainDependencyBlockedUpdates(): string[] {
