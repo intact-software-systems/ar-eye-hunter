@@ -2,7 +2,7 @@ import type { RtcTopologyReplayWakeSource } from '@shared/rtc/rtc-topology-repla
 
 import { RtcTopologyDeliveryLeaseLostError } from '../delivery/rtc-topology-delivery-stream-service.ts';
 import type {
-    RtcTopologyReplayEntryHandler,
+    RtcTopologyReplayEntryStep,
     RtcTopologyReplayPort,
     RtcTopologyReplayServicePolicy
 } from './rtc-topology-replay-contracts.ts';
@@ -22,7 +22,7 @@ export namespace RtcTopologyReplayService {
     export interface Dependencies {
         readonly consumerStreamId: string;
         readonly repository: RtcTopologyReplayPort;
-        readonly entryHandler: RtcTopologyReplayEntryHandler;
+        readonly entryStep: RtcTopologyReplayEntryStep;
         readonly hydrateGap: (signal: AbortSignal) => Promise<void>;
         readonly policy: RtcTopologyReplayServicePolicy;
         readonly scheduler?: RtcTopologyReplayServiceScheduler;
@@ -63,7 +63,7 @@ export class RtcTopologyReplayService {
         const pageStep = new RtcTopologyReplayPageStep({
             consumerStreamId: dependencies.consumerStreamId,
             repository: dependencies.repository,
-            entryHandler: dependencies.entryHandler,
+            entryStep: dependencies.entryStep,
             hydrateGap: dependencies.hydrateGap,
             failureLog: this.#failureLog,
             diagnostics: dependencies.diagnostics

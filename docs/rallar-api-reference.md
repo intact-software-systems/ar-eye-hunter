@@ -3636,7 +3636,7 @@ paths owned by `ClientStateInboxHandler` and `GroupStateInboxService`. Their
 mutations commit final `WS_OUTBOX` rows with the authoritative state. QueueBox
 workers and queue pub/sub deliver those rows through the current WebSocket
 target resolver. Durable topology publication materializes fixed
-`recipientPeerIds`; live worker delivery and `RtcTopologyReplayEntryHandlerService`
+`recipientPeerIds`; live worker delivery and `RtcTopologyReplayEntryStepService`
 both resolve those recorded peers to current sessions before calling
 `WsQueueBoxServerService.sendToTargetsWithResult`.
 
