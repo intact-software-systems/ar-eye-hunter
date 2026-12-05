@@ -228,30 +228,38 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         this.acceptingConnection = true;
         try {
             connected.serverClock.signal.throwIfAborted();
+            this.observeReplacement(connected, generation);
             this.observeClockLifetime(connected, generation);
             this.input.connectionRuntime.setConnectState('connected');
             connected.serverClock.signal.throwIfAborted();
             this.input.lifecycle.attach(middleware);
             connected.serverClock.signal.throwIfAborted();
-            this.observeReplacement(connected, generation);
             this.input.lifecycle.connected();
             connected.serverClock.signal.throwIfAborted();
             return connected;
         }
         catch (error) {
             if (generation === this.connectionGeneration) {
-                this.connectionPromise = undefined;
-                try {
-                    this.cleanupConnection(middleware, RALLAR_SESSION_DISCONNECT);
-                }
-                catch (failure) {
-                    reportBrowserConnectionCleanupFailure(toError(failure));
-                }
+                this.stopRefusedConnection(middleware);
             }
             throw error;
         }
         finally {
             this.acceptingConnection = false;
+        }
+    }
+
+    /** Ends a connect acceptance refused: as replaced when the server already gave its socket to a later connect. */
+    private stopRefusedConnection(middleware: ApiMiddleware): void {
+        this.connectionPromise = undefined;
+        const end = middleware.middleware.webSocketQueueBox.readHealth().replaced
+            ? RALLAR_SESSION_REPLACED
+            : RALLAR_SESSION_DISCONNECT;
+        try {
+            this.cleanupConnection(middleware, end);
+        }
+        catch (failure) {
+            reportBrowserConnectionCleanupFailure(toError(failure));
         }
     }
 
@@ -267,8 +275,11 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
 
     /**
      * The server keeps one socket per session. When a later connect of the session takes it, this connect ends, so the
-     * session's durable-owner lock follows the socket to the page that holds it. Registered after the participants'
-     * own socket callbacks, so the application hears the close before the disconnect.
+     * session's durable-owner lock follows the socket to the page that holds it. A socket already replaced refuses the
+     * connect before any participant attaches. The end waits for a microtask: the client reports a close to every
+     * socket callback synchronously, and ending detaches participants and removes their callbacks, so waiting lets
+     * every callback of that close run first, whatever order they were registered in, and the application hears the
+     * close before the disconnect.
      */
     private observeReplacement(connected: BrowserTransportRuntime.Connection, generation: number): void {
         const { webSocketQueueBox } = connected.middleware.middleware;
@@ -278,7 +289,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         webSocketQueueBox.socket.onWebsocketCallbacksDo(RALLAR_SESSION_REPLACEMENT_CALLBACK_ID, {
             onClose: (close) => {
                 if (isConnectionReplacedClose(close)) {
-                    this.endConnection(connected, generation, RALLAR_SESSION_REPLACED);
+                    queueMicrotask(() => this.endConnection(connected, generation, RALLAR_SESSION_REPLACED));
                 }
             }
         });

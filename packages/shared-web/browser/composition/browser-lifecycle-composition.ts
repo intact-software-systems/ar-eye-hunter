@@ -107,8 +107,8 @@ export function registerBrowserTransportLifecycle(
 
 /**
  * A connect another page of the session replaced can no longer hear how its open sends end, so each handle ends
- * `unobservable` at once, before the application is told `disconnected`. A disconnect and a lost server clock leave
- * the handles as they are.
+ * `unobservable` at once, before `rallar.ws.onLifecycle` delivers `disconnected`. A disconnect and a lost server clock
+ * leave the handles as they are.
  */
 export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryLifecycleInput): void {
     input.lifecycle.register({

@@ -166,12 +166,13 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         );
     });
 
-    it('yields a replaced session connection without requesting another socket', async () => {
+    it('yields a replaced session connection without requesting another socket, and reads replaced until a later connect enables reconnect', async () => {
         vi.useFakeTimers();
         const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
         const service = createDefaultReconnectService(client);
         const socket = await openInitialConnection(client);
         service.enableReconnect();
+        expect(service.readHealth().replaced).toBe(false);
 
         socket.disconnect(1000, 'connection-replaced');
         await vi.advanceTimersByTimeAsync(5_000);
@@ -180,22 +181,10 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
             reconnectEnabled: false,
             reconnecting: false,
             reconnectExhausted: false,
-            isOpen: false
+            isOpen: false,
+            replaced: true
         });
         expect(TestWebSocket.instances).toHaveLength(1);
-    });
-
-    it('reads replaced after a replaced session connection until a later connect enables reconnect again', async () => {
-        vi.useFakeTimers();
-        const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
-        const service = createDefaultReconnectService(client);
-        const replacedSocket = await openInitialConnection(client);
-        service.enableReconnect();
-        expect(service.readHealth().replaced).toBe(false);
-
-        replacedSocket.disconnect(1000, 'connection-replaced');
-        await vi.advanceTimersByTimeAsync(0);
-        expect(service.readHealth().replaced).toBe(true);
 
         await openInitialConnection(client);
         service.enableReconnect();

@@ -1652,8 +1652,10 @@ The server keeps one WebSocket per session, so only one tab of a session is
 connected at a time. When a second tab connects, the server closes the first
 tab's socket with code 1000 and reason `connection-replaced`, and that close
 ends the first tab's connect: `rallar.ws.onLifecycle` delivers the `close` and
-then `disconnected` with reason `connection-replaced`, the tab releases the
-lock, and a send from it is refused at the call until it calls
+then `disconnected` with reason `connection-replaced` (only the `disconnected`
+when the socket was replaced before the connect completed, which then
+rejects), the tab releases the lock, and a send from it is refused at the call
+until it calls
 `rallar.connect()` again, which replaces the other tab in turn. The tab that
 replaced it sends what the replaced tab had admitted, and a handle the replaced
 tab holds for a send that had not ended reads `unobservable` at once, since

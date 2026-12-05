@@ -14,6 +14,7 @@ import type { RallarWaitForOpenOptions, RallarWaitForOpenStatus } from '@shared-
 import type { RallarOnChangeOptions, RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { RallarConnectionEnd } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-replaced-close.ts';
 import type { WebSocketClientCallbacks } from '@shared/websocket/json-web-socket-client.ts';
 
 const RALLAR_WS_STATUS_CALLBACK_ID = 'rallar:ws:status';
@@ -352,6 +353,6 @@ function toDisconnectedReason(end: RallarConnectionEnd): string {
         case 'server-clock-ended':
             return `server-clock-ended: ${end.reason}`;
         case 'connection-replaced':
-            return 'connection-replaced';
+            return CONNECTION_REPLACED_CLOSE.reason;
     }
 }
