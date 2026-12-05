@@ -43,7 +43,7 @@ export function createAppInboxRetryFinalizer(
     dependencies: AppInboxRetryFinalizerDependencies
 ): ResourceInboxRetryFinalizer<AppInboxRetryFinalization> {
     return async (finalization) => {
-        if (finalization.reservationAttempt < finalization.maxComputeAttempts) {
+        if (finalization.reservationAttempt < finalization.maxAttempts) {
             throw new RangeError(
                 'App inbox exhaustion reservation precedes the processing retry limit'
             );
@@ -74,7 +74,7 @@ export function recordAppInboxRetryExhaustionTiming(
             operation: 'retry-exhaustion',
             requestId: exhaustion.entry.key.resourceId,
             details: {
-                maxComputeAttempts: exhaustion.maxComputeAttempts,
+                maxAttempts: exhaustion.maxAttempts,
                 reservationAttempt: exhaustion.reservationAttempt,
                 selectedLane: exhaustion.lane,
                 classification: exhaustion.classification,
@@ -109,7 +109,7 @@ function createAppInboxRetryFinalizationWork(
     return {
         completion,
         timingDetails: {
-            maxComputeAttempts: finalization.maxComputeAttempts,
+            maxAttempts: finalization.maxAttempts,
             reservationAttempt: finalization.reservationAttempt,
             selectedLane: finalization.lane,
             classification: finalization.classification,
@@ -152,7 +152,7 @@ function toDiagnostics(exhaustion: AppInboxRetryFinalization): AppInboxFailure {
         denial: null,
         retry: {
             kind: 'exhausted',
-            attempts: exhaustion.maxComputeAttempts,
+            attempts: exhaustion.maxAttempts,
             lane: exhaustion.lane,
             queueAgeMs: exhaustion.queueAgeMs,
             dueAgeMs: exhaustion.dueAgeMs

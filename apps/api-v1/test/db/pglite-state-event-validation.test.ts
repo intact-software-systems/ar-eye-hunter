@@ -413,7 +413,7 @@ test(
             const recovered = await queue.reserveRetryExhaustionFinalizations(
                 new Set(['APP_INBOX', 'APP_OUTBOX']),
                 {
-                    maxComputeAttempts: 20,
+                    maxAttempts: 20,
                     maxToReserve: 1,
                     staleAfterMs: 300_000
                 }
@@ -430,7 +430,7 @@ test(
                 (await queue.reserveRetryExhaustionFinalizations(
                     new Set(['APP_INBOX']),
                     {
-                        maxComputeAttempts: 20,
+                        maxAttempts: 20,
                         maxToReserve: 1,
                         staleAfterMs: 300_000
                     }

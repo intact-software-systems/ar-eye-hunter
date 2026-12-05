@@ -290,7 +290,7 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
             .toEqual(new Map());
         expect(
             await other.workQueue.reserveRetryExhaustionFinalizations(types, {
-                maxComputeAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 1,
                 staleAfterMs: 0
             })
@@ -420,7 +420,7 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
         const observed = await backend.workQueue.getItem(entry.key);
         const observedUnrelated = await backend.workQueue.getItem(unrelated.key);
         const finalized = await other.workQueue.reserveRetryExhaustionFinalizations(new Set([entry.typeId]), {
-            maxComputeAttempts: 20,
+            maxAttempts: 20,
             maxToReserve: 2,
             staleAfterMs: 10_000
         });

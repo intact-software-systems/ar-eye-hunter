@@ -345,7 +345,7 @@ describe('IndexedDbQueueBox', () => {
         const recovered = await queue.reserveRetryExhaustionFinalizations(
             new Set([EnqueuedType.APP_INBOX]),
             {
-                maxComputeAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 1,
                 staleAfterMs: 5 * 60 * 1000
             }
@@ -384,7 +384,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = await queue.reserveRetryExhaustionFinalizations(
             new Set([EnqueuedType.APP_INBOX]),
             {
-                maxComputeAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 1,
                 staleAfterMs: 5 * 60 * 1000
             }

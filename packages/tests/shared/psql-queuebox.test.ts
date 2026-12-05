@@ -175,7 +175,7 @@ describe('PSqlQueueBox', () => {
         const selected = await queue.reserveRetryExhaustionFinalizations(
             new Set([EnqueuedType.APP_INBOX]),
             {
-                maxComputeAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 1,
                 staleAfterMs: 5 * 60 * 1000
             }
@@ -184,7 +184,7 @@ describe('PSqlQueueBox', () => {
         expect(findFinalizations).toHaveBeenCalledWith(
             new Set([EnqueuedType.APP_INBOX]),
             5 * 60 * 1000,
-            { maxComputeAttempts: 20, maxToReserve: 1 }
+            { maxAttempts: 20, maxToReserve: 1 }
         );
         expect(startFinalizationRecovery).toHaveBeenCalledWith(exhausted, 20);
         expect([...selected.values()][0]).toEqual({

@@ -330,7 +330,7 @@ describe('InMemoryQueueBox', () => {
         const recovered = await queue.reserveRetryExhaustionFinalizations(
             new Set([EnqueuedType.APP_INBOX]),
             {
-                maxComputeAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 10,
                 staleAfterMs: 5 * 60 * 1000
             }
@@ -350,7 +350,7 @@ describe('InMemoryQueueBox', () => {
             (await queue.reserveRetryExhaustionFinalizations(
                 new Set([EnqueuedType.APP_INBOX]),
                 {
-                    maxComputeAttempts: 20,
+                    maxAttempts: 20,
                     maxToReserve: 10,
                     staleAfterMs: 5 * 60 * 1000
                 }
@@ -380,7 +380,7 @@ describe('InMemoryQueueBox', () => {
 
         const recovered = await queue.reserveRetryExhaustionFinalizations(
             new Set([EnqueuedType.APP_INBOX]),
-            { maxComputeAttempts: 20, maxToReserve: 10, staleAfterMs: 5 * 60 * 1000 }
+            { maxAttempts: 20, maxToReserve: 10, staleAfterMs: 5 * 60 * 1000 }
         );
 
         expect([...recovered.values()].map(({ entry }) => entry.key)).toEqual([exhausted.key]);
@@ -406,7 +406,7 @@ describe('InMemoryQueueBox', () => {
         const selected = await queue.reserveRetryExhaustionFinalizations(
             new Set([EnqueuedType.APP_INBOX]),
             {
-                maxComputeAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 1,
                 staleAfterMs: 5 * 60 * 1000
             }
