@@ -4,6 +4,7 @@ import {
     type APIRequestContext,
     type JSHandle,
     type Page,
+    type Request,
     type Route
 } from '@playwright/test';
 import path from 'node:path';
@@ -91,6 +92,8 @@ const repoRoot = path.resolve(
     '../../..'
 );
 const rallarModuleUrl = `/@fs${path.join(repoRoot, 'packages/shared-web/browser/rallar.ts')}`;
+const MUTATION_REQUEST_ID_PATH = /\/requests\/([^/]+)$/;
+const REGISTERED_USERNAME_MAX_LENGTH = 64;
 
 test.describe('full-stack Browser Rallar resilience', () => {
     test.skip(!config.enabled, config.skipReason);
@@ -106,13 +109,13 @@ test.describe('full-stack Browser Rallar resilience', () => {
         let presenceFailedOnce = false;
 
         try {
-            await loginThroughUi({ page, config, user: config.userA, suffix: `retry-${suffix}`, tab: 'manual-rallar' });
+            await loginThroughUi({ page, config, user: config.userA, suffix: `retry-${suffix}` });
 
             await page.route(
-                '**/api/state/apps/ar-eye-hunter/workspaces/default/groups',
+                '**/api/state/apps/ar-eye-hunter/workspaces/default/groups/requests/*',
                 async (route) => {
                     if (route.request().method() === 'POST') {
-                        createRequests.push(readJsonBody(route.request().postData()));
+                        createRequests.push(readCapturedMutationRequest(route.request()));
                         if (!createFailedOnce) {
                             createFailedOnce = true;
                             await fulfillTransient(route, 503, 'transient group create failure');
@@ -120,15 +123,15 @@ test.describe('full-stack Browser Rallar resilience', () => {
                         }
                     }
 
-                    await route.continue();
+                    await route.fallback();
                 }
             );
 
             await page.route(
-                /\/api\/state\/apps\/ar-eye-hunter\/workspaces\/default\/groups\/[^/]+\/sessions\/[^/]+$/,
+                /\/api\/state\/apps\/ar-eye-hunter\/workspaces\/default\/groups\/[^/]+\/sessions\/[^/]+\/requests\/[^/]+$/,
                 async (route) => {
                     if (route.request().method() === 'PUT') {
-                        presenceRequests.push(readJsonBody(route.request().postData()));
+                        presenceRequests.push(readCapturedMutationRequest(route.request()));
                         if (!presenceFailedOnce) {
                             presenceFailedOnce = true;
                             await fulfillTransient(route, 429, 'transient presence rate limit');
@@ -136,7 +139,7 @@ test.describe('full-stack Browser Rallar resilience', () => {
                         }
                     }
 
-                    await route.continue();
+                    await route.fallback();
                 }
             );
 
@@ -205,14 +208,18 @@ test.describe('full-stack Browser Rallar resilience', () => {
                 page,
                 config,
                 user: config.userA,
-                suffix: `logout-race-${suffix}`,
-                tab: 'manual-rallar'
+                suffix: `logout-race-${suffix}`
             });
 
             const connected = await page.evaluate(
                 async ({ apiBaseUrl, moduleUrl }) => {
                     const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(moduleUrl);
                     rallar.configure({ apiBaseUrl });
+                    // The WS session lands in the default state scope, so it must be the scope this test reads.
+                    rallar.setDefaults({
+                        applicationId: 'ar-eye-hunter',
+                        workspaceId: 'default'
+                    });
                     const session = rallar.session();
                     if (!session) {
                         throw new Error('Expected a browser Rallar session after UI login.');
@@ -321,15 +328,13 @@ test.describe('full-stack Browser Rallar resilience', () => {
                 page,
                 config,
                 user: config.userA,
-                suffix: `replay-a-${suffix}`,
-                tab: 'manual-rallar'
+                suffix: `replay-a-${suffix}`
             });
             await loginThroughUi({
                 page: browserBPage,
                 config,
                 user: config.userB,
-                suffix: `replay-b-${suffix}`,
-                tab: 'manual-rallar'
+                suffix: `replay-b-${suffix}`
             });
 
             const acquiredRoomProbe = await page.evaluateHandle(
@@ -344,9 +349,11 @@ test.describe('full-stack Browser Rallar resilience', () => {
                     const liveEvents: GroupEvent[] = [];
                     const replayEvents: GroupEvent[] = [];
                     await rallar.connect({ timeoutMs: 20_000 });
+                    // A room is invite-only unless it says otherwise; Browser B joins by room ID alone.
                     const snapshot = await rallar.rooms.create({
                         displayName: roomName,
                         timeoutMs: 20_000,
+                        joinMode: 'open',
                         maxAttempts: 3
                     });
                     const groupId = snapshot.group.groupId;
@@ -536,13 +543,12 @@ test.describe('full-stack Browser Rallar resilience', () => {
         await expectFullStackApiReady(request, config);
 
         const suffix = uniqueSuffix();
-        const user = uniqueRegisteredUser(config.userA, 'people', suffix);
+        const user = uniqueRegisteredUser(config.userA, 'people');
         await loginThroughUi({
             page,
             config,
             user,
             suffix: `people-replay-${suffix}`,
-            tab: 'manual-rallar',
             registerBeforeLogin: true
         });
 
@@ -780,8 +786,8 @@ test.describe('full-stack Browser Rallar resilience', () => {
         await expectFullStackApiReady(request, config);
 
         const suffix = uniqueSuffix();
-        const userA = uniqueRegisteredUser(config.userA, 'direct-rtc-a', suffix);
-        const userB = uniqueRegisteredUser(config.userB, 'direct-rtc-b', suffix);
+        const userA = uniqueRegisteredUser(config.userA, 'direct-rtc-a');
+        const userB = uniqueRegisteredUser(config.userB, 'direct-rtc-b');
         const browserBContext = await browser.newContext();
         let senderProbe: JSHandle<RealtimeSenderProbe> | undefined;
         let receiverProbe: JSHandle<RealtimeReceiverProbe> | undefined;
@@ -792,7 +798,6 @@ test.describe('full-stack Browser Rallar resilience', () => {
                 config,
                 user: userA,
                 suffix: `direct-rtc-a-${suffix}`,
-                tab: 'manual-rallar',
                 registerBeforeLogin: true
             });
             await loginThroughUi({
@@ -800,7 +805,6 @@ test.describe('full-stack Browser Rallar resilience', () => {
                 config,
                 user: userB,
                 suffix: `direct-rtc-b-${suffix}`,
-                tab: 'manual-rallar',
                 registerBeforeLogin: true
             });
 
@@ -832,9 +836,11 @@ test.describe('full-stack Browser Rallar resilience', () => {
                     try {
                         await rallar.connect({ timeoutMs: 20_000 });
                         await rallar.ws.waitForOpen({ timeoutMs: 20_000 });
+                        // A room is invite-only unless it says otherwise; Browser B joins by room ID alone.
                         const snapshot = await rallar.rooms.create({
                             displayName: roomName,
                             timeoutMs: 20_000,
+                            joinMode: 'open',
                             maxAttempts: 3
                         });
                         const session = rallar.session();
@@ -967,6 +973,23 @@ test.describe('full-stack Browser Rallar resilience', () => {
                         workspaceId: 'default',
                         timeoutMs: 20_000
                     });
+                    // A room's RTC peers are the ones its accepted layout names, which arrives after the join; a lane
+                    // wait taken before then finds no peer and reports `empty` at once, so wait for the room's layout
+                    // to name the receiver first, as the black-box runner's rtc.connect readiness does.
+                    const roomReadiness = await rallar.rtc.waitForRoom(groupId, {
+                        connect: true,
+                        laneId: 'realtime',
+                        minReadyPeers: 1,
+                        timeoutMs: 20_000
+                    });
+                    // Fail here, not one step later as an `empty` lane, when the layout never names the receiver.
+                    if (roomReadiness.rtc.state !== 'open') {
+                        throw new Error(
+                            `Room ${groupId} realtime lane is not open after the layout wait: state ${roomReadiness.rtc.state}, ready peers [${
+                                roomReadiness.rtc.readyPeerIds.join(', ')
+                            }], reason ${roomReadiness.rtc.reason ?? 'none'}.`
+                        );
+                    }
                     const waitResult = await rallar.rtc.waitForRoomLane(
                         groupId,
                         'realtime',
@@ -1082,22 +1105,25 @@ test.describe('full-stack Browser Rallar resilience', () => {
     });
 });
 
-function readJsonBody(raw: string | null): CapturedMutationRequest {
+/** A mutation names its request ID in the path's last `/requests/<id>` segment; the body carries the group ID. */
+function readCapturedMutationRequest(request: Request): CapturedMutationRequest {
+    const requestId = MUTATION_REQUEST_ID_PATH.exec(new URL(request.url()).pathname)?.[1];
+    return {
+        ...(requestId === undefined ? {} : { requestId: decodeURIComponent(requestId) }),
+        ...readJsonBody(request.postData())
+    };
+}
+
+function readJsonBody(raw: string | null): Pick<CapturedMutationRequest, 'groupId'> {
     if (!raw) {
         return {};
     }
 
     const body: unknown = JSON.parse(raw);
-    if (
-        !isJsonRecordValue(body) || (body.requestId !== undefined && typeof body.requestId !== 'string') ||
-        (body.groupId !== undefined && typeof body.groupId !== 'string')
-    ) {
+    if (!isJsonRecordValue(body) || (body.groupId !== undefined && typeof body.groupId !== 'string')) {
         throw new Error('Invalid captured mutation request.');
     }
-    return {
-        ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
-        ...(typeof body.groupId === 'string' ? { groupId: body.groupId } : {})
-    };
+    return typeof body.groupId === 'string' ? { groupId: body.groupId } : {};
 }
 
 function authHeaders(
@@ -1119,15 +1145,20 @@ function hasActiveSession(
     );
 }
 
+/** The actor, label and one UUID make the username unique and keep it within the API's 64-character limit. */
 function uniqueRegisteredUser(
     base: FullStackUser,
-    label: string,
-    suffix: string
+    label: string
 ): FullStackUser {
-    const id = `${base.actor}-${label}-${suffix}`.replace(
+    const id = `${base.actor}-${label}-${crypto.randomUUID()}`.replace(
         /[^a-zA-Z0-9_.-]/g,
         '-'
     );
+    if (id.length > REGISTERED_USERNAME_MAX_LENGTH) {
+        throw new Error(
+            `Registered test username ${id} exceeds the API's ${REGISTERED_USERNAME_MAX_LENGTH} characters.`
+        );
+    }
     return {
         username: id,
         password: base.password,
