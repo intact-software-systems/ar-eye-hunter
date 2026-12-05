@@ -5,7 +5,7 @@ import type {
     RallarCrdtTransportSendInput,
     RallarCrdtTransportSendResult
 } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
-import type { RallarCrdtOpenScope } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import type { RallarCrdtOpenScope, RallarCrdtUpdateRefusal } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import { createRallarCrdtFacade } from '@shared-web/browser/rallar-crdt.ts';
 import { createRallarDataFacade, type RallarDataScope } from '@shared-web/browser/rallar-data.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -21,8 +21,10 @@ import {
     type RallarCrdtCatchUpResponseEnvelope,
     type RallarCrdtDocumentTypePolicy,
     type RallarCrdtEncryptionKeyring,
+    type RallarCrdtOperationBatch,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import { expect } from 'vitest';
 
 interface TransportDocumentOptions {
@@ -65,7 +67,7 @@ interface FakeCrdtTransportListener {
     handler(message: RallarCrdtTransportMessage<object>): void | Promise<void>;
 }
 
-interface CrdtTestDocument {
+export interface CrdtTestDocument {
     readonly [key: string]: string | number | boolean | null | object | undefined;
 }
 
@@ -117,6 +119,28 @@ export class FakeBroadcastChannel {
         FakeBroadcastChannel.channels.clear();
         FakeBroadcastChannel.createdNames.clear();
     }
+}
+
+/** A WS lane that answers every send as the page's dispatch answers one over a declared payload limit. */
+export function createOversizedRefusingCrdtTransport(reason: string): RallarCrdtMessageTransport {
+    return {
+        ws: {
+            send: async () => ({ transport: 'ws', status: 'failed', reason, failure: { kind: 'refused', reason: 'oversized' } }),
+            onMessage: () => () => {}
+        }
+    };
+}
+
+/** The refusal a mutation answered `Left` with; throws when the update was not refused. */
+export function requireRefusal<TPayload extends RallarCrdtOperationBatch>(
+    result: Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>
+): RallarCrdtUpdateRefusal<TPayload> {
+    return result.fold(
+        (refusal) => refusal,
+        (update) => {
+            throw new Error(`The page did not refuse update ${update.updateId}.`);
+        }
+    );
 }
 
 export async function waitFor(predicate: () => boolean): Promise<void> {

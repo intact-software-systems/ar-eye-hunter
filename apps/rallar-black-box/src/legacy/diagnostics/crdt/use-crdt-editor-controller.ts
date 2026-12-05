@@ -1,5 +1,10 @@
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
 import type { RallarBlackBoxTestSeverity } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
-import type { RallarCrdtOperationBatch, RallarCrdtTransportStrategy } from '@shared/crdt/crdt-types.ts';
+import type {
+    RallarCrdtDocumentHealth,
+    RallarCrdtOperationBatch,
+    RallarCrdtTransportStrategy
+} from '@shared/crdt/crdt-types.ts';
 import { useEffect, useRef, useState } from 'react';
 import { RALLAR_BLACK_BOX_CLIENT_DEFAULTS } from '../../../client-defaults.ts';
 import {
@@ -44,8 +49,8 @@ export function useCrdtEditorController({
     const [error, setError] = useState<string | undefined>();
     const [opened, setOpened] = useState(false);
     const [value, setValue] = useState<CrdtEditorValue>(() => createCrdtEditorInitialValue());
-    const [health, setHealth] = useState<unknown>();
-    const [lastResult, setLastResult] = useState<unknown>();
+    const [health, setHealth] = useState<RallarCrdtDocumentHealth>();
+    const [lastResult, setLastResult] = useState<object>();
     const [lastBatch, setLastBatch] = useState<RallarCrdtOperationBatch>();
     const [lastOperationGroupId, setLastOperationGroupId] = useState<string>();
     const documentRef = useRef<CrdtEditorDocument | undefined>(undefined);
@@ -75,7 +80,7 @@ export function useCrdtEditorController({
     const recordCrdtEditorEvent = (
         topic: string,
         severity: RallarBlackBoxTestSeverity,
-        payload: unknown,
+        payload: object,
         lastAction: string
     ): void => {
         rallarBlackBoxRuntimeStore.recordRuntimeEvent(
@@ -179,7 +184,7 @@ export function useCrdtEditorController({
 
     const runEditorAction = async (
         action: string,
-        runner: (document: CrdtEditorDocument) => Promise<unknown>
+        runner: (document: CrdtEditorDocument) => Promise<object>
     ): Promise<void> => {
         setBusyAction(action);
         setError(undefined);
@@ -204,6 +209,7 @@ export function useCrdtEditorController({
         catch (caught) {
             const message = caught instanceof Error ? caught.message : String(caught);
             setError(message);
+            setHealth((shown) => documentRef.current?.health() ?? shown);
             recordCrdtEditorEvent(
                 'rallar.direct.crdt.editor.failed',
                 'error',
@@ -227,7 +233,7 @@ export function useCrdtEditorController({
         setLastBatch(batch);
         setLastOperationGroupId(batch.operationGroupId);
         await runEditorAction(action, async (document) => {
-            const update = await document.applyLocal(batch);
+            const update = requireRallarCrdtUpdate(await document.applyLocal(batch));
             return {
                 action,
                 updateId: update.updateId,

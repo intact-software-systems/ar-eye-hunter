@@ -156,6 +156,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarCrdtOpenOptions',
                 'RallarCrdtOpenScope',
                 'RallarCrdtSnapshotListener',
+                'RallarCrdtUpdateRefusal',
                 'RallarCreateRoomInput',
                 'RallarDataDurability',
                 'RallarDataFacade',
@@ -704,7 +705,8 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarCrdtSequenceMoveInput',
                 'RallarCrdtSequenceMutationOptions',
                 'RallarCrdtSnapshotListener',
-                'RallarCrdtUndoRedoGroupInput'
+                'RallarCrdtUndoRedoGroupInput',
+                'RallarCrdtUpdateRefusal'
             ],
             starExports: [],
             namespaceExports: []

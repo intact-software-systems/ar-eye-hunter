@@ -33,6 +33,7 @@ import type {
 } from './black-box-rallar-operation-contracts.ts';
 import type { BlackBoxRallarScopeDiagnostics } from './black-box-rallar-operation-policy.ts';
 import type { BlackBoxBrowserRallarRuntimeDependency } from './browser-rallar-runtime-composition.ts';
+import { requireRallarCrdtUpdate } from './crdt/require-rallar-crdt-update.ts';
 import {
     decodeBlackBoxRallarCrdtApplyInput,
     decodeBlackBoxRallarCrdtHandle,
@@ -219,7 +220,7 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = await document.applyLocal(batch);
+                const update = requireRallarCrdtUpdate(await document.applyLocal(batch));
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'applied',
@@ -327,11 +328,13 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = await document.undoOperationGroup({
-                    targetOperationGroupId,
-                    operations,
-                    ...(operationGroupId ? { operationGroupId } : {})
-                });
+                const update = requireRallarCrdtUpdate(
+                    await document.undoOperationGroup({
+                        targetOperationGroupId,
+                        operations,
+                        ...(operationGroupId ? { operationGroupId } : {})
+                    })
+                );
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'undone',
@@ -364,11 +367,13 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = await document.redoOperationGroup({
-                    targetOperationGroupId,
-                    operations,
-                    ...(operationGroupId ? { operationGroupId } : {})
-                });
+                const update = requireRallarCrdtUpdate(
+                    await document.redoOperationGroup({
+                        targetOperationGroupId,
+                        operations,
+                        ...(operationGroupId ? { operationGroupId } : {})
+                    })
+                );
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'redone',

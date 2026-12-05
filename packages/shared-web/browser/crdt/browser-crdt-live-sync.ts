@@ -14,10 +14,15 @@ import {
     sendRallarCrdtSyncRequest,
     sendRallarCrdtSyncResponse,
     subscribeRallarCrdtLiveTransport,
+    type RallarCrdtLiveSendOutcome,
     type RallarCrdtMessageTransport,
     type RallarCrdtTransportKind
 } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
-import type { RallarCrdtHttpCatchUpClient } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import type {
+    RallarCrdtHttpCatchUpClient,
+    RallarCrdtUpdateRefusal
+} from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import { resolveRallarCrdtOversizedRefusal } from '@shared-web/browser/crdt/resolve-rallar-crdt-oversized-refusal.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-data.ts';
 import {
     RALLAR_CRDT_PROTOCOL_VERSION,
@@ -37,6 +42,7 @@ import {
     type RallarCrdtTransportStrategy,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 export namespace BrowserCrdtLiveSync {
     export type Options<TValue, TPayload extends RallarCrdtOperationBatch> = Readonly<{
@@ -99,6 +105,9 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
             diagnostics: this.diagnostics,
             requestLiveCatchUp: async (reason, strategy) => {
                 await this.requestLiveCatchUp(reason, strategy);
+            },
+            settleUpdateSend: async (update, outcome) => {
+                await this.settleUpdateSend(update, outcome);
             }
         });
     }
@@ -131,9 +140,10 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
         this.diagnostics.recordMetric(name, value, tags);
     }
 
+    /** Sends one local update live. `Left` when the page refused it as oversized; the update stays pending either way. */
     public async sendUpdate(
         update: RallarCrdtUpdateEnvelope<TPayload>
-    ): Promise<void> {
+    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
         const outcome = await sendRallarCrdtLiveUpdate({
             update,
             transport: this.options.readTransport?.(),
@@ -146,6 +156,7 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
                 outcome.reason ?? 'CRDT live update send failed.'
             );
         }
+        return await this.settleUpdateSend(update, outcome);
     }
 
     public async sync(
@@ -188,16 +199,16 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
                     await this.applyRemoteUpdate(update, transport);
                 },
                 onSyncRequest: async (request, transport) => {
-                    await this.handleSyncRequest(request, transport);
+                    await this.answerSyncRequest(request, transport);
                 },
                 onSyncResponse: async (response, transport) => {
-                    await this.handleSyncResponse(response, transport);
+                    await this.applySyncResponse(response, transport);
                 },
                 onAppendResponse: async (response) => {
-                    await this.durable.handleAppendResponse(response);
+                    await this.durable.applyAppendResponse(response);
                 },
                 onCatchUpResponse: async (response, transport) => {
-                    await this.durable.handleResponse(response, transport);
+                    await this.durable.applyCatchUpResponse(response, transport);
                 }
             })
         ];
@@ -237,7 +248,7 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
         }
     }
 
-    private async handleSyncRequest(
+    private async answerSyncRequest(
         request: RallarCrdtSyncRequestEnvelope,
         transport: RallarCrdtTransportKind
     ): Promise<void> {
@@ -280,7 +291,7 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
         }
     }
 
-    private async handleSyncResponse(
+    private async applySyncResponse(
         response: RallarCrdtSyncResponseEnvelope,
         transport: RallarCrdtTransportKind
     ): Promise<void> {
@@ -306,6 +317,28 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
                 transport
             );
         }
+    }
+
+    /**
+     * States one live send of an update, by a local edit or by a manual sync. An update refused as oversized is listed
+     * failed for good and stays pending: the engine names it as a parent of this page's next update, and a peer that
+     * holds that next update receives this one only in a sync response, which is answered from the pending set.
+     */
+    private async settleUpdateSend(
+        update: RallarCrdtUpdateEnvelope<TPayload>,
+        outcome: RallarCrdtLiveSendOutcome
+    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+        const refusal = resolveRallarCrdtOversizedRefusal(outcome);
+        if (!refusal) {
+            return Either.ofRight(update);
+        }
+        await this.options.persistence.rememberFailedUpdate({
+            update,
+            retryable: false,
+            reason: refusal.reason ?? 'CRDT live update was refused as oversized.'
+        });
+        this.diagnostics.recordMetric('crdt.pending.failed.count', this.options.failed.size);
+        return Either.ofLeft({ kind: 'refused', reason: 'oversized', update });
     }
 
     private pendingUpdates(): readonly RallarCrdtUpdateEnvelope<TPayload>[] {
