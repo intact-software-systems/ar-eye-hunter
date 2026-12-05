@@ -171,7 +171,7 @@ function computeProposalExpiry(
     command: GroupMoveProposalDeadline
 ): GroupMoveService.DeadlineComputed {
     const target = resolveStoredMove(read);
-    const previous = target?.stored.value.move;
+    const previous = target?.record.value.move;
     if (
         target === null || previous?.createdAtEpochMs !== command.expiresAtEpochMs - GROUP_MOVE_PROPOSAL_TTL_MS ||
         previous.expiresAtEpochMs !== command.expiresAtEpochMs
@@ -199,7 +199,7 @@ function computeDepartureCancel(
     command: GroupMoveDepartureDeadline
 ): GroupMoveService.DeadlineComputed {
     const target = resolveStoredMove(read);
-    const move = target?.stored.value.move;
+    const move = target?.record.value.move;
     const pinned = move?.participants.some((participant) =>
         participant.sessionId === command.sessionId && participant.generationId === command.generationId &&
         participant.generationVersion === command.generationVersion
@@ -218,12 +218,12 @@ function computeDepartureCancel(
 
 interface StoredMove {
     readonly storage: GroupMoveRepository.Read;
-    readonly stored: RuntimeStateEntryValue<GroupMoveRecord>;
+    readonly record: RuntimeStateEntryValue<GroupMoveRecord>;
 }
 
 function resolveStoredMove(read: GroupMoveService.DeadlineRead): StoredMove | null {
     const storage = read.storage;
-    return storage?.record ? { storage, stored: storage.record } : null;
+    return storage?.record ? { storage, record: storage.record } : null;
 }
 
 interface TerminalWriteInput {
@@ -233,7 +233,7 @@ interface TerminalWriteInput {
 }
 
 function computeTerminalWrite({ read, target, result }: TerminalWriteInput): GroupMoveService.Computed {
-    const { storage, stored } = target;
+    const { storage, record } = target;
     const terminal = computeGroupMoveStorage({
         read: storage,
         record: { move: result, credentials: [] },
@@ -244,12 +244,12 @@ function computeTerminalWrite({ read, target, result }: TerminalWriteInput): Gro
     }, (value) => value);
     const publication = computeGroupMovePublication({
         move: result,
-        revision: stored.entry.revision + 1,
+        revision: record.entry.revision + 1,
         createdAtEpochMs: read.nowEpochMs,
         retentionMs: read.finishedRetentionMs,
         serviceId: read.serviceId,
         traceId: read.traceId,
-        previousStatus: stored.value.move.status
+        previousStatus: record.value.move.status
     });
     return {
         result,
