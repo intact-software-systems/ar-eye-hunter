@@ -62,12 +62,12 @@ for (const descriptionType of ['offer', 'answer'] as const) {
             const fixture: typeof import('./browser-rtc-answer-correlation-fixture.ts') = await import(moduleUrl);
             const { QRtcPeerConnection }: typeof import('../../../packages/shared/webrtc/qrtc-peer-connection.ts') =
                 await import(peerModuleUrl);
-            const handleSignal = QRtcPeerConnection.prototype.handleSignal;
+            const receiveSignal = QRtcPeerConnection.prototype.receiveSignal;
             let pendingSignals = 0;
-            QRtcPeerConnection.prototype.handleSignal = async function (signal) {
+            QRtcPeerConnection.prototype.receiveSignal = async function (signal) {
                 pendingSignals++;
                 try {
-                    await handleSignal.call(this, signal);
+                    await receiveSignal.call(this, signal);
                 }
                 finally {
                     pendingSignals--;
@@ -145,7 +145,7 @@ for (const descriptionType of ['offer', 'answer'] as const) {
             }
             finally {
                 descriptionRelease.abort();
-                QRtcPeerConnection.prototype.handleSignal = handleSignal;
+                QRtcPeerConnection.prototype.receiveSignal = receiveSignal;
                 RTCPeerConnection.prototype.setRemoteDescription = nativeApply;
                 RTCPeerConnection.prototype.createDataChannel = nativeCreateChannel;
                 RTCDataChannel.prototype.send = nativeSend;

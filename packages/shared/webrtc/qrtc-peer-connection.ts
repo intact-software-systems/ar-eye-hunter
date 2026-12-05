@@ -1183,7 +1183,7 @@ export class QRtcPeerConnection {
             : pc.createDataChannel(label, dataChannelDict);
     }
 
-    async handleSignal(signal: QRtcSignal): Promise<void> {
+    async receiveSignal(signal: QRtcSignal): Promise<void> {
         const lifetime = this.signalingLifetime.signal;
         const nativeBatch = this.createNativeOperationBatch();
         const pc = this.status.pc;
@@ -1278,17 +1278,17 @@ export class QRtcPeerConnection {
 
     private async applySignal(capture: QRtcPeerConnection.NativeSignalCapture, signal: QRtcSignal): Promise<void> {
         if (signal.signalType === QRtcSignalingType.Answer) {
-            await this.handleAnswer(capture, signal);
+            await this.applyInboundAnswer(capture, signal);
         }
         else if (signal.signalType === QRtcSignalingType.Offer) {
-            await this.handleOffer(capture, signal);
+            await this.applyInboundOffer(capture, signal);
         }
         else {
-            await this.handleInboundIceCandidate(capture, signal);
+            await this.applyInboundIceCandidate(capture, signal);
         }
     }
 
-    private async handleAnswer(
+    private async applyInboundAnswer(
         capture: QRtcPeerConnection.NativeSignalCapture,
         signal: Extract<QRtcSignal, { signalType: 'Answer'; }>
     ): Promise<void> {
@@ -1334,7 +1334,7 @@ export class QRtcPeerConnection {
         this.status.ignoreOffer = false;
     }
 
-    private async handleOffer(
+    private async applyInboundOffer(
         capture: QRtcPeerConnection.NativeSignalCapture,
         signal: Extract<QRtcSignal, { signalType: 'Offer'; }>
     ): Promise<void> {
@@ -1510,7 +1510,7 @@ export class QRtcPeerConnection {
         }
     }
 
-    private async handleInboundIceCandidate(
+    private async applyInboundIceCandidate(
         capture: QRtcPeerConnection.NativeSignalCapture,
         signal: QRtcIceCandidateSignal
     ): Promise<void> {

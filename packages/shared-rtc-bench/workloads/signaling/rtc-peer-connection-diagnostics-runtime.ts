@@ -243,7 +243,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     }
 
     receiveIceCandidate(index: number): Promise<void> {
-        return this.peer.handleSignal({
+        return this.peer.receiveSignal({
             signalType: QRtcSignalingType.IceCandidate,
             connectionGeneration: 1,
             payload: {
@@ -258,7 +258,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     }
 
     receiveOffer(): Promise<void> {
-        return this.peer.handleSignal({
+        return this.peer.receiveSignal({
             signalType: QRtcSignalingType.Offer,
             offerId: `remote-offer-${this.input.id}`,
             connectionGeneration: 1,
@@ -271,7 +271,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     }
 
     receiveCollidingOffer(index: number): Promise<void> {
-        return this.peer.handleSignal({
+        return this.peer.receiveSignal({
             signalType: QRtcSignalingType.Offer,
             offerId: `collision-${this.input.id}-${index}`,
             connectionGeneration: 1,
