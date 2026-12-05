@@ -160,6 +160,17 @@ describe('Rallar CRDT contracts', () => {
         );
     });
 
+    it('rejects a malformed update under the id it carries, or under "unknown" when it carries none', () => {
+        const document = createRallarCrdtDocument<CrdtTestDocument>({ ref: documentRef, replicaId: 'replica-b' });
+        // JSON.parse stands in for wire values the document has to reject.
+        const misversioned = JSON.parse(JSON.stringify({ ...createUpdateEnvelope(), protocolVersion: 2 }));
+
+        expect(document.apply(misversioned)).toMatchObject({ status: 'rejected', updateId: 'update-1' });
+        expect(document.apply(JSON.parse('{"lamport":1}'))).toMatchObject({ status: 'rejected', updateId: 'unknown' });
+        expect(document.apply(JSON.parse('null'))).toMatchObject({ status: 'rejected', updateId: 'unknown' });
+        expect(document.read()).toEqual({});
+    });
+
     it('verifies update hashes against canonical envelopes', () => {
         const update = createUpdateEnvelope();
         const signed = {

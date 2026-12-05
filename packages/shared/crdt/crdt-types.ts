@@ -20,6 +20,11 @@ export type RallarCrdtJsonValue =
     | readonly RallarCrdtJsonValue[]
     | { readonly [key: string]: RallarCrdtJsonValue; };
 
+/** A JSON object still being built, such as a fresh copy that a materialized value is written into. */
+export interface RallarCrdtMutableJsonRecord {
+    [key: string]: RallarCrdtJsonValue;
+}
+
 export type RallarCrdtDocumentScope = 'app' | 'principal' | 'room' | 'custom';
 
 export type RallarCrdtDocumentRef = Readonly<{
