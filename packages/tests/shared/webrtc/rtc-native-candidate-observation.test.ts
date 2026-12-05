@@ -104,7 +104,7 @@ it.each(cases)('observes $name at the real direct and spliced-drain invocations 
             }
         };
         if (source === 'direct') {
-            await peer.handleSignal({
+            await peer.receiveSignal({
                 signalType: 'Offer',
                 offerId: 'offer',
                 connectionGeneration: 1,
@@ -112,7 +112,7 @@ it.each(cases)('observes $name at the real direct and spliced-drain invocations 
             });
         }
         for (let index = 0; index < 3; index++) {
-            const applying = peer.handleSignal({ signalType: 'IceCandidate', connectionGeneration: 1, payload: { description: null, candidate } });
+            const applying = peer.receiveSignal({ signalType: 'IceCandidate', connectionGeneration: 1, payload: { description: null, candidate } });
             if (source === 'direct' && index === 1) {
                 await expect(applying).rejects.toBe(failure);
             }
@@ -122,7 +122,7 @@ it.each(cases)('observes $name at the real direct and spliced-drain invocations 
         }
         if (source === 'queue-drain') {
             expect(native.receivedCandidates).toEqual([]);
-            await peer.handleSignal({
+            await peer.receiveSignal({
                 signalType: 'Offer',
                 offerId: 'offer',
                 connectionGeneration: 1,
@@ -236,10 +236,10 @@ it.each(
         return index === 1 ? Promise.reject(rejection) : Promise.resolve();
     };
     for (const candidate of candidates) {
-        await peer.handleSignal({ signalType: 'IceCandidate', connectionGeneration: 1, payload: { description: null, candidate } });
+        await peer.receiveSignal({ signalType: 'IceCandidate', connectionGeneration: 1, payload: { description: null, candidate } });
     }
     expect(original.receivedCandidates).toEqual([]);
-    await peer.handleSignal({
+    await peer.receiveSignal({
         signalType: 'Offer',
         offerId: 'offer',
         connectionGeneration: 1,
@@ -337,9 +337,9 @@ it.each(['observed', 'unavailable'] as const)('restores synchronous context whil
         entered();
         return pending;
     };
-    await peer.handleSignal({ signalType: 'IceCandidate', connectionGeneration: 1, payload: { description: null, candidate } });
+    await peer.receiveSignal({ signalType: 'IceCandidate', connectionGeneration: 1, payload: { description: null, candidate } });
     awaitingOriginalCompletion = true;
-    const applying = peer.handleSignal({
+    const applying = peer.receiveSignal({
         signalType: 'Offer',
         offerId: 'offer',
         connectionGeneration: 1,

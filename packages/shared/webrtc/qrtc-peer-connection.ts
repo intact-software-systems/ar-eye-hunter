@@ -450,13 +450,13 @@ export class QRtcPeerConnection {
         const pc = new RTCPeerConnection(this.configuration);
         this.status.pc = pc;
         pc.onnegotiationneeded = () => {
-            const run = this.signalingChain.then(() => this.handleNegotiationNeeded(pc));
+            const run = this.signalingChain.then(() => this.sendLocalOffer(pc));
             this.signalingChain = run.catch((caught) => {
                 console.error('Signaling chain error', toError(caught));
             });
             return run;
         };
-        pc.onicecandidate = (event) => this.handleIceCandidate(pc, event);
+        pc.onicecandidate = (event) => this.sendLocalIceCandidate(pc, event);
         pc.ondatachannel = (event) => this.notifyDataChannel(pc, event);
         pc.ontrack = (event) => this.notifyTrack(pc, event);
         this.setupStateChangeCallbacks(pc, callbacks);
@@ -994,7 +994,7 @@ export class QRtcPeerConnection {
         }
     }
 
-    private async handleNegotiationNeeded(pc: RTCPeerConnection): Promise<void> {
+    private async sendLocalOffer(pc: RTCPeerConnection): Promise<void> {
         if (this.status.pc !== pc) {
             return;
         }
@@ -1040,7 +1040,7 @@ export class QRtcPeerConnection {
         }
     }
 
-    private async handleIceCandidate(pc: RTCPeerConnection, event: RTCPeerConnectionIceEvent): Promise<void> {
+    private async sendLocalIceCandidate(pc: RTCPeerConnection, event: RTCPeerConnectionIceEvent): Promise<void> {
         if (this.status.pc !== pc || !event.candidate) {
             return;
         }
@@ -1151,7 +1151,7 @@ export class QRtcPeerConnection {
                     this.status.state = QRtcSessionState.Failed;
                     this.clearDisconnectTimer();
 
-                    this.handleReconnect()
+                    this.scheduleReconnect()
                         .catch((caught) => console.error('Error handling reconnect', toError(caught)));
 
                     callbacks.onFailed?.();
@@ -1183,7 +1183,7 @@ export class QRtcPeerConnection {
             : pc.createDataChannel(label, dataChannelDict);
     }
 
-    async handleSignal(signal: QRtcSignal): Promise<void> {
+    async receiveSignal(signal: QRtcSignal): Promise<void> {
         const lifetime = this.signalingLifetime.signal;
         const nativeBatch = this.createNativeOperationBatch();
         const pc = this.status.pc;
@@ -1278,17 +1278,17 @@ export class QRtcPeerConnection {
 
     private async applySignal(capture: QRtcPeerConnection.NativeSignalCapture, signal: QRtcSignal): Promise<void> {
         if (signal.signalType === QRtcSignalingType.Answer) {
-            await this.handleAnswer(capture, signal);
+            await this.applyInboundAnswer(capture, signal);
         }
         else if (signal.signalType === QRtcSignalingType.Offer) {
-            await this.handleOffer(capture, signal);
+            await this.applyInboundOffer(capture, signal);
         }
         else {
-            await this.handleInboundIceCandidate(capture, signal);
+            await this.applyInboundIceCandidate(capture, signal);
         }
     }
 
-    private async handleAnswer(
+    private async applyInboundAnswer(
         capture: QRtcPeerConnection.NativeSignalCapture,
         signal: Extract<QRtcSignal, { signalType: 'Answer'; }>
     ): Promise<void> {
@@ -1334,7 +1334,7 @@ export class QRtcPeerConnection {
         this.status.ignoreOffer = false;
     }
 
-    private async handleOffer(
+    private async applyInboundOffer(
         capture: QRtcPeerConnection.NativeSignalCapture,
         signal: Extract<QRtcSignal, { signalType: 'Offer'; }>
     ): Promise<void> {
@@ -1510,7 +1510,7 @@ export class QRtcPeerConnection {
         }
     }
 
-    private async handleInboundIceCandidate(
+    private async applyInboundIceCandidate(
         capture: QRtcPeerConnection.NativeSignalCapture,
         signal: QRtcIceCandidateSignal
     ): Promise<void> {
@@ -1632,7 +1632,7 @@ export class QRtcPeerConnection {
         );
     }
 
-    async handleReconnect(): Promise<void> {
+    async scheduleReconnect(): Promise<void> {
         const pc = this.status.pc;
         if (!pc) {
             return;
@@ -1753,7 +1753,7 @@ export class QRtcPeerConnection {
                 this.status.disconnectTimer = undefined;
                 this.diagnostics.disconnectTimerFiredCount++;
                 if (pc.connectionState === 'disconnected') {
-                    this.handleReconnect()
+                    this.scheduleReconnect()
                         .catch((caught) => console.error('Error handling reconnect', toError(caught)));
                 }
             },
