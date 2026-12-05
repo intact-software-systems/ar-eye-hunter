@@ -91,6 +91,11 @@ interface PageConditions {
     topicPolicyRead: boolean;
     /** While set, each carrier's outbox answers every send with a failed admission of this detail. */
     storageFailure: string | undefined;
+    /**
+     * The page's own message payload limit as its CRDT documents read it when they admit an edit. The dispatch's own
+     * check binds `PAGE_MAX_PAYLOAD_BYTES` throughout, so a larger value here is the page's limit before it shrank.
+     */
+    maxMessagePayloadBytes: number;
 }
 
 interface CarrierAdmission {
@@ -231,6 +236,18 @@ describe('a CRDT edit over the update topic\'s declared limit (A7)', () => {
         expect(requireRefusal(await document.applyLocal(toTitleEdit('x'.repeat(PAGE_MAX_PAYLOAD_BYTES)))))
             .toMatchObject({ maxPayloadBytes: PAGE_MAX_PAYLOAD_BYTES });
         expect(document.read()).toEqual({});
+    });
+
+    it('a custom-scope document, which no live carrier sends, is measured against the page\'s own limit only', async () => {
+        const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
+        const document = await fixture.openDocument('ws', { scope: { kind: 'custom', customScope: 'drafts' } });
+
+        requireRallarCrdtUpdate(await document.applyLocal(toTitleEdit(OVERSIZED_TITLE)));
+
+        expect(document.read()).toEqual({ title: OVERSIZED_TITLE });
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+        expect(requireRefusal(await document.applyLocal(toSummaryEdit('x'.repeat(PAGE_MAX_PAYLOAD_BYTES)))))
+            .toMatchObject({ maxPayloadBytes: PAGE_MAX_PAYLOAD_BYTES });
     });
 
     it('two edits started together are applied in order: the second names the first as its parent', async () => {
@@ -383,6 +400,29 @@ describe('a CRDT edit applied before the page knew the declared limit (A7)', () 
         expect(documentA.failedPendingUpdates().map((failed) => failed.update.updateId)).toEqual([applied.updateId]);
     });
 
+    it('an update applied before the page\'s own limit shrank is refused at the send with that limit\'s text', async () => {
+        const fixture = createDeclaredLimitFixture(
+            toAdvertisedCrdtTopicPolicy({ maxUpdateBytes: 4 * PAGE_MAX_PAYLOAD_BYTES })
+        );
+        fixture.conditions.live = false;
+        fixture.conditions.maxMessagePayloadBytes = 2 * PAGE_MAX_PAYLOAD_BYTES;
+        const document = await fixture.openDocument('ws');
+        const title = 'x'.repeat(PAGE_MAX_PAYLOAD_BYTES);
+
+        const applied = requireRallarCrdtUpdate(await document.applyLocal(toTitleEdit(title)));
+
+        fixture.conditions.maxMessagePayloadBytes = PAGE_MAX_PAYLOAD_BYTES;
+        fixture.conditions.live = true;
+        const pageLimitText = `Payload exceeds ${PAGE_MAX_PAYLOAD_BYTES} bytes.`;
+        expect(await document.sync()).toMatchObject({ status: 'deferred', sentUpdateCount: 0, reason: pageLimitText });
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+        expect(document.pendingUpdates()).toEqual([applied]);
+        expect(document.failedPendingUpdates()).toEqual([
+            { update: applied, failedAtEpochMs: expect.any(Number), retryable: false, reason: pageLimitText }
+        ]);
+        expect(document.read()).toEqual({ title });
+    });
+
     it('an update made while no carrier is up answers Right and stays pending; a later sync that the page refuses lists it failed, once', async () => {
         const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
         fixture.conditions.live = false;
@@ -516,7 +556,12 @@ function createDeclaredLimitFixture(
 ): DeclaredLimitFixture {
     const admitted: CarrierAdmission[] = [];
     const handlers: CapturedHandler[] = [];
-    const conditions: PageConditions = { live: true, topicPolicyRead: true, storageFailure: undefined };
+    const conditions: PageConditions = {
+        live: true,
+        topicPolicyRead: true,
+        storageFailure: undefined,
+        maxMessagePayloadBytes: PAGE_MAX_PAYLOAD_BYTES
+    };
     const receive: DeclaredLimitReceive = async (carrier, typeId, payload) => {
         const selected = handlers.filter((captured) => captured.carrier === carrier && captured.typeId === typeId);
         for (const captured of selected) {
@@ -549,7 +594,7 @@ function createDeclaredLimitFixture(
         }),
         readTransport: () => conditions.live ? transport : undefined,
         readWsTopicPolicy: () => conditions.topicPolicyRead ? wsTopicPolicy : undefined,
-        readMessageMaxPayloadBytes: () => PAGE_MAX_PAYLOAD_BYTES,
+        readMessageMaxPayloadBytes: () => conditions.maxMessagePayloadBytes,
         now: () => PAGE_NOW_MS
     });
     return {

@@ -1,4 +1,7 @@
-import { toRallarCrdtLiveTopicId } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
+import {
+    isRallarCrdtLiveTransportScope,
+    toRallarCrdtLiveTopicId
+} from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import type { RallarCrdtUpdateRefusal } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import { toALPayloadResource } from '@shared/al-contracts/to-al-payload-resource.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
@@ -20,13 +23,15 @@ export namespace ComputeRallarCrdtUpdateRefusal {
 /**
  * The refusal of a local update whose send the page's message dispatch would refuse as oversized: the update is the
  * send's payload, counted as the dispatch counts it, against the smaller of the update topic's declared limit and the
- * page's own. Before the page read a topic policy, the page's own limit is the only one it knows.
+ * page's own. The page's own limit is the only one that applies before the page read a topic policy, and to a document
+ * that no live carrier sends, so no topic's limit binds it.
  */
 export function computeRallarCrdtUpdateRefusal(
     input: ComputeRallarCrdtUpdateRefusal.Input
 ): RallarCrdtUpdateRefusal | undefined {
     const route = { topicId: toRallarCrdtLiveTopicId(input.update.document) };
-    const declaredMaxPayloadBytes = input.wsTopicPolicy === undefined
+    const declaredMaxPayloadBytes = input.wsTopicPolicy === undefined ||
+            !isRallarCrdtLiveTransportScope(input.update.document)
         ? Infinity
         : resolveRallarServerWsMaxPayloadBytes(
             input.wsTopicPolicy.topics,
