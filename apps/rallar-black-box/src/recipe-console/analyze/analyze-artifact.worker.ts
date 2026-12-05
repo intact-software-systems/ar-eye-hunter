@@ -21,5 +21,5 @@ const runtime = createAnalyzeWorkerRuntime({
 });
 
 scope.onmessage = (event) => {
-    void runtime.handle(event.data);
+    void runtime.receiveRequest(event.data);
 };

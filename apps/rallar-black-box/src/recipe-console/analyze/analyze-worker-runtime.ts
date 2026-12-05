@@ -39,7 +39,7 @@ export type AnalyzeWorkerRuntimeHost = Readonly<{
 }>;
 
 export type AnalyzeWorkerRuntime = Readonly<{
-    handle(request: AnalyzeWorkerRequest): Promise<void>;
+    receiveRequest(request: AnalyzeWorkerRequest): Promise<void>;
     dispose(): void;
 }>;
 
@@ -95,7 +95,7 @@ export function createAnalyzeWorkerRuntime(
         disposed = true;
     };
 
-    async function handle(request: AnalyzeWorkerRequest): Promise<void> {
+    async function receiveRequest(request: AnalyzeWorkerRequest): Promise<void> {
         if (!isAnalyzeWorkerRequest(request)) {
             fail({
                 code: 'invalid-request',
@@ -159,7 +159,7 @@ export function createAnalyzeWorkerRuntime(
             }, analyzeWorkerRequestIdentity(request));
             return;
         }
-        await rpc.handle(request);
+        await rpc.receiveRequest(request);
     }
 
     async function start(operationGeneration: number): Promise<void> {
@@ -279,5 +279,5 @@ export function createAnalyzeWorkerRuntime(
         }
     }
 
-    return { handle, dispose };
+    return { receiveRequest, dispose };
 }
