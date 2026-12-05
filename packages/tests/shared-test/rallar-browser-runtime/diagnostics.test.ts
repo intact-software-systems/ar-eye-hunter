@@ -672,7 +672,7 @@ it('states each failed server-clock renewal on rallar.browser.server_clock.renew
     });
     const sink = facade.records.defaultWrites.at(-1)?.diagnosticsPorts?.serverClockDiagnostics;
 
-    sink?.({ code: 'timeout', remainingAgeMs: 14_200 });
+    sink?.({ code: 'timeout', roundTripMs: undefined, remainingAgeMs: 14_200 });
     sink?.({ code: 'invalid-observation', roundTripMs: 612, remainingAgeMs: 12_900 });
 
     expect(events.filter((event) => event.topic === 'rallar.browser.server_clock.renewal_failed')).toEqual([

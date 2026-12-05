@@ -18,8 +18,11 @@ export namespace BrowserServerClockSession {
         close(reason?: Error): Promise<void>;
     }
 
-    export interface RenewalFailure extends Pick<BrowserServerClock.Failure, 'code' | 'roundTripMs'> {
-        /** Zero once the held observation has expired. */
+    export interface RenewalFailure {
+        readonly code: BrowserServerClock.Failure['code'];
+        /** Undefined unless a sample answered with an observation the clock then refused: nothing else measures one. */
+        readonly roundTripMs: number | undefined;
+        /** Zero once the clock holds no valid observation (expired, or a fault dropped it); the close says which. */
         readonly remainingAgeMs: number;
     }
 
