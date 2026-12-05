@@ -450,13 +450,13 @@ export class QRtcPeerConnection {
         const pc = new RTCPeerConnection(this.configuration);
         this.status.pc = pc;
         pc.onnegotiationneeded = () => {
-            const run = this.signalingChain.then(() => this.handleNegotiationNeeded(pc));
+            const run = this.signalingChain.then(() => this.sendLocalOffer(pc));
             this.signalingChain = run.catch((caught) => {
                 console.error('Signaling chain error', toError(caught));
             });
             return run;
         };
-        pc.onicecandidate = (event) => this.handleIceCandidate(pc, event);
+        pc.onicecandidate = (event) => this.sendLocalIceCandidate(pc, event);
         pc.ondatachannel = (event) => this.notifyDataChannel(pc, event);
         pc.ontrack = (event) => this.notifyTrack(pc, event);
         this.setupStateChangeCallbacks(pc, callbacks);
@@ -994,7 +994,7 @@ export class QRtcPeerConnection {
         }
     }
 
-    private async handleNegotiationNeeded(pc: RTCPeerConnection): Promise<void> {
+    private async sendLocalOffer(pc: RTCPeerConnection): Promise<void> {
         if (this.status.pc !== pc) {
             return;
         }
@@ -1040,7 +1040,7 @@ export class QRtcPeerConnection {
         }
     }
 
-    private async handleIceCandidate(pc: RTCPeerConnection, event: RTCPeerConnectionIceEvent): Promise<void> {
+    private async sendLocalIceCandidate(pc: RTCPeerConnection, event: RTCPeerConnectionIceEvent): Promise<void> {
         if (this.status.pc !== pc || !event.candidate) {
             return;
         }
