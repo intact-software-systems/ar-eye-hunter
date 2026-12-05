@@ -134,7 +134,7 @@ export function computeGroupPresenceWrite({
         subscriptionOutcome: null,
         extraOutboxEntries: [
             ...eventSignals,
-            ...computeGroupPresenceMoveDeparture({ ref: command.aggregateRef, read, facts, session, operation })
+            ...computeGroupPresenceMoveDeparture({ ref: command.aggregateRef, read, facts })
         ],
         presenceAdmission,
         presenceSummaryWork: revised ? 'enqueue' : presenceSummaryWork

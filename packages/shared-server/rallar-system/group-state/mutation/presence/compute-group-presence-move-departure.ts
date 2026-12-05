@@ -1,5 +1,5 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 import { computeGroupMoveDepartureSignal } from '../../move/group-move-outbox.ts';
@@ -9,8 +9,6 @@ interface ComputeGroupPresenceMoveDepartureInput {
     readonly ref: GroupRef;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;
-    readonly session: GroupPresenceSession;
-    readonly operation: 'insert' | 'update' | 'delete';
 }
 
 /**
@@ -19,7 +17,7 @@ interface ComputeGroupPresenceMoveDepartureInput {
  * command writes nothing for those.
  */
 export function computeGroupPresenceMoveDeparture(
-    { ref, read, facts, session, operation }: ComputeGroupPresenceMoveDepartureInput
+    { ref, read, facts }: ComputeGroupPresenceMoveDepartureInput
 ): readonly ResourceEntry[] {
     const claim = read.targetMoveClaim;
     const ended = read.targetPresence?.value;
@@ -27,11 +25,6 @@ export function computeGroupPresenceMoveDeparture(
         claim === null || ended === undefined || ended.disconnectedAtEpochMs !== null ||
         !isSameGroupRef(claim.source, ref)
     ) {
-        return [];
-    }
-    const continues = operation !== 'delete' && session.disconnectedAtEpochMs === null &&
-        session.generationId === ended.generationId && session.generationVersion === ended.generationVersion;
-    if (continues) {
         return [];
     }
     const signal = computeGroupMoveDepartureSignal({
@@ -62,8 +55,5 @@ export function readsTargetMoveClaim(
     if (command.operation === 'disconnectPresence') {
         return true;
     }
-    return command.operation === 'connectPresence' && (
-        command.input.generationId !== live.generationId ||
-        (command.input.connectedAtEpochMs !== null && command.input.connectedAtEpochMs !== live.generationVersion)
-    );
+    return command.operation === 'connectPresence' && command.input.generationId !== live.generationId;
 }
