@@ -61,7 +61,7 @@ export class RtcTopologyReplayPageStep {
             });
         }
 
-        let lastHandledSequence = result.expectedCursorSequence;
+        let lastReplayedSequence = result.expectedCursorSequence;
         for (const entry of result.entries) {
             try {
                 const replayed = await this.#entryStep.replay(
@@ -76,7 +76,7 @@ export class RtcTopologyReplayPageStep {
                     await this.#advanceSuccessfulPredecessor({
                         publisherStreamId,
                         expectedSequence: result.expectedCursorSequence,
-                        lastHandledSequence
+                        lastReplayedSequence
                     });
                     return 'failed';
                 }
@@ -84,12 +84,12 @@ export class RtcTopologyReplayPageStep {
                     return await this.#replayEntryGap({
                         publisherStreamId,
                         expectedSequence: result.expectedCursorSequence,
-                        lastHandledSequence,
+                        lastReplayedSequence,
                         capturedHeadSequence: result.capturedHeadSequence,
                         signal
                     });
                 }
-                lastHandledSequence = entry.sequence;
+                lastReplayedSequence = entry.sequence;
             }
             catch (error) {
                 if (error instanceof RtcTopologyDeliveryLeaseLostError) {
@@ -101,7 +101,7 @@ export class RtcTopologyReplayPageStep {
                 await this.#advanceSuccessfulPredecessor({
                     publisherStreamId,
                     expectedSequence: result.expectedCursorSequence,
-                    lastHandledSequence
+                    lastReplayedSequence
                 });
                 if (!signal.aborted) {
                     this.#failureLog.writeEntryFailure(publisherStreamId, toError(error));
@@ -113,7 +113,7 @@ export class RtcTopologyReplayPageStep {
         const advanced = await this.#advanceSuccessfulPredecessor({
             publisherStreamId,
             expectedSequence: result.expectedCursorSequence,
-            lastHandledSequence
+            lastReplayedSequence
         });
         if (!advanced) {
             return 'failed';
@@ -125,7 +125,7 @@ export class RtcTopologyReplayPageStep {
         input: Readonly<{
             publisherStreamId: string;
             expectedSequence: number;
-            lastHandledSequence: number;
+            lastReplayedSequence: number;
             capturedHeadSequence: number;
             signal: AbortSignal;
         }>
@@ -137,7 +137,7 @@ export class RtcTopologyReplayPageStep {
         }
         return await this.#hydrateAndAdvanceGap({
             publisherStreamId: input.publisherStreamId,
-            expectedSequence: input.lastHandledSequence,
+            expectedSequence: input.lastReplayedSequence,
             capturedHeadSequence: input.capturedHeadSequence,
             signal: input.signal
         });
@@ -168,17 +168,17 @@ export class RtcTopologyReplayPageStep {
         input: Readonly<{
             publisherStreamId: string;
             expectedSequence: number;
-            lastHandledSequence: number;
+            lastReplayedSequence: number;
         }>
     ): Promise<boolean> {
-        if (input.lastHandledSequence === input.expectedSequence) {
+        if (input.lastReplayedSequence === input.expectedSequence) {
             return true;
         }
         const advanced = await this.#repository.compareAndSetCursor({
             consumerStreamId: this.#consumerStreamId,
             publisherStreamId: input.publisherStreamId,
             expectedSequence: input.expectedSequence,
-            nextSequence: input.lastHandledSequence
+            nextSequence: input.lastReplayedSequence
         });
         return this.#cursorAdvanced(advanced);
     }

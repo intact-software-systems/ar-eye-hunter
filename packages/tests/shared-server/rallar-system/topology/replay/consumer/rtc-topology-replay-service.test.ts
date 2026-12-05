@@ -45,7 +45,7 @@ describe('RtcTopologyReplayService', () => {
 
     it('keeps duplicate notification and local-commit wakes single-flight', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
-        const send = deferredEntryHandling();
+        const send = deferredEntryReplay();
         const service = replayService(repository, { entryStep: send.entryStep });
         await service.start();
         repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
@@ -58,7 +58,7 @@ describe('RtcTopologyReplayService', () => {
         await service.whenIdle();
 
         expect(send.maximumConcurrency()).toBe(1);
-        expect(send.handledSequences()).toEqual([1]);
+        expect(send.replayedSequences()).toEqual([1]);
         expect(repository.cursor(PUBLISHER_A)).toBe(1);
         await service.stop();
     });
@@ -133,11 +133,11 @@ describe('RtcTopologyReplayService', () => {
 
     it('retries from the durable cursor after a compare-and-set conflict', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
-        const handledSequences: number[] = [];
+        const replayedSequences: number[] = [];
         const service = replayService(repository, {
             entryStep: {
                 replay: async (entry) => {
-                    handledSequences.push(entry.sequence);
+                    replayedSequences.push(entry.sequence);
                     return { status: 'delivered' };
                 }
             }
@@ -152,7 +152,7 @@ describe('RtcTopologyReplayService', () => {
 
         service.wake('poll');
         await service.whenIdle();
-        expect(handledSequences).toEqual([1, 1]);
+        expect(replayedSequences).toEqual([1, 1]);
         expect(repository.cursor(PUBLISHER_A)).toBe(1);
         await service.stop();
     });
@@ -346,20 +346,20 @@ describe('RtcTopologyReplayService', () => {
 
     it('logs nothing for an entry step that throws because shutdown aborted it', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
-        const handlingStarted = deferred<void>();
+        const replayStarted = deferred<void>();
         const service = replayService(repository, {
             entryStep: {
                 replay: async (_entry, _databaseNowEpochMs, signal) => {
-                    handlingStarted.resolve();
+                    replayStarted.resolve();
                     await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
-                    throw new Error('entry handling aborted');
+                    throw new Error('entry replay aborted');
                 }
             }
         });
         await service.start();
         repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
         service.wake('notification');
-        await handlingStarted.promise;
+        await replayStarted.promise;
 
         await service.stop();
 
@@ -570,21 +570,21 @@ describe('RtcTopologyReplayService', () => {
         await service.stop();
     });
 
-    it('aborts and drains in-flight entry handling before shutdown completes', async () => {
+    it('aborts and drains an in-flight entry replay before shutdown completes', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const scheduler = fakeScheduler();
-        const handlingStarted = deferred<void>();
-        let handlingObservedAbort = false;
+        const replayStarted = deferred<void>();
+        let replayObservedAbort = false;
         const service = replayService(repository, {
             scheduler,
             entryStep: {
                 replay: async (_entry, _databaseNowEpochMs, signal) => {
-                    handlingStarted.resolve();
+                    replayStarted.resolve();
                     await new Promise<void>((resolve) => {
                         signal.addEventListener(
                             'abort',
                             () => {
-                                handlingObservedAbort = true;
+                                replayObservedAbort = true;
                                 resolve();
                             },
                             { once: true }
@@ -597,11 +597,11 @@ describe('RtcTopologyReplayService', () => {
         await service.start();
         repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
         service.wake('notification');
-        await handlingStarted.promise;
+        await replayStarted.promise;
 
         await service.stop();
 
-        expect(handlingObservedAbort).toBe(true);
+        expect(replayObservedAbort).toBe(true);
         expect(scheduler.cancelled()).toBe(true);
         expect(repository.cursor(PUBLISHER_A)).toBe(0);
         service.wake('poll');
@@ -857,7 +857,7 @@ function fakeScheduler(): RtcTopologyReplayServiceScheduler & {
     };
 }
 
-function deferredEntryHandling() {
+function deferredEntryReplay() {
     let complete: (
         result: Awaited<ReturnType<RtcTopologyReplayEntryStep['replay']>>
     ) => void = () => undefined;
@@ -872,23 +872,23 @@ function deferredEntryHandling() {
     );
     let concurrency = 0;
     let maximumConcurrency = 0;
-    const handledSequences: number[] = [];
+    const replayedSequences: number[] = [];
     return {
         entryStep: {
             replay: async (entry: RtcTopologyDeliveryLogEntry) => {
                 concurrency += 1;
                 maximumConcurrency = Math.max(maximumConcurrency, concurrency);
-                handledSequences.push(entry.sequence);
+                replayedSequences.push(entry.sequence);
                 start();
-                const handled = await result;
+                const replayed = await result;
                 concurrency -= 1;
-                return handled;
+                return replayed;
             }
         },
         started,
         complete,
         maximumConcurrency: () => maximumConcurrency,
-        handledSequences: () => handledSequences
+        replayedSequences: () => replayedSequences
     };
 }
 

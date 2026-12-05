@@ -173,7 +173,7 @@ describe('RtcTopologyReplayEntryStepService', () => {
         );
     });
 
-    it('treats no current local recipient as successful handling', async () => {
+    it('treats no current local recipient as a successful replay', async () => {
         const fixture = createRtcTopologyReplayFixture();
         const { step } = createStep(fixture, 'no-recipients');
 
