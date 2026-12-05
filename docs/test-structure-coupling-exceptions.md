@@ -2228,7 +2228,7 @@ moved or changed test.
       "owner": "Rallar server maintainers",
       "summary": "A corrupt delivery-log entry sends nothing: corruption propagates to the replay consumer without reaching the socket. Executable assertion: “propagates corruption for a missing unexpired durable reference”.",
       "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#propagates corruption for a missing unexpired durable reference",
-      "coverageRelation": "The named assertion executes the replay entry handler on a corrupt entry and observes the owned live-send port; the absence of a send is the constraint that invalid history never reaches members.",
+      "coverageRelation": "The named assertion executes the replay entry step on a corrupt entry and observes the owned live-send port; the absence of a send is the constraint that invalid history never reaches members.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "WS queue-box live sender (sendToTargetsWithResult)",
@@ -2256,15 +2256,15 @@ moved or changed test.
       "id": "rtc-topology-replay-single-live-send",
       "domain": "RTC topology replay live delivery",
       "owner": "Rallar server maintainers",
-      "summary": "One handler invocation for the current single-page publication sends its immutable durable outbox message once. Executable assertion: “delivers the exact immutable outbox message when the publication is current”.",
+      "summary": "One entry step replay for the current single-page publication sends its immutable durable outbox message once. Executable assertion: “delivers the exact immutable outbox message when the publication is current”.",
       "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#delivers the exact immutable outbox message when the publication is current",
-      "coverageRelation": "The named assertion invokes the real replay handler once with a current single-page publication and observes its owned live-send port. The count requires delivery without duplicate submission within this handler attempt; it does not constrain multi-page publications or later retry attempts.",
+      "coverageRelation": "The named assertion invokes the real replay entry step once with a current single-page publication and observes its owned live-send port. The count requires delivery without duplicate submission within this entry step replay; it does not constrain multi-page publications or later retry attempts.",
       "interactionRequirement": {
         "interactionKind": "count",
         "ownedPort": "WS queue-box live sender (sendToTargetsWithResult)",
-        "observableEffect": "The single-page fixture produces one live sender invocation carrying the immutable durable outbox message during this handler attempt.",
-        "requiredConstraint": "Exactly one live send in this invocation for this single-page publication. Multi-page publications send their required pages, and later handler retries may resend.",
-        "failureRationale": "Zero sends would silently omit the current page while reporting delivery; duplicate submission within the same successful handler attempt would emit redundant live traffic. This assertion makes no exactly-once or at-most-once delivery claim across retries."
+        "observableEffect": "The single-page fixture produces one live sender invocation carrying the immutable durable outbox message during this entry step replay.",
+        "requiredConstraint": "Exactly one live send in this invocation for this single-page publication. Multi-page publications send their required pages, and later entry step retries may resend.",
+        "failureRationale": "Zero sends would silently omit the current page while reporting delivery; duplicate submission within the same successful entry step replay would emit redundant live traffic. This assertion makes no exactly-once or at-most-once delivery claim across retries."
       }
     },
     {
@@ -2288,7 +2288,7 @@ moved or changed test.
       "owner": "Rallar server maintainers",
       "summary": "An expired delivery-log entry sends nothing: a retention gap is a typed result the consumer handles, never a stale delivery. Executable assertion: “returns a typed retention gap without attempting a send”.",
       "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#returns a typed retention gap without attempting a send",
-      "coverageRelation": "The named assertion executes the replay entry handler on an expired entry and observes the owned live-send port; the absence of a send is the constraint that expired history never reaches members.",
+      "coverageRelation": "The named assertion executes the replay entry step on an expired entry and observes the owned live-send port; the absence of a send is the constraint that expired history never reaches members.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "WS queue-box live sender (sendToTargetsWithResult)",
