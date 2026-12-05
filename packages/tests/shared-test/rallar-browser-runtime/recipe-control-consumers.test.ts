@@ -5,8 +5,8 @@ import {
     vi
 } from 'vitest';
 
-import { decodeBlackBoxRallarCrdtWaitInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts';
-import { matchesBlackBoxRallarCrdtWaitCondition } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/matches-black-box-rallar-crdt-wait-condition.ts';
+import { decodeBlackBoxRallarCrdtWaitInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts';
+import { matchesBlackBoxRallarCrdtWaitCondition } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/matches-black-box-rallar-crdt-wait-condition.ts';
 import { createDefaultRallarBlackBoxBrowserControlAgent } from '@shared-test/rallar-bb-test/browser-control-agent.ts';
 import { createDefaultRallarBlackBoxControlClient } from '@shared-test/rallar-bb-test/control-client.ts';
 import { resolveLatestWaitEvent } from '@shared-test/rallar-bb-test/wait/wait-event-match.ts';

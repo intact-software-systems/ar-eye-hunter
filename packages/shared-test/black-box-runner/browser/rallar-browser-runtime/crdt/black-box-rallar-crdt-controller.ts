@@ -19,8 +19,7 @@ import type {
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { BlackBoxRallarCrdtResourceController } from './black-box-rallar-crdt-resource-controller.ts';
-import type { BlackBoxRallarRuntimeDiagnostics } from './black-box-rallar-diagnostics.ts';
+import type { BlackBoxRallarRuntimeDiagnostics } from '../black-box-rallar-diagnostics.ts';
 import type {
     BlackBoxRallarConnectionConfig,
     BlackBoxRallarCrdtCommandDiagnostics,
@@ -30,10 +29,11 @@ import type {
     BlackBoxRallarCrdtWaitCondition,
     BlackBoxRallarCrdtWaitInput,
     BlackBoxRallarEvent
-} from './black-box-rallar-operation-contracts.ts';
-import type { BlackBoxRallarScopeDiagnostics } from './black-box-rallar-operation-policy.ts';
-import type { BlackBoxBrowserRallarRuntimeDependency } from './browser-rallar-runtime-composition.ts';
-import { requireRallarCrdtUpdate } from './crdt/require-rallar-crdt-update.ts';
+} from '../black-box-rallar-operation-contracts.ts';
+import type { BlackBoxRallarScopeDiagnostics } from '../black-box-rallar-operation-policy.ts';
+import type { BlackBoxBrowserRallarRuntimeDependency } from '../browser-rallar-runtime-composition.ts';
+import type { BlackBoxRallarGenerationPort } from '../ports.ts';
+import { BlackBoxRallarCrdtResourceController } from './black-box-rallar-crdt-resource-controller.ts';
 import {
     decodeBlackBoxRallarCrdtApplyInput,
     decodeBlackBoxRallarCrdtHandle,
@@ -43,7 +43,7 @@ import {
     decodeBlackBoxRallarCrdtWaitInput
 } from './decode-black-box-rallar-crdt-input.ts';
 import { matchesBlackBoxRallarCrdtWaitCondition } from './matches-black-box-rallar-crdt-wait-condition.ts';
-import type { BlackBoxRallarGenerationPort } from './ports.ts';
+import { requireRallarCrdtUpdate } from './require-rallar-crdt-update.ts';
 
 const DEFAULT_WORKSPACE_ID = 'default';
 

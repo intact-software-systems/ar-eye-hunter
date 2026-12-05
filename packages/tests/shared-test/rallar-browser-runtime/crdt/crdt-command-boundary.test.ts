@@ -6,8 +6,8 @@ import {
     vi
 } from 'vitest';
 
-import { BlackBoxRallarCrdtResourceController } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-crdt-resource-controller.ts';
-import { decodeBlackBoxRallarCrdtOpenInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts';
+import { BlackBoxRallarCrdtResourceController } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-resource-controller.ts';
+import { decodeBlackBoxRallarCrdtOpenInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts';
 import {
     createRallarCrdtDocument,
     rallarCrdtAddCounterOperation,
@@ -15,13 +15,13 @@ import {
     type RallarCrdtDocumentRef,
     type RallarCrdtValidationOptions
 } from '@shared/crdt/mod.ts';
-import { applyLocalCrdtEdit } from '../../shared/crdt/apply-local-crdt-edit.ts';
+import { applyLocalCrdtEdit } from '../../../shared/crdt/apply-local-crdt-edit.ts';
 import {
     events,
     facade,
     loadRuntime,
     resetFacade
-} from './browser-rallar-runtime-test-harness.ts';
+} from '../browser-rallar-runtime-test-harness.ts';
 import { CrdtDocumentTestDouble } from './crdt-document-test-double.ts';
 
 beforeEach(resetFacade);
