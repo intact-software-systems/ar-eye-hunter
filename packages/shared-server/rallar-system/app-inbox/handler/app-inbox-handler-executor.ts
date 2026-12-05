@@ -55,7 +55,7 @@ import { AppInboxTransactionWriter } from './app-inbox-transaction-writer.ts';
 
 const DEFAULT_APP_INBOX_CONFLICT_RETRY_MAX_DELAY_MS = 1200;
 
-interface AppInboxExecutionAttempt<Command, Result> extends AppInboxHandlerExecutor.Input<Command, Result> {
+interface AppInboxHandlerAttempt<Command, Result> extends AppInboxHandlerExecutor.Input<Command, Result> {
     readonly undecodedEnqueue: AppInboxEnqueue;
     readonly deadline: ClaimableDeadlineClaim;
 }
@@ -74,12 +74,12 @@ interface HandlerLeaseDuration {
     readonly leaseRemainingMs: number;
 }
 
-interface BegunAppInboxExecution<Command, Result> {
+interface BegunAppInboxHandlerAttempt<Command, Result> {
     readonly command: Command;
     readonly context: AppInboxMessageContext<Result>;
 }
 
-interface FailedAppInboxExecution<Command, Result> extends AppInboxExecutionAttempt<Command, Result> {
+interface FailedAppInboxHandlerAttempt<Command, Result> extends AppInboxHandlerAttempt<Command, Result> {
     readonly error: Error;
     readonly classification: AppInboxErrorClassification;
     readonly context: AppInboxMessageContext<Result> | undefined;
@@ -184,7 +184,7 @@ export class AppInboxHandlerExecutor {
 
     /** The handler line ends at the deadline for an abandoned attempt, which records no lease outrun of its own. */
     private async runAgainstDeadline<Command, Result>(
-        attempt: Omit<AppInboxExecutionAttempt<Command, Result>, 'deadline'>,
+        attempt: Omit<AppInboxHandlerAttempt<Command, Result>, 'deadline'>,
         leaseRemainingMs: number
     ): Promise<ResourceInboxHandlerOutcome | undefined> {
         const startedAtEpochMs = this.nowEpochMs();
@@ -232,12 +232,12 @@ export class AppInboxHandlerExecutor {
     }
 
     private async runHandlerAttempt<Command, Result>(
-        attempt: AppInboxExecutionAttempt<Command, Result>
+        attempt: AppInboxHandlerAttempt<Command, Result>
     ): Promise<ResourceInboxHandlerOutcome | undefined> {
         let context: AppInboxMessageContext<Result> | undefined;
         let finalizedEntry: ResourceEntry;
         try {
-            const begun = this.beginExecution(attempt);
+            const begun = this.beginHandlerAttempt(attempt);
             context = begun.context;
             const result = await this.timePhase({
                 operation: 'handler-action',
@@ -259,7 +259,7 @@ export class AppInboxHandlerExecutor {
         }
         catch (caught) {
             const error = caught instanceof Error ? caught : new Error(String(caught));
-            return await this.finishFailedExecution({
+            return await this.finishFailedHandlerAttempt({
                 ...attempt,
                 error,
                 classification: classifyAppInboxError(error),
@@ -274,9 +274,9 @@ export class AppInboxHandlerExecutor {
         return new ResourceInboxHandlerFinalizedSuccess(finalizedEntry);
     }
 
-    private beginExecution<Command, Result>(
-        attempt: AppInboxExecutionAttempt<Command, Result>
-    ): BegunAppInboxExecution<Command, Result> {
+    private beginHandlerAttempt<Command, Result>(
+        attempt: AppInboxHandlerAttempt<Command, Result>
+    ): BegunAppInboxHandlerAttempt<Command, Result> {
         const identity = validateAppInboxCommandIdentity(attempt.entry);
         if (!identity.valid) {
             throw new AppInboxCommandIdentityError(identity.identity.operationSource);
@@ -323,8 +323,8 @@ export class AppInboxHandlerExecutor {
      * An optimistic conflict is a retryable value and any other retryable failure rethrows, both for redelivery; a typed
      * rejection commits its terminal entry and is a value.
      */
-    private async finishFailedExecution<Command, Result>(
-        input: FailedAppInboxExecution<Command, Result>
+    private async finishFailedHandlerAttempt<Command, Result>(
+        input: FailedAppInboxHandlerAttempt<Command, Result>
     ): Promise<ResourceInboxHandlerOutcome> {
         if (input.context) {
             const finalization = this.transactionWriter.read(input.context);
@@ -377,7 +377,7 @@ export class AppInboxHandlerExecutor {
 
     /** A failure before the attempt's own context began still commits under the attempt's deadline. */
     private beginTerminalContext<Command, Result>(
-        input: FailedAppInboxExecution<Command, Result>
+        input: FailedAppInboxHandlerAttempt<Command, Result>
     ): AppInboxMessageContext<Result> {
         const context: AppInboxMessageContext<Result> = {
             enqueue: input.undecodedEnqueue,
@@ -391,7 +391,7 @@ export class AppInboxHandlerExecutor {
     }
 
     private recordQueueRetryTiming<Command, Result>(
-        input: FailedAppInboxExecution<Command, Result>
+        input: FailedAppInboxHandlerAttempt<Command, Result>
     ): void {
         if (input.classification.kind !== 'retryable') {
             throw new Error('Queue retry timing requires a retryable failure');
