@@ -213,9 +213,9 @@ function assembleSequentialGroupMutationRead({
         lifecyclePolicy,
         activeMemberPrincipalIds,
         activeMembers,
-        // The layout rows are attached by the service for the commands that
-        // consult them; the read layer itself never does.
         lobbyState: null,
+        // The layout rows and the target's move claim are attached by the service for the commands that
+        // consult them; the read layer itself never does.
         targetMoveClaim: null,
         connectTriggerLatch: null,
         plannedLayoutRow: null,

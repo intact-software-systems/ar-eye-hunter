@@ -569,7 +569,10 @@ export interface GroupMutationRead {
     readonly targetClientSessions: readonly RuntimeStateEntryValue<ClientSession>[] | null;
     /** Every live subscription row of the target in the group, loaded only for a revoke of subscribe and departures. */
     readonly targetPrincipalSubscriptions: readonly RuntimeStateEntryValue<GroupTopicSubscription>[] | null;
-    /** The target account's pending-move participant claim, loaded only for the presence commands the read scope names. */
+    /**
+     * The target account's pending-move participant claim, loaded only for the presence commands
+     * `readsTargetMoveClaim` in `presence/compute-group-presence-move-departure.ts` names.
+     */
     readonly targetMoveClaim: StoredGroupMoveClaim | null;
     /** Loaded only for the operations the read scope's policy rule names. */
     readonly lifecyclePolicy: GroupLifecyclePolicyRead | null;
