@@ -108,8 +108,8 @@ like). A page that leaves its room with no command and no auth end therefore nam
 
 The connection's server clock renews its observation at half its 30 s maximum age and retries a failed renewal on a
 500 ms, 1 s, then 2 s backoff until the observation expires. The browser's
-`RallarDiagnosticsPorts.serverClockDiagnostics` port receives one record per failed renewal attempt, before the clock
-decides whether its observation still holds, and the harness's bridge publishes it as a `warning` on
+`RallarDiagnosticsPorts.serverClockDiagnostics` port receives one record per failed renewal attempt, after the session
+has decided whether the clock's observation still holds (and, when it has expired, ended the connection), and the harness's bridge publishes it as a `warning` on
 `rallar.browser.server_clock.renewal_failed`. The event's `data` is the record:
 
 - `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample outside the
@@ -118,8 +118,9 @@ decides whether its observation still holds, and the harness's bridge publishes 
   refused; a timeout, a network or HTTP failure and a closed clock measure none
 - `remainingAgeMs`: the validity the held observation had left when the attempt failed, zero once it has expired
 
-A `server-clock-ended: Remote clock observation has expired.` disconnect is therefore preceded by the failed renewals
-that led to it.
+The renewals that failed before a `server-clock-ended: Remote clock observation has expired.` disconnect are recorded
+before it; the attempt that found the expiry is recorded right after it. A throwing sink cannot keep an expired clock
+from ending the connection.
 
 ## RTC Lifecycle Diagnostics
 

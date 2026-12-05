@@ -183,15 +183,13 @@ export class BrowserServerClockSession {
         if (this.signal.aborted) {
             return;
         }
-        if (result.left !== undefined) {
-            const { code, roundTripMs } = result.left;
-            this.#input.renewalDiagnostics({
-                code,
-                roundTripMs,
-                remainingAgeMs: this.#input.clock.readRemainingAgeMs()
-            });
+        const held = this.readWindow().right !== undefined;
+        if (result.left === undefined) {
+            return;
         }
-        if (this.readWindow().right !== undefined && result.left !== undefined) {
+        const { code, roundTripMs } = result.left;
+        this.#input.renewalDiagnostics({ code, roundTripMs, remainingAgeMs: this.#input.clock.readRemainingAgeMs() });
+        if (held) {
             throw result.left.cause;
         }
     }

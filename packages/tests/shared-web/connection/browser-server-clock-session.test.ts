@@ -432,6 +432,37 @@ describe('browser server clock connection lifetime', () => {
         expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');
     });
 
+    // An application's own sink is public input: the diagnostic follows the expiry decision, so a throwing sink
+    // cannot keep an expired clock alive.
+    it('still ends the lifetime at expiry when the renewal sink throws', async () => {
+        const timers = createManualTimers(0);
+        const clock = new BrowserServerClock(clockConfig, {
+            nowMonotonicMs: timers.nowMs,
+            fetch: async () =>
+                timers.nowMs() === 0
+                    ? Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 })
+                    : new Response('', { status: 503 })
+        });
+        const session = new BrowserServerClockSession({
+            clock,
+            timers,
+            page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {
+                throw new Error('Application sink failed.');
+            },
+            renewClock: () => clock.refresh(),
+            refreshIntervalMs: 150,
+            retryBackoff: { baseMs: 60, maxMs: 60 },
+            acquisitionAttempts: 1
+        });
+        await session.start();
+
+        await timers.advanceTo(400);
+
+        expect((session.signal.reason as Error | undefined)?.message).toBe('Remote clock observation has expired.');
+        expect(timers.pendingCount()).toBe(0);
+    });
+
     it.each(['visibilitychange', 'freeze', 'pagehide'])('ends the clock lifetime on %s', async (event) => {
         const timers = createManualTimers(0);
         const document = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
