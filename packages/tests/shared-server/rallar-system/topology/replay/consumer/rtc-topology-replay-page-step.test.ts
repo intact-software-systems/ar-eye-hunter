@@ -4,7 +4,7 @@ import type { RtcTopologyPublication } from '@shared-server/rallar-system/topolo
 import { computeRtcTopologyPublicationOutbox } from '@shared-server/rallar-system/topology/publication/rtc-topology-ws-outbox-entry.ts';
 import type { RtcTopologyReplayDiagnosticsEvent } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-diagnostics.ts';
 import { RtcTopologyReplayEntryHandlerService } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.ts';
-import { RtcTopologyReplayPageProcessor } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-page-processor.ts';
+import { RtcTopologyReplayPageStep } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-page-step.ts';
 import { RtcTopologyReplayTurnFailureLog } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-turn-failure-log.ts';
 import type { RtcTopologyDeliveryLogEntry } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -27,7 +27,7 @@ import {
 const PUBLISHER_STREAM_ID = '00000000-0000-4000-8000-000000000007';
 const DATABASE_NOW_EPOCH_MS = 100;
 
-describe('RtcTopologyReplayPageProcessor', () => {
+describe('RtcTopologyReplayPageStep', () => {
     afterEach(() => {
         vi.restoreAllMocks();
     });
@@ -35,7 +35,7 @@ describe('RtcTopologyReplayPageProcessor', () => {
     it('advances past an expired retention entry as a gap, re-hydrates, and moves the cursor over the later rows', async () => {
         const replay = await createReplayPage('expired-retention');
 
-        await expect(replay.processor.process(replay.input)).resolves.toBe('done');
+        await expect(replay.pageStep.replay(replay.input)).resolves.toBe('done');
 
         expect(replay.timeline).toEqual(['cursor 0 -> 1', 'hydrate', 'cursor 1 -> 3']);
         expect(replay.sent.length).toBeGreaterThan(0);
@@ -51,7 +51,7 @@ describe('RtcTopologyReplayPageProcessor', () => {
         const replay = await createReplayPage('malformed-v4');
         const warnings = captureWarnings();
 
-        await expect(replay.processor.process(replay.input)).resolves.toBe('failed');
+        await expect(replay.pageStep.replay(replay.input)).resolves.toBe('failed');
 
         expect(replay.timeline).toEqual(['cursor 0 -> 1']);
         expect(replay.diagnostics).toEqual([
@@ -72,8 +72,8 @@ function captureWarnings() {
 }
 
 interface ReplayPageFixture {
-    readonly processor: RtcTopologyReplayPageProcessor;
-    readonly input: RtcTopologyReplayPageProcessor.Input;
+    readonly pageStep: RtcTopologyReplayPageStep;
+    readonly input: RtcTopologyReplayPageStep.Input;
     readonly sent: ALMessage[];
     readonly timeline: string[];
     readonly diagnostics: RtcTopologyReplayDiagnosticsEvent[];
@@ -98,7 +98,7 @@ async function createReplayPage(secondRow: 'expired-retention' | 'malformed-v4')
     const sent: ALMessage[] = [];
     const timeline: string[] = [];
     const diagnostics: RtcTopologyReplayDiagnosticsEvent[] = [];
-    const processor = new RtcTopologyReplayPageProcessor({
+    const pageStep = new RtcTopologyReplayPageStep({
         consumerStreamId: '00000000-0000-4000-8000-000000000008',
         repository: {
             compareAndSetCursor: async ({ expectedSequence, nextSequence }) => {
@@ -124,7 +124,7 @@ async function createReplayPage(secondRow: 'expired-retention' | 'malformed-v4')
         },
         diagnostics: (event) => diagnostics.push(event)
     });
-    const input: RtcTopologyReplayPageProcessor.Input = {
+    const input: RtcTopologyReplayPageStep.Input = {
         result: {
             status: 'page',
             expectedCursorSequence: 0,
@@ -139,7 +139,7 @@ async function createReplayPage(secondRow: 'expired-retention' | 'malformed-v4')
         publisherStreamId: PUBLISHER_STREAM_ID,
         signal: new AbortController().signal
     };
-    return { processor, input, sent, timeline, diagnostics };
+    return { pageStep, input, sent, timeline, diagnostics };
 }
 
 interface ToLogEntryInput {

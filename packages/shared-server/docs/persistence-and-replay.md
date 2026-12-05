@@ -355,7 +355,7 @@ silent alternate path.
 `RtcTopologyReplayService` is single-flight. Startup, one-second anti-entropy
 polls, database notifications, and local commits only request work; they do not
 process entries inline. Each turn uses bounded pages through
-`RtcTopologyReplayDrain` and `RtcTopologyReplayPageProcessor`.
+`RtcTopologyReplayDrain` and `RtcTopologyReplayPageStep`.
 
 For each publisher, replay reads from the consumer cursor toward current HEAD,
 validates contiguous sequence and exact payload shape, invokes the entry
