@@ -330,10 +330,10 @@ describe('AppInboxHandlerRunner registered handler finalization', () => {
                 timing: (event) => timing.push(event),
                 topicId
             });
-            let acceptedMutationRuns = 0;
+            let acceptedMutationWrites = 0;
             const handler = async (_data: JsonWireValue, context: AppInboxMessageContext<JsonWireValue>) =>
                 await harness.service.commit(context, { status: 'accepted' }, async () => {
-                    acceptedMutationRuns += 1;
+                    acceptedMutationWrites += 1;
                 });
             harness.service.onStateMessage(outerType as AppInboxType, handler);
             harness.service.enqueueWithoutWaiting(harness.enqueue);
@@ -356,12 +356,12 @@ describe('AppInboxHandlerRunner registered handler finalization', () => {
             expect(finalized.dequeueAudit.attempts).toBe(attempt);
             expect(finalized.dequeueAudit.nextTs).toBeUndefined();
             if (valid) {
-                expect(acceptedMutationRuns).toBe(1);
+                expect(acceptedMutationWrites).toBe(1);
                 expect(finalized.status).toBe(EntityStatus.COMPLETED);
                 expect(result?.status).toBe(EntityStatus.COMPLETED);
             }
             else {
-                expect(acceptedMutationRuns).toBe(0);
+                expect(acceptedMutationWrites).toBe(0);
                 expect(finalized.status).toBe(EntityStatus.NON_RETRYABLE);
                 expect(result?.status).toBe(EntityStatus.NON_RETRYABLE);
                 expect(JSON.parse(result!.resource)).toMatchObject({
@@ -376,7 +376,7 @@ describe('AppInboxHandlerRunner registered handler finalization', () => {
 
             await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
             expect((await harness.readEntry())?.dequeueAudit.attempts).toBe(attempt);
-            expect(acceptedMutationRuns).toBe(valid ? 1 : 0);
+            expect(acceptedMutationWrites).toBe(valid ? 1 : 0);
         }
     );
 
@@ -412,7 +412,7 @@ describe('AppInboxHandlerRunner registered handler finalization', () => {
 describe('AppInboxHandlerRunner claim invariants', () => {
     it('refuses to complete a claim whose handler-finalized entry reads back as anything but COMPLETED', async () => {
         const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000 });
-        const running = claim.runner.run({
+        const pendingRun = claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -434,7 +434,7 @@ describe('AppInboxHandlerRunner claim invariants', () => {
             }
         });
 
-        await expect(running).rejects.toThrow('must finalize it COMPLETED');
+        await expect(pendingRun).rejects.toThrow('must finalize it COMPLETED');
     });
 
     it.each([
@@ -530,7 +530,7 @@ describe('AppInboxHandlerRunner attempt deadline', () => {
         const timers = createManualTimers(0);
         const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000, timers });
         const started = createSignal();
-        const running = claim.runner.run({
+        const pendingRun = claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -540,7 +540,7 @@ describe('AppInboxHandlerRunner attempt deadline', () => {
                 }
             }
         });
-        const outcome = toSettledOutcome(running);
+        const outcome = toSettledOutcome(pendingRun);
         await started.promise;
 
         await timers.advance(DEADLINE_MS - 1);
@@ -560,7 +560,7 @@ describe('AppInboxHandlerRunner attempt deadline', () => {
         const waitedInBatchMs = 30_000;
         const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000, timers, dequeueNowEpochMs: () => waitedInBatchMs });
         const started = createSignal();
-        const running = claim.runner.run({
+        const pendingRun = claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -570,7 +570,7 @@ describe('AppInboxHandlerRunner attempt deadline', () => {
                 }
             }
         });
-        const outcome = toSettledOutcome(running);
+        const outcome = toSettledOutcome(pendingRun);
         await started.promise;
 
         await timers.advance(DEADLINE_MS - waitedInBatchMs);
@@ -584,7 +584,7 @@ describe('AppInboxHandlerRunner attempt deadline', () => {
         const started = createSignal();
         const writeAllowed = createSignal();
         let lateWrite: Promise<JsonWireValue> | undefined;
-        const running = claim.runner.run({
+        const pendingRun = claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -605,7 +605,7 @@ describe('AppInboxHandlerRunner attempt deadline', () => {
                 }
             }
         });
-        const outcome = toSettledOutcome(running);
+        const outcome = toSettledOutcome(pendingRun);
         await started.promise;
 
         await timers.advance(DEADLINE_MS);
@@ -684,8 +684,8 @@ function createSignal(): Signal {
 }
 
 /** Settles to 'settled' or to the attempt's rejection, so a case can race it against a wall-clock wait. */
-function toSettledOutcome<T>(running: Promise<T>): Promise<'settled' | Error> {
-    return running.then(() => 'settled' as const, (error: Error) => error);
+function toSettledOutcome<T>(pendingRun: Promise<T>): Promise<'settled' | Error> {
+    return pendingRun.then(() => 'settled' as const, (error: Error) => error);
 }
 
 async function readWithin<T>(outcome: Promise<T>, waitMs: number): Promise<T | 'still running'> {

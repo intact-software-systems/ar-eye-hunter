@@ -37,7 +37,7 @@ export interface AppInboxMutationTransactionWriter {
     ): Promise<Result>;
 }
 
-/** A write outside an attempt the handler runner runs has no deadline to lose. */
+/** A write outside a handler attempt has no deadline to lose. */
 const UNBOUNDED_ATTEMPT_DEADLINE: ClaimableDeadlineClaim = { tryClaim: () => true, isExpired: () => false };
 
 export namespace AppInboxTransactionWriter {
