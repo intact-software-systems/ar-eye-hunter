@@ -121,6 +121,8 @@ const SEND_TTL_MS = 15_000;
 /** The left send must outlive the hand-over: the new owner sends it once the old owner's lease on its row ends. */
 const LEFT_SEND_TTL_MS = 120_000;
 const LEFT_SEND_WAIT_MS = 45_000;
+/** How long the page may take to write the left send's frame once the send is admitted. */
+const LEFT_FRAME_WAIT_MS = 15_000;
 /** How long after the second connect the sockets and the lock are read again. */
 const SETTLE_MS = 8_000;
 const LEFT_MARKER = 'left-by-first-page';
@@ -151,7 +153,7 @@ test.describe('full-stack two pages of one session', () => {
         const probes: JSHandle<{ cleanup(): Promise<void>; }>[] = [];
         try {
             const receiverPage = await receiverContext.newPage();
-            const leftFrameDropped = await dropFramesNaming(page, LEFT_MARKER);
+            const waitForLeftFrameDropped = await dropFramesNaming(page, LEFT_MARKER);
             await loginThroughUi({ page, config, user: config.userA, suffix: `two-page-a-${suffix}` });
             await loginThroughUi({ page: receiverPage, config, user: config.userB, suffix: `two-page-b-${suffix}` });
 
@@ -172,7 +174,7 @@ test.describe('full-stack two pages of one session', () => {
                 async (probe, left) => await probe.leave(left.marker, left.ttlMs),
                 { marker: LEFT_MARKER, ttlMs: LEFT_SEND_TTL_MS }
             );
-            await leftFrameDropped;
+            await waitForLeftFrameDropped();
             const second = await acquireSessionPageProbe(secondPage, toSessionPageProbeInput('second', roomId, suffix));
             probes.push(second);
             const secondConnectedAtMs = Date.now();
@@ -308,21 +310,42 @@ const ACKNOWLEDGED_DURABLE_SEND = {
 
 /**
  * Routes the page's API socket through Playwright and drops every frame the page writes that names `marker`; all
- * other frames, and the server's close, pass unchanged. Resolves when the first such frame was dropped.
+ * other frames, and the server's close, pass unchanged. The returned wait ends when the first such frame was dropped,
+ * and fails with the page's last frames when none is dropped within `LEFT_FRAME_WAIT_MS`.
  */
-async function dropFramesNaming(page: Page, marker: string): Promise<Promise<void>> {
+async function dropFramesNaming(page: Page, marker: string): Promise<() => Promise<void>> {
     const dropped = Promise.withResolvers<void>();
+    const recentFrames: string[] = [];
     await page.routeWebSocket((url) => url.host === new URL(config.apiBaseUrl).host, (socket) => {
         const server = socket.connectToServer();
         socket.onMessage((frame) => {
-            if (typeof frame === 'string' && frame.includes(marker)) {
+            const text = typeof frame === 'string' ? frame : frame.toString();
+            if (text.includes(marker)) {
                 dropped.resolve();
                 return;
             }
+            recentFrames.push(text.slice(0, 300));
+            recentFrames.splice(0, Math.max(0, recentFrames.length - 8));
             server.send(frame);
         });
     });
-    return dropped.promise;
+    return async () => {
+        const timeout = setTimeout(() => {
+            dropped.reject(
+                new Error(
+                    `No frame naming ${marker} within ${LEFT_FRAME_WAIT_MS} ms; last frames:\n${
+                        recentFrames.join('\n')
+                    }`
+                )
+            );
+        }, LEFT_FRAME_WAIT_MS);
+        try {
+            await dropped.promise;
+        }
+        finally {
+            clearTimeout(timeout);
+        }
+    };
 }
 
 async function expectOwnerLockHolder(sessionPage: JSHandle<SessionPageProbe>, holder: OwnerLockHolder): Promise<void> {
