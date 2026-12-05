@@ -42,6 +42,7 @@
     "perf:api-v1:crdt-append-history:compare": "node apps/api-v1/scripts/perf/compare-api-v1-crdt-append-history-results.mjs",
     "perf:api-v1:topology-churn": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:topology-churn --",
     "perf:api-v1:topology-reshapes": "npm --workspace @ar-eye-hunter/shared-test run bb:api-v1:postgres:topology-reshapes --",
+    "perf:ar-eye:director-send-rates": "RALLAR_ARENA_FULL_STACK=1 RALLAR_AR_EYE_DIRECTOR_SEND_RATES=1 RALLAR_ARENA_API_PORT=${RALLAR_ARENA_API_PORT:-18681} RALLAR_ARENA_SPA_PORT=${RALLAR_ARENA_SPA_PORT:-5687} playwright test --config apps/ar-eye-hunter-v1/playwright.config.ts --project=director-send-rates",
     "perf:rtc-baseline": "bun run packages/shared-rtc-bench/baseline/command/run-rtc-baseline-cli.ts",
     "perf:rtc-topology:delivery-log": "bun run packages/shared-rtc-bench/topology-delivery/delivery-log-bench.ts",
     "perf:rtc-topology:replay-drain": "bun run packages/shared-rtc-bench/diagnostics/rtc-topology-replay-drain-operation-counts.ts",

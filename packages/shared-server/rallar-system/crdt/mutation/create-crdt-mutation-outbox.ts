@@ -12,7 +12,7 @@ import {
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
     DEFAULT_RESOURCE_INBOX_RETRY_HORIZON_MS,
-    RESOURCE_INBOX_RETRY_PROCESSING_MARGIN_MS
+    RESOURCE_INBOX_RETRY_EXPIRY_MARGIN_MS
 } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 
 import { toAppQueueCreatedBy, toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
@@ -101,7 +101,7 @@ export function toCrdtAuditOutbox(input: CrdtAuditOutboxInput): ResourceEntry {
         command.expireAtEpochMs,
         command.capturedAtEpochMs +
             DEFAULT_RESOURCE_INBOX_RETRY_HORIZON_MS +
-            RESOURCE_INBOX_RETRY_PROCESSING_MARGIN_MS
+            RESOURCE_INBOX_RETRY_EXPIRY_MARGIN_MS
     );
     const route = toAppQueueKey({
         topicId: CRDT_AUDIT_APP_OUTBOX_TOPIC,

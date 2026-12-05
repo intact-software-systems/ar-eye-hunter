@@ -68,7 +68,7 @@ describe('RallarServerApplication', () => {
                 }
                 return value;
             },
-            handle: async () => null
+            writeQueuedCommand: async () => null
         });
         const repositories = new RepositoryManager();
         const appDataRepository = new RecordingAppDataRepository();
@@ -117,7 +117,7 @@ describe('RallarServerApplication', () => {
                 materialize: () => null,
                 encodeResult: () => null,
                 decodeResult: () => null,
-                handle: async () => null
+                writeQueuedCommand: async () => null
             })
         ).toThrow('registration is sealed');
         server.start();

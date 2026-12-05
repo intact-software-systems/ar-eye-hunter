@@ -196,7 +196,7 @@ function createEntry(topic: string, lane: string): ResourceEntry {
 async function claim(queue: QueueBoxResourceEntryRepository, lane: string, allowedTopicIds: ReadonlySet<string> | undefined) {
     const options = { maxToReserve: 1, maxAttempts: 20, allowedTopicIds };
     if (lane === 'FINALIZATION') {
-        return await queue.reserveRetryExhaustionFinalizations(TYPES, { ...options, processingAttempts: 20, staleAfterMs: 1000 });
+        return await queue.reserveRetryExhaustionFinalizations(TYPES, { ...options, staleAfterMs: 1000 });
     }
     if (lane === 'TIMEOUT') {
         return await queue.reserveTimeoutEntries({ typeIds: TYPES, reservationInput: options, timeSinceStartTs: Temporal.Duration.from({ seconds: 1 }) });

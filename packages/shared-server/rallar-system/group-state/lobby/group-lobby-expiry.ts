@@ -65,7 +65,7 @@ export class GroupLobbyExpiry {
                 if (!jsonEquals(result, command)) throw new TypeError('Lobby expiry result differs from its command');
                 return result;
             },
-            handle: (command, context) => this.releaseDueSeats(command, context)
+            writeQueuedCommand: (command, context) => this.releaseDueSeats(command, context)
         });
     }
 

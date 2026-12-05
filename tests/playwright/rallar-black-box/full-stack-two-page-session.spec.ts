@@ -134,7 +134,7 @@ const EXPECTED_MARKERS = [
 
 /**
  * Two pages of one session in one browser: the page that connected last holds the session's socket, and the page it
- * replaced ends its connect, so the durable-owner lock is always on the page with the socket (queue item 36 of
+ * replaced ends its connect, so the durable-owner lock is always on the page with the socket (queue item 39 of
  * `plans/active/alm-v1-production-readiness.md`, ruled 2026-12-05). Nothing is mocked. The first page's socket runs
  * through Playwright only so that one frame can be dropped on its way to the server: that frame is the send the
  * first page leaves.

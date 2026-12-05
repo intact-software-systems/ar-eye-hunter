@@ -5,7 +5,7 @@ export interface AppInboxHandlerRegistration<Command, Result> {
     readonly type: AppInboxType;
     readonly decodeCommand: (value: JsonWireValue) => Command;
     readonly encodeResult: (result: Result) => JsonWireValue;
-    readonly handle: (
+    readonly writeQueuedCommand: (
         command: Command,
         context: AppInboxMessageContext<Result>
     ) => Promise<Result>;

@@ -179,7 +179,7 @@ function createDequeuePassRuntime(sql: PGliteSql): DequeuePassRuntime {
         type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
         decodeCommand: (value) => value,
         encodeResult: (result) => result,
-        handle: async (_command, context) => {
+        writeQueuedCommand: async (_command, context) => {
             await sql`select 1 as handler_read`;
             const completionInput = {
                 ...handlerRuntime.transactionWriter.readCompletionFacts(context),
