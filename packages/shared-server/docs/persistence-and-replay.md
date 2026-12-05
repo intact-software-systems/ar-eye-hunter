@@ -214,7 +214,7 @@ have separate owners:
 - `AppInboxResultWaiter` polls completion state and decodes the typed durable
   result;
 - `AppInboxHandlerRegistry` registers exact command decoders and handlers;
-- `AppInboxHandlerExecutor` invokes registered handlers and classifies
+- `AppInboxHandlerRunner` invokes registered handlers and classifies
   retryable versus terminal failures;
 - the domain handler owns its read, compute, validate, and transaction-bound
   write;
@@ -242,7 +242,7 @@ never commits twice, but a handler that writes its result outside its own
 transaction may run again and replace that result. The work of one delivery must
 therefore stay below the lease: long maintenance such as admin prune, CRDT
 compaction and expired-session sweeps must run in bounded pages, one page per
-delivery. `AppInboxHandlerExecutor` gives each attempt a deadline the
+delivery. `AppInboxHandlerRunner` gives each attempt a deadline the
 configured margin below what remains of its claim's lease, counted from the
 claim's selection on the dequeue clock (`attemptDeadlineMarginMs`, default
 `DEFAULT_APP_INBOX_ATTEMPT_DEADLINE_MARGIN_MS`), so an entry that waited behind
