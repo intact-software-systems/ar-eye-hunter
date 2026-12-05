@@ -56,7 +56,7 @@ function createTransportFixture() {
         createInitialState: async (gameId) => createRelicGame(gameId, gameId, 1_000),
         readSession: async (sessionId) => sessionId === SESSION.sessionId ? SESSION : undefined,
         inbox: {
-            execute: async (command) => {
+            writeCommandUntilCompletion: async (command) => {
                 commands.push(command);
                 return { status: command.operation === 'ensure' ? 'initialized' : 'applied', gameId: command.gameId };
             },
