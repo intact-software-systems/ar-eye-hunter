@@ -329,7 +329,8 @@ export async function initialiseMiddleware(
         baseUrl: apiBaseUrl,
         serverPeerId: apiConfig.clockPeerId ?? apiConfig.serverPeerId,
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
-        signal: options.signal
+        signal: options.signal,
+        renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics
     });
     const runtimeStorage = new ALRuntimeStorage();
     let presence: BrowserSessionPresence | undefined;

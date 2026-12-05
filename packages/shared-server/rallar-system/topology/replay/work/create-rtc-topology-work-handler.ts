@@ -116,19 +116,19 @@ export function createRtcTopologyWorkHandler(
     const deferredCriterionPetitioner = createDeferredCriterionPetitioner(options);
     return {
         onMessage: async (message, entry) => {
-            await processRtcTopologyWork({ options, message, entry, deferredCriterionPetitioner });
+            await writeRtcTopologyWork({ options, message, entry, deferredCriterionPetitioner });
         }
     };
 }
 
-interface ProcessRtcTopologyWorkInput {
+interface WriteRtcTopologyWorkInput {
     readonly options: RtcTopologyWorkHandlerOptions;
     readonly message: ALMessage;
     readonly entry: ResourceEntry;
     readonly deferredCriterionPetitioner: DeferredCriterionPetitioner | null;
 }
 
-async function processRtcTopologyWork(input: ProcessRtcTopologyWorkInput): Promise<void> {
+async function writeRtcTopologyWork(input: WriteRtcTopologyWorkInput): Promise<void> {
     const { options, message, entry, deferredCriterionPetitioner } = input;
     const nowEpochMs = options.nowEpochMs();
     const reservationFinish = computeRtcTopologyReservationFinish(entry, new Date(nowEpochMs));
@@ -143,7 +143,7 @@ async function processRtcTopologyWork(input: ProcessRtcTopologyWorkInput): Promi
     );
     if (mutationRead.publicationClaim) {
         const replayRead = await readLoadedRtcTopologyWork(options, mutationRead);
-        await processLoadedRtcTopologyWork(options, replayRead, reservationFinish);
+        await writeLoadedRtcTopologyWork(options, replayRead, reservationFinish);
         return;
     }
     const facts = toRtcTopologyWorkFacts({ options, message, entry, workEnvelope, workId, nowEpochMs });
@@ -154,17 +154,20 @@ async function processRtcTopologyWork(input: ProcessRtcTopologyWorkInput): Promi
         await deferredCriterionPetitioner?.request(accepted.work, mutationRead, facts.traceId);
         return;
     }
-    const computationInput = await readRtcTopologyWorkComputationInput({
-        ...attempt,
-        entry,
-        reservationFinish
-    });
+    const computationInput = await readRtcTopologyWorkComputationInput({ ...attempt, entry, reservationFinish });
     if (computationInput === null) {
         // The group is gone: there is no layout to plan or remove, so the row is settled work (D290).
         await writeRtcTopologyWorkCompletion(options.database, reservationFinish);
         return;
     }
     releaseReshapeDueWorkNotDue(computationInput);
+    await writeComputedRtcTopologyWork(options, computationInput);
+}
+
+async function writeComputedRtcTopologyWork(
+    options: RtcTopologyWorkHandlerOptions,
+    computationInput: ComputeRtcTopologyWorkInput
+): Promise<void> {
     const computeStartedAtMs = options.topologyPlanning.readDurationNowMs();
     const computation = computeRtcTopologyWork(computationInput);
     const issues = validateRtcTopologyWork(computationInput, computation);
@@ -180,7 +183,7 @@ async function processRtcTopologyWork(input: ProcessRtcTopologyWorkInput): Promi
         accepted: computed.accepted,
         computedWrite: computed.write,
         computeDurationMs: options.topologyPlanning.readDurationNowMs() - computeStartedAtMs,
-        traceId: facts.traceId
+        traceId: computationInput.facts.traceId
     });
 }
 
@@ -303,7 +306,7 @@ async function writeSkippedRttRefinement(input: WriteSkippedRttRefinementInput):
     });
 }
 
-async function processLoadedRtcTopologyWork(
+async function writeLoadedRtcTopologyWork(
     options: RtcTopologyWorkHandlerOptions,
     read: RtcTopologyReplayRead,
     reservationFinish: ResourceInboxReservationFinish

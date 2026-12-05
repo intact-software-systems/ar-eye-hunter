@@ -345,7 +345,8 @@ describe('Rallar facade default scope behavior', () => {
                     outboundDiagnostics: expect.any(Function),
                     inboundDiagnostics: expect.any(Function),
                     storage: expect.any(Function),
-                    groupStateDiagnostics: expect.any(Function)
+                    groupStateDiagnostics: expect.any(Function),
+                    serverClockDiagnostics: expect.any(Function)
                 }
             })
         );

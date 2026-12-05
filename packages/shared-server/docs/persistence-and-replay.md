@@ -359,7 +359,7 @@ process entries inline. Each turn uses bounded pages through
 
 For each publisher, replay reads from the consumer cursor toward current HEAD,
 validates contiguous sequence and exact payload shape, invokes the entry
-handler, and advances the cursor transactionally. An entry handler validates
+step, and advances the cursor transactionally. An entry step validates
 the immutable publication but reloads current topology before delivery, so an
 old publication never becomes current authority.
 
@@ -378,7 +378,7 @@ violation that outlasts them refuses with the database's own error.
 A failure in the first turn rejects the service's start. A later turn that fails
 logs a warning with the error and the publisher stream it was reading, or says
 it failed before reading one, and writes nothing; the next wake or poll runs the
-next turn. An entry handler that throws, and so stalls its publisher, logs the
+next turn. An entry step that throws, and so stalls its publisher, logs the
 same kind of line naming that publisher. Turns run on the one-second poll and on
 every notification and local-commit wake, so a stream stuck on one entry fails
 many times a minute: each publisher stream, and discovery on its own, logs its
@@ -434,6 +434,14 @@ AppInbox reservation lease, as it does when the loss bound above is exceeded.
   is storage maintenance rather than liveness authority.
 - ResourceInbox maintenance deletes expired entries every 15 seconds. Active
   reservation and retry queries also exclude expired rows.
+- ResourceInbox reads drop expired rows on the instance's clock, but the
+  maintenance sweep deletes on the database's
+  (`expire_ts <= now() at time zone 'UTC'`), so with that clock ahead a read can
+  find gone a row its own clock still reads as live. A reader that must tell such
+  a row from a lost one asks `readExpiryReached`, the sweep's predicate on one
+  instant in one autocommit statement, and only on that path; the ALM outbound
+  canonical reads do (`packages/shared/alm/outbound/README.md`, "Canonical
+  message storage").
 - App-data stores may derive `expireAt` from a fixed TTL or current typed value;
   optimistic revision guards protect refreshes from stale expiry writes.
 - CRDT retention and quota policy are owned under `rallar-system/crdt/`, not by

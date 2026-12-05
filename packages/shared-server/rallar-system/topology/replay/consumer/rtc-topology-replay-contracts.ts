@@ -1,15 +1,15 @@
 import type { RtcTopologyDeliveryLogEntry } from '../delivery/rtc-topology-delivery-contracts.ts';
 
-export interface RtcTopologyReplayEntryHandlingResult {
+export interface RtcTopologyReplayEntryResult {
     readonly status: 'delivered' | 'current-repair' | 'no-local-recipient' | 'send-failed' | 'gap';
 }
 
-export interface RtcTopologyReplayEntryHandler {
-    handle(
+export interface RtcTopologyReplayEntryStep {
+    replay(
         entry: RtcTopologyDeliveryLogEntry,
         databaseNowEpochMs: number,
         signal: AbortSignal
-    ): Promise<RtcTopologyReplayEntryHandlingResult>;
+    ): Promise<RtcTopologyReplayEntryResult>;
 }
 
 export interface RtcTopologyReplayTurnFailure {

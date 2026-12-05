@@ -953,6 +953,10 @@ export class IndexedDbQueueBox implements QueueBoxResourceEntryRepository {
             operation.release();
         }
     }
+
+    async readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean> {
+        return Temporal.Instant.compare(this.#now(), expiryTs) >= 0;
+    }
 }
 
 interface IndexedDbReservationSelection {

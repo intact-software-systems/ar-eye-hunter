@@ -42,8 +42,8 @@ describe('Postgres RTC topology replay consumer', () => {
                 const replay = new RtcTopologyReplayService({
                     consumerStreamId: streamC,
                     repository: new PSqlRtcTopologyReplayRepository(sqlC),
-                    entryHandler: {
-                        handle: async (entry) => {
+                    entryStep: {
+                        replay: async (entry) => {
                             handled.push(entry);
                             return { status: 'delivered' };
                         }

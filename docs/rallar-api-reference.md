@@ -3045,7 +3045,7 @@ shared service exposes `WebRtcConnectionService.PeerLaneOpenStatus: 'exhausted'`
 
 `ws.onStatus(listener, options?)` subscribes to status snapshots.
 
-`ws.onLifecycle(listener, options?)` subscribes to events such as `open`, `close`, `error`, `connected`, and `disconnected`. A `disconnected` event's `reason` names why the connection ended: `rallar-disconnect` for the session's own disconnect, or `server-clock-ended: <cause>` when its server clock's lifetime ended it outside any command (the page was hidden, frozen or left, or the clock could no longer be calibrated).
+`ws.onLifecycle(listener, options?)` subscribes to events such as `open`, `close`, `error`, `connected`, and `disconnected`. A `disconnected` event's `reason` names why the connection ended: `rallar-disconnect` for the session's own disconnect, or `server-clock-ended: <cause>` when its server clock's lifetime ended it outside any command (the page was hidden, frozen or left, or the clock could no longer be calibrated). The clock renews at half its 30 s maximum age; each failed renewal attempt reaches the `serverClockDiagnostics` diagnostics port (`RallarDiagnosticsPortsInput.serverClockDiagnostics`) with its failure `code`, the measured `roundTripMs` when a sample answered, and the `remainingAgeMs` the observation had left.
 
 `ws.waitForOpen(options?)` waits until the websocket is open or returns a non-open status.
 
@@ -3636,7 +3636,7 @@ paths owned by `ClientStateInboxHandler` and `GroupStateInboxService`. Their
 mutations commit final `WS_OUTBOX` rows with the authoritative state. QueueBox
 workers and queue pub/sub deliver those rows through the current WebSocket
 target resolver. Durable topology publication materializes fixed
-`recipientPeerIds`; live worker delivery and `RtcTopologyReplayEntryHandlerService`
+`recipientPeerIds`; live worker delivery and `RtcTopologyReplayEntryStepService`
 both resolve those recorded peers to current sessions before calling
 `WsQueueBoxServerService.sendToTargetsWithResult`.
 

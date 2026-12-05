@@ -100,7 +100,8 @@ describe('the page lifecycle of a connected browser transport', () => {
                 baseUrl: 'https://test',
                 readSocket: () => undefined,
                 serverPeerId: 'server',
-                signal: options.signal
+                signal: options.signal,
+                renewalDiagnostics: () => {}
             })
         }));
         const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
@@ -142,7 +143,8 @@ describe('the page lifecycle of a connected browser transport', () => {
                 baseUrl: 'https://test',
                 readSocket: () => undefined,
                 serverPeerId: 'server',
-                signal: options.signal
+                signal: options.signal,
+                renewalDiagnostics: () => {}
             })
         }));
         const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
@@ -174,7 +176,8 @@ describe('the page lifecycle of a connected browser transport', () => {
             baseUrl: 'https://test',
             readSocket: () => undefined,
             serverPeerId: 'server',
-            signal: undefined
+            signal: undefined,
+            renewalDiagnostics: () => {}
         });
         const middleware = createDefaultApiMiddlewareTestDouble();
         const flushes: string[] = [];
