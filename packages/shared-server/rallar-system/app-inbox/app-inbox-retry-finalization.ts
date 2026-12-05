@@ -161,12 +161,12 @@ function toDiagnostics(exhaustion: AppInboxRetryFinalization): AppInboxFailure {
 }
 
 function toFinalizedAtEpochMs(exhaustion: AppInboxRetryFinalization): number {
-    return isProcessingFinalization(exhaustion)
+    return isRetryExhaustion(exhaustion)
         ? exhaustion.exhaustedAtEpochMs
         : exhaustion.finalizedAtEpochMs;
 }
 
-function isProcessingFinalization(
+function isRetryExhaustion(
     exhaustion: AppInboxRetryFinalization
 ): exhaustion is ResourceInboxRetryExhaustion {
     return exhaustion.failure.source === 'processing';
