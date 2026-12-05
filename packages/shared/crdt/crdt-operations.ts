@@ -48,7 +48,7 @@ export type RallarCrdtDocument<
     apply(update: RallarCrdtUpdateEnvelope<TPayload>): RallarCrdtApplyResult;
     /** Builds the replica's next local update from the payload and leaves the document unchanged. */
     createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload>;
-    /** Applies an update `createLocalUpdate` built: its parents are all seen, so a rejection or a block throws. */
+    /** Applies an update `createLocalUpdate` built; an unseen dependency or a rejection throws and holds nothing. */
     applyLocalUpdate(update: RallarCrdtUpdateEnvelope<TPayload>): void;
     snapshot(reason?: string): RallarCrdtSnapshotEnvelope<TValue>;
     importSnapshot(snapshot: RallarCrdtSnapshotEnvelope<TValue>): void;
@@ -529,15 +529,16 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
     }
 
     public applyLocalUpdate(update: RallarCrdtUpdateEnvelope<TPayload>): void {
-        const result = this.apply(update);
-        if (
-            result.status === 'rejected' ||
-            result.status === 'dependency-blocked'
-        ) {
+        // Checked before applying, so a local update that lost a dependency since its build is never held as blocked.
+        const missingDependencyIds = this.findMissingDependencies(update);
+        if (missingDependencyIds.length > 0) {
             throw new Error(
-                result.error ??
-                    `Could not apply local CRDT update: ${result.status}.`
+                `Could not apply local CRDT update: it depends on unseen updates ${missingDependencyIds.join(', ')}.`
             );
+        }
+        const result = this.apply(update);
+        if (result.status === 'rejected') {
+            throw new Error(result.error ?? 'Could not apply local CRDT update: rejected.');
         }
     }
 

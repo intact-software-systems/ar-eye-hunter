@@ -83,6 +83,25 @@ describe('a local CRDT update built before it is applied', () => {
             causalFrontier: { replicaClocks: { 'replica-a': 2 } }
         });
     });
+
+    it('an update whose dependency a snapshot import dropped before it was applied throws, and no later update releases it', () => {
+        const peer = createTitleDocument('replica-b');
+        const theirs = applyLocalCrdtEdit(peer, toMapTitleSet('theirs'));
+        const document = createTitleDocument('replica-a');
+        const earlierSnapshot = document.snapshot();
+        document.importSnapshot(peer.snapshot());
+        const deletion = document.createLocalUpdate(toMapTitleDelete([theirs.updateId]));
+        expect(deletion.parents).toEqual([theirs.updateId]);
+        // A catch-up snapshot that does not include the peer's update arrives between the build and the apply.
+        document.importSnapshot(earlierSnapshot);
+
+        expect(() => document.applyLocalUpdate(deletion)).toThrow('Could not apply local CRDT update');
+
+        expect(document.dependencyState()).toMatchObject({ blockedUpdateIds: [], dependencyBlockedCount: 0 });
+        document.apply(theirs);
+        expect(document.seenUpdateIds()).toEqual(new Set([theirs.updateId]));
+        expect(document.read()).toEqual({ title: 'theirs' });
+    });
 });
 
 function createTitleDocument(replicaId: string): RallarCrdtDocument<TitleDocument> {
@@ -107,4 +126,12 @@ function toTitleEdit(title: string): RallarCrdtOperationBatch {
 
 function toSummaryEdit(summary: string): RallarCrdtOperationBatch {
     return rallarCrdtBatch([{ kind: 'register.set', path: ['summary'], policy: 'lww', value: summary }]);
+}
+
+function toMapTitleSet(title: string): RallarCrdtOperationBatch {
+    return rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: title }]);
+}
+
+function toMapTitleDelete(observedUpdateIds: readonly string[]): RallarCrdtOperationBatch {
+    return rallarCrdtBatch([{ kind: 'map.delete', path: [], key: 'title', observedUpdateIds }]);
 }
