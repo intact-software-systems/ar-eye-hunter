@@ -13,7 +13,7 @@ import type { StateScope } from '@shared/api/state-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { GroupStateRouteAuthSession } from '../../src/group-state/group-state-route-contracts.ts';
-import type { ProcessClientAppInbox } from '../../src/routes/client-state-mutation-routes.ts';
+import type { WriteClientAppInbox } from '../../src/routes/client-state-mutation-routes.ts';
 import * as clientStateRoutes from '../../src/routes/client-state-routes.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 
@@ -28,9 +28,9 @@ interface CreateClientRouteDepsInput {
     readonly hydrateStateSyncSnapshotCaches?: clientStateRoutes.ClientStateRouteDependencies[
         'hydrateStateSyncSnapshotCaches'
     ];
-    readonly processClientAppInbox?: (
+    readonly writeClientAppInbox?: (
         enqueue: AppInboxEnqueueInput,
-        authority: Parameters<ProcessClientAppInbox>[1]
+        authority: Parameters<WriteClientAppInbox>[1]
     ) => Promise<Either<AppInboxFailure, ClientStateWritten> | ClientStateWritten>;
     readonly readClientSnapshot?: clientStateRoutes.ClientStateRouteDependencies['readClientSnapshot'];
     readonly strictReadAuthorization?: boolean;
@@ -74,7 +74,7 @@ export function createClientRouteDeps(
         listEventPage: () => Promise.resolve({ events: [], hasMore: false }),
         ...input.clientService
     };
-    const processClientAppInbox = input.processClientAppInbox;
+    const writeClientAppInbox = input.writeClientAppInbox;
     return {
         readGuestRoom: async () => undefined, nowEpochMs: Date.now,
         clientStateService,
@@ -82,9 +82,9 @@ export function createClientRouteDeps(
             authCalls += 1;
             return Promise.resolve(input.session);
         },
-        processClientAppInbox: processClientAppInbox
+        writeClientAppInbox: writeClientAppInbox
             ? async (enqueue, authority) => {
-                const result = await processClientAppInbox(enqueue, authority);
+                const result = await writeClientAppInbox(enqueue, authority);
                 return result instanceof Either ? result : Either.ofRight(result);
             }
             : () => Promise.reject(new Error('Unexpected client mutation route call')),

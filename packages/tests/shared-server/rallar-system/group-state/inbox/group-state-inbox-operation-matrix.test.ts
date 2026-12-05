@@ -47,7 +47,7 @@ import {
     type OperationMatrixCase
 } from './group-state-inbox-operation-matrix-runtime.ts';
 import { connectPlannedSnapshot } from './group-state-inbox-planned-layout-fixtures.ts';
-import { createAuthorityHarness, processAuthenticated, SCOPE } from './group-state-inbox-test-runtime.ts';
+import { createAuthorityHarness, SCOPE, writeAuthenticated } from './group-state-inbox-test-runtime.ts';
 
 /**
  * Advertised operations the `cases` array below does not carry. Declared so
@@ -919,7 +919,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             // with no planned topology row stored, the fence answers
             // no-planned-layout — proving the dispatch classifier routes the new
             // operation into the lifecycle builder, not the membership fallthrough.
-            const connectResult = await processAuthenticated({
+            const connectResult = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -989,7 +989,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             });
             const ownerActor = { actorPrincipalId: 'owner', actorSessionId: 'owner-session' } as const;
             const contextId = `${SCOPE.applicationId}:${SCOPE.workspaceId}:${groupId}`;
-            const created = await processAuthenticated({
+            const created = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -1016,7 +1016,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             });
             expect(created.right).toBeDefined();
 
-            const planned = await processAuthenticated({
+            const planned = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -1038,7 +1038,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             expect(plannedGroup?.lifecycleState).toBe('planned');
 
             const plannedBefore = (await plannedSnapshots.findSnapshotEntry({ ...SCOPE, groupId }))?.entry.revision ?? 0;
-            const connected = await processAuthenticated({
+            const connected = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -1084,7 +1084,7 @@ describe('GroupStateInboxService authenticated authority', () => {
             );
             expect(await acceptedSnapshots.findSnapshotEntry({ ...SCOPE, groupId })).toBeUndefined();
 
-            const activated = await processAuthenticated({
+            const activated = await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,

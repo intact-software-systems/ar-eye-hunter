@@ -1,3 +1,5 @@
+import { toError } from '@shared/resilience/to-error.ts';
+
 import { RtcTopologyDeliveryLeaseLostError } from '../delivery/rtc-topology-delivery-stream-service.ts';
 import { RtcTopologyDeliveryCorruptionError } from '../delivery/rtc-topology-delivery-validation.ts';
 import type {
@@ -7,42 +9,46 @@ import type {
     RtcTopologyReplayPort
 } from './rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
+import type { RtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
 
 export type RtcTopologyReplayPublisherPageOutcome = 'done' | 'more' | 'failed';
 
-export namespace RtcTopologyReplayPageProcessor {
+export namespace RtcTopologyReplayPageStep {
     export interface Dependencies {
         readonly consumerStreamId: string;
         readonly repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
         readonly entryHandler: RtcTopologyReplayEntryHandler;
         readonly hydrateGap: (signal: AbortSignal) => Promise<void>;
+        readonly failureLog: RtcTopologyReplayTurnFailureLog;
         readonly diagnostics?: RtcTopologyReplayDiagnosticsSink;
     }
 
     export interface Input {
-        readonly result: Exclude<RtcTopologyReplayPageResult, Readonly<{ status: 'caught-up'; }>>;
+        readonly result: Extract<RtcTopologyReplayPageResult, Readonly<{ status: 'gap' | 'page'; }>>;
         readonly publisherStreamId: string;
         readonly signal: AbortSignal;
     }
 }
 
-export class RtcTopologyReplayPageProcessor {
+export class RtcTopologyReplayPageStep {
     readonly #consumerStreamId: string;
     readonly #repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
     readonly #entryHandler: RtcTopologyReplayEntryHandler;
     readonly #hydrateGap: (signal: AbortSignal) => Promise<void>;
+    readonly #failureLog: RtcTopologyReplayTurnFailureLog;
     readonly #diagnostics: RtcTopologyReplayDiagnosticsSink | undefined;
 
-    constructor(dependencies: RtcTopologyReplayPageProcessor.Dependencies) {
+    constructor(dependencies: RtcTopologyReplayPageStep.Dependencies) {
         this.#consumerStreamId = dependencies.consumerStreamId;
         this.#repository = dependencies.repository;
         this.#entryHandler = dependencies.entryHandler;
         this.#hydrateGap = dependencies.hydrateGap;
+        this.#failureLog = dependencies.failureLog;
         this.#diagnostics = dependencies.diagnostics;
     }
 
-    async process(
-        input: RtcTopologyReplayPageProcessor.Input
+    async replay(
+        input: RtcTopologyReplayPageStep.Input
     ): Promise<RtcTopologyReplayPublisherPageOutcome> {
         const { result, publisherStreamId, signal } = input;
         if (result.status === 'gap') {
@@ -75,7 +81,7 @@ export class RtcTopologyReplayPageProcessor {
                     return 'failed';
                 }
                 if (handled.status === 'gap') {
-                    return await this.#processEntryGap({
+                    return await this.#replayEntryGap({
                         publisherStreamId,
                         expectedSequence: result.expectedCursorSequence,
                         lastHandledSequence,
@@ -97,6 +103,9 @@ export class RtcTopologyReplayPageProcessor {
                     expectedSequence: result.expectedCursorSequence,
                     lastHandledSequence
                 });
+                if (!signal.aborted) {
+                    this.#failureLog.writeEntryFailure(publisherStreamId, toError(error));
+                }
                 return 'failed';
             }
         }
@@ -112,7 +121,7 @@ export class RtcTopologyReplayPageProcessor {
         return result.hasMore ? 'more' : 'done';
     }
 
-    async #processEntryGap(
+    async #replayEntryGap(
         input: Readonly<{
             publisherStreamId: string;
             expectedSequence: number;

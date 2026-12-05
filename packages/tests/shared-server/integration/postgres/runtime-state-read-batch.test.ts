@@ -172,11 +172,9 @@ describe('Postgres runtime-state read batches', () => {
             const planText = plan.map((row) => row['QUERY PLAN']).join('\n');
 
             expect(planText).toMatch(
-                /Index Scan using runtime_state_store_namespace_key_c_ix on runtime_state_store containing_entry\n\s*Index Cond: .*store_key.*>=.*store_key.*<.*\n\s*Filter: \(\(store_value\)::jsonb @> /u
+                toKeyRangeScanPattern('containing_entry', String.raw`\(\(store_value\)::jsonb @> `)
             );
-            expect(planText).toMatch(
-                /Index Scan using runtime_state_store_namespace_key_c_ix on runtime_state_store expiring_entry\n\s*Index Cond: .*store_key.*>=.*store_key.*<.*\n\s*Filter: .*expire_at_ts/u
-            );
+            expect(planText).toMatch(toKeyRangeScanPattern('expiring_entry', '.*expire_at_ts'));
         }
         finally {
             await sql`delete from runtime_state_store where store_namespace = ${namespace}`;
@@ -199,6 +197,17 @@ function createFilteredSelectors(namespace: string): readonly RuntimeStateReadBa
         keyPrefix: 'presence:',
         expiringAfterTimestamp: FLOOR_MS
     }];
+}
+
+// The planner picks a bitmap heap scan over the same index once churn and a vacuum scatter the table's rows.
+function toKeyRangeScanPattern(alias: string, filter: string): RegExp {
+    const index = 'runtime_state_store_namespace_key_c_ix';
+    const keyRangeCondition = String.raw`Index Cond: .*store_key.*>=.*store_key.*<.*`;
+    const indexScan = String.raw`Index Scan using ${index} on runtime_state_store ${alias}` +
+        String.raw`\n\s*${keyRangeCondition}\n\s*Filter: ${filter}`;
+    const bitmapScan = String.raw`Bitmap Heap Scan on runtime_state_store ${alias}\n\s*Recheck Cond: .*` +
+        String.raw`\n\s*Filter: ${filter}.*\n\s*->  Bitmap Index Scan on ${index}\n\s*${keyRangeCondition}`;
+    return new RegExp(`${indexScan}|${bitmapScan}`, 'u');
 }
 
 type CapturedStatement = Readonly<{

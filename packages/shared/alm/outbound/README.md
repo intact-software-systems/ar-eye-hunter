@@ -236,8 +236,9 @@ policy by rerunning a planner.
 
 Each browser carrier runtime (the WS client's and the RTC overlay's) holds two store pairs (D54): the
 IndexedDB pair its scope resolved before S3a, the durable lane, and a memory pair of its own
-([`createBrowserALVolatileOutboundRuntimeStores`](../../../shared-web/browser/al-runtime/browser-al-runtime-stores.ts),
-namespace `browser:<name>:volatile`), the volatile lane. `ALOutboundMessageRuntime` routes; each
+([`createBrowserALVolatileOutboundStores`](../../../shared-web/browser/al-runtime/browser-al-runtime-stores.ts),
+namespace `browser:<name>:volatile`, over the one memory backend both carriers' pairs of a connect share), the
+volatile lane. `ALOutboundMessageRuntime` routes; each
 [`ALOutboundStoreLane`](./lane/al-outbound-store-lane.ts) owns the admission, control and receipt
 admission, repair retransmission, work handler and engine task over its one pair, all on the carrier's
 shared engine. The WS server builds the runtime without a memory pair (`volatileStores: undefined`), so
@@ -513,6 +514,38 @@ Compact receipt/control state can remain useful after the payload expires, but
 payload-dependent sends and repair stop at the deadline. Live missing or mismatched
 references are corruption. Superseding messages retain separate canonical payloads;
 they do not overwrite a predecessor's envelope.
+
+A reference is live while its deadline is ahead of the instance's clock (R = D), but the queue removes an expired
+fact on its own clock, and the identity fact expires at that deadline exactly. On PostgreSQL the expiry sweep
+deletes on the database's clock, so with that clock ahead of the instance's the sweep can delete a fact the
+instance still reads as live. So a read that finds a canonical row or identity fact missing for a reference live by
+the instance's clock asks the queue whether the clock its own expiry removes rows on has reached the deadline
+(`readExpiryReached`, [`readALOutboundReferenceExpiredInStore`](./al-outbound-canonical-storage.ts)). Not reached,
+the fact is lost and the read throws `ALAdmissionCorruptionError` as before. Reached, the fact left with its expiry,
+and each of the four reads answers as follows:
+
+- The captured-policy read ([`ALOutboundAdmissionReads`](./admission/al-outbound-admission-reads.ts)) answers the
+  stored policy without the identity check. The dispatch then judges the deadline on the instance's clock: it sends
+  the copy its row holds until that clock reaches the deadline, and expires the row from then on.
+- The sent-message read answers no sent message.
+- The canonical read of an outgoing send (`readALOutboundCanonicalMessage`) answers no canonical message and sets
+  `expiredInStore`, which the send's read carries; its dispatch answers `expired`, so a sender's replay inside the
+  window admits nothing over the stored row.
+- The canonical writes a commit or a retained pending admission plans (`readALOutboundCanonicalWrites`) skip their
+  identity checks and carry `expiredInStore`; `writeALOutboundCanonicalFacts` then answers `expired` and writes
+  nothing, as it does for a fact past the instance's clock.
+
+Only that torn path reads the queue's clock: on PostgreSQL one autocommit `select` of the sweep's own predicate on
+the deadline, bound as the UTC text an insert casts to `timestamp(6)`, so the session's time zone takes no part, and
+no transaction; memory and IndexedDB answer from the clock their queue evicts on. A read whose facts are all present
+costs nothing more. The sweep and every write are unchanged.
+[`al-outbound-swept-canonical-facts.test.ts`](../../../tests/shared-server/integration/postgres/al-outbound-swept-canonical-facts.test.ts)
+runs the sweep with the instance's clock 10 s behind the database's and pins the four answers, the replay's and the
+commit's `expired`, a lost identity fact before the deadline still thrown, and the one added statement; its memory
+twin under [`admission/`](../../../tests/shared/alm/outbound/admission/al-outbound-swept-canonical-facts.test.ts)
+pins the same answers with the queue's clock ahead of the instance's, and
+[`resource-inbox-expiry-reached.test.ts`](../../../tests/shared-server/integration/postgres/resource-inbox-expiry-reached.test.ts)
+pins the predicate under sessions at UTC, +14 and -12 hours.
 
 A claim reads the canonical pair its work row references unless the durable lane's own commit handed
 it over. [`ALOutboundCanonicalHandoff`](./lane/al-outbound-canonical-handoff.ts) holds the committed
@@ -1159,7 +1192,88 @@ WS leg and its RTC leg never take one sequence twice. The two pairs fence on dif
 head write is a compare-and-set: the commit re-reads the head inside its transaction and conflicts when it no longer
 holds the value the admission read, and the conflict retries the admission from a fresh read. A copy handed over to WS
 after its RTC admission (D56) carries the sequence that admission fixed and enters through
-`enqueueHandedOverIfAbsent`, which plans it at stage `hand-over`: it is never guarded.
+`enqueueHandedOverIfAbsent`, which plans it at stage `hand-over`: it is never guarded, and a sequenced room send runs on
+the durable lane whatever its durability, as its first admission did, beside the WS pair's own sequences of the track
+that its first admission states to the server (below). Each supersedence key's latest row lives beside the heads in the
+same namespace, so a send one durable pair hands over and a later one the other pair admits on the same key supersede
+each other on either leg; a replacement row stays the pair's own. The volatile pairs do the same over one memory
+backend: the connect's composition root builds both carriers' volatile pairs over one `ALVolatileOutboundMemory`
+(`createBrowserALVolatileOutboundStores`) with the same store input `supersedenceNamespace` (the session's
+ordering-head namespace), so an unsequenced volatile latest-value send handed over to WS reads superseded there when a
+later send on its key stayed on RTC. They share no `orderingHeadNamespace`: the volatile lane mints no sequence, so
+neither pair reads a room floor or a shared position, and an `admitted` receipt of a volatile send writes none. Every
+other row stays in its pair's own namespace. The backend's one sweep may run from either carrier's lane (a row's expiry is
+its own, and a read already drops an expired row whichever pair meets it), its budget is the session's one, and
+nothing disposes it: it outlives either carrier's runtime and is dropped with the connect.
+
+**The origin's word to the WS server (P3).** The WS server orders a browser origin's track from the copies it
+relays, and the sequences that went over RTC are not its to see. So the browser WS pair's first admission of the
+session's own sequenced room send, fresh or handed over and whatever the send's strategy (`ws` alone included),
+states two fields on the copy that the server reads and never forwards, and that no proof signs
+([`toALOutboundOriginOrdering`](./admission/sequencing/to-al-outbound-origin-ordering.ts), read by
+`readOriginOrdering` in [`al-outbound-admission-reads.ts`](./admission/al-outbound-admission-reads.ts)):
+
+- `ordering.originPriorSeqByRecipient`: each recipient's last RTC-carried sequence below the copy's, unfiltered (a
+  recipient it leaves out is one the origin says nothing of). A recipient last sent a WS sequence is stated at what
+  that sequence's copy stated for it, since the server's own position speaks for WS sequences. A fresh send reads the
+  RTC pair's positions through the store input `recordingCarrierNamespace` (the RTC pair's namespace, given to the WS
+  pair alone); a handed-over envelope carries them in the record its RTC admission stamped.
+- `ordering.carrierPriorSeq`: the highest lower WS sequence of the track the server may still be waiting for -- its
+  sent row held and not ended, and, for a send that tracks a receipt, no receipt row the server's own receipt opened --
+  `0` for none, so a server that lost the track (a restart, another instance) enters at once. An `ack: 'none'` send has
+  no confirmation the pair can read, so it is named while it is servable. The pair states it again at each send of the
+  copy (`readCarrierPriorSeqAtSend`, read by the send guards, `read-al-outbound-send-guards.ts`), walking down from the
+  send the admission named, since the sends above it were not awaited then and never are again; the stored copy keeps
+  its admission's value, so a re-send writes nothing. The record is not stated again: it names, per recipient, RTC
+  sequences below the copy that were fixed when the copy was minted, and the RTC pair's positions read later may have
+  moved past the copy. A server keeps one copy of a message it parks, and a re-sent copy that differs from it by these
+  two fields alone is the same message (`al-inbound-message-admission.ts`).
+
+An RTC copy never states either field: the durable pairs share their canonical rows, so the row a WS leg's hand-over
+replaced holds them while the RTC pair can still send from it if its own hand-over failed, and the RTC send strips
+them (`toALOutboundCopyAtSend` in [`al-outbound-message-effects.ts`](./al-outbound-message-effects.ts)).
+
+The decoder requires both fields or neither, each below the copy's `seq`. The read costs one WS first admission three
+list reads (the RTC pair's positions, for a fresh send only, and both pairs' index rows of the track), one sent-row
+read per WS sequence the record names, and the carrier-prior walk: one sent row per lower WS sequence from the highest
+down, plus its receipt row when it tracks one, stopping at the first the server may still wait for and after 32 sends
+at most (`AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT`, one repair page). A server's `admitted` receipt does not say its
+position passed the send, since a copy it holds behind a gap is admitted too, so a confirmed send does not end the walk.
+A walk that reads 32 sends without an awaited one names the highest servable send it read: a server that kept the
+track holds or passed it and waits behind it as it would behind the one below, and one that lost the track asks for
+it, which the pair can still write. Naming `0` there instead, even with all 32 confirmed, is not safe: a confirmed send
+may sit buffered behind an unconfirmed one the walk never read, and a server that kept the track would read `0` as a
+prior at its own position and deliver the new copy ahead of those buffered copies. The cost falls on a server that lost
+the track while more than 32 confirmed sends are still servable: each re-sent copy names the next one down, so it walks
+that chain one gap round per send, highest first, until a walk reaches the track's lowest send within 32 or meets an
+awaited one, within its bounded hold (D713); past the hold it gives the rest up. The server owes
+such a copy's track the start at `carrierPriorSeq` and asks for that one send per gap round
+([the inbound README](../inbound/README.md)).
+
+**A track reaches WS in ascending order (ruling 9).** The WS server reads a sequence that overtook a lower one as the
+lower one's omission and drops the lower one as stale when it arrives. So when any sequence of a track goes to WS, by
+a hand-over or by a WS first admission (an admission-time fallback, a `ws-then-rtc` first leg, or a plain `ws` send),
+the browser's
+[`BrowserMessageFallbackController`](../../../shared-web/browser/messages/browser-message-fallback-controller.ts) hands
+over every lower leg of the track it still holds first, ascending, each re-admitted on WS before the next. It holds a
+leg from its RTC admission, while it can still hand over later, until its hand-over runs: a leg whose own settlement
+started its hand-over stays takeable while that hand-over waits its turn, so a WS first admission that runs before it
+takes it. Each taken leg keeps its msgId, deadline, frozen audience and handle, and records its own `carrier-fallback`
+(reason `track-order` for a leg taken with another). A watched leg whose deadline is past, or that no server-clock
+reading can judge, is let go instead: it stays on RTC to its own end and never reaches WS behind a later sequence. A leg
+already handing over is taken all the same, since its RTC owner gave it up: its WS admission judges its deadline
+again, and with no clock reading one that states a deadline fails there, so its handle reads `failed`. A fallback send's first RTC leg, with its admission-time
+fallback, every WS first admission and every hand-over run one at a time per track (`KeyedSerialRuns`), so a fresh WS
+mint never overtakes a lower RTC admission or hand-over; a task holds its track at most 10.5 s, the longest a receiver
+holds a gap (D713), so one that never settles stops nothing behind it. A task past that bound loses its turn, and with
+it the right to write WS: the dispatch reads the turn just before each WS admission, so a hand-over whose RTC hand-over
+or earlier re-admission stalled past the bound, or a fallback send whose RTC admission did, takes no lower leg and
+admits nothing on WS, and each leg it still had to admit there settles `failed`. The residue is a WS admission already
+past that read when the bound passes, stalled in the WS pair's `ready()` or its commit: it cannot be called back, so it
+can commit behind a later sequence of its track, which the server then drops as stale with no answer (ruling 8's open
+item; slice 2 answers it). A recipient that already took a lower sequence
+over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (a resumed durable send, D64, or a
+plain `rtc` send) is not handed over, and its RTC frame stays the recipient's gap to fill.
 
 **The ordered track rate (R1).** `toALOutboundMintingPlan` also marks a browser carrier's first admission of its own
 data send that names an ordering key, a room send or an ordered world broadcast, with `chargesOrderedTrackRate`; a
@@ -1242,8 +1356,12 @@ stamps its own copy (D498); under `rtc` alone the send settles `rejected`. A gra
 `enqueueIfAbsent` refuses one without a proof `refused/unsupported` before admission. A planner's message is checked
 against its source with only a minted sequence removed (`validateALOutboundPlannedMessage`), so a planner that adds a
 record or a proof is refused; a retained request, an admitted copy and a canonical row's replacement are compared to
-the request without what its admission added (`toALOutboundRequestComparableMessage`: a minted sequence, and the record
-and the proof the request did not carry).
+the request without what its admission added (`toALOutboundRequestComparableMessage`: a minted sequence, and the record,
+the origin's word to the WS server and the proof the request did not carry). A canonical row is replaced in three
+cases (`isALOutboundCanonicalReplacement`): a replay activating a pending row that differs from it by its admission's
+additions alone; a plan that froze the audience of a room send the row holds without one; and a WS leg that states the
+origin's word on a row whose sequence another carrier already fixed (a handed-over envelope), differing from it by that
+word alone.
 
 On WS the server records at the first dequeue of a tracked row -- a relayed browser-origin row, its own publication,
 or a row a producer wrote straight to the outbox, each under its own sender version -- for the audience the dequeue
@@ -1251,7 +1369,7 @@ re-check narrowed, less the sender; a row admitted to no audience (account-view 
 (live-only) send record nothing. The dequeue and the receipt retry re-check the captured audience
 against durable presence (the WS server's `durable` filter): a session with no live connection generation anywhere is
 dropped and judged outside whatever this instance's sockets hold; a principal row judges only the principal's own
-sessions and keeps a co-member's, and a row naming neither a room nor a principal keeps its captured audience (the
+sessions and keeps a co-member's (a co-member view row's audience), and a row naming neither a room nor a principal keeps its captured audience (the
 addendum's Slice 7 limits). A receipt retry records outside only the drops it still waits on. At send each instance
 re-checks against its own open sockets (`local`), and the cluster bridge reports the captured sessions that re-check
 dropped beside the recipients it skipped below their position, judged only when the session's socket here is open; a
@@ -1672,6 +1790,54 @@ settlement at or after that deadline completes physical work without sending or 
 an acknowledgement. Cancellation ends the attempt directly. Submission
 remains separate from receiver acknowledgement and application completion.
 
+A held row can lapse unclaimed: a `not-ready` release is clamped to the row's expiry, and an expired
+row is never claimed again, so no claim is there to state its end. Each browser lane therefore
+watches, in memory, the deadline of every message-deadline row it released `not-ready` or for a
+retry (a prepared send, a retained admission, a dequeued row, including a dequeue claim that was
+held and then released), in
+[`ALOutboundHeldSendDeadlines`](./lane/al-outbound-held-send-deadlines.ts). A watched row stays
+watched through its next claim's attempt: the watch does not state it while that attempt runs, so a
+send the attempt delivers before the deadline is never stated `expired`, and when the attempt itself
+finds the deadline passed and states `expired`, or its admission answers the `expired` verdict, the
+lane writes the `held-send-expired` outbound diagnostic with it. An attempt that releases the row
+held or for a retry watches it again; so does one that throws, which the work handler releases as a
+retry, and a retained attempt whose answer rejects. A claim that finds the watched row past its
+deadline before it decodes it ends the row and the watch states the lapse. At the deadline the lane
+states the `expired` settlement, whose detail says the deadline passed while the send was held or
+waiting to retry, and the `held-send-expired` diagnostic, unless the page cancelled or handed the
+message over. One statement covers every copy the watch knows of the message, whichever lapses
+first, with one diagnostic; the exceptions follow. So a handle settles and its listeners hear
+`expired` at the deadline with nothing read. Every lane of a browser runtime keeps the watch,
+because one runtime of the session drains its durable work and a memory pair belongs to its runtime.
+Where the Locks API is missing, or its request fails, every connect owns the session's durable work:
+two tabs then drain one IndexedDB store, and a tab can state a row expired that the other tab sent.
+A runtime whose durable rows another process claims too (`sharesDurableWork`, the WS server, whose
+instances share one PostgreSQL store) keeps no watch on its durable lane, because it cannot know
+what became of a row it released. The watch holds at most `AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT`
+work rows per lane (a message holds one per prepared copy); a hold past it is not watched, nothing
+counts it, and its message reads `expired` only when its handle is read, as before. The watch knows
+only this page's cancel and hand-over: a message superseded, cancelled from another tab, or
+completed by its receipt while a copy is still held can still be stated `held-send-expired`; its
+handle keeps the state it already had. A claim reserved just before the deadline whose attempt
+starts just after the watch stated the message can state `expired` a second time, with no second
+diagnostic; so can each other copy's attempt that is in flight at the deadline. A copy the watch
+never held (its first attempt was running when the message was stated) that is then released
+`not-ready` or for a retry is held anew and stated again, with a second diagnostic. An attempt that
+outlives its 10 s work lease shares its row with the claim that takes the row next: when that claim
+states the message `expired` and the stale attempt then throws or answers `not-ready`, its copy is
+held anew and stated again, with a second diagnostic; when the stale attempt answers for a retry
+and the next claim sends the copy before the deadline, the hold stays and the sent message is stated
+`expired`, with the diagnostic, at its deadline. The handle keeps
+the first statement and counts the others as late settlements, and nothing is sent after either. A
+page that turns hidden or freezes closes its server-clock session, and a page whose API is
+unreachable for about 30 s loses it; either shuts the connection down and disposes every lane, so
+that page states nothing. Until the lanes are disposed the watch's clock stands still, and each pass
+that finds nothing due at the reading the last one found waits twice as long, up to a quarter second. Still
+stated by nobody: a row that lapses while no lane of a running page watches it (the page closed, was
+hidden or frozen, lost its API for about 30 s, or its lane never claimed the row), a hold past the
+bound, and every row of the WS server's lane; for these, and for a sent message that is never
+answered, the handle reads `expired` only when it is read.
+
 A replacement's own admission commit states `superseded` for every predecessor it newly
 marks replaced -- one `ALDeliverySettlement` per predecessor, stated by
 [`ALOutboundDispatchAdmission`](./al-outbound-dispatch-admission.ts)'s private
@@ -1994,7 +2160,7 @@ room fanout in a carrier gap reads `no-route` there (D96). After
 admission `AL_FALLBACK_NOT_READY_ATTEMPTS` (3) consecutive `not-ready` RTC attempts across the
 message's send-prepared rows (reset by a `sent` attempt or an acknowledgement),
 `not-yet-in-sync-exhausted` and `receipt-exhausted` hand an admitted `rtc-with-ws-fallback` message
-to WS inside its unchanged deadline. The browser's
+to WS inside its unchanged deadline, together with the lower legs of its ordering track (`track-order`, above). The browser's
 [`BrowserMessageFallbackController`](../../../shared-web/browser/messages/browser-message-fallback-controller.ts)
 takes that decision from the delivery registry's `record`; this owner only hands over.
 `resolveALDeliveryFallbackTrigger` is stateless per settlement: the controller hands over once per

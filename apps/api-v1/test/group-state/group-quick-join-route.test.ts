@@ -17,12 +17,12 @@ import {
 const PATH = '/api/state/apps/app-1/workspaces/workspace-1/groups/quick-join/requests/quick-request-123456789';
 
 test('Quick Join authenticates and forwards normalized scope selection with its path request ID', async () => {
-    const calls: Parameters<GroupStateInboxService['processQuickJoinUntilCompletion']>[] = [];
+    const calls: Parameters<GroupStateInboxService['writeQuickJoinUntilCompletion']>[] = [];
     const snapshot = createGroupStateRouteSnapshot('selected');
     const app = createTracedApiTestApp();
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(),
-        processQuickJoin: async (...arguments_: Parameters<GroupStateInboxService['processQuickJoinUntilCompletion']>) => {
+        writeQuickJoin: async (...arguments_: Parameters<GroupStateInboxService['writeQuickJoinUntilCompletion']>) => {
             calls.push(arguments_);
             return Either.ofRight({ status: 'joined' as const, snapshot });
         }
@@ -45,7 +45,7 @@ test('Quick Join returns unavailable as a successful durable result', async () =
     const app = createTracedApiTestApp();
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(),
-        processQuickJoin: async () => Either.ofRight({ status: 'unavailable' as const })
+        writeQuickJoin: async () => Either.ofRight({ status: 'unavailable' as const })
     });
 
     const response = await app.request(PATH, request({}));
@@ -59,7 +59,7 @@ test('Quick Join rejects unknown fields and body/header request IDs before enque
     let calls = 0;
     registerGroupStateRoutes(app, {
         ...createGroupStateRouteTestDependencies(),
-        processQuickJoin: async () => {
+        writeQuickJoin: async () => {
             calls += 1;
             return Either.ofRight({ status: 'unavailable' as const });
         }
@@ -84,7 +84,7 @@ test('Quick Join requires authentication even without outer state middleware', a
                 throw authenticationRequired('Unauthorized: Missing bearer token');
             }
         }),
-        processQuickJoin: async () => {
+        writeQuickJoin: async () => {
             throw new Error('Unauthenticated Quick Join reached AppInbox');
         }
     });
@@ -106,7 +106,7 @@ test('Quick Join rate limits each principal within its scope before enqueue', as
             presencePrincipal: 100,
             presenceGroup: 100
         }),
-        processQuickJoin: async () => {
+        writeQuickJoin: async () => {
             calls += 1;
             return Either.ofRight({ status: 'unavailable' as const });
         }

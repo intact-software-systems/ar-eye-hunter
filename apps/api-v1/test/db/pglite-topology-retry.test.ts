@@ -150,7 +150,7 @@ test(
                     },
                     topologyQuery: topologyRuntime.query,
                     topologyPlanning: topologyRuntime.planning,
-                    processTopologyAppInbox: (authSession, enqueue) => graphTopologyRoutes.processTopologyAppInbox(service, authSession, enqueue),
+                    writeTopologyAppInbox: (authSession, enqueue) => graphTopologyRoutes.writeTopologyAppInbox(service, authSession, enqueue),
                     requireApiAuthSession: () => Promise.resolve(authority),
                     adminClientIds: [],
                     readLifecyclePolicy: () => Promise.resolve({ status: 'absent' as const }),

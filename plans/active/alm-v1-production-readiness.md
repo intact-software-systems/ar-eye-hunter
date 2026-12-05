@@ -1929,7 +1929,8 @@ Notes on the rows that need them:
   replay, `admission-outcome` carries `fromPeerId`, and a retained control's replay records the
   verdict it reached. A first forward dropped with no forwarding plan, and a pending forward whose
   deadline passes before any replay, are still not reported (`plans/backlog.md`). The lapsed held
-  row, the socket decision's reason and the two leftovers stay queued.
+  row is built in #1057: the lane that released it states it from memory at the deadline. The socket
+  decision's reason and the two leftovers stay queued.
 - **C5.** A released row's `next_ts` is written from the API process's clock
   (`p-sql-queue-box.ts`) and the next claim compares it with PostgreSQL's `now()` (read on
   2026-12-02), so each retry comes early or late by the drift between the two clocks. The expiry
@@ -2495,7 +2496,7 @@ Product and receipt behaviour:
 | Two copies queued for one held message (`backlog`)                                            | read in the README; code not traced       | Limit: Receipts                                                     |
 | A deadline in the hand-over batch, quick resends, `failed` read as held (`backlog`)           | read; the RETRY part not traced           | Limit: Receipts                                                     |
 | One timer commit per timeout; the WS server's `not-ready` charged (`backlog`)                 | read; the WS server part not traced       | Limit: Receipts                                                     |
-| No `expired` for a lapsed held row (`backlog`, C4)                                            | read in this plan; code not traced again  | Queued: item 28                                                     |
+| No `expired` for a lapsed held row (`backlog`, C4)                                            | traced on 2026-12-04                      | Built in #1057 (browser lanes)                                      |
 | The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Built in #1042                                                      |
 | RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Queued: item 23                                                     |
 | A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Queued: item 23                                                     |
@@ -2630,7 +2631,7 @@ triage, with its class now and where it ends:
 | G6  | Should | Queued: item 1                                                                                                                 |
 | G8  | Should | Queued: item 31                                                                                                                |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
-| C4  | Should | Three fields built in #1048; the rest queued: item 28                                                                          |
+| C4  | Should | Three fields built in #1048 and the held row in #1057; the rest queued: item 28                                                |
 | C5  | Should | Queued: item 30; meanwhile "Change ruled; not started", Delivery and repeats                                                   |
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                       |
 | A3  | Decide | Queued: item 35                                                                                                                |
@@ -3400,8 +3401,13 @@ and added one row to the matrix.
       stores nothing that marks an earlier dispatch; it is still ended `rejected` and stays in
       `backlog`. Closing it needs a write in the `alm-outbound-admission` store's dispatch commit (a
       marker on the sent row, or completing the claimed queue row there), or one more read on the
-      refused path, which closes only a send with an open first-hop wait; none is built, and a write
-      is a question for the maintainer.
+      refused path, which closes only a send with an open first-hop wait; none is built. Closed by
+      ruling as a limit on 2026-12-04: the question put was "Item 26 (c), the part still open: a
+      send with no receipt row can be re-claimed after a reload that lands between its dispatch
+      commit and its queue row's completion; if that re-plan is refused `unsupported`, the sender's
+      handle settles `rejected` although recipients hold the copy. No concrete trigger for that
+      refusal has been found. How should it be closed?", and the maintainer's words were "Keep as a
+      stated limit (Recommended)". The limits page states it under "Delivery and repeats".
     - (d) The first-hop wait's `early` branch re-arms under the running timer's id, and the receipt
       timer's `persistNextAckTimeout` has the same shape; what the store does with a repeated live
       id is not checked. Pin it, then fix. Meets `al-outbound-first-hop-wait.ts` and
@@ -3448,11 +3454,14 @@ and added one row to the matrix.
     2026-12-02: "Count and report (Recommended)". Built in #1048: the outbox reader counts and logs
     each exhausted outbox row by type, the admin read reports it, and the runbook has the line; and
     of C4, a relayed forward that later ends refused is reported, `admission-outcome` carries
-    `fromPeerId`, and a retained control's replay records its verdict. Still queued: a lapsed held
-    row states `expired`, a
-    settlement stated to the handle and a diagnostic (if building it stores a row on an incoming
-    path, the question "This writes outside AppInbox" is put to the maintainer first, and it is not
-    decided here); the socket-decision timing carries the `not-admitted` reason, with the missing
+    `fromPeerId`, and a retained control's replay records its verdict. Built in #1057 by the ruling
+    of 2026-12-04, "Build it with no new stored row (Recommended)": a browser lane states `expired`
+    to the handle and the `held-send-expired` outbound diagnostic at the deadline of a send it
+    released held, from memory; no row, column or write is added. Two more rulings of 2026-12-04
+    shape it: "Should the WS server's lane also state a held send's deadline?", answered "Browser
+    lanes only (Recommended)"; and "should the ALM smoke cell `deadline-expiry` wait for the new
+    `held-send-expired` diagnostic over `rtc`?", answered "Add the wait (Recommended)". Still
+    queued: the socket-decision timing carries the `not-admitted` reason, with the missing
     ingress test of an unavailable store (`storage-unavailable`); and each re-subscribe of the
     notification listener is logged and one local run of the database-session recipe read. Unblocked
     by: nothing; #1018 and #1019 for the socket ingress part. Meets:

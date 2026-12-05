@@ -23,7 +23,7 @@ import {
     type TimedOperationArgument
 } from './group-state-service-timing-fixture.ts';
 import { activateMember, presenceConnectEnqueue } from './inbox/group-state-inbox-presence-fixtures.ts';
-import { createAuthorityHarness, createRoom, processAuthenticated } from './inbox/group-state-inbox-test-runtime.ts';
+import { createAuthorityHarness, createRoom, writeAuthenticated } from './inbox/group-state-inbox-test-runtime.ts';
 import { createGroupDeltaProducer } from './presence/group-delta-producer-fixture.ts';
 
 interface OptionalAsyncCoverageProbe {
@@ -143,7 +143,7 @@ describe('group mutation lane phase timing', () => {
         await activateMember(harness, 'lane-timing-room', 'alice');
         const recordedBefore = timingEvents.length;
 
-        const connected = await processAuthenticated({
+        const connected = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.alice,
@@ -219,7 +219,7 @@ describe('group presence summary phase timing', () => {
             timing: (event) => timingEvents.push(event)
         });
 
-        await worker.processReservedEntry(producer.message, producer.entry);
+        await worker.writeReservedEntry(producer.message, producer.entry);
 
         const identity = {
             type: 'rallar.timing',

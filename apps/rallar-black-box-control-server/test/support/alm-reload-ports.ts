@@ -21,6 +21,7 @@ import { computeWaitDeadlineEpochMs } from '@shared-test/rallar-bb-test/wait/wai
 import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { AL_FIRST_GAP_RENEWAL_REQUEST_NUMBER } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { resolveALOutboundStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import { AL_PUBLICATION_STAGE_LIMITS } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
 import { AL_CHECKPOINT_DEFAULT_SETTINGS } from '@shared/alm/checkpoint/al-checkpoint-default-settings.ts';
@@ -1536,10 +1537,25 @@ export class AlmReloadPorts {
     /** Reads and retains the canonical deadline transition before any observer or delivery owner acts. */
     private readDeliveryLifecycle(message: PortMessage): ALDeliveryLifecycle {
         const lifecycle = computeALDeliveryDeadline(toPortDeliveryLifecycle(message), this.now);
+        if (lifecycle.state === 'expired' && message.state !== 'expired' && !message.submitted) {
+            this.recordHeldSendExpired(message, lifecycle.expiresAtMs ?? this.now);
+        }
         message.state = lifecycle.state;
         message.failure = lifecycle.evidence.failure;
         message.reason = lifecycle.evidence.reason;
         return lifecycle;
+    }
+
+    /** The sender's browser lane states a send it held to the deadline, as its watch does once the deadline passes. */
+    private recordHeldSendExpired(message: PortMessage, deadlineAtMs: number): void {
+        recordOutboundDiagnostic(this.sender, {
+            kind: 'held-send-expired',
+            lane: resolveALOutboundStoreDurability(message.command.durability ?? 'volatile'),
+            msgId: message.msgId,
+            effectKind: 'send-prepared',
+            deadlineAtMs,
+            ...toPortMessageTrace(message)
+        });
     }
 
     private completeReceipt(message: PortMessage, acknowledgedPeerIds: readonly string[]): void {

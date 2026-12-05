@@ -21,12 +21,12 @@ import {
     createResilience,
     createRoom,
     listRoomEvents,
-    processAuthenticated,
     requireGroupStateResult,
     SCOPE,
     TestResourceInbox,
     TestResourceInboxResults,
     waitForQueueEntry,
+    writeAuthenticated,
     type AuthorityHarness
 } from './group-state-inbox-test-runtime.ts';
 
@@ -216,7 +216,7 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
                 accessToken: 'owner-token',
                 nowEpochMs
             });
-            const pending = service.processAuthenticatedGroupEntryUntilCompletion(
+            const pending = service.writeAuthenticatedGroupEntryUntilCompletion(
                 {
                     traceId: 'trace-test-fixture',
                     type: AppInboxType.GROUP_PRESENCE_HEARTBEAT,
@@ -269,7 +269,7 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
     it('replays the exact denied result after the actor is promoted', async () => {
         const harness = await createAuthorityHarness(['owner', 'member']);
         await createRoom(harness, 'causal-denial-room', 'Causal Denial Room');
-        await processAs(harness, 'owner', {
+        await writeAs(harness, 'owner', {
             traceId: 'trace-test-fixture',
             type: AppInboxType.GROUP_MEMBER_UPSERT,
             resourceId: 'activate-member',
@@ -304,14 +304,14 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
                 }
             }
         };
-        const denied = await processAs(harness, 'member', updateInput);
+        const denied = await writeAs(harness, 'member', updateInput);
         expect(denied.left).toMatchObject({
             code: 'forbidden-role',
             status: 403,
             message: 'Only active group owners/admins can update groups.'
         });
 
-        await processAs(harness, 'owner', {
+        await writeAs(harness, 'owner', {
             traceId: 'trace-test-fixture',
             type: AppInboxType.GROUP_MEMBER_ROLE_SET,
             resourceId: 'promote-member',
@@ -330,7 +330,7 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
             }
         });
 
-        const replay = await processAs(harness, 'member', updateInput);
+        const replay = await writeAs(harness, 'member', updateInput);
         expect(replay).toEqual(denied);
         expect(await readDisplayName(harness, 'causal-denial-room')).toBe('Causal Denial Room');
         expect(await listRoomEvents(harness, 'causal-denial-room')).toHaveLength(3);
@@ -356,10 +356,10 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
                 }
             }
         };
-        const initialNoOp = await processAs(harness, 'owner', targetInput);
+        const initialNoOp = await writeAs(harness, 'owner', targetInput);
         expect(requireGroupStateResult(initialNoOp).result?.event).toBeNull();
 
-        await processAs(harness, 'owner', {
+        await writeAs(harness, 'owner', {
             ...targetInput,
             resourceId: 'change-away-from-target',
             data: {
@@ -372,7 +372,7 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
             }
         });
 
-        const retried = await processAs(harness, 'owner', targetInput);
+        const retried = await writeAs(harness, 'owner', targetInput);
         expect(retried).toEqual(initialNoOp);
         expect(requireGroupStateResult(retried).result?.event).toBeNull();
         expect(await readDisplayName(harness, 'causal-noop-room')).toBe('Changed Name');
@@ -398,7 +398,7 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
                 }
             }
         };
-        const first = await processAs(harness, 'owner', input);
+        const first = await writeAs(harness, 'owner', input);
         expect(requireGroupStateResult(first).status).toBe('ok');
 
         await harness.authSessions.deleteSession(harness.sessions.owner);
@@ -439,7 +439,7 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
                 }
             }
         };
-        const first = await processAuthenticated({
+        const first = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -454,7 +454,7 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
         await harness.authSessions.deleteSession(harness.sessions.owner);
         await harness.authSessions.putSession(renewed);
 
-        const replay = await processAuthenticated({
+        const replay = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: renewed,
@@ -495,7 +495,7 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
                 }
             }
         };
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             input,
             harness.sessions.owner
         );
@@ -536,11 +536,11 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
                 }
             }
         };
-        const first = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const first = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             input,
             harness.sessions.owner
         );
-        const second = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const second = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             input,
             harness.sessions.owner
         );
@@ -567,7 +567,7 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
             }
         });
         await createRoom(harness, 'default-equivalence-room', 'Default Equivalence');
-        await processAs(harness, 'owner', {
+        await writeAs(harness, 'owner', {
             traceId: 'trace-test-fixture',
             type: AppInboxType.GROUP_PRESENCE_CONNECT,
             resourceId: 'default-equivalence-presence',
@@ -608,11 +608,11 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
                 }
             }
         };
-        const omittedDefault = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const omittedDefault = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             input,
             harness.sessions.owner
         );
-        const explicitDefault = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const explicitDefault = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             {
                 ...input,
                 data: {
@@ -665,12 +665,12 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
                 }
             }
         };
-        const winner = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const winner = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             input,
             harness.sessions.owner
         );
         await waitForQueueEntry(harness.queue);
-        const conflict = harness.service.processAuthenticatedGroupEntryUntilCompletion(
+        const conflict = harness.service.writeAuthenticatedGroupEntryUntilCompletion(
             {
                 ...input,
                 data: {
@@ -692,12 +692,12 @@ describe('GroupStateInboxService authenticated authority', { timeout: 30_000 }, 
     });
 });
 
-function processAs(
+function writeAs(
     harness: AuthorityHarness,
     principalId: string,
     input: AuthenticatedGroupMutationEnqueue
 ) {
-    return processAuthenticated({
+    return writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions[principalId],

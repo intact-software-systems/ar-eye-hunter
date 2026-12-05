@@ -285,7 +285,7 @@ test('client mutation uses operation topic and target-plus-caller context', asyn
     const deps = createClientRouteDeps({
         session: createAuthSession('alice'),
         clientService: {},
-        processClientAppInbox: (enqueue) => {
+        writeClientAppInbox: (enqueue) => {
             enqueues.push(enqueue);
             return Promise.resolve(toClientStateWritten(createClientSnapshot('alice')));
         }
@@ -334,7 +334,7 @@ test(
         const deps = createClientRouteDeps({
             session: createAuthSession('alice'),
             clientService: {},
-            processClientAppInbox: () => {
+            writeClientAppInbox: () => {
                 inboxCalls += 1;
                 return Promise.resolve(toClientStateWritten(createClientSnapshot('alice')));
             }
@@ -380,7 +380,7 @@ test(
             createClientRouteDeps({
                 session: createAuthSession('alice'),
                 clientService: {},
-                processClientAppInbox: (enqueue) => {
+                writeClientAppInbox: (enqueue) => {
                     enqueues.push(enqueue);
                     return Promise.resolve(toClientStateWritten(createClientSnapshot('alice')));
                 }

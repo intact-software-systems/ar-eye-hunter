@@ -413,10 +413,14 @@ describe('the one volatile bound a browser session hands its carriers (D74)', ()
 
         const { budget, qosProvider } = input.volatileBound;
         expect(input.inboundVolatileStores.budget).toBe(budget);
-        expect(ws.volatileBudget).toBe(budget);
+        expect(ws.outboundVolatileStores).toBe(input.outboundVolatileStores.wsClient);
+        expect(ws.outboundVolatileStores.budget).toBe(budget);
         expect(ws.inboundVolatileStores).toBe(input.inboundVolatileStores);
         expect(ws.qosProvider).toBe(qosProvider);
-        expect(rtc.volatileBudget).toBe(budget);
+        expect(rtc.volatileStores).toBe(input.outboundVolatileStores.rtcOverlay);
+        expect(rtc.volatileStores.budget).toBe(budget);
+        // Both carriers' volatile pairs are built here, over the connect's one memory backend (ruling 10).
+        expect(rtc.volatileStores.workQueue).toBe(ws.outboundVolatileStores.workQueue);
         expect(rtc.qosProvider).toBe(qosProvider);
         // The carriers stand in with a ledger of their own, which the session's must replace.
         expect(toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware).volatileBudget).toBe(budget);

@@ -141,7 +141,7 @@ describe('Postgres group join convergence across AppInbox servers', () => {
             const eventCount = (await fixture.repository.listEvents(fixture.groupRef)).length;
             const replayed = unwrapAppInboxResult(
                 await secondServer.runtime.runUntilCompletion(() =>
-                    secondServer.runtime.group.processAuthenticatedGroupEntryUntilCompletion(secondJoin.command.enqueue, secondJoin.command.input.authority)
+                    secondServer.runtime.group.writeAuthenticatedGroupEntryUntilCompletion(secondJoin.command.enqueue, secondJoin.command.input.authority)
                 )
             );
             expect(replayed).toEqual(secondOutcome);

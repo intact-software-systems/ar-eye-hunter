@@ -4616,7 +4616,7 @@ moved or changed test.
       "coverageRelation": "The test claims ten pending connects of one group as one page through the real worker on PGlite, proves ten committed deltas, and counts the summary computation across the page's expansions and their validation.",
       "interactionRequirement": {
         "interactionKind": "count",
-        "ownedPort": "computeGroupPresenceSummary within GroupPresenceSummaryWork.processReservedEntry for one claimed page",
+        "ownedPort": "computeGroupPresenceSummary within GroupPresenceSummaryWork.writeReservedEntry for one claimed page",
         "observableEffect": "API main-thread CPU on every presence-summary claim: recomputing the summary and snapshot per expansion and again per validation made a page of N rows cost O(N squared) in member assembly.",
         "requiredConstraint": "Exactly two summary computations per page, one computing the shared state and one checking it, independent of the page's row count.",
         "failureRationale": "Recomputing the shared state per expansion yields the same deltas and summary, so only the call count distinguishes the per-page computation from the per-row one."

@@ -356,7 +356,11 @@ export class RoomsClientsActions implements RoomsClientsOperations {
             this.input.setBodies((current) => ({
                 ...current,
                 groupsBody: recordArray(roomState.rooms).map((row) => row.snapshot ?? row),
-                clientsBody: recordArray(roomState.members).map((row) => row.client ?? row)
+                // A room member carries its name at the top level; the client rows read it from the principal.
+                clientsBody: recordArray(roomState.members).map((member) => ({
+                    ...member,
+                    principal: { username: member.username, displayName: member.displayName }
+                }))
             }));
         }
         else if (body !== undefined) {

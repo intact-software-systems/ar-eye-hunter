@@ -22,7 +22,7 @@ describe('authenticated group join redelivery', () => {
             capturedResource = entry?.resource;
             throw new RuntimeStateWriteConflictError();
         };
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion({
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion({
             traceId: 'trace-test-fixture',
             type: AppInboxType.GROUP_JOIN,
             resourceId: 'join-member',

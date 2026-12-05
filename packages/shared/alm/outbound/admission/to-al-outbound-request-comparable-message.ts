@@ -1,11 +1,16 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { toALOrderingTrackKey, toALSequenceMintTrackKey } from '../../../al-contracts/al-runtime.ts';
+import {
+    toALOrderingTrackKey,
+    toALOriginUnstatedMessage,
+    toALSequenceMintTrackKey
+} from '../../../al-contracts/al-runtime.ts';
 
 /**
  * The candidate as its request would compare to it: what an admission adds to a request is removed -- a sequence
- * minted on the track its request named without one, and the prior-sequence record, the applied supersedence and the
- * proof its request does not carry -- so an admitted copy matches its request while a copy that changes the key, the
- * epoch, a stated sequence, a stated record, a requested supersedence or a carried proof still differs.
+ * minted on the track its request named without one, and the prior-sequence record, the origin's word to the WS
+ * server, the applied supersedence and the proof its request does not carry -- so an admitted copy matches its request
+ * while a copy that changes the key, the epoch, a stated sequence, a stated record, a requested supersedence or a
+ * carried proof still differs.
  */
 export function toALOutboundRequestComparableMessage(original: ALMessage, candidate: ALMessage): ALMessage {
     const unadmitted = toALOutboundUnadmittedMessage(original, candidate);
@@ -13,16 +18,20 @@ export function toALOutboundRequestComparableMessage(original: ALMessage, candid
 }
 
 /**
- * The candidate without what an admission adds only once its commit lands -- a minted sequence, a recorded record, a
- * proof -- but with the supersedence the admission applied: that stamp is decided by the first admission's origin and
- * stays part of the request a conflicted admission retains, so its drain never decides it again.
+ * The candidate without what an admission adds only once its commit lands -- a minted sequence, a recorded record, the
+ * origin's word to the WS server, a proof -- but with the supersedence the admission applied: that stamp is decided by
+ * the first admission's origin and stays part of the request a conflicted admission retains, so its drain never decides
+ * it again.
  */
 export function toALOutboundUnadmittedMessage(original: ALMessage, candidate: ALMessage): ALMessage {
     const unsigned = original.proof === undefined ? toALUnsignedMessage(candidate) : candidate;
     const unrecorded = original.ordering?.priorSeqByRecipient === undefined
         ? toALUnrecordedMessage(unsigned)
         : unsigned;
-    return toALOutboundUnmintedMessage(original, unrecorded);
+    const unstated = original.ordering?.carrierPriorSeq === undefined
+        ? toALOriginUnstatedMessage(unrecorded)
+        : unrecorded;
+    return toALOutboundUnmintedMessage(original, unstated);
 }
 
 /**

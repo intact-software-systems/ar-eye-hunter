@@ -203,7 +203,7 @@ describe('GroupPresenceSummaryWork canonical persisted command', () => {
         const write = vi.spyOn(worker, 'write');
         const { message, entry } = mutate(createCanonicalReservation());
 
-        await expect(worker.processReservedEntry(message, entry)).rejects.toMatchObject({
+        await expect(worker.writeReservedEntry(message, entry)).rejects.toMatchObject({
             name: 'NonRetryableException',
             message: 'Presence-summary work payload is malformed'
         });

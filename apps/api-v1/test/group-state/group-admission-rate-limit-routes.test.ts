@@ -17,7 +17,7 @@ test('join route answers 429 with Retry-After once the join-admission window is 
     exhaustQuota(groupAdmissionQuota, 'join-admission', groupRef, 'alice', 60);
     const runtime = createGroupStateRouteTestRuntime({
         groupAdmissionQuota,
-        processGroupAppInbox: captureGroupStateRouteWrite([], createGroupStateRouteSnapshot('room-1'))
+        writeGroupAppInbox: captureGroupStateRouteWrite([], createGroupStateRouteSnapshot('room-1'))
     });
 
     const response = await postGroupStateMutation(
@@ -53,7 +53,7 @@ test('upsert-self member route shares the join-admission window', async () => {
     exhaustQuota(groupAdmissionQuota, 'join-admission', groupRef, 'alice', 60);
     const runtime = createGroupStateRouteTestRuntime({
         groupAdmissionQuota,
-        processGroupAppInbox: captureGroupStateRouteWrite([], createGroupStateRouteSnapshot('room-1'))
+        writeGroupAppInbox: captureGroupStateRouteWrite([], createGroupStateRouteSnapshot('room-1'))
     });
 
     const response = await putGroupStateMutation(
@@ -103,7 +103,7 @@ test('a group whose window is untouched still admits joins through the guard', a
     const groupRef = uniqueGroupRef('route-join-allowed');
     const snapshot = createGroupStateRouteSnapshot('room-1');
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: captureGroupStateRouteWrite([], snapshot)
+        writeGroupAppInbox: captureGroupStateRouteWrite([], snapshot)
     });
 
     const response = await postGroupStateMutation(

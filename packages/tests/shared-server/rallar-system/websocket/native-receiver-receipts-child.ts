@@ -15,6 +15,7 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import {
     createDefaultWsQueueBoxClientService,
@@ -109,6 +110,7 @@ test('fourteen automatic receiver ACKs cross native API sockets and complete the
     const fixture = await createNativeSessionTestFixture();
     const peers: NativeReceiptPeer[] = [];
     const registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

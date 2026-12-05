@@ -99,9 +99,23 @@ export interface CreateALOutboundAdmissionStoreInput<TPrepared> {
     /**
      * Where the heads of the sender's ordering tracks live when several carrier pairs of one session share them over
      * one store, so one track takes each sequence once whichever carrier mints it, and where the track's room-wide sent
-     * position lives beside each head. Absent, the pair's own namespace: no other pair sequences its sender's tracks.
+     * position lives beside each head, as does each supersedence key's latest message, so a later send on either
+     * carrier supersedes one the other holds. Absent, the pair's own namespace: no other pair shares its sender's
+     * sends.
      */
     readonly orderingHeadNamespace?: string;
+    /**
+     * Where each supersedence key's latest message lives when the session's carrier pairs share it but no ordering
+     * head: the volatile pairs, which mint no sequence, so no other pair reads a floor or a shared position of theirs.
+     * Absent, beside the heads (`orderingHeadNamespace`, or the pair's own namespace).
+     */
+    readonly supersedenceNamespace?: string;
+    /**
+     * The admission namespace of the session's carrier pair that records its frozen audiences' sent positions (the RTC
+     * origin), when this pair is the WS leg beside it: a first admission of the session's own keyed room send states
+     * that pair's positions to the server as the origin's record. Absent where no such pair shares the session's heads.
+     */
+    readonly recordingCarrierNamespace?: string;
     readonly backend: ALAdmissionWorkBackend;
     readonly supersedenceTrackTtlMs: number;
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;
@@ -271,6 +285,8 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly canonicalScope: string;
     readonly canonicalEntry: ResourceEntry | undefined;
     readonly creationExpiry: string;
+    /** The store's own expiry already removed the message's canonical facts at its deadline: the send is expired. */
+    readonly expiredInStore: boolean;
     readonly originalMsg: ALMessage;
     readonly msg: ALMessage;
     readonly nowMs: number;
@@ -636,11 +652,14 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             decodePrepared: input.decodePrepared
         });
         const orderingHeadNamespace = input.orderingHeadNamespace ?? input.namespace;
+        const supersedenceNamespace = input.supersedenceNamespace ?? orderingHeadNamespace;
         this.reads = new ALOutboundAdmissionReads({
             nowMs: input.nowMs,
             namespace: input.namespace,
             orderingHeadNamespace,
             sharesOrderingHead: input.orderingHeadNamespace !== undefined,
+            supersedenceNamespace,
+            recordingCarrierNamespace: input.recordingCarrierNamespace,
             canonicalScope: input.canonicalScope,
             backend: input.backend,
             supersedenceTrackTtlMs: input.supersedenceTrackTtlMs
@@ -648,6 +667,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         this.mutations = new ALOutboundAdmissionMutations({
             namespace: input.namespace,
             orderingHeadNamespace,
+            supersedenceNamespace,
             canonicalScope: input.canonicalScope,
             retention: input.retention,
             supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
@@ -957,6 +977,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         const captured = bundle.mutations.find((mutation) => mutation.kind === 'set-sent-message')?.creationExpiry;
         return await readALOutboundCanonicalWrites({
             queue: { getItem: (key) => session.readWork(key) },
+            workQueue: this.backend.workQueue,
             scope: this.canonicalScope,
             entry: bundle.canonicalEntry,
             claimed: bundle.claimedCanonical,

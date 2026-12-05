@@ -1292,7 +1292,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
     },
     {
-      "id": "packages/shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts#AdminPrunePageWorker.processReservedEntry",
+      "id": "packages/shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts#AdminPrunePageWorker.writeReservedEntry",
       "class": "downstream-work",
       "count": 1,
       "basis": "Trigger: the ADMIN_PRUNE_EXPIRED outbox message, registered with onOutboxMessageDo in create-api-admin-inbox-service.ts."
@@ -1319,13 +1319,13 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "id": "packages/shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts#GroupPresenceSummaryWork.finishAbsentGroupWork",
       "class": "downstream-work",
       "count": 1,
-      "basis": "Trigger: the presence summary outbox message, handed to processReservedEntry in create-api-v1-mutation-runtime.ts."
+      "basis": "Trigger: the presence summary outbox message, handed to writeReservedEntry in create-api-v1-mutation-runtime.ts."
     },
     {
       "id": "packages/shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts#GroupPresenceSummaryWork.writeExpansion",
       "class": "downstream-work",
       "count": 1,
-      "basis": "Trigger: the presence summary outbox message, handed to processReservedEntry in create-api-v1-mutation-runtime.ts."
+      "basis": "Trigger: the presence summary outbox message, handed to writeReservedEntry in create-api-v1-mutation-runtime.ts."
     },
     {
       "id": "packages/shared-server/rallar-system/rtc-rtt/persistence/rtc-rtt-receipt-cleanup.ts#deleteGuardedRtcRttReceipt",
@@ -2486,6 +2486,14 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
     },
     {
       "id": "packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundSentPositionKey",
+      "class": "transport-direct",
+      "stores": [
+        "alm-outbound-admission"
+      ],
+      "basis": "An exported key builder of the outbound admission store; each names one row family in runtime_state_store."
+    },
+    {
+      "id": "packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundSentPositionTrackPrefix",
       "class": "transport-direct",
       "stores": [
         "alm-outbound-admission"

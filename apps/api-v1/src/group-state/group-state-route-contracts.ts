@@ -363,7 +363,7 @@ export type GroupStateRouteCommandInput =
         }>
     );
 
-export type ProcessGroupAppInbox = (
+export type WriteGroupAppInbox = (
     authority: GroupStateRouteAuthSession,
     enqueue: AuthenticatedGroupMutationEnqueue
 ) => Promise<GroupStateInboxDurableResult>;
@@ -389,17 +389,17 @@ export interface GroupStateRouteDependencies {
     readonly requireApiAuthSession: (
         request: GroupStateRouteRequest
     ) => Promise<GroupStateRouteAuthSession>;
-    readonly processGroupAppInbox: ProcessGroupAppInbox;
+    readonly writeGroupAppInbox: WriteGroupAppInbox;
     readonly guestTransferWindowMsByApplication: Readonly<Record<string, number>>;
     readonly guestBookingByApplication: Readonly<Record<string, boolean>>;
     readonly guestEventPolicies: Readonly<Record<string, GuestEventPolicy>>;
     readonly createGuestEvent: Pick<import('@shared-server/rallar-system/room-events/temporary-event-service.ts').TemporaryEventService['createGuest'], 'submit'>;
     readonly temporaryRoomPolicies: Readonly<Record<string, TemporaryRoomPolicy>>;
-    readonly processGuestBooking: GroupStateInboxService['processGuestBookingUntilCompletion'];
-    readonly processTemporaryRoomCreation: GroupStateInboxService['processTemporaryGroupCreationUntilCompletion'];
-    readonly processGuestAdmission: GroupStateInboxService['processGuestAdmissionUntilCompletion'];
-    readonly processQuickJoin: GroupStateInboxService['processQuickJoinUntilCompletion'];
-    readonly processGroupMove: GroupStateInboxService['processGroupMoveUntilCompletion'];
+    readonly writeGuestBooking: GroupStateInboxService['writeGuestBookingUntilCompletion'];
+    readonly writeTemporaryRoomCreation: GroupStateInboxService['writeTemporaryGroupCreationUntilCompletion'];
+    readonly writeGuestAdmission: GroupStateInboxService['writeGuestAdmissionUntilCompletion'];
+    readonly writeQuickJoin: GroupStateInboxService['writeQuickJoinUntilCompletion'];
+    readonly writeGroupMove: GroupStateInboxService['writeGroupMoveUntilCompletion'];
     readonly listGroupMoves: GroupMoveService['listForPrincipal'];
     readonly groupAdmissionQuota: GroupAdmissionQuota;
     readonly strictReadAuthorization: boolean;

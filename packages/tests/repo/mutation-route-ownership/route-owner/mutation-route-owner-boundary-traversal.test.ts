@@ -32,10 +32,10 @@ describe('Mutation route owner boundary traversal contracts', { timeout: 30_000 
         const byType = new Map(MUTATION_ROUTE_INVENTORY.map((entry) => [entry.type, entry]));
 
         expect(byType.get(AppInboxType.CLIENT_AUTHORISED_WS_CONNECT)?.owner).toBe(
-            'ClientStateInboxHandler.processAuthorisedWsConnect'
+            'ClientStateInboxHandler.writeQueuedAuthorisedWsConnect'
         );
         expect(byType.get(AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT)?.owner).toBe(
-            'ClientStateInboxHandler.processAuthorisedWsDisconnect'
+            'ClientStateInboxHandler.writeQueuedAuthorisedWsDisconnect'
         );
     });
 
@@ -45,7 +45,7 @@ describe('Mutation route owner boundary traversal contracts', { timeout: 30_000 
         const mutations = [
             { ...first, entrypoint: `${first.entrypoint}/wrong` },
             { ...first, type: second.type },
-            { ...first, owner: 'ClientStateInboxHandler.processAuthorisedWsConnect' },
+            { ...first, owner: 'ClientStateInboxHandler.writeQueuedAuthorisedWsConnect' },
             { ...first, enqueueMarker: 'readSnapshot' },
             { ...first, sourcePath: 'apps/api-v1/src/routes/ws-routes.ts' }
         ];

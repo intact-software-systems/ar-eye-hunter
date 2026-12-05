@@ -120,7 +120,7 @@ export class ClientStateInboxHandler {
         this.dependencies = dependencies;
     }
 
-    async processCommand(
+    async writeQueuedCommand(
         context: AppInboxMessageContext<ClientStateWritten>,
         input: ClientMutationCommandInput
     ): Promise<ClientStateWritten> {
@@ -141,7 +141,7 @@ export class ClientStateInboxHandler {
         return result;
     }
 
-    async processAuthorisedWsConnect(
+    async writeQueuedAuthorisedWsConnect(
         ticketConnect: ClientAuthorisedWsTicketConnectAppInboxPayload,
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>
     ): Promise<AuthorisedWsClientMutationResult> {
@@ -214,7 +214,7 @@ export class ClientStateInboxHandler {
         }
     }
 
-    async processAuthorisedWsDisconnect(
+    async writeQueuedAuthorisedWsDisconnect(
         input: ClientAuthorisedWsSessionDisconnectAppInboxPayload,
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>
     ): Promise<AuthorisedWsClientMutationResult> {
@@ -252,7 +252,7 @@ export class ClientStateInboxHandler {
         return result;
     }
 
-    async processExpiredSessionCommands(
+    async writeQueuedExpiredSessionCommands(
         context: AppInboxMessageContext<readonly ClientStateWritten[]>,
         input: ClientExpiredSessionPageInput
     ): Promise<readonly ClientStateWritten[]> {

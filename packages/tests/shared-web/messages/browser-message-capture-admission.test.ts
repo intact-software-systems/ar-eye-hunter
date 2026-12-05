@@ -18,6 +18,7 @@ import {
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
@@ -61,6 +62,7 @@ describe('required capture at final message admission', () => {
                 nowEpochMs: () => 1
             }).receipt;
             const deliveries = new BrowserRallarDeliveryRegistry({
+                timers: createDefaultTimers(),
                 nowMs: () => {
                     if (phase === 'handle') {
                         replace();
@@ -138,6 +140,7 @@ describe('required capture at final message admission', () => {
             }
         });
         const deliveries = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: () => 1,
             retainTerminalMs: 100,
             maxEntries: 8,
@@ -246,6 +249,7 @@ describe('required capture at final message admission', () => {
             owner.middleware = context;
             owner.session = context.session;
             const deliveries = new BrowserRallarDeliveryRegistry({
+                timers: createDefaultTimers(),
                 nowMs: () => 1,
                 retainTerminalMs: 100,
                 maxEntries: 8,

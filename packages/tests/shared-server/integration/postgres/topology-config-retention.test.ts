@@ -209,7 +209,7 @@ async function runTopologyCommand(
         reconfigureTopology: AppInboxType.TOPOLOGY_RECONFIGURE
     }[command.payload.operation as 'putConfig' | 'putOverride' | 'reconfigureTopology'];
     const result = await runtime.runUntilCompletion(() =>
-        runtime.topology.processAuthenticatedEntryUntilCompletionResult(
+        runtime.topology.writeAuthenticatedEntryUntilCompletionResult(
             {
                 traceId: 'trace-test-fixture',
                 type,
