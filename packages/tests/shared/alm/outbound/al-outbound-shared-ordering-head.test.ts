@@ -329,6 +329,7 @@ function observeAtRecipient(message: ALMessage, selfPeerId: string, lastContiguo
         trackTtlMs: 60_000,
         apply: true,
         role: 'recipient',
+        observer: 'addressed',
         selfPeerId,
         bufferedPriorSeqs: {},
         evictedTrack: false,

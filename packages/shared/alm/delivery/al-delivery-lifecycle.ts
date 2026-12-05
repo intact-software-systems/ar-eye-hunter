@@ -93,11 +93,16 @@ export const AL_DELIVERY_SKIPPED_REASONS = [
 
 export type ALDeliverySkippedReason = typeof AL_DELIVERY_SKIPPED_REASONS[number];
 
-/** Why a message an RTC leg had admitted was handed to WS (D56); `rate-limited` hands over at admission instead. */
+/**
+ * Why a message an RTC leg had admitted was handed to WS (D56); `rate-limited` hands over at admission instead.
+ * `track-order`: a later sequence of its ordering track went to WS, so this lower one, still live on RTC, was handed
+ * over first, and the WS pair admits the track's sequences in ascending order.
+ */
 export type ALDeliveryFallbackReason =
     | 'not-ready'
     | 'not-yet-in-sync-exhausted'
-    | 'receipt-exhausted';
+    | 'receipt-exhausted'
+    | 'track-order';
 
 export type ALDeliveryAdmissionVerdict =
     | Readonly<{ kind: 'admitted'; durable: boolean; queuedAttempts: number; }>

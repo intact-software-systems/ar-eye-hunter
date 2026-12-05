@@ -67,6 +67,13 @@ const RECEIPTED_AUDIENCE_KEYS_BY_CARRIER = {
     ]
 } as const;
 
+/** One ordering track across the hand-over to WS runs on three agents over the fallback carrier alone. */
+const HAND_OVER_THREE_AGENT_KEYS_BY_CARRIER = {
+    ws: [],
+    rtc: [],
+    'rtc-with-ws-fallback': ['hand-over-mid-stream']
+} as const;
+
 /** The membership fence runs where one hop judges the roster; its rejection only where the server does. */
 const MEMBERSHIP_FENCE_KEYS_BY_CARRIER = {
     ws: ['fenced-delivery', 'fenced-catch-up', 'fenced-rejection'],
@@ -431,6 +438,8 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'fallback-within-deadline',
         'receipt-exhausted-fallback',
         'no-fallback-after-deadline',
+        'hand-over-ws-leg-reorder',
+        'hand-over-track-order',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command-refused-at-call',
@@ -571,9 +580,11 @@ describe('alm-conformance recipe family', () => {
                     // The paced list-isolation cell sits among the paced cells, the one of them with a second recipient;
                     // the server-ordered entry cell sits beside the server-originated one, with the principal's sibling.
                     ...SCENARIO_KEYS_BY_CARRIER[carrier].flatMap((key) => toInterleavedRoles(key).map((role) => `alm-${carrier}-${key}-${role}`)),
-                    ...[...RECEIPTED_AUDIENCE_KEYS_BY_CARRIER[carrier], ...MEMBERSHIP_FENCE_KEYS_BY_CARRIER[carrier]].flatMap((key) =>
-                        ['sender', 'receiver', 'recipient-b'].map((role) => `alm-${carrier}-${key}-${role}`)
-                    ),
+                    ...[
+                        ...RECEIPTED_AUDIENCE_KEYS_BY_CARRIER[carrier],
+                        ...MEMBERSHIP_FENCE_KEYS_BY_CARRIER[carrier],
+                        ...HAND_OVER_THREE_AGENT_KEYS_BY_CARRIER[carrier]
+                    ].flatMap((key) => ['sender', 'receiver', 'recipient-b'].map((role) => `alm-${carrier}-${key}-${role}`)),
                     ...[...AUDIENCE_KEYS, ...(carrier === 'rtc' ? [GRANTED_RTC_PRINCIPAL_KEY] : [])].flatMap((key) =>
                         ['sender', 'receiver', 'sibling'].map((role) => `alm-${carrier}-${key}-${role}`)
                     ),
@@ -614,6 +625,7 @@ describe('alm-conformance recipe family', () => {
             'reply-first-wins',
             'paced-isolation-lists',
             'repair-exhausted',
+            'hand-over-mid-stream',
             ...GRANTED_RTC_THREE_AGENT_KEYS,
             ...ROOM_RTC_KEYS,
             'receipted-relay-path',
@@ -973,6 +985,8 @@ describe('alm-conformance recipe family', () => {
             'not-yet-in-sync',
             'receipt-exhausted-fallback',
             'no-fallback-after-deadline',
+            'hand-over-ws-leg-reorder',
+            'hand-over-track-order',
             'ws-unicast-receipt',
             'unicast-fallback',
             'server-command-refused-at-call',
@@ -1924,7 +1938,17 @@ describe('alm-conformance recipe family', () => {
             // Both origins of each gap renewal cell hold their own second send.
             ...RELAYED_GAP_RENEWAL_KEYS.flatMap((key) => ['sender', 'receiver'].map((role) => `rtc ${key} ${role} alm-rtc-${key}-${role}-hold-rtc`)),
             'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-rtc',
-            'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-ws'
+            'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-ws',
+            // The WS-leg reorder holds send 2 on both legs, then send 3 on its RTC leg alone.
+            ...['hold-rtc', 'hold-ws', 'hold-3-rtc'].map((hold) =>
+                `rtc-with-ws-fallback hand-over-ws-leg-reorder sender alm-rtc-with-ws-fallback-hand-over-ws-leg-reorder-sender-${hold}`
+            ),
+            // The track-order cell holds send 2 on RTC, then RTC at its watermark for send 3, in a room of two pages.
+            ...['hold-2-3-rtc', 'hold-backpressure'].map((hold) =>
+                `rtc-with-ws-fallback hand-over-track-order sender alm-rtc-with-ws-fallback-hand-over-track-order-sender-${hold}`
+            ),
+            // The mid-stream hand-over holds sends 4 to 6 on their RTC leg alone, once send 3 was acknowledged.
+            'rtc-with-ws-fallback hand-over-mid-stream sender alm-rtc-with-ws-fallback-hand-over-mid-stream-sender-hold-4-5-6-rtc'
         ]);
         expect(uncovered).toEqual([]);
     });

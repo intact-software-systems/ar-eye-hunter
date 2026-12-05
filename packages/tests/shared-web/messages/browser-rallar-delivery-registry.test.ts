@@ -11,6 +11,7 @@ import {
     isALDeliveryTerminal,
     type ALDeliverySettlement
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     afterEach,
     beforeEach,
@@ -1000,6 +1001,7 @@ class DeliveryRegistryHarness {
 
     constructor(limits: DeliveryRegistryHarness.Limits = { retainTerminalMs: RETAIN_TERMINAL_MS, maxEntries: MAX_ENTRIES }) {
         this.registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: () => this.currentMs,
             retainTerminalMs: limits.retainTerminalMs,
             maxEntries: limits.maxEntries,

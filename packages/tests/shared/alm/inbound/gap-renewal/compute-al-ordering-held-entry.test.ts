@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALOrderingTrackSnapshot, ALSeqRange } from '@shared/al-contracts/al-runtime.ts';
+import type { ALOrderingObserver } from '@shared/alm/inbound/admission/resolve-al-ordering-observer-role.ts';
 import {
     computeALOrderingHeldEntry,
     isALOrderingHeldStartRange,
@@ -104,6 +105,17 @@ describe('the bounded hold: a track opened at its start whose last gap renewal w
     ])('holds no start for %s, which keeps today\'s behaviour', (_name, overrides) => {
         expect(endHold(overrides)).toBeUndefined();
     });
+
+    it('enters the WS server at its lowest live copy and releases a successor whose carrier prior names it', () => {
+        const result = endHold({
+            observer: 'every-track',
+            snapshot: { lastContiguousSeq: 0, bufferedSeqs: [3, 5], updatedAtMs: 1_000 },
+            live: [wsLegMessage(3, 2), wsLegMessage(5, 3)]
+        });
+
+        expect(result).toMatchObject({ kind: 'entered', observation: { seq: 3, lastContiguousSeq: 5, releasableSeqs: [3, 5] } });
+        expect(result?.nextSnapshot).toEqual({ lastContiguousSeq: 5, bufferedSeqs: [], updatedAtMs: 1_001 });
+    });
 });
 
 describe('the timer of a held start range, as the admission that arms it decides', () => {
@@ -120,9 +132,33 @@ describe('the timer of a held start range, as the admission that arms it decides
     ])('holds no start for %s', (_name, overrides) => {
         expect(isHeldStartRange(overrides)).toBe(false);
     });
+
+    it('holds, at the WS server, the one WS send a first WS-leg copy\'s carrier prior names', () => {
+        expect(isHeldStartRange({ observer: 'every-track', range: { from: 2, to: 2 }, revealing: wsLegMessage(3, 2) }))
+            .toBe(true);
+    });
+
+    it.each<[string, Partial<HeldStartRangeInput>]>([
+        ['a range that does not start at the carrier prior', { range: { from: 1, to: 2 } }],
+        ['a copy that follows no WS send', { revealing: wsLegMessage(3, 0), range: { from: 0, to: 0 } }],
+        ['a copy that states no carrier prior', { revealing: recordedMessage(3, {}) }],
+        ['a plan that repairs no gap', { repairsGaps: false }]
+    ])('holds no start at the WS server for %s', (_name, overrides) => {
+        expect(isHeldStartRange({
+            observer: 'every-track',
+            range: { from: 2, to: 2 },
+            revealing: wsLegMessage(3, 2),
+            ...overrides
+        })).toBe(false);
+    });
+
+    it('never holds a session\'s start by a carrier prior', () => {
+        expect(isHeldStartRange({ range: { from: 2, to: 2 }, revealing: wsLegMessage(3, 2) })).toBe(false);
+    });
 });
 
 interface HeldStartRangeInput {
+    readonly observer: ALOrderingObserver;
     readonly range: ALSeqRange;
     /** The copy that revealed the range. */
     readonly revealing: ALMessage;
@@ -137,6 +173,7 @@ function isHeldStartRange(input: Partial<HeldStartRangeInput>): boolean {
         start: {
             msg: input.revealing ?? recordedMessage(2, {}),
             selfPeerId: 'receiver',
+            observer: input.observer ?? 'addressed',
             evictedTrack: false,
             latestWins: input.latestWins ?? false,
             repairsGaps: input.repairsGaps ?? true
@@ -145,6 +182,7 @@ function isHeldStartRange(input: Partial<HeldStartRangeInput>): boolean {
 }
 
 interface EndHoldInput {
+    readonly observer: ALOrderingObserver;
     readonly heldStart: boolean;
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
     readonly live: readonly ALMessage[];
@@ -156,6 +194,7 @@ function endHold(input: Partial<EndHoldInput>): ALOrderingHeldEntry | undefined 
         trackKey: 'conversation:sender:0',
         heldStart: input.heldStart ?? true,
         selfPeerId: 'receiver',
+        observer: input.observer ?? 'addressed',
         snapshot: 'snapshot' in input ? input.snapshot : { lastContiguousSeq: 0, bufferedSeqs: [2, 3], updatedAtMs: 1_000 },
         live: input.live ?? [recordedMessage(2, {}), recordedMessage(3, {})],
         nowMs: 1_001,
@@ -178,6 +217,12 @@ function recordedMessage(
         targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds, snapshotVersion: 1 },
         ordering: { ...message.ordering, priorSeqByRecipient }
     };
+}
+
+/** Origin `sender`'s WS-leg copy of `seq`, naming the last sequence it sent the track over WS and no RTC one. */
+function wsLegMessage(seq: number, carrierPriorSeq: number): ALMessage {
+    const message = recordedMessage(seq, {}, ['other']);
+    return { ...message, ordering: { ...message.ordering, originPriorSeqByRecipient: {}, carrierPriorSeq } };
 }
 
 function orderedMessage(seq: number): ALMessage {

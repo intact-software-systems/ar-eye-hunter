@@ -2,11 +2,7 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALAckPayload, ALNackPayload, ALPendingAckSnapshot } from '../../al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
-import {
-    resolveALOrderingPriorSeq,
-    type ALOrderingObservationStatus,
-    type ALOrderingTrackSnapshot
-} from '../../al-contracts/al-runtime.ts';
+import type { ALOrderingObservationStatus, ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-stores.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
@@ -19,6 +15,7 @@ import {
 import { isALInboundDeliveringPlan } from './admission/al-inbound-not-subscribed-plan.ts';
 import { toALOrderingTrackStartInput } from './admission/is-al-ordering-track-start-owed.ts';
 import {
+    resolveALOrderingObserverPriorSeq,
     resolveALOrderingObserverRole,
     type ALOrderingObserver
 } from './admission/resolve-al-ordering-observer-role.ts';
@@ -212,6 +209,7 @@ export function computeALInboundOrderingAcceptance(
             msg: read.msg,
             plan: read.prePlan,
             selfPeerId: read.selfPeerId,
+            observer: read.orderingObserver,
             evictedTrack: read.orderingTrackEvicted
         }),
         snapshot: read.orderingSnapshot,
@@ -250,7 +248,12 @@ const RETAINED_ORDERING_STATUSES: ReadonlySet<ALOrderingObservationStatus> = new
 function toBufferedPriorSeqs(read: ALInboundPlannerSnapshot): Readonly<Record<number, number>> {
     const priorSeqs: Record<number, number> = {};
     for (const buffered of read.bufferedSnapshots) {
-        const priorSeq = resolveALOrderingPriorSeq(buffered.msg, read.selfPeerId);
+        const priorSeq = resolveALOrderingObserverPriorSeq({
+            msg: buffered.msg,
+            selfPeerId: read.selfPeerId,
+            observer: read.orderingObserver,
+            lastContiguousSeq: read.orderingSnapshot?.lastContiguousSeq ?? 0
+        });
         if (priorSeq !== undefined) {
             priorSeqs[buffered.seq] = priorSeq;
         }

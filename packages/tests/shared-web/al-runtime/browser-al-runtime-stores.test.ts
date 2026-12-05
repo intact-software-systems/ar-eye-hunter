@@ -28,7 +28,7 @@ import {
     configureBrowserALRuntimeStores,
     createBrowserALOutboundRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
-    createBrowserALVolatileOutboundRuntimeStores,
+    createBrowserALVolatileOutboundStores,
     resolveBrowserRtcOverlayALOutboundRuntimeStores,
     resolveBrowserSessionALInboundRuntimeStores,
     resolveBrowserWsClientALOutboundRuntimeStores
@@ -824,41 +824,32 @@ describe('Browser AL runtime IndexedDB stores', () => {
         ]);
     });
 
-    it('gives every carrier a fresh, empty memory pair that shares nothing with IndexedDB', async () => {
-        const first = createBrowserALVolatileOutboundRuntimeStores('browser-ws-client:session-1', createDefaultVolatileSessionBudget(), {
-            nowMs: Date.now,
-            workNowMs: Date.now
-        });
-        const second = createBrowserALVolatileOutboundRuntimeStores('browser-ws-client:session-1', createDefaultVolatileSessionBudget(), {
-            nowMs: Date.now,
-            workNowMs: Date.now
-        });
+    it('gives every connect fresh, empty memory pairs, one per carrier over one backend, that share nothing with IndexedDB', async () => {
+        const clocks = { nowMs: Date.now, workNowMs: Date.now };
+        const first = createBrowserALVolatileOutboundStores('session-1', createDefaultVolatileSessionBudget(), clocks);
+        const second = createBrowserALVolatileOutboundStores('session-1', createDefaultVolatileSessionBudget(), clocks);
 
-        expect(first.workQueue).toBeInstanceOf(InMemoryQueueBox);
-        expect(second.workQueue).not.toBe(first.workQueue);
-        expect(await second.workQueue.getAllKeys()).toEqual([]);
+        expect(first.wsClient.workQueue).toBeInstanceOf(InMemoryQueueBox);
+        expect(first.rtcOverlay.workQueue).toBe(first.wsClient.workQueue);
+        expect(first.wsClient.admissionStore.namespace).not.toBe(first.rtcOverlay.admissionStore.namespace);
+        expect(second.wsClient.workQueue).not.toBe(first.wsClient.workQueue);
+        expect(await second.wsClient.workQueue.getAllKeys()).toEqual([]);
     });
 
     it('carries the one session budget it is handed on every memory pair (C3)', () => {
         const budget = new ALVolatileSessionBudget(AL_VOLATILE_SESSION_LIMITS);
-        const outbound = createBrowserALVolatileOutboundRuntimeStores(
-            'browser-ws-client:session-budget',
-            budget,
-            { nowMs: Date.now, workNowMs: Date.now }
-        );
-        const overlay = createBrowserALVolatileOutboundRuntimeStores(
-            'browser-rtc-overlay:session-budget',
-            budget,
-            { nowMs: Date.now, workNowMs: Date.now }
-        );
+        const outbound = createBrowserALVolatileOutboundStores('session-budget', budget, {
+            nowMs: Date.now,
+            workNowMs: Date.now
+        });
         const inbound = createBrowserALVolatileInboundRuntimeStores(
             toBrowserSessionALInboundRuntimeStoreId('session-budget'),
             budget,
             { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
         );
 
-        expect(outbound.budget).toBe(budget);
-        expect(overlay.budget).toBe(budget);
+        expect(outbound.wsClient.budget).toBe(budget);
+        expect(outbound.rtcOverlay.budget).toBe(budget);
         expect(inbound.budget).toBe(budget);
     });
 
