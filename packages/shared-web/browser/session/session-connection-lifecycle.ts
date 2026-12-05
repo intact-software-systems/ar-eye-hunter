@@ -99,6 +99,11 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
     private stopReplacementObservation: (() => void) | undefined;
     /** Set when a connect ends as replaced: an operation's connect would replace the page that replaced it. */
     private replacedUntilApplicationConnects = false;
+    /**
+     * Counts the ends the lifecycle reported. A disconnect that a replaced or server-clock end overtook before it ran
+     * ends nothing, so a connect ends once and the application hears the end that came first.
+     */
+    private connectionEnds = 0;
     private readonly input: BrowserSessionConnectionLifecycle.Input;
 
     public constructor(input: BrowserSessionConnectionLifecycle.Input) {
@@ -114,7 +119,11 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         }
 
         const middleware = this.input.connectionRuntime.readMiddleware();
+        const endsBeforeDisconnect = this.connectionEnds;
         this.disconnectPromise = Promise.resolve().then(() => {
+            if (this.connectionEnds !== endsBeforeDisconnect) {
+                return;
+            }
             this.connectionGeneration += 1;
             this.connectionPromise = undefined;
             this.rtcCaptureConfiguration = undefined;
@@ -330,6 +339,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
 
     private cleanupConnection(middleware: ApiMiddleware | undefined, end: RallarConnectionEnd): void {
         this.lifecycleIsDisconnected = true;
+        this.connectionEnds += 1;
         this.replacedUntilApplicationConnects = end.kind === 'connection-replaced';
         this.stopClockObservation?.();
         this.stopClockObservation = undefined;

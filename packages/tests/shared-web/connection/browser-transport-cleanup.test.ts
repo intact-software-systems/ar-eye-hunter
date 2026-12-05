@@ -15,6 +15,7 @@ import {
 } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import type { BrowserConnectedMiddleware } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
@@ -350,6 +351,84 @@ describe('Browser transport cleanup', () => {
             { kind: 'close', reason: 'connection-replaced' },
             { kind: 'disconnected', reason: 'connection-replaced' }
         ]);
+    });
+
+    it('ends a replaced connect once when the application disconnects inside the replaced socket\'s close', async () => {
+        const fixture = createReplaceableConnection();
+        const wsController = new BrowserRallarWsController({
+            readMiddleware: () => fixture.runtime.readMiddleware(),
+            readSession: () => fixture.runtime.readMiddleware()?.session,
+            readConnectState: () => fixture.runtime.readConnectState()
+        });
+        fixture.lifecycle.register({
+            id: 'ws-status',
+            order: 50,
+            attach: (context) => wsController.attach(context),
+            connected: () => wsController.connected(),
+            detach: (context) => wsController.detach(context),
+            disconnected: (end) => wsController.disconnected(end)
+        });
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
+        let disconnecting: Promise<void> | undefined;
+        const lifecycles: Pick<RallarWsLifecycleEvent, 'kind' | 'reason'>[] = [];
+        wsController.facade.onLifecycle(({ kind, reason }) => {
+            lifecycles.push({ kind, reason });
+            if (kind === 'close') {
+                disconnecting = fixture.connection.disconnect();
+            }
+        }, { emitCurrent: false });
+
+        closeSocket(fixture, { code: 1000, reason: 'connection-replaced' });
+        await disconnecting;
+
+        expect(fixture.ends).toEqual([{ kind: 'connection-replaced' }]);
+        expect(lifecycles).toEqual([
+            { kind: 'close', reason: 'connection-replaced' },
+            { kind: 'disconnected', reason: 'connection-replaced' }
+        ]);
+        expect(fixture.runtime.readConnectState()).toBe('idle');
+        await expect(fixture.connection.connect(toConnectionInput(fixture.middleware.session, 'operation')))
+            .rejects.toThrow('Rallar is not connected. Call rallar.connect() first.');
+    });
+
+    it.each(
+        [
+            {
+                order: 'the clock ends before a requested disconnect runs',
+                race: async (clock, connection) => {
+                    const disconnecting = connection.disconnect();
+                    await clock.close(new Error('Remote clock observation has expired.'));
+                    await disconnecting;
+                },
+                end: { kind: 'server-clock-ended', reason: 'Remote clock observation has expired.' }
+            },
+            {
+                order: 'the clock ends, then the application disconnects',
+                race: async (clock, connection) => {
+                    await clock.close(new Error('Remote clock observation has expired.'));
+                    await connection.disconnect();
+                },
+                end: { kind: 'server-clock-ended', reason: 'Remote clock observation has expired.' }
+            },
+            {
+                order: 'the disconnect runs, then the clock ends',
+                race: async (clock, connection) => {
+                    await connection.disconnect();
+                    await clock.close(new Error('Remote clock observation has expired.'));
+                },
+                end: { kind: 'disconnect' }
+            }
+        ] satisfies readonly ServerClockRace[]
+    )('ends a connect once when a disconnect races its lost server clock: $order', async ({ race, end }) => {
+        const fixture = createReplaceableConnection();
+        const connected = await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
+
+        await race(connected.serverClock, fixture.connection);
+        await Promise.resolve();
+
+        expect(fixture.ends).toEqual([end]);
+        expect(fixture.events).toEqual(['attached', 'connected', 'detached', 'room-cleared', 'disconnected']);
+        expect(fixture.runtime.readConnectState()).toBe('idle');
     });
 
     it('ends a connect whose socket was replaced before the connect was accepted as replaced, attaching nothing', async () => {
@@ -1066,6 +1145,13 @@ describe('the session\'s durable work claim', () => {
         expect(mocks.initialiseMiddleware.mock.calls.at(-1)?.[2].durableWorkOwnership.isOwned()).toBe(true);
     });
 });
+
+/** One order in which a connect's lost server clock and the application's disconnect arrive, and the end it states. */
+interface ServerClockRace {
+    readonly order: string;
+    readonly race: (clock: BrowserServerClockSession.Port, connection: BrowserSessionConnectionLifecycle) => Promise<void>;
+    readonly end: RallarConnectionEnd;
+}
 
 interface ReplaceableConnectionFixture {
     readonly middleware: ReturnType<typeof createDefaultApiMiddlewareTestDouble>;

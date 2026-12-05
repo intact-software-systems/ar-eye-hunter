@@ -3630,6 +3630,11 @@ and added one row to the matrix.
       participant, `registerBrowserDeliveryLifecycle`; a disconnect and a lost server clock leave
       handles as they were). The application learns it from the `close` lifecycle event it already
       got, followed by `disconnected` with reason `connection-replaced`; no public type changed.
+    - The build added internal state, which ruling 17 accepts: a `replaced` flag in the WS health
+      and a lifecycle flag that refuses an operation's on-demand connect until the application calls
+      `rallar.connect()`. The limits page states it under "Delivery and repeats". A connect ends
+      once (ruling 18): a disconnect that a replaced or server-clock end overtook before it ran ends
+      nothing, so the application hears the end that came first.
     - No server code, no stored row, no registry line, no wire field.
     - Proof: `tests/playwright/rallar-black-box/full-stack-two-page-session.spec.ts`, the test of
       draft #1067 taken over and rewritten to the wanted behaviour, in the in-memory full-stack lane;
@@ -3695,6 +3700,30 @@ and added one row to the matrix.
       - "Leave them as a disconnect leaves them": No code. 'expired' at the deadline even when the message was delivered, and no end without a deadline; the API reference says so.
       - "Leave them, and state it on the limits page": The same, plus a limits-page entry.
       - Answer: "End them as unobservable at once (Recommended)"
+    - The rulings on the build of 2026-12-05, copied from the record of the session that built it
+      and not reworded:
+    - **Ruling as shown, "17. New state in the two-tab build".**
+      - Question: "#1070, two tabs: to make a replaced tab's sends "refused at the call", the build needed internal state, though the option you ruled said "no new state". Without it, the replaced page reconnected itself on its next send, took the socket back, and the room presence was lost (the spec showed this). The state is a `replaced` flag in internal WS health, plus a lifecycle flag that refuses an operation's on-demand connect until the app calls rallar.connect() itself. There is no public type, row, wire or server change. Do you accept this?"
+      - "Accept as built (Recommended)": Keep both internal flags. The spec is green and the PR text discloses them. Nothing else changes.
+      - "Accept, state it on limits page": Same code, plus a limits-page entry: a replaced tab stays disconnected until the application calls rallar.connect().
+      - "Refuse; rethink first": Hold #1070. A session puts a different way to keep the replaced tab from reconnecting to you before any more code.
+      - Answer: "Accept, state it on limits page"
+    - **Ruling as shown, "18. Double end".**
+      - Question: "#1070: if an application calls rallar.disconnect() synchronously inside its listener for the replaced tab's `close`, it hears `disconnected` twice: first `connection-replaced`, then `rallar-disconnect`. A disconnect that races a lost server clock can already do the same today. No test covers either case. What should happen?"
+      - "Fix both now, in #1070 (Recommended)": A connect ends once: whichever end comes second is dropped, for both the replaced and the server-clock case. Test first, one shared-web file, no public type change; the bundle grows a few bytes.
+      - "Fix only the replaced case": Only the race this PR adds is closed; the older server-clock race stays as it is.
+      - "Leave it, state it": No code. The PR and the API reference say an app can hear disconnected twice if it disconnects inside the close listener.
+      - Answer: "Fix both now, in #1070 (Recommended)"
+    - **Ruling as shown, "19. Limits text".**
+      - Question: "#1070: the limits page's receipt-row entry under "Upgrade skew" was changed beyond the point you ruled on. It used to say that row corruption holds "for two tabs of one session on two builds for as long as both stay open". It now says it holds "for a tab of one build that takes over the session's durable work from a tab of the other build", and it adds a sentence that starts "Two tabs of one session are not connected side by side since #1070". This was read from the code and never run on two builds. Do you accept the new wording?"
+      - "Accept as written (Recommended)": The entry stays as it now reads, and the PR says it was read from the code, not run on two builds.
+      - "Revert to point 1 only": The entry goes back to main's wording, except for moving point 1 to Closed, so it overstates the two-tab case until someone runs it on two builds.
+      - Answer: "Accept as written (Recommended)"
+    - **Ruling as shown, "20. Ready".**
+      - Question: "#1070: once the limits-page entry and the fix for a connect ending twice are in and the spec is green again, should I mark it ready? My brief from the controller said the PR stays a draft, but I can't reach the controller ("session not found"). Marking it ready starts the broad Branch Release Gate, and I would stay with that run until it passes or a concrete blocker comes up. Merging stays yours."
+      - "Mark ready, stay with the gate (Recommended)": I mark it ready once, after those two changes and their checks, and watch the run for this head until the required gate result is in. Then I report back. No merge.
+      - "Keep it a draft": I push the two changes and leave the PR in draft for the controller or you to mark ready later.
+      - Answer: "Mark ready, stay with the gate (Recommended)"
 
 ### Notes for the maintainer, not queued
 
