@@ -1,3 +1,4 @@
+import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { createDefaultAppInboxQueueMessage } from '@shared-server/rallar-system/app-inbox/app-inbox-queue-entry.ts';
 import { AppInboxQueueEntryWriter } from '@shared-server/rallar-system/app-inbox/client/app-inbox-queue-entry-writer.ts';
 import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
@@ -6,27 +7,37 @@ import {
     groupMovePrincipalKey
 } from '@shared-server/rallar-system/group-state/move/group-move-claims.ts';
 import { decodeGroupMoveDeadline, type GroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
-import { toGroupMutationAttemptFacts } from '@shared-server/rallar-system/group-state/mutation/to-group-mutation-attempt-facts.ts';
 import type { GroupStateRepository } from '@shared-server/rallar-system/group-state/persistence/group-state-repository.ts';
 import { SESSIONS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { toGroupSessionCleanupEnqueue } from '@shared-server/rallar-system/group-state/presence/group-presence-service.ts';
 import { readGroupSessionCleanupCandidates } from '@shared-server/rallar-system/group-state/presence/group-session-cleanup.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import { decodePersistedALMessageRow } from '@shared/al-contracts/al-message-persistence-validation.ts';
-import type { GroupPresenceSession, GroupScope } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupRef, GroupScope } from '@shared/api/group-types.ts';
 import type { ConnectGroupPresenceSessionRequest } from '@shared/api/state-types.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
+import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { describe, expect, it } from 'vitest';
 
 import { ReadBatchFakeRuntimeStateRepository } from '../../../runtime-state/test-support/read-batch-fake-runtime-state-repository.ts';
+import { dequeueNext, groupPresenceFacts, requireQueuedType } from '../../app-inbox/test-support/app-inbox-queue-entry-test-helpers.ts';
 import { TestResourceInbox } from '../../app-inbox/test-support/app-inbox-resource-fixtures.ts';
+import { createAppInboxWsCloseHarness, createAuthorisedWsCloseFacts } from '../../app-inbox/test-support/app-inbox-ws-close-test-harness.ts';
+import {
+    closedAfterPresence,
+    connectGroupPresence,
+    createRoom,
+    enqueueGroupClose,
+    PRESENCE_AFTER_SOCKET_MS,
+    readActiveConnectionGenerations
+} from '../../app-inbox/test-support/app-inbox-ws-close-test-steps.ts';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
-import { createTestAuthSession, createTestGroupStateRuntime } from '../group-state-test-runtime.ts';
+import { createTestAuthSession } from '../group-state-test-runtime.ts';
 import { groupRef } from '../mutation/group-mutation-test-runtime.ts';
 import { GRANT_ROOM, seedGrantRoom } from '../mutation/group-publication-grant-test-runtime.ts';
 import { SUBSCRIPTION_NOW_EPOCH_MS, writeClientSessionRow } from '../mutation/group-topic-subscription-test-runtime.ts';
-import { createMaintenance, createService, seedOpenGroup } from './group-presence-test-runtime.ts';
+import { createMaintenance, createService } from './group-presence-test-runtime.ts';
 
 const SCOPE: GroupScope = { applicationId: 'app-1', workspaceId: 'workspace-1' };
 const AUTH_SESSION = {
@@ -171,94 +182,56 @@ describe('generation change, same session', () => {
 });
 
 describe('a socket close that ends a pinned move participant', () => {
-    it('signals the departure only for the room the move proposes to leave, across every room the close ends', async () => {
-        const runtime = new GroupBarrierRepository();
-        await seedGrantRoom(runtime);
-        await seedOpenGroup(runtime, 'other-room');
-        const service = createService({
-            runtimeRepository: runtime,
-            nowEpochMs: SUBSCRIPTION_NOW_EPOCH_MS,
-            attemptCount: 1,
-            injectedRandomId: undefined,
-            timing: undefined
-        });
-        await service.joinGroup(SCOPE, 'other-room', { actorPrincipalId: 'bob', requestId: 'join-bob-other-room' });
-        for (const groupId of [GRANT_ROOM, 'other-room']) {
-            await connectBobTo(runtime, groupId);
+    it('stores the departure signal only for the room the move proposes to leave, across every room the close ends', async () => {
+        const harness = await createAppInboxWsCloseHarness();
+        const facts = closedAfterPresence(createAuthorisedWsCloseFacts(harness.authSession, 'move-socket', 0));
+        for (const groupId of ['move-source-room', 'other-room']) {
+            await createRoom(harness, groupId);
+            await connectGroupPresence({
+                harness,
+                groupId,
+                facts,
+                presence: groupPresenceFacts(facts, `move-presence-${groupId}`, PRESENCE_AFTER_SOCKET_MS)
+            });
         }
-        await runtime.upsert({
+        const source: GroupRef = { applicationId: 'ar-eye-hunter', workspaceId: 'default', groupId: 'move-source-room' };
+        await harness.runtimeRepository.upsert({
             namespace: GROUP_MOVE_PARTICIPANT_CLAIMS_NAMESPACE,
-            key: groupMovePrincipalKey(SCOPE, 'bob'),
-            value: JSON.stringify({ source: groupRef(GRANT_ROOM), moveId: 'move-1', principalId: 'bob' }),
+            key: groupMovePrincipalKey(source, harness.authSession.clientId),
+            value: JSON.stringify({ source, moveId: 'move-1', principalId: harness.authSession.clientId }),
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         });
+        const outboxBefore = new Set(harness.outboxEntries.keys());
 
-        const closedAt = SUBSCRIPTION_NOW_EPOCH_MS + 1_000;
-        const outbox = await computeBobSocketClose(runtime, closedAt);
+        await enqueueGroupClose(harness.group, facts);
+        await dequeueNext(harness.reader);
 
-        expect(outbox.rooms.sort()).toEqual([GRANT_ROOM, 'other-room']);
-        expect(outbox.departures).toEqual([{
+        expect((await requireQueuedType(harness.queue, AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP)).status)
+            .toBe(EntityStatus.COMPLETED);
+        expect(await readActiveConnectionGenerations(harness, 'move-source-room')).toEqual([]);
+        expect(await readActiveConnectionGenerations(harness, 'other-room')).toEqual([]);
+        expect(readStoredMoveDeadlines(harness.outboxEntries, outboxBefore)).toEqual([{
             kind: 'participant-departure',
-            source: groupRef(GRANT_ROOM),
+            source,
             moveId: 'move-1',
-            sessionId: 'bob-session',
-            generationId: 'bob-presence-generation-1',
-            generationVersion: SUBSCRIPTION_NOW_EPOCH_MS,
-            departedAtEpochMs: closedAt
+            sessionId: harness.authSession.sessionId,
+            generationId: 'move-presence-move-source-room',
+            generationVersion: expect.any(Number),
+            departedAtEpochMs: expect.any(Number)
         }]);
     });
 });
 
-interface SocketCloseOutbox {
-    readonly rooms: string[];
-    readonly departures: readonly GroupMoveDeadline[];
-}
-
-/** The per-room read and compute of one socket close, as the session cleanup command runs them before its write. */
-async function computeBobSocketClose(runtime: GroupBarrierRepository, closedAt: number): Promise<SocketCloseOutbox> {
-    const durable = createTestGroupStateRuntime({ runtimeRepository: runtime, now: () => closedAt, serviceId: 'group-service' }).durable;
-    const ingresses = await durable.captureSessionCleanupMutationIngresses({
-        scope: SCOPE,
-        authSession: createTestAuthSession('bob'),
-        principalId: 'bob',
-        connectionGenerationId: 'bob-ws-generation-1',
-        disconnectedAtEpochMs: closedAt,
-        reason: 'socket-closed'
-    });
-    const rooms: string[] = [];
-    const departures: GroupMoveDeadline[] = [];
-    for (const ingress of ingresses) {
-        const command = {
-            ...ingress,
-            facts: toGroupMutationAttemptFacts({ ingressFacts: ingress.facts, attemptCount: 1, laneNowEpochMs: closedAt, traceId: 'close' })
-        };
-        const computed = durable.compute(command, await durable.read(command));
-        rooms.push(command.command.aggregateRef.groupId);
-        const messages = computed.outcome === 'write' ? computed.outboxWrites.map((write) => decodePersistedALMessageRow(write.entry)) : [];
-        departures.push(
-            ...messages.filter((message) => message.payload.typeId === 'GROUP_MOVE_DEADLINE').map((message) =>
-                decodeGroupMoveDeadline(JSON.parse(message.payload.resource))
-            )
-        );
-    }
-    return { rooms, departures };
-}
-
-async function connectBobTo(runtime: GroupBarrierRepository, groupId: string): Promise<void> {
-    await createService({ runtimeRepository: runtime, nowEpochMs: SUBSCRIPTION_NOW_EPOCH_MS, attemptCount: 1, injectedRandomId: undefined, timing: undefined })
-        .connectPresenceSession(
-            SCOPE,
-            groupId,
-            'bob-session',
-            {
-                principalId: 'bob',
-                generationId: 'bob-presence-generation-1',
-                connectionGenerationId: 'bob-ws-generation-1',
-                publicationKey: null,
-                actorPrincipalId: 'bob',
-                requestId: `connect-bob-${groupId}`
-            }
-        );
+/** The move deadlines among the outbox rows stored after the given keys were already there. */
+function readStoredMoveDeadlines(
+    outboxEntries: ReadonlyMap<string, ResourceEntry>,
+    before: ReadonlySet<string>
+): readonly GroupMoveDeadline[] {
+    return [...outboxEntries.entries()]
+        .filter(([key]) => !before.has(key))
+        .map(([, entry]) => decodePersistedALMessageRow(entry))
+        .filter((message) => message.payload.typeId === 'GROUP_MOVE_DEADLINE')
+        .map((message) => decodeGroupMoveDeadline(JSON.parse(message.payload.resource)));
 }
 
 interface SessionInput {
