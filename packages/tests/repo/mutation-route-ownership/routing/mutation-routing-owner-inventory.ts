@@ -38,9 +38,9 @@ export const MUTATION_ROUTE_OWNER_PATHS = {
 } as const;
 
 export const MUTATION_ROUTE_OWNER_DISPATCH_PATHS = {
-    'GroupSessionSeriesService.execute': 'execute',
+    'GroupSessionSeriesService.writeQueuedCommand': 'writeQueuedCommand',
     'TemporaryEventService.createGuestEvent': 'createGuestEvent',
-    'TemporaryEventService.execute': 'execute',
+    'TemporaryEventService.writeQueuedCommand': 'writeQueuedCommand',
     'TemporaryEventService.settle': 'settle',
     handleGroupMove: 'handleGroupMove',
     expireGroupMove: 'expireGroupMove',
@@ -581,7 +581,7 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         enqueueSource: 'seriesRoute',
         enqueueMarker: 'mutate.submit',
         ownerSource: 'seriesInbox',
-        owner: 'GroupSessionSeriesService.execute'
+        owner: 'GroupSessionSeriesService.writeQueuedCommand'
     },
     {
         transport: 'HTTP',
@@ -606,7 +606,7 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         enqueueSource: 'eventRoutes',
         enqueueMarker: 'mutate.submit',
         ownerSource: 'eventInbox',
-        owner: 'TemporaryEventService.execute'
+        owner: 'TemporaryEventService.writeQueuedCommand'
     },
     {
         transport: 'MAINTENANCE',
