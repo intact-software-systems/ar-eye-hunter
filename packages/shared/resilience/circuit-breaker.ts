@@ -103,33 +103,6 @@ export class CircuitBreaker {
         }
     }
 
-    static async tryToExecuteBooleanSupplier(
-        circuitBreaker: CircuitBreaker,
-        supplier: () => Promise<boolean>
-    ): Promise<boolean> {
-        try {
-            if (!circuitBreaker.allow()) {
-                return false;
-            }
-
-            const isSuccess = await supplier();
-
-            if (isSuccess) {
-                circuitBreaker.success();
-            }
-            else {
-                circuitBreaker.failure();
-            }
-
-            return isSuccess;
-        }
-        catch (error) {
-            circuitBreaker.failure();
-            console.error('Execution failed:', error);
-            return false;
-        }
-    }
-
     success(): CircuitBreaker {
         return this.successAt(nowMs());
     }
