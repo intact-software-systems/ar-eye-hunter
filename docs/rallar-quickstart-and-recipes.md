@@ -700,7 +700,7 @@ const applied = await doc.applyLocal({
     ]
 });
 applied.foldLeft((refusal) => {
-    showNotStored(refusal.update.updateId, refusal.reason);
+    showTooLarge(refusal.payloadBytes, refusal.maxPayloadBytes);
 });
 
 const health = doc.health();
@@ -713,18 +713,16 @@ console.log(
 
 `applyLocal` and the ten other mutation methods answer
 `Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>`. `Right` is the
-update envelope, also when the send was deferred or failed for a reason that
-can pass. `Left` is `{ kind: 'refused', reason: 'oversized', update }`: the
-update's envelope, counted after encryption, is over the update topic's
-declared limit (16 KiB by default), which the application cannot compute before
-the call. The edit is then in the local document and, with `tabSync` on, in
-this browser's other tabs. The update stays pending and is listed in
-`failedPendingUpdates()` with `retryable: false`, and nothing removes it. The
-server never stores it; a peer receives it only inside a sync response it asked
-this page for, and until then holds this page's later updates unapplied. Keep
-each edit under the limit. An edit made while no carrier was up answers
-`Right`; when a later `sync()` is refused, the application learns of it from
-`failedPendingUpdates()` and `health()`. See
+update envelope of an applied edit, also when the send was deferred or failed
+for a reason that can pass. `Left` is
+`{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`: the
+page measured the edit's update, counted after encryption, before applying it,
+and it is over the update topic's declared limit (16 KiB by default) or the
+page's own payload limit. The edit was not applied, and nothing of it is
+stored or sent. Keep each edit under the limit. Before the page's first
+connect it knows only its own limit, so an edit then is applied and answers
+`Right`; when its send is later refused, it stays pending and the application
+learns of it from `failedPendingUpdates()` and `health()`. See
 [A refused update](rallar-crdt-guide.md#a-refused-update).
 
 ## Media Calls
