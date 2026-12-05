@@ -86,7 +86,7 @@ test('PGlite AppInbox reclaims a reservation abandoned past its lease and refuse
             select ri_topic_id from resource_inbox where ri_resource_id = ${REQUEST_ID}
         `;
         const key = { topicId: enqueued!.ri_topic_id, resourceId: REQUEST_ID, contextId: 'reservation-lease-client' };
-        const abandoned = await inbox.reservations.startProcessingEntity((await inbox.entries.findByKey(key))!);
+        const abandoned = await inbox.reservations.reserveEntry((await inbox.entries.findByKey(key))!);
         assert.equal(abandoned.right?.dequeueAudit.attempts, 1);
         await sql`
             update resource_inbox set start_ts = start_ts - interval '61 seconds'
@@ -125,7 +125,7 @@ test('PGlite composed queue leases keep an AppInbox claim for 60 s and an outbox
             toLeaseMessage('lease.app-outbox', 'lease-app-outbox-request')
         );
         for (const enqueued of [appInboxEntry, outboxEntry]) {
-            const claim = await inbox.reservations.startProcessingEntity((await inbox.entries.findByKey(enqueued.key))!);
+            const claim = await inbox.reservations.reserveEntry((await inbox.entries.findByKey(enqueued.key))!);
             assert.equal(claim.right?.status, EntityStatus.RESERVED);
         }
         const isAppInboxClaimReclaimable = async () =>

@@ -112,7 +112,7 @@ for (const owner of ['handler', 'retry-finalizer'] as const) {
                 : () =>
                     createAppInboxRetryFinalizer({ finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, database: sql })({
                         entry,
-                        processingAttempts: 1,
+                        maxAttempts: 1,
                         reservationAttempt: 2,
                         lane: Reservator.FINALIZATION,
                         classification: 'retryable',

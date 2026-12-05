@@ -61,7 +61,7 @@ export namespace QueueBoxUtilities {
 
 export class QueueBoxUtilities {
     /**
-     * Resolves with the number of entries this invocation's processing lanes claimed, whatever each handler's outcome;
+     * Resolves with the number of entries this invocation's compute lanes claimed, whatever each handler's outcome;
      * a claim retried within the same invocation counts again. The breaker hears each entry's verdict when it is
      * released, which with a standing flight may be after the invocation resolved.
      */

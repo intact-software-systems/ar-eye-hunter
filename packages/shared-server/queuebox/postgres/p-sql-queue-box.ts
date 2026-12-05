@@ -230,7 +230,7 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
                     if (resolveResourceEntryObservation(entry, observations).left) {
                         continue;
                     }
-                    const reserved = await txRepo.reservations.startProcessingEntity(entry, options.maxAttempts);
+                    const reserved = await txRepo.reservations.reserveEntry(entry, options.maxAttempts);
                     reserved.fold(
                         () => undefined,
                         (reservedEntry) => {
@@ -280,7 +280,7 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
                     if (resolveResourceEntryObservation(entry, observations).left) {
                         continue;
                     }
-                    const reserved = await txRepo.reservations.startProcessingEntity(entry, options.maxAttempts);
+                    const reserved = await txRepo.reservations.reserveEntry(entry, options.maxAttempts);
                     reserved.fold(
                         () => undefined,
                         (reservedEntry) => {
@@ -320,7 +320,7 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
 
                 for (const entry of foundEntries.values()) {
                     const selectedNextTs = entry.dequeueAudit.nextTs;
-                    const reserved = await txRepo.reservations.startProcessingEntity(
+                    const reserved = await txRepo.reservations.reserveEntry(
                         entry,
                         options.maxAttempts
                     );
@@ -358,7 +358,7 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
                 options.staleAfterMs,
                 {
                     allowedTopicIds: options.allowedTopicIds,
-                    processingAttempts: options.processingAttempts,
+                    maxAttempts: options.maxAttempts,
                     maxToReserve: options.maxToReserve
                 }
             );
@@ -370,7 +370,7 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
                 }
                 const recovery = await txRepo.finalization.startFinalizationRecovery(
                     entry,
-                    options.processingAttempts
+                    options.maxAttempts
                 );
                 recovery.fold(
                     () => undefined,

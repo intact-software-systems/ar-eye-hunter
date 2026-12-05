@@ -27,13 +27,13 @@ describe('PostgreSQL resource inbox reservation', () => {
         await repo.entries.write(active);
         await repo.entries.write(expired);
 
-        const skipped = await repo.reservations.startProcessingEntity(expired);
+        const skipped = await repo.reservations.reserveEntry(expired);
         expect(skipped.left).toEqual({
             kind: 'expired-or-missing',
             key: expired.key
         });
 
-        const reserved = await repo.reservations.startProcessingEntity(active);
+        const reserved = await repo.reservations.reserveEntry(active);
         expect(reserved.right?.status).toBe(EntityStatus.RESERVED);
         expect(reserved.right?.dequeueAudit.attempts).toBe(1);
         expect(reserved.right?.dequeueAudit.startTs).toBeDefined();
@@ -55,7 +55,7 @@ describe('PostgreSQL resource inbox reservation', () => {
         const repo = createPSqlResourceInboxRepository(sql, () => new Date());
         await repo.entries.write(exhausted);
 
-        const skipped = await repo.reservations.startProcessingEntity(exhausted);
+        const skipped = await repo.reservations.reserveEntry(exhausted);
 
         expect(skipped.left).toEqual({
             kind: 'expired-or-missing',
@@ -79,7 +79,7 @@ describe('PostgreSQL resource inbox reservation', () => {
         const repo = createPSqlResourceInboxRepository(sql, () => new Date());
         await repo.entries.write(exhausted);
 
-        const skipped = await repo.reservations.startProcessingEntity(exhausted, 2);
+        const skipped = await repo.reservations.reserveEntry(exhausted, 2);
 
         expect(skipped.left).toEqual({
             kind: 'expired-or-missing',
