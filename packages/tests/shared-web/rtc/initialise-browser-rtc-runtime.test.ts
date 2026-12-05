@@ -13,6 +13,7 @@ import { toBrowserSessionALInboundRuntimeStoreId } from '@shared-web/browser/al-
 import {
     configureBrowserALRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
+    createBrowserALVolatileOutboundStores,
     resolveBrowserSessionALInboundRuntimeStores
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
@@ -47,9 +48,9 @@ import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-o
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
@@ -250,6 +251,7 @@ describe('browser RTC runtime composition', () => {
         const qboxEngine = new InboxOutboxEngine();
         const drain = captureOutboundWorkRunnable(qboxEngine);
         const registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: Date.now,
             maxEntries: 10,
             retainTerminalMs: 60_000,
@@ -262,7 +264,8 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores:
+                createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: (event) => registry.record(event),
@@ -374,7 +377,8 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores:
+                createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
@@ -445,7 +449,10 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores: createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), {
+                nowMs: () => serverNow,
+                workNowMs: () => serverNow
+            }).rtcOverlay,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
@@ -568,7 +575,7 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: budget,
+            volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
@@ -617,7 +624,7 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: budget,
+            volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores,
             outboundSettlements: () => {},
@@ -665,7 +672,8 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores:
+                createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
             orderedTrackRate: new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
@@ -806,7 +814,6 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
 function createStartupGroupPeerLedger(): WebRtcGroupPeerLedger {
     return createTestGroupPeerLedger('self', {
         groupCache: groupStateSnapshotsRepository.readableGroupStateSnapshotCache(),
-        clientCache: clientStateSnapshotsRepository.readableClientStateSnapshotCache(),
         plannedOverlayCache: overlaysRepository.readablePlannedOverlayCache(),
         acceptedOverlayCache: overlaysRepository.readableAcceptedOverlayCache()
     });

@@ -313,17 +313,17 @@ function createAdminOperations(calls: RouteCall[]): AdminOperationUseCases {
         });
     };
     return {
-        overview: { execute: unusedRead },
-        queues: { execute: unusedRead },
-        realtime: { execute: unusedRead },
-        state: { execute: unusedRead },
-        crdt: { execute: unusedRead },
-        system: { execute: unusedRead },
+        overview: { run: unusedRead },
+        queues: { run: unusedRead },
+        realtime: { run: unusedRead },
+        state: { run: unusedRead },
+        crdt: { run: unusedRead },
+        system: { run: unusedRead },
         metricsReset: {
-            execute: () => Promise.reject(new Error('Admin metrics reset is unused'))
+            run: () => Promise.reject(new Error('Admin metrics reset is unused'))
         },
         topologyRecompute: {
-            execute: (mutation) => {
+            run: (mutation) => {
                 record('topology-recompute', mutation);
                 return Promise.resolve({
                     status: 'queued',
@@ -334,7 +334,7 @@ function createAdminOperations(calls: RouteCall[]): AdminOperationUseCases {
             }
         },
         prune: {
-            execute: (mutation) => {
+            run: (mutation) => {
                 record('prune-expired', mutation);
                 return Promise.resolve({
                     generatedAtEpochMs: NOW_EPOCH_MS,
@@ -349,13 +349,13 @@ function createAdminOperations(calls: RouteCall[]): AdminOperationUseCases {
             }
         },
         crdtIntegrity: {
-            execute: () => Promise.reject(new Error('CRDT integrity is unused'))
+            run: () => Promise.reject(new Error('CRDT integrity is unused'))
         },
         crdtDebugExport: {
-            execute: () => Promise.reject(new Error('CRDT debug export is unused'))
+            run: () => Promise.reject(new Error('CRDT debug export is unused'))
         },
         crdtCompact: {
-            execute: (mutation) => {
+            run: (mutation) => {
                 record('compact', mutation);
                 return Promise.resolve({
                     document: DOCUMENT,
@@ -376,13 +376,13 @@ function createAdminOperations(calls: RouteCall[]): AdminOperationUseCases {
             }
         },
         crdtLifecycle: {
-            execute: (mutation) => {
+            run: (mutation) => {
                 record('lifecycle', mutation);
                 return Promise.resolve(DOCUMENT_METADATA);
             }
         },
         crdtErase: {
-            execute: (mutation) => {
+            run: (mutation) => {
                 record('erase', mutation);
                 return Promise.resolve({
                     request: {

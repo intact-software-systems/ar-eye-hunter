@@ -1,7 +1,7 @@
 const MAX_REQUEST_ID_LENGTH = 128;
 
 export function createPostgresTestRequestIdFactory(
-    runNonce = crypto.randomUUID()
+    runNonce: string = crypto.randomUUID()
 ): (semanticId: string) => string {
     const prefix = `postgres-test:${runNonce}:`;
 

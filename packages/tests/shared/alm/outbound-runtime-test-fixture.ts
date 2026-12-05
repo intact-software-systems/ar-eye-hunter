@@ -21,6 +21,7 @@ import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backe
 import {
     createDefaultIndexedDbALOutboundRuntimeStores,
     createDefaultInMemoryALOutboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
@@ -54,7 +55,7 @@ import {
 } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch, type ALOutboundComputeIntent } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-handler.ts';
 import { createLimitedALWorkLeaseRecovery } from '@shared/alm/work/al-work-lease-recovery.ts';
 import {
@@ -88,6 +89,7 @@ import {
 import { toWsQueueBoxClientDispatchPlan } from '@shared/services/ws-queue-box-client/to-ws-queue-box-client-dispatch-plan.ts';
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { createOutboundTestDequeueDependencies } from './create-outbound-test-dequeue-dependencies.ts';
 import { toCompetingOutboundMessageCommit } from './outbound-competing-message-commit.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-test-payload.ts';
 
@@ -120,15 +122,23 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly settlements?: ALDeliverySettlementSink;
     readonly nowMs?: () => number;
     readonly workNowMs?: () => number;
+    /** Whether another process drains the durable pair too, as on the WS server; absent, this runtime alone does. */
+    readonly sharesDurableWork?: boolean;
     readonly planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['planOutgoingMessage'];
     readonly planRepairMessage?: ALOutboundMessageRuntime.Dependencies<TPrepared>['planRepairMessage'];
     /** The hops the composition sends every frame through; absent, as for every carrier but the WS client. */
     readonly hopPeerIds?: ALOutboundMessageRuntime.Dependencies<TPrepared>['hopPeerIds'];
     readonly afterDequeueAdmission?: ALOutboundMessageRuntime.Dependencies<TPrepared>['afterDequeueAdmission'];
     readonly readDequeueAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readDequeueAuthority'];
+    /** The authority a dequeued row's admission reads first; absent, no dequeued row waits for one. */
+    readonly readDequeuedAdmissionAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readDequeuedAdmissionAuthority'];
     readonly dequeueTiming?: ALOutboundMessageRuntime.Dependencies<TPrepared>['dequeueTiming'];
     /** The signer of a first admission's frame; absent, as for every carrier but RTC, the frame is committed as read. */
     readonly signAdmittedMessage?: ALOutboundMessageRuntime.Dependencies<TPrepared>['signAdmittedMessage'];
+    /** The authority a retained admission's replay reads; absent, every replay is authorized. */
+    readonly readPendingAdmissionAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readPendingAdmissionAuthority'];
+    /** Which retained admissions are a relay's forwards; absent, as for every carrier but RTC, none is. */
+    readonly isRelayForward?: ALOutboundMessageRuntime.Dependencies<TPrepared>['isRelayForward'];
     readonly sendPreparedMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['sendPreparedMessage'];
 }
 
@@ -222,30 +232,38 @@ export function createOutboundTestRuntimeFor<TPrepared>(
     options: OutboundTestRuntimeInputFor<TPrepared>
 ): ALOutboundMessageRuntime<TPrepared> {
     const runtime = createOutboundRuntimeWithWorkTask(() =>
-        createDefaultALOutboundMessageRuntime<TPrepared>({
+        new ALOutboundMessageRuntime<TPrepared>({
+            ...createDefaultALOutboundRuntimeResources({
+                decodePrepared: options.decodePreparedMessage,
+                queueEngine: options.queueEngine,
+                canonicalQueue: options.outbox ?? new InMemoryQueueBox(new Map()),
+                stores: options.stores,
+                volatileStores: options.volatileStores,
+                checkpointStores: options.checkpointStores,
+                orderedTrackRate: options.orderedTrackRate,
+                nowMs: options.nowMs ?? Date.now,
+                workNowMs: options.workNowMs,
+                sharesDurableWork: options.sharesDurableWork
+            }),
             decodePreparedMessage: options.decodePreparedMessage,
-            queueEngine: options.queueEngine,
-            outbox: options.outbox ?? new InMemoryQueueBox(new Map()),
-            stores: options.stores,
-            volatileStores: options.volatileStores,
-            checkpointStores: options.checkpointStores,
-            orderedTrackRate: options.orderedTrackRate,
-            dequeue: options.dequeue,
+            dequeue: options.dequeue ?? createOutboundTestDequeueDependencies(options.planOutgoingMessage).dequeue,
             diagnostics: options.diagnostics,
             carrier: options.carrier ?? 'ws',
             recipientAuthentication: options.recipientAuthentication ?? { kind: 'carrier' },
             settlements: options.settlements,
-            nowMs: options.nowMs ?? Date.now,
-            workNowMs: options.workNowMs,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
             readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
             planOutgoingMessage: options.planOutgoingMessage,
+            planDequeuedMessage: options.planOutgoingMessage,
             planRepairMessage: options.planRepairMessage,
             hopPeerIds: options.hopPeerIds,
             afterDequeueAdmission: options.afterDequeueAdmission,
             readDequeueAuthority: options.readDequeueAuthority,
+            readDequeuedAdmissionAuthority: options.readDequeuedAdmissionAuthority,
             dequeueTiming: options.dequeueTiming,
             signAdmittedMessage: options.signAdmittedMessage,
+            readPendingAdmissionAuthority: options.readPendingAdmissionAuthority,
+            isRelayForward: options.isRelayForward,
             sendPreparedMessage: options.sendPreparedMessage
         })
     );
@@ -392,7 +410,10 @@ export interface OutboundTestStores extends ALOutboundRuntimeStores<OutboundTest
 
 /** The memory pair a runtime routes its volatile admissions to. */
 export function createVolatileOutboundTestStores(nowMs = Date.now): ALVolatileOutboundRuntimeStores<OutboundTestPayload> {
-    return createVolatileALOutboundRuntimeStores({ nowMs, workNowMs: nowMs, decodePrepared: decodeOutboundTestPayload }, undefined);
+    return createVolatileALOutboundRuntimeStores(
+        { nowMs, workNowMs: nowMs, decodePrepared: decodeOutboundTestPayload },
+        createVolatileALOutboundMemory({ nowMs, workNowMs: nowMs }, undefined)
+    );
 }
 
 export function createDefaultOutboundTestStores(outbox?: InMemoryQueueBox): OutboundTestStores {
@@ -419,18 +440,27 @@ export interface SharedHeadCarrierStores {
     readonly headNamespace: string;
 }
 
-/** Each carrier pair in its own namespace, as the browser composition keys them, minting on the session's one head. */
+/**
+ * Each carrier pair in its own namespace, as the browser composition keys them, minting on the session's one head; the
+ * WS pair reads the RTC pair's sent positions.
+ */
 export function createSharedHeadCarrierStores(sessionId: string, backend: ALAdmissionWorkBackend): SharedHeadCarrierStores {
     const headNamespace = `browser:session-${sessionId}-ordering`;
-    const createCarrierStores = (carrier: string) =>
+    const rtcNamespace = `browser:rtc-overlay:${sessionId}`;
+    const createCarrierStores = (namespace: string, recordingCarrierNamespace: string | undefined) =>
         createDefaultInMemoryALOutboundRuntimeStores({
             outboundBackend: backend,
-            namespace: `browser:${carrier}:${sessionId}`,
+            namespace,
             canonicalScope: `browser-session:${sessionId}`,
             orderingHeadNamespace: headNamespace,
+            recordingCarrierNamespace,
             decodePrepared: decodeALOutboundTransportMessage
         });
-    return { ws: createCarrierStores('ws-client'), rtc: createCarrierStores('rtc-overlay'), headNamespace };
+    return {
+        ws: createCarrierStores(`browser:ws-client:${sessionId}`, rtcNamespace),
+        rtc: createCarrierStores(rtcNamespace, undefined),
+        headNamespace
+    };
 }
 
 /** Where a WS client pair keeps its rows: a memory backend, or the session's IndexedDB database. */
@@ -481,8 +511,14 @@ export function createWsClientSender(input: WsClientSenderInput): ALOutboundMess
     });
 }
 
-/** A carrier runtime's planner as the WS client plans: its dispatch plan, then the minting plan at a first admission. */
-export function createWsClientMintingPlanner(sessionId: string): ALOutboundPlanner<ALOutboundTransportMessage> {
+/**
+ * A carrier runtime's planner as the WS client plans: its dispatch plan, then the minting plan at a first admission. A
+ * msgId in `handedOver` is planned at stage `hand-over`, as `enqueueHandedOverIfAbsent` marks it.
+ */
+export function createWsClientMintingPlanner(
+    sessionId: string,
+    handedOver: ReadonlySet<string> = new Set()
+): ALOutboundPlanner<ALOutboundTransportMessage> {
     const qosProvider = toALCarrierQosInputProvider(AL_WS_CLIENT_CAPABILITIES, undefined);
     return (msg, authority) =>
         toALOutboundMintingPlan(
@@ -494,30 +530,35 @@ export function createWsClientMintingPlanner(sessionId: string): ALOutboundPlann
                 backpressured: false,
                 qosProvider
             }),
-            authority === undefined ? 'admission' : 'replan',
+            authority !== undefined ? 'replan' : handedOver.has(msg.id.msgId) ? 'hand-over' : 'admission',
             sessionId
         );
 }
 
-/** A later answer of the server for one message: a control of its own, naming whom the server has counted. */
+/** The control id a WS server receipt is sent under, and the recipients it confirms. */
 interface ServerReceiptAnswer {
     readonly controlMsgId: string;
     readonly confirmedRecipientPeerIds: readonly string[];
 }
 
-/**
- * The WS server's receipt to the origin of `message` naming the audience it routed. Its first answer is the control
- * `receipt-<phase>-<msgId>` and confirms nobody; a later answer states its own control id and whom it counted.
- */
-export function createServerReceipt(
-    message: ALMessage,
-    phase: ALReceiptPayload['phase'],
-    expectedRecipientPeerIds: readonly string[],
-    answer: ServerReceiptAnswer = {
-        controlMsgId: `receipt-${phase}-${message.id.msgId}`,
-        confirmedRecipientPeerIds: []
-    }
-): ALMessage {
+interface CreateServerReceiptInput {
+    readonly message: ALMessage;
+    readonly phase: ALReceiptPayload['phase'];
+    readonly expectedRecipientPeerIds: readonly string[];
+    readonly answer: ServerReceiptAnswer;
+}
+
+/** The WS server's receipt to the origin of `message` under its phase's own control id `receipt-<phase>-<msgId>`, confirming nobody. */
+export function createFirstServerReceipt(input: Omit<CreateServerReceiptInput, 'answer'>): ALMessage {
+    return createServerReceipt({
+        ...input,
+        answer: { controlMsgId: `receipt-${input.phase}-${input.message.id.msgId}`, confirmedRecipientPeerIds: [] }
+    });
+}
+
+/** The WS server's receipt to the origin of `message` under a stated control id, naming the audience it routed and whom it counted. */
+export function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
+    const { message, phase, expectedRecipientPeerIds, answer } = input;
     return newALReceiptControlMessage(
         { v: 4, msgId: answer.controlMsgId, senderId: 'server', ts: Date.now(), traceId: 'trace-server-receipt' },
         {

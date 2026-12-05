@@ -140,6 +140,7 @@ describe('outbound control version candidate', () => {
                 expectedPeerIds: ['peer-1'],
                 ackedPeerIds: [],
                 outsideAudiencePeerIds: [],
+                refusedPeers: [],
                 timeoutMs: 2_000,
                 maxAttempts: 3,
                 attempts: 3,

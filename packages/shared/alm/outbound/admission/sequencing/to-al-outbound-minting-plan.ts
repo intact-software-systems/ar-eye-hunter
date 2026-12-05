@@ -19,8 +19,9 @@ export function isALOutboundSequencedRoomSend(msg: ALMessage): boolean {
  * track's rate (`chargesOrderedTrackRate`), and a room send also asks the outbound for the track's sequence and runs
  * on the durable lane whatever the message's durability, so the head both carriers share and the sent positions
  * outlive a reload in the one store that holds them (the lanes share no atomic commit). A hand-over carries the
- * sequence another carrier's admission fixed, and any later plan keeps the policy its admission captured; a dropping
- * plan writes nothing and is never charged.
+ * sequence and the charge another carrier's admission fixed and runs on the durable lane too, beside the receiving
+ * carrier's own sequences of the track that its first admission states to the server; any later plan keeps the policy
+ * its admission captured, and a dropping plan writes nothing and is never charged.
  */
 export function toALOutboundMintingPlan<TPrepared>(
     plan: ALOutboundDispatchPlan<TPrepared>,
@@ -28,10 +29,13 @@ export function toALOutboundMintingPlan<TPrepared>(
     selfPeerId: string
 ): ALOutboundDispatchPlan<TPrepared> {
     if (
-        stage !== 'admission' || plan.dropReasonCode !== undefined || plan.msg.id.senderId !== selfPeerId ||
-        plan.msg.ordering?.orderingKey === undefined
+        (stage !== 'admission' && stage !== 'hand-over') || plan.dropReasonCode !== undefined ||
+        plan.msg.id.senderId !== selfPeerId || plan.msg.ordering?.orderingKey === undefined
     ) {
         return plan;
+    }
+    if (stage === 'hand-over') {
+        return isALOutboundSequencedRoomSend(plan.msg) ? { ...plan, lane: 'durable' } : plan;
     }
     const charged = isALControlTypeId(plan.msg.payload.typeId)
         ? plan

@@ -933,15 +933,16 @@ function toALOutboundRequestedMessage<TPrepared>(read: ALOutboundMessageReadDto<
 }
 
 /**
- * Whether a first admission added to its request: it minted a sequence, stamped a record or the supersedence its plan
- * applied, or signed the frame. A recording that stamps nothing, a dequeue's, adds nothing to the message: its copy
- * stays the row as admitted.
+ * Whether a first admission added to its request: it minted a sequence, stamped a record, the origin's word to the WS
+ * server or the supersedence its plan applied, or signed the frame. A recording that stamps nothing, a dequeue's, adds
+ * nothing to the message: its copy stays the row as admitted.
  */
 function hasALOutboundAdmissionAdditions<TPrepared>(read: ALOutboundMessageReadDto<TPrepared>): boolean {
     const { originalMsg, msg } = read;
     return read.storedMessage === undefined && (
         (originalMsg.ordering?.seq === undefined && msg.ordering?.seq !== undefined) ||
         (originalMsg.ordering?.priorSeqByRecipient === undefined && msg.ordering?.priorSeqByRecipient !== undefined) ||
+        (originalMsg.ordering?.carrierPriorSeq === undefined && msg.ordering?.carrierPriorSeq !== undefined) ||
         (originalMsg.qos?.supersedence === undefined && msg.qos?.supersedence !== undefined) ||
         (originalMsg.proof === undefined && msg.proof !== undefined)
     );

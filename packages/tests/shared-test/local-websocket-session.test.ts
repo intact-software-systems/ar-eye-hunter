@@ -10,7 +10,9 @@ import {
     waitForWsMessageAbsence
 } from '@shared-test/black-box-runner/ws/ws-wait-expectations.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import { toClientCoMemberView } from '@shared/api/client-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { computeStateSnapshotPages } from '@shared/api/state-snapshot-page.ts';
 import {
@@ -435,6 +437,40 @@ it('detects an incomplete foreign principal page without exposing partial snapsh
         observedSnapshotPage: { scope: { ...scope, kind: 'principal', resourceId: 'foreign-principal' }, topicId: 'client-state.snapshot' }
     });
     expect(await waiting).toMatchObject({ status: 'FAILURE', result: 'WebSocket message expected to be absent was received' });
+});
+
+it('completes a co-member view page as the view of the principal it names', async () => {
+    const socket = await openSession();
+    const view = toClientCoMemberView(
+        createClientSnapshot({ ...scope, principalId: 'co-member', sessionId: 'co-member-session', snapshotVersion: 4 })
+    );
+    const nowMs = Date.now();
+    const pages = computeStateSnapshotPages({
+        scope: { ...scope, kind: 'principal', resourceId: 'co-member' },
+        revision: `revision=${view.stateRevision}`,
+        resource: JSON.stringify(view),
+        envelope: {
+            id: { v: 4, msgId: 'co-member-view', senderId: 'api-node', ts: nowMs, traceId: 'trace-local-websocket-session' },
+            route: { topicId: AppTopics.clientStateCoMemberView, contextId: 'co-member', resourceId: 'snapshot' },
+            targets: { mode: 'unicast', toPeerId: 'session-1' },
+            constraints: { expiresAtMs: nowMs + 60_000 },
+            delivery: { reliability: 'best-effort', ack: 'none' },
+            audit: { createdBy: 'api-node', createdTs: nowMs }
+        }
+    }).fold((issue) => {
+        throw new Error(issue.message);
+    }, (value) => value);
+    for (const page of pages) {
+        socket.receive(JSON.stringify(page));
+    }
+    expect(readCompletedSnapshots()).toEqual([{
+        completedSnapshot: expect.objectContaining({
+            topicId: AppTopics.clientStateCoMemberView,
+            scope: { ...scope, kind: 'principal', resourceId: 'co-member' },
+            revision: `revision=${view.stateRevision}`,
+            snapshot: view
+        })
+    }]);
 });
 
 it('observes generation-specific unicast hydration even after the same revision was broadcast', async () => {

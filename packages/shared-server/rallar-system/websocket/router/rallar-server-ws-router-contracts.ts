@@ -12,6 +12,7 @@ import type {
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import type {
+    WsDeliveryDiagnosticsSink,
     WsServerLiveSendFailure,
     WsServerResolvedRecipient
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -243,6 +244,8 @@ export interface RallarServerWsRouterOptions {
          * unicast is published before it is written here.
          */
         readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
+        /** The server's WS delivery diagnostics; a composition that keeps none passes none, as to its WS service. */
+        readonly deliveryDiagnostics?: WsDeliveryDiagnosticsSink;
     };
 }
 

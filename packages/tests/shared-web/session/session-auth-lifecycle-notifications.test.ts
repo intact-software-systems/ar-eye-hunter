@@ -25,6 +25,7 @@ import {
     resetAuthSessionStorage,
     writeSession
 } from '@shared/api/auth.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
@@ -501,6 +502,7 @@ function createDefaultAuthFixture(
     onTestFinished(() => runtime.clearAuthExpiryTimer());
     const middleware = createDefaultApiMiddlewareTestDouble();
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

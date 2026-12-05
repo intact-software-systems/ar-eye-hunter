@@ -26,7 +26,7 @@ describe('GroupStateInboxService authority capture and retry', () => {
             capturedResource = entry.resource;
             throw new RuntimeStateWriteConflictError();
         };
-        const pending = harness.service.processAuthenticatedGroupEntryUntilCompletion({
+        const pending = harness.service.writeAuthenticatedGroupEntryUntilCompletion({
             traceId: 'trace-test-fixture',
             type: AppInboxType.GROUP_CREATE,
             resourceId: 'create-authority-retry',

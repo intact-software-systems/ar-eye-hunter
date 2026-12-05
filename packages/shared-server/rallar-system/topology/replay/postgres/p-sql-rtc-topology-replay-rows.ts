@@ -25,6 +25,7 @@ export interface PageBoundaryRow {
     readonly last_processed_sequence: RtcTopologyDeliveryBoundaryNumber | null;
     readonly cursor_updated_at_epoch_ms: RtcTopologyDeliveryBoundaryNumber | null;
     readonly publisher_lease_expires_at_epoch_ms: RtcTopologyDeliveryBoundaryNumber | null;
+    readonly publisher_lease_lapsed: boolean | null;
     readonly consumer_lease_valid: boolean;
     readonly database_now_epoch_ms: RtcTopologyDeliveryBoundaryNumber;
 }
@@ -41,6 +42,30 @@ export interface DeliveryLogRow {
     readonly outbox_context_id: string;
     readonly retain_until_epoch_ms: RtcTopologyDeliveryBoundaryNumber;
     readonly inserted_at_epoch_ms: RtcTopologyDeliveryBoundaryNumber;
+}
+
+/**
+ * True where stream maintenance may have taken the consumer's cursor since its discovery: the publisher is retired, or
+ * the cursor is absent on a lapsed publisher that retains nothing, the state in which maintenance releases cursors.
+ */
+export function isReleasedPageBoundary(row: PageBoundaryRow): boolean {
+    if (row.publisher_stream_id === null) {
+        return true;
+    }
+    if (
+        row.last_processed_sequence !== null ||
+        row.publisher_lease_lapsed !== true ||
+        row.head_sequence === null ||
+        row.retained_from_sequence === null
+    ) {
+        return false;
+    }
+    const headSequence = readRtcTopologyDeliverySafeInteger(row.head_sequence, 'RTC topology replay publisher HEAD');
+    const retainedFromSequence = readRtcTopologyDeliverySafeInteger(
+        row.retained_from_sequence,
+        'RTC topology replay retained floor'
+    );
+    return retainedFromSequence === headSequence + 1;
 }
 
 export function requireCursorSnapshotRow(row: PageBoundaryRow): CursorSnapshotRow {

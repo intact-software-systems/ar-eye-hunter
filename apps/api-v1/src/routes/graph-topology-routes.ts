@@ -1,6 +1,6 @@
-import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
-import { readRoomGuestRequest, assertRoomGuestSeat } from '@shared-server/http/room-guest-request.ts';
+import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
+import { assertRoomGuestSeat, readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
 import type {
     GraphDiagnosticReadOptions,
@@ -35,29 +35,31 @@ import type {
 } from '@shared-server/rallar-system/topology/planning/group-topology-planning-authority.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
+import type { GroupStateRouteDependencies } from '../group-state/group-state-route-contracts.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 import { toApiMutationRouteFailure } from './api-mutation-route-failure.ts';
 import { readApiMutationRouteRequestId } from './api-mutation-route-ingress.ts';
 import {
     decodePutTopologyConfigBody,
     decodePutTopologyOverrideBody,
-    decodeReconfigureTopologyBody
+    decodeReconfigureTopologyBody,
+    type PutTopologyOverrideBody
 } from './graph-topology-request-codec.ts';
 import {
     toGraphTopologyErrorResponse as toErrorResponse,
     toGraphTopologyMutationErrorResponse as toMutationErrorResponse
 } from './graph-topology-route-errors.ts';
-import { readGroupFormationView } from './group-formation-view-read.ts';
+import { readGroupFormationView, type ReadGroupFormationViewDependencies } from './group-formation-view-read.ts';
 
 const GROUP_TOPOLOGY_PATH = '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology';
 
-export type ProcessTopologyAppInbox = (
+export type WriteTopologyAppInbox = (
     authority: IssuedAuthSession,
     reservation: TopologyInboxService.HttpCommandReservation
 ) => Promise<TopologyAppInboxResult>;
 
 export interface GraphTopologyAppInboxService {
-    processAuthenticatedHttpEntryUntilCompletionResult(
+    writeAuthenticatedHttpEntryUntilCompletionResult(
         reservation: TopologyInboxService.HttpCommandReservation,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, TopologyAppInboxResult>>;
@@ -91,12 +93,12 @@ export interface GraphTopologyRoutePlanning {
 }
 
 export interface GraphTopologyRouteDependencies {
-    readonly isTemporaryGroupAvailable: import('../group-state/group-state-route-contracts.ts').GroupStateRouteDependencies['isTemporaryGroupAvailable'];
+    readonly isTemporaryGroupAvailable: GroupStateRouteDependencies['isTemporaryGroupAvailable'];
     readonly groupStateService: GraphTopologyGroupStateService;
     readonly graphDiagnostics: GraphTopologyRouteGraphDiagnostics;
     readonly topologyQuery: GraphTopologyRouteQuery;
     readonly topologyPlanning: GraphTopologyRoutePlanning;
-    readonly processTopologyAppInbox: ProcessTopologyAppInbox;
+    readonly writeTopologyAppInbox: WriteTopologyAppInbox;
     readonly requireApiAuthSession: (
         req: { header(name: string): string | undefined; }
     ) => Promise<IssuedAuthSession>;
@@ -104,6 +106,8 @@ export interface GraphTopologyRouteDependencies {
     readonly readLifecyclePolicy: (ref: GroupRef) => Promise<GroupLifecyclePolicyRead>;
     /** The planned slot's stored topology-input fingerprint; null before a planning cycle stored one. */
     readonly readPlannedLayoutFingerprint: (ref: GroupRef) => Promise<string | null>;
+    readonly readPendingPresenceSummaryWorkCount:
+        ReadGroupFormationViewDependencies['readPendingPresenceSummaryWorkCount'];
     readonly reshapeGates: Pick<RtcTopologyExecutionRepository, 'readTopologyReshapeGate'>;
     readonly strictReadAuthorization: boolean;
     readonly now: () => number;
@@ -122,252 +126,316 @@ export function registerGraphTopologyRoutes(
     app: Hono,
     dependencies: GraphTopologyRouteDependencies
 ): void {
-    const deps = dependencies;
+    registerGraphFormationAndTopologyReadRoutes(app, dependencies);
+    registerTopologyConfigOverrideAndReconfigureRoutes(app, dependencies);
+}
 
-    app.get('/api/state/apps/:applicationId/workspaces/:workspaceId/graphs/global', async (c) => {
-        try {
-            await assertCanReadScopedGlobalGraph(c.req, deps);
-            const result = deps.graphDiagnostics.readScopedGlobalGraphDiagnostic(
-                toScope(c),
-                readGraphOptions(c)
-            );
-            return toGraphDiagnosticResponse(c, result);
-        }
-        catch (error) {
-            return toErrorResponse(c, error);
-        }
-    });
-
+function registerGraphFormationAndTopologyReadRoutes(
+    app: Hono,
+    deps: GraphTopologyRouteDependencies
+): void {
+    app.get(
+        '/api/state/apps/:applicationId/workspaces/:workspaceId/graphs/global',
+        async (c) => await readGlobalGraphDiagnosticRoute(c, deps)
+    );
     app.get(
         '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/graphs/latest',
-        async (c) => {
-            try {
-                const groupRef = toGroupRef(c);
-                const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
-                await assertCanReadGroupSnapshot(c.req, deps, snapshot);
-                return toGraphDiagnosticResponse(
-                    c,
-                    deps.graphDiagnostics.readGroupGraphDiagnostic(groupRef, readGraphOptions(c))
-                );
-            }
-            catch (error) {
-                return toErrorResponse(c, error);
-            }
-        }
+        async (c) => await readGroupGraphDiagnosticRoute(c, deps)
     );
-
     app.get(
         '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology',
-        async (c) => {
-            try {
-                const groupRef = toGroupRef(c);
-                const guest = await readRoomGuestRequest(c.req, groupRef);
-                const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
-                if (guest) {
-                    if (!await availableGuestSnapshot(snapshot, deps.now(), deps.isTemporaryGroupAvailable)) throw authorizationDenied('Event access has ended.');
-                    assertRoomGuestSeat(guest, snapshot, deps.now());
-                }
-                else await assertCanReadGroupSnapshot(c.req, deps, snapshot);
-                return c.json(await deps.topologyQuery.readTopologyView(groupRef));
-            }
-            catch (error) {
-                return toErrorResponse(c, error);
-            }
-        }
+        async (c) => await readGroupTopologyViewRoute(c, deps)
     );
-
     app.get(
         '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/formation',
-        async (c) => {
-            try {
-                const groupRef = toGroupRef(c);
-                const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
-                await assertCanReadGroupSnapshot(c.req, deps, snapshot);
-                return c.json(await readGroupFormationView(groupRef, snapshot, deps));
-            }
-            catch (error) {
-                return toErrorResponse(c, error);
-            }
-        }
+        async (c) => await readGroupFormationRoute(c, deps)
     );
-
     app.get(
         '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology/config',
-        async (c) => {
-            try {
-                const groupRef = toGroupRef(c);
-                const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
-                await assertCanReadGroupSnapshot(c.req, deps, snapshot);
-                return c.json(await deps.topologyQuery.readConfig(groupRef));
-            }
-            catch (error) {
-                return toErrorResponse(c, error);
-            }
-        }
-    );
-
-    app.put(
-        `${GROUP_TOPOLOGY_PATH}/config/requests/:requestId`,
-        async (c) => {
-            try {
-                const { authSession, groupRef } = await assertCanManageGroupRef(
-                    c.req,
-                    deps,
-                    toGroupRef(c)
-                );
-                const body = await readJsonBody(c, decodePutTopologyConfigBody);
-                return c.json(
-                    await writeTopologyAppInboxCommand({
-                        dependencies: deps,
-                        authSession,
-                        groupRef,
-                        requestId: requireRequestId(c, body.raw),
-                        traceId: readApiRequestTraceId(c),
-                        payload: { operation: 'putConfig', config: body.value.config }
-                    })
-                );
-            }
-            catch (error) {
-                return toMutationErrorResponse(c, error);
-            }
-        }
-    );
-
-    app.delete(
-        `${GROUP_TOPOLOGY_PATH}/config/requests/:requestId`,
-        async (c) => {
-            try {
-                const { authSession, groupRef } = await assertCanManageGroupRef(
-                    c.req,
-                    deps,
-                    toGroupRef(c)
-                );
-                const body = await readOptionalJsonBody<JsonWireValue>(c, {}, (value) => value);
-                return c.json(
-                    await writeTopologyAppInboxCommand({
-                        dependencies: deps,
-                        authSession,
-                        groupRef,
-                        requestId: requireRequestId(c, body.raw),
-                        traceId: readApiRequestTraceId(c),
-                        payload: { operation: 'deleteConfig', target: 'config' }
-                    })
-                );
-            }
-            catch (error) {
-                return toMutationErrorResponse(c, error);
-            }
-        }
-    );
-
-    app.get(
-        '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology/override',
-        async (c) => {
-            try {
-                const groupRef = toGroupRef(c);
-                const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
-                await assertCanReadGroupSnapshot(c.req, deps, snapshot);
-                return c.json(await deps.topologyQuery.readOverride(groupRef) ?? {});
-            }
-            catch (error) {
-                return toErrorResponse(c, error);
-            }
-        }
-    );
-
-    app.put(
-        `${GROUP_TOPOLOGY_PATH}/override/requests/:requestId`,
-        (context) => handlePutTopologyOverride(context, deps)
-    );
-
-    app.delete(
-        `${GROUP_TOPOLOGY_PATH}/override/requests/:requestId`,
-        async (c) => {
-            try {
-                const { authSession, groupRef } = await assertCanManageGroupRef(
-                    c.req,
-                    deps,
-                    toGroupRef(c)
-                );
-                const body = await readOptionalJsonBody<JsonWireValue>(c, {}, (value) => value);
-                return c.json(
-                    await writeTopologyAppInboxCommand({
-                        dependencies: deps,
-                        authSession,
-                        groupRef,
-                        requestId: requireRequestId(c, body.raw),
-                        traceId: readApiRequestTraceId(c),
-                        payload: { operation: 'deleteOverride', target: 'override' }
-                    })
-                );
-            }
-            catch (error) {
-                return toMutationErrorResponse(c, error);
-            }
-        }
-    );
-
-    app.post(
-        `${GROUP_TOPOLOGY_PATH}/reconfigure/requests/:requestId`,
-        async (c) => {
-            try {
-                const { authSession, groupRef } = await assertCanManageGroupRef(
-                    c.req,
-                    deps,
-                    toGroupRef(c)
-                );
-                const body = await readOptionalJsonBody(c, {}, decodeReconfigureTopologyBody);
-                return c.json(
-                    await writeTopologyAppInboxCommand({
-                        dependencies: deps,
-                        authSession,
-                        groupRef,
-                        requestId: requireRequestId(c, body.raw),
-                        traceId: readApiRequestTraceId(c),
-                        payload: {
-                            operation: 'reconfigureTopology',
-                            requestOptions: body.value.options ?? {},
-                            publish: body.value.publish ?? true
-                        }
-                    })
-                );
-            }
-            catch (error) {
-                return toMutationErrorResponse(c, error);
-            }
-        }
+        async (c) => await readGroupTopologyConfigRoute(c, deps)
     );
 }
 
-async function handlePutTopologyOverride(
-    context: Context,
-    dependencies: GraphTopologyRouteDependencies
+function registerTopologyConfigOverrideAndReconfigureRoutes(
+    app: Hono,
+    deps: GraphTopologyRouteDependencies
+): void {
+    app.put(
+        `${GROUP_TOPOLOGY_PATH}/config/requests/:requestId`,
+        async (c) => await writePutTopologyConfigRoute(c, deps)
+    );
+    app.delete(
+        `${GROUP_TOPOLOGY_PATH}/config/requests/:requestId`,
+        async (c) => await writeDeleteTopologyConfigRoute(c, deps)
+    );
+    app.get(
+        '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/topology/override',
+        async (c) => await readGroupTopologyOverrideRoute(c, deps)
+    );
+    app.put(
+        `${GROUP_TOPOLOGY_PATH}/override/requests/:requestId`,
+        async (c) => await writePutTopologyOverrideRoute(c, deps)
+    );
+    app.delete(
+        `${GROUP_TOPOLOGY_PATH}/override/requests/:requestId`,
+        async (c) => await writeDeleteTopologyOverrideRoute(c, deps)
+    );
+    app.post(
+        `${GROUP_TOPOLOGY_PATH}/reconfigure/requests/:requestId`,
+        async (c) => await writeReconfigureTopologyRoute(c, deps)
+    );
+}
+
+async function readGlobalGraphDiagnosticRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        await assertCanReadScopedGlobalGraph(c.req, deps);
+        const result = deps.graphDiagnostics.readScopedGlobalGraphDiagnostic(
+            toScope(c),
+            readGraphOptions(c)
+        );
+        return toGraphDiagnosticResponse(c, result);
+    }
+    catch (error) {
+        return toErrorResponse(c, error);
+    }
+}
+
+async function readGroupGraphDiagnosticRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        const groupRef = toGroupRef(c);
+        const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
+        await assertCanReadGroupSnapshot(c.req, deps, snapshot);
+        return toGraphDiagnosticResponse(
+            c,
+            deps.graphDiagnostics.readGroupGraphDiagnostic(groupRef, readGraphOptions(c))
+        );
+    }
+    catch (error) {
+        return toErrorResponse(c, error);
+    }
+}
+
+async function readGroupTopologyViewRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        const groupRef = toGroupRef(c);
+        const guest = await readRoomGuestRequest(c.req, groupRef);
+        const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
+        if (guest) {
+            if (!await availableGuestSnapshot(snapshot, deps.now(), deps.isTemporaryGroupAvailable)) {
+                throw authorizationDenied('Event access has ended.');
+            }
+            assertRoomGuestSeat(guest, snapshot, deps.now());
+        }
+        else {
+            await assertCanReadGroupSnapshot(c.req, deps, snapshot);
+        }
+        return c.json(await deps.topologyQuery.readTopologyView(groupRef));
+    }
+    catch (error) {
+        return toErrorResponse(c, error);
+    }
+}
+
+async function readGroupFormationRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        const groupRef = toGroupRef(c);
+        const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
+        await assertCanReadGroupSnapshot(c.req, deps, snapshot);
+        return c.json(await readGroupFormationView(groupRef, snapshot, deps));
+    }
+    catch (error) {
+        return toErrorResponse(c, error);
+    }
+}
+
+async function readGroupTopologyConfigRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        const groupRef = toGroupRef(c);
+        const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
+        await assertCanReadGroupSnapshot(c.req, deps, snapshot);
+        return c.json(await deps.topologyQuery.readConfig(groupRef));
+    }
+    catch (error) {
+        return toErrorResponse(c, error);
+    }
+}
+
+async function writePutTopologyConfigRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
 ): Promise<Response> {
     try {
         const { authSession, groupRef } = await assertCanManageGroupRef(
-            context.req,
-            dependencies,
-            toGroupRef(context)
+            c.req,
+            deps,
+            toGroupRef(c)
         );
-        const body = await readJsonBody(context, decodePutTopologyOverrideBody);
-        return context.json(
+        const body = await readJsonBody(c, decodePutTopologyConfigBody);
+        return c.json(
             await writeTopologyAppInboxCommand({
-                dependencies,
+                dependencies: deps,
                 authSession,
                 groupRef,
-                requestId: requireRequestId(context, body.raw),
-                traceId: readApiRequestTraceId(context),
+                requestId: requireRequestId(c, body.raw),
+                traceId: readApiRequestTraceId(c),
+                payload: { operation: 'putConfig', config: body.value.config }
+            })
+        );
+    }
+    catch (error) {
+        return toMutationErrorResponse(c, error);
+    }
+}
+
+async function writeDeleteTopologyConfigRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        const { authSession, groupRef } = await assertCanManageGroupRef(
+            c.req,
+            deps,
+            toGroupRef(c)
+        );
+        const body = await readOptionalJsonBody<JsonWireValue>(c, {}, (value) => value);
+        return c.json(
+            await writeTopologyAppInboxCommand({
+                dependencies: deps,
+                authSession,
+                groupRef,
+                requestId: requireRequestId(c, body.raw),
+                traceId: readApiRequestTraceId(c),
+                payload: { operation: 'deleteConfig', target: 'config' }
+            })
+        );
+    }
+    catch (error) {
+        return toMutationErrorResponse(c, error);
+    }
+}
+
+async function readGroupTopologyOverrideRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        const groupRef = toGroupRef(c);
+        const snapshot = await readCurrentGroupSnapshot(groupRef, deps);
+        await assertCanReadGroupSnapshot(c.req, deps, snapshot);
+        return c.json(await deps.topologyQuery.readOverride(groupRef) ?? {});
+    }
+    catch (error) {
+        return toErrorResponse(c, error);
+    }
+}
+
+async function writePutTopologyOverrideRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        const { authSession, groupRef } = await assertCanManageGroupRef(
+            c.req,
+            deps,
+            toGroupRef(c)
+        );
+        const body = await readJsonBody(c, decodePutTopologyOverrideBody);
+        return c.json(
+            await writeTopologyAppInboxCommand({
+                dependencies: deps,
+                authSession,
+                groupRef,
+                requestId: requireRequestId(c, body.raw),
+                traceId: readApiRequestTraceId(c),
+                payload: toPutTopologyOverridePayload(body.value)
+            })
+        );
+    }
+    catch (error) {
+        return toMutationErrorResponse(c, error);
+    }
+}
+
+/** An absolute expiry wins over a relative ttl, so the command carries only the one the request chose. */
+function toPutTopologyOverridePayload(body: PutTopologyOverrideBody): TopologyAppInboxRequestPayload {
+    return {
+        operation: 'putOverride',
+        config: body.config,
+        ttlMs: body.expiresAtEpochMs === undefined ? body.ttlMs ?? null : null,
+        expiresAtEpochMs: body.expiresAtEpochMs ?? null
+    };
+}
+
+async function writeDeleteTopologyOverrideRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        const { authSession, groupRef } = await assertCanManageGroupRef(
+            c.req,
+            deps,
+            toGroupRef(c)
+        );
+        const body = await readOptionalJsonBody<JsonWireValue>(c, {}, (value) => value);
+        return c.json(
+            await writeTopologyAppInboxCommand({
+                dependencies: deps,
+                authSession,
+                groupRef,
+                requestId: requireRequestId(c, body.raw),
+                traceId: readApiRequestTraceId(c),
+                payload: { operation: 'deleteOverride', target: 'override' }
+            })
+        );
+    }
+    catch (error) {
+        return toMutationErrorResponse(c, error);
+    }
+}
+
+async function writeReconfigureTopologyRoute(
+    c: Context,
+    deps: GraphTopologyRouteDependencies
+): Promise<Response> {
+    try {
+        const { authSession, groupRef } = await assertCanManageGroupRef(
+            c.req,
+            deps,
+            toGroupRef(c)
+        );
+        const body = await readOptionalJsonBody(c, {}, decodeReconfigureTopologyBody);
+        return c.json(
+            await writeTopologyAppInboxCommand({
+                dependencies: deps,
+                authSession,
+                groupRef,
+                requestId: requireRequestId(c, body.raw),
+                traceId: readApiRequestTraceId(c),
                 payload: {
-                    operation: 'putOverride',
-                    config: body.value.config,
-                    ttlMs: body.value.expiresAtEpochMs === undefined ? body.value.ttlMs ?? null : null,
-                    expiresAtEpochMs: body.value.expiresAtEpochMs ?? null
+                    operation: 'reconfigureTopology',
+                    requestOptions: body.value.options ?? {},
+                    publish: body.value.publish ?? true
                 }
             })
         );
     }
     catch (error) {
-        return toMutationErrorResponse(context, error);
+        return toMutationErrorResponse(c, error);
     }
 }
 
@@ -543,7 +611,7 @@ async function writeTopologyAppInboxCommand(
         requestId: input.requestId,
         payload: input.payload
     });
-    return await input.dependencies.processTopologyAppInbox(input.authSession, {
+    return await input.dependencies.writeTopologyAppInbox(input.authSession, {
         operation: input.payload.operation,
         requestId: input.requestId,
         traceId: input.traceId,
@@ -564,12 +632,12 @@ async function writeTopologyAppInboxCommand(
     });
 }
 
-export async function processTopologyAppInbox(
+export async function writeTopologyAppInbox(
     service: GraphTopologyAppInboxService,
     authority: IssuedAuthSession,
     reservation: TopologyInboxService.HttpCommandReservation
 ): Promise<TopologyAppInboxResult> {
-    const result = await service.processAuthenticatedHttpEntryUntilCompletionResult(
+    const result = await service.writeAuthenticatedHttpEntryUntilCompletionResult(
         reservation,
         authority
     );

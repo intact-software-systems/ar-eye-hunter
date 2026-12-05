@@ -24,7 +24,7 @@ import { TestResourceInbox, TestResourceInboxResults } from '../app-inbox/test-s
 import type { AppInboxTestDatabase } from '../app-inbox/test-support/app-inbox-test-database.ts';
 import { createAppInboxTestDatabase } from '../app-inbox/test-support/app-inbox-test-database.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/test-app-inbox-finished-retention.ts';
-import { createAutoAuthorizingClientStateService, processAppInbox } from './app-client-inbox-mutation-test-harness.ts';
+import { createAutoAuthorizingClientStateService, writeAppInbox } from './app-client-inbox-mutation-test-harness.ts';
 import { TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from './client-state-test-runtime.ts';
 import { LIVE_WS_CONNECTION_HOLDER_LEASES } from './connection-holder/test-support/test-ws-connection-holder.ts';
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from './test-disconnected-session-retention.ts';
@@ -138,11 +138,11 @@ function createRollbackDatabase(input: RollbackDatabaseInput): AppInboxTestDatab
     return database;
 }
 
-export function processRollbackMutation(
+export function writeRollbackMutation(
     harness: RollbackHarness
 ): Promise<Either<AppInboxFailure, ClientStateWritten>> {
     const connectedAtEpochMs = Date.now();
-    return processAppInbox<ClientSessionConnectAppInboxPayload>(harness.service, harness.reader, {
+    return writeAppInbox<ClientSessionConnectAppInboxPayload>(harness.service, harness.reader, {
         type: AppInboxType.CLIENT_SESSION_CONNECT,
         ...harness.key,
         senderId: 'alice',

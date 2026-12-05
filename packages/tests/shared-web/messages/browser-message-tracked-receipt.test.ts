@@ -39,10 +39,12 @@ import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbou
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { drainUntil } from '../../shared/advance-until.ts';
 import {
     acknowledgeAtOrigin,
     createOriginSnapshot,
@@ -271,7 +273,8 @@ describe('the receipt an RTC send tracks reaches its handle (R-S3a-4)', () => {
             }
         }));
 
-        await vi.advanceTimersByTimeAsync(0);
+        // The admission signs the room send with real WebCrypto, which fake time does not run.
+        await drainUntil(() => handle.lifecycle().evidence.admittedAtMs !== undefined);
 
         expect(handle.lifecycle().evidence.admittedAtMs).toBeDefined();
         expect(handle.lifecycle()).toMatchObject({ receiptAlgo: 'hop' });
@@ -754,6 +757,7 @@ async function createWsClient(
 
 function createRegistry(): BrowserRallarDeliveryRegistry {
     const registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         ...BROWSER_DELIVERY_RETENTION,
         cancel: () => {}

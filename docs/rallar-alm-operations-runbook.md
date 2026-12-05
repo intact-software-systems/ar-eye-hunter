@@ -31,6 +31,13 @@ session: a bearer token and the `x-client-id` header of a client named in `AUTH_
 - `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
 - `almCapacity.counts`: what each capacity limit would refuse, counted and not enforced
   ([Capacity counters](#capacity-counters)).
+- `appOutbox.exhaustedRowsByType`: the outbox rows whose last attempt (of 20) failed, by the type of work they
+  carry, such as `GROUP_PRESENCE_SUMMARY`; each is also logged once as `Outbox row exhausted its attempts` with its
+  type, queue and attempt count. A counted row's work is not done and nothing retries it: for a presence summary,
+  members keep their summary until the room's next presence or membership change. The count is held in memory, so
+  a restart resets it and each instance counts only the rows it ran; a row whose lease ran out on its last attempt
+  is not counted. A count that rises means that work fails on every attempt: read the logged failures of that
+  type, then check database availability and the instance's load.
 - `alm.deliveredMarkers`: the unexpired delivered markers in the shared inbound store. This one is
   read from the database, so it is the same on every instance.
 
@@ -400,7 +407,15 @@ On the server:
 - Always on, with no switch: the receipt losses, the park losses, the receipt diagnostics of the
   last 256 messages, and the WS delivery and outbound diagnostics, which feed the group formation
   metrics (`wsLiveResend`, `wsOutboundRejectedWorkCount`;
-  [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)).
+  [`create-api-v1-runtime.ts`](../apps/api-v1/src/composition/create-api-v1-runtime.ts)), and
+  `wsRoomPublicationNoRecipientCount`
+  ([`create-default-rallar-server.ts`](../apps/api-v1/src/composition/create-default-rallar-server.ts)).
+  `wsRoomPublicationNoRecipientCount` counts the room publications sent live-only (fanout
+  `live-only`, not through the outbox) whose audience, when the WS server read it, named no
+  session but the sender's own, so they reached nobody else; only a server with `database.pubSub`
+  `postgres` publishes live notices and counts them, and a room publication sent on the outbox is
+  never counted. It is non-zero in normal use, as a member alone in a room sends to nobody else, so
+  it explains a missing delivery after the fact and is no alarm.
 - The middleware accepts an inbound diagnostics sink (`wsInboundDiagnostics` in
   [`rallar-middleware-construction.ts`](../packages/shared-server/rallar-system/middleware/rallar-middleware-construction.ts)),
   but api-v1 wires none, and no setting turns it on.
@@ -414,6 +429,7 @@ In the browser, an application passes diagnostics ports with
 - `storage`: every ALM storage event (`ALStorageEvent`); it replaces `onStorageReset`.
 - `signalingDiagnostics`: RTC signalling.
 - `groupStateDiagnostics`: each change of the group cache.
+- `serverClockDiagnostics`: each failed server-clock renewal attempt.
 - `indexedDbOperationObserver`: IndexedDB operations.
 
 `transportFaultPort` and `submissionReadinessFaultPort` in the same input inject faults for tests;
@@ -425,6 +441,14 @@ the durable lane: `committed` by its own commit, or `retained` as a pending `end
 any later batch runs first (#999, D790). An end that found nothing to end states nothing, and so
 does a memory lane's. A runtime composed without stores has a memory-backed durable lane, which
 states it for an end that does not outlive the runtime.
+
+`held-send-expired` (outbound) is stated once per message by a browser lane when a send it released
+held, or for a retry, reached the message deadline, before the lane claimed it again or during the
+attempt of that claim; the handle settles `expired`. A copy the lane never held, released after
+the statement, can state it a second time. Check what held it: the carrier that answered `not-ready`
+(an RTC channel not open, a WS socket not ready), the authority that was not ready (`effectKind`
+`admit-message` or `dequeue-message`), or, for a send waiting to retry, the attempts before it that
+failed or threw (their `attempt-settled` facts with `willRetry`). The WS server's lane never states it.
 
 ## Deploys
 

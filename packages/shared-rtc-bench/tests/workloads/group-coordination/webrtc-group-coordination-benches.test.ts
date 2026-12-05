@@ -9,7 +9,6 @@ import type { RtcBaselineResult, RtcBaselineSampleDto } from '../../../baseline/
 import { decodeRtcBaselineWorkerSamples } from '../../../baseline/runtime/create-rtc-baseline-bun-acceptance.ts';
 import * as CacheFallback from '../../../workloads/group-coordination/webrtc-group-cache-fallback-bench.ts';
 import * as PeerOwners from '../../../workloads/group-coordination/webrtc-group-manager-peer-owners-bench.ts';
-import * as ManagerState from '../../../workloads/group-coordination/webrtc-group-manager-state-bench.ts';
 import * as Heartbeat from '../../../workloads/group-coordination/webrtc-heartbeat-callback-churn-bench.ts';
 import { toRuntimeObservation } from '../../baseline/observation/rtc-performance-observation-fixture.ts';
 
@@ -259,85 +258,6 @@ describe('RTC-B04 group cache fallback worker', () => {
     });
 });
 
-const managerState = {
-    fixture: createWorkerFixture('group-manager-state', [
-        '--rtc-clients=5000',
-        '--rtc-desired=1000',
-        '--rtc-lookups=20'
-    ]),
-    result: {
-        durationMs: 2,
-        clientCount: 5000,
-        desiredPeerCount: 1000,
-        lookups: 20,
-        keysCalls: 20,
-        readCalls: 100000,
-        onlineDesiredPeerCount: 1000,
-        onlinePeerCount: 5000
-    } satisfies ManagerState.WebRtcGroupManagerStateResult
-};
-
-describe('RTC-B04 group manager state worker', () => {
-    const { fixture, result } = managerState;
-
-    it('emits canonical subprocess samples for real state lookups at the fixed workload size', () => {
-        const samples = readAcceptedSubprocessSamples(
-            'webrtc-group-manager-state-bench.ts',
-            fixture
-        );
-        expectPassedSamples(samples, fixture, ['durationMs']);
-        for (const sample of samples) {
-            expect(sample.rawEvidence).toMatchObject({
-                clientCount: 5000,
-                desiredPeerCount: 1000,
-                lookups: 20,
-                keysCalls: 20,
-                readCalls: 100000,
-                onlineDesiredPeerCount: 1000,
-                onlinePeerCount: 5000
-            });
-        }
-    });
-
-    it('rejects malformed workers and stops after invalid state evidence', async () => {
-        expectRejectedWorkerMutations(
-            ManagerState.parseWebRtcGroupManagerStateArguments,
-            fixture,
-            [
-                ['--rtc-clients=5000', '--rtc-clients=05000'],
-                ['--rtc-desired=1000', '--rtc-desired=01000'],
-                ['--rtc-lookups=20', '--rtc-lookups=020']
-            ]
-        );
-        let executions = 0;
-        await expectFirstFailureStopsAcceptedWorker(
-            fixture,
-            () =>
-                ManagerState.runWebRtcGroupManagerStateAcceptedSamples({
-                    worker: readAcceptedWorker(
-                        ManagerState.parseWebRtcGroupManagerStateArguments(fixture.arguments)
-                    ),
-                    run: () => {
-                        executions += 1;
-                        return { ...result, onlinePeerCount: 999 };
-                    }
-                }),
-            () => executions
-        );
-        await expectNonFiniteNumbersRejected(
-            fixture,
-            createNonFiniteMutations(result, Object.keys(result) as (keyof typeof result)[]),
-            (invalidResult) =>
-                ManagerState.runWebRtcGroupManagerStateAcceptedSamples({
-                    worker: readAcceptedWorker(
-                        ManagerState.parseWebRtcGroupManagerStateArguments(fixture.arguments)
-                    ),
-                    run: () => invalidResult
-                })
-        );
-    });
-});
-
 const peerOwners = {
     fixture: createWorkerFixture('group-manager-peer-owners', [
         '--rtc-groups=1000',
@@ -474,7 +394,6 @@ it('keeps one-item direct diagnostics import-safe, nested, and overwrite-capable
             '--matching-versions=1',
             '--lookups=1'
         ],
-        ['webrtc-group-manager-state-bench.ts', '--clients=1', '--desired=1', '--lookups=1'],
         [
             'webrtc-group-manager-peer-owners-bench.ts',
             '--groups=1',
@@ -509,16 +428,6 @@ it('preserves first-match permissive Number grammar for every group diagnostic',
             ...common
         ]),
         { input: { snapshots: 1.5, matchingVersions: Number.NaN, lookups: 3 }, runs: 6.5 }
-    );
-    expectDiagnosticArguments(
-        ManagerState.parseWebRtcGroupManagerStateArguments([
-            '--clients=1.5',
-            '--clients=2',
-            '--desired=NaN',
-            '--lookups=3',
-            ...common
-        ]),
-        { input: { clients: 1.5, desired: Number.NaN, lookups: 3 }, runs: 6.5 }
     );
     expectDiagnosticArguments(
         PeerOwners.parseWebRtcGroupManagerPeerOwnersArguments([

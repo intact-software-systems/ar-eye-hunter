@@ -33,6 +33,7 @@ import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schem
 import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_RECEIPT_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { AL_DELIVERY_ADMITTED_STATES } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { validateRallarWsUserTopicId } from '@shared/api/rallar-validation.ts';
+import { RALLAR_CRDT_ROOM_TOPIC_ID, RALLAR_CRDT_UPDATE_TYPE_ID } from '@shared/crdt/crdt-types.ts';
 
 import { CONFORMANCE_BARRIERED_SETTLE, toConformanceInput } from './alm-conformance-test-input.ts';
 import { isReshapeRequest } from './describe-declared-start-states.ts';
@@ -64,6 +65,13 @@ const RECEIPTED_AUDIENCE_KEYS_BY_CARRIER = {
         'unsigned-ack-refused',
         'frozen-audience-membership'
     ]
+} as const;
+
+/** One ordering track across the hand-over to WS runs on three agents over the fallback carrier alone. */
+const HAND_OVER_THREE_AGENT_KEYS_BY_CARRIER = {
+    ws: [],
+    rtc: [],
+    'rtc-with-ws-fallback': ['hand-over-mid-stream']
 } as const;
 
 /** The membership fence runs where one hop judges the roster; its rejection only where the server does. */
@@ -131,10 +139,20 @@ const GRANTED_RTC_TWO_AGENT_KEYS = [
 ] as const;
 
 /**
- * The topic-policy cells send on the granted topic from a members connect, on every carrier: the page refuses each
- * send at its origin. They run on the two-agent pages after the granted rtc two-agent cells.
+ * The topic-policy cells send from a members connect, on every carrier: the page refuses each send at its origin. They
+ * run on the two-agent pages after the granted rtc two-agent cells.
  */
-const TOPIC_POLICY_KEYS = ['granted-topic-send-without-grant', 'live-publication-on-outbox-topic'] as const;
+const TOPIC_POLICY_KEYS = [
+    'granted-topic-send-without-grant',
+    'live-publication-on-outbox-topic',
+    'payload-over-declared-topic-limit'
+] as const;
+
+/**
+ * The topic-policy cell whose refused send names the CRDT update topic and type, the declared payload limit of the
+ * lane's server that is under the page's own.
+ */
+const DECLARED_LIMIT_KEY = 'payload-over-declared-topic-limit';
 
 /** The granted three-agent cells that keep the room's default topology. */
 const GRANTED_RTC_ROOM_KEYS = [
@@ -248,11 +266,13 @@ function toAdmissionOutcomeTypeIds(contains: string | undefined): readonly strin
  * A cell's topics: the world cells' own app topic, the granted one of the subscription and granted rtc cells, or the
  * members one.
  */
-function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'topic-policy' | 'members' {
+function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'topic-policy' | 'declared-limit' | 'members' {
     return scenario.scenarioId === 'world-routing' || scenario.scenarioId === 'room-less-unicast-receipt'
         ? 'world'
         : scenario.scenarioId.startsWith('subscription-') || scenario.scenarioId.startsWith('granted-rtc-')
         ? 'granted'
+        : scenario.scenarioId === DECLARED_LIMIT_KEY
+        ? 'declared-limit'
         : TOPIC_POLICY_KEYS.some((key) => key === scenario.scenarioId)
         ? 'topic-policy'
         : 'members';
@@ -418,6 +438,8 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'fallback-within-deadline',
         'receipt-exhausted-fallback',
         'no-fallback-after-deadline',
+        'hand-over-ws-leg-reorder',
+        'hand-over-track-order',
         'ws-unicast-receipt',
         'unicast-fallback',
         'server-command-refused-at-call',
@@ -558,9 +580,11 @@ describe('alm-conformance recipe family', () => {
                     // The paced list-isolation cell sits among the paced cells, the one of them with a second recipient;
                     // the server-ordered entry cell sits beside the server-originated one, with the principal's sibling.
                     ...SCENARIO_KEYS_BY_CARRIER[carrier].flatMap((key) => toInterleavedRoles(key).map((role) => `alm-${carrier}-${key}-${role}`)),
-                    ...[...RECEIPTED_AUDIENCE_KEYS_BY_CARRIER[carrier], ...MEMBERSHIP_FENCE_KEYS_BY_CARRIER[carrier]].flatMap((key) =>
-                        ['sender', 'receiver', 'recipient-b'].map((role) => `alm-${carrier}-${key}-${role}`)
-                    ),
+                    ...[
+                        ...RECEIPTED_AUDIENCE_KEYS_BY_CARRIER[carrier],
+                        ...MEMBERSHIP_FENCE_KEYS_BY_CARRIER[carrier],
+                        ...HAND_OVER_THREE_AGENT_KEYS_BY_CARRIER[carrier]
+                    ].flatMap((key) => ['sender', 'receiver', 'recipient-b'].map((role) => `alm-${carrier}-${key}-${role}`)),
                     ...[...AUDIENCE_KEYS, ...(carrier === 'rtc' ? [GRANTED_RTC_PRINCIPAL_KEY] : [])].flatMap((key) =>
                         ['sender', 'receiver', 'sibling'].map((role) => `alm-${carrier}-${key}-${role}`)
                     ),
@@ -601,6 +625,7 @@ describe('alm-conformance recipe family', () => {
             'reply-first-wins',
             'paced-isolation-lists',
             'repair-exhausted',
+            'hand-over-mid-stream',
             ...GRANTED_RTC_THREE_AGENT_KEYS,
             ...ROOM_RTC_KEYS,
             'receipted-relay-path',
@@ -761,10 +786,12 @@ describe('alm-conformance recipe family', () => {
                     .flatMap((recipe) => recipe.commands.flatMap(toRoutedTypeIds));
 
                 const pairTypeId = `alm.conformance.${carrier}.${scenario.scenarioKey}`;
+                // The declared-limit cell's refused send names the CRDT update type, whose declaration states the limit.
+                const sentTypeIds = scenario.scenarioKey === DECLARED_LIMIT_KEY ? [RALLAR_CRDT_UPDATE_TYPE_ID] : [];
 
                 expect(routed.length).toBeGreaterThan(0);
                 // A cell's cues may travel on a type of their own, which is still the pair's.
-                expect(new Set(routed.filter((typeId) => typeId !== `${pairTypeId}-cues`))).toEqual(new Set([pairTypeId]));
+                expect(new Set(routed.filter((typeId) => typeId !== `${pairTypeId}-cues`))).toEqual(new Set([pairTypeId, ...sentTypeIds]));
             }
         }
     });
@@ -796,7 +823,7 @@ describe('alm-conformance recipe family', () => {
         }
     });
 
-    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic, the granted cells over the granted topic and the topic-policy cells from a members connect onto it', () => {
+    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic, the granted cells over the granted topic, the topic-policy cells from a members connect onto it, and the declared-limit cell onto the CRDT topic', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const scenarios = createAlmConformanceRecipes(toConformanceInput(carrier));
             const topicIdsOf = (cell: ReturnType<typeof toTopicCell>) =>
@@ -813,8 +840,10 @@ describe('alm-conformance recipe family', () => {
             expect(new Set(topicIdsOf('granted'))).toEqual(new Set([GRANTED_TOPIC_ID, CONFORMANCE_TOPIC_ID]));
             // A topic-policy cell's connect declares the members topic, and its refused send names the granted one.
             expect(new Set(topicIdsOf('topic-policy'))).toEqual(new Set([CONFORMANCE_TOPIC_ID, GRANTED_TOPIC_ID]));
+            // The declared-limit cell's connect declares the members topic, and its refused send names the CRDT one.
+            expect(new Set(topicIdsOf('declared-limit'))).toEqual(new Set([CONFORMANCE_TOPIC_ID, RALLAR_CRDT_ROOM_TOPIC_ID]));
         }
-        for (const topicId of [CONFORMANCE_TOPIC_ID, WORLD_TOPIC_ID, GRANTED_TOPIC_ID]) {
+        for (const topicId of [CONFORMANCE_TOPIC_ID, WORLD_TOPIC_ID, GRANTED_TOPIC_ID, RALLAR_CRDT_ROOM_TOPIC_ID]) {
             expect(validateRallarWsUserTopicId(topicId).errors).toEqual([]);
         }
     });
@@ -956,6 +985,8 @@ describe('alm-conformance recipe family', () => {
             'not-yet-in-sync',
             'receipt-exhausted-fallback',
             'no-fallback-after-deadline',
+            'hand-over-ws-leg-reorder',
+            'hand-over-track-order',
             'ws-unicast-receipt',
             'unicast-fallback',
             'server-command-refused-at-call',
@@ -1402,6 +1433,7 @@ describe('alm-conformance recipe family', () => {
                                     expectedRecipientPeerIds: lists.expected,
                                     confirmedRecipientPeerIds: lists.confirmed,
                                     unconfirmedRecipientPeerIds: lists.unconfirmed,
+                                    refusedRecipientPeerIds: [],
                                     outsideAudienceRecipientPeerIds: []
                                 }
                             }
@@ -1906,7 +1938,17 @@ describe('alm-conformance recipe family', () => {
             // Both origins of each gap renewal cell hold their own second send.
             ...RELAYED_GAP_RENEWAL_KEYS.flatMap((key) => ['sender', 'receiver'].map((role) => `rtc ${key} ${role} alm-rtc-${key}-${role}-hold-rtc`)),
             'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-rtc',
-            'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-ws'
+            'rtc-with-ws-fallback ordering-resync sender alm-rtc-with-ws-fallback-ordering-resync-sender-hold-ws',
+            // The WS-leg reorder holds send 2 on both legs, then send 3 on its RTC leg alone.
+            ...['hold-rtc', 'hold-ws', 'hold-3-rtc'].map((hold) =>
+                `rtc-with-ws-fallback hand-over-ws-leg-reorder sender alm-rtc-with-ws-fallback-hand-over-ws-leg-reorder-sender-${hold}`
+            ),
+            // The track-order cell holds send 2 on RTC, then RTC at its watermark for send 3, in a room of two pages.
+            ...['hold-2-3-rtc', 'hold-backpressure'].map((hold) =>
+                `rtc-with-ws-fallback hand-over-track-order sender alm-rtc-with-ws-fallback-hand-over-track-order-sender-${hold}`
+            ),
+            // The mid-stream hand-over holds sends 4 to 6 on their RTC leg alone, once send 3 was acknowledged.
+            'rtc-with-ws-fallback hand-over-mid-stream sender alm-rtc-with-ws-fallback-hand-over-mid-stream-sender-hold-4-5-6-rtc'
         ]);
         expect(uncovered).toEqual([]);
     });

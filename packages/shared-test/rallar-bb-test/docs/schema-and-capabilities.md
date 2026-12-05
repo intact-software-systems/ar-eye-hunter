@@ -811,18 +811,25 @@ unrewritten. No hosted manifest carries them.
 
 The topic-policy conformance scenarios (`scenarios/topic-policy/`, two-agent, full scope, on every carrier the
 carrier matrix names) prove that the sender's page asks the topic policy the API server advertises in `/api/config`
-before any carrier takes a send on `room.alm-conformance-granted`. Their connects declare no granted selector, so each
-send's channel is a members one. No hosted manifest carries them.
+before any carrier takes a send. Their connects declare no granted selector, so each send's channel is a members one.
+No hosted manifest carries them.
 
-- `granted-topic-send-without-grant`: the receiver, which owns the room, revokes every permission of its own on the
-  topic, waits until its page applied the revoke, and sends once (`ack: 'none'`) over the cell's carrier. The page
-  refuses it at the origin: `rejected`, `failure: { kind: 'refused', reason: 'no-publish-grant' }`, `attempts` 0. The
-  sender page receives no copy.
+- `granted-topic-send-without-grant`: the receiver, which owns the room, revokes every permission of its own on
+  `room.alm-conformance-granted`, waits until its page applied the revoke, and sends once (`ack: 'none'`) on it over
+  the cell's carrier. The page refuses it at the origin: `rejected`,
+  `failure: { kind: 'refused', reason: 'no-publish-grant' }`, `attempts` 0. The sender page receives no copy.
 - `live-publication-on-outbox-topic`: the sender publishes once on the paced cells' live channel (`purpose: 'live'`,
-  one retained) onto the topic, whose fanout on the lane's API server is `outbox`, over the cell's carrier. The page
-  asks the fanout before the topic's participation, so the sender needs no grant, and refuses the send before it is
-  staged: `rejected`, `failure: { kind: 'refused', reason: 'unsupported' }`, `attempts` 0. The receiver receives no
-  copy.
+  one retained) onto `room.alm-conformance-granted`, whose fanout on the lane's API server is `outbox`, over the
+  cell's carrier. The page asks the fanout before the topic's participation, so the sender needs no grant, and refuses
+  the send before it is staged: `rejected`, `failure: { kind: 'refused', reason: 'unsupported' }`, `attempts` 0. The
+  receiver receives no copy.
+- `payload-over-declared-topic-limit`: the sender sends once (`ack: 'none'`) on `room.crdt` with type
+  `rallar.crdt.update.v1`, whose declaration on the lane's API server states a `maxPayloadBytes` of 16 KiB (its CRDT
+  sync types state 64 KiB, the page's own limit), over the cell's carrier, with a payload over that limit and under
+  the page's own 64 KiB. The page refuses it at the origin:
+  `rejected`, `failure: { kind: 'refused', reason: 'oversized' }`, `attempts` 0, so no CRDT handler of the server sees
+  it. The receiver only connects: the update topic's fanout is `none` and no receiver page opens its type, so it
+  asserts no absence.
 
 `receipted-relay-path` (`scenarios/relay-path/`, three-agent, `rtc`, full scope)
 sends a non-granted receipted multicast through the forced path. The receiver owns
@@ -1291,7 +1298,8 @@ its current lifecycle without waiting. The shared states are `submitted`,
 Carrier settlements update the handle directly. Observations include
 `submitted`, `attempts`, `attemptOutcomes`, `attemptCarriers`, `relayRejection`, `carrierFallback`, `failure`,
 `receiptMode`, `confirmedHopPeerIds`, `unconfirmedHopPeerIds`, `expectedRecipientPeerIds`,
-`confirmedRecipientPeerIds`, `unconfirmedRecipientPeerIds`, `outsideAudienceRecipientPeerIds`, `reason`,
+`confirmedRecipientPeerIds`, `unconfirmedRecipientPeerIds`, `refusedRecipientPeerIds`,
+`outsideAudienceRecipientPeerIds`, `reason`,
 `attemptRefusalReasons`, `backpressured`, `enqueued`, and `durabilityDowngrade` (`{ requested, cause }`, present
 only on a send its channel downgraded to volatile because storage could not hold it). `attempts` counts every attempt
 row, including a carrier admission that never reached the transport: an `unroutable`
@@ -1305,9 +1313,11 @@ Under `receiver` the recipient lists count the frozen logical audience:
 `expectedRecipientPeerIds` is that audience (never the origin), and
 `acknowledged` means every one of them confirmed. A granted RTC publication also
 lists in `outsideAudienceRecipientPeerIds` the frozen recipients that answered
-`not-subscribed`: its expected list is the confirmed, unconfirmed and outside
-lists together, and it is `acknowledged` once every expected recipient is
-confirmed or outside and one is confirmed. An origin alone in its room is
+`not-subscribed`, and in `refusedRecipientPeerIds` those that refused it in
+their own word (a terminal NACK such as `expired` or `membership-fenced`): its
+expected list is the confirmed, unconfirmed, refused and outside lists together,
+and it is `acknowledged` once every expected recipient is confirmed or outside,
+one is confirmed and none refused. A WS origin's refused list is always empty. An origin alone in its room is
 acknowledged at admission with every recipient list empty. The hop lists are then the
 local hop view of the origin: `confirmedHopPeerIds` are the next hops whose own
 completion ACK arrived, `unconfirmedHopPeerIds` the rest of the next hops the
@@ -1328,7 +1338,8 @@ the send over; `congested`, a carrier at its high watermark with no fallback car
 its `cause` (`missing`, `open-failed`, `quota`, `closed`, `evicted` or
 `transaction-failed`: the durable store wrote nothing), `skipped` with its
 `reason`, `unroutable` with its `reason`, `attempt-failed` with its `outcome`, `receipt-exhausted`
-with its `cause` (`budget`, or `hop-refused` with `hopPeerId` and `nackReason`), or `expired`.
+with its `cause` (`budget`, or `hop-refused` with `refusals`, each `{ peerId, reason }`, every refusal of the
+receipt in the order admitted), or `expired`.
 `reason` keeps the prose; a receipt-less send refused late keeps `transport-accepted` and no failure.
 
 `carrierFallback` is present once the strategy handed an admitted message to its second carrier (D56):

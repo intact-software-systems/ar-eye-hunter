@@ -735,6 +735,7 @@ function toServerReceipt(msgId: string, peerId: string): ALDeliverySettlement {
         expectedRecipientPeerIds: [peerId],
         confirmedRecipientPeerIds: [peerId],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: true,
         traceId: 'trace-browser-granted-channel'
@@ -756,6 +757,7 @@ function toReceiptExhausted(msgId: string, recipients: ExhaustedReceiptRecipient
         atMs: Date.now(),
         mode: 'receiver',
         confirmedPeerIds: [],
+        refusedPeerIds: [],
         unconfirmedPeerIds: recipients.unconfirmedPeerIds,
         outsideAudiencePeerIds: recipients.outsideAudiencePeerIds,
         cause: 'budget',

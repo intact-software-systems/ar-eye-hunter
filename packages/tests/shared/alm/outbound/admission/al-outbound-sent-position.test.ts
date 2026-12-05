@@ -41,6 +41,7 @@ function createMutations(durability: ALStoreDurability): ALOutboundAdmissionMuta
     return new ALOutboundAdmissionMutations({
         namespace: NAMESPACE,
         orderingHeadNamespace: NAMESPACE,
+        supersedenceNamespace: NAMESPACE,
         canonicalScope: 'scope',
         retention: normalizeALRuntimeStoreRetention(),
         supersedenceTrackTtlMs: 60_000,
@@ -172,6 +173,7 @@ describe('the sent-position mutations of one admission', () => {
         const mutations = new ALOutboundAdmissionMutations({
             namespace: NAMESPACE,
             orderingHeadNamespace: SESSION_HEADS,
+            supersedenceNamespace: SESSION_HEADS,
             canonicalScope: 'scope',
             retention: normalizeALRuntimeStoreRetention(),
             supersedenceTrackTtlMs: 60_000,
@@ -219,6 +221,7 @@ describe('the sent-position mutations of one admission', () => {
         const mutations = new ALOutboundAdmissionMutations({
             namespace: NAMESPACE,
             orderingHeadNamespace: SESSION_HEADS,
+            supersedenceNamespace: SESSION_HEADS,
             canonicalScope: 'scope',
             retention: normalizeALRuntimeStoreRetention(),
             supersedenceTrackTtlMs: 60_000,

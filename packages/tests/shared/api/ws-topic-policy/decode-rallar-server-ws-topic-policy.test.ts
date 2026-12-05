@@ -9,7 +9,7 @@ const POLICY = {
     allowImplicitUserTopics: true,
     topics: [
         { topicId: 'app.chat', participation: 'members', fanout: 'none' },
-        { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', fanout: 'outbox' }
+        { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', fanout: 'outbox', maxPayloadBytes: 16_384 }
     ],
     proxyRoutes: [
         { from: { typeId: 'move.v1' }, fanout: 'outbox', suppressDefaultFanout: false },
@@ -23,10 +23,17 @@ describe('decodeRallarServerWsTopicPolicy', () => {
         expect(
             decodeRallarServerWsTopicPolicy({
                 ...POLICY,
-                topics: [{ ...POLICY.topics[0], scope: 'room', maxPayloadBytes: 1_024 }],
+                topics: [{ ...POLICY.topics[0], scope: 'room', serverProducerIds: ['director'] }],
                 proxyRoutes: []
             }).right
         ).toStrictEqual({ ...POLICY, topics: [POLICY.topics[0]], proxyRoutes: [] });
+    });
+
+    it('decodes a policy that states no payload limit, as a server from before the limit was advertised sends', () => {
+        const policy = { ...POLICY, topics: [POLICY.topics[0], { ...POLICY.topics[1], maxPayloadBytes: undefined }] };
+
+        expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right)
+            .toStrictEqual({ ...POLICY, topics: [POLICY.topics[0], omitMaxPayloadBytes(POLICY.topics[1])] });
     });
 
     it('keeps an empty selector field and an empty declared type id, which the server accepts and never matches', () => {
@@ -53,6 +60,11 @@ describe('decodeRallarServerWsTopicPolicy', () => {
         ['a topic without a participation', withTopic({ topicId: 'app.a', fanout: 'none' })],
         ['a topic with an unknown participation', withTopic({ topicId: 'app.a', participation: 'all', fanout: 'none' })],
         ['a topic without a fanout', withTopic({ topicId: 'app.a', participation: 'members' })],
+        [
+            'a topic with a non-number payload limit',
+            withTopic({ topicId: 'app.a', participation: 'members', fanout: 'none', maxPayloadBytes: '1024' })
+        ],
+        ['a topic with a null payload limit', withTopic({ topicId: 'app.a', participation: 'members', fanout: 'none', maxPayloadBytes: null })],
         ['a route that is not an object', withRoute(true)],
         ['a route without a selector', withRoute({ suppressDefaultFanout: false })],
         ['a route with an empty selector', withRoute({ from: {}, suppressDefaultFanout: false })],
@@ -75,4 +87,9 @@ function withTopic(topic: ApiJsonValue): ApiJsonObject {
 
 function withRoute(route: ApiJsonValue): ApiJsonObject {
     return { ...POLICY, proxyRoutes: [POLICY.proxyRoutes[0], route] };
+}
+
+function omitMaxPayloadBytes(topic: RallarServerWsTopicPolicy.Topic): RallarServerWsTopicPolicy.Topic {
+    const { maxPayloadBytes: _omitted, ...rest } = topic;
+    return rest;
 }

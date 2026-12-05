@@ -227,7 +227,7 @@ describe('group HTTP mutation route source shapes', () => {
         const mutated = spliceAt(
             withWrongLiveRemoveTranslation(),
             REMOVE_HANDLER,
-            '      if (false) {\n        dependencies.processGroupAppInbox(\n          authSession,\n          toGroupStateCommand({ operation: \'remove-group-member\' }),\n        );\n      }'
+            '      if (false) {\n        dependencies.writeGroupAppInbox(\n          authSession,\n          toGroupStateCommand({ operation: \'remove-group-member\' }),\n        );\n      }'
         );
         expect(mutated).not.toBe(readFileSync(MEMBERSHIP_ROUTES, 'utf8'));
 
@@ -239,7 +239,7 @@ describe('group HTTP mutation route source shapes', () => {
     it('rejects a correct handoff found only after the handler return', () => {
         const mutated = withWrongLiveRemoveTranslation().replace(
             '        return context.json(written.snapshot);',
-            `        return context.json(written.snapshot);\n        await dependencies.processGroupAppInbox(\n          authSession,\n          toGroupStateCommand({ operation: 'remove-group-member' }),\n        );`
+            `        return context.json(written.snapshot);\n        await dependencies.writeGroupAppInbox(\n          authSession,\n          toGroupStateCommand({ operation: 'remove-group-member' }),\n        );`
         );
         expect(mutated).not.toBe(readFileSync(MEMBERSHIP_ROUTES, 'utf8'));
 
@@ -263,7 +263,7 @@ describe('group HTTP mutation route source shapes', () => {
         const declaredCommand = readFlexibleAnchor(source, commandDeclaration);
         const submission = readFlexibleAnchor(
             source,
-            `written: await dependencies.processGroupAppInbox(authSession, command)
+            `written: await dependencies.writeGroupAppInbox(authSession, command)
 });`
         );
         const mutated = source

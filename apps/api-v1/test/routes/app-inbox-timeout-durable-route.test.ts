@@ -63,7 +63,7 @@ test('HTTP wait timeout leaves its durable AppInbox row eligible', async () => {
                 groupSnapshotCount: 0
             }),
         readClientSnapshot: () => Promise.resolve({ status: 'not-found', source: 'durable' }),
-        processClientAppInbox: async (input) => {
+        writeClientAppInbox: async (input) => {
             return await service.enqueueAndWaitForResult(
                 input,
                 () => {

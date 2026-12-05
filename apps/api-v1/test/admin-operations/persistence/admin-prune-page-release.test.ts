@@ -82,7 +82,7 @@ test('PSQL queue release accepts the exact admin page completed in its deletion 
             now: Date.now,
             readAuthority: () => Promise.resolve({ allowed: true, code: 'allowed' })
         });
-        await worker.processReservedEntry(page);
+        await worker.writeReservedEntry(page);
         const committed = await repository.entries.findAnyByKey(page.key);
         const committedAggregate = await results.findAnyByKey(aggregate.key);
         assert.equal(committed?.status, EntityStatus.COMPLETED);

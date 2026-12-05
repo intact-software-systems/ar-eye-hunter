@@ -68,8 +68,10 @@ test('an idle connection renews bounded server time over its existing socket', a
     console.log('60-second idle clock samples', idle);
     expect(observations).toEqual(Array(6).fill('before'));
     expect(idle.http).toBe(0);
-    expect(idle.websocket).toBeGreaterThanOrEqual(2);
-    expect(idle.websocket).toBeLessThanOrEqual(3);
+    // The connection renews every 15 s (half the 30 s maximum age): renewals at 15, 30 and 45 s always fall inside
+    // the 60 s idle, and the one at 60 s may land inside it too.
+    expect(idle.websocket).toBeGreaterThanOrEqual(3);
+    expect(idle.websocket).toBeLessThanOrEqual(4);
 });
 
 test('a delayed ballot and a returning browser share one room cutoff', async ({ page, browser, baseURL }) => {

@@ -40,6 +40,7 @@ export interface CreateApiV1AdminOperationUseCasesInput {
     readonly readAlmCapacity: ReadAdminRealtime.Options['readAlmCapacity'];
     readonly readAlmInboundLosses: ReadAdminRealtime.Options['readAlmInboundLosses'];
     readonly readCacheSizes: ReadAdminRealtime.Options['readCacheSizes'];
+    readonly readAppOutboxExhaustedRows: ReadAdminRealtime.Options['readAppOutboxExhaustedRows'];
     readonly readAlmDeliveredMarkers: ReadAdminRealtime.Options['readAlmDeliveredMarkers'];
     readonly crdtAdminRepository: RallarCrdtAdminReadRepository;
     readonly appAdminInboxService: PruneApiAdminExpiredData.Options['appAdminInbox'];
@@ -62,7 +63,29 @@ export function createApiV1AdminOperationUseCases(
         sqlBackend: input.databaseMode,
         dbPubSub: input.databasePubSubMode
     });
-    const realtime = new ReadAdminRealtime({
+    const realtime = createAdminRealtimeRead(input);
+    const operations: AdminOperationUseCases = {
+        overview: new ReadAdminOverview({
+            nowEpochMs: input.nowEpochMs,
+            serverId: input.serviceId,
+            readQueues: async (request) => await queues.run(request),
+            readState: async (request) => await state.run(request),
+            readCrdt: async (request) => await crdt.run(request),
+            readSystem: async (request) => await system.run(request),
+            readRealtime: async (request) => await realtime.run(request)
+        }),
+        queues,
+        realtime,
+        state,
+        crdt,
+        system,
+        ...createAdminMaintenanceOperations(input)
+    };
+    return operations;
+}
+
+function createAdminRealtimeRead(input: CreateApiV1AdminOperationUseCasesInput): ReadAdminRealtime {
+    return new ReadAdminRealtime({
         nowEpochMs: input.nowEpochMs,
         serverId: input.serviceId,
         readWebSocketStatus: input.readWebSocketStatus,
@@ -73,23 +96,18 @@ export function createApiV1AdminOperationUseCases(
         readAlmCapacity: input.readAlmCapacity,
         readAlmInboundLosses: input.readAlmInboundLosses,
         readCacheSizes: input.readCacheSizes,
+        readAppOutboxExhaustedRows: input.readAppOutboxExhaustedRows,
         readAlmDeliveredMarkers: input.readAlmDeliveredMarkers
     });
-    const operations: AdminOperationUseCases = {
-        overview: new ReadAdminOverview({
-            nowEpochMs: input.nowEpochMs,
-            serverId: input.serviceId,
-            readQueues: async (request) => await queues.execute(request),
-            readState: async (request) => await state.execute(request),
-            readCrdt: async (request) => await crdt.execute(request),
-            readSystem: async (request) => await system.execute(request),
-            readRealtime: async (request) => await realtime.execute(request)
-        }),
-        queues,
-        realtime,
-        state,
-        crdt,
-        system,
+}
+
+type AdminMaintenanceOperations = Omit<
+    AdminOperationUseCases,
+    'overview' | 'queues' | 'realtime' | 'state' | 'crdt' | 'system'
+>;
+
+function createAdminMaintenanceOperations(input: CreateApiV1AdminOperationUseCasesInput): AdminMaintenanceOperations {
+    return {
         metricsReset: new ResetAdminMetrics({
             nowEpochMs: input.nowEpochMs,
             serverId: input.serviceId,
@@ -124,5 +142,4 @@ export function createApiV1AdminOperationUseCases(
         crdtLifecycle: new UpdateApiAdminCrdtLifecycle(input.crdtAdminMutations),
         crdtErase: new EraseApiAdminCrdt(input.crdtAdminMutations)
     };
-    return operations;
 }

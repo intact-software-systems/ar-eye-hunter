@@ -757,4 +757,8 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
 
         return removed;
     }
+
+    async readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean> {
+        return Temporal.Instant.compare(this.now(), expiryTs) >= 0;
+    }
 }

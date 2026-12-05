@@ -25,6 +25,8 @@ export namespace RallarServerWsTopicDeclarations {
         readonly participation: RallarServerWsTopicParticipation;
         /** Absent: the declarations' `defaultFanout`. */
         readonly fanout?: RallarServerWsFanout;
+        /** The payload resource's UTF-8 byte limit, binding every carrier. Absent: the declaration names none. */
+        readonly maxPayloadBytes?: number;
     }
 
     export interface ProxyRoute {
@@ -43,8 +45,8 @@ export interface RallarServerWsTopicDeclarations {
 }
 
 /**
- * The WS server's topic policy as plain data, with no callback, producer list, payload limit or scope: what a client
- * reads to ask the server's own topic-policy rules before it sends. Each topic states its resolved fanout.
+ * The WS server's topic policy as plain data, with no callback, producer list or scope: what a client reads to ask
+ * the server's own topic-policy rules before it sends. Each topic states its resolved fanout and any declared limit.
  */
 export namespace RallarServerWsTopicPolicy {
     export interface Topic extends RallarServerWsTopicDeclarations.Topic {

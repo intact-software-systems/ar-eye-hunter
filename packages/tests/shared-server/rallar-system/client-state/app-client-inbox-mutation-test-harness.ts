@@ -68,13 +68,13 @@ interface AuthenticatedClientTestCommand {
     readonly requestId: string;
 }
 
-export async function processAppInbox<V>(
+export async function writeAppInbox<V>(
     service: AppClientInboxService,
     reader: InboxQueueReader,
     input: ClientTestEnqueueInput<V>
 ): Promise<Either<AppInboxFailure, ClientStateWritten>> {
     const authority = toTestIssuedAuthority(service, input);
-    const resultPromise = service.processAuthenticatedEntryUntilCompletion(
+    const resultPromise = service.writeAuthenticatedEntryUntilCompletion(
         toAuthenticatedClientTestEnqueue(input, authority),
         authority
     );
@@ -115,12 +115,12 @@ function toTestIssuedAuthority<V>(
     return created;
 }
 
-export async function processAuthenticatedClientMutation<V>(
+export async function writeAuthenticatedClientMutation<V>(
     service: AppClientInboxService,
     input: ClientTestEnqueueInput<V>,
     authority: IssuedAuthSession
 ): Promise<Either<AppInboxFailure, ClientStateWritten>> {
-    return await service.processAuthenticatedEntryUntilCompletion(
+    return await service.writeAuthenticatedEntryUntilCompletion(
         toAuthenticatedClientTestEnqueue(input, authority),
         authority
     );

@@ -27,7 +27,7 @@ export class AuthInboxHandler {
         this.dependencies = dependencies;
     }
 
-    async processAuthMutation(
+    async writeQueuedAuthMutation(
         intent: AuthMutationIntent,
         context: AppInboxMessageContext<AuthMutationResult>
     ): Promise<AuthMutationResult> {

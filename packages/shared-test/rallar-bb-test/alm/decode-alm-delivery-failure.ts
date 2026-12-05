@@ -1,7 +1,7 @@
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimit } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
-import type { ALDeliveryFailure } from '@shared/alm/delivery/al-delivery-failure.ts';
+import type { ALDeliveryFailure, ALDeliveryReceiptRefusal } from '@shared/alm/delivery/al-delivery-failure.ts';
 import type {
     ALDeliveryDurabilityDowngrade,
     ALDeliveryRefusalReason,
@@ -199,17 +199,27 @@ function decodeAlmReceiptExhaustedFailure(
     if (failure.cause !== 'hop-refused') {
         return Either.ofLeft('failure.cause');
     }
-    const hopPeerId = failure.hopPeerId;
-    if (typeof hopPeerId !== 'string') {
-        return Either.ofLeft('failure.hopPeerId');
-    }
-    return decodeAlmFailureKey(ALM_NACK_REASONS, failure.nackReason, 'nackReason')
-        .mapRight((nackReason): ALDeliveryFailure => ({
+    const refusals = Array.isArray(failure.refusals) && failure.refusals.length > 0
+        ? failure.refusals.map(decodeAlmReceiptRefusal)
+        : [Either.ofLeft<string, ALDeliveryReceiptRefusal>('failure.refusals')];
+    const invalid = refusals.find((refusal) => refusal.left !== undefined);
+    return invalid !== undefined
+        ? Either.ofLeft(invalid.left!)
+        : Either.ofRight({
             kind: 'receipt-exhausted',
             cause: 'hop-refused',
-            hopPeerId,
-            nackReason
-        }));
+            refusals: refusals.map((refusal) => refusal.right!)
+        });
+}
+
+function decodeAlmReceiptRefusal(value: unknown): Either<string, ALDeliveryReceiptRefusal> {
+    const refusal = decodeAlmRuntimeRecord(value);
+    if (typeof refusal.peerId !== 'string') {
+        return Either.ofLeft('failure.refusals.peerId');
+    }
+    const peerId = refusal.peerId;
+    return decodeAlmFailureKey(ALM_NACK_REASONS, refusal.reason, 'refusals.reason')
+        .mapRight((reason): ALDeliveryReceiptRefusal => ({ peerId, reason }));
 }
 
 export function decodeAlmDurabilityDowngrade(value: unknown): Either<string, ALDeliveryDurabilityDowngrade> {

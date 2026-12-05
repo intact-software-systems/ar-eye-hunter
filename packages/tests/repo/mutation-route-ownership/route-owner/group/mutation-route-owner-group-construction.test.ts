@@ -22,7 +22,7 @@ describe('group HTTP mutation route construction', () => {
         expect(entry?.type).toBe('GROUP_GUEST_ADMIT');
         if (!entry) throw new Error('Missing guest booking mutation route.');
         const source = readFileSync(entry.sourcePath, 'utf8');
-        const disconnected = source.replace('dependencies.processGuestBooking(', 'dependencies.unrelatedOperation(');
+        const disconnected = source.replace('dependencies.writeGuestBooking(', 'dependencies.unrelatedOperation(');
         expect(disconnected).not.toBe(source);
         expect(validateMutationRouteInventory(MUTATION_ROUTE_INVENTORY, { sourceOverrides: new Map([[entry.sourcePath, disconnected]]) }))
             .toEqual(expect.arrayContaining([expect.stringContaining(entry.entrypoint)]));
@@ -31,8 +31,8 @@ describe('group HTTP mutation route construction', () => {
     it('traces the single Quick Join route to its dedicated AppInbox owner', () => {
         expect(MUTATION_ROUTE_INVENTORY.find((entry) => entry.type === 'GROUP_QUICK_JOIN')).toMatchObject({
             sourcePath: QUICK_JOIN_ROUTE,
-            enqueueMarker: 'processQuickJoin',
-            owner: 'GroupStateInboxService.processQuickJoin'
+            enqueueMarker: 'writeQuickJoin',
+            owner: 'GroupStateInboxService.writeQueuedQuickJoin'
         });
         expect(validateMutationRouteInventory(MUTATION_ROUTE_INVENTORY)).toEqual([]);
     });
@@ -54,7 +54,7 @@ describe('group HTTP mutation route construction', () => {
         {
             name: 'disconnected handler',
             filePath: QUICK_JOIN_ROUTE,
-            before: 'dependencies.processQuickJoin(',
+            before: 'dependencies.writeQuickJoin(',
             after: 'dependencies.unrelatedOperation('
         }
     ])('rejects Quick Join with $name', ({ filePath, before, after }: QuickJoinRouteMutationCase) => {

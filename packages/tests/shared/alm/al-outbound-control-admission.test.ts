@@ -146,6 +146,7 @@ describe('outbound control admission identity', () => {
                         expectedPeerIds: ['receiver'],
                         ackedPeerIds: [],
                         outsideAudiencePeerIds: [],
+                        refusedPeers: [],
                         timeoutMs: 2_000,
                         maxAttempts: 3,
                         attempts: 0,
@@ -774,19 +775,21 @@ describe('outbound control admission identity', () => {
 
             expect(await control.admit(terminalNack(reason), 'peer')).toEqual({ kind: 'committed' });
 
+            // The row stays as the final snapshot of the refusal; the message ended with it.
             expect(await admissionStore.readPendingAck({ originPeerId: 'sender', msgId: 'message' }))
-                .toBeUndefined();
+                .toMatchObject({ refusedPeers: [{ peerId: 'receiver', reason }] });
+            expect((await admissionStore.readStoredMessage('message'))?.ended).toBe(true);
             expect(facts.map((fact) => fact.kind)).toEqual(['acknowledgement', 'receipt-exhausted']);
             expect(facts[1]).toEqual({
                 kind: 'receipt-exhausted',
                 msgId: 'message',
                 mode: 'hop',
                 confirmedPeerIds: [],
-                unconfirmedPeerIds: ['receiver'],
+                refusedPeerIds: ['receiver'],
+                unconfirmedPeerIds: [],
                 outsideAudiencePeerIds: [],
                 cause: 'hop-refused',
-                hopPeerId: 'receiver',
-                nackReason: reason,
+                refusals: [{ peerId: 'receiver', reason }],
                 detail: `Hop receiver refused the message: ${reason}.`,
                 traceId: 'trace-al-outbound-control-admission'
             });
@@ -982,8 +985,7 @@ describe('a relay rejection of a retained send (R-S2c-ii-5)', () => {
             {
                 kind: 'receipt-exhausted',
                 cause: 'hop-refused',
-                hopPeerId: 'ws-server-1',
-                nackReason: 'unauthorized',
+                refusals: [{ peerId: 'ws-server-1', reason: 'unauthorized' }],
                 detail: 'Hop ws-server-1 refused the message: unauthorized.'
             }
         ]);
@@ -1273,6 +1275,7 @@ async function seedObligation(
                     expectedPeerIds: input.expectedPeerIds,
                     ackedPeerIds: input.ackedPeerIds,
                     outsideAudiencePeerIds: [],
+                    refusedPeers: [],
                     timeoutMs: 2000,
                     maxAttempts: 3,
                     attempts: 0,

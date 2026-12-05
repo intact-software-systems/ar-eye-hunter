@@ -10,10 +10,10 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import {
     createAuthorityHarness,
     createResilience,
-    processAuthenticated,
     requireGroupStateResult,
     SCOPE,
     waitForQueueEntry,
+    writeAuthenticated,
     type AuthorityHarness
 } from './group-state-inbox-test-runtime.ts';
 
@@ -27,7 +27,7 @@ describe('group directory listing through AppInbox', () => {
 
         expect(isGroupDirectoryVisible({ snapshot, actor: { principalId: 'guest' } })).toBe(false);
         expect(await quickJoin(harness)).toEqual({ status: 'unavailable' });
-        const joined = await processAs(harness, 'guest', {
+        const joined = await writeAs(harness, 'guest', {
             traceId: 'trace-test-fixture',
             type: AppInboxType.GROUP_JOIN,
             resourceId: 'join-by-link',
@@ -172,7 +172,7 @@ describe('group directory listing through AppInbox', () => {
 });
 
 function createRoom(harness: AuthorityHarness, request: Partial<CreateGroupRequest> = {}) {
-    return processAs(harness, 'owner', {
+    return writeAs(harness, 'owner', {
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_CREATE,
         resourceId: 'create-link-room',
@@ -192,8 +192,8 @@ function createRoom(harness: AuthorityHarness, request: Partial<CreateGroupReque
     });
 }
 
-function processAs(harness: AuthorityHarness, principalId: string, input: AuthenticatedGroupMutationEnqueue) {
-    return processAuthenticated({
+function writeAs(harness: AuthorityHarness, principalId: string, input: AuthenticatedGroupMutationEnqueue) {
+    return writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions[principalId],
@@ -202,7 +202,7 @@ function processAs(harness: AuthorityHarness, principalId: string, input: Authen
 }
 
 async function quickJoin(harness: AuthorityHarness) {
-    const pending = harness.service.processQuickJoinUntilCompletion({
+    const pending = harness.service.writeQuickJoinUntilCompletion({
         traceId: 'trace-test-fixture',
         scope: SCOPE,
         request: { requestId: 'quick-join', includeEmpty: true }
@@ -215,7 +215,7 @@ async function quickJoin(harness: AuthorityHarness) {
 }
 
 function updateRoom(harness: AuthorityHarness, request: UpdateGroupRequest, principalId = 'owner') {
-    return processAs(harness, principalId, {
+    return writeAs(harness, principalId, {
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_UPDATE,
         resourceId: request.requestId,

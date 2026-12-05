@@ -85,6 +85,7 @@ interface MutableGroupFormationMetrics {
     wsEgressBytesByTopicId: Record<string, number>;
     wsOutboundRejectedWorkCount: number;
     wsOutboxNoLocalRecipientCount: number;
+    wsRoomPublicationNoRecipientCount: number;
     rttAcceptedWriteCount: number;
     rttTopologyEffectCount: number;
     wsLiveResend: MutableWsLiveResendCounts;
@@ -166,6 +167,7 @@ function createMutableGroupFormationMetrics(): MutableGroupFormationMetrics {
         wsEgressBytesByTopicId: {},
         wsOutboundRejectedWorkCount: 0,
         wsOutboxNoLocalRecipientCount: 0,
+        wsRoomPublicationNoRecipientCount: 0,
         rttAcceptedWriteCount: 0,
         rttTopologyEffectCount: 0,
         wsLiveResend: {
@@ -243,6 +245,9 @@ function recordWsDelivery(metrics: MutableGroupFormationMetrics, event: WsDelive
             return;
         case 'no-local-recipient':
             metrics.wsOutboxNoLocalRecipientCount += 1;
+            return;
+        case 'room-publication-no-recipient':
+            metrics.wsRoomPublicationNoRecipientCount += 1;
             return;
         case 'live-resend':
             recordWsLiveResend(metrics.wsLiveResend, event);

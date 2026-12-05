@@ -4,7 +4,7 @@ import type {
     RtcTopologyReplayConsumerInput,
     RtcTopologyReplayCursorCasInput,
     RtcTopologyReplayCursorCasResult,
-    RtcTopologyReplayEntryHandler,
+    RtcTopologyReplayEntryStep,
     RtcTopologyReplayPageInput,
     RtcTopologyReplayPageResult,
     RtcTopologyReplayPort
@@ -25,7 +25,7 @@ describe('API RTC topology replay startup', () => {
         });
 
         lifecycle.wake('notification');
-        lifecycle.attach({ entryHandler: entryHandler(), hydrateGap: async () => undefined });
+        lifecycle.attach({ entryStep: entryStep(), hydrateGap: async () => undefined });
         await expect(lifecycle.readiness).resolves.toBeUndefined();
         expect(repository.initializeConsumerInputs).toEqual([]);
         await lifecycle.stop();
@@ -45,7 +45,7 @@ describe('API RTC topology replay startup', () => {
         lifecycle.wake('notification');
         lifecycle.wake('notification');
         lifecycle.wake('local-commit');
-        lifecycle.attach({ entryHandler: entryHandler(), hydrateGap: async () => undefined });
+        lifecycle.attach({ entryStep: entryStep(), hydrateGap: async () => undefined });
         await lifecycle.readiness;
         await lifecycle.whenIdle();
 
@@ -71,7 +71,7 @@ describe('API RTC topology replay startup', () => {
             repository,
             startupBarrier: publisherRegistration.promise
         });
-        lifecycle.attach({ entryHandler: entryHandler(), hydrateGap: async () => undefined });
+        lifecycle.attach({ entryStep: entryStep(), hydrateGap: async () => undefined });
 
         await Promise.resolve();
         expect(repository.initializeConsumerInputs).toEqual([]);
@@ -91,7 +91,7 @@ describe('API RTC topology replay startup', () => {
             repository,
             startupBarrier: publisherRegistration.promise
         });
-        lifecycle.attach({ entryHandler: entryHandler(), hydrateGap: async () => undefined });
+        lifecycle.attach({ entryStep: entryStep(), hydrateGap: async () => undefined });
 
         await lifecycle.stop();
         publisherRegistration.resolve();
@@ -147,8 +147,8 @@ function replayRepository(): RtcTopologyReplayPort & {
     };
 }
 
-function entryHandler(): RtcTopologyReplayEntryHandler {
-    return { handle: async () => ({ status: 'delivered' }) };
+function entryStep(): RtcTopologyReplayEntryStep {
+    return { replay: async () => ({ status: 'delivered' }) };
 }
 
 function deferred<T>() {

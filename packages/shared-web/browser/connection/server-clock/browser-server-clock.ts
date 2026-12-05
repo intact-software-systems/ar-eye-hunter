@@ -1,6 +1,7 @@
 import { Command, CommandTimedOutError } from '@shared/cache/Command.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
+    computeRemoteClockRemainingAgeMs,
     computeRemoteClockWindow,
     type RemoteClockObservation,
     type RemoteClockPolicy,
@@ -37,6 +38,8 @@ export namespace BrowserServerClock {
             | 'invalid-observation'
             | 'discontinuity';
         readonly cause: Error;
+        /** Only a sample that answered with an observation, which the clock then refused, measured a round trip. */
+        readonly roundTripMs?: number;
     }
 }
 
@@ -61,6 +64,19 @@ export class BrowserServerClock {
 
     readWindow(): Either<BrowserServerClock.Failure, RemoteClockWindow> {
         return this.#readCurrentWindow(this.#readMonotonicMs(this.#generation));
+    }
+
+    /** Zero when no observation is held: closing, invalidation and every fault drop it. */
+    readRemainingAgeMs(): number {
+        const observation = this.#observation;
+        if (observation === undefined) {
+            return 0;
+        }
+        const nowMonotonicMs = this.#dependencies.nowMonotonicMs();
+        return Math.max(
+            0,
+            computeRemoteClockRemainingAgeMs({ observation, policy: this.#config.policy, nowMonotonicMs })
+        );
     }
 
     refresh(sample?: BrowserServerClock.Sample): Promise<Either<BrowserServerClock.Failure, RemoteClockWindow>> {
@@ -97,27 +113,15 @@ export class BrowserServerClock {
     ): Promise<Either<BrowserServerClock.Failure, RemoteClockWindow>> {
         const controller = new AbortController();
         this.#controller = controller;
-        const nowMonotonicMs = () => this.#readMonotonicMs(generation);
-        const command = new Command(
-            (signal) =>
-                sample ? sample(signal ?? controller.signal, nowMonotonicMs) : readServerClockSample({
-                    baseUrl: this.#config.baseUrl,
-                    expectedServerPeerId: this.#config.expectedServerPeerId,
-                    signal
-                }, {
-                    fetch: this.#dependencies.fetch,
-                    nowMonotonicMs
-                }),
-            { signal: controller.signal, timeoutMs: this.#config.requestTimeoutMs, maxAttempts: 1 }
-        );
+        const command = this.#createSampleCommand(generation, sample, controller);
         try {
             const result = await command.run();
             if (this.#closed || generation !== this.#generation) {
                 return this.#obsoleteAttempt();
             }
-            return result.fold(
+            return result.fold<Either<BrowserServerClock.Failure, RemoteClockWindow>>(
                 (failure) => Either.ofLeft(failure),
-                (observation) => this.#adoptObservation(observation)
+                (observation) => this.#adoptMeasuredObservation(observation)
             );
         }
         catch (error) {
@@ -134,6 +138,33 @@ export class BrowserServerClock {
                 this.#controller = undefined;
             }
         }
+    }
+
+    #createSampleCommand(
+        generation: number,
+        sample: BrowserServerClock.Sample | undefined,
+        controller: AbortController
+    ): Command<Either<ServerClockReadFailure, RemoteClockObservation>> {
+        const nowMonotonicMs = () => this.#readMonotonicMs(generation);
+        return new Command(
+            (signal) =>
+                sample ? sample(signal ?? controller.signal, nowMonotonicMs) : readServerClockSample({
+                    baseUrl: this.#config.baseUrl,
+                    expectedServerPeerId: this.#config.expectedServerPeerId,
+                    signal
+                }, {
+                    fetch: this.#dependencies.fetch,
+                    nowMonotonicMs
+                }),
+            { signal: controller.signal, timeoutMs: this.#config.requestTimeoutMs, maxAttempts: 1 }
+        );
+    }
+
+    #adoptMeasuredObservation(
+        observation: RemoteClockObservation
+    ): Either<BrowserServerClock.Failure, RemoteClockWindow> {
+        const roundTripMs = observation.responseReceivedAtMonotonicMs - observation.requestStartedAtMonotonicMs;
+        return this.#adoptObservation(observation).mapLeft((failure) => ({ ...failure, roundTripMs }));
     }
 
     #adoptObservation(observation: RemoteClockObservation): Either<BrowserServerClock.Failure, RemoteClockWindow> {

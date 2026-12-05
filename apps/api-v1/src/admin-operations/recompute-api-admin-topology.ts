@@ -16,7 +16,7 @@ export namespace RecomputeApiAdminTopology {
     }
 
     export interface Options {
-        readonly topologyInbox: Pick<TopologyInboxService, 'processAuthenticatedHttpEntryUntilCompletionResult'>;
+        readonly topologyInbox: Pick<TopologyInboxService, 'writeAuthenticatedHttpEntryUntilCompletionResult'>;
         readonly nowEpochMs: () => number;
     }
 }
@@ -28,7 +28,7 @@ export class RecomputeApiAdminTopology {
         this.options = options;
     }
 
-    async execute(
+    async run(
         input: RecomputeApiAdminTopology.Input
     ): Promise<TopologyReconfigureInboxResult> {
         const requestPayload = {
@@ -43,7 +43,7 @@ export class RecomputeApiAdminTopology {
             payload: requestPayload
         });
         const result = await this.options.topologyInbox
-            .processAuthenticatedHttpEntryUntilCompletionResult(
+            .writeAuthenticatedHttpEntryUntilCompletionResult(
                 {
                     operation: requestPayload.operation,
                     requestId: input.requestId,
@@ -79,7 +79,7 @@ function requireTopologyReconfigureResult(
     result: Awaited<
         ReturnType<
             RecomputeApiAdminTopology.Options['topologyInbox'][
-                'processAuthenticatedHttpEntryUntilCompletionResult'
+                'writeAuthenticatedHttpEntryUntilCompletionResult'
             ]
         >
     >['right']

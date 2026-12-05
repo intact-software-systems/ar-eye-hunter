@@ -5,6 +5,7 @@ import { toBrowserSessionALInboundRuntimeStoreId } from '@shared-web/browser/al-
 import {
     configureBrowserALRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
+    createBrowserALVolatileOutboundStores,
     resolveBrowserRtcOverlayALOutboundRuntimeStores,
     resolveBrowserSessionALInboundRuntimeStores,
     resolveBrowserWsClientALOutboundRuntimeStores
@@ -33,6 +34,7 @@ import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-ov
 import { IndexedDbQueueBox } from '@shared/queuebox/indexed-db-queue-box.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import {
@@ -177,6 +179,7 @@ function createHoldSenderRuntime(): HoldSenderRuntime {
     return {
         faults: createScriptedTransportFaultPort(),
         registry: new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: Date.now,
             maxEntries: 10,
             retainTerminalMs: 60_000,
@@ -342,7 +345,8 @@ function openRtcSenderOwners(runtime: HoldSenderRuntime, service: WebRtcConnecti
         replacedLayoutOverlapMs: 15_000,
         durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
         qosProvider: {},
-        volatileBudget: createDefaultVolatileSessionBudget(),
+        volatileStores:
+            createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
         orderedTrackRate: createDefaultOrderedTrackRate(),
         checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
         outboundSettlements: (event) => runtime.registry.record(event),
@@ -462,7 +466,8 @@ async function connectWsQueueBox(runtime: HoldSenderRuntime, sessionId: string) 
             createDefaultVolatileSessionBudget(),
             { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
         ),
-        volatileBudget: createDefaultVolatileSessionBudget(),
+        outboundVolatileStores:
+            createBrowserALVolatileOutboundStores(sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).wsClient,
         orderedTrackRate: createDefaultOrderedTrackRate(),
         checkpointStores: resolveBrowserALCheckpointStores(sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
         connectTimeoutMs: 0

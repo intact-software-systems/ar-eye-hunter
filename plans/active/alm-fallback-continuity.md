@@ -1,0 +1,751 @@
+# ALM fallback continuity: one send lifecycle across the hand-over (T1)
+
+This is queue item 2 of `plans/active/alm-v1-production-readiness.md`, finding T1, a 1.0 Blocker. It is a design. The seven
+questions in section 7 were ruled on 2026-11-29, each as recommended. Nothing is built yet. Each slice starts once the
+files it names are free.
+
+The design was read on `main` at `ba2b97dad`. It was also checked against #993 (branch `claude/alm-plan-records-evening`),
+which changes no line of T1, R5, T4 or T6.
+
+## 1. The promise
+
+`rtc-with-ws-fallback` is the browser's default strategy. An application that sends on it should see one lifecycle per
+send, whichever carrier carries it:
+
+- the track's order is kept across the hand-over;
+- every handle settles to one terminal outcome;
+- a page reload does not change any of that.
+
+Today the hand-over keeps the deadline, the frozen audience and the msgId (D56, D64, D66). It does not keep the ordering
+track, the receipt's audience or the reload. Section 2 confirms each break on `main`.
+
+## 2. What breaks today, confirmed on `main`
+
+Each claim of the T1 note was checked on `ba2b97dad`.
+
+- **[read]** means the code was read; the file and line are given.
+- **[run]** means a temporary probe was run against main's code. Each probe passed as written, was then deleted, and
+  is not committed. The slice that fixes a break writes its probe again as its first red test.
+- The full notes and probe outputs are in the session group's notes folder:
+  - `t1-evidence-r5-stalls.md`
+  - `t1-evidence-reload-frozen.md`
+  - `t1-evidence-track-held-record.md`
+  - `t1-lane-and-pr-files.md`
+
+None of the breaks is already fixed, so none is struck.
+
+### B1. R5's three stall windows, and the late joiner's hold
+
+The common cause is in two parts:
+
+- The RTC pair repairs a gap only from its own ordering index (`al-outbound-repair-retransmission.ts:83-111`). That index
+  lives in the RTC pair's namespace (`al-outbound-admission-reads.ts:811-818`).
+- A sequence the WS leg sent is in the other namespace. **[run]** A gap NACK for it reaches the RTC origin and gets no
+  answer.
+
+So whenever the RTC origin's record tells a recipient "you were sent `n`" and the recipient never got `n`, the
+recipient's track stalls until resync or expiry.
+
+The three windows and the hold:
+
+- **W1. The dequeue drops a recipient after the receipt's audience was captured.**
+  - [read] The `admitted` receipt is written at ingress (`ws-queue-box-server-socket-ingress.ts:140,149`), from the
+    audience captured at `rallar-server-ws-router.ts:356`.
+  - [read] The per-recipient re-check runs later, at dequeue (`ws-queue-box-server-dequeue-authority.ts:136,174-204`),
+    and records a dropped session outside the audience (`ws-queue-box-server-track-order.ts:110-134`).
+  - [read] The browser records every `expectedRecipientPeerIds` entry at the send's sequence and ignores
+    `outsideAudienceRecipientPeerIds` (`al-outbound-admission-reads.ts:741-744`).
+  - [run] A dropped recipient stays recorded after `complete`, so it reads a gap. A recipient that the `admitted`
+    receipt already lists as outside is still recorded too, a second defect in the same lines.
+- **W2. A recipient left out of a WS-leg send that asked no logical receipt.**
+  - [read] An `ack: 'none'` WS send raises `unreceiptedSeq` (`al-outbound-room-sent-floor.ts:52-53`,
+    `compute-al-outbound-sequence-mint.ts:63-69`).
+  - [read] No receipt ever answers it: the server sends the origin of such a send no receipt, no outside ACK and no hop
+    ACK (`ws-queue-box-server-receipt-aggregation.ts:300-303,580-591`, `ws-queue-box-server-track-order.ts:115-117`).
+  - [run] The floor stays at that sequence through later RTC sends, and a left-out recipient reads a gap.
+  - `al-outbound-shared-ordering-head.test.ts:198` pins this as intended behaviour today.
+- **W3. The `admitted` receipt arrives after the terminal one.**
+  - [read] A terminal receipt ends the message (`al-outbound-receipt-admission.ts:175-181`).
+  - [read] A later `admitted` is refused (`compute-al-outbound-receipt-admission.ts:94-96`), and positions are read only
+    from `admitted`.
+  - [run] The floor stays and a left-out recipient reads a gap.
+  - Not reproduced as a reorder on the wire. `to-ws-queue-box-server-receipt-control.ts:56-63` states that a lost live
+    `admitted` leaves only the terminal receipt.
+- **L. The late joiner's hold of 7 to 10.5 s.**
+  - [read] The floor raises a fresh recipient's prior (`to-al-outbound-sent-position-priors.ts:28,32`).
+  - [run] After an earlier `ack: 'none'` WS send, a fresh recipient reads prior 2, opens the track at 0 and asks `1..2`.
+    Nobody can serve that.
+  - [read] The hold ends only at the last timer of the held start range (`al-inbound-gap-renewal.ts:126-133`, D713).
+  - The only lane cell for the hold, `lost-stream-start-bounded`, runs over `rtc` alone.
+
+### B2. A durable RTC message resumed after a reload never hands over (D64)
+
+- [read] Only a live send registers a watch (`browser-rallar-message-dispatch.ts:206,283-303` →
+  `browser-rallar-delivery-registry.ts:153`). The watch is an in-memory map
+  (`browser-message-fallback-controller.ts:36`), and its re-admission is a closure over the live dispatch.
+- [read] The stored row (`al-outbound-admission-validation.ts:34-80`) and the `ALMessage` record no strategy. The
+  strategy lives only in the sender's memory (`browser-rallar-message-sender.ts:330,419`).
+- [read] The registry drops a settlement for any msgId it never opened (`browser-rallar-delivery-registry.ts:160-165`).
+  No API reads a send's outcome by id after a reload.
+- [run] A reloaded owner over IndexedDB behaves as follows:
+  - with frames sent and no ACKs, it retransmits three times and states `receipt-exhausted`;
+  - with the carrier never ready, it makes eight `not-ready` attempts, past the threshold of three;
+  - neither case ends in a hand-over.
+- The probe used the generic outbound runtime, not the RTC overlay. No test pins the break.
+- `delivery-reload` and `durable-takeover` both hand over before the page dies, so no lane cell meets a resumed RTC leg.
+
+### B3. A handed-over message leaves its ordering and supersedence track on the first carrier
+
+- [read] What the hand-over ends:
+  - `handOver` aborts the attempt and marks the message ended (`al-outbound-send-controls.ts:69`).
+  - The end deletes the repair attempt, the first-hop wait and the receipt row
+    (`to-al-outbound-message-end-bundle.ts:34-55`).
+  - A later repair of that sequence on RTC answers `skipped`/`message-ended` (`compute-al-outbound-dispatch.ts:331`).
+- [run] The WS copy keeps the RTC-minted `seq` (`handed-over-send-held-on-ws.test.ts:90-92`).
+- [run] **The WS server gates the handed-over copy as its own gap.** A server already on the origin's track at 1 is
+  handed `seq 4`, while 2 and 3 went over RTC. It holds `seq 4` as gap `2..3`, and no carrier can serve that gap
+  (`computeALOrderingObservation`).
+- [read] The latest-value supersedence row is per carrier pair (`al-outbound-admission-mutations.ts:613`). The receiver's
+  supersedence check is shared, so an older WS copy is dropped `superseded` and the application sees no duplicate.
+- Not established: which outcome the superseded handed-over send's handle then reads. Slice 1 pins it first.
+
+### B4. A handed-over send that WS then holds reads `submitted` to its deadline and `expired` after it
+
+- [run] `handed-over-send-held-on-ws.test.ts` (3 of 3, both lanes through `it.each`) pins the following:
+  - no frame and no receipt row;
+  - `submitted` with WS `not-ready` up to the deadline;
+  - `expired` after the deadline, with `lateSettlementCount 0`;
+  - nothing sent after a late lift.
+- **Correction to the T1 note: no WS server gate holds the copy.** The cell's fault holds the sender on both carriers
+  (`alm-conformance-fault-commands.ts:251-255`), so WS is `not-ready` and the copy is never submitted.
+- [read] The `repair-exhausted` and `ordering-gap-repair` cells take their carriers from the matrix, which names only
+  `ws` and `rtc` (`alm-carrier-matrix.ts:626-666`). Neither runs over the strategy.
+- D630 records that what a held hand-over ends as is undocumented.
+
+### B5. The server's position record does not count the RTC origin's sends
+
+This break loses frames.
+
+- [read] The server builds a copy's prior from its own sent positions alone
+  (`to-ws-queue-box-server-recipient-copy.ts:26-46`), recorded at dequeue
+  (`ws-queue-box-server-outbound-planning.ts:390`).
+- [run] Take a server that last sent recipient `a` sequence 1, while RTC sequence 2 is in flight to `a`:
+  1. The server's copy of 3 carries `{a: 1}`.
+  2. `a` reads 2 as `omitted` and moves to 3.
+  3. RTC 2 then arrives `stale`: the application never gets it, and a `before-entry` NACK goes back.
+- [run] A live-only server copy carries no record, so `a` opens gap `[2]` instead, which RTC 2 closes.
+- D525 and D527 document this as a limit, but no test pins the interleaving.
+
+### B6. A frozen session that never subscribes after a hand-over stays expected and unconfirmed on WS
+
+- [read] On WS the receipt expects the frozen set verbatim (`to-ws-queue-box-server-receipt-opening.ts:94-97`).
+  Delivery is narrowed to authorized sessions (`al-frozen-multicast-audience.ts:108-118`), but the session the narrowing
+  excludes is recorded nowhere.
+- [read] The server's outside ACK covers only sessions a dequeue re-check drops from the admitted audience
+  (`ws-queue-box-server-track-order.ts:100-133`).
+- [read] Over RTC, a reachable frozen recipient without a subscribe grant answers `not-subscribed` and is recorded
+  outside (`compute-rtc-publication-admission.ts:88,110-124`, pinned by `rtc-relay-not-subscribed.test.ts`).
+- [run] Frozen `[b, c]`, where only `b` ACKs, ends `timed-out {expected: [b, c], confirmed: [b], outside: []}` whether or
+  not `c` is authorized, and the handle reads `expired`.
+- A frozen recipient that never connects stays expected on both carriers. That is the same outcome on each carrier, so it
+  is not a parity break (R3 owns it).
+
+## 3. The protocol change
+
+The wire is not frozen (decision 5: web and API deploy together, and an open tab is told to reload). An older decoder
+refuses each new field and control `malformed`, which is the deploy-together contract. Everything below is stated as a
+change.
+
+### P1. The dequeue's audience report (closes W1, W2, W3 and L)
+
+R5's closure needs the origin to learn which recipients a WS-leg send reached. The dequeue is the only place that knows.
+Today the browser reads it from the `admitted` receipt, which the server writes before the dequeue and only for a
+receipted send.
+
+The design adds a new server-to-origin control, `ordering-report`:
+
+```ts
+interface ALOrderingReportPayload {
+    readonly msgId: string;
+    readonly originPeerId: string;
+    readonly orderingKey: string;
+    readonly seq: number;
+    /** The audience the server routed the send to at ingress: a session outside it was not sent `seq`. */
+    readonly audiencePeerIds: readonly string[];
+    /** The sessions the dequeue removed from that audience (re-check drop, frozen narrowing): not sent `seq`. */
+    readonly droppedPeerIds: readonly string[];
+    readonly observedAtEpochMs: number;
+}
+```
+
+How it is asked for and sent:
+
+- The browser asks for it with a flag on the WS-leg envelope, `ordering.reportAudience: true`. It sets the flag on every
+  ordered room send its WS leg carries under `rtc-with-ws-fallback`: a handed-over leg, an `exclusive` or `world` send
+  routed to WS, or an admission-time fallback.
+- The server sends the report once per row, at the row's first dequeue, receipted or not, live to the origin's socket.
+
+The rule the origin applies on the report:
+
+- Every audience member the report does not name as dropped is recorded at `seq` in the sent positions both carriers
+  share.
+- A session the report names as dropped, or that is outside the audience, keeps its position.
+- The room-wide floor then keeps only the sequences whose report has not landed.
+- `unreceiptedSeq` and the `admitted`-driven position write are deleted, and the floor row shrinks to the pending list.
+
+Why each case closes:
+
+- **W1:** the drop is named.
+- **W2:** a receiptless send gets its report.
+- **W3:** the report does not depend on any receipt phase.
+- **L:** a late joiner is outside every earlier audience, so its prior stays 0 and it enters at once.
+- The `outside` defect found in W1 goes with the `admitted`-driven write.
+
+The cluster case:
+
+- One instance dequeues the row and the others send to their own sockets.
+- So `droppedPeerIds` names only the dequeuing instance's drops. An audience member on another instance is recorded at
+  `seq` as today.
+- That recipient stalls only if the other instance drops it between ingress and its send. That residue is a stated limit
+  (section 5), beside the existing "positions cover the dequeuing instance only" line of the addendum.
+
+**Why a control and not a receipt field.** The T1 note asks for "a receipt field that states the audience the dequeue
+recorded". A field on `ALReceiptPayload` exists only for receipted sends, and its `admitted` phase is written before the
+dequeue. As a field it would need a new `dequeued` phase and would still leave W2 and L open. Question 1 puts the choice.
+
+### P2. An RTC frame waits for a pending report (closes the window P1 leaves)
+
+An RTC frame sent while a report is pending stamps the floor, so a recipient left out of the pending sequence would still
+read a gap.
+
+The design: an RTC send on a track with a pending report waits for that report, bounded by
+`AL_ORDERING_REPORT_WAIT_MS` (proposed: 1 000 ms). It then stamps the exact record. If the bound passes, it stamps the
+floor, which is today's behaviour, and the hold is bounded by D713.
+
+The cost is small, because the recipient cannot deliver `n+1` before `n` anyway: `n` arrives over WS at about the time
+the report reaches the origin. A pending report exists only right after a WS-leg send on that track.
+
+The rejected alternative is a new origin repair answer, `not-sent`, which would let a receiver pass a gap. A repair
+payload carries no signature, so a relay could forge it and skip frames. Question 3 puts the choice.
+
+### P3. The origin's record travels on the WS leg (closes B5, and the server half of B3)
+
+The WS-leg envelope gains two fields:
+
+- `ordering.originPriorSeqByRecipient`: for every recipient the origin holds a sent position for on the track, the last
+  RTC-carried sequence below `seq` it sent that recipient. A sequence that went over WS is the server's to state. Unlike
+  D525's `priorSeqByRecipient`, it is not filtered:
+  a recipient the record leaves out means "the origin says nothing", not `seq − 1`. The filtered record cannot speak for a
+  recipient outside a frozen audience, and a WS-leg send that is not handed over freezes none (an `exclusive` or `world`
+  send, an admission-time fallback). Present only on a browser origin's WS-leg envelope.
+- `ordering.carrierPriorSeq`: the highest sequence of this track below this one that the origin admitted over WS and
+  that the server may still be waiting for, `0` for none. A WS sequence the server has confirmed, or that the WS pair can
+  no longer serve, is not named, so a server that lost its track state (a restart, another instance) does not walk back
+  through sequences it cannot get.
+- A track's sequences reach WS in ascending order (ruling 9): when any sequence goes to WS, by a hand-over or an
+  admission-time fallback, every lower sequence of the track still live on RTC is handed over first, in order.
+
+What the server does with them:
+
+- **B5:** each copy's prior is, per recipient, the maximum of the server's own recorded position and the origin's stated
+  prior. An RTC frame in flight is then a gap the recipient waits for, not an omission.
+- **B3:** the server's inbound gate on a browser-origin track waits for `carrierPriorSeq`, not `seq − 1`. The sequences
+  that went over RTC are not the server's gap.
+
+Trust: the origin's record only raises priors on its own track. A forged high value stalls the forger's own track, which
+it could do anyway by not sending. The WS channel already carries the origin's word (D512, D758).
+
+The server's position rows keep recording only what the server sent, so P3 adds no write. The values change only on the
+copy.
+
+### P4. The stored row records its fallback (closes B2's hand-over)
+
+The outbound row gains `fallbackCarrier: 'ws' | null`, written at admission from the strategy. A resumed row whose value
+is `'ws'` is watched after a reload:
+
+- the composition registers a watch when the store is restored;
+- the re-admission is rebuilt from the stored envelope, which carries the frozen audience, deadline and msgId.
+
+This is browser storage, not a server write. The resumed send's outcome surface is question 4.
+
+## 4. How each break closes
+
+| Break                     | Closes by                                                                                                                                                                                | Slice |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| B3 server gate, B5 record | P3: the origin's record and carrier prior on the WS leg; the server takes the maximum                                                                                                    | 1     |
+| B3 supersedence           | One latest-value row per track shared by both carriers, like the head (D529); pinned first                                                                                               | 1     |
+| B4 held hand-over         | Documented end: `submitted` while WS is not ready, `expired` at the deadline, as `ws` alone (Q6); a held-gap cell over the strategy with an RTC-only hold, delivered in order through WS | 1, 5  |
+| W1, W2, W3, L             | P1 report, P2 wait; floor reduced to pending reports; the `admitted` write deleted                                                                                                       | 2     |
+| B6 frozen non-subscriber  | The dequeue records a frozen session its narrowing excludes outside the receipt's audience, as RTC's `not-subscribed` does; named in the P1 report's `droppedPeerIds`                    | 3     |
+| B2 resumed send           | P4, and the outcome surface of Q4                                                                                                                                                        | 4     |
+
+## 5. What stays a stated limit, and why
+
+1. **A cross-instance drop between ingress and send.** In a cluster, a recipient on an instance other than the dequeuing
+   one, which that instance drops, still reads a gap that stalls until D713's hold or resync. Only the dequeuing instance
+   reports its drops. Closing it needs one report per instance, a fan-in the server does not have.
+2. **The report wait bound.** An RTC frame sent after `AL_ORDERING_REPORT_WAIT_MS` without a report stamps the floor. A
+   left-out recipient then holds for up to 10.5 s (D713). This happens only when the origin's WS socket is down at that
+   moment.
+3. **A lost report.** The report is live (Q2). An origin whose socket closes before it lands keeps that sequence on the
+   floor until the row expires, which is today's W2 for that one sequence.
+4. **A frozen recipient that never connects** stays expected on both carriers. It is R3's presence question, not parity.
+5. **A resumed send outside the deadline** ends as today. D56's deadline rule applies after a reload too.
+
+## 6. The lane family: `hand-over`
+
+Seven cells over `rtc-with-ws-fallback` alone, in the existing agent families. Each one is written red before its slice's
+product change.
+
+- They need one harness addition: an RTC-only fault on the fallback carrier. `toFaultCarriers` returns `['rtc', 'ws']`
+  today (`alm-conformance-fault-commands.ts:251-255`).
+- They also need a read of a resumed send's outcome (Q4).
+
+| Cell                            | Family      | What it asserts                                                                                                                                                                                                                                                                                                       | Slice |
+| ------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `hand-over-mid-stream`          | three-agent | Ten ordered receipted sends. RTC drops 4 to 6 only, which hand over to WS; 7 to 10 stay on RTC. Both receivers read 1..10 in order, with no `omitted`, `stale` or `before-entry`. Every handle is `acknowledged`.                                                                                                     | 1     |
+| `hand-over-ws-leg-reorder`      | two-agent   | Two WS-leg sends reach the server out of order (WS readiness is per message). The server holds the later one behind the one its `carrierPriorSeq` names, and the receiver reads them in order. B5 itself cannot be staged under the strategy, because any RTC hold hands the frame over (D56); a unit test proves it. | 1     |
+| `hand-over-left-out`            | three-agent | W2 and W1: a receiptless and a receipted WS-leg send that leave one recipient out. That recipient reads an omission, not a stall, within 1 s.                                                                                                                                                                         | 2     |
+| `hand-over-late-joiner`         | three-agent | L: a joiner after a WS-leg send enters within 1 s and holds nothing.                                                                                                                                                                                                                                                  | 2     |
+| `hand-over-frozen-unsubscribed` | three-agent | B6: a frozen recipient without `subscribe` reads outside, and the handle reads `acknowledged`.                                                                                                                                                                                                                        | 3     |
+| `hand-over-reload`              | two-agent   | B2: a durable ordered stream whose RTC leg is held. The sender reloads, and the resumed send hands over to WS. The receiver reads the stream in order, and the resumed send's outcome reads `acknowledged`.                                                                                                           | 4     |
+| matrix cells over the strategy  | as today    | `ordering-gap-repair`, `repair-exhausted` (held gap, RTC-only hold), `fenced-catch-up`, and the revoked-publication chain                                                                                                                                                                                             | 5     |
+
+`hand-over-mid-stream` and `hand-over-reload` join `smoke`; the rest run in `full`. A new cell meets these files:
+
+- the id union and the catalogue (`alm-conformance-scenario-definition.ts`, `create-alm-conformance-recipes.ts`);
+- the hosted withheld list and its test;
+- the five pins in `alm-conformance-recipes.test.ts` and `alm-conformance-recipe-validation.test.ts`;
+- `alm-lane-cell-order.test.ts` for a smoke cell;
+- the control-server reload test;
+- `EXPECTED_CELL_CARRIERS` in `alm-carrier-matrix.test.ts`.
+
+**Matrix proofs closed.** Slice 5 closes four `unproven` proofs, all on the `rtc-with-ws-fallback` cell:
+
+- `ordered-gap-repair`
+- `repair-budget-exhausted`
+- `snapshot-floor-catch-up`
+- `revoked-publish-unknown-to-sender`
+
+The fifth, `left-sender-send`'s receipted send over the strategy, closes once T6 has traced the `pending-authority`
+hold (queue item 3). `UNPROVEN_CELLS` in `alm-carrier-matrix.test.ts` drops each one in the slice that closes it.
+
+## 7. Questions for the maintainer, one at a time, recommended first
+
+1. **How the server states the dequeue's audience (R5).**
+   - (A) The `ordering-report` control, once per ordered WS-leg row the envelope asks for, receipted or not. It closes
+     W1, W2, W3 and L. (Recommended)
+   - (B) A field on `ALReceiptPayload`, with a new `dequeued` phase. It closes W1 and W3; W2 and L stay limits.
+   - (C) Keep today's floor and state all three windows and the hold as limits.
+2. **The report's write.** If the report is made durable, this writes outside AppInbox. It departs from the rule
+   "AppInbox is mandatory for incoming database mutations".
+   - The rows would be one outbound control row per ordered WS-leg row, in the server's outbound runtime store.
+   - They would be written at the row's dequeue (`readDequeueAuthority` in `ws-queue-box-server-service.ts`), a new path
+     into that store.
+   - AppInbox instead would cost one AppInbox transaction per ordered WS-leg send, not measured.
+   - (A) Live only: no row and no write, with a lost report as a stated limit. (Recommended)
+   - (B) Durable, through the existing outbound receipt-control path, written outside AppInbox.
+   - (C) Durable, through AppInbox.
+3. **The RTC frame behind a pending report.**
+   - (A) Wait, bounded at 1 s, then stamp the floor. (Recommended)
+   - (B) Stamp the floor at once, with the window as a stated limit.
+   - (C) A new origin repair answer `not-sent`, which brings an unsigned skip.
+4. **A resumed send's outcome after a reload (D64).**
+   - (A) Hand it over (P4), and expose the outcome through a diagnostic event that the lane reads, with no public API.
+     (Recommended)
+   - (B) Hand it over, and add a public `rallar.messages.readOutcome(msgId)`, which costs facade bundle.
+   - (C) Keep D64 as a stated limit.
+5. **The frozen non-subscriber's outside record (B6).** This writes outside AppInbox. It departs from the rule "AppInbox
+   is mandatory for incoming database mutations".
+   - It widens the receipt-record confirmation rows (store `alm-receipt-record`, under review) that
+     `WsQueueBoxServerTrackOrder.writeOutsideAudience` writes at a dequeue, to the frozen sessions the narrowing excludes.
+   - The registry lists that dequeue path among the excluded paths of the approved exception
+     `alm-receipt-record/confirmation-row`, so no approval covers it today.
+   - AppInbox instead would cost one AppInbox transaction per narrowed frozen recipient, not measured.
+   - (A) Approve the widening on the dequeue path, as a written exception. (Recommended)
+   - (B) Through AppInbox.
+   - (C) Do not write, and state B6 as a limit.
+6. **A held hand-over's end (B4).**
+   - (A) `submitted` while WS is not ready, `expired` at the deadline, the same as `ws` alone, documented. (Recommended)
+   - (B) A new terminal before the deadline.
+7. **The cross-instance drop (limit 1).**
+   - (A) A stated limit for 1.0. (Recommended)
+   - (B) One report per sending instance.
+
+### Rulings
+
+Each question is recorded with the words it was asked in, the options offered, and the answer, word for word.
+
+1. 2026-11-29, question 1. Asked: "T1 design, question 1 of 7 (#1006). Under rtc-with-ws-fallback, a recipient left out
+   of a WS-leg send reads a gap the RTC origin cannot serve. Today the browser learns the audience only from the
+   `admitted` receipt, which is written before the dequeue and only for receipted sends. Confirmed on main: the stall
+   windows W1, W2 and W3, and the late joiner's 7 to 10.5 s hold. How should the server state the audience its dequeue
+   recorded?"
+   - Options:
+     - "New ordering-report (Recommended)"
+     - "Field on the receipt"
+     - "Keep the floor"
+   - Answer: "New ordering-report (Recommended)".
+   - P1 stands as written.
+2. 2026-11-29, question 2. Asked: "T1 design, question 2 of 7 (#1006). The ordering report: if it is made durable, this
+   writes outside AppInbox. It departs from the rule \"AppInbox is mandatory for incoming database mutations\". The rows
+   would be one outbound control row per ordered WS-leg row, in the WS server's outbound runtime store, written at the
+   row's dequeue (readDequeueAuthority in ws-queue-box-server-service.ts), a new path into that store. AppInbox instead:
+   one AppInbox transaction per ordered WS-leg send, not measured. How should the report be sent?"
+   - Options:
+     - "Live only (Recommended)"
+     - "Durable, outside AppInbox"
+     - "Durable, through AppInbox"
+   - Answer: "Live only (Recommended)".
+   - The report writes no row. Limit 3 stands.
+3. 2026-11-29, question 3. Asked: "T1 design, question 3 of 7 (#1006). An RTC frame sent on a track while a WS-leg send's
+   ordering report is still pending must stamp the floor, so a recipient left out of that pending sequence would still
+   read a gap. What should such an RTC frame do?"
+   - Options:
+     - "Wait, bounded 1 s (Recommended)"
+     - "Stamp the floor at once"
+     - "Origin answers not-sent"
+   - Answer: "Wait, bounded 1 s (Recommended)".
+   - P2 stands. Limit 2 stands.
+4. 2026-11-29, question 4. Asked: "T1 design, question 4 of 7 (#1006). D64: a durable RTC send resumed after a reload
+   never hands over to WS, because its stored row records no strategy and it has no handle. The design stores
+   `fallbackCarrier` on the row so that the resumed send hands over. No API reads a send's outcome by id after a reload,
+   so the lane cannot witness the end. How should the resumed send's outcome be exposed?"
+   - Options:
+     - "Diagnostic event (Recommended)"
+     - "Public readOutcome(msgId)"
+     - "Keep D64 as a limit"
+   - Answer: "Diagnostic event (Recommended)".
+   - Slice 4 adds the event, and `hand-over-reload` reads it. No public API changes.
+5. 2026-11-29, question 5. Asked: "T1 design, question 5 of 7 (#1006). B6: a frozen recipient that holds no
+   subscription, handed over to WS, stays expected and unconfirmed, so the receipt reads timed-out. Over RTC such a
+   recipient answers not-subscribed and is recorded outside. The fix writes outside AppInbox. It departs from the rule
+   \"AppInbox is mandatory for incoming database mutations\". It widens the receipt-record confirmation rows (store
+   alm-receipt-record, under review) that WsQueueBoxServerTrackOrder.writeOutsideAudience writes at a dequeue, to the
+   frozen sessions that the delivery narrowing excludes. The registry lists that dequeue path among the excluded paths of
+   the approved exception alm-receipt-record/confirmation-row, so no approval covers it today. AppInbox instead: one
+   AppInbox transaction per narrowed frozen recipient, not measured. How should B6 close?"
+   - Options:
+     - "Approve, written exception (Recommended)"
+     - "Through AppInbox"
+     - "No write, a stated limit"
+   - Answer: "Approve, written exception (Recommended)".
+   - The maintainer approved the widened write on the dequeue path. Slice 3 records it as a written exception in
+     `docs/app-inbox-direct-write-registry.md`, with this question and answer.
+6. 2026-11-29, question 6. Asked: "T1 design, question 6 of 7 (#1006). B4: a send handed over to WS whose WS leg is
+   never ready reads `submitted` until its deadline and `expired` after it, with nothing sent after a late lift. The run
+   showed the hold is the lane's fault on both carriers, not a server gate. A `ws`-only send held not-ready ends the same
+   way. What should the documented end of a held hand-over be?"
+   - Options:
+     - "Same as ws alone (Recommended)"
+     - "A new earlier terminal"
+   - Answer: "Same as ws alone (Recommended)".
+   - Slice 5 documents it in D630's row and the API reference.
+7. 2026-11-29, question 7. Asked: "T1 design, question 7 of 7 (#1006). In a cluster, one instance dequeues a WS-leg row
+   and every instance sends to its own sockets, so the ordering report names only the dequeuing instance's drops. A
+   recipient on another instance that this instance drops between ingress and its send still reads a gap, held up to
+   10.5 s (D713) or until resync. How should 1.0 treat it?"
+   - Options:
+     - "Stated limit for 1.0 (Recommended)"
+     - "One report per instance"
+   - Answer: "Stated limit for 1.0 (Recommended)".
+   - Limit 1 stands. Slice 5 writes it beside the addendum's line that positions cover the dequeuing instance only.
+
+8. 2026-12-02, a question from slice 1. Asked: "Fallback continuity slice 1 (#1006). The WS server now holds a first
+   WS-leg copy behind the WS send it names (`carrierPriorSeq`), and ends in D713's bounded hold (7 s) when that send never
+   comes. If the earlier send arrives after the hold has ended, the server drops it as `stale` without answering. The
+   sender's handle then retries until `receipt-exhausted`. Over RTC the same case gets a `before-entry` NACK, and the
+   origin records the recipient outside the audience. How should slice 1 treat it?"
+   - Options:
+     - "Fold into slice 2 (Recommended)"
+     - "Stale NACK in slice 1"
+     - "Stated limit"
+   - Answer: "Fold into slice 2 (Recommended)".
+   - Slice 2 makes the server answer a WS-leg copy below its position by naming its recipients outside the audience, so
+     the handle completes as it does over RTC. Slice 1 leaves it as an open item.
+
+9. 2026-12-02, a question from slice 1's final review. Asked: "Fallback continuity slice 1 (#1006), Fable review. A
+   track's sequences can reach WS out of order: send 3 takes an admission-time fallback (no-route, circuit-open,
+   congested) or hands over first, while send 2 is still live on RTC and hands over after it. The server reads 3, then
+   drops 2 as stale. Recipients told by 3's record that they were sent 2 wait for a 2 the server never forwards. This was
+   proven in a scratch test, and for the fresh-send case it is a regression from main. How should it close?"
+   - Options:
+     - "Track-level hand-over (Recommended)"
+     - "Server forwards late copies"
+     - "Pin red, stated limit"
+   - Answer: "Track-level hand-over (Recommended)".
+   - When any sequence of a track goes to WS, every lower sequence of that track still live on RTC is handed over first,
+     in order. Slice 1 builds it.
+10. 2026-12-02, a question from slice 1's third fix round. Asked: "Ruling 10 (T1 slice 1, item D). Each carrier's
+    volatile memory pair has its own memory backend, so the shared supersedence row (its latest-value row per key)
+    covers only the durable pairs. Result: an unsequenced volatile latest-value send that is handed over to WS still
+    counts as current on WS when a later send on the same key stayed on RTC. The receiver can get the stale value late.
+    Durable pairs already share one IndexedDB namespace for heads and supersedence. What should slice 1 do?"
+    - Options:
+      - "Share one memory backend (Recommended)"
+      - "Stated limit for 1.0"
+      - "Fold into slice 2"
+    - Answer: "Share one memory backend (Recommended)".
+    - Both carriers' volatile pairs of one session use one memory backend, so the latest-value row is shared on the
+      volatile lane as it is on the durable one. Slice 1 builds it.
+
+11. 2026-12-03, a question from slice 1's sixth fix round, first decided under the maintainer's overnight instruction
+    of 2026-12-02 and confirmed by the maintainer on 2026-12-03. Asked: "Fallback continuity slice 1 (#1006), fix round 6. Every WS-leg send now states
+    the origin's word, plain `ws` sends included. A send whose sequence the application set past the track's head (1,
+    then 300) reaches the server with a carrier prior, which reads 2 to 299 as sent over RTC and passes 300 as an
+    omission; the receiver, which the server's copy gives no record, reads a gap past the repair window and invokes its
+    recovery owner. On `main` the server refuses the jump `resync-required`, and the ws row of the matrix
+    (`resync-recovery-owner`) and the cell `ordering-resync` require that. How should slice 1 treat a send that skips
+    sequences?"
+    - Options:
+      - "A skipping send states no word (Recommended)": a fresh WS-leg send whose sequence lies more than one above the
+        head both carriers share states neither record nor carrier prior, so the server keeps its own gap rule there,
+        as on `main`. Cost if wrong: on a track RTC also carried, an application-set jump over WS makes the server ask
+        for the RTC-carried sequences between its position and the jump, which stall the track to the bounded hold or
+        resync, as on `main`.
+      - "Only the fallback strategy's WS leg states the word": the strategy travels from the dispatch through the WS
+        client to the admission plan; a plain `ws` send behaves as on `main` whatever its sequence. Cost: plumbing
+        through four browser files against 0.6 KiB of facade headroom, and a plain `ws` send on a track RTC carried
+        meets B3 as on `main`.
+      - "The server passes the jump and its copy tells the receiver": moves the ws refusal from the server to the
+        receiver, which changes the matrix row a gate asserts; not decided overnight.
+    - Taken: "A skipping send states no word". A hand-over mints nothing and keeps the word its RTC admission gave its
+      sequence.
+    - Answer: "Skipping send: no word (Recommended)".
+    - That is the option recorded above as "A skipping send states no word (Recommended)", as built.
+12. 2026-12-03, the registry entry of slice 1 (#1006), put by the controller session to the maintainer. Numbered 16
+    because slice 2's branch already holds 12 to 15. Asked: "#1006 (T1 slice 1, fallback continuity) adds one entry to
+    docs/app-inbox-direct-write-registry.md and its pins: the row family `toALOutboundSentPositionTrackPrefix`, class
+    transport-direct, store alm-outbound-admission. Do you accept that registry entry? What I checked on its head
+    ce25559c6: the function is a key prefix for the `sent-position` rows, whose family is already on main
+    (`toALOutboundSentPositionKey`); it is used in one place, the admission reads (al-outbound-admission-reads.ts:876),
+    and in a key decoder, never in a write; `check:direct-writes` reports +1 −0 ~0, that entry alone, and fails without
+    it because the check records every exported key builder of the store. So by my reading this adds no new, moved or
+    widened write outside AppInbox; the check does not see everything, so that is a reading, not a proof."
+    - Options:
+      - "Accept the entry (Recommended)"
+      - "No entry: make it private"
+      - "Hold #1006"
+    - Answer: "Accept the entry (Recommended)".
+
+### The design after `main` moved (2026-12-02, `7ed657d10`)
+
+Four merged pull requests meet the hand-over area. None changes the design.
+
+- **#997 (R21, a receipt of one for a room-less unicast).** It lifts the WS ACK support rule for a unicast outside a
+  room. Under the strategy, such a receipted unicast is refused on RTC at admission and goes to WS before any RTC leg
+  exists, so it never hands over after admission and has no ordering track. It also deletes
+  `ALInboundAdmissionStore.readIngressAudience`, which nothing in this design reads. Slice 2's report reads the
+  dequeue's own audience instead.
+- **#984 (R22, a large room unicast as a key).** It changes the WS live notice encoder and subscriber, not the copy's
+  ordering fields. Slice 1 checks that a recovered copy keeps the ordering fields it carries.
+- **#992 (T2).** It changes RTC room admission and the matrix row
+  `granted-receiver-unicast-to-non-subscriber`, none of the rows slice 5 closes.
+- **#1008 (the stream key digest).** It changes the publication stage's key, not the ordering track.
+
+One refinement from reading the code for slice 1: the WS leg carries `originPriorSeqByRecipient`, an unfiltered map, not
+D525's filtered record (P3 says why). #1011 (relay leave), still open, changes the leave, layout and topology code and
+`docs/rallar-api-reference.md`. Slices 1 to 4 keep clear of its files. Slice 5 meets the API reference after it.
+
+### Slice 1 as built (2026-12-02)
+
+What the build found that the design did not say:
+
+- **The WS server's first meeting with a track.** It entered a fresh track at the arriving copy whatever
+  `carrierPriorSeq` said, because the track-start rule (D710, D713) read only the session record and the frozen audience,
+  and the server is in neither. A real client produces that arrival order, since WS readiness is decided per message
+  (socket closed, room presence, backpressure). The server now owes the start when `0 < carrierPriorSeq < seq`, asks for
+  `carrierPriorSeq` alone, and ends in D713's bounded hold when it never comes. The lane cell `hand-over-ws-leg-reorder`
+  found it.
+- **The origin's record speaks only for RTC-carried sequences.** A recipient's last sequence that went over WS (handed
+  over, named by a receipt, or on the floor) is the server's to state. Stating it from the origin brought W1 and W2 back
+  as stalls through the server's maximum. The origin now states the highest RTC-carried sequence before it, or nothing.
+- **The WS leg needs the RTC pair's position rows.** A fresh WS-leg send reads them through a store input,
+  `recordingCarrierNamespace`. A handed-over sequenced room send runs on the durable lane, as its first admission does.
+- **One latest-value row per supersedence key for both pairs.** Pinned first: after a hand-over, the WS leg still read
+  the handed-over message as current when a later one on the same key stayed on RTC.
+- **One memory backend for both carriers' volatile pairs (ruling 10).** The connect's composition root builds it once
+  and hands each carrier its pair; either lane may run its one sweep, its budget is the session's, and nothing disposes
+  it, so it outlives either carrier's runtime and is dropped with the connect.
+- **B5 cannot be staged on the lane under the strategy.** Any RTC hold hands the frame over (D56), so no RTC frame
+  arrives late. `packages/tests/shared/services/ws-queue-box-server-recipient-copy.test.ts` proves it.
+
+Fix round 4 (the final review's findings):
+
+- **B1. A leg stays takeable until its hand-over runs.** A leg whose settlement starts its hand-over is held as handing
+  over, not dropped from the watches, until its task runs in the track's order; a WS first admission that runs first
+  takes it. A lower leg that settled while a higher fresh fallback waited in the track, or sat in its RTC admission,
+  reached WS after it before.
+- **S6. Every WS first admission runs in its track's order.** A plain `ws` send and a `ws-then-rtc` first leg take the
+  track's lower RTC legs first, as an admission-time fallback does. A refused leg mints nothing and settles at once.
+  Without a server-clock reading the take lets an unjudged leg go (it stays on RTC and never reaches WS late), and a
+  track task holds its track at most 10.5 s, the longest a receiver holds a gap.
+- **S1. The carrier prior is stated again at each send, from reads alone.** The send guards read it from the send
+  the admission named downwards; the stored copy keeps its admission's value, so no write. The server's parked
+  admission compares a re-sent copy without the origin's word. The record is not stated again: the RTC pair's
+  positions may have moved past the copy. An `ack: 'none'` send stays named while it is servable.
+- **S2. The volatile pairs share a supersedence namespace and no ordering head.** The volatile lane mints no sequence
+  (a sequenced room send runs durable), so it takes no room-floor read, shared-position read or `admitted`-receipt
+  position write.
+- **S3. The carrier-prior walk reads at most 32 lower WS sends.** A server's `admitted` receipt does not say its
+  position passed the send (a copy held behind a gap is admitted too). A capped walk names the highest servable send
+  it read.
+- **N3.** The RTC send strips the origin's word, which a shared canonical row holds after a WS leg's hand-over and an
+  RTC pair whose hand-over failed could still send from.
+
+Fix round 5 (the final review's findings on round 4):
+
+- **S-1. A track task past its hold bound writes WS no more.** `KeyedSerialRuns` hands each task its turn, which ends
+  when the task settles or its bound passes. The dispatch reads the turn just before each WS admission: a task that
+  lost it takes no lower leg, and its WS first admission and every hand-over it still had to re-admit settle `failed`
+  (the honest end: nothing carries the leg any more, and a late copy would only be dropped as stale). Before, a
+  hand-over whose RTC hand-over stalled past 10.5 s re-admitted its lower sequence after the plain `ws` send queued
+  behind it had minted the next one, and the server dropped the lower one as stale. Residue: a WS admission already
+  past that read when the bound passes, stalled in the WS pair's `ready()` or its commit, cannot be called back and can
+  land behind a later sequence (ruling 8's open item then applies to it).
+- **N-1. A capped walk still names the highest servable send when every send it read is confirmed.** Naming `0` is not
+  safe: a confirmed send can sit buffered behind an unread unconfirmed one, and a server that kept the track reads `0`
+  as a prior at its own position and would deliver the new copy ahead of the buffered ones. The outbound README states
+  the chain this leaves a server that lost the track: one gap round per confirmed servable send past the cap, within
+  the bounded hold.
+- **N-2.** The inbound README says a parked row keeps its first copy's `carrierPriorSeq`, so a re-send does not move it.
+- **N-3.** The delivery registry takes its `timers` from its input, beside `nowMs`; the composition root passes the
+  default timers, and a test clock drives the track hold bound.
+- **N-4.** A leg already handing over is taken with no clock reading, and its WS admission, which judges its deadline
+  again, fails: the outbound README says so, and a test pins it.
+- **N-5. The per-track serialisation of WS first admissions costs no measured throughput.** A burst of 200 ordered `ws`
+  sends on one track through the real dispatch and an IndexedDB pair (fake-indexeddb), three runs after a warm-up, to
+  all 200 admitted: median 1.90 s at the branch head (runs 1.90, 1.90, 2.42 s), and 2.21 s at `c4ded0457`, the parent
+  of the commit that serialised them (runs 2.16, 3.80, 2.21 s). At the parent, 197 of the 200 first admissions lost the
+  pair's commit fence to each other and were retained for the durable worker, whose 13 batches admitted them; at the
+  head each is admitted at its first attempt, in ascending order. The machine ran at load 18 to 22, so repeated sets
+  spread 1.9 to 3.8 s at the head and 2.2 to 4.8 s at the parent.
+
+Fix round 6 (the ready run's hosted ALM observation, run 46987143070 at `90f7cc52c`):
+
+- **A gap at the WS server always names a send.** `computeALOrderingMissingSpan` asked a carrier-prior copy for the one
+  WS send its prior names, even where the server already buffered that send: a gap with no missing range, which the
+  repair codec refuses (`al-control-value-codec.ts:148`), so the inbound admission threw and the copy was never
+  admitted. Any WS stream that loses a send produced it: the copy after a buffered one names it. That failed
+  `seeded-loss-unreceipted-stream` (3 of 20 locally, 9 of 20 hosted) and `buffered-track-drains` over ws, 148 throws in
+  one local run. The span now follows the buffered chain down to the send it still waits for, each buffered copy naming
+  its own prior; a chain that reaches a copy naming none, or the position, asks from the position up to that copy.
+- **A send that skips sequences states no word (ruling 11).** `ordering-resync` over ws failed at the receiver's
+  `no-recovery-owner-invoked`: the plain `ws` send 300 after 1 carried a carrier prior, so the server passed it as an
+  omission and the receiver, given no record, invoked its recovery owner. A fresh WS-leg send whose sequence lies more
+  than one above the shared head now states neither record nor carrier prior (`isALOutboundSequenceSkippingHead`), and
+  the server refuses the jump `resync-required`, as on `main`.
+- **`hand-over-mid-stream` reads sends 4 and 5 `not-ready` or `track-order`.** Each held leg retries on its own
+  schedule, so whichever of 4 to 6 reaches its third attempt first takes the lower ones as `track-order` (ruling 9); the
+  hosted run saw send 4 taken. Sends 1 and 6, which nothing higher reaches WS before, stay exact, as do `from: rtc`,
+  `to: ws` on all four and the recipients' in-order reading. `hand-over-track-order` already asserts its live send's
+  legs alone, and `hand-over-ws-leg-reorder` asserts only its highest send.
+- The facade measured 341.6 of 342 KiB and the headless agent 444.4 of 445 KiB after this round.
+
+Merge with #1005 (every ordinary RTC room send signed, `main` 9fb620a18, 2026-12-03):
+
+- **The proof never covers the origin's word.** `al-publication-proof.ts` keeps `originPriorSeqByRecipient` and
+  `carrierPriorSeq` excluded beside #1005's `signed-when-present` granted mark. The RTC origin signs its row in the
+  dispatch read, before any WS leg states the word; the RTC send strips the word (N3), and since signing excludes it,
+  the order does not matter. A per-send restamp of `carrierPriorSeq` leaves the proof valid.
+- **The server's recipient copy keeps both behaviours.** It drops the proof and the granted mark (#1005, D519) and
+  the origin's word (slice 1), and carries the copy prior, the maximum of the server's position and the origin's
+  stated prior. No server copy carries a proof, so a WS receiver verifies nothing; the receiver's verifier reads the
+  RTC original. A test pins it: the signed RTC original, its RTC copy from the shared row after the hand-over stated
+  the word, and the restamped WS-leg envelope all verify at the receiver, while the server's copy reaches it at the
+  copy prior as a gap.
+- **The parked inbound admission still compares re-sent copies without the origin's word.** #1005 deleted the
+  readmission and the owner row's `originAuthenticated` mark but did not touch the comparison; a re-send from the
+  stored row carries the same stored proof.
+
+Merge with main 02e623473 (A7, R10, P4, 2026-12-03):
+
+- **An origin refusal takes no track turn and mints nothing (A7).** The dispatch reads the advertised topic policy and
+  the cached publish grant before any leg; a refused send settles at once, outside its track's order, and the
+  outbound runtime, which mints at admission, never sees it. So a refused lower send holds no track run and leaves no
+  sequence the WS server waits on: the next WS send takes the next sequence. A handed-over leg whose WS re-admission
+  the origin then refuses (its grant revoked meanwhile) ends alone, `rejected`; its WS leg wrote no sent row, so the
+  next WS send's carrier prior names no WS sequence below it. Pinned in `browser-message-track-hand-over.test.ts`,
+  each red when the refused leg takes its track's turn or the re-admission ignores the refusal.
+- **A terminal NACK on a handed-over send ends that send alone (R10 rule 2).** Over WS the trusted server's terminal
+  NACK ends the whole send it names, as on `main`; the lower legs taken with it (`track-order`) and later sends of the
+  track keep their receipt rows. A recipient's late RTC terminal NACK of a handed-over send is refused on RTC, where the
+  message ended at its hand-over, and ends nothing of its WS leg. Pinned in `al-outbound-ws-leg-origin-record.test.ts`;
+  the late NACK's pin is red without the ended-message control check. Settlements are keyed by msgId throughout, so
+  no code path joins the legs of a track at control admission.
+- **P4's control turn shares no path with the track turn.** P4 admits only a control or a receipt in the WS or RTC
+  lane batch's turn (`ALWorkHandler.runInTurn`); the track turn (`KeyedSerialRuns`, 10.5 s) wraps only the dispatch's
+  WS first admissions and hand-overs, whose awaits (the RTC admission, the RTC hand-over, the WS enqueue) never go
+  through `runInTurn`. A control's settlement reaches the registry synchronously and starts a hand-over with `void`,
+  so no control turn waits on a track turn and no track turn waits on a control turn: no deadlock and no double hold,
+  each bound runs on its own timer. A receipt P4 defers by up to one batch step (3 s) only makes the carrier-prior
+  walk name a lower WS send the server already answered, which a server that kept the track passes and one that lost
+  it asks for once: conservative, never a reordering. Not pinned by a test, since no shared path exists.
+- The bundles crossed both budgets: 345.0 and 448.1 KiB, raised to 346 and 449.
+
+Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
+dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
+
+## 8. Slices, in order, and the files each meets
+
+Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
+changes browser code measures both bundle budgets after merging `main`:
+
+- the facade `browser/rallar.ts` measured 348.250 KiB (356,608 bytes) on slice 1 merged with `main` fb1812882,
+  against main's budget of 346.2, so its budget is 348.3, to the tenth `main` now uses (347.12 merged with 34b7e7ed4,
+  345.95 with ea5e6e0e2, 345.8 with d3c6abf17, 345.7 with 1d2af9433, 345.6 with 6104ed608, 345.0 with 02e623473, 343.9
+  with 9fb620a18, 344.1 with c1f7ff893);
+- the headless agent measured 451.677 KiB on the same tree, against main's budget of 449.6, so its budget is 451.7
+  (450.005 merged with 34b7e7ed4, 449.03 with ea5e6e0e2, 449.0 with d3c6abf17, 448.7 with 1d2af9433, 448.8 with
+  6104ed608, 448.1 with 02e623473, 446.9 with 9fb620a18, 447.2 with c1f7ff893).
+
+A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
+
+1. **Slice 1: one track across the hand-over (P3, B3, B5, B4's cell).**
+   - Meets the contract and codec: `packages/shared/al-contracts/al-contract.ts` (ordering fields) and its decoder.
+   - Meets the browser outbound: `packages/shared/alm/outbound/admission/` (the WS-leg record and carrier prior, the
+     shared supersedence row) and `compute-al-ordering-prior-seq-record.ts`.
+   - Meets the server: `packages/shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts`,
+     and the server's inbound gate through `packages/shared/alm/inbound/` (`computeALOrderingObservation`).
+   - Meets the browser messages: `packages/shared-web/browser/messages/` (`browser-message-fallback-controller.ts`,
+     `browser-rallar-message-dispatch.ts`, `browser-rallar-delivery-registry.ts`) and
+     `packages/shared/resilience/keyed-serial-runs.ts` (its hold bound).
+   - Meets the stores: `packages/shared/alm/al-runtime-stores.ts`, the browser composition root
+     (`initialise-browser-middleware.ts`) and the store wiring (`browser-al-runtime-stores.ts`,
+     `initialise-browser-rtc-runtime.ts`, `create-browser-web-socket-queue-box.ts`).
+   - Meets the send path: `al-outbound-message-effects.ts`, `read-al-outbound-send-guards.ts` and the inbound parked
+     admission (`al-inbound-message-admission.ts`).
+   - Meets the lane: the fault helper and two cells.
+   - Conflicts with:
+     - #999 (`al-outbound-message-runtime.ts`, `lane/`, `message-end/`);
+     - #994 and #997 (`al-inbound-admission-store.ts`);
+     - #992, #997 and #999 (`outbound/README.md`).
+2. **Slice 2: the report (P1, P2).**
+   - Meets the control contract: `al-control.ts`, `al-control-type-ids.ts` and `al-control-value-codec.ts`.
+   - Meets the server: `ws-queue-box-server-outbound-planning.ts`, `ws-queue-box-server-dequeue-authority.ts` and
+     `ws-queue-box-server-service.ts`.
+   - Meets the browser outbound: `admission/sequencing/al-outbound-room-sent-floor.ts`,
+     `to-al-outbound-sent-position-priors.ts`, `al-outbound-admission-reads.ts` and
+     `control/compute-al-outbound-receipt-admission.ts`, deleting the `admitted`-driven position write.
+   - Meets `al-outbound-shared-ordering-head.test.ts`, whose W2 pin turns.
+   - Meets the lane: two cells.
+   - Conflicts with #994 and #997 (`ws-queue-box-server-service.ts`).
+3. **Slice 3: the frozen non-subscriber (B6).**
+   - Meets `al-frozen-multicast-audience.ts`, `ws-queue-box-server-track-order.ts` and
+     `to-ws-queue-box-server-outside-audience-confirmation.ts`.
+   - Meets `docs/app-inbox-direct-write-registry.md` (the widened rows) and one cell.
+4. **Slice 4: the resumed send (P4, Q4).**
+   - Meets the browser messages: `browser-message-fallback-controller.ts`, `browser-rallar-message-dispatch.ts`,
+     `browser-rallar-delivery-registry.ts` and `browser-rallar-message-sender.ts`.
+   - Meets the stored row: `packages/shared/alm/outbound/admission/al-outbound-admission-validation.ts`.
+   - Meets the lane: `alm-reload-pair.ts` and one cell.
+   - Conflicts with #999 (`durable-takeover.ts`).
+   - #998 and #999 both change `control-generated-alm-reload.test.ts`.
+5. **Slice 5: the matrix cells and the documents.**
+   - Meets the four cells over the strategy and `alm-carrier-matrix.ts` with its test. #992 changes the matrix.
+   - Meets the addendum's S4-ii paragraph, D525's trade, and the D64 and D630 rows.
+   - Meets T1 and T4 in the readiness plan, and `docs/rallar-api-reference.md` for the strategy's lifecycle.
+   - The pull request that closes T1 deletes this file.
+
+Slices 1 and 2 both meet `packages/shared/alm/outbound/admission/`, so they run one after the other. Slices 3 and 4 touch
+disjoint files and can run beside 2 once their conflicting pull requests have merged.

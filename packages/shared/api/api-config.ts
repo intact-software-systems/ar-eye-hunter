@@ -67,6 +67,7 @@ export const AppTopics = {
     rtcSignaling: 'rtc-signaling',
     serverRoomSnapshot: 'rallar.server.room-snapshot',
     clientStateSnapshot: 'client-state.snapshot',
+    clientStateCoMemberView: 'client-state.co-member-view',
     clientStateEvent: 'client-state.event',
     groupStateSnapshot: 'group-state.snapshot',
     groupStateEvent: 'group-state.event',

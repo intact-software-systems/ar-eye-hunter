@@ -241,10 +241,22 @@ describe('the browser minting plan', () => {
         });
     });
 
-    it.each(['replan', 'dequeue', 'hand-over'] as const)('leaves a plan at stage %s as it is', (stage) => {
+    it.each(['replan', 'dequeue'] as const)('leaves a plan at stage %s as it is', (stage) => {
         const plan = { ...base, msg: createRoomSend('keyed', { orderingKey: 'chat' }) };
 
         expect(toALOutboundMintingPlan(plan, stage, BROWSER_SESSION_ID)).toBe(plan);
+    });
+
+    it('admits a hand-over on the durable lane beside the carrier\'s own sequences, minting nothing', () => {
+        const plan = { ...base, msg: createRoomSend('keyed', { orderingKey: 'chat', seq: 4 }) };
+
+        expect(toALOutboundMintingPlan(plan, 'hand-over', BROWSER_SESSION_ID)).toEqual({ ...plan, lane: 'durable' });
+    });
+
+    it('leaves a handed-over world broadcast as it is, charging nothing', () => {
+        const plan = { ...base, msg: createWorldBroadcast('world-keyed') };
+
+        expect(toALOutboundMintingPlan(plan, 'hand-over', BROWSER_SESSION_ID)).toBe(plan);
     });
 
     it.each([
@@ -309,6 +321,7 @@ describe('a browser room send that asks its outbound for a sequence', () => {
         const mutations = new ALOutboundAdmissionMutations({
             namespace: 'outbound-test',
             orderingHeadNamespace: 'outbound-test',
+            supersedenceNamespace: 'outbound-test',
             canonicalScope: 'outbound-test',
             retention: normalizeALRuntimeStoreRetention({ sentMessageTtlMs: 60_000 }),
             supersedenceTrackTtlMs: 60_000,

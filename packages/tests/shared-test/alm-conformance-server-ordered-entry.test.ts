@@ -17,6 +17,7 @@ import { formatJsonSchemaValidationErrors, validateJsonSchema } from '@shared-te
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 
 const PREFIX = 'alm-ws-server-ordered-entry';
+const CUES = `${PREFIX}-cues`;
 
 function toWriteRequestId(n: number): string {
     return `alm-conformance-{runtimeIdentity}-ws-server-ordered-entry-sender-profile-${n}`;
@@ -99,17 +100,17 @@ describe('ALM server-ordered-entry cell', () => {
             .toEqual([`${PREFIX}-sender-no-before-entry`]);
     });
 
-    it('waits on every page for the last write\'s copy, its entry at prior 0 on the sender principal track from the page\'s history, and no before-entry; the sender above seq 1', () => {
+    it('waits on the principal\'s own pages for the last write\'s copy, its entry at prior 0 on the sender principal track from the page\'s history, and no before-entry; the sender above seq 1', () => {
         const scenario = readServerOrderedEntry();
         const expectations = [
             ['sender', scenario.sender, { aboveFirstSeq: true }],
-            ['sibling', scenario.sibling!, { aboveFirstSeq: false }],
-            ['receiver', scenario.receiver, { aboveFirstSeq: false }]
+            ['sibling', scenario.sibling!, { aboveFirstSeq: false }]
         ] as const;
         for (const [role, recipe, entry] of expectations) {
             const names = ['profile-3-arrived', 'entered', 'no-before-entry'].map((name) => `${PREFIX}-${role}-${name}`);
             const aboveFirst = `${PREFIX}-${role}-entered-above-first`;
-            const entryCommands = recipe.commands.slice(entry.aboveFirstSeq ? -5 : -4, -1).map(({ commandId }) => commandId);
+            const ids = recipe.commands.map(({ commandId }) => commandId);
+            const entryCommands = ids.slice(ids.indexOf(names[0]), ids.indexOf(names[2]) + 1);
             expect(entryCommands, role).toEqual(entry.aboveFirstSeq ? [names[0], names[1], aboveFirst, names[2]] : names);
             const arrival = `resultCache.${names[0]}.value.event.payload`;
             expect(findCommand(recipe, names[0]!), role).toEqual({
@@ -174,6 +175,44 @@ describe('ALM server-ordered-entry cell', () => {
         }
     });
 
+    it('cues the receiver once the sender\'s last write reached the sender\'s own page and its entry was judged', () => {
+        const ids = readServerOrderedEntry().sender.commands.map(({ commandId }) => commandId);
+        const written = ids.slice(ids.indexOf(`${PREFIX}-sender-no-before-entry`) + 1, ids.indexOf(`${CUES}-sender-cue-written-sent`) + 1);
+        expect(written).toEqual([`${CUES}-sender-cue-written`, `${CUES}-sender-cue-written-sent`]);
+    });
+
+    it('holds the receiver, a co-member of another principal, to no client-state event of the sender principal across the cell', () => {
+        const receiver = readServerOrderedEntry().receiver;
+        const body = receiver.commands.map(({ commandId }) => commandId);
+        const cueListen = body.indexOf(`${CUES}-receiver-cue-listen`);
+        expect(body.slice(cueListen, cueListen + 4)).toEqual([
+            `${CUES}-receiver-cue-listen`,
+            `${CUES}-receiver-cue-listen-sent`,
+            `${CUES}-receiver-cue-written-received`,
+            `${PREFIX}-receiver-no-sender-event`
+        ]);
+        expect(findCommand(receiver, `${PREFIX}-receiver-no-sender-event`)).toEqual({
+            kind: 'wait',
+            commandId: `${PREFIX}-receiver-no-sender-event`,
+            match: {
+                kind: 'message',
+                topic: 'rallar.browser.ws.message',
+                connection: 'receiver',
+                payloadFields: {
+                    'data.topicId': 'client-state.event',
+                    'data.payload.principalId': 'principal-alice'
+                },
+                payloadPath: 'data.payload.requestId',
+                contains: '-ws-server-ordered-entry-sender-profile-',
+                // The sender's writes precede the cue the receiver waited for, so the absence reads the cell's history.
+                sinceCommandIdPrefix: `${PREFIX}-receiver-`
+            },
+            absent: true,
+            timeoutMs: 5_000
+        });
+        expect(body.filter((commandId) => commandId?.includes('-entered') || commandId?.includes('profile-'))).toEqual([]);
+    });
+
     it('no wait on a principal-scoped track names an absolute seq', () => {
         const scenario = readServerOrderedEntry();
         const seqConstraints = [scenario.sender, scenario.receiver, scenario.sibling!].flatMap((recipe) =>
@@ -189,7 +228,6 @@ describe('ALM server-ordered-entry cell', () => {
         );
 
         expect(seqConstraints.toSorted()).toEqual([
-            `${PREFIX}-receiver-entered data.priorSeq=0`,
             `${PREFIX}-sender-entered data.priorSeq=0`,
             `${PREFIX}-sender-entered-above-first gt 1`,
             `${PREFIX}-sibling-entered data.priorSeq=0`

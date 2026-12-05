@@ -27,7 +27,7 @@ import { ALOutboundDispatchAdmission } from '@shared/alm/outbound/al-outbound-di
 import type { ALOutboundMessageRuntime, ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { ALOutboundRepairRetransmission } from '@shared/alm/outbound/al-outbound-repair-retransmission.ts';
 import { computeALOutboundDispatch } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
-import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { createInMemoryALAdmissionState, InMemoryQueueBox, type ResourceEntry } from '@shared/mod.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
@@ -36,10 +36,10 @@ import {
     createGroupDeltaStateSync
 } from '../../../shared-server/rallar-system/state-sync/create-state-sync-effect-fixture.ts';
 import {
+    createFirstServerReceipt,
     createOutboundCanonicalEntry,
     createOutboundMessage,
     createOutboundTestRuntimeFor,
-    createServerReceipt,
     runOutboundWorkTask,
     toOutboundTestAck
 } from '../outbound-runtime-test-fixture.ts';
@@ -277,7 +277,7 @@ async function admitAndSend(lane: SenderFenceLane, msg: ALMessage): Promise<ALMe
 
 /** The WS server's receipt control to the origin of a message, which outlives the receipt's deadline. */
 function createReceiptControl(): ALMessage {
-    const receipt = createServerReceipt(createOutboundMessage('subject'), 'admitted', ['peer-1']);
+    const receipt = createFirstServerReceipt({ message: createOutboundMessage('subject'), phase: 'admitted', expectedRecipientPeerIds: ['peer-1'] });
     return { ...receipt, constraints: { expiresAtMs: Date.now() + 30_000 } };
 }
 

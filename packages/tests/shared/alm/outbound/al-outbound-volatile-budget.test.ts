@@ -8,7 +8,7 @@ import {
     newALReceiptControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import { normalizeALQosPolicy, type ALQosNormalizationInput } from '@shared/al-contracts/al-policy.ts';
-import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundDispatchPlan } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import {
@@ -55,7 +55,7 @@ function createBudgetedRuntime(
         carrier,
         volatileStores: createVolatileALOutboundRuntimeStores({
             decodePrepared: decodeOutboundTestPayload
-        }, budget),
+        }, createVolatileALOutboundMemory({}, budget)),
         planOutgoingMessage,
         sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
     });

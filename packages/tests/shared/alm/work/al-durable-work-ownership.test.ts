@@ -133,17 +133,33 @@ describe('two outbound runtimes of one session store', () => {
         expect(other.sent).toEqual([]);
     });
 
-    it('takes over: registers the durable task, and its bootstrap sends the row and reports restored', async () => {
+    it.each([
+        ['held until the send is observed', false],
+        ['released', true]
+    ])('takes over: registers the durable task, and its bootstrap sends the row and reports restored (batch %s)', async (_name, released) => {
         const session = createOutboundTestSession();
         const previous = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(true));
         await previous.runtime.ready();
         await previous.runtime.dispose();
-        const other = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(false));
+        const sendGate = Promise.withResolvers<void>();
+        if (released) {
+            sendGate.resolve();
+        }
+        const other = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(false), sendGate.promise);
         await other.runtime.enqueueIfAbsent(createOutboundMessage('durable-1'));
 
         other.ownership.take();
 
-        await vi.waitFor(() => expect(other.sent).toEqual(['durable-1']));
+        try {
+            await vi.waitFor(() => expect(other.sent).toEqual(['durable-1']));
+        }
+        finally {
+            // A held batch never ends, so the runtime's disposal would wait on it past a failed wait.
+            sendGate.resolve();
+        }
+        // The send lands mid-batch, and a running batch answers the engine's round without a probe: the round waits
+        // for the bootstrap batch to end.
+        await other.runtime.ready();
         await other.engine.executeOnce();
         expect(other.readDurableProbes()).not.toEqual([]);
         expect(session.storage.filter((event) => event.kind === 'recovery')).toEqual([

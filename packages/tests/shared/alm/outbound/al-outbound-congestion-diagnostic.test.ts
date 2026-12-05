@@ -9,7 +9,7 @@ import {
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/al-policy.ts';
-import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type {
     ALOutboundDispatchPlan,
     ALOutboundRuntimeDiagnosticsEvent,
@@ -65,7 +65,7 @@ interface ObservedRuntimeInput {
 function createObservedRuntime(input: ObservedRuntimeInput) {
     return createDefaultOutboundTestRuntime({
         carrier: input.carrier,
-        volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, input.budget),
+        volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, input.budget)),
         planOutgoingMessage: input.planOutgoingMessage,
         diagnostics: input.diagnostics,
         // A fixed runtime clock, so a congestion decision's instant is the clock's reading and not a guess.

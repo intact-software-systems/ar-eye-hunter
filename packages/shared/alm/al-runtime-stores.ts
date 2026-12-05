@@ -68,6 +68,12 @@ export interface CreateInMemoryALRuntimeStoresInput {
     readonly canonicalScope?: string;
     /** The ordering-head namespace the session's carrier pairs share over one store; absent, the pair's own. */
     readonly orderingHeadNamespace?: string;
+    /** The supersedence namespace pairs that share no head share over one store; absent, beside the heads. */
+    readonly supersedenceNamespace?: string;
+    /**
+     * The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent, none.
+     */
+    readonly recordingCarrierNamespace?: string;
     /** Absent, each inbound resolve builds its own backend; present, every resolve shares it. */
     readonly inboundBackend?: ALAdmissionWorkBackend;
     readonly outboundBackend?: ALAdmissionWorkBackend;
@@ -115,6 +121,12 @@ export interface CreateDefaultALRuntimeStoresInput {
     readonly canonicalScope?: string;
     /** The ordering-head namespace the session's carrier pairs share over one store; absent, the pair's own. */
     readonly orderingHeadNamespace?: string;
+    /** The supersedence namespace pairs that share no head share over one store; absent, beside the heads. */
+    readonly supersedenceNamespace?: string;
+    /**
+     * The store namespace of the session's carrier pair that records sent positions, read by its WS leg; absent, none.
+     */
+    readonly recordingCarrierNamespace?: string;
     /** Absent, each inbound resolve builds its own backend; present, every resolve shares it. */
     readonly inboundBackend?: ALAdmissionWorkBackend;
     readonly outboundBackend?: ALAdmissionWorkBackend;
@@ -271,6 +283,8 @@ function toIndexedDbALOutboundRuntimeStores<TPrepared>(
             namespace: toALOutboundAdmissionNamespace(input.namespace),
             canonicalScope: input.canonicalScope ?? input.namespace,
             orderingHeadNamespace: input.orderingHeadNamespace,
+            supersedenceNamespace: input.supersedenceNamespace,
+            recordingCarrierNamespace: toALOutboundRecordingCarrierNamespace(input),
             backend,
             supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
             retention: normalizeALRuntimeStoreRetention(input.retention),
@@ -295,13 +309,35 @@ export function createDefaultInMemoryALOutboundRuntimeStores<TPrepared>(
     });
 }
 
-/** The memory pair a browser carrier routes volatile admissions to; it persists nothing. */
+/**
+ * The memory a session's volatile outbound pairs are built over (ruling 10), one per session. One backend, so a
+ * supersedence key's latest row under the pairs' shared `supersedenceNamespace` is one row for every carrier, as the
+ * durable pairs' one database makes it; every other row stays in its pair's own namespace, heads included, since the
+ * volatile lane mints no sequence (a sequenced room send runs on the durable lane). One sweep, the backend's,
+ * which any pair's lane may run: a row's expiry is its own, and `read` and `list` already drop an expired row whichever
+ * pair meets it. One budget, the session's. Nothing disposes it: a lane's disposal leaves the backend to the other
+ * pairs, and it is garbage with the last of them.
+ */
+export interface ALVolatileOutboundMemory {
+    readonly backend: InMemoryAdmissionBackend;
+    readonly budget: ALVolatileSessionBudget | undefined;
+}
+
+export function createVolatileALOutboundMemory(
+    clocks: Pick<CreateDefaultALRuntimeStoresInput, 'nowMs' | 'workNowMs'>,
+    budget: ALVolatileSessionBudget | undefined
+): ALVolatileOutboundMemory {
+    const { nowMs, workNowMs } = toDefaultInMemoryInput(clocks);
+    return { backend: createInMemoryALAdmissionBackend(nowMs, workNowMs), budget };
+}
+
+/** A memory pair a carrier routes volatile admissions to, over its session's memory; it persists nothing. */
 export function createVolatileALOutboundRuntimeStores<TPrepared>(
     options: CreateDefaultALOutboundRuntimeStoresInput<TPrepared>,
-    budget: ALVolatileSessionBudget | undefined
+    memory: ALVolatileOutboundMemory
 ): ALVolatileOutboundRuntimeStores<TPrepared> {
     const input = { ...toDefaultInMemoryInput(options), decodePrepared: options.decodePrepared };
-    const backend = createInMemoryALAdmissionBackend(input.nowMs, input.workNowMs);
+    const { backend } = memory;
     return {
         admissionStore: createVolatileALOutboundAdmissionStore(
             toInMemoryALOutboundAdmissionStoreInput(input, backend),
@@ -309,7 +345,7 @@ export function createVolatileALOutboundRuntimeStores<TPrepared>(
         ),
         workQueue: backend.workQueue,
         evictExpired: () => backend.evictExpired(),
-        budget
+        budget: memory.budget
     };
 }
 
@@ -403,6 +439,13 @@ function createInMemoryALAdmissionBackend(nowMs: () => number, workNowMs: () => 
     );
 }
 
+/** The admission namespace the recording carrier pair keeps its rows in, as that pair's own store input derives it. */
+function toALOutboundRecordingCarrierNamespace(input: CreateInMemoryALRuntimeStoresInput): string | undefined {
+    return input.recordingCarrierNamespace === undefined
+        ? undefined
+        : toALOutboundAdmissionNamespace(input.recordingCarrierNamespace);
+}
+
 function toInMemoryALOutboundAdmissionStoreInput<TPrepared>(
     input: CreateInMemoryALOutboundRuntimeStoresInput<TPrepared>,
     backend: ALAdmissionWorkBackend
@@ -412,6 +455,8 @@ function toInMemoryALOutboundAdmissionStoreInput<TPrepared>(
         namespace: toALOutboundAdmissionNamespace(input.namespace),
         canonicalScope: input.canonicalScope ?? input.namespace,
         orderingHeadNamespace: input.orderingHeadNamespace,
+        supersedenceNamespace: input.supersedenceNamespace,
+        recordingCarrierNamespace: toALOutboundRecordingCarrierNamespace(input),
         backend,
         supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
         retention: normalizeALRuntimeStoreRetention(input.retention),
@@ -462,6 +507,8 @@ function toDefaultInMemoryInput(
         namespace: options.namespace ?? DEFAULT_NAMESPACE,
         canonicalScope: options.canonicalScope,
         orderingHeadNamespace: options.orderingHeadNamespace,
+        supersedenceNamespace: options.supersedenceNamespace,
+        recordingCarrierNamespace: options.recordingCarrierNamespace,
         inboundBackend: options.inboundBackend,
         outboundBackend: options.outboundBackend,
         // A receiver remembers a track at least as long as its sender keeps the head, or a silence past it reads as

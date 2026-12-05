@@ -101,7 +101,8 @@ const ALM_REPLY_WAIT_STATUSES: readonly RallarBlackBoxTestMessagesAwaitReplyResu
 const ALM_FALLBACK_REASONS: Readonly<Record<ALDeliveryFallbackReason, true>> = {
     'not-ready': true,
     'not-yet-in-sync-exhausted': true,
-    'receipt-exhausted': true
+    'receipt-exhausted': true,
+    'track-order': true
 };
 
 export function decodeAlmMessagesSendResultValue(
@@ -243,6 +244,7 @@ export function decodeAlmDeliveryResultValue(
             path,
             'unconfirmedRecipientPeerIds'
         ),
+        refusedRecipientPeerIds: requireAlmStringListField(record, path, 'refusedRecipientPeerIds'),
         outsideAudienceRecipientPeerIds: requireAlmStringListField(
             record,
             path,

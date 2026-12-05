@@ -111,9 +111,6 @@ vi.mock('@shared/api/authoritative-state-validation.ts', async (importOriginal) 
 it('awaits only the authorised websocket connect, which its upgrade route waits for', () => {
     // A cross-server relay never notifies a fire-and-forget completion, so a waiter on one
     // would return only on its safety tick; production enqueues these types without waiting.
-    for (const name of ['processAuthorisedWsClientConnect', 'processAuthorisedWsClientDisconnect', 'processExpiredSessions']) {
-        expect(Reflect.get(AppClientInboxService.prototype, name), name).toBeUndefined();
-    }
     for (const type of [AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT, AppInboxType.CLIENT_EXPIRED_SESSIONS]) {
         expect(toAppInboxCompletionAwaitability(type), type).toBe('fire-and-forget');
     }

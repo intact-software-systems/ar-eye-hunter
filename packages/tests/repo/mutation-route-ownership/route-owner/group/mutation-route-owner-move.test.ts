@@ -27,7 +27,7 @@ describe('Move together mutation ownership', () => {
         { name: 'conditional registration', file: ROUTES, before: 'app.post(', after: 'if (false) app.post(' },
         { name: 'unreachable registration', file: ROUTES, before: 'app.post(', after: 'return; app.post(' },
         { name: 'extra route', file: ROUTES, before: '    app.get(path,', after: '    app.get(\'/extra\', async () => new Response());\n    app.get(path,' },
-        { name: 'disconnected handoff', file: ROUTES, before: 'dependencies.processGroupMove(', after: 'dependencies.unrelatedOperation(' },
+        { name: 'disconnected handoff', file: ROUTES, before: 'dependencies.writeGroupMove(', after: 'dependencies.unrelatedOperation(' },
         {
             name: 'wrong inbox dispatch',
             file: INBOX,

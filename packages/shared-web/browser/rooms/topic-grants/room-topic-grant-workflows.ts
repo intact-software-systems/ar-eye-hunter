@@ -7,7 +7,7 @@ import { runGroupSnapshotCommand } from '../room-membership-group-state-workflow
 import { runRoomTargetMutation, type RunRoomTargetMutationInput } from '../update-room.ts';
 
 export interface RoomTopicGrantInput
-    extends Omit<RunRoomTargetMutationInput, 'room' | 'options' | 'execute'>, RallarRoomTopicMember {
+    extends Omit<RunRoomTargetMutationInput, 'room' | 'options' | 'writeRoomMutation'>, RallarRoomTopicMember {
     readonly topicId: string;
     /** Each true permission is the one the change adds or removes. */
     readonly permissions: GroupPublicationTopicPermissions;
@@ -31,7 +31,7 @@ async function changeRoomTopicGrant(input: RoomTopicGrantInput, change: RoomTopi
     return await runRoomTargetMutation({
         ...input,
         options,
-        execute: async ({ roomId, session, scope, policies, assertCurrent }) => {
+        writeRoomMutation: async ({ roomId, session, scope, policies, assertCurrent }) => {
             const request = toRoomTopicGrantGroupStateRequest({
                 request: {
                     topicId: input.topicId,

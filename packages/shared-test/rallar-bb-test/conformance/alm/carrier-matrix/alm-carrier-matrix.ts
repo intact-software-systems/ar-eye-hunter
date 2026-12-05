@@ -21,8 +21,8 @@ import type { AlmConformanceCarrier } from '../alm-conformance-carriers.ts';
  * carrier sends every frame through. It states an admitted NACK as a rejection by that relay, except that a
  * `membership-fenced` NACK, and the trusted server's `unauthorized` or `no-leader`, is a rejection only while the send
  * has no receipt row: with one, an admitted `membership-fenced` or `unauthorized` NACK ends its sender's part of the
- * send's receipt, and the receipt ends `receipt-exhausted`, cause `hop-refused`, once it owes nobody but peers that
- * refused. The `receiver` refuses the proof `of` a frame or of a receipt at its own
+ * send's receipt, and the receipt ends `receipt-exhausted`, cause `hop-refused`, at the commit that leaves it owing
+ * nobody but peers that refused. The `receiver` refuses the proof `of` a frame or of a receipt at its own
  * inbound admission with `code`, delivers and counts nothing, and answers nothing; a frame the page's room admission
  * refuses keeps the room's refusal instead.
  *
@@ -178,9 +178,9 @@ const LEFT_SENDER_FENCED_BY_A_RECEIVER = {
             kind: 'unit-test',
             testFile: 'packages/tests/shared/multicast/rtc-terminal-nack-receipt-end.test.ts',
             testName:
-                'counts the other recipient\'s ACK after one recipient fences the sender, and ends the receipt hop-refused at the next ACK timeout',
+                'ends the receipt hop-refused at the other recipient\'s ACK after one recipient fences the sender',
             because:
-                'With several recipients the fence ends only its sender\'s part: the others\' confirmations are counted, and the receipt ends `receipt-exhausted` with cause `hop-refused` once it owes nobody but recipients that refused.'
+                'With several recipients the fence ends only its sender\'s part: the others\' confirmations are counted, and the receipt ends `receipt-exhausted` with cause `hop-refused`, naming every refusal, at the commit that leaves it owing nobody but recipients that refused.'
         },
         {
             kind: 'unit-test',
@@ -308,6 +308,15 @@ const LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN = {
     testName: 'row 2: refuses a live publication on a topic whose server fanout is outbox',
     because:
         'A live publication on a topic the advertised policy fans out to `outbox` ends `rejected` `unsupported` with no attempt and admits on neither carrier, whichever carrier it starts on.'
+} as const satisfies AlmCarrierProof;
+
+/** A7 payload limit: a declared limit binds every carrier at the origin, and the WS-first strategy hands nothing over. */
+const PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH = {
+    kind: 'unit-test',
+    testFile: BROWSER_TOPIC_POLICY_DISPATCH_TEST,
+    testName: 'refuses a send over its topic\'s declared limit as oversized, on every carrier, with no hand-over',
+    because:
+        'A send whose payload is over the `maxPayloadBytes` of the declaration its topic and type meet ends `rejected` `oversized` with no attempt and admits on neither carrier, whichever carrier it starts on.'
 } as const satisfies AlmCarrierProof;
 
 /** A7 row 5: the page refuses a WS leg on a topic the WS server does not carry, and an RTC leg carries it. */
@@ -1321,6 +1330,36 @@ export const ALM_CARRIER_MATRIX = {
                 proofs: [
                     { kind: 'lane-cell', scenarioKey: 'live-publication-on-outbox-topic' },
                     LIVE_PUBLICATION_ON_OUTBOX_TOPIC_REFUSED_AT_THE_ORIGIN
+                ]
+            }
+        }
+    },
+    'payload-over-declared-topic-limit': {
+        statement:
+            'A send whose payload is over the `maxPayloadBytes` its topic\'s declaration states is refused by the sender\'s page before any carrier takes it.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'payload-over-declared-topic-limit' },
+                    PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH
+                ]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'payload-over-declared-topic-limit' },
+                    PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH
+                ]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'payload-over-declared-topic-limit' },
+                    PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH
                 ]
             }
         }

@@ -188,7 +188,7 @@ async function createFormedClients(options: FormedClientOptions = {}): Promise<F
     });
 
     const clients = sessionIds.map((sessionId) =>
-        createSimulatedClient(sessionId, sessionIds, {
+        createSimulatedClient(sessionId, {
             maxPeerConnections: MAX_PEER_CONNECTIONS,
             ...options
         })

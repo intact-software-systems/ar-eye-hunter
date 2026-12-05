@@ -8,7 +8,7 @@ import {
     toALOutboundOrderingTrackMutations,
     type ALOutboundAdmissionMutation
 } from './admission/al-outbound-admission-mutations.ts';
-import { hasALOutboundSenderSharedRead } from './admission/al-outbound-admission-reads.ts';
+import { hasALOutboundSenderSharedRead, isALOutboundReadExpired } from './admission/al-outbound-admission-reads.ts';
 import {
     toALOutboundMessageFence,
     type ALOutboundCommitBundle,
@@ -24,6 +24,7 @@ import type {
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
 import {
+    resolveALOutboundDispatchReplanSite,
     resolveALOutboundReplanRefusalSettlement,
     toALOutboundReplanRefusalComputed
 } from './control/resolve-al-outbound-replan-refusal-settlement.ts';
@@ -320,11 +321,7 @@ function toEarlyDispatchResult<TPrepared>(
     input: ComputeALOutboundDispatchInput<TPrepared>
 ): ALOutboundComputedDto<TPrepared> | undefined {
     const { read } = input;
-    const expiresAtMs = Math.min(
-        resolveALMessageExpireAtMs(read.msg) ?? Infinity,
-        read.storedMessage?.reference.expiresAtMs ?? Infinity
-    );
-    if (expiresAtMs <= input.dispatchAtMs) {
+    if (isALOutboundReadExpired(read, input.dispatchAtMs)) {
         const detail = 'Message expired or is too stale';
         return toALOutboundComputedResult({ kind: 'expired', detail }, detail);
     }
@@ -424,8 +421,10 @@ function appendSupersedenceMutations<TPrepared>(
         return;
     }
 
+    const senderId = read.msg.id.senderId;
     mutations.push({
         kind: 'set-supersedence-latest',
+        senderId,
         supersedenceKey: tracking.key,
         expected: read.supersedence.latest,
         value: read.supersedenceAcceptance.latestWrite
@@ -433,6 +432,7 @@ function appendSupersedenceMutations<TPrepared>(
     for (const replacement of read.supersedenceAcceptance.replacementWrites) {
         mutations.push({
             kind: 'set-supersedence-replacement',
+            senderId,
             msgId: replacement.msgId,
             value: replacement.value,
             observed: replacement.msgId === tracking.replacesMsgId ? read.supersedence.replacesReplacement : undefined
@@ -469,7 +469,7 @@ export function toALOutboundCommitSettlements<TPrepared>(
     const refusal = resolveALOutboundReplanRefusalSettlement(
         input.msg,
         toALOutboundAdmissionVerdict(input.read.plan),
-        input.intent
+        resolveALOutboundDispatchReplanSite(input.intent, input.read)
     );
     return [...superseded, completion, refusal].filter((fact) => fact !== undefined);
 }

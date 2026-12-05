@@ -34,7 +34,7 @@ function registerSubscribeGroupTopicRoute(
                 const authSession = await requireRoomParticipantSession({ request: context.req, roomRef: { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') }, dependencies });
                 const sessionId = context.req.param('sessionId');
                 authorization.assertSelfSession(authSession, sessionId);
-                const receipt = await dependencies.processGroupAppInbox(
+                const receipt = await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'subscribe-group-topic',
@@ -67,7 +67,7 @@ function registerUnsubscribeGroupTopicRoute(
                 const authSession = await requireRoomParticipantSession({ request: context.req, roomRef: { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') }, dependencies });
                 const sessionId = context.req.param('sessionId');
                 authorization.assertSelfSession(authSession, sessionId);
-                const receipt = await dependencies.processGroupAppInbox(
+                const receipt = await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'unsubscribe-group-topic',

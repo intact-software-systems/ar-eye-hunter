@@ -6,15 +6,14 @@ import type {
     ALOrderingTrackSnapshot,
     ALSeqRange
 } from '../al-contracts/al-runtime.ts';
+import { isALOrderingSnapshotLive, toALOrderingTrackKey } from '../al-contracts/al-runtime.ts';
+import { isALOrderingTrackStartOwed } from './inbound/admission/is-al-ordering-track-start-owed.ts';
 import {
-    isALOrderingSnapshotLive,
-    resolveALOrderingPriorSeq,
-    toALOrderingTrackKey
-} from '../al-contracts/al-runtime.ts';
-import {
-    isALOrderingInformativePrior,
-    isALOrderingTrackStartOwed
-} from './inbound/admission/is-al-ordering-track-start-owed.ts';
+    computeALOrderingMissingSpan,
+    resolveALOrderingObserverPriorSeq,
+    type ALOrderingMissingSpan,
+    type ALOrderingObserver
+} from './inbound/admission/resolve-al-ordering-observer-role.ts';
 
 export interface ComputeALOrderingObservationInput {
     readonly snapshot: ALOrderingTrackSnapshot | undefined;
@@ -23,6 +22,8 @@ export interface ComputeALOrderingObservationInput {
     readonly trackTtlMs: number;
     readonly apply: boolean;
     readonly role: ALOrderingObserverRole;
+    /** Which tracks the runtime observes: the WS server, observing every track, reads a WS-leg copy's carrier prior. */
+    readonly observer: ALOrderingObserver;
     readonly selfPeerId: string;
     /** Each buffered copy's own prior for this receiver, by its sequence; a copy without a record has none. */
     readonly bufferedPriorSeqs: Readonly<Record<number, number>>;
@@ -117,20 +118,33 @@ function toOrderingTrack(input: ComputeALOrderingObservationInput): ALOrderingTr
         seq,
         snapshot,
         expectedSeq: snapshot ? Math.min(Number.MAX_SAFE_INTEGER, snapshot.lastContiguousSeq + 1) : 1,
-        priorSeq: resolveALOrderingPriorSeq(input.msg, input.selfPeerId)
+        priorSeq: resolveALOrderingObserverPriorSeq({
+            msg: input.msg,
+            selfPeerId: input.selfPeerId,
+            observer: input.observer,
+            lastContiguousSeq: snapshot?.lastContiguousSeq ?? 0
+        })
     };
 }
 
 /** A tracked copy above the receiver's position: in order, an omission, or a gap ending at the record's prior. */
 function computeTrackedOrdering(track: ALOrderingTrackInput): ALOrderingAcceptance {
     const lastContiguousSeq = track.snapshot?.lastContiguousSeq ?? 0;
-    const prior = { priorSeq: track.priorSeq, lastContiguousSeq, seq: track.seq };
-    const missingThrough = isALOrderingInformativePrior(prior) ? prior.priorSeq : track.seq - 1;
-    if (missingThrough - lastContiguousSeq > AL_MESSAGE_RESOURCE_LIMITS.repairWindow) {
+    const missing = computeALOrderingMissingSpan({
+        msg: track.input.msg,
+        observer: track.input.observer,
+        seq: track.seq,
+        priorSeq: track.priorSeq,
+        lastContiguousSeq,
+        expectedSeq: track.expectedSeq,
+        snapshot: track.snapshot,
+        bufferedPriorSeqs: track.input.bufferedPriorSeqs
+    });
+    if (missing.through - (missing.from - 1) > AL_MESSAGE_RESOURCE_LIMITS.repairWindow) {
         return toOrderingNoop(track, 'resync-required');
     }
-    if (missingThrough > lastContiguousSeq) {
-        return computeGapOrdering(track, missingThrough);
+    if (missing.through > lastContiguousSeq) {
+        return computeGapOrdering(track, missing);
     }
     return computeContiguousOrdering(track, track.seq > track.expectedSeq ? 'omitted' : 'in-order');
 }
@@ -185,7 +199,7 @@ function resolveReleasableSeq(
     return releasable;
 }
 
-function computeGapOrdering(track: ALOrderingTrackInput, missingThrough: number): ALOrderingAcceptance {
+function computeGapOrdering(track: ALOrderingTrackInput, missing: ALOrderingMissingSpan): ALOrderingAcceptance {
     if ((track.snapshot?.bufferedSeqs.length ?? 0) >= AL_MESSAGE_RESOURCE_LIMITS.bufferedMessages) {
         return toOrderingNoop(track, 'resync-required');
     }
@@ -197,7 +211,7 @@ function computeGapOrdering(track: ALOrderingTrackInput, missingThrough: number)
             seq: track.seq,
             expectedSeq: track.expectedSeq,
             lastContiguousSeq: track.snapshot?.lastContiguousSeq ?? 0,
-            missingRanges: computeALOrderingMissingRanges(track.expectedSeq, missingThrough + 1, buffered),
+            missingRanges: computeALOrderingMissingRanges(missing.from, missing.through + 1, buffered),
             releasableSeqs: [],
             ...toPriorSeq(track)
         },

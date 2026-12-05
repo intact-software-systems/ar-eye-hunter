@@ -75,7 +75,7 @@ export class RtcRttInboxService {
             decodeCommand: decodeRtcRttAppInboxCommand,
             encodeResult: (result) => encodeAppInboxResult(result, 'RTC RTT AppInbox result'),
             handle: async (_command, context) =>
-                await this.handler.processMutation(context, dependencies.mutationDependencies)
+                await this.handler.writeQueuedMutation(context, dependencies.mutationDependencies)
         });
         handlers.assertRegistrationComplete([AppInboxType.RTC_RTT_SUBMIT]);
     }

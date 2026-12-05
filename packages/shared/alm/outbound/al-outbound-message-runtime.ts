@@ -55,19 +55,17 @@ import type { ALOutboundControlAdmissionResult } from './control/read-al-outboun
 import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
 import { admitALOutboundVolatileBudget } from './lane/admit-al-outbound-volatile-budget.ts';
-import {
-    AL_OUTBOUND_CANONICAL_HANDOFF_LIMIT,
-    ALOutboundCanonicalHandoff
-} from './lane/al-outbound-canonical-handoff.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
+import type { ALOutboundMessageDeadlineKind } from './lane/al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './lane/al-outbound-receipt-observation.ts';
 import {
     ALOutboundSendControls,
     type ALOutboundCancelOutcome,
     type ALOutboundEndedReason
 } from './lane/al-outbound-send-controls.ts';
-import { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
+import type { ALOutboundStoreLane } from './lane/al-outbound-store-lane.ts';
 import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-sent-positions.ts';
+import { createALOutboundStoreLanes } from './lane/create-al-outbound-store-lanes.ts';
 import type { ALOutboundClaimRun } from './lane/settle-al-outbound-claim.ts';
 import { ALOutboundPageMessageEnds } from './message-end/al-outbound-page-message-ends.ts';
 
@@ -376,6 +374,20 @@ export interface ALOutboundRelayForwardDiagnostic extends ALMessageTrace {
     readonly limit?: ALVolatileSessionLimit | ALPublicationStageLimit | ALOrderedTrackRateLimit;
 }
 
+/**
+ * A send its browser lane released held (`not-ready`) reached the message deadline before the lane claimed it again, so
+ * the lane stated it `expired` from memory: the row itself is never claimed once expired. Only a lane whose rows no
+ * other process claims states it; the WS server's lane never does.
+ */
+export interface ALOutboundHeldSendExpiredDiagnostic extends ALMessageTrace {
+    readonly kind: 'held-send-expired';
+    readonly lane: ALStoreDurability;
+    readonly msgId: string;
+    /** The work the lane held: a prepared copy, a retained admission or a dequeued row. */
+    readonly effectKind: ALOutboundMessageDeadlineKind;
+    readonly deadlineAtMs: number;
+}
+
 /** A new high of the bytes an RTC data channel of the session held queued when a submission read it. */
 export interface ALOutboundRtcQueuedBytesHighWater {
     readonly kind: 'rtc-queued-bytes-high-water';
@@ -463,6 +475,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         & ALMessageTrace
     )
     | ALOutboundRelayForwardDiagnostic
+    | ALOutboundHeldSendExpiredDiagnostic
     | Readonly<{
         kind: 'effect-drain';
         lane: ALStoreDurability;
@@ -656,6 +669,11 @@ export namespace ALOutboundMessageRuntime {
         readonly ownsQueueEngine: boolean;
         /** Which runtime of the session drains the durable pair; only the durable lane's work follows it. */
         readonly durableWorkOwnership: ALDurableWorkOwnership;
+        /**
+         * Whether another process claims the durable pair's rows too (the WS server's instances over one PostgreSQL
+         * store): its lane cannot know what became of a row it released, so it states no held send's lapse.
+         */
+        readonly sharesDurableWork: boolean;
     }
 
     /** What a committed dequeue hands its after-admission beside the row. */
@@ -685,6 +703,11 @@ export namespace ALOutboundMessageRuntime {
             msg: ALMessage,
             preparedMessages: readonly TPrepared[]
         ) => Promise<PendingAdmissionAuthority>;
+        /**
+         * Whether a retained admission's prepared copies are a relay's forward, whose end a replay states in the relay
+         * forward family. Absent, the owner never relays (WS client and server): every retained admission is its own send.
+         */
+        readonly isRelayForward?: (preparedMessages: readonly TPrepared[]) => boolean;
         /** Read before a dequeued message plans, with the sequences its batch claimed beside it. */
         readonly readDequeuedAdmissionAuthority?: (
             msg: ALMessage,
@@ -778,40 +801,14 @@ export class ALOutboundMessageRuntime<TPrepared> {
     constructor(dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>) {
         this.dependencies = dependencies;
         this.sendControls = new ALOutboundSendControls({ nowMs: () => dependencies.clock.nowMs() });
-        this.durable = new ALOutboundStoreLane({
-            lane: 'durable',
-            stores: dependencies,
-            workerId: dependencies.effectWorkerId,
-            dequeueTypes: dependencies.dequeue.types,
-            durableWorkOwnership: dependencies.durableWorkOwnership,
-            evictExpired: undefined,
-            checkpoint: undefined,
-            canonicalHandoff: new ALOutboundCanonicalHandoff({
-                namespace: dependencies.admissionStore.namespace,
-                limit: AL_OUTBOUND_CANONICAL_HANDOFF_LIMIT
-            }),
-            runtime: dependencies,
+        const lanes = createALOutboundStoreLanes({
+            dependencies,
             sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'durable'),
-            storedEndDiagnostics: dependencies.diagnostics
+            settlements: (fact, lane) => this.emitSettlement(fact, lane)
         });
-        this.volatile = dependencies.volatileStores === undefined ? undefined : new ALOutboundStoreLane({
-            lane: 'volatile',
-            stores: dependencies.volatileStores,
-            workerId: `${dependencies.effectWorkerId}/volatile`,
-            dequeueTypes: new Set<string>(),
-            durableWorkOwnership: undefined,
-            evictExpired: dependencies.volatileStores.evictExpired,
-            checkpoint: undefined,
-            canonicalHandoff: undefined,
-            runtime: dependencies,
-            sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'volatile'),
-            storedEndDiagnostics: undefined
-        });
-        this.checkpoint = dependencies.checkpointStores === undefined
-            ? undefined
-            : this.createCheckpointLane(dependencies.checkpointStores);
+        this.durable = lanes.durable;
+        this.volatile = lanes.volatile;
+        this.checkpoint = lanes.checkpoint;
         this.messageEnds = new ALOutboundPageMessageEnds({
             sendControls: this.sendControls,
             ready: () => this.ready(),
@@ -1075,25 +1072,6 @@ export class ALOutboundMessageRuntime<TPrepared> {
             }
         }
         return this.durable;
-    }
-
-    /** Admits from memory in every runtime of the session; the pair's checkpoint was built under the connect's claim. */
-    private createCheckpointLane(stores: ALCheckpointOutboundRuntimeStores<TPrepared>): ALOutboundStoreLane<TPrepared> {
-        const { dependencies } = this;
-        return new ALOutboundStoreLane({
-            lane: 'checkpoint',
-            stores,
-            workerId: `${dependencies.effectWorkerId}/checkpoint`,
-            dequeueTypes: new Set<string>(),
-            durableWorkOwnership: undefined,
-            evictExpired: stores.evictExpired,
-            checkpoint: stores.checkpoint,
-            canonicalHandoff: undefined,
-            runtime: dependencies,
-            sendControls: this.sendControls,
-            settlements: (fact) => this.emitSettlement(fact, 'checkpoint'),
-            storedEndDiagnostics: undefined
-        });
     }
 
     /** An undecodable control goes to the durable lane, which answers it `not-handled`. */
