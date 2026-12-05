@@ -243,7 +243,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     }
 
     receiveIceCandidate(index: number): Promise<void> {
-        return this.peer.handleSignal({
+        return this.peer.receiveSignal({
             signalType: QRtcSignalingType.IceCandidate,
             connectionGeneration: 1,
             payload: {
@@ -258,7 +258,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     }
 
     receiveOffer(): Promise<void> {
-        return this.peer.handleSignal({
+        return this.peer.receiveSignal({
             signalType: QRtcSignalingType.Offer,
             offerId: `remote-offer-${this.input.id}`,
             connectionGeneration: 1,
@@ -271,7 +271,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     }
 
     receiveCollidingOffer(index: number): Promise<void> {
-        return this.peer.handleSignal({
+        return this.peer.receiveSignal({
             signalType: QRtcSignalingType.Offer,
             offerId: `collision-${this.input.id}-${index}`,
             connectionGeneration: 1,
@@ -287,7 +287,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     }
 
     reconnect(): Promise<void> {
-        return this.peer.handleReconnect();
+        return this.peer.scheduleReconnect();
     }
 
     drainSignaling(): Promise<void> {
@@ -297,7 +297,7 @@ class RtcPeerConnectionDiagnosticsPeerAdapter implements RtcPeerConnectionDiagno
     async exhaustReconnects(): Promise<void> {
         // Accepted B01 input: one retry followed by the exhausted starting state.
         this.peer.status.reconnectAttempts = 5;
-        await this.peer.handleReconnect();
+        await this.peer.scheduleReconnect();
     }
 
     readDiagnostics(): QRtcPeerConnection.Diagnostics {

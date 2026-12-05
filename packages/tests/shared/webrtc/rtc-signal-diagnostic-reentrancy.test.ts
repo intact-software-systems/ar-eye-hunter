@@ -44,7 +44,7 @@ describe('native signal ownership after synchronous diagnostics', () => {
                 await retired.onnegotiationneeded?.call(retired, new Event('negotiationneeded'));
             }
             if (kind === 'direct-ice') {
-                await peer.handleSignal({
+                await peer.receiveSignal({
                     signalType: 'Offer',
                     offerId: 'setup',
                     connectionGeneration: 1,
@@ -72,14 +72,14 @@ describe('native signal ownership after synchronous diagnostics', () => {
                     payload: { description: { type: 'offer', sdp: 'old-offer' }, candidate: null }
                 }
                 : { signalType: 'IceCandidate', connectionGeneration: 1, payload: { description: null, candidate: { candidate: 'old-candidate' } } };
-            await peer.handleSignal(signal);
+            await peer.receiveSignal(signal);
             const replacement = runtime.createdConnections[1];
             expect.soft(peer.status.pc).toBe(replacement);
             expect.soft(peer.status.iceCandidateQueue).toEqual([]);
             expect.soft(retired.receivedDescriptions).toEqual(descriptionsBefore);
             expect.soft(retired.receivedCandidates).toEqual([]);
             expect.soft(peer.readDiagnostics().inboundSignalingErrorCount).toBe(0);
-            await peer.handleSignal({
+            await peer.receiveSignal({
                 signalType: 'Offer',
                 offerId: 'current-offer',
                 connectionGeneration: 1,

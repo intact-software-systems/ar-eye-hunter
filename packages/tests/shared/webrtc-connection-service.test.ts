@@ -1150,7 +1150,7 @@ describe('WebRtcConnectionService injected epoch clock', () => {
             }
             const current = runtime.createdConnections[runtime.createdConnections.length - 1];
             const lastOfferId = sentOffers(sentSignals).at(-1)?.offerId ?? 'missing-offer';
-            await service.readPeer('z-peer')?.connection.handleSignal({
+            await service.readPeer('z-peer')?.connection.receiveSignal({
                 signalType: QRtcSignalingType.Answer,
                 connectionGeneration: 1,
                 offerId: lastOfferId,
