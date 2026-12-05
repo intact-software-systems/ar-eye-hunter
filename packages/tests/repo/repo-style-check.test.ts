@@ -750,12 +750,12 @@ describe('repo style checker', () => {
             )
         });
 
-        const layoutOnly = executeChecker(fixtureRoot, '--layout-only');
+        const layoutOnly = spawnChecker(fixtureRoot, '--layout-only');
         expect(layoutOnly.status).toBe(0);
         expect(layoutOnly.stdout).toContain('[layout.directory-density]');
         expect(layoutOnly.stdout).not.toContain('has 4 parameters');
 
-        const defaultRun = executeChecker(fixtureRoot);
+        const defaultRun = spawnChecker(fixtureRoot);
         expect(defaultRun.status).toBe(0);
         expect(defaultRun.stdout).toContain('[layout.directory-density]');
         expect(defaultRun.stdout).toContain('has 4 parameters');
@@ -820,8 +820,8 @@ describe('repo style checker', () => {
             'wide-input.ts': 'function value(a: string, b: string, c: string, d: string) { return a; }'
         });
 
-        expect(executeChecker(fixtureRoot).status).toBe(0);
-        const strictResult = executeChecker(fixtureRoot, '--strict');
+        expect(spawnChecker(fixtureRoot).status).toBe(0);
+        const strictResult = spawnChecker(fixtureRoot, '--strict');
         expect(strictResult.status).toBe(1);
         expect(`${strictResult.stdout}${strictResult.stderr}`).toContain('strict mode is not available');
     });
@@ -834,7 +834,7 @@ describe('repo style checker', () => {
             'auth-registration.ts': navigationRegistrationFixture('AUTH_USER_REGISTER')
         });
 
-        const result = executeChecker(
+        const result = spawnChecker(
             firstRoot,
             '--root',
             secondRoot,
@@ -851,7 +851,7 @@ describe('repo style checker', () => {
         const fixtureRoot = createFixture({
             'group-registration.ts': navigationRegistrationFixture('GROUP_UPDATE')
         });
-        const result = executeChecker(fixtureRoot, '--navigation-details', '--unknown-option');
+        const result = spawnChecker(fixtureRoot, '--navigation-details', '--unknown-option');
 
         expect(result.status).toBe(1);
         expect(`${result.stdout}${result.stderr}`).toContain('unknown argument: --unknown-option');
@@ -872,13 +872,13 @@ function createFixture(files: Readonly<Record<string, string>>): string {
 }
 
 function runChecker(fixtureRoot: string, ...extraArgs: string[]): string {
-    const result = executeChecker(fixtureRoot, ...extraArgs);
+    const result = spawnChecker(fixtureRoot, ...extraArgs);
 
     expect(result.status, result.stderr).toBe(0);
     return `${result.stdout}${result.stderr}`;
 }
 
-function executeChecker(fixtureRoot: string, ...extraArgs: string[]) {
+function spawnChecker(fixtureRoot: string, ...extraArgs: string[]) {
     return spawnSync(process.execPath, [checkerPath, '--root', fixtureRoot, ...extraArgs], {
         cwd: repoRoot,
         encoding: 'utf8'
