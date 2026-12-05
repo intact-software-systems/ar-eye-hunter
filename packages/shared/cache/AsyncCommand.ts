@@ -39,7 +39,7 @@ export class AsyncCommand<TKey, TResource> {
 
         const startedAtEpochMs = Date.now();
         const timeout = setTimeout(
-            () => this.handleTimeout(input, startedAtEpochMs),
+            () => this.expire(input, startedAtEpochMs),
             input.timeoutMs
         );
 
@@ -76,7 +76,7 @@ export class AsyncCommand<TKey, TResource> {
         return this.pending.has(key);
     }
 
-    private handleTimeout(
+    private expire(
         input: AsyncCommandWatch<TResource, TKey>,
         startedAtEpochMs: number
     ): void {
