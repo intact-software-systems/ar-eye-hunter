@@ -472,4 +472,11 @@ export interface QueueBoxResourceEntryRepository
      * the price of one contract.
      */
     readWorkPages(requests: readonly ResourceInboxWorkPage.Request[]): Promise<readonly ResourceInboxWorkPage[]>;
+
+    /**
+     * Whether the clock this queue's own expiry removes rows on has reached `expiryTs`, so a row expiring then may be
+     * gone while the caller's clock still reads it live. SQL answers from the database's clock, the one its expiry
+     * sweep deletes on, in one autocommit statement; the other stores answer from the clock they evict on.
+     */
+    readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean>;
 }

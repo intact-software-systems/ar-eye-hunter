@@ -518,6 +518,10 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
     async deleteExpired(): Promise<number> {
         return await this.resourceInbox.maintenance.deleteExpired();
     }
+
+    async readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean> {
+        return await this.resourceInbox.maintenance.readExpiryReached(expiryTs);
+    }
 }
 
 /** The row a release did not update: accepted only when its handler already finalized it, otherwise lost. */
