@@ -1,6 +1,7 @@
 import type { BrowserDirectorRelayRuntime } from '@shared-web/browser/director/browser-director-relay-runtime.ts';
 import type { BrowserLocalMediaSourceRuntime } from '@shared-web/browser/media/browser-local-media-source-runtime.ts';
 import type { BrowserRemoteMediaStreamRuntime } from '@shared-web/browser/media/browser-remote-media-stream-runtime.ts';
+import type { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import type { BrowserRallarMessageSubscriptions } from '@shared-web/browser/messages/browser-rallar-message-subscriptions.ts';
 import type { BrowserTopicSubscriptions } from '@shared-web/browser/messages/topic-subscription/browser-topic-subscriptions.ts';
 import type { BrowserRealtimeReceiveRuntime } from '@shared-web/browser/realtime/browser-realtime-receive-runtime.ts';
@@ -24,6 +25,11 @@ export interface RegisterBrowserTransportLifecycleInput {
     readonly wsController: RallarWsController;
     readonly realtimeReceive: BrowserRealtimeReceiveRuntime;
     readonly rtcLifecycle: BrowserRtcLifecycleRuntime;
+}
+
+export interface RegisterBrowserDeliveryLifecycleInput {
+    readonly lifecycle: RallarLifecycleCoordinator;
+    readonly deliveries: Pick<BrowserRallarDeliveryRegistry, 'releaseAll'>;
 }
 
 export interface RegisterBrowserMediaLifecycleInput {
@@ -96,6 +102,23 @@ export function registerBrowserTransportLifecycle(
         order: 80,
         attach: () => input.realtimeReceive.attachLaneCallbacks(),
         detach: (context) => input.realtimeReceive.detachLaneCallbacks(context)
+    });
+}
+
+/**
+ * A connect another page of the session replaced can no longer hear how its open sends end, so each handle ends
+ * `unobservable` at once, before the application is told `disconnected`. A disconnect and a lost server clock leave
+ * the handles as they are.
+ */
+export function registerBrowserDeliveryLifecycle(input: RegisterBrowserDeliveryLifecycleInput): void {
+    input.lifecycle.register({
+        id: 'replaced-connection-deliveries',
+        order: 45,
+        disconnected: (end) => {
+            if (end.kind === 'connection-replaced') {
+                input.deliveries.releaseAll();
+            }
+        }
     });
 }
 

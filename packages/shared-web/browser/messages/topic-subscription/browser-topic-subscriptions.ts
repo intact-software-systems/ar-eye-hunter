@@ -13,6 +13,7 @@ import { ExclusionKeyedAdmission, toExclusionKeySegment } from '@shared/resilien
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import { isConnectionReplacedClose } from '@shared/websocket/is-connection-replaced-close.ts';
 
 import type { RallarTopicSubscription } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 
@@ -105,7 +106,7 @@ export class BrowserTopicSubscriptions implements RallarLifecycleParticipant, Rt
         context.middleware.webSocketQueueBox.socket.onWebsocketCallbacksDo(SOCKET_CALLBACK_ID, {
             onOpen: () => this.#assertAll(),
             onClose: (event) => {
-                if (event.code === 1000 && event.reason === 'connection-replaced') {
+                if (isConnectionReplacedClose(event)) {
                     this.#stopRemoteCalls();
                 }
             }

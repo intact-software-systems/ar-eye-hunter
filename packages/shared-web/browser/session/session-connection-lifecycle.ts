@@ -35,6 +35,7 @@ import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publicat
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
+import { isConnectionReplacedClose } from '@shared/websocket/is-connection-replaced-close.ts';
 
 export interface RallarSessionConnectionInput {
     readonly rtcCaptureConfiguration: RtcSignalingDiagnostics.CaptureConfiguration;
@@ -54,6 +55,8 @@ export interface RallarSessionConnectionLifecycle {
 }
 
 const RALLAR_SESSION_DISCONNECT: RallarConnectionEnd = { kind: 'disconnect' };
+const RALLAR_SESSION_REPLACED: RallarConnectionEnd = { kind: 'connection-replaced' };
+const RALLAR_SESSION_REPLACEMENT_CALLBACK_ID = 'rallar:session:connection-replaced';
 
 interface PendingSessionConnection {
     readonly middlewareOptions: BrowserTransportInitOptions;
@@ -87,6 +90,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
     private lifecycleIsDisconnected = false;
     private acceptingConnection = false;
     private stopClockObservation: (() => void) | undefined;
+    private stopReplacementObservation: (() => void) | undefined;
     private readonly input: BrowserSessionConnectionLifecycle.Input;
 
     public constructor(input: BrowserSessionConnectionLifecycle.Input) {
@@ -229,6 +233,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
             connected.serverClock.signal.throwIfAborted();
             this.input.lifecycle.attach(middleware);
             connected.serverClock.signal.throwIfAborted();
+            this.observeReplacement(connected, generation);
             this.input.lifecycle.connected();
             connected.serverClock.signal.throwIfAborted();
             return connected;
@@ -251,31 +256,61 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
     }
 
     private observeClockLifetime(connected: BrowserTransportRuntime.Connection, generation: number): void {
-        const end = (): void => {
-            // Acceptance owns rollback until all callbacks in its current notification have returned.
-            if (this.acceptingConnection || generation !== this.connectionGeneration || this.lifecycleIsDisconnected) {
-                return;
-            }
-            this.connectionGeneration += 1;
-            this.connectionPromise = undefined;
-            try {
-                this.cleanupConnection(connected.middleware, {
-                    kind: 'server-clock-ended',
-                    reason: toError(connected.serverClock.signal.reason).message
-                });
-            }
-            catch (failure) {
-                reportBrowserConnectionCleanupFailure(toError(failure));
-            }
-        };
+        const end = (): void =>
+            this.endConnection(connected, generation, {
+                kind: 'server-clock-ended',
+                reason: toError(connected.serverClock.signal.reason).message
+            });
         connected.serverClock.signal.addEventListener('abort', end, { once: true });
         this.stopClockObservation = () => connected.serverClock.signal.removeEventListener('abort', end);
+    }
+
+    /**
+     * The server keeps one socket per session. When a later connect of the session takes it, this connect ends, so the
+     * session's durable-owner lock follows the socket to the page that holds it. Registered after the participants'
+     * own socket callbacks, so the application hears the close before the disconnect.
+     */
+    private observeReplacement(connected: BrowserTransportRuntime.Connection, generation: number): void {
+        const { webSocketQueueBox } = connected.middleware.middleware;
+        if (webSocketQueueBox.readHealth().replaced) {
+            throw new Error('Rallar connection was replaced by another page of the session.');
+        }
+        webSocketQueueBox.socket.onWebsocketCallbacksDo(RALLAR_SESSION_REPLACEMENT_CALLBACK_ID, {
+            onClose: (close) => {
+                if (isConnectionReplacedClose(close)) {
+                    this.endConnection(connected, generation, RALLAR_SESSION_REPLACED);
+                }
+            }
+        });
+        this.stopReplacementObservation = () =>
+            webSocketQueueBox.socket.removeWebsocketCallbackById(RALLAR_SESSION_REPLACEMENT_CALLBACK_ID);
+    }
+
+    private endConnection(
+        connected: BrowserTransportRuntime.Connection,
+        generation: number,
+        end: RallarConnectionEnd
+    ): void {
+        // Acceptance owns rollback until all callbacks in its current notification have returned.
+        if (this.acceptingConnection || generation !== this.connectionGeneration || this.lifecycleIsDisconnected) {
+            return;
+        }
+        this.connectionGeneration += 1;
+        this.connectionPromise = undefined;
+        try {
+            this.cleanupConnection(connected.middleware, end);
+        }
+        catch (failure) {
+            reportBrowserConnectionCleanupFailure(toError(failure));
+        }
     }
 
     private cleanupConnection(middleware: ApiMiddleware | undefined, end: RallarConnectionEnd): void {
         this.lifecycleIsDisconnected = true;
         this.stopClockObservation?.();
         this.stopClockObservation = undefined;
+        this.stopReplacementObservation?.();
+        this.stopReplacementObservation = undefined;
         this.rtcCaptureConfiguration = undefined;
         let failure: Error | undefined;
         const attempt = (cleanup: () => void): void => {

@@ -267,7 +267,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: false,
             reconnectAttempts: 0,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         webSocketQueueBox.close.mockImplementation((code, reason) => {
             webSocketClient.close(code, reason);
@@ -309,7 +310,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: true,
             reconnectAttempts: 2,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         const facade = createRallarFacade();
 
@@ -336,8 +338,10 @@ describe('Rallar WS lifecycle', () => {
         );
         let callbacks: WebSocketClientCallbacks | undefined;
         const removedCallbackIds: string[] = [];
-        webSocketClient.onWebsocketCallbacksDo.mockImplementation((_id, next) => {
-            callbacks = next;
+        webSocketClient.onWebsocketCallbacksDo.mockImplementation((id, next) => {
+            if (id === 'rallar:ws:status') {
+                callbacks = next;
+            }
             return webSocketClient;
         });
         webSocketClient.removeWebsocketCallbackById.mockImplementation((id) => {
@@ -354,7 +358,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: true,
             reconnectAttempts: 0,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         const facade = createRallarFacade();
         const statuses: RallarWsStatus[] = [];
@@ -414,7 +419,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: true,
             reconnectAttempts: 1,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         callbacks?.onClose?.(new CloseEvent('close', { code: 1006, reason: 'network-lost', wasClean: false }));
 
@@ -495,7 +501,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: true,
             reconnectAttempts: 0,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         const facade = createRallarFacade();
 
@@ -526,7 +533,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: true,
             reconnectAttempts: 1,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         const middlewareInitializations: string[] = [];
         mocks.initialiseApiMiddleware.mockImplementation(async () => {
@@ -557,8 +565,10 @@ describe('Rallar WS lifecycle', () => {
             '@shared-web/browser/rallar.ts'
         );
         let callbacks: WebSocketClientCallbacks | undefined;
-        webSocketClient.onWebsocketCallbacksDo.mockImplementation((_id, next) => {
-            callbacks = next;
+        webSocketClient.onWebsocketCallbacksDo.mockImplementation((id, next) => {
+            if (id === 'rallar:ws:status') {
+                callbacks = next;
+            }
             return webSocketClient;
         });
         webSocketQueueBox.readHealth.mockReturnValue({
@@ -571,7 +581,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: true,
             reconnectAttempts: 1,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         const facade = createRallarFacade();
 
@@ -587,7 +598,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: true,
             reconnectAttempts: 0,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         callbacks?.onOpen?.(new Event('open'));
 
@@ -615,7 +627,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: false,
             reconnectAttempts: 0,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         const facade = createRallarFacade();
 
@@ -647,7 +660,8 @@ describe('Rallar WS lifecycle', () => {
             reconnectEnabled: true,
             reconnectAttempts: 1,
             maxReconnectAttempts: 12,
-            reconnectExhausted: false
+            reconnectExhausted: false,
+            replaced: false
         });
         const facade = createRallarFacade();
         const controller = new AbortController();
