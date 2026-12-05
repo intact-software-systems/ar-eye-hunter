@@ -786,7 +786,8 @@ describe('Browser AL runtime IndexedDB stores', () => {
                 indexedDbOperationObserver: observer,
                 outboundDiagnostics: createPassThroughALOutboundRuntimeDiagnosticsSink(),
                 inboundDiagnostics: createPassThroughALInboundRuntimeDiagnosticsSink(),
-                storage: () => {}
+                storage: () => {},
+                serverClockDiagnostics: () => {}
             }
         });
         const stores = resolveBrowserWsClientALOutboundRuntimeStores(sessionId);

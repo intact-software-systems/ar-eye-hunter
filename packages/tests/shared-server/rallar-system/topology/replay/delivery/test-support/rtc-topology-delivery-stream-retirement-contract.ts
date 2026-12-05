@@ -170,7 +170,7 @@ export function describeRtcTopologyDeliveryStreamRetirementContract(
                     capturePage: (pageInput) => replay.capturePage(pageInput),
                     compareAndSetCursor: (casInput) => replay.compareAndSetCursor(casInput)
                 },
-                entryHandler: { handle: async () => ({ status: 'delivered' }) },
+                entryStep: { replay: async () => ({ status: 'delivered' }) },
                 hydrateGap: async () => undefined,
                 policy: {
                     antiEntropyIntervalMs: RTC_TOPOLOGY_REPLAY_ANTI_ENTROPY_INTERVAL_MS,

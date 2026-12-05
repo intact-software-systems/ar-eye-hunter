@@ -215,6 +215,13 @@ export function createBlackBoxRallarDiagnosticsPorts(
                 });
             }
         },
+        serverClockDiagnostics: (failure) =>
+            diagnostics.emit({
+                kind: 'diagnostic',
+                topic: 'rallar.browser.server_clock.renewal_failed',
+                severity: 'warning',
+                data: { ...failure }
+            }),
         storage: (event) => {
             effects.inboundStoreCounts.observe(event);
             if (almDiagnostics) {

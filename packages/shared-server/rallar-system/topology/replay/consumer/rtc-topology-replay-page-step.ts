@@ -4,7 +4,7 @@ import { RtcTopologyDeliveryLeaseLostError } from '../delivery/rtc-topology-deli
 import { RtcTopologyDeliveryCorruptionError } from '../delivery/rtc-topology-delivery-validation.ts';
 import type {
     RtcTopologyReplayCursorCasResult,
-    RtcTopologyReplayEntryHandler,
+    RtcTopologyReplayEntryStep,
     RtcTopologyReplayPageResult,
     RtcTopologyReplayPort
 } from './rtc-topology-replay-contracts.ts';
@@ -17,7 +17,7 @@ export namespace RtcTopologyReplayPageStep {
     export interface Dependencies {
         readonly consumerStreamId: string;
         readonly repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
-        readonly entryHandler: RtcTopologyReplayEntryHandler;
+        readonly entryStep: RtcTopologyReplayEntryStep;
         readonly hydrateGap: (signal: AbortSignal) => Promise<void>;
         readonly failureLog: RtcTopologyReplayTurnFailureLog;
         readonly diagnostics?: RtcTopologyReplayDiagnosticsSink;
@@ -33,7 +33,7 @@ export namespace RtcTopologyReplayPageStep {
 export class RtcTopologyReplayPageStep {
     readonly #consumerStreamId: string;
     readonly #repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
-    readonly #entryHandler: RtcTopologyReplayEntryHandler;
+    readonly #entryStep: RtcTopologyReplayEntryStep;
     readonly #hydrateGap: (signal: AbortSignal) => Promise<void>;
     readonly #failureLog: RtcTopologyReplayTurnFailureLog;
     readonly #diagnostics: RtcTopologyReplayDiagnosticsSink | undefined;
@@ -41,7 +41,7 @@ export class RtcTopologyReplayPageStep {
     constructor(dependencies: RtcTopologyReplayPageStep.Dependencies) {
         this.#consumerStreamId = dependencies.consumerStreamId;
         this.#repository = dependencies.repository;
-        this.#entryHandler = dependencies.entryHandler;
+        this.#entryStep = dependencies.entryStep;
         this.#hydrateGap = dependencies.hydrateGap;
         this.#failureLog = dependencies.failureLog;
         this.#diagnostics = dependencies.diagnostics;
@@ -61,35 +61,35 @@ export class RtcTopologyReplayPageStep {
             });
         }
 
-        let lastHandledSequence = result.expectedCursorSequence;
+        let lastReplayedSequence = result.expectedCursorSequence;
         for (const entry of result.entries) {
             try {
-                const handled = await this.#entryHandler.handle(
+                const replayed = await this.#entryStep.replay(
                     entry,
                     result.databaseNowEpochMs,
                     signal
                 );
-                if (handled.status !== 'gap') {
-                    this.#diagnostics?.({ kind: 'entry', outcome: handled.status });
+                if (replayed.status !== 'gap') {
+                    this.#diagnostics?.({ kind: 'entry', outcome: replayed.status });
                 }
-                if (handled.status === 'send-failed') {
+                if (replayed.status === 'send-failed') {
                     await this.#advanceSuccessfulPredecessor({
                         publisherStreamId,
                         expectedSequence: result.expectedCursorSequence,
-                        lastHandledSequence
+                        lastReplayedSequence
                     });
                     return 'failed';
                 }
-                if (handled.status === 'gap') {
+                if (replayed.status === 'gap') {
                     return await this.#replayEntryGap({
                         publisherStreamId,
                         expectedSequence: result.expectedCursorSequence,
-                        lastHandledSequence,
+                        lastReplayedSequence,
                         capturedHeadSequence: result.capturedHeadSequence,
                         signal
                     });
                 }
-                lastHandledSequence = entry.sequence;
+                lastReplayedSequence = entry.sequence;
             }
             catch (error) {
                 if (error instanceof RtcTopologyDeliveryLeaseLostError) {
@@ -101,7 +101,7 @@ export class RtcTopologyReplayPageStep {
                 await this.#advanceSuccessfulPredecessor({
                     publisherStreamId,
                     expectedSequence: result.expectedCursorSequence,
-                    lastHandledSequence
+                    lastReplayedSequence
                 });
                 if (!signal.aborted) {
                     this.#failureLog.writeEntryFailure(publisherStreamId, toError(error));
@@ -113,7 +113,7 @@ export class RtcTopologyReplayPageStep {
         const advanced = await this.#advanceSuccessfulPredecessor({
             publisherStreamId,
             expectedSequence: result.expectedCursorSequence,
-            lastHandledSequence
+            lastReplayedSequence
         });
         if (!advanced) {
             return 'failed';
@@ -125,7 +125,7 @@ export class RtcTopologyReplayPageStep {
         input: Readonly<{
             publisherStreamId: string;
             expectedSequence: number;
-            lastHandledSequence: number;
+            lastReplayedSequence: number;
             capturedHeadSequence: number;
             signal: AbortSignal;
         }>
@@ -137,7 +137,7 @@ export class RtcTopologyReplayPageStep {
         }
         return await this.#hydrateAndAdvanceGap({
             publisherStreamId: input.publisherStreamId,
-            expectedSequence: input.lastHandledSequence,
+            expectedSequence: input.lastReplayedSequence,
             capturedHeadSequence: input.capturedHeadSequence,
             signal: input.signal
         });
@@ -168,17 +168,17 @@ export class RtcTopologyReplayPageStep {
         input: Readonly<{
             publisherStreamId: string;
             expectedSequence: number;
-            lastHandledSequence: number;
+            lastReplayedSequence: number;
         }>
     ): Promise<boolean> {
-        if (input.lastHandledSequence === input.expectedSequence) {
+        if (input.lastReplayedSequence === input.expectedSequence) {
             return true;
         }
         const advanced = await this.#repository.compareAndSetCursor({
             consumerStreamId: this.#consumerStreamId,
             publisherStreamId: input.publisherStreamId,
             expectedSequence: input.expectedSequence,
-            nextSequence: input.lastHandledSequence
+            nextSequence: input.lastReplayedSequence
         });
         return this.#cursorAdvanced(advanced);
     }
