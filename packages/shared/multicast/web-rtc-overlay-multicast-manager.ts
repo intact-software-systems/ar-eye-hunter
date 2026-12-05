@@ -8,7 +8,6 @@ import {
     ALQosNormalizationResult,
     normalizeALQosPolicy,
     planALMessageHandling,
-    resolveALOutboundStoreDurability,
     resolveALQosNormalizationInput,
     shouldAwaitALRoute,
     type ALMessagePlanningObservations
@@ -46,12 +45,7 @@ import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/r
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
 import { toProofPreservingALOutboundMessage } from '../alm/outbound/to-al-outbound-message.ts';
-import {
-    toALOutboundAckTrackingPlan,
-    toALOutboundRepairTrackingPlan,
-    toALOutboundRetryTrackingPlan,
-    toALOutboundSupersedenceTrackingPlan
-} from '../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
+import { toALOutboundAckTrackingPlan } from '../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 import {
     EnqueuedType,
     OverlayId,
@@ -93,6 +87,7 @@ import {
 } from './compute-rtc-outbound-carrier-availability.ts';
 import { toRtcNoRouteDispatchPlan } from './dispatch-plan/to-rtc-no-route-dispatch-plan.ts';
 import {
+    toRtcCarrierGapHeldDispatchPlan,
     toRtcNoDispatchReason,
     toRtcPlannedOutboundDispatch,
     toRtcUnaddressedDispatchPlan
@@ -1033,16 +1028,7 @@ export class WebRtcOverlayMulticastManager {
         if (alreadyOwned) {
             throw new NotReadyException(50, gap.reason);
         }
-        return {
-            msg,
-            lane: resolveALOutboundStoreDurability(handling.effective.durability.algo),
-            preparedMessages: [],
-            dropReasonCode: undefined,
-            ackTracking: toALOutboundAckTrackingPlan(handling.effective, []),
-            retryTracking: toALOutboundRetryTrackingPlan(handling.effective),
-            repairTracking: toALOutboundRepairTrackingPlan(handling.effective),
-            supersedenceTracking: toALOutboundSupersedenceTrackingPlan(handling.effective, msg)
-        };
+        return toRtcCarrierGapHeldDispatchPlan(msg, handling.effective);
     }
 
     private planCarrierGapHandling(msg: ALMessage, admission: RtcRoomSnapshotAdmission): ALMessageHandlingPlan {

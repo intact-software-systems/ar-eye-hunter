@@ -37,6 +37,22 @@ export function toRtcUnaddressedDispatchPlan(
     };
 }
 
+export function toRtcCarrierGapHeldDispatchPlan(
+    msg: ALMessage,
+    effective: ALQosEffectivePolicy
+): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
+    return {
+        msg,
+        lane: resolveALOutboundStoreDurability(effective.durability.algo),
+        preparedMessages: [],
+        dropReasonCode: undefined,
+        ackTracking: toALOutboundAckTrackingPlan(effective, []),
+        retryTracking: toALOutboundRetryTrackingPlan(effective),
+        repairTracking: toALOutboundRepairTrackingPlan(effective),
+        supersedenceTracking: toALOutboundSupersedenceTrackingPlan(effective, msg)
+    };
+}
+
 export function toRtcPlannedOutboundDispatch(
     msg: ALMessage,
     plan: OverlayMulticastDispatchPlan
