@@ -117,7 +117,7 @@ a canonical ref, never a snapshot's `group`.
 `redoOperationGroup`) answer
 `Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`, with
 `Either` from `@shared/resilience/Either.ts`. `Right` is the update envelope:
-the edit is applied, and the local document reads it immediately. The update
+the edit is applied, and the local document reads it once the call answers. The update
 remains pending until the server durable append path accepts it, or until the
 document stays local-only. A send that was deferred or failed for a reason that
 can pass (no carrier, a timeout, storage) also answers `Right`: the update

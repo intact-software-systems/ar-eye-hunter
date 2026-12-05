@@ -425,6 +425,7 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
         payload: TPayload
     ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         const engineUpdate = this.engine.createLocalUpdate(payload);
+        // A remote, tab or catch-up update applied during this await makes the edit its concurrent sibling, as intended.
         const update = (await this.persistence.protectUpdate(
             engineUpdate
         )) as RallarCrdtUpdateEnvelope<TPayload>;
