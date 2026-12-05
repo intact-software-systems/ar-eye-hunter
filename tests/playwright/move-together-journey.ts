@@ -164,17 +164,17 @@ export async function moveConsentRecoveryJourney(host: Page, guest: Page, game: 
     }
     await expect(guest.getByText(`Entered ${source}.`, { exact: true })).toBeVisible({ timeout: 30000 });
     // The reload replaced the guest's pinned generation, so the move is cancelled without a click.
-    await expect(guestMove.getByRole('status')).toContainText('cancelled');
+    await expect(guestMove.getByRole('status')).toContainText('cancelled: source-roster-changed');
     await expect(guestMove.getByRole('button', { name: 'Confirm move', exact: true })).toHaveCount(0);
     await expect(host.getByText(`Entered ${source}.`, { exact: true })).toBeVisible({ timeout: 30000 });
-    await expect(hostMove.getByRole('status')).toContainText('cancelled');
+    await expect(hostMove.getByRole('status')).toContainText('cancelled: source-roster-changed');
     await hostMove.getByRole('button', { name: 'Propose move', exact: true }).click();
     await hostMove.getByRole('button', { name: 'Confirm move', exact: true }).click();
     // The organizer's confirm is answered before it departs, so the departure alone ends the move.
     await expect(hostMove.getByRole('button', { name: 'Withdraw confirmation', exact: true })).toBeVisible();
     await expect(guestMove.getByRole('status')).toContainText('proposed');
     await host.getByRole('button', { name: 'Logout', exact: true }).click();
-    await expect(guestMove.getByRole('status')).toContainText('cancelled');
+    await expect(guestMove.getByRole('status')).toContainText('cancelled: source-roster-changed');
     await expect(guestMove.getByRole('button', { name: 'Confirm move', exact: true })).toHaveCount(0);
     await registerDifferentAccount(host);
     await expect(guest.getByText(`Entered ${source}.`, { exact: true })).toBeVisible({ timeout: 30000 });
