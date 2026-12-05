@@ -6,7 +6,7 @@ import {
     computeAppInboxCompletion,
     validateAppInboxCompletion
 } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-completion-computation.ts';
-import { AppInboxHandlerExecutor } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-handler-executor.ts';
+import { AppInboxHandlerRunner } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-handler-runner.ts';
 import { AppInboxTransactionWriter } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-transaction-writer.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
@@ -34,7 +34,7 @@ describe('AppInbox phase timing executor counters', () => {
             { database: database.sql, nowEpochMs: () => 1_000 },
             { finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, serviceId: 'server-1', timing: (event) => timing.push(event) }
         );
-        const executor = new AppInboxHandlerExecutor(
+        const runner = new AppInboxHandlerRunner(
             {
                 resultRepository: { replace: async (entry) => entry, findByKey: async () => undefined },
                 transactionWriter: writer,
@@ -47,7 +47,7 @@ describe('AppInbox phase timing executor counters', () => {
         );
         await database.sql`select 'before the handler'`;
 
-        await executor.run<JsonWireValue, JsonWireValue>({
+        await runner.run<JsonWireValue, JsonWireValue>({
             registration: {
                 type: AppInboxType.GROUP_CREATE,
                 decodeCommand: (value) => value,

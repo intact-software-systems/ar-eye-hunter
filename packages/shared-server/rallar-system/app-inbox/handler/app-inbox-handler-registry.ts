@@ -1,13 +1,13 @@
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { AppInboxType } from '../app-inbox-contracts.ts';
-import type { AppInboxHandlerExecutor } from './app-inbox-handler-executor.ts';
 import type { AppInboxHandlerRegistration } from './app-inbox-handler-registration.ts';
+import type { AppInboxHandlerRunner } from './app-inbox-handler-runner.ts';
 
 export namespace AppInboxHandlerRegistry {
     export interface Dependencies {
         readonly inboxQueueReader: InboxQueueReader;
-        readonly handlerExecutor: AppInboxHandlerExecutor;
+        readonly handlerRunner: AppInboxHandlerRunner;
     }
 
     export interface Config {
@@ -17,7 +17,7 @@ export namespace AppInboxHandlerRegistry {
 
 export class AppInboxHandlerRegistry {
     private readonly inboxQueueReader: InboxQueueReader;
-    private readonly handlerExecutor: AppInboxHandlerExecutor;
+    private readonly handlerRunner: AppInboxHandlerRunner;
     private readonly serviceId: string;
     private readonly registeredTypes = new Set<AppInboxType>();
 
@@ -26,7 +26,7 @@ export class AppInboxHandlerRegistry {
         config: AppInboxHandlerRegistry.Config
     ) {
         this.inboxQueueReader = dependencies.inboxQueueReader;
-        this.handlerExecutor = dependencies.handlerExecutor;
+        this.handlerRunner = dependencies.handlerRunner;
         this.serviceId = config.serviceId;
         this.inboxQueueReader.registerTopics([
             ...Object.values(AppInboxType),
@@ -37,7 +37,7 @@ export class AppInboxHandlerRegistry {
         ]);
         this.inboxQueueReader.onRejectedInboxMessageDo({
             onRejectedMessage: async (entry, attemptTelemetry) =>
-                await this.handlerExecutor.rejectMalformedMessage({ entry, telemetry: attemptTelemetry })
+                await this.handlerRunner.rejectMalformedMessage({ entry, telemetry: attemptTelemetry })
         });
     }
 
@@ -51,7 +51,7 @@ export class AppInboxHandlerRegistry {
         }
         this.inboxQueueReader.onInboxMessageDo(registration.type, {
             onMessage: async (message, entry, attemptTelemetry) =>
-                await this.handlerExecutor.run({ registration, message, entry, attemptTelemetry })
+                await this.handlerRunner.run({ registration, message, entry, attemptTelemetry })
         });
         this.inboxQueueReader.registerTopics([registration.type]);
         this.registeredTypes.add(registration.type);

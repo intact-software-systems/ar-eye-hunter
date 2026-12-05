@@ -55,7 +55,7 @@ import { AppInboxTransactionWriter } from './app-inbox-transaction-writer.ts';
 
 const DEFAULT_APP_INBOX_CONFLICT_RETRY_MAX_DELAY_MS = 1200;
 
-interface AppInboxHandlerAttempt<Command, Result> extends AppInboxHandlerExecutor.Input<Command, Result> {
+interface AppInboxHandlerAttempt<Command, Result> extends AppInboxHandlerRunner.Input<Command, Result> {
     readonly undecodedEnqueue: AppInboxEnqueue;
     readonly deadline: ClaimableDeadlineClaim;
 }
@@ -85,7 +85,7 @@ interface FailedAppInboxHandlerAttempt<Command, Result> extends AppInboxHandlerA
     readonly context: AppInboxMessageContext<Result> | undefined;
 }
 
-export namespace AppInboxHandlerExecutor {
+export namespace AppInboxHandlerRunner {
     export interface Input<Command, Result> {
         readonly registration: AppInboxHandlerRegistration<Command, Result>;
         readonly message: ALMessage;
@@ -111,7 +111,7 @@ export namespace AppInboxHandlerExecutor {
     }
 }
 
-export class AppInboxHandlerExecutor {
+export class AppInboxHandlerRunner {
     private readonly resultRepository: AppInboxResultRepository;
     private readonly transactionWriter: AppInboxTransactionWriter;
     private readonly database: Pick<PSqlSql, 'getExecutorCounters'>;
@@ -125,8 +125,8 @@ export class AppInboxHandlerExecutor {
     private readonly conflictRetryMaxDelayMs: number;
 
     constructor(
-        dependencies: AppInboxHandlerExecutor.Dependencies,
-        config: AppInboxHandlerExecutor.Config
+        dependencies: AppInboxHandlerRunner.Dependencies,
+        config: AppInboxHandlerRunner.Config
     ) {
         this.resultRepository = dependencies.resultRepository;
         this.transactionWriter = dependencies.transactionWriter;
@@ -149,7 +149,7 @@ export class AppInboxHandlerExecutor {
      * handler's own commit is refused and rolls back.
      */
     async run<Command, Result>(
-        input: AppInboxHandlerExecutor.Input<Command, Result>
+        input: AppInboxHandlerRunner.Input<Command, Result>
     ): Promise<ResourceInboxHandlerOutcome | undefined> {
         const { registration, entry } = input;
         const undecodedEnqueue: AppInboxEnqueue = {
@@ -422,7 +422,7 @@ export class AppInboxHandlerExecutor {
     }
 
     private recordHandlerDeadlineExpired<Command, Result>(
-        input: AppInboxHandlerExecutor.Input<Command, Result>,
+        input: AppInboxHandlerRunner.Input<Command, Result>,
         deadlineMs: number
     ): void {
         const { entry, attemptTelemetry } = input;
@@ -451,7 +451,7 @@ export class AppInboxHandlerExecutor {
 
     /** A handler that claimed its deadline and still ran past what remained of its claim's lease, such as a slow commit. */
     private recordHandlerOutranLease<Command, Result>(
-        input: AppInboxHandlerExecutor.Input<Command, Result>,
+        input: AppInboxHandlerRunner.Input<Command, Result>,
         duration: HandlerLeaseDuration
     ): void {
         const { entry, attemptTelemetry } = input;
