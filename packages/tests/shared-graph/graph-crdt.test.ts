@@ -24,6 +24,7 @@ import {
     it
 } from 'vitest';
 import { configureTestCacheRepositories } from '../configure-test-cache-repositories.ts';
+import { applyLocalCrdtEdit } from '../shared/crdt/apply-local-crdt-edit.ts';
 
 const roomRef: GroupRef = {
     applicationId: 'rallar-test',
@@ -60,14 +61,16 @@ describe('Rallar graph CRDT spike', () => {
             createUpdateId: sequenceIds('b')
         });
 
-        const addA = first.applyLocal(
+        const addA = applyLocalCrdtEdit(
+            first,
             rallarCrdtBatch([
                 rallarGraphCrdtAddNodeOperation({
                     id: 'a'
                 })
             ])
         );
-        const addBAndEdge = second.applyLocal(
+        const addBAndEdge = applyLocalCrdtEdit(
+            second,
             rallarCrdtBatch([
                 rallarGraphCrdtAddNodeOperation({
                     id: 'b'
@@ -84,7 +87,8 @@ describe('Rallar graph CRDT spike', () => {
         first.apply(addBAndEdge);
         second.apply(addA);
 
-        const alpha = first.applyLocal(
+        const alpha = applyLocalCrdtEdit(
+            first,
             rallarCrdtBatch([
                 rallarGraphCrdtSetNodePropertyOperation(
                     'a',
@@ -94,7 +98,8 @@ describe('Rallar graph CRDT spike', () => {
                 )
             ])
         );
-        const aardvark = second.applyLocal(
+        const aardvark = applyLocalCrdtEdit(
+            second,
             rallarCrdtBatch([
                 rallarGraphCrdtSetNodePropertyOperation(
                     'a',
@@ -173,7 +178,8 @@ describe('Rallar graph CRDT spike', () => {
             createUpdateId: sequenceIds('a')
         });
 
-        document.applyLocal(
+        applyLocalCrdtEdit(
+            document,
             rallarCrdtBatch([
                 rallarGraphCrdtAddNodeOperation({
                     id: 'a'
@@ -188,7 +194,8 @@ describe('Rallar graph CRDT spike', () => {
                 })
             ])
         );
-        document.applyLocal(
+        applyLocalCrdtEdit(
+            document,
             rallarCrdtBatch([
                 rallarGraphCrdtRemoveNodeOperation(document, 'a')
             ])

@@ -15,6 +15,7 @@ import {
     type RallarCrdtDocumentRef,
     type RallarCrdtValidationOptions
 } from '@shared/crdt/mod.ts';
+import { applyLocalCrdtEdit } from '../../shared/crdt/apply-local-crdt-edit.ts';
 import {
     events,
     facade,
@@ -39,7 +40,7 @@ it.each([undefined, {}, { maxOperationCount: 10 }])(
     (validation) => {
         const decoded = decodeBlackBoxRallarCrdtOpenInput({ name: 'counter', validation });
         const source = createRallarCrdtDocument({ ref: counterRef, schemaVersion: 2, replicaId: 'source' });
-        const update = source.applyLocal(rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
+        const update = applyLocalCrdtEdit(source, rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
         const snapshot = source.snapshot();
         const direct = createRallarCrdtDocument({ ref: counterRef, replicaId: 'direct', validation });
         const boundary = createRallarCrdtDocument({
@@ -55,7 +56,7 @@ it.each([undefined, {}, { maxOperationCount: 10 }])(
         expect(boundary.read()).toEqual({});
 
         const matching = createRallarCrdtDocument({ ref: counterRef, replicaId: 'matching' });
-        const matchingUpdate = matching.applyLocal(rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
+        const matchingUpdate = applyLocalCrdtEdit(matching, rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
         expect(boundary.apply(matchingUpdate).status).toBe('applied');
         expect(boundary.read()).toEqual({ count: 1 });
     }
@@ -64,7 +65,7 @@ it.each([undefined, {}, { maxOperationCount: 10 }])(
 it('preserves the configured core operation version when validation omits its allowlist', () => {
     const decoded = decodeBlackBoxRallarCrdtOpenInput({ name: 'counter', validation: { maxOperationCount: 10 } });
     const source = createRallarCrdtDocument({ ref: counterRef, operationVersion: 2, replicaId: 'source' });
-    const update = source.applyLocal(rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
+    const update = applyLocalCrdtEdit(source, rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
     const direct = createRallarCrdtDocument({
         ref: counterRef,
         operationVersion: 2,
@@ -89,7 +90,7 @@ it('preserves an explicit schema allowlist that expands the core default', () =>
         validation: { allowedSchemaVersions: [1, 2] }
     });
     const source = createRallarCrdtDocument({ ref: counterRef, schemaVersion: 2, replicaId: 'source' });
-    const update = source.applyLocal(rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
+    const update = applyLocalCrdtEdit(source, rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
     const boundary = createRallarCrdtDocument({ ref: counterRef, replicaId: 'boundary', validation: decoded.validation });
 
     expect(boundary.apply(update).status).toBe('applied');

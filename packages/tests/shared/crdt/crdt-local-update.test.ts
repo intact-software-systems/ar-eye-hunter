@@ -8,6 +8,8 @@ import {
     type RallarCrdtOperationBatch
 } from '@shared/crdt/mod.ts';
 
+import { applyLocalCrdtEdit } from './apply-local-crdt-edit.ts';
+
 interface TitleDocument {
     readonly title?: string;
     readonly summary?: string;
@@ -70,7 +72,7 @@ describe('a local CRDT update built before it is applied', () => {
     it('a peer\'s update advances the clock\'s Lamport value but not this replica\'s own entry', () => {
         const peer = createTitleDocument('replica-b');
         const document = createTitleDocument('replica-a');
-        const peerUpdate = peer.applyLocal(toTitleEdit('theirs'));
+        const peerUpdate = applyLocalCrdtEdit(peer, toTitleEdit('theirs'));
 
         document.apply(peerUpdate);
 
@@ -80,16 +82,6 @@ describe('a local CRDT update built before it is applied', () => {
             parents: [peerUpdate.updateId],
             causalFrontier: { replicaClocks: { 'replica-a': 2 } }
         });
-    });
-
-    it('applyLocal builds and applies in one step', () => {
-        const document = createTitleDocument('replica-a');
-
-        const update = document.applyLocal(toTitleEdit('draft'));
-
-        expect(update).toMatchObject({ lamport: 1, parents: [] });
-        expect(document.read()).toEqual({ title: 'draft' });
-        expect(document.snapshot().updateClock).toEqual({ maxLamport: 1, replicaClocks: { 'replica-a': 1 } });
     });
 });
 

@@ -50,8 +50,6 @@ export type RallarCrdtDocument<
     createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload>;
     /** Applies an update `createLocalUpdate` built: its parents are all seen, so a rejection or a block throws. */
     applyLocalUpdate(update: RallarCrdtUpdateEnvelope<TPayload>): void;
-    /** Builds the replica's next local update and applies it. */
-    applyLocal(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload>;
     snapshot(reason?: string): RallarCrdtSnapshotEnvelope<TValue>;
     importSnapshot(snapshot: RallarCrdtSnapshotEnvelope<TValue>): void;
     seenUpdateIds(): ReadonlySet<string>;
@@ -541,12 +539,6 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
                     `Could not apply local CRDT update: ${result.status}.`
             );
         }
-    }
-
-    public applyLocal(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload> {
-        const update = this.createLocalUpdate(payload);
-        this.applyLocalUpdate(update);
-        return update;
     }
 
     public snapshot(reason?: string): RallarCrdtSnapshotEnvelope<TValue> {
