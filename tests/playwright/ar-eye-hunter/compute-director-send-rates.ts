@@ -212,7 +212,7 @@ function computeEmptySeries(capture: DirectorSendRatesCapture): number[] {
     return Array.from({ length: computeWindowSeconds(capture) }, () => 0);
 }
 
-function computeDirectorSends(capture: DirectorSendRatesCapture, kind: DirectorFigureKind): DirectorFrameRecord[] {
+function resolveDirectorSends(capture: DirectorSendRatesCapture, kind: DirectorFigureKind): DirectorFrameRecord[] {
     return capture.frames.filter((record) =>
         record.pageIndex === capture.directorPageIndex && record.direction === 'sent' && record.kind === kind &&
         isInWindow(capture, record.atEpochMs)
@@ -222,7 +222,7 @@ function computeDirectorSends(capture: DirectorSendRatesCapture, kind: DirectorF
 /** Each offered id and the time it first left the director. */
 function computeFirstOffers(capture: DirectorSendRatesCapture, kind: DirectorFigureKind): ReadonlyMap<string, number> {
     const offers = new Map<string, number>();
-    for (const record of computeDirectorSends(capture, kind)) {
+    for (const record of resolveDirectorSends(capture, kind)) {
         offers.set(record.msgId, Math.min(offers.get(record.msgId) ?? Infinity, record.atEpochMs));
     }
     return offers;
@@ -233,7 +233,7 @@ function computeOfferFigures(
     kind: DirectorFigureKind,
     offers: ReadonlyMap<string, number>
 ): DirectorOfferFigures {
-    const sends = computeDirectorSends(capture, kind);
+    const sends = resolveDirectorSends(capture, kind);
     const onCarrier = (carrier: FrameCarrier) =>
         new Map(sends.filter((record) => record.carrier === carrier).map((record) => [record.msgId, record.atEpochMs]));
     const rtc = onCarrier('rtc');
@@ -309,7 +309,7 @@ function computeReceiverFigures(
     };
 }
 
-function computeArrivals(
+function resolveArrivals(
     capture: DirectorSendRatesCapture,
     pageIndex: number,
     kind: DirectorFigureKind
@@ -326,7 +326,7 @@ function computeReceivedKind(
     offers: ReadonlyMap<string, number>
 ): ReceivedKindFigures {
     const lastArrival = capture.windowEndEpochMs + capture.arrivalGraceMs;
-    const arrivals = computeArrivals(capture, pageIndex, kind).filter((record) =>
+    const arrivals = resolveArrivals(capture, pageIndex, kind).filter((record) =>
         offers.has(record.msgId) && record.atEpochMs >= capture.windowStartEpochMs && record.atEpochMs < lastArrival
     );
     const onCarrier = (carrier: FrameCarrier) =>
@@ -343,7 +343,7 @@ function computeReceivedKind(
 
 function computeLongestHeartbeatGap(capture: DirectorSendRatesCapture, pageIndex: number): number {
     const firstArrivals = new Map<string, number>();
-    for (const record of computeArrivals(capture, pageIndex, 'heartbeat')) {
+    for (const record of resolveArrivals(capture, pageIndex, 'heartbeat')) {
         if (isInWindow(capture, record.atEpochMs)) {
             firstArrivals.set(record.msgId, Math.min(firstArrivals.get(record.msgId) ?? Infinity, record.atEpochMs));
         }
@@ -356,7 +356,7 @@ function computeLongestHeartbeatGap(capture: DirectorSendRatesCapture, pageIndex
     return Math.max(...edges.slice(1).map((atEpochMs, index) => atEpochMs - edges[index]!));
 }
 
-function computeLaneSeconds(capture: DirectorSendRatesCapture, pageIndex: number): LaneSecondCount[] {
+function resolveLaneSeconds(capture: DirectorSendRatesCapture, pageIndex: number): LaneSecondCount[] {
     return capture.lanes.filter((count) =>
         count.pageIndex === pageIndex && count.direction === 'sent' &&
         isInWindow(capture, count.epochSecond * 1_000)
@@ -365,7 +365,7 @@ function computeLaneSeconds(capture: DirectorSendRatesCapture, pageIndex: number
 
 function computePoseIntentFigures(capture: DirectorSendRatesCapture, pageIndex: number): PoseIntentFigures {
     const seconds = computeWindowSeconds(capture);
-    const counts = computeLaneSeconds(capture, pageIndex).filter((count) => count.lane === capture.poseLane);
+    const counts = resolveLaneSeconds(capture, pageIndex).filter((count) => count.lane === capture.poseLane);
     const frames = sum(counts.map((count) => count.frames));
     const maxChannels = Math.max(0, ...counts.map((count) => count.channels));
     return {
@@ -379,14 +379,18 @@ function computePoseIntentFigures(capture: DirectorSendRatesCapture, pageIndex: 
 
 function computeDirectorBytes(capture: DirectorSendRatesCapture): DirectorSendRatesFigures['directorBytesPerSecond'] {
     const seconds = computeWindowSeconds(capture);
-    const messages = FIGURE_KINDS.flatMap((kind) => computeDirectorSends(capture, kind));
-    const lanes = computeLaneSeconds(capture, capture.directorPageIndex);
+    const messages = FIGURE_KINDS.flatMap((kind) => resolveDirectorSends(capture, kind));
+    const lanes = resolveLaneSeconds(capture, capture.directorPageIndex);
     const messageBytes = (carrier: FrameCarrier) =>
         sum(messages.filter((record) => record.carrier === carrier).map((record) => record.frameBytes)) / seconds;
     return {
         directorMessages: { rtc: messageBytes('rtc'), ws: messageBytes('ws') },
         allFrames: {
-            rtc: sum(lanes.filter((count) => count.lane !== 'ws').map((count) => count.bytes)) / seconds,
+            // A label with a colon is a game lane's count by envelope kind, which repeats the lane's own count.
+            rtc: sum(
+                lanes.filter((count) => count.lane !== 'ws' && !count.lane.includes(':')).map((count) => count.bytes)
+            ) /
+                seconds,
             ws: sum(lanes.filter((count) => count.lane === 'ws').map((count) => count.bytes)) / seconds
         }
     };

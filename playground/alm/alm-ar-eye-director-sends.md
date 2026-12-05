@@ -70,7 +70,8 @@ Every figure of this section is read in the code.
   it, and an edge-ordered send carries no supersedence key.
 - **One pose event is 1,867 bytes of payload in a 3,058-byte envelope**
   (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`, "The games' frame
-  sizes").
+  sizes"). On WS the runs measured about 4.7 kB a frame for one, the envelope inside the room
+  broadcast's frame (235 kB a second over 50 sends a second at four players).
 - **All of a room's pose events share the director's one edge-order stream**, since the order
   stamp is one stream for a sender page and channel. A best-effort send is a hole from the moment
   it takes its position, so no receiver waits for it; a copy that arrives below the stream's next
@@ -160,23 +161,25 @@ lost is only a WS copy that arrives after a later RTC copy of the same stream.
 in-memory profile and the built SPA; every player in a browser process of its own, 480 by 270,
 rendered on the GPU (`RALLAR_DIRECTOR_SEND_RATES_GPU=1`). Every player joins one room, the director
 starts a three-minute match, and the window is 60 s of it. The players stand still, which changes
-nothing: the pose is sent whether or not it changed. Every figure is read outside the product:
+nothing: the pose is sent whether or not it changed. The server's counts are read once a
+second, so "in 60 s" below is the minute to within a second. Every figure is read outside the product:
 the frames at each page's sockets, and the server's admin capacity counts before and after.
 
 `main` below is this branch with `main` `984686015` merged (`3958489ec`, and `cdc3781ac` for
 three players); the first four-player run was on `5fe6eada4`. #1029 is `c6b12a2b8`, default caps, in a detached checkout with the
 measurement's files copied in. The load average at a run's start was between 2 and 31, and it is
 in each record; it was 31 for two players on `main` alone, whose figures match the two-player run
-on #1029 at 17. The records are in the sessions' shared notes folder, `p13-director-runs/gpu-*.json`.
+on #1029 at 17. The records are in the sessions' shared notes folder, `p13-director-runs/gpu-*.json` and, for
+the first four-player run, `gputrial-n4.json`.
 
 | Players | Build  | Pose intents a second, each other player | Pose events offered a second | By RTC | By WS | Server, in 60 s    | Pose events a peer received | Snapshots | Heartbeats | Longest heartbeat gap |
 | ------- | ------ | ---------------------------------------- | ---------------------------- | ------ | ----- | ------------------ | --------------------------- | --------- | ---------- | --------------------- |
 | 2       | `main` | 18.2                                     | 36.4                         | 19.9   | 16.5  | would refuse 0     | 100 %                       | 26 of 26  | 12 of 12   | 5.0 s                 |
 | 2       | #1029  | 18.2                                     | 36.6                         | 19.8   | 16.8  | refused 0          | 100 %                       | 28 of 28  | 12 of 12   | 5.0 s                 |
 | 3       | `main` | 18.0                                     | 54.4                         | 19.9   | 34.5  | would refuse 873   | 100 %                       | 28 of 28  | 12 of 12   | 5.0 s                 |
-| 3       | #1029  | 16.5                                     | 50.8                         | 19.9   | 31.0  | refused 714        | 77.0 %                      | 17 of 28  | 9 of 12    | 15.0 s                |
+| 3       | #1029  | 16.4                                     | 50.8                         | 19.9   | 31.0  | refused 714        | 77.0 %                      | 17 of 28  | 9 of 12    | 15.0 s                |
 | 4       | `main` | 17.2                                     | 69.3                         | 19.9   | 49.4  | would refuse 1,774 | 100 %                       | 27 of 27  | 12 of 12   | 5.1 s                 |
-| 4       | `main` | 17.4                                     | 69.8                         | 19.9   | 49.9  | would refuse 1,827 | 100 %                       | 24 of 24  | 12 of 12   | 6.0 s                 |
+| 4       | `main` | 17.3                                     | 69.8                         | 19.9   | 49.9  | would refuse 1,827 | 100 %                       | 24 of 24  | 12 of 12   | 6.0 s                 |
 | 4       | #1029  | 14.5                                     | 61.0                         | 19.8   | 41.2  | refused 1,450      | 61.4 %                      | 17 of 27  | 8 of 12    | 15.0 s                |
 | 4       | #1029  | 15.2 from two players, none from one     | 48.3                         | 19.8   | 28.5  | refused 656        | 77.8 %                      | 19 of 27  | 6 of 12    | 15.0 s                |
 | 8       | `main` | 13 from three players, none from three   | 54.4                         | 19.8   | 34.6  | would refuse 997   | 99.8 % on six peers         | 26 of 26  | 12 of 12   | 5.0 s on six peers    |
@@ -187,7 +190,7 @@ What the runs show:
 - **Hardware rendering reaches the game's rate; software rendering does not.** With the GPU a
   player sent the director 17 to 18 poses a second, inside the 15 to 20 the gate gives at 60
   frames a second. The earlier software-rendered runs reached 14, 7 and 3 a second a player at
-  two, four and eight players, so the director never offered more than 30 a second and nothing
+  two, four and eight players, so the director never offered more than 31 a second and nothing
   was refused; those runs (`main-*`, `caps-*` in the same folder) say nothing about the caps.
 - **The RTC limiter holds at 20 a second and the rest goes to WS**, in every run.
 - **Two players lose nothing.** 17 sends a second reach the server, under its 20.
@@ -280,7 +283,8 @@ The options:
 3. **Raise the figures.** Either the RTC limiter, so the director's sends stay on RTC (120 a
    second covers six players' worth), or the server's send rate and send bytes for the deployment
    that hosts AR Eye, through `RALLAR_WS_CAPACITY_LIMITS_JSON` with no code change (about 100 sends
-   and 310 KB a second for six players' worth, against the ruled 20 and 256 KiB). Cost: the RTC
+   and 470 kB a second for six players' worth at the 4.7 kB a WS frame the runs measured, against
+   the ruled 20 and 256 KiB; this option was first put with 310 KB, from the 3,058-byte envelope). Cost: the RTC
    figure is what bounds the relay load one sender puts on every peer of the tree, and nothing has
    measured what a peer bears at six times it; the server figure stops being the ruled default in
    the one deployment that has a game.

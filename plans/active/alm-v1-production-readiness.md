@@ -1706,7 +1706,7 @@ Notes on the rows that need them:
   subscriber got 689, 687 and 683: a live frame refused there is not sent again, and the stage's
   `admitted` had counted it. Over `rtc-with-ws-fallback` the refused frames went to WS, and 947 of
   947, 943 of 943 and 948 of 949 arrived. `validateALPublicationPolicy` admits a cadence under
-  50 ms, and `docs/rallar-alm-limits.md` does not state the limit. Neither game sends a live
+  50 ms, and `docs/rallar-alm-limits.md` did not state the limit then. Neither game sends a live
   publication above 20 a second: their pose and motion frames go on a data-channel lane. AR Eye's
   director does republish every accepted pose as its own ALM send on `rtc-with-ws-fallback`;
   #1031 put that at 20 a second for every moving player and 160 a second in a room of eight and
@@ -3592,8 +3592,8 @@ and added one row to the matrix.
     the first refusal there; software-rendered pages fell below the game's pose rate from four
     players on one machine, so the runs that count render on the GPU
     (`RALLAR_DIRECTOR_SEND_RATES_GPU=1`, macOS only), and the measurement stays opt-in and on no
-    lane (`npm run perf:ar-eye:director-send-rates`, `tests/manual-suites.json`). The result is
-    under P13 in 5.3.
+    lane (`npm run perf:ar-eye:director-send-rates`, `tests/manual-suites.json`). The server's
+    refusal reaches the sender as a NACK of reason `overloaded`. The result is under P13 in 5.3.
 37. **AR Eye's director sends one pose frame a tick (P13).** Ruled on 2026-12-05: "One pose frame
     a tick (Recommended)". The director keeps the latest pose of each player it hears and
     publishes them together as one live publication with a publication cadence, each frame
@@ -3835,7 +3835,9 @@ tonight"), so nothing here was decided on the maintainer's behalf. The figures a
   today's figure is unmeasured."; "Change nothing": "#1029 merges as it is and the limits page
   states that the director loses poses, snapshots and heartbeats from three players. The measured
   state: director stale on its peers several times a minute." Answer: "One pose frame a tick
-  (Recommended)" (queue item 37).
+  (Recommended)" (queue item 37). A correction to an option not taken: the 310 KB a second of
+  "Raise the figures" came from the 3,058-byte envelope; at the 4.7 kB a WS frame the runs
+  measured it is about 470 kB a second.
 - **A bucket of its own for the heartbeat.** Asked as: "With one pose frame a tick the director
   sends about 11 a second, so nothing in the repository comes near the WS send bucket. Should the
   heartbeat still get a bucket of its own (limits scoped by stream), to protect a later director

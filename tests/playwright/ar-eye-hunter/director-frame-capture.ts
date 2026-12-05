@@ -102,6 +102,15 @@ export function findDirectorMessages(text: string, topicId: string): DirectorMes
     });
 }
 
+function parseJsonValue(text: string): JsonValue | undefined {
+    try {
+        return JSON.parse(text);
+    }
+    catch {
+        return undefined;
+    }
+}
+
 /** The ids of the messages the frame's NACK controls refuse with reason `overloaded`. */
 export function findOverloadedNackMsgIds(text: string): string[] {
     if (!text.includes('al.control.nack') || !text.includes('overloaded')) {
@@ -111,26 +120,43 @@ export function findOverloadedNackMsgIds(text: string): string[] {
         if (!typeId.startsWith('al.control.nack') || typeof resource !== 'string') {
             return [];
         }
-        const nack: JsonValue = JSON.parse(resource);
+        const nack = parseJsonValue(resource);
         return isJsonObject(nack) && nack['reason'] === 'overloaded' && typeof nack['msgId'] === 'string'
             ? [nack['msgId']]
             : [];
     });
 }
 
-/**
- * Must stay self-contained apart from the finders the init script defines beside it. Records every
- * RTC data channel frame the page sends or receives: lane counts for all, a record per director message, and the first
- * frames of each lane as samples. Game lane frames are also counted by their envelope's kind; their payloads are not kept.
- */
-function installRtcFrameCapture(config: { topicId: string; samplesPerLane: number; sampleCharacters: number; }): void {
-    const records: PageCaptureRecords = { frames: [], lanes: new Map(), samples: [] };
-    Object.assign(window, { __directorFrameCapture: records });
+type RtcFramePayload = string | Blob | ArrayBuffer | ArrayBufferView;
+
+interface RtcLaneFrame {
+    channel: RTCDataChannel;
+    direction: 'sent' | 'received';
+    atEpochMs: number;
+    bytes: number;
+}
+
+// The four functions below run in the page: the init script carries their source, so each may use only its own
+// arguments, the page's globals, and the other functions the init script defines beside it.
+
+function toRtcFrameText(payload: RtcFramePayload): string | undefined {
+    if (typeof payload === 'string') {
+        return payload;
+    }
+    return payload instanceof Blob ? undefined : new TextDecoder().decode(payload);
+}
+
+function toRtcFrameBytes(payload: RtcFramePayload): number {
+    if (typeof payload === 'string') {
+        return new TextEncoder().encode(payload).length;
+    }
+    return payload instanceof Blob ? payload.size : payload.byteLength;
+}
+
+/** Counts a frame under a label for its second and direction, with the data channels that carried the label. */
+function createLaneFrameCounter(records: PageCaptureRecords): (frame: RtcLaneFrame, label: string) => void {
     const serials = new WeakMap<RTCDataChannel, number>();
     let nextSerial = 0;
-    const observed = new WeakSet<RTCDataChannel>();
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder();
     const serialOf = (channel: RTCDataChannel): number => {
         const known = serials.get(channel);
         if (known !== undefined) {
@@ -140,59 +166,21 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
         serials.set(channel, nextSerial);
         return nextSerial;
     };
-    const record = (
-        channel: RTCDataChannel,
-        direction: 'sent' | 'received',
-        data: string | Blob | ArrayBuffer | ArrayBufferView
-    ): void => {
-        const atEpochMs = Date.now();
-        const text = typeof data === 'string'
-            ? data
-            : data instanceof ArrayBuffer
-            ? decoder.decode(data)
-            : ArrayBuffer.isView(data)
-            ? decoder.decode(data)
-            : undefined;
-        const bytes = typeof data === 'string'
-            ? encoder.encode(data).length
-            : data instanceof Blob
-            ? data.size
-            : data.byteLength;
-        const count = (label: string): void => {
-            const key = `${direction}|${label}|${Math.floor(atEpochMs / 1_000)}`;
-            const lane = records.lanes.get(key) ?? { frames: 0, bytes: 0, channels: new Set<number>() };
-            lane.frames += 1;
-            lane.bytes += bytes;
-            lane.channels.add(serialOf(channel));
-            records.lanes.set(key, lane);
-        };
-        count(channel.label);
-        if (text === undefined) {
-            return;
-        }
-        // A game lane frame opens with its envelope's protocol and kind: `input` is a pose intent to the director,
-        // `presence` the same pose to every peer.
-        const envelopeKind = /^\{"protocol":"[^"]*","kind":"([a-z-]+)"/.exec(text)?.[1];
-        if (envelopeKind !== undefined) {
-            count(`${channel.label}:${envelopeKind}`);
-        }
-        if (
-            records.samples.filter((sample) => sample.lane === channel.label && sample.direction === direction)
-                .length < config.samplesPerLane
-        ) {
-            records.samples.push({ lane: channel.label, direction, text: text.slice(0, config.sampleCharacters) });
-        }
-        for (const match of findDirectorMessages(text, config.topicId)) {
-            records.frames.push({
-                atEpochMs,
-                carrier: 'rtc',
-                direction,
-                kind: match.kind,
-                msgId: match.msgId,
-                frameBytes: bytes
-            });
-        }
+    return (frame, label) => {
+        const key = `${frame.direction}|${label}|${Math.floor(frame.atEpochMs / 1_000)}`;
+        const lane = records.lanes.get(key) ?? { frames: 0, bytes: 0, channels: new Set<number>() };
+        lane.frames += 1;
+        lane.bytes += frame.bytes;
+        lane.channels.add(serialOf(frame.channel));
+        records.lanes.set(key, lane);
     };
+}
+
+/** Calls `record` for every frame of every data channel the page opens or is offered. */
+function observeRtcChannels(
+    record: (channel: RTCDataChannel, direction: 'sent' | 'received', payload: RtcFramePayload) => void
+): void {
+    const observed = new WeakSet<RTCDataChannel>();
     const observe = (channel: RTCDataChannel): void => {
         if (observed.has(channel)) {
             return;
@@ -201,9 +189,9 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
         channel.addEventListener('message', (event) => record(channel, 'received', event.data));
     };
     const send = RTCDataChannel.prototype.send;
-    RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
-        record(this, 'sent', data);
-        return send.call(this, data);
+    RTCDataChannel.prototype.send = function (this: RTCDataChannel, payload: never) {
+        record(this, 'sent', payload);
+        return send.call(this, payload);
     } as RTCDataChannel['send'];
     const createDataChannel = RTCPeerConnection.prototype.createDataChannel;
     RTCPeerConnection.prototype.createDataChannel = function (
@@ -223,6 +211,47 @@ function installRtcFrameCapture(config: { topicId: string; samplesPerLane: numbe
     };
 }
 
+/**
+ * Records every RTC data channel frame the page sends or receives: lane counts for all, a record per director
+ * message, and the first frames of each lane as samples. Game lane frames are also counted by their envelope's kind;
+ * their payloads are not kept.
+ */
+function installRtcFrameCapture(config: { topicId: string; samplesPerLane: number; sampleCharacters: number; }): void {
+    const records: PageCaptureRecords = { frames: [], lanes: new Map(), samples: [] };
+    Object.assign(window, { __directorFrameCapture: records });
+    const countLaneFrame = createLaneFrameCounter(records);
+    observeRtcChannels((channel, direction, payload) => {
+        const frame: RtcLaneFrame = { channel, direction, atEpochMs: Date.now(), bytes: toRtcFrameBytes(payload) };
+        const text = toRtcFrameText(payload);
+        countLaneFrame(frame, channel.label);
+        if (text === undefined) {
+            return;
+        }
+        // A game lane frame opens with its envelope's protocol and kind: `input` is a pose intent to the director,
+        // `presence` the same pose to every peer.
+        const envelopeKind = /^\{"protocol":"[^"]*","kind":"([a-z-]+)"/.exec(text)?.[1];
+        if (envelopeKind !== undefined) {
+            countLaneFrame(frame, `${channel.label}:${envelopeKind}`);
+        }
+        if (
+            records.samples.filter((sample) => sample.lane === channel.label && sample.direction === direction)
+                .length < config.samplesPerLane
+        ) {
+            records.samples.push({ lane: channel.label, direction, text: text.slice(0, config.sampleCharacters) });
+        }
+        for (const match of findDirectorMessages(text, config.topicId)) {
+            records.frames.push({
+                atEpochMs: frame.atEpochMs,
+                carrier: 'rtc',
+                direction,
+                kind: match.kind,
+                msgId: match.msgId,
+                frameBytes: frame.bytes
+            });
+        }
+    });
+}
+
 /** Installs the RTC capture before the app's code runs, and records the page's WebSocket frames from outside. */
 export function startPageFrameCapture(
     page: Page,
@@ -235,6 +264,10 @@ export function startPageFrameCapture(
             isJsonObject.toString(),
             findAlmMessages.toString(),
             findDirectorMessages.toString(),
+            toRtcFrameText.toString(),
+            toRtcFrameBytes.toString(),
+            createLaneFrameCounter.toString(),
+            observeRtcChannels.toString(),
             `(${installRtcFrameCapture.toString()})(${JSON.stringify(config)});`
         ].join(';\n')
     });

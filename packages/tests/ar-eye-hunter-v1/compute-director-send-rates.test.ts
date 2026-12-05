@@ -13,22 +13,17 @@ const WINDOW_END = 12_000;
 function frame(
     pageIndex: number,
     atEpochMs: number,
-    carrier: DirectorFrameRecord['carrier'],
-    direction: DirectorFrameRecord['direction'],
-    kind: DirectorFrameRecord['kind'],
-    msgId: string,
-    frameBytes: number
+    message: Pick<DirectorFrameRecord, 'carrier' | 'direction' | 'kind' | 'msgId' | 'frameBytes'>
 ): DirectorFrameRecord {
-    return { pageIndex, atEpochMs, carrier, direction, kind, msgId, frameBytes };
+    return { pageIndex, atEpochMs, ...message };
 }
 
 function lane(
     pageIndex: number,
     epochSecond: number,
-    laneLabel: string,
-    counts: Pick<LaneSecondCount, 'channels' | 'frames' | 'bytes'>
+    counts: Pick<LaneSecondCount, 'lane' | 'channels' | 'frames' | 'bytes'>
 ): LaneSecondCount {
-    return { pageIndex, epochSecond, lane: laneLabel, direction: 'sent', ...counts };
+    return { pageIndex, epochSecond, direction: 'sent', ...counts };
 }
 
 /** Three pages, page 0 directs, a two-second window and half a second for late arrivals. */
@@ -41,40 +36,43 @@ function createCapture(): DirectorSendRatesCapture {
         arrivalGraceMs: 500,
         poseLane: 'rtc-game-input',
         frames: [
-            frame(0, 9_900, 'rtc', 'sent', 'event', 'e0', 100),
-            frame(0, 10_100, 'rtc', 'sent', 'event', 'e1', 100),
-            frame(0, 10_101, 'rtc', 'sent', 'event', 'e1', 100),
-            frame(0, 10_200, 'ws', 'sent', 'event', 'e2', 120),
-            frame(0, 11_100, 'rtc', 'sent', 'event', 'e3', 100),
-            frame(0, 10_050, 'ws', 'sent', 'heartbeat', 'h1', 50),
-            frame(0, 11_500, 'ws', 'sent', 'heartbeat', 'h2', 50),
-            frame(0, 11_000, 'rtc', 'sent', 'snapshot', 's1', 300),
-            frame(1, 10_110, 'rtc', 'sent', 'event', 'e1', 100),
-            frame(1, 9_920, 'rtc', 'received', 'event', 'e0', 100),
-            frame(1, 10_120, 'rtc', 'received', 'event', 'e1', 100),
-            frame(1, 10_230, 'ws', 'received', 'event', 'e2', 900),
-            frame(1, 11_130, 'rtc', 'received', 'event', 'e3', 100),
-            frame(1, 11_140, 'ws', 'received', 'event', 'e3', 900),
-            frame(1, 10_070, 'ws', 'received', 'heartbeat', 'h1', 50),
-            frame(1, 11_520, 'ws', 'received', 'heartbeat', 'h2', 50),
-            frame(1, 11_010, 'rtc', 'received', 'snapshot', 's1', 300),
-            frame(2, 10_130, 'rtc', 'received', 'event', 'e1', 100),
-            frame(2, 12_300, 'ws', 'received', 'event', 'e3', 900),
-            frame(2, 12_600, 'ws', 'received', 'event', 'e2', 900),
-            frame(2, 10_080, 'ws', 'received', 'heartbeat', 'h1', 50)
+            frame(0, 9_900, { carrier: 'rtc', direction: 'sent', kind: 'event', msgId: 'e0', frameBytes: 100 }),
+            frame(0, 10_100, { carrier: 'rtc', direction: 'sent', kind: 'event', msgId: 'e1', frameBytes: 100 }),
+            frame(0, 10_101, { carrier: 'rtc', direction: 'sent', kind: 'event', msgId: 'e1', frameBytes: 100 }),
+            frame(0, 10_200, { carrier: 'ws', direction: 'sent', kind: 'event', msgId: 'e2', frameBytes: 120 }),
+            frame(0, 11_100, { carrier: 'rtc', direction: 'sent', kind: 'event', msgId: 'e3', frameBytes: 100 }),
+            frame(0, 10_050, { carrier: 'ws', direction: 'sent', kind: 'heartbeat', msgId: 'h1', frameBytes: 50 }),
+            frame(0, 11_500, { carrier: 'ws', direction: 'sent', kind: 'heartbeat', msgId: 'h2', frameBytes: 50 }),
+            frame(0, 11_000, { carrier: 'rtc', direction: 'sent', kind: 'snapshot', msgId: 's1', frameBytes: 300 }),
+            frame(1, 10_110, { carrier: 'rtc', direction: 'sent', kind: 'event', msgId: 'e1', frameBytes: 100 }),
+            frame(1, 9_920, { carrier: 'rtc', direction: 'received', kind: 'event', msgId: 'e0', frameBytes: 100 }),
+            frame(1, 10_120, { carrier: 'rtc', direction: 'received', kind: 'event', msgId: 'e1', frameBytes: 100 }),
+            frame(1, 10_230, { carrier: 'ws', direction: 'received', kind: 'event', msgId: 'e2', frameBytes: 900 }),
+            frame(1, 11_130, { carrier: 'rtc', direction: 'received', kind: 'event', msgId: 'e3', frameBytes: 100 }),
+            frame(1, 11_140, { carrier: 'ws', direction: 'received', kind: 'event', msgId: 'e3', frameBytes: 900 }),
+            frame(1, 10_070, { carrier: 'ws', direction: 'received', kind: 'heartbeat', msgId: 'h1', frameBytes: 50 }),
+            frame(1, 11_520, { carrier: 'ws', direction: 'received', kind: 'heartbeat', msgId: 'h2', frameBytes: 50 }),
+            frame(1, 11_010, { carrier: 'rtc', direction: 'received', kind: 'snapshot', msgId: 's1', frameBytes: 300 }),
+            frame(2, 10_130, { carrier: 'rtc', direction: 'received', kind: 'event', msgId: 'e1', frameBytes: 100 }),
+            frame(2, 12_300, { carrier: 'ws', direction: 'received', kind: 'event', msgId: 'e3', frameBytes: 900 }),
+            frame(2, 12_600, { carrier: 'ws', direction: 'received', kind: 'event', msgId: 'e2', frameBytes: 900 }),
+            frame(2, 10_080, { carrier: 'ws', direction: 'received', kind: 'heartbeat', msgId: 'h1', frameBytes: 50 })
         ],
         lanes: [
-            lane(0, 10, 'rtc-game-input', { channels: 2, frames: 20, bytes: 2_000 }),
-            lane(0, 11, 'rtc-game-input', { channels: 2, frames: 22, bytes: 2_200 }),
-            lane(0, 10, 'rtc-realtime', { channels: 2, frames: 10, bytes: 1_000 }),
-            lane(0, 11, 'rtc-realtime', { channels: 2, frames: 8, bytes: 800 }),
-            lane(0, 10, 'ws', { channels: 1, frames: 5, bytes: 500 }),
-            lane(0, 11, 'ws', { channels: 1, frames: 3, bytes: 300 }),
-            lane(0, 12, 'ws', { channels: 1, frames: 9, bytes: 9_000 }),
-            lane(1, 10, 'rtc-game-input', { channels: 2, frames: 40, bytes: 4_000 }),
-            lane(1, 11, 'rtc-game-input', { channels: 2, frames: 38, bytes: 3_800 }),
-            lane(1, 12, 'rtc-game-input', { channels: 2, frames: 20, bytes: 2_000 }),
-            { ...lane(1, 10, 'rtc-game-input', { channels: 2, frames: 99, bytes: 9_900 }), direction: 'received' }
+            lane(0, 10, { lane: 'rtc-game-input', channels: 2, frames: 20, bytes: 2_000 }),
+            lane(0, 11, { lane: 'rtc-game-input', channels: 2, frames: 22, bytes: 2_200 }),
+            lane(0, 10, { lane: 'rtc-realtime', channels: 2, frames: 10, bytes: 1_000 }),
+            lane(0, 11, { lane: 'rtc-realtime', channels: 2, frames: 8, bytes: 800 }),
+            // The capture also counts a game lane's frames by envelope kind; those repeat the lane's own count.
+            lane(0, 10, { lane: 'rtc-game-input:presence', channels: 2, frames: 20, bytes: 2_000 }),
+            lane(0, 11, { lane: 'rtc-game-input:input', channels: 2, frames: 22, bytes: 2_200 }),
+            lane(0, 10, { lane: 'ws', channels: 1, frames: 5, bytes: 500 }),
+            lane(0, 11, { lane: 'ws', channels: 1, frames: 3, bytes: 300 }),
+            lane(0, 12, { lane: 'ws', channels: 1, frames: 9, bytes: 9_000 }),
+            lane(1, 10, { lane: 'rtc-game-input', channels: 2, frames: 40, bytes: 4_000 }),
+            lane(1, 11, { lane: 'rtc-game-input', channels: 2, frames: 38, bytes: 3_800 }),
+            lane(1, 12, { lane: 'rtc-game-input', channels: 2, frames: 20, bytes: 2_000 }),
+            { ...lane(1, 10, { lane: 'rtc-game-input', channels: 2, frames: 99, bytes: 9_900 }), direction: 'received' }
         ],
         nacks: [
             { pageIndex: 0, atEpochMs: 10_500, refusedMsgId: 'e2' },
@@ -168,7 +166,7 @@ describe('computeDirectorSendRates', () => {
         ]);
     });
 
-    it('reports the bytes a second leaving the director on each carrier', () => {
+    it('reports the bytes a second leaving the director on each carrier, a game lane’s frames once', () => {
         expect(computeDirectorSendRates(createCapture()).directorBytesPerSecond).toEqual({
             // rtc: e1 twice, e3 and s1; ws: e2, h1 and h2.
             directorMessages: { rtc: 300, ws: 110 },
