@@ -5,9 +5,14 @@ import type {
     RallarCrdtTransportSendInput,
     RallarCrdtTransportSendResult
 } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
-import type { RallarCrdtOpenScope, RallarCrdtUpdateRefusal } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import type {
+    RallarCrdtFacadeOptions,
+    RallarCrdtOpenScope,
+    RallarCrdtUpdateRefusal
+} from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import { createRallarCrdtFacade } from '@shared-web/browser/rallar-crdt.ts';
 import { createRallarDataFacade, type RallarDataScope } from '@shared-web/browser/rallar-data.ts';
+import { RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import {
     RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID,
@@ -79,6 +84,12 @@ const roomRef = {
 
 const resolveTestDataScopeKey = (scope: RallarDataScope): string => String(scope);
 
+/** A page that has read no topic policy: its CRDT documents measure each edit against the default message limit. */
+export const UNCONNECTED_PAGE_LIMITS: Pick<RallarCrdtFacadeOptions, 'readWsTopicPolicy' | 'readMessageMaxPayloadBytes'> = {
+    readWsTopicPolicy: () => undefined,
+    readMessageMaxPayloadBytes: () => RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES
+};
+
 export class FakeBroadcastChannel {
     private static readonly channels = new Map<string, Set<FakeBroadcastChannel>>();
     private static readonly createdNames = new Set<string>();
@@ -133,8 +144,8 @@ export function createOversizedRefusingCrdtTransport(reason: string): RallarCrdt
 
 /** The refusal a mutation answered `Left` with; throws when the update was not refused. */
 export function requireRefusal<TPayload extends RallarCrdtOperationBatch>(
-    result: Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>
-): RallarCrdtUpdateRefusal<TPayload> {
+    result: Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>
+): RallarCrdtUpdateRefusal {
     return result.fold(
         (refusal) => refusal,
         (update) => {
@@ -162,6 +173,7 @@ export async function createTransportDocument(input: CreateTransportDocumentInpu
             manager: new RepositoryManager(),
             resolveScopeKey: resolveTestDataScopeKey
         }),
+        ...UNCONNECTED_PAGE_LIMITS,
         readTransport: () => endpoint
     }).open<CrdtTestDocument>('room-checklist', {
         applicationId: 'rallar-test',

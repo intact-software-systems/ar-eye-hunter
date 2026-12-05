@@ -54,6 +54,8 @@ export interface BrowserMessagingComposition {
     readonly topicSubscriptions: BrowserTopicSubscriptions;
     readonly messagesController: BrowserRallarMessagesController;
     readonly messages: RallarMessagesOperations;
+    /** The page's own message payload limit, which every send is validated against. */
+    readonly readMessageMaxPayloadBytes: () => number;
 }
 
 /** Built before the session: each connect's inbound runtimes hand `resyncRecovery` their resynchronizations. */
@@ -142,6 +144,8 @@ export function createDefaultRtcPublicationProofVerifier(
 export function createBrowserMessagingComposition(
     input: CreateBrowserMessagingCompositionInput
 ): BrowserMessagingComposition {
+    const readMessageMaxPayloadBytes = () =>
+        input.state.readDefaults()?.messages?.maxPayloadBytes ?? RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES;
     const messagesController = new BrowserRallarMessagesController({
         creation: {
             createUnicast: newALUnicastMessage,
@@ -168,9 +172,7 @@ export function createBrowserMessagingComposition(
         toRoomId: (room) => input.state.roomStateStore.toRoomId(room),
         resolveRoomRef: (room) => input.state.roomStateStore.resolveRoomRef(room),
         resolveRoomSendFence: (room, explicit) => input.state.roomStateStore.resolveRoomSendFence(room, explicit),
-        readMessageMaxPayloadBytes: () =>
-            input.state.readDefaults()?.messages?.maxPayloadBytes ??
-                RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES,
+        readMessageMaxPayloadBytes,
         readInboundDiagnostics: input.readInboundDiagnostics,
         readPublicationPermissions: (roomRef, topicId) => {
             const snapshot = input.state.roomStateStore.findGroupSnapshot(roomRef);
@@ -182,7 +184,8 @@ export function createBrowserMessagingComposition(
     return {
         topicSubscriptions: input.topicSubscriptions,
         messagesController,
-        messages: messagesController.operations
+        messages: messagesController.operations,
+        readMessageMaxPayloadBytes
     };
 }
 

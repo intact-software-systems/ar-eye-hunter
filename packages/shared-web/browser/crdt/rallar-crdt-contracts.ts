@@ -1,6 +1,7 @@
 import type { RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import type { RallarDataFacade, RallarUnsubscribe } from '@shared-web/browser/rallar-data.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type {
     RallarCrdtCatchUpRequestEnvelope,
     RallarCrdtCatchUpResponseEnvelope,
@@ -72,6 +73,10 @@ export type RallarCrdtFacadeOptions = Readonly<{
     data: RallarDataFacade;
     readDefaults?: () => RallarCrdtFacadeDefaults | undefined;
     readTransport?: () => RallarCrdtMessageTransport | undefined;
+    /** The topic policy the page read at its last connect, whose update topic may declare a payload limit; none before. */
+    readWsTopicPolicy: () => RallarServerWsTopicPolicy | undefined;
+    /** The page's own message payload limit, which binds every send. */
+    readMessageMaxPayloadBytes: () => number;
     readDurableCatchUp?: () => RallarCrdtHttpCatchUpClient | undefined;
     now?: () => number;
     createReplicaId?: () => string;
@@ -82,20 +87,22 @@ export type RallarCrdtHttpCatchUpClient<TPayload extends RallarCrdtOperationBatc
 ) => Promise<RallarCrdtCatchUpResponseEnvelope>;
 
 /**
- * The page refused to send one local update, and no retry changes that: the update's envelope, after encryption, is
- * over the payload limit of the update topic. The edit is in the local document; the update stays pending and is
- * listed in `failedPendingUpdates()` with `retryable: false`. The server never stores it. A peer receives it only
- * inside a sync response it asked this page for, which carries up to the sync frame's payload limit.
+ * The page refused one local edit before applying it: its update envelope, after encryption, is over the smaller of
+ * the update topic's declared payload limit and the page's own message payload limit, both counted in UTF-8 bytes of
+ * the payload the page would send. The edit never entered the document: nothing is pending, listed failed, stored,
+ * or sent.
  */
-export interface RallarCrdtUpdateRefusal<TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch> {
+export interface RallarCrdtUpdateRefusal {
     readonly kind: 'refused';
     readonly reason: 'oversized';
-    readonly update: RallarCrdtUpdateEnvelope<TPayload>;
+    readonly payloadBytes: number;
+    readonly maxPayloadBytes: number;
 }
 
 /**
- * Each mutation method answers `Right` with the update envelope, also when the send was deferred or failed for a
- * reason that can pass, and `Left` only for a `RallarCrdtUpdateRefusal`. The update is pending in both.
+ * Each mutation method answers `Right` with the update envelope when the edit was applied, also when its send was
+ * deferred, failed for a reason that can pass, or was refused later; such an update is pending and is listed in
+ * `failedPendingUpdates()` once a send fails for good. `Left` means the edit was not applied.
  */
 export type RallarCrdtDocument<TValue, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch> = Readonly<
     {
@@ -104,46 +111,46 @@ export type RallarCrdtDocument<TValue, TPayload extends RallarCrdtOperationBatch
         subscribe(listener: RallarCrdtSnapshotListener<TValue>): RallarUnsubscribe;
         applyLocal(
             payload: TPayload
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         sequenceInsert(
             input: RallarCrdtSequenceInsertInput,
             options?: RallarCrdtSequenceMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         sequenceMove(
             input: RallarCrdtSequenceMoveInput,
             options?: RallarCrdtSequenceMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         sequenceDelete(
             input: RallarCrdtSequenceDeleteInput,
             options?: RallarCrdtSequenceMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         counterAdd(
             input: RallarCrdtCounterAddInput,
             options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         counterIncrement(
             path: RallarCrdtPath,
             options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         counterDecrement(
             path: RallarCrdtPath,
             options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         numberMin(
             input: RallarCrdtNumberMergeInput,
             options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         numberMax(
             input: RallarCrdtNumberMergeInput,
             options?: RallarCrdtNumericMutationOptions
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         operationGroupUpdateIds(operationGroupId: string): readonly string[];
         undoOperationGroup(
             input: RallarCrdtUndoRedoGroupInput
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         redoOperationGroup(
             input: RallarCrdtUndoRedoGroupInput
-        ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>>;
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
         pendingUpdates(): readonly RallarCrdtUpdateEnvelope<TPayload>[];
         failedPendingUpdates(): readonly RallarCrdtFailedPendingUpdate<TPayload>[];
         dependencyBlockedUpdates(): readonly RallarCrdtDependencyBlockedUpdate<TPayload>[];

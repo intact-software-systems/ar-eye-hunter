@@ -171,7 +171,7 @@ it.each(
         { command: 'undo', topic: 'rallar.browser.crdt.undo_failed' },
         { command: 'redo', topic: 'rallar.browser.crdt.redo_failed' }
     ] as const
-)('fails a CRDT $command command whose update the page refused as oversized', async ({ command, topic }) => {
+)('fails a CRDT $command command whose edit the page refused as oversized, leaving the document unchanged', async ({ command, topic }) => {
     const document = new CrdtDocumentTestDouble({
         documentId: 'refused-update',
         initialValue: { title: 'unchanged' },
@@ -186,8 +186,9 @@ it.each(
         : { handle: 'doc', targetOperationGroupId: 'group', operations };
 
     await expect(runtime.crdt[command](input)).rejects.toThrow(
-        /^CRDT update update-\w+-1 was refused as oversized\. The edit is in the local document; the update stays pending /
+        'CRDT edit was refused as oversized: its update is 17408 bytes, over the 16384-byte limit. The edit was not applied.'
     );
+    expect(document.read()).toEqual({ title: 'unchanged' });
     expect(events).toContainEqual(expect.objectContaining({
         topic,
         error: expect.objectContaining({ message: expect.stringContaining('was refused as oversized') })

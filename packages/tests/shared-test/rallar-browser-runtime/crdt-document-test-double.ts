@@ -24,7 +24,7 @@ export namespace CrdtDocumentTestDouble {
     export interface Config {
         readonly documentId: string;
         readonly initialValue: Value;
-        /** When true, every mutation is applied and answered as an update the page refused as oversized. */
+        /** When true, every mutation is refused as oversized before it is applied, and the value stays as it was. */
         readonly refusesUpdates?: boolean;
         readonly applyCompletion?: Promise<void>;
         readonly syncCompletion?: Promise<void>;
@@ -127,13 +127,9 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
         }
 
         const update = this.createUpdate('update-apply-' + this.applications.length, batch);
-        this.value = {
-            ...this.value,
-            applied: batch
-        };
         application.status = 'completed';
         application.updateId = update.updateId;
-        return this.toUpdateResult(update);
+        return this.toUpdateResult(update, { ...this.value, applied: batch });
     }
 
     public sequenceInsert(): Promise<never> {
@@ -181,11 +177,7 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
             ...(undo.operationGroupId ? { operationGroupId: undo.operationGroupId } : {})
         };
         const update = this.createUpdate('update-undo-1', batch);
-        this.value = {
-            ...this.value,
-            undone: undo
-        };
-        return this.toUpdateResult(update);
+        return this.toUpdateResult(update, { ...this.value, undone: undo });
     }
 
     public async redoOperationGroup(
@@ -197,11 +189,7 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
             ...(redo.operationGroupId ? { operationGroupId: redo.operationGroupId } : {})
         };
         const update = this.createUpdate('update-redo-1', batch);
-        this.value = {
-            ...this.value,
-            redone: redo
-        };
-        return this.toUpdateResult(update);
+        return this.toUpdateResult(update, { ...this.value, redone: redo });
     }
 
     public pendingUpdates(): readonly RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>[] {
@@ -277,12 +265,16 @@ export class CrdtDocumentTestDouble implements RallarCrdtDocument<CrdtDocumentTe
         };
     }
 
+    /** A refused edit is never applied, so the value changes only when the double admits it. */
     private toUpdateResult(
-        update: RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>
+        update: RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>,
+        appliedValue: CrdtDocumentTestDouble.Value
     ): Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>> {
-        return this.refusesUpdates
-            ? Either.ofLeft({ kind: 'refused', reason: 'oversized', update })
-            : Either.ofRight(update);
+        if (this.refusesUpdates) {
+            return Either.ofLeft({ kind: 'refused', reason: 'oversized', payloadBytes: 17_408, maxPayloadBytes: 16_384 });
+        }
+        this.value = appliedValue;
+        return Either.ofRight(update);
     }
 
     private createUpdate(

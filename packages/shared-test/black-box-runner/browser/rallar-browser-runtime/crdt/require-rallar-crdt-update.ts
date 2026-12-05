@@ -4,17 +4,16 @@ import type { Either } from '@shared/resilience/Either.ts';
 
 /**
  * For a caller that states failure by throwing: a recipe command, a diagnostics action, a test. Such a caller asked
- * for an edit the server stores, so an update the page refused ends it with what became of that update.
+ * for an applied edit, so an edit the page refused ends it with the sizes it was refused for.
  */
 export function requireRallarCrdtUpdate<TPayload extends RallarCrdtOperationBatch>(
-    result: Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>
+    result: Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>
 ): RallarCrdtUpdateEnvelope<TPayload> {
     return result.fold(
         (refusal) => {
             throw new Error(
-                `CRDT update ${refusal.update.updateId} was refused as ${refusal.reason}. ` +
-                    'The edit is in the local document; the update stays pending and is listed in ' +
-                    'failedPendingUpdates(), and the server does not store it.'
+                `CRDT edit was refused as ${refusal.reason}: its update is ${refusal.payloadBytes} bytes, over the ` +
+                    `${refusal.maxPayloadBytes}-byte limit. The edit was not applied.`
             );
         },
         (update) => update

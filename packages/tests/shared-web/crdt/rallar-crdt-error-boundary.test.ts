@@ -14,7 +14,7 @@ import { createRallarFacade } from '@shared-web/browser/rallar.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { rallarCrdtBatch } from '@shared/crdt/mod.ts';
 
-import { createOversizedRefusingCrdtTransport } from './rallar-crdt-test-runtime.ts';
+import { createOversizedRefusingCrdtTransport, UNCONNECTED_PAGE_LIMITS } from './rallar-crdt-test-runtime.ts';
 
 interface AuthoredTitle {
     readonly title: string;
@@ -80,10 +80,11 @@ describe('Rallar CRDT public caught-error boundaries', () => {
         }
     });
 
-    it('keeps an oversized refusal listed failed for good when the local application then fails', async () => {
+    it('keeps a send refused as oversized listed failed for good when the local application then fails', async () => {
         const refusal = 'The payload is over its topic\'s declared limit.';
         const roomRef = { applicationId: 'rallar-test', workspaceId: 'main', groupId: 'room-1' };
         const document = await createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data: createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: (scope) => String(scope) }),
             readTransport: () => createOversizedRefusingCrdtTransport(refusal)
         }).open<AuthoredTitle>('refusal-then-application-error', {

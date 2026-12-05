@@ -4,6 +4,7 @@ import { BrowserCrdtOperationAuthor } from '@shared-web/browser/crdt/browser-crd
 import { sortBrowserCrdtUpdates } from '@shared-web/browser/crdt/browser-crdt-runtime-values.ts';
 import { createRallarCrdtTabSync, type RallarCrdtTabSync } from '@shared-web/browser/crdt/browser-crdt-tab-sync.ts';
 import type { RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
+import { computeRallarCrdtUpdateRefusal } from '@shared-web/browser/crdt/compute-rallar-crdt-update-refusal.ts';
 import type {
     RallarCrdtCounterAddInput,
     RallarCrdtDocument,
@@ -19,6 +20,7 @@ import type {
     RallarCrdtUpdateRefusal
 } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import type { RallarDataFacade, RallarUnsubscribe } from '@shared-web/browser/rallar-data.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import type * as RallarCrdt from '@shared/crdt/mod.ts';
 import {
@@ -39,7 +41,8 @@ import {
     type RallarCrdtUpdateEnvelope,
     type RallarCrdtValidationOptions
 } from '@shared/crdt/mod.ts';
-import type { Either } from '@shared/resilience/Either.ts';
+import { Either } from '@shared/resilience/Either.ts';
+import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 export namespace BrowserRallarCrdtDocument {
@@ -67,6 +70,9 @@ export namespace BrowserRallarCrdtDocument {
         readonly data: RallarDataFacade;
         readonly dbName: string;
         readonly readTransport?: () => RallarCrdtMessageTransport | undefined;
+        /** The topic policy the page read at its last connect; none before one. */
+        readonly readWsTopicPolicy: () => RallarServerWsTopicPolicy | undefined;
+        readonly readMessageMaxPayloadBytes: () => number;
         readonly now: () => number;
     }
 }
@@ -92,6 +98,10 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
     private readonly transport: RallarCrdtTransportStrategy;
     private readonly tabSyncEnabled: boolean;
     private readonly documentKey: string;
+    private readonly readWsTopicPolicy: () => RallarServerWsTopicPolicy | undefined;
+    private readonly readMessageMaxPayloadBytes: () => number;
+    /** Local edits are built, measured and applied one at a time, so each one names the edit before it as a parent. */
+    private readonly localEdits = new KeyedSerialRuns<string>();
     private tabSync: RallarCrdtTabSync<TPayload> | undefined;
     private closed = false;
 
@@ -101,6 +111,8 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
         this.now = options.now;
         this.transport = options.transport;
         this.tabSyncEnabled = options.tabSync;
+        this.readWsTopicPolicy = options.readWsTopicPolicy;
+        this.readMessageMaxPayloadBytes = options.readMessageMaxPayloadBytes;
         this.engine = createRallarCrdtDocument<TValue, TPayload>({
             ref: options.ref,
             replicaId: options.replicaId,
@@ -197,18 +209,17 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
 
     public async applyLocal(
         payload: TPayload
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         this.assertOpen();
         const startedAt = this.now();
-        const engineUpdate = this.engine.applyLocal(payload);
-        const update = (await this.persistence.protectUpdate(
-            engineUpdate
-        )) as RallarCrdtUpdateEnvelope<TPayload>;
-        this.operations.remember(engineUpdate);
-        this.pending.set(update.updateId, update);
+        const admitted = await this.localEdits.run(this.documentKey, async () => await this.admitLocalEdit(payload));
+        const update = admitted.right;
+        if (update === undefined) {
+            return admitted;
+        }
 
         try {
-            const sent = await this.storeAndSendLocalUpdate(update);
+            await this.storeAndSendLocalUpdate(update);
             this.liveSync.recordMetric(
                 'crdt.local.apply.ms',
                 Math.max(0, this.now() - startedAt)
@@ -216,7 +227,7 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
             this.liveSync.recordMetric('crdt.pending.age.ms', 0, {
                 updateId: update.updateId
             });
-            return sent;
+            return admitted;
         }
         catch (error) {
             const failure = toError(error);
@@ -236,56 +247,56 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
     public async sequenceInsert(
         input: RallarCrdtSequenceInsertInput,
         options: RallarCrdtSequenceMutationOptions = {}
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.sequenceInsert(input, options));
     }
 
     public async sequenceMove(
         input: RallarCrdtSequenceMoveInput,
         options: RallarCrdtSequenceMutationOptions = {}
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.sequenceMove(input, options));
     }
 
     public async sequenceDelete(
         input: RallarCrdtSequenceDeleteInput,
         options: RallarCrdtSequenceMutationOptions = {}
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.sequenceDelete(input, options));
     }
 
     public async counterAdd(
         input: RallarCrdtCounterAddInput,
         options: RallarCrdtNumericMutationOptions = {}
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.counterAdd(input, options));
     }
 
     public async counterIncrement(
         path: RallarCrdtPath,
         options: RallarCrdtNumericMutationOptions = {}
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.counterIncrement(path, options));
     }
 
     public async counterDecrement(
         path: RallarCrdtPath,
         options: RallarCrdtNumericMutationOptions = {}
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.counterDecrement(path, options));
     }
 
     public async numberMin(
         input: RallarCrdtNumberMergeInput,
         options: RallarCrdtNumericMutationOptions = {}
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.numberMin(input, options));
     }
 
     public async numberMax(
         input: RallarCrdtNumberMergeInput,
         options: RallarCrdtNumericMutationOptions = {}
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.numberMax(input, options));
     }
 
@@ -297,13 +308,13 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
 
     public async undoOperationGroup(
         input: RallarCrdtUndoRedoGroupInput
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.undoOperationGroup(input));
     }
 
     public async redoOperationGroup(
         input: RallarCrdtUndoRedoGroupInput
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
         return await this.applyLocal(this.operations.redoOperationGroup(input));
     }
 
@@ -406,15 +417,39 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
         };
     }
 
+    /**
+     * Builds the edit's update without applying it and measures it as the page would send it, protected: within the
+     * limit it is applied and pending, over it nothing of it enters the document.
+     */
+    private async admitLocalEdit(
+        payload: TPayload
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
+        const engineUpdate = this.engine.createLocalUpdate(payload);
+        const update = (await this.persistence.protectUpdate(
+            engineUpdate
+        )) as RallarCrdtUpdateEnvelope<TPayload>;
+        const refusal = computeRallarCrdtUpdateRefusal({
+            update,
+            wsTopicPolicy: this.readWsTopicPolicy(),
+            maxMessagePayloadBytes: this.readMessageMaxPayloadBytes()
+        });
+        if (refusal) {
+            return Either.ofLeft(refusal);
+        }
+        this.engine.applyLocalUpdate(engineUpdate);
+        this.operations.remember(engineUpdate);
+        this.pending.set(update.updateId, update);
+        return Either.ofRight(update);
+    }
+
     /** The edit is applied already, so the snapshot is emitted whether the send was admitted, deferred or refused. */
     private async storeAndSendLocalUpdate(
         update: RallarCrdtUpdateEnvelope<TPayload>
-    ): Promise<Either<RallarCrdtUpdateRefusal<TPayload>, RallarCrdtUpdateEnvelope<TPayload>>> {
+    ): Promise<void> {
         await this.persistence.appendLocalUpdate(update);
         this.tabSync?.broadcast(update);
-        const sent = await this.liveSync.sendUpdate(update);
+        await this.liveSync.sendUpdate(update);
         this.emitSnapshot();
-        return sent;
     }
 
     private emitSnapshot(): void {

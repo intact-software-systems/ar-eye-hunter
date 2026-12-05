@@ -25,6 +25,7 @@ import {
     FakeCrdtTransportNetwork,
     requireRefusal,
     testKeyring,
+    UNCONNECTED_PAGE_LIMITS,
     waitFor,
     type CrdtTestDocument
 } from './rallar-crdt-test-runtime.ts';
@@ -81,6 +82,7 @@ describe('Rallar CRDT browser facade', () => {
 
     it('offers ordered-list helpers and actor-scoped undo/redo metadata', async () => {
         const document = await createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data: createRallarDataFacade({
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
@@ -185,6 +187,7 @@ describe('Rallar CRDT browser facade', () => {
 
     it('offers numeric counter and min/max helpers', async () => {
         const document = await createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data: createRallarDataFacade({
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
@@ -238,6 +241,7 @@ describe('Rallar CRDT browser facade', () => {
 
         const dbName = `rallar-crdt-${crypto.randomUUID()}`;
         const firstFacade = createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data: createRallarDataFacade({
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
@@ -282,6 +286,7 @@ describe('Rallar CRDT browser facade', () => {
         ).toBe(false);
 
         const secondFacade = createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data: createRallarDataFacade({
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
@@ -312,12 +317,13 @@ describe('Rallar CRDT browser facade', () => {
         await second.destroy();
     });
 
-    it('keeps an update the page refused as oversized pending and listed failed for good, with its edit, through close/reopen', async () => {
+    it('keeps an update applied before the page knew its limit, then refused as oversized, pending and listed failed for good, with its edit, through close/reopen', async () => {
         const dbName = `rallar-crdt-${crypto.randomUUID()}`;
         const refusal = 'The payload is over its topic\'s declared limit.';
         const metrics = new InMemoryRallarCrdtMetricsSink();
         const openDocument = async () =>
             await createRallarCrdtFacade({
+                ...UNCONNECTED_PAGE_LIMITS,
                 data: createRallarDataFacade({
                     manager: new RepositoryManager(),
                     resolveScopeKey: resolveTestDataScopeKey
@@ -335,7 +341,7 @@ describe('Rallar CRDT browser facade', () => {
             });
         const first = await openDocument();
 
-        const refused = requireRefusal(
+        const applied = requireRallarCrdtUpdate(
             await first.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'Refused title' }]))
         );
 
@@ -346,11 +352,52 @@ describe('Rallar CRDT browser facade', () => {
         const second = await openDocument();
 
         expect(second.read()).toEqual({ title: 'Refused title' });
-        expect(second.pendingUpdates()).toEqual([refused.update]);
+        expect(second.pendingUpdates()).toEqual([applied]);
         expect(second.failedPendingUpdates()).toEqual([
-            { update: refused.update, failedAtEpochMs: expect.any(Number), retryable: false, reason: refusal }
+            { update: applied, failedAtEpochMs: expect.any(Number), retryable: false, reason: refusal }
         ]);
         expect(second.health()).toMatchObject({ pendingUpdateCount: 1, failedPendingUpdateCount: 1, updateLogLag: 1 });
+        await second.destroy();
+    });
+
+    it('stores nothing of an edit refused before it was applied, and sends nothing of it to other tabs', async () => {
+        globalThis.BroadcastChannel = FakeBroadcastChannel as never;
+        const dbName = `rallar-crdt-${crypto.randomUUID()}`;
+        const openTab = async (replicaId: string) =>
+            await createRallarCrdtFacade({
+                data: createRallarDataFacade({
+                    manager: new RepositoryManager(),
+                    resolveScopeKey: resolveTestDataScopeKey
+                }),
+                readWsTopicPolicy: () => undefined,
+                readMessageMaxPayloadBytes: () => 1024
+            }).open<CrdtTestDocument>('room-notes', {
+                applicationId: roomRef.applicationId,
+                workspaceId: roomRef.workspaceId,
+                documentId: roomRef.groupId,
+                scope: { kind: 'room', roomRef },
+                dbName,
+                replicaId
+            });
+        const first = await openTab('tab-a');
+        const second = await openTab('tab-b');
+
+        const refusal = requireRefusal(
+            await first.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'title', value: 'x'.repeat(1024) }]))
+        );
+        await first.applyLocal(rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'summary', value: 'Kept' }]));
+
+        expect(refusal).toMatchObject({ kind: 'refused', reason: 'oversized', maxPayloadBytes: 1024 });
+        // The later edit reaches the other tab, and the refused one never did.
+        await waitFor(() => JSON.stringify(second.read()) === '{"summary":"Kept"}');
+        expect(second.read()).toEqual({ summary: 'Kept' });
+        await first.close();
+        const reopened = await openTab('tab-a');
+        expect(reopened.read()).toEqual({ summary: 'Kept' });
+        expect(reopened.pendingUpdates().map((update) => update.payload)).toEqual([
+            rallarCrdtBatch([{ kind: 'map.set', path: [], key: 'summary', value: 'Kept' }])
+        ]);
+        await reopened.destroy();
         await second.destroy();
     });
 
@@ -392,6 +439,7 @@ describe('Rallar CRDT browser facade', () => {
         });
 
         const document = await createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data
         }).open<CrdtTestDocument>('room-checklist', {
             applicationId: ref.applicationId,
@@ -419,6 +467,7 @@ describe('Rallar CRDT browser facade', () => {
 
         const dbName = `rallar-crdt-${crypto.randomUUID()}`;
         const first = await createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data: createRallarDataFacade({
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
@@ -436,6 +485,7 @@ describe('Rallar CRDT browser facade', () => {
             replicaId: 'tab-a'
         });
         const second = await createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data: createRallarDataFacade({
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
@@ -498,6 +548,7 @@ describe('Rallar CRDT browser facade', () => {
     it('accepts WS and RTC transport choices while reporting live sync as deferred', async () => {
         const metrics = new InMemoryRallarCrdtMetricsSink();
         const facade = createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data: createRallarDataFacade({
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey
@@ -813,6 +864,7 @@ describe('Rallar CRDT browser facade', () => {
 
     it('uses HTTP durable catch-up when no live transport is configured', async () => {
         const document = await createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
             data: createRallarDataFacade({
                 manager: new RepositoryManager(),
                 resolveScopeKey: resolveTestDataScopeKey

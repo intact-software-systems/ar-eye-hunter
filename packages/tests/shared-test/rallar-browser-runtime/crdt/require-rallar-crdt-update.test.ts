@@ -28,16 +28,17 @@ describe('requireRallarCrdtUpdate', () => {
         expect(requireRallarCrdtUpdate(Either.ofRight<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>(update))).toBe(update);
     });
 
-    it('throws what became of the update when the page refused it', () => {
+    it('throws the sizes the edit was refused for, and that it was not applied', () => {
         const refused = Either.ofLeft<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>({
             kind: 'refused',
             reason: 'oversized',
-            update
+            payloadBytes: 17_408,
+            maxPayloadBytes: 16_384
         });
 
         expect(() => requireRallarCrdtUpdate(refused)).toThrow(
-            'CRDT update update-1 was refused as oversized. The edit is in the local document; the update stays pending ' +
-                'and is listed in failedPendingUpdates(), and the server does not store it.'
+            'CRDT edit was refused as oversized: its update is 17408 bytes, over the 16384-byte limit. ' +
+                'The edit was not applied.'
         );
     });
 });
