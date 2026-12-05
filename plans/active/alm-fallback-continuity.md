@@ -1124,7 +1124,9 @@ changes browser code measures both bundle budgets after merging `main`:
   with 9fb620a18, 344.1 with c1f7ff893);
 - the headless agent measured 451.677 KiB on the same tree, against main's budget of 449.6, so its budget is 451.7
   (450.005 merged with 34b7e7ed4, 449.03 with ea5e6e0e2, 449.0 with d3c6abf17, 448.7 with 1d2af9433, 448.8 with
-  6104ed608, 448.1 with 02e623473, 446.9 with 9fb620a18, 447.2 with c1f7ff893).
+  6104ed608, 448.1 with 02e623473, 446.9 with 9fb620a18, 447.2 with c1f7ff893);
+- on slice 2 merged with `main` 294d3825b the facade measured 349.816 KiB (358,212 bytes) against main's budget of
+  348.8, so its budget is 349.9, and the headless agent 453.113 KiB against main's 452.1, so its budget is 453.2.
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 

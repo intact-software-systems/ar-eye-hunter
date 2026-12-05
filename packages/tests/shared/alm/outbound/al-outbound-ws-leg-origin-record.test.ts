@@ -386,7 +386,9 @@ describe('a terminal NACK on a handed-over send\'s WS-leg copy (R10 rule 2)', ()
         const second = await handOverReceipted(session, 'rtc-2');
         const third = await sendOnWs(session.ws, createRoomBroadcast('fallback-3', 'all-logical-recipients'));
         for (const sent of [first, second, third]) {
-            expect(await session.ws.acceptReceipt(createFirstServerReceipt({ message: sent, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c', 'd'] })))
+            expect(
+                await session.ws.acceptServerControl(createFirstServerReceipt({ message: sent, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c', 'd'] }))
+            )
                 .toEqual({ kind: 'committed' });
         }
         const settledBefore = settlements.length;
@@ -407,7 +409,7 @@ describe('a terminal NACK on a handed-over send\'s WS-leg copy (R10 rule 2)', ()
     it('lets a recipient\'s late RTC refusal of a handed-over send end nothing of its WS leg', async () => {
         const session = createFallbackSession();
         const first = await handOverReceipted(session, 'rtc-1');
-        expect(await session.ws.acceptReceipt(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c', 'd'] })))
+        expect(await session.ws.acceptServerControl(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c', 'd'] })))
             .toEqual({ kind: 'committed' });
         const settledBefore = session.origin.settlements.length;
 
