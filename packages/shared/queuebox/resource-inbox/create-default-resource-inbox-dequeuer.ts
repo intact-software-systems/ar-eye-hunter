@@ -66,7 +66,7 @@ export interface ResourceInboxRetryExhaustion {
     readonly lane: Reservator;
     readonly classification: 'retryable';
     readonly exhausted: true;
-    readonly failure: Readonly<{ source: 'processing'; error: Error; }>;
+    readonly failure: Readonly<{ source: 'compute'; error: Error; }>;
     readonly queueAgeMs: number;
     readonly dueAgeMs: number;
     readonly exhaustedAtEpochMs: number;
@@ -730,7 +730,7 @@ function toRetryExhaustion(input: RetryExhaustionInput): ResourceInboxRetryExhau
         lane,
         classification: 'retryable',
         exhausted: true,
-        failure: { source: 'processing', error: failure.exception },
+        failure: { source: 'compute', error: failure.exception },
         queueAgeMs: Math.max(0, exhaustedAtEpochMs - createdAtEpochMs),
         dueAgeMs: Math.max(0, exhaustedAtEpochMs - dueAtEpochMs),
         exhaustedAtEpochMs

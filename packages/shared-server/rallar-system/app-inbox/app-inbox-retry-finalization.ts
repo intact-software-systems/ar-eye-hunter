@@ -169,5 +169,5 @@ function toFinalizedAtEpochMs(exhaustion: AppInboxRetryFinalization): number {
 function isRetryExhaustion(
     exhaustion: AppInboxRetryFinalization
 ): exhaustion is ResourceInboxRetryExhaustion {
-    return exhaustion.failure.source === 'processing';
+    return exhaustion.failure.source === 'compute';
 }

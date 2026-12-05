@@ -807,7 +807,7 @@ export function toExhaustion(entry: ResourceEntry): ResourceInboxRetryExhaustion
         classification: 'retryable',
         exhausted: true,
         failure: {
-            source: 'processing',
+            source: 'compute',
             error: Object.assign(new Error('retryable conflict'), {
                 code: 'runtime-state-write-conflict'
             })
