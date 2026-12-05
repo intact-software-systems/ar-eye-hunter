@@ -15,8 +15,8 @@ import {
     computeAppInboxCompletion,
     validateAppInboxCompletion
 } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-completion-computation.ts';
-import { AppInboxHandlerExecutor } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-handler-executor.ts';
 import type { AppInboxHandlerRegistration } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-handler-registration.ts';
+import { AppInboxHandlerRunner } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-handler-runner.ts';
 import { AppInboxTransactionWriter } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-transaction-writer.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
@@ -38,7 +38,7 @@ import {
 } from '../test-support/app-inbox-transaction-test-runtime.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../test-support/test-app-inbox-finished-retention.ts';
 
-describe('AppInboxHandlerExecutor registered handler finalization', () => {
+describe('AppInboxHandlerRunner registered handler finalization', () => {
     it('hands a conditional write conflict from the mutation transaction to the lane as a retryable value, not a thrown error with a stack', async () => {
         let now = Temporal.Instant.from('2000-01-01T00:00:00Z');
         const harness = createRegisteredHandlerHarness({ now: () => now });
@@ -330,10 +330,10 @@ describe('AppInboxHandlerExecutor registered handler finalization', () => {
                 timing: (event) => timing.push(event),
                 topicId
             });
-            let acceptedMutationExecutions = 0;
+            let acceptedMutationWrites = 0;
             const handler = async (_data: JsonWireValue, context: AppInboxMessageContext<JsonWireValue>) =>
                 await harness.service.commit(context, { status: 'accepted' }, async () => {
-                    acceptedMutationExecutions += 1;
+                    acceptedMutationWrites += 1;
                 });
             harness.service.onStateMessage(outerType as AppInboxType, handler);
             harness.service.enqueueWithoutWaiting(harness.enqueue);
@@ -356,12 +356,12 @@ describe('AppInboxHandlerExecutor registered handler finalization', () => {
             expect(finalized.dequeueAudit.attempts).toBe(attempt);
             expect(finalized.dequeueAudit.nextTs).toBeUndefined();
             if (valid) {
-                expect(acceptedMutationExecutions).toBe(1);
+                expect(acceptedMutationWrites).toBe(1);
                 expect(finalized.status).toBe(EntityStatus.COMPLETED);
                 expect(result?.status).toBe(EntityStatus.COMPLETED);
             }
             else {
-                expect(acceptedMutationExecutions).toBe(0);
+                expect(acceptedMutationWrites).toBe(0);
                 expect(finalized.status).toBe(EntityStatus.NON_RETRYABLE);
                 expect(result?.status).toBe(EntityStatus.NON_RETRYABLE);
                 expect(JSON.parse(result!.resource)).toMatchObject({
@@ -376,7 +376,7 @@ describe('AppInboxHandlerExecutor registered handler finalization', () => {
 
             await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
             expect((await harness.readEntry())?.dequeueAudit.attempts).toBe(attempt);
-            expect(acceptedMutationExecutions).toBe(valid ? 1 : 0);
+            expect(acceptedMutationWrites).toBe(valid ? 1 : 0);
         }
     );
 
@@ -409,10 +409,10 @@ describe('AppInboxHandlerExecutor registered handler finalization', () => {
     });
 });
 
-describe('AppInboxHandlerExecutor claim invariants', () => {
+describe('AppInboxHandlerRunner claim invariants', () => {
     it('refuses to complete a claim whose handler-finalized entry reads back as anything but COMPLETED', async () => {
-        const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000 });
-        const execution = claim.executor.execute({
+        const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000 });
+        const pendingRun = claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -434,7 +434,7 @@ describe('AppInboxHandlerExecutor claim invariants', () => {
             }
         });
 
-        await expect(execution).rejects.toThrow('must finalize it COMPLETED');
+        await expect(pendingRun).rejects.toThrow('must finalize it COMPLETED');
     });
 
     it.each([
@@ -444,8 +444,8 @@ describe('AppInboxHandlerExecutor claim invariants', () => {
         'reports a handler of $handlerDurationMs ms against its 60 s reservation lease as outrunning it: $outranLease',
         async ({ handlerDurationMs, outranLease }) => {
             let nowEpochMs = 1_000;
-            const claim = createDirectExecutorClaim({ nowEpochMs: () => nowEpochMs });
-            await claim.executor.execute({
+            const claim = createDirectRunnerClaim({ nowEpochMs: () => nowEpochMs });
+            await claim.runner.run({
                 ...claim.input,
                 registration: {
                     ...claim.input.registration,
@@ -470,11 +470,11 @@ describe('AppInboxHandlerExecutor claim invariants', () => {
     );
 });
 
-describe('AppInboxHandlerExecutor trace on its timing lines', () => {
+describe('AppInboxHandlerRunner trace on its timing lines', () => {
     it('names the message trace on the handler line and on each phase it times', async () => {
-        const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000, phaseTiming: true });
+        const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000, phaseTiming: true });
 
-        await claim.executor.execute({
+        await claim.runner.run({
             ...claim.input,
             registration: { ...claim.input.registration, writeQueuedCommand: async () => ({ status: 'accepted' }) }
         });
@@ -487,9 +487,9 @@ describe('AppInboxHandlerExecutor trace on its timing lines', () => {
     });
 
     it('names the message trace on the queue retry of a retryable failure', async () => {
-        const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000 });
+        const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000 });
 
-        await claim.executor.execute({
+        await claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -504,9 +504,9 @@ describe('AppInboxHandlerExecutor trace on its timing lines', () => {
 
     it('names the message trace on the line of a handler that outran its lease', async () => {
         let nowEpochMs = 1_000;
-        const claim = createDirectExecutorClaim({ nowEpochMs: () => nowEpochMs });
+        const claim = createDirectRunnerClaim({ nowEpochMs: () => nowEpochMs });
 
-        await claim.executor.execute({
+        await claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -522,15 +522,15 @@ describe('AppInboxHandlerExecutor trace on its timing lines', () => {
     });
 });
 
-describe('AppInboxHandlerExecutor attempt deadline', () => {
+describe('AppInboxHandlerRunner attempt deadline', () => {
     const LEASE_MS = 60_000;
     const DEADLINE_MS = LEASE_MS - DEFAULT_APP_INBOX_ATTEMPT_DEADLINE_MARGIN_MS;
 
     it('abandons a handler that never settles at its deadline below the reservation lease', async () => {
         const timers = createManualTimers(0);
-        const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000, timers });
+        const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000, timers });
         const started = createSignal();
-        const execution = claim.executor.execute({
+        const pendingRun = claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -540,7 +540,7 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
                 }
             }
         });
-        const outcome = toSettledOutcome(execution);
+        const outcome = toSettledOutcome(pendingRun);
         await started.promise;
 
         await timers.advance(DEADLINE_MS - 1);
@@ -558,9 +558,9 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
     it('counts the deadline from the claim selection, so an entry that waited in its batch gets what remains of its lease', async () => {
         const timers = createManualTimers(0);
         const waitedInBatchMs = 30_000;
-        const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000, timers, dequeueNowEpochMs: () => waitedInBatchMs });
+        const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000, timers, dequeueNowEpochMs: () => waitedInBatchMs });
         const started = createSignal();
-        const execution = claim.executor.execute({
+        const pendingRun = claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -570,7 +570,7 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
                 }
             }
         });
-        const outcome = toSettledOutcome(execution);
+        const outcome = toSettledOutcome(pendingRun);
         await started.promise;
 
         await timers.advance(DEADLINE_MS - waitedInBatchMs);
@@ -580,11 +580,11 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
 
     it('rolls back a handler write that reaches its transaction after the deadline', async () => {
         const timers = createManualTimers(0);
-        const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000, timers });
+        const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000, timers });
         const started = createSignal();
         const writeAllowed = createSignal();
         let lateWrite: Promise<JsonWireValue> | undefined;
-        const execution = claim.executor.execute({
+        const pendingRun = claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -605,7 +605,7 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
                 }
             }
         });
-        const outcome = toSettledOutcome(execution);
+        const outcome = toSettledOutcome(pendingRun);
         await started.promise;
 
         await timers.advance(DEADLINE_MS);
@@ -621,7 +621,7 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
     });
 
     it('commits a terminal failure that precedes the attempt context under the attempt deadline', async () => {
-        const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000 });
+        const claim = createDirectRunnerClaim({ nowEpochMs: () => 1_000 });
         const begunDeadlines: ClaimableDeadlineClaim[] = [];
         const begin = claim.writer.begin.bind(claim.writer);
         claim.writer.begin = (context, deadline) => {
@@ -629,7 +629,7 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
             begin(context, deadline);
         };
 
-        await claim.executor.execute({
+        await claim.runner.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -684,8 +684,8 @@ function createSignal(): Signal {
 }
 
 /** Settles to 'settled' or to the attempt's rejection, so a case can race it against a wall-clock wait. */
-function toSettledOutcome<T>(execution: Promise<T>): Promise<'settled' | Error> {
-    return execution.then(() => 'settled' as const, (error: Error) => error);
+function toSettledOutcome<T>(pendingRun: Promise<T>): Promise<'settled' | Error> {
+    return pendingRun.then(() => 'settled' as const, (error: Error) => error);
 }
 
 async function readWithin<T>(outcome: Promise<T>, waitMs: number): Promise<T | 'still running'> {
@@ -695,15 +695,15 @@ async function readWithin<T>(outcome: Promise<T>, waitMs: number): Promise<T | '
     ]);
 }
 
-interface DirectExecutorClaim {
+interface DirectRunnerClaim {
     readonly harness: ReturnType<typeof createAtomicHarness>;
-    readonly executor: AppInboxHandlerExecutor;
+    readonly runner: AppInboxHandlerRunner;
     readonly writer: AppInboxTransactionWriter;
     readonly timing: RallarTimingEvent[];
-    readonly input: AppInboxHandlerExecutor.Input<JsonWireValue, JsonWireValue>;
+    readonly input: AppInboxHandlerRunner.Input<JsonWireValue, JsonWireValue>;
 }
 
-interface DirectExecutorClaimInput {
+interface DirectRunnerClaimInput {
     readonly nowEpochMs: () => number;
     readonly timers?: Timers;
     /** The dequeue clock the claim was selected on, at 0; by default the attempt starts the moment it is selected. */
@@ -711,18 +711,18 @@ interface DirectExecutorClaimInput {
     readonly phaseTiming?: boolean;
 }
 
-const DIRECT_CLAIM_TRACE_ID = 'trace-direct-executor-claim';
+const DIRECT_CLAIM_TRACE_ID = 'trace-direct-runner-claim';
 
-function createDirectExecutorClaim(
-    { nowEpochMs, timers = createManualTimers(0), dequeueNowEpochMs = () => 0, phaseTiming = false }: DirectExecutorClaimInput
-): DirectExecutorClaim {
+function createDirectRunnerClaim(
+    { nowEpochMs, timers = createManualTimers(0), dequeueNowEpochMs = () => 0, phaseTiming = false }: DirectRunnerClaimInput
+): DirectRunnerClaim {
     const harness = createAtomicHarness();
     const timing: RallarTimingEvent[] = [];
     const writer = new AppInboxTransactionWriter(
         { database: harness.database.sql, nowEpochMs },
         { finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, serviceId: 'server-1' }
     );
-    const executor = new AppInboxHandlerExecutor(
+    const runner = new AppInboxHandlerRunner(
         {
             resultRepository: new TestResourceInboxResults(),
             transactionWriter: writer,
@@ -745,7 +745,7 @@ function createDirectExecutorClaim(
     };
     return {
         harness,
-        executor,
+        runner,
         writer,
         timing,
         input: {

@@ -5,8 +5,8 @@ import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import type { RallarTimingSink } from '../../observability/timing.ts';
 import type { AppInboxOptions } from '../app-inbox-options.ts';
 import type { AppInboxResultRepository } from '../app-inbox-persistence-ports.ts';
-import { AppInboxHandlerExecutor } from './app-inbox-handler-executor.ts';
 import { AppInboxHandlerRegistry } from './app-inbox-handler-registry.ts';
+import { AppInboxHandlerRunner } from './app-inbox-handler-runner.ts';
 import { AppInboxTransactionWriter } from './app-inbox-transaction-writer.ts';
 
 export interface AppInboxHandlerRuntime {
@@ -43,7 +43,7 @@ export function createAppInboxHandlerRuntime(
             timing: input.timing
         }
     );
-    const handlerExecutor = new AppInboxHandlerExecutor(
+    const handlerRunner = new AppInboxHandlerRunner(
         {
             resultRepository: input.resultRepository,
             transactionWriter,
@@ -61,7 +61,7 @@ export function createAppInboxHandlerRuntime(
     const registry = new AppInboxHandlerRegistry(
         {
             inboxQueueReader: input.inboxQueueReader,
-            handlerExecutor
+            handlerRunner
         },
         { serviceId: input.serviceId }
     );
