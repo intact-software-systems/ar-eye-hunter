@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type {
     RallarRoomMessageChannelDefinition,
     RallarTypedMessageChannel,
-    RallarTypedMessageSendOptions,
     RallarTypedPayloadHandler
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { createRallarFacade, type RallarDirectorStatus, type RallarMessage } from '@shared-web/browser/rallar.ts';
@@ -58,10 +57,10 @@ interface DirectorView {
     readonly isFresh: boolean;
 }
 
-/** One send the match made on its live channel, and the delivery handle the fake channel answered it with. */
+/** One send the match made on its live channel, as the JSON that leaves the page, and the handle that answered it. */
 interface LiveSend {
-    readonly envelope: LiveEnvelope;
-    readonly options: RallarTypedMessageSendOptions<LiveEnvelope> | undefined;
+    readonly envelopeJson: string;
+    readonly optionsJson: string;
     readonly delivery: MessageDeliveryFixture;
 }
 
@@ -146,7 +145,7 @@ function openLiveChannel<T>(
     return {
         send: async (payload, options) => {
             const delivery = createMessageDelivery('rtc', undefined);
-            port.sends.push({ envelope: toWireValue(payload), options: toWireValue(options), delivery });
+            port.sends.push({ envelopeJson: JSON.stringify(payload), optionsJson: JSON.stringify(options), delivery });
             if (port.stageAnswer !== 'held') {
                 settleLiveSend(delivery, port.stageAnswer);
             }
@@ -167,11 +166,6 @@ function toArrivalHandler<T>(handler: RallarTypedPayloadHandler<T>): (arrival: L
         const message = toLiveMessage<T>(arrival);
         await handler(message.payload, message);
     };
-}
-
-/** A value after a JSON round trip, which is how a send's payload and options leave the page. */
-function toWireValue<T>(value: T): T {
-    return JSON.parse(JSON.stringify(value ?? null)) as T;
 }
 
 function subscribe<T>(handlers: Set<T>, handler: T): () => void {
@@ -359,9 +353,9 @@ describe('a Rallar Game match\'s live channel: the director\'s page', () => {
             publication: LIVE_PUBLICATION
         }]);
         const [first, second] = page.sends;
-        expect(first.options).toEqual({ roomRef: ROOM_REF, resourceId: expect.any(String), strategy: 'rtc-with-ws-fallback' });
-        expect(second.options).toEqual(first.options);
-        expect([first.envelope, second.envelope]).toMatchObject([
+        expect(JSON.parse(first.optionsJson)).toEqual({ roomRef: ROOM_REF, resourceId: expect.any(String), strategy: 'rtc-with-ws-fallback' });
+        expect(second.optionsJson).toBe(first.optionsJson);
+        expect([JSON.parse(first.envelopeJson), JSON.parse(second.envelopeJson)]).toMatchObject([
             { protocol: PROTOCOL, kind: 'live', roomRef: ROOM_REF, senderId: LOCAL_SESSION_ID, directorEpoch: 1, payload: { tick: 1 } },
             { kind: 'live', payload: { tick: 2 } }
         ]);
