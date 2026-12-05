@@ -3542,6 +3542,26 @@ and added one row to the matrix.
     revocation contract, the requirement-to-evidence matrix for the advertised modes, and the
     measured capacity, the last after the first rung (item 7). Unblocked by: nothing; decision 2's
     measurement for D770. Meets: no code.
+36. **Two tabs of one session: the socket and the durable owner on one page, design first.** Ruled on
+    2026-12-05: "Fix for 1.0, design first (Recommended)", and for its timing "Design next, before the
+    drafts (Recommended)". The behaviour is the one draft #1067's test observed on `main`: the newer
+    tab holds the socket, the older tab keeps the durable-owner lock, and a durable `ws` send from
+    either tab expires. The design is `plans/active/alm-two-tab-socket-owner.md`: the candidates, what
+    each breaks, the recommended one and its two slices. Nothing is built before the maintainer
+    answers that file's section 7. Unblocked by: that answer; slice 1 starts from #1067's test. Meets:
+    a browser file of `packages/shared-web`; no server code and no stored row under the recommended
+    candidate. Both rulings, copied from the controller session's record and not reworded:
+    - **Ruling as shown, "3. Two tabs of one session: what to do about the observed behaviour".**
+      - Question: "The two-page test is written (draft #1067, test only, passes on main in 27.5 s) and it observed the failure that was read from the code. With two pages of one session open in one browser: alone, the first page holds the socket and the durable-owner lock and its durable ws send is submitted, received and acknowledged. When the second page connects, the server gives it the socket and closes the first page's as 'connection-replaced'; the first page does not reconnect (8 s later or after the sends), and the durable-owner lock stays with the first page, as read from both pages. After that a durable ws send from the first page and one from the second page both answer not-ready and expire; the receiver gets only the send made while the first page was alone. I read the test's assertions myself; I have not run it. What do you want done about the behaviour?"
+      - "Fix for 1.0, design first (Recommended)": A session writes a short design of how the socket and the durable owner are kept on one page (the candidates and what each breaks), and it comes to you before any code. It adds a slice to the 1.0 queue; until it lands every session with two tabs loses its durable ws sends.
+      - "Stated limit for 1.0": The limits page says that a session open in two tabs gets no durable ws sends while both stay open, the test pins it, and nothing is built for 1.0.
+      - "Backlog": The test merges as the record of the behaviour; neither a fix nor a limits-page statement is made now.
+      - Answer: "Fix for 1.0, design first (Recommended)"
+    - **Ruling as shown, "4. When the design is written".**
+      - Question: "You ruled the two-tab behaviour is fixed for 1.0, design first. This morning's order has the paused drafts next (#1044, #1046, #1030), and the other new slices wait until those are in. The R10 session has the code paths of this defect loaded now. When should its design be written?"
+      - "Design next, before the drafts (Recommended)": The R10 session writes the design now, as a document only, and it comes to you; #1044 resumes when the design is handed in. The build is scheduled by your answer to the design.
+      - "Design after the drafts": #1044, #1046 and #1030 go first; the design is written with the other new slices, by a session that reads the code paths again then.
+      - Answer: "Design next, before the drafts (Recommended)"
 
 ### Notes for the maintainer, not queued
 
