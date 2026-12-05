@@ -28,16 +28,23 @@ interface SocketReading {
     readonly reconnectAttempts: number;
 }
 
-interface SendReading {
+interface SettledSend {
+    readonly kind: 'settled';
     readonly state: string;
     readonly receiptAlgo: string;
     readonly admittedDurable: boolean | undefined;
-    readonly waitStatus: string;
     readonly elapsedMs: number;
     readonly attemptOutcomes: readonly string[];
-    readonly failure: string | undefined;
     readonly reason: string | undefined;
 }
+
+interface RefusedSend {
+    readonly kind: 'refused-at-call';
+    readonly message: string;
+    readonly elapsedMs: number;
+}
+
+type SendReading = SettledSend | RefusedSend;
 
 interface SessionPageProbe {
     readonly sessionId: string;
@@ -45,7 +52,13 @@ interface SessionPageProbe {
     readonly socketEvents: SocketEvent[];
     readSocket(): SocketReading;
     readOwnerLockHolder(): Promise<OwnerLockHolder>;
+    /** A durable send, waited to its acknowledgement or its end. */
     send(marker: string, ttlMs: number): Promise<SendReading>;
+    /** A durable send that is admitted and not waited on. */
+    leave(marker: string, ttlMs: number): Promise<void>;
+    sendVolatile(marker: string): Promise<void>;
+    /** Connects again and enters the room again, as an application does when its user asks. */
+    reconnect(): Promise<void>;
     cleanup(): Promise<void>;
 }
 
@@ -61,17 +74,23 @@ interface BothPagesReading {
     readonly ownerLockReadBySecond: OwnerLockHolder;
 }
 
-interface TwoPageObservations {
+interface TwoPageReadings {
     readonly sameSession: boolean;
     readonly alone: Readonly<{ socket: SocketReading; ownerLock: OwnerLockHolder; send: SendReading; }>;
     readonly afterSecondConnect: BothPagesReading;
-    readonly settled: BothPagesReading;
     readonly sendFromFirst: SendReading;
     readonly sendFromSecond: SendReading;
-    readonly afterSends: BothPagesReading;
-    readonly received: readonly string[];
+    readonly settled: BothPagesReading;
     readonly firstSocketEvents: readonly SocketEvent[];
     readonly secondSocketEvents: readonly SocketEvent[];
+}
+
+interface AfterSecondClosedReadings {
+    readonly socketBeforeReconnect: SocketReading;
+    readonly ownerLockBeforeReconnect: OwnerLockHolder;
+    readonly socketEventsBeforeReconnect: readonly SocketEvent[];
+    readonly ownerLockAfterReconnect: OwnerLockHolder;
+    readonly send: SendReading;
 }
 
 interface SessionPageProbeInput {
@@ -82,25 +101,46 @@ interface SessionPageProbeInput {
     readonly roomName: string;
 }
 
+interface TwoPages {
+    readonly first: JSHandle<SessionPageProbe>;
+    readonly second: JSHandle<SessionPageProbe>;
+    readonly receiver: JSHandle<ReceiverProbe>;
+}
+
 const config = readFullStackConfig();
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const rallarModuleUrl = `/@fs${path.join(repoRoot, 'packages/shared-web/browser/rallar.ts')}`;
 const TOPIC_ID = 'app.black-box.two-page-session';
 const TYPE_ID = 'app.black-box.two-page-session.note.v1';
-/** Each send's own deadline: long enough for a receipt over a healthy socket, short enough to watch one lapse. */
+const VOLATILE_TYPE_ID = 'app.black-box.two-page-session.volatile-note.v1';
+/** Each waited send's own deadline: long enough for a receipt over a healthy socket. */
 const SEND_TTL_MS = 15_000;
-/** How long the pages are left alone after the second connect before the sockets and the lock are read again. */
+/** The left send must outlive the hand-over: the new owner sends it once the old owner's lease on its row ends. */
+const LEFT_SEND_TTL_MS = 120_000;
+const LEFT_SEND_WAIT_MS = 45_000;
+/** How long after the second connect the sockets and the lock are read again. */
 const SETTLE_MS = 8_000;
+const LEFT_MARKER = 'left-by-first-page';
+const EXPECTED_MARKERS = [
+    'first-page-alone',
+    LEFT_MARKER,
+    'second-page-durable',
+    'second-page-volatile',
+    'first-page-after-second-closed'
+];
 
 /**
- * States what `main` does today with two pages of one session connected at once, each step in its own words. None of
- * it is a requirement: no ruling says which of it is wanted. A step that fails names the behaviour that changed.
+ * Two pages of one session in one browser: the page that connected last holds the session's socket, and the page it
+ * replaced ends its connect, so the durable-owner lock is always on the page with the socket (queue item 36 of
+ * `plans/active/alm-v1-production-readiness.md`, ruled 2026-12-05). Nothing is mocked. The first page's socket runs
+ * through Playwright only so that one frame can be dropped on its way to the server: that frame is the send the
+ * first page leaves.
  */
 test.describe('full-stack two pages of one session', () => {
     test.skip(!config.enabled, config.skipReason);
 
-    test('observes the socket, the durable-owner lock and a durable ws send from each page', async ({ browser, page, request }) => {
-        test.setTimeout(180_000);
+    test('keeps the socket and the durable-owner lock on the page that connected last', async ({ browser, page, request }) => {
+        test.setTimeout(240_000);
         await expectFullStackApiReady(request, config);
 
         const suffix = uniqueSuffix();
@@ -108,6 +148,7 @@ test.describe('full-stack two pages of one session', () => {
         const probes: JSHandle<{ cleanup(): Promise<void>; }>[] = [];
         try {
             const receiverPage = await receiverContext.newPage();
+            const leftFrameDropped = await dropFramesNaming(page, LEFT_MARKER);
             await loginThroughUi({ page, config, user: config.userA, suffix: `two-page-a-${suffix}` });
             await loginThroughUi({ page: receiverPage, config, user: config.userB, suffix: `two-page-b-${suffix}` });
 
@@ -117,43 +158,64 @@ test.describe('full-stack two pages of one session', () => {
                 roomId: probe.roomId,
                 sessionId: probe.sessionId
             }));
-            const receiverProbe = await acquireReceiverProbe(receiverPage, roomId);
-            probes.push(receiverProbe);
+            const receiver = await acquireReceiverProbe(receiverPage, roomId);
+            probes.push(receiver);
             const alone = await readFirstPageAlone(first);
 
             const secondPage = await page.context().newPage();
             await secondPage.goto(page.url());
             await expect(secondPage.locator('.run-header')).toContainText(config.userA.username);
+            await first.evaluate(
+                async (probe, left) => await probe.leave(left.marker, left.ttlMs),
+                { marker: LEFT_MARKER, ttlMs: LEFT_SEND_TTL_MS }
+            );
+            await leftFrameDropped;
             const second = await acquireSessionPageProbe(secondPage, toSessionPageProbeInput('second', roomId, suffix));
             probes.push(second);
+            const secondConnectedAtMs = Date.now();
+            const pages: TwoPages = { first, second, receiver };
 
+            await test.step('the durable-owner lock moves to the second page, the page with the socket', async () => {
+                await expectOwnerLockHolder(second, 'second');
+                await expectOwnerLockHolder(first, 'second');
+            });
             const afterSecondConnect = await readBothPages(first, second);
-            await page.waitForTimeout(SETTLE_MS);
-            const settled = await readBothPages(first, second);
-            const [sendFromFirst, sendFromSecond] = await Promise.all([
-                sendFromPage(first, 'first-page-beside-second'),
-                sendFromPage(second, 'second-page-beside-first')
-            ]);
-            const observed: TwoPageObservations = {
+            const sendFromFirst = await sendFromPage(first, 'first-page-beside-second');
+            const sendFromSecond = await sendFromPage(second, 'second-page-durable');
+            await second.evaluate(async (probe) => await probe.sendVolatile('second-page-volatile'));
+            await test.step('the second page sends what the first page left', async () => {
+                await expectReceived(receiver, LEFT_MARKER, LEFT_SEND_WAIT_MS);
+            });
+            await test.step('the second page\'s volatile ws send is received', async () => {
+                await expectReceived(receiver, 'second-page-volatile', SEND_TTL_MS);
+            });
+            await page.waitForTimeout(Math.max(0, SETTLE_MS - (Date.now() - secondConnectedAtMs)));
+            const readings: TwoPageReadings = {
                 sameSession: sessionId === await second.evaluate((probe) => probe.sessionId),
                 alone,
                 afterSecondConnect,
-                settled,
                 sendFromFirst,
                 sendFromSecond,
-                afterSends: await readBothPages(first, second),
-                received: await receiverProbe.evaluate((probe) => [...probe.received]),
+                settled: await readBothPages(first, second),
                 firstSocketEvents: await first.evaluate((probe) => [...probe.socketEvents]),
                 secondSocketEvents: await second.evaluate((probe) => [...probe.socketEvents])
             };
-            await test.info().attach('two-page-session-observations.json', {
-                body: JSON.stringify(observed, null, 2),
+
+            await secondPage.close();
+            const afterSecondClosed = await readAfterSecondClosed(pages);
+            const received = await receiver.evaluate((probe) => [...probe.received]);
+            await test.info().attach('two-page-session-readings.json', {
+                body: JSON.stringify({ readings, afterSecondClosed, received }, null, 2),
                 contentType: 'application/json'
             });
 
-            await expectFirstPageAloneObservations(observed);
-            await expectSocketAndLockObservations(observed);
-            await expectSendObservations(observed);
+            await expectFirstPageAlone(readings);
+            await expectSecondPageOwnsAndFirstIsDisconnected(readings);
+            await expectSends(readings);
+            await expectFirstPageAfterSecondClosed(afterSecondClosed);
+            await test.step('the receiver gets each send once, and nothing from the refused call', () => {
+                expect([...received].sort()).toEqual([...EXPECTED_MARKERS].sort());
+            });
         }
         finally {
             for (const probe of probes.reverse()) {
@@ -164,71 +226,128 @@ test.describe('full-stack two pages of one session', () => {
     });
 });
 
-async function expectFirstPageAloneObservations(observed: TwoPageObservations): Promise<void> {
-    await test.step('observed: the second page restores the first page\'s session', () => {
-        expect(observed.sameSession).toBe(true);
+async function expectFirstPageAlone(readings: TwoPageReadings): Promise<void> {
+    await test.step('the second page restores the first page\'s session', () => {
+        expect(readings.sameSession).toBe(true);
     });
-    await test.step('observed: alone, the first page holds the socket and the durable-owner lock', () => {
-        expect(observed.alone.socket.isOpen).toBe(true);
-        expect(observed.alone.ownerLock).toBe('first');
+    await test.step('alone, the first page holds the socket and the durable-owner lock', () => {
+        expect(readings.alone.socket.isOpen).toBe(true);
+        expect(readings.alone.ownerLock).toBe('first');
     });
-    await test.step('observed: alone, the first page\'s durable ws send is submitted, received and acknowledged', () => {
-        expect(observed.alone.send).toMatchObject({
-            state: 'acknowledged',
-            receiptAlgo: 'receiver',
-            admittedDurable: true,
-            attemptOutcomes: ['sent']
+    await test.step('alone, the first page\'s durable ws send is acknowledged', () => {
+        expect(readings.alone.send).toMatchObject(ACKNOWLEDGED_DURABLE_SEND);
+    });
+}
+
+async function expectSecondPageOwnsAndFirstIsDisconnected(readings: TwoPageReadings): Promise<void> {
+    const afterReplacement = readings.firstSocketEvents.slice(
+        readings.firstSocketEvents.findIndex((event) =>
+            event.kind === 'close' && event.reason === 'connection-replaced'
+        )
+    );
+    await test.step('the second connect takes the socket, and the first page\'s closes as connection-replaced', () => {
+        expect(afterReplacement[0]).toMatchObject({ kind: 'close', code: 1000, reason: 'connection-replaced' });
+        expect(readings.afterSecondConnect.firstSocket.isOpen).toBe(false);
+        expect(readings.afterSecondConnect.secondSocket.isOpen).toBe(true);
+    });
+    await test.step('the first page\'s connect ends: it is told disconnected, with the reason connection-replaced', () => {
+        expect(afterReplacement.map((event) => event.kind)).toEqual(['close', 'disconnected']);
+        expect(afterReplacement[1]).toMatchObject({ reason: 'connection-replaced', isOpen: false });
+    });
+    await test.step('neither page connects again within 8 s: the lock and the socket stay on the second page', () => {
+        expect(readings.settled.firstSocket).toMatchObject({ isOpen: false, reconnecting: false });
+        expect(readings.settled.secondSocket.isOpen).toBe(true);
+        expect(readings.secondSocketEvents.map((event) => event.kind)).not.toContain('close');
+        expect(readings.settled.ownerLockReadByFirst).toBe('second');
+        expect(readings.settled.ownerLockReadBySecond).toBe('second');
+    });
+}
+
+async function expectSends(readings: TwoPageReadings): Promise<void> {
+    await test.step('a send from the first page is refused at the call', () => {
+        expect(readings.sendFromFirst).toMatchObject({
+            kind: 'refused-at-call',
+            message: 'Rallar is not connected. Call rallar.connect() first.'
         });
-        expect(observed.received).toContain('first-page-alone');
+        expect(readings.sendFromFirst.elapsedMs).toBeLessThan(1_000);
+    });
+    await test.step('the second page\'s durable ws send is acknowledged', () => {
+        expect(readings.sendFromSecond).toMatchObject(ACKNOWLEDGED_DURABLE_SEND);
     });
 }
 
-async function expectSocketAndLockObservations(observed: TwoPageObservations): Promise<void> {
-    const readings = [observed.afterSecondConnect, observed.settled, observed.afterSends];
-    await test.step('observed: the second connect takes the socket, and the first page\'s closes as connection-replaced', () => {
-        expect(observed.firstSocketEvents).toContainEqual(
-            expect.objectContaining({ kind: 'close', code: 1000, reason: 'connection-replaced' })
-        );
-        expect(observed.afterSecondConnect.firstSocket.isOpen).toBe(false);
-        expect(observed.afterSecondConnect.secondSocket.isOpen).toBe(true);
+async function expectFirstPageAfterSecondClosed(readings: AfterSecondClosedReadings): Promise<void> {
+    await test.step('after the second page closes, no page owns the work and the first page stays disconnected', () => {
+        expect(readings.ownerLockBeforeReconnect).toBe('none');
+        expect(readings.socketBeforeReconnect).toMatchObject({ isOpen: false, reconnecting: false });
+        expect(readings.socketEventsBeforeReconnect.at(-1)).toMatchObject({
+            kind: 'disconnected',
+            reason: 'connection-replaced'
+        });
     });
-    await test.step('observed: the first page does not reconnect, 8 s later or after the sends', () => {
-        expect(observed.firstSocketEvents.at(-1)).toMatchObject({ kind: 'close', reason: 'connection-replaced' });
-        for (const reading of readings) {
-            expect(reading.firstSocket).toMatchObject({ isOpen: false, reconnecting: false, reconnectEnabled: false });
-        }
-    });
-    await test.step('observed: the second page keeps the socket and sees no close', () => {
-        expect(observed.secondSocketEvents.map((event) => event.kind)).not.toContain('close');
-        for (const reading of readings) {
-            expect(reading.secondSocket.isOpen).toBe(true);
-        }
-    });
-    await test.step('observed: the durable-owner lock stays with the first page, the page without the socket', () => {
-        for (const reading of readings) {
-            expect(reading.ownerLockReadByFirst).toBe('first');
-            expect(reading.ownerLockReadBySecond).toBe('first');
-        }
+    await test.step('the first page connects again when asked, owns the work, and its durable ws send is acknowledged', () => {
+        expect(readings.ownerLockAfterReconnect).toBe('first');
+        expect(readings.send).toMatchObject(ACKNOWLEDGED_DURABLE_SEND);
     });
 }
 
-async function expectSendObservations(observed: TwoPageObservations): Promise<void> {
-    const unsubmitted = {
-        state: 'expired',
-        receiptAlgo: 'receiver',
-        admittedDurable: true,
-        attemptOutcomes: ['not-ready'],
-        failure: JSON.stringify({ kind: 'expired' })
+const ACKNOWLEDGED_DURABLE_SEND = {
+    kind: 'settled',
+    state: 'acknowledged',
+    receiptAlgo: 'receiver',
+    admittedDurable: true
+};
+
+/**
+ * Routes the page's API socket through Playwright and drops every frame the page writes that names `marker`; all
+ * other frames, and the server's close, pass unchanged. Resolves when the first such frame was dropped.
+ */
+async function dropFramesNaming(page: Page, marker: string): Promise<Promise<void>> {
+    const dropped = Promise.withResolvers<void>();
+    await page.routeWebSocket((url) => url.host === new URL(config.apiBaseUrl).host, (socket) => {
+        const server = socket.connectToServer();
+        socket.onMessage((frame) => {
+            if (typeof frame === 'string' && frame.includes(marker)) {
+                dropped.resolve();
+                return;
+            }
+            server.send(frame);
+        });
+    });
+    return dropped.promise;
+}
+
+async function expectOwnerLockHolder(sessionPage: JSHandle<SessionPageProbe>, holder: OwnerLockHolder): Promise<void> {
+    await expect.poll(
+        async () => await sessionPage.evaluate(async (probe) => await probe.readOwnerLockHolder()),
+        { timeout: 10_000 }
+    ).toBe(holder);
+}
+
+async function expectReceived(receiver: JSHandle<ReceiverProbe>, marker: string, timeoutMs: number): Promise<void> {
+    await expect.poll(
+        async () => await receiver.evaluate((probe) => [...probe.received]),
+        { timeout: timeoutMs }
+    ).toContain(marker);
+}
+
+async function readAfterSecondClosed(pages: TwoPages): Promise<AfterSecondClosedReadings> {
+    const { first, receiver } = pages;
+    await expectOwnerLockHolder(first, 'none');
+    const before = {
+        socketBeforeReconnect: await first.evaluate((probe) => probe.readSocket()),
+        ownerLockBeforeReconnect: await first.evaluate(async (probe) => await probe.readOwnerLockHolder()),
+        socketEventsBeforeReconnect: await first.evaluate((probe) => [...probe.socketEvents])
     };
-    await test.step('observed: beside the second page, the first page\'s durable ws send answers not-ready and expires', () => {
-        expect(observed.sendFromFirst).toMatchObject(unsubmitted);
-    });
-    await test.step('observed: the second page\'s durable ws send answers not-ready and expires as well', () => {
-        expect(observed.sendFromSecond).toMatchObject(unsubmitted);
-    });
-    await test.step('observed: the receiver gets only the send made while the first page was alone', () => {
-        expect(observed.received).toEqual(['first-page-alone']);
-    });
+    await first.evaluate(async (probe) => await probe.reconnect());
+    await expectOwnerLockHolder(first, 'first');
+    const send = await sendFromPage(first, 'first-page-after-second-closed');
+    await expectReceived(receiver, 'first-page-after-second-closed', SEND_TTL_MS);
+    return {
+        ...before,
+        ownerLockAfterReconnect: await first.evaluate(async (probe) => await probe.readOwnerLockHolder()),
+        send
+    };
 }
 
 function toSessionPageProbeInput(label: PageLabel, roomId: string | undefined, suffix: string): SessionPageProbeInput {
@@ -241,7 +360,7 @@ function toSessionPageProbeInput(label: PageLabel, roomId: string | undefined, s
     };
 }
 
-async function readFirstPageAlone(first: JSHandle<SessionPageProbe>): Promise<TwoPageObservations['alone']> {
+async function readFirstPageAlone(first: JSHandle<SessionPageProbe>): Promise<TwoPageReadings['alone']> {
     return {
         socket: await first.evaluate((probe) => probe.readSocket()),
         ownerLock: await first.evaluate(async (probe) => await probe.readOwnerLockHolder()),
@@ -278,7 +397,7 @@ async function acquireSessionPageProbe(
     input: SessionPageProbeInput
 ): Promise<JSHandle<SessionPageProbe>> {
     return await page.evaluateHandle(
-        async ({ apiBaseUrl, moduleUrl, label, roomId, roomName, topicId, typeId }) => {
+        async ({ apiBaseUrl, moduleUrl, label, roomId, roomName, topicId, typeId, volatileTypeId }) => {
             const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(moduleUrl);
             rallar.configure({ apiBaseUrl });
             rallar.setDefaults({ applicationId: 'ar-eye-hunter', workspaceId: 'default' });
@@ -315,18 +434,26 @@ async function acquireSessionPageProbe(
                 if (!session) {
                     throw new Error('Expected a browser Rallar session.');
                 }
+                const groupId = snapshot.group.groupId;
                 const notes = rallar.messages.room<{ marker: string; }>({
-                    roomId: snapshot.group.groupId,
+                    roomId: groupId,
                     topicId,
                     typeId,
                     purpose: 'notification',
                     access: 'members',
                     durability: 'local-outbox'
                 });
+                const volatileNotes = rallar.messages.room<{ marker: string; }>({
+                    roomId: groupId,
+                    topicId,
+                    typeId: volatileTypeId,
+                    purpose: 'notification',
+                    access: 'members'
+                });
 
                 return {
                     sessionId: session.sessionId,
-                    roomId: snapshot.group.groupId,
+                    roomId: groupId,
                     socketEvents,
                     readSocket: () => {
                         const status = rallar.ws.status();
@@ -352,19 +479,38 @@ async function acquireSessionPageProbe(
                     },
                     send: async (marker, ttlMs) => {
                         const startedAtMs = Date.now();
-                        const handle = await notes.sendWs({ marker }, { ttlMs });
-                        const outcome = await handle.wait({ until: ['acknowledged'], timeoutMs: ttlMs + 10_000 });
-                        const evidence = outcome.lifecycle.evidence;
-                        return {
-                            state: outcome.lifecycle.state,
-                            receiptAlgo: outcome.lifecycle.receiptAlgo,
-                            admittedDurable: evidence.admittedDurable,
-                            waitStatus: outcome.status,
-                            elapsedMs: Date.now() - startedAtMs,
-                            attemptOutcomes: evidence.attempts.map((attempt) => String(attempt.outcome)),
-                            failure: evidence.failure === undefined ? undefined : JSON.stringify(evidence.failure),
-                            reason: evidence.reason
-                        };
+                        try {
+                            const handle = await notes.sendWs({ marker }, { ttlMs });
+                            const outcome = await handle.wait({ until: ['acknowledged'], timeoutMs: ttlMs + 10_000 });
+                            const evidence = outcome.lifecycle.evidence;
+                            return {
+                                kind: 'settled',
+                                state: outcome.lifecycle.state,
+                                receiptAlgo: outcome.lifecycle.receiptAlgo,
+                                admittedDurable: evidence.admittedDurable,
+                                elapsedMs: Date.now() - startedAtMs,
+                                attemptOutcomes: evidence.attempts.map((attempt) => String(attempt.outcome)),
+                                reason: evidence.reason
+                            };
+                        }
+                        catch (error) {
+                            return {
+                                kind: 'refused-at-call',
+                                message: error instanceof Error ? error.message : String(error),
+                                elapsedMs: Date.now() - startedAtMs
+                            };
+                        }
+                    },
+                    leave: async (marker, ttlMs) => {
+                        await notes.sendWs({ marker }, { ttlMs });
+                    },
+                    sendVolatile: async (marker) => {
+                        await volatileNotes.sendWs({ marker });
+                    },
+                    reconnect: async () => {
+                        await rallar.connect({ timeoutMs: 20_000 });
+                        await rallar.ws.waitForOpen({ timeoutMs: 20_000 });
+                        await rallar.rooms.join(groupId, { timeoutMs: 20_000, maxAttempts: 3 });
                     },
                     cleanup
                 };
@@ -374,13 +520,13 @@ async function acquireSessionPageProbe(
                 throw error;
             }
         },
-        { ...input, topicId: TOPIC_ID, typeId: TYPE_ID }
+        { ...input, topicId: TOPIC_ID, typeId: TYPE_ID, volatileTypeId: VOLATILE_TYPE_ID }
     );
 }
 
 async function acquireReceiverProbe(page: Page, roomId: string): Promise<JSHandle<ReceiverProbe>> {
     return await page.evaluateHandle(
-        async ({ apiBaseUrl, moduleUrl, groupId, topicId, typeId }) => {
+        async ({ apiBaseUrl, moduleUrl, groupId, topicId, noteTypeIds }) => {
             const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(moduleUrl);
             rallar.configure({ apiBaseUrl });
             rallar.setDefaults({ applicationId: 'ar-eye-hunter', workspaceId: 'default' });
@@ -388,20 +534,23 @@ async function acquireReceiverProbe(page: Page, roomId: string): Promise<JSHandl
             await rallar.ws.waitForOpen({ timeoutMs: 20_000 });
             const snapshot = await rallar.rooms.join(groupId, { timeoutMs: 20_000, maxAttempts: 3 });
             const received: string[] = [];
-            const unsubscribe = rallar.messages.room<{ marker: string; }>({
-                roomId: snapshot.group.groupId,
-                topicId,
-                typeId,
-                purpose: 'notification',
-                access: 'members',
-                durability: 'local-outbox'
-            }).onWs((payload) => {
-                received.push(payload.marker);
-            });
+            const unsubscribes = noteTypeIds.map((typeId) =>
+                rallar.messages.room<{ marker: string; }>({
+                    roomId: snapshot.group.groupId,
+                    topicId,
+                    typeId,
+                    purpose: 'notification',
+                    access: 'members'
+                }).onWs((payload) => {
+                    received.push(payload.marker);
+                })
+            );
             return {
                 received,
                 cleanup: async () => {
-                    unsubscribe();
+                    for (const unsubscribe of unsubscribes) {
+                        unsubscribe();
+                    }
                     await rallar.disconnect();
                 }
             };
@@ -411,7 +560,7 @@ async function acquireReceiverProbe(page: Page, roomId: string): Promise<JSHandl
             moduleUrl: rallarModuleUrl,
             groupId: roomId,
             topicId: TOPIC_ID,
-            typeId: TYPE_ID
+            noteTypeIds: [TYPE_ID, VOLATILE_TYPE_ID]
         }
     );
 }
