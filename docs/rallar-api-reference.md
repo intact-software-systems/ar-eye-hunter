@@ -3356,7 +3356,8 @@ applying it and measures it as its message dispatch counts a send: the UTF-8
 bytes of the serialized update envelope, after encryption where the document
 is encrypted. `maxPayloadBytes` is the smaller of the update topic's declared
 `maxPayloadBytes` in the topic policy the page read at its last connect (16 KiB
-by default) and the page's own message payload limit
+by default), which the page keeps through a disconnect and a logout until its
+next connect reads the policy again, and the page's own message payload limit
 (`messages.maxPayloadBytes`, 64 KiB by default). `payloadBytes` is over it.
 
 After a `Left`, the document is as it was before the call:
@@ -3375,8 +3376,8 @@ After a `Left`, the document is as it was before the call:
 What the application can do is keep each edit under the limit, for example by
 splitting a large value across several edits.
 
-Before its first connect, the page has read no topic policy and knows only its
-own limit, so it measures an edit against that limit alone. An edit within it
+Before the page has read any topic policy, it knows only its own limit, so it
+measures an edit against that limit alone. An edit within it
 is applied and answers `Right`, even when it is over the update topic's
 declared limit. The same holds when the declared limit falls at a reconnect.
 The page refuses such an update when it sends it, and CRDT states that

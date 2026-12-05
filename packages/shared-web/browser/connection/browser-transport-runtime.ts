@@ -1,4 +1,3 @@
-import { toStateScope } from '@shared/api/api-type-utils.ts';
 import { BrowserALDurableWorkClaim } from '@shared-web/browser/al-runtime/browser-al-durable-work-claim.ts';
 import {
     BrowserALSessionChannel,
@@ -26,8 +25,10 @@ import {
     type AuthSession,
     type IceConfig
 } from '@shared/api/api-config.ts';
+import { toStateScope } from '@shared/api/api-type-utils.ts';
 import { readSession } from '@shared/api/auth.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Command } from '@shared/cache/Command.ts';
 import { LoanedValue } from '@shared/cache/LoanedValue.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -55,6 +56,8 @@ export interface BrowserTransportRuntimePort {
     readConnection(): BrowserTransportRuntime.Connection | undefined;
     readMiddleware(): ApiMiddleware | undefined;
     requireMiddleware(): ApiMiddleware;
+    /** The topic policy the page read at its last connect, kept through a disconnect and a logout; none before one. */
+    readWsTopicPolicy(): RallarServerWsTopicPolicy | undefined;
     isReady(): boolean;
     isInitializing(): boolean;
     init(options: BrowserTransportInitOptions): Promise<BrowserTransportRuntime.Connection>;
@@ -121,6 +124,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
     private iceApiBaseUrl: string | undefined;
     private icePendingAuthSessionKey: string | undefined;
     private rtcCaptureConfiguration: RtcSignalingDiagnostics.CaptureConfiguration | undefined;
+    private lastWsTopicPolicy: RallarServerWsTopicPolicy | undefined;
 
     constructor(input: BrowserTransportRuntime.Input) {
         this.input = input;
@@ -150,6 +154,10 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         }
 
         return middleware;
+    }
+
+    public readWsTopicPolicy(): RallarServerWsTopicPolicy | undefined {
+        return this.lastWsTopicPolicy;
     }
 
     public isReady(): boolean {
@@ -301,6 +309,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
         });
         releaseCallerSignal();
         this.activeConnection = connectionResult;
+        this.lastWsTopicPolicy = connected.middleware.middleware.wsTopicPolicy;
         this.activeDurableWork = connection.durableWork;
         this.activePageLifecycle = new BrowserPageLifecycleFlush({
             page: readBrowserPageLifecycle(),

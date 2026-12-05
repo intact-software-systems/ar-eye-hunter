@@ -73,7 +73,10 @@ export type RallarCrdtFacadeOptions = Readonly<{
     data: RallarDataFacade;
     readDefaults?: () => RallarCrdtFacadeDefaults | undefined;
     readTransport?: () => RallarCrdtMessageTransport | undefined;
-    /** The topic policy the page read at its last connect, whose update topic may declare a payload limit; none before. */
+    /**
+     * The topic policy the page read at its last connect, kept through a disconnect and a logout, whose update topic may
+     * declare a payload limit; none before the page has read one.
+     */
     readWsTopicPolicy: () => RallarServerWsTopicPolicy | undefined;
     /** The page's own message payload limit, which binds every send. */
     readMessageMaxPayloadBytes: () => number;

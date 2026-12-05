@@ -130,8 +130,10 @@ Before an edit enters the document, the page builds its update and measures it
 as it would send it: the serialized update envelope, after encryption where the
 document is encrypted, in UTF-8 bytes. It measures against the smaller of two
 limits: the `maxPayloadBytes` that the update topic declares in the topic
-policy the page read at its last connect (16 KiB by default), and the page's
-own message payload limit (`messages.maxPayloadBytes`, 64 KiB by default).
+policy the page read at its last connect (16 KiB by default), which the page
+keeps through a disconnect and a logout until its next connect reads the
+policy again, and the page's own message payload limit
+(`messages.maxPayloadBytes`, 64 KiB by default).
 
 Over that limit, the method answers `Left`
 `{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`, and
@@ -151,8 +153,8 @@ result.fold(
 To stay under the limit, split a large value across several edits, or store it
 elsewhere and put a reference in the document.
 
-Before the page's first connect it has read no topic policy, so it knows only
-its own limit. An edit made then is measured against that limit alone. When it
+Before the page has read any topic policy, it knows only its own limit. An
+edit made then is measured against that limit alone. When it
 is within it, the edit is applied and answers `Right`, even when it is over the
 update topic's declared limit. The same holds when the declared limit falls at
 a reconnect. The page then refuses that update when it sends it:

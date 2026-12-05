@@ -85,10 +85,11 @@ interface PageConditions {
     /** While false, the page has no live CRDT transport at all. */
     live: boolean;
     /**
-     * While false, the page's CRDT documents have read no topic policy, as before the page's first connect, and know
-     * only the page's own limit; the dispatch still binds the policy the server advertises.
+     * The topic policy the page read at its last connect, which a disconnect keeps and its CRDT documents measure each
+     * edit against. While undefined, the page has read none and they know only the page's own limit. The dispatch
+     * binds the policy the server advertises throughout.
      */
-    topicPolicyRead: boolean;
+    readTopicPolicy: RallarServerWsTopicPolicy | undefined;
     /** While set, each carrier's outbox answers every send with a failed admission of this detail. */
     storageFailure: string | undefined;
     /**
@@ -230,12 +231,25 @@ describe('a CRDT edit over the update topic\'s declared limit (A7)', () => {
 
     it('before the page read a topic policy, an edit is measured against the page\'s own limit only', async () => {
         const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
-        fixture.conditions.topicPolicyRead = false;
+        fixture.conditions.readTopicPolicy = undefined;
         const document = await fixture.openDocument('ws');
 
         expect(requireRefusal(await document.applyLocal(toTitleEdit('x'.repeat(PAGE_MAX_PAYLOAD_BYTES)))))
             .toMatchObject({ maxPayloadBytes: PAGE_MAX_PAYLOAD_BYTES });
         expect(document.read()).toEqual({});
+    });
+
+    it('after a disconnect, an edit is still measured against the policy the page read at its last connect', async () => {
+        const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
+        const document = await fixture.openDocument('ws');
+        fixture.conditions.live = false;
+
+        const refusal = requireRefusal(await document.applyLocal(toTitleEdit(OVERSIZED_TITLE)));
+
+        expect(refusal).toMatchObject({ maxPayloadBytes: RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES });
+        expect(document.read()).toEqual({});
+        expect(document.pendingUpdates()).toEqual([]);
+        expect(document.failedPendingUpdates()).toEqual([]);
     });
 
     it('a custom-scope document, which no live carrier sends, is measured against the page\'s own limit only', async () => {
@@ -273,7 +287,7 @@ describe('a CRDT edit applied before the page knew the declared limit (A7)', () 
         'on %s: applyLocal answers Right, and the send the page refuses keeps the update pending and lists it failed for good',
         async (strategy) => {
             const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
-            fixture.conditions.topicPolicyRead = false;
+            fixture.conditions.readTopicPolicy = undefined;
             const document = await fixture.openDocument(strategy);
             const sentBefore = document.health().liveSentUpdateCount;
 
@@ -297,7 +311,7 @@ describe('a CRDT edit applied before the page knew the declared limit (A7)', () 
                 liveSentUpdateCount: sentBefore
             });
 
-            fixture.conditions.topicPolicyRead = true;
+            fixture.conditions.readTopicPolicy = toAdvertisedCrdtTopicPolicy();
             const small = requireRallarCrdtUpdate(await document.applyLocal(toSummaryEdit('short')));
 
             // The applied update is in this page's history, so the next edit names it.
@@ -316,7 +330,7 @@ describe('a CRDT edit applied before the page knew the declared limit (A7)', () 
 
     it('the failed entry states the refusal\'s own text when an earlier carrier failed for another reason', async () => {
         const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
-        fixture.conditions.topicPolicyRead = false;
+        fixture.conditions.readTopicPolicy = undefined;
         // RTC carries room documents only, so the RTC leg of an app document's send fails before the WS leg is refused.
         const document = await fixture.openDocument('rtc-with-ws-fallback', { scope: { kind: 'app' } });
 
@@ -329,7 +343,7 @@ describe('a CRDT edit applied before the page knew the declared limit (A7)', () 
 
     it('a manual sync sends the pending update again, which is refused again: it ends deferred and leaves the failed entry as it was', async () => {
         const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
-        fixture.conditions.topicPolicyRead = false;
+        fixture.conditions.readTopicPolicy = undefined;
         const document = await fixture.openDocument('ws');
         const applied = requireRallarCrdtUpdate(await document.applyLocal(toTitleEdit(OVERSIZED_TITLE)));
         const [listed] = document.failedPendingUpdates();
@@ -355,7 +369,7 @@ describe('a CRDT edit applied before the page knew the declared limit (A7)', () 
 
     it('a peer\'s sync request is answered with the refused update inside a sync response, which the 64 KiB sync limit admits', async () => {
         const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
-        fixture.conditions.topicPolicyRead = false;
+        fixture.conditions.readTopicPolicy = undefined;
         const document = await fixture.openDocument('ws');
         const applied = requireRallarCrdtUpdate(await document.applyLocal(toTitleEdit(OVERSIZED_TITLE)));
 
@@ -374,7 +388,7 @@ describe('a CRDT edit applied before the page knew the declared limit (A7)', () 
         const room: DeclaredLimitReceive[] = [];
         const pageA = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy(), 'replica-a', room);
         const pageB = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy(), 'replica-b', room);
-        pageA.conditions.topicPolicyRead = false;
+        pageA.conditions.readTopicPolicy = undefined;
         const documentA = await pageA.openDocument('ws');
         const documentB = await pageB.openDocument('ws');
 
@@ -423,10 +437,31 @@ describe('a CRDT edit applied before the page knew the declared limit (A7)', () 
         expect(document.read()).toEqual({ title });
     });
 
+    it('an update applied under the larger limit read before a reconnect is refused at the send once the reconnect read a smaller one', async () => {
+        const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
+        fixture.conditions.readTopicPolicy = toAdvertisedCrdtTopicPolicy({
+            maxUpdateBytes: 2 * RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES
+        });
+        fixture.conditions.live = false;
+        const document = await fixture.openDocument('ws');
+
+        const applied = requireRallarCrdtUpdate(await document.applyLocal(toTitleEdit(OVERSIZED_TITLE)));
+
+        fixture.conditions.readTopicPolicy = toAdvertisedCrdtTopicPolicy();
+        fixture.conditions.live = true;
+        expect(await document.sync()).toMatchObject({ status: 'deferred', sentUpdateCount: 0, reason: OVERSIZED_DETAIL });
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+        expect(document.pendingUpdates()).toEqual([applied]);
+        expect(document.failedPendingUpdates()).toEqual([
+            { update: applied, failedAtEpochMs: expect.any(Number), retryable: false, reason: OVERSIZED_DETAIL }
+        ]);
+        expect(document.read()).toEqual({ title: OVERSIZED_TITLE });
+    });
+
     it('an update made while no carrier is up answers Right and stays pending; a later sync that the page refuses lists it failed, once', async () => {
         const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
         fixture.conditions.live = false;
-        fixture.conditions.topicPolicyRead = false;
+        fixture.conditions.readTopicPolicy = undefined;
         const document = await fixture.openDocument('ws');
 
         const oversized = requireRallarCrdtUpdate(await document.applyLocal(toTitleEdit(OVERSIZED_TITLE)));
@@ -558,7 +593,7 @@ function createDeclaredLimitFixture(
     const handlers: CapturedHandler[] = [];
     const conditions: PageConditions = {
         live: true,
-        topicPolicyRead: true,
+        readTopicPolicy: wsTopicPolicy,
         storageFailure: undefined,
         maxMessagePayloadBytes: PAGE_MAX_PAYLOAD_BYTES
     };
@@ -593,7 +628,7 @@ function createDeclaredLimitFixture(
             resolveScopeKey: (scope: RallarDataScope) => String(scope)
         }),
         readTransport: () => conditions.live ? transport : undefined,
-        readWsTopicPolicy: () => conditions.topicPolicyRead ? wsTopicPolicy : undefined,
+        readWsTopicPolicy: () => conditions.readTopicPolicy,
         readMessageMaxPayloadBytes: () => conditions.maxMessagePayloadBytes,
         now: () => PAGE_NOW_MS
     });

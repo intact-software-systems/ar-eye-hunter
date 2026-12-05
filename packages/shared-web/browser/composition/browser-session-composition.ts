@@ -162,7 +162,7 @@ export function createBrowserCrdtComposition(
         data: input.session.data,
         readDefaults: input.state.readDefaults,
         readTransport: () => input.messaging.messagesController.crdtTransport,
-        readWsTopicPolicy: () => input.session.session.readMiddleware()?.middleware.wsTopicPolicy,
+        readWsTopicPolicy: input.session.session.readWsTopicPolicy,
         readMessageMaxPayloadBytes: input.messaging.readMessageMaxPayloadBytes
     });
     return { crdt };
