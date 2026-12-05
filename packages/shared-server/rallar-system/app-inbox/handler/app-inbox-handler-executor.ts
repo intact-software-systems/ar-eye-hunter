@@ -148,7 +148,7 @@ export class AppInboxHandlerExecutor {
      * as retryable so the lane serves the next entry and the entry follows the retry path, while the abandoned
      * handler's own commit is refused and rolls back.
      */
-    async execute<Command, Result>(
+    async run<Command, Result>(
         input: AppInboxHandlerExecutor.Input<Command, Result>
     ): Promise<ResourceInboxHandlerOutcome | undefined> {
         const { registration, entry } = input;
@@ -178,12 +178,12 @@ export class AppInboxHandlerExecutor {
                     resourceId: entry.key.resourceId
                 }
             },
-            async () => await this.executeAgainstDeadline({ ...input, undecodedEnqueue }, leaseRemainingMs)
+            async () => await this.runAgainstDeadline({ ...input, undecodedEnqueue }, leaseRemainingMs)
         );
     }
 
     /** The handler line ends at the deadline for an abandoned attempt, which records no lease outrun of its own. */
-    private async executeAgainstDeadline<Command, Result>(
+    private async runAgainstDeadline<Command, Result>(
         attempt: Omit<AppInboxExecutionAttempt<Command, Result>, 'deadline'>,
         leaseRemainingMs: number
     ): Promise<ResourceInboxHandlerOutcome | undefined> {
@@ -193,7 +193,7 @@ export class AppInboxHandlerExecutor {
             const outcome = await runWithClaimableDeadline(
                 this.timers,
                 Math.max(0, leaseRemainingMs - this.attemptDeadlineMarginMs),
-                async (deadline) => await this.executeAttempt({ ...attempt, deadline })
+                async (deadline) => await this.runHandlerAttempt({ ...attempt, deadline })
             );
             if (outcome.kind === 'expired') {
                 abandoned = true;
@@ -231,7 +231,7 @@ export class AppInboxHandlerExecutor {
         return computed.finalizedEntry;
     }
 
-    private async executeAttempt<Command, Result>(
+    private async runHandlerAttempt<Command, Result>(
         attempt: AppInboxExecutionAttempt<Command, Result>
     ): Promise<ResourceInboxHandlerOutcome | undefined> {
         let context: AppInboxMessageContext<Result> | undefined;

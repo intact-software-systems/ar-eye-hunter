@@ -412,7 +412,7 @@ describe('AppInboxHandlerExecutor registered handler finalization', () => {
 describe('AppInboxHandlerExecutor claim invariants', () => {
     it('refuses to complete a claim whose handler-finalized entry reads back as anything but COMPLETED', async () => {
         const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000 });
-        const execution = claim.executor.execute({
+        const execution = claim.executor.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -445,7 +445,7 @@ describe('AppInboxHandlerExecutor claim invariants', () => {
         async ({ handlerDurationMs, outranLease }) => {
             let nowEpochMs = 1_000;
             const claim = createDirectExecutorClaim({ nowEpochMs: () => nowEpochMs });
-            await claim.executor.execute({
+            await claim.executor.run({
                 ...claim.input,
                 registration: {
                     ...claim.input.registration,
@@ -474,7 +474,7 @@ describe('AppInboxHandlerExecutor trace on its timing lines', () => {
     it('names the message trace on the handler line and on each phase it times', async () => {
         const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000, phaseTiming: true });
 
-        await claim.executor.execute({
+        await claim.executor.run({
             ...claim.input,
             registration: { ...claim.input.registration, handle: async () => ({ status: 'accepted' }) }
         });
@@ -489,7 +489,7 @@ describe('AppInboxHandlerExecutor trace on its timing lines', () => {
     it('names the message trace on the queue retry of a retryable failure', async () => {
         const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000 });
 
-        await claim.executor.execute({
+        await claim.executor.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -506,7 +506,7 @@ describe('AppInboxHandlerExecutor trace on its timing lines', () => {
         let nowEpochMs = 1_000;
         const claim = createDirectExecutorClaim({ nowEpochMs: () => nowEpochMs });
 
-        await claim.executor.execute({
+        await claim.executor.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -530,7 +530,7 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
         const timers = createManualTimers(0);
         const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000, timers });
         const started = createSignal();
-        const execution = claim.executor.execute({
+        const execution = claim.executor.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -560,7 +560,7 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
         const waitedInBatchMs = 30_000;
         const claim = createDirectExecutorClaim({ nowEpochMs: () => 1_000, timers, dequeueNowEpochMs: () => waitedInBatchMs });
         const started = createSignal();
-        const execution = claim.executor.execute({
+        const execution = claim.executor.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -584,7 +584,7 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
         const started = createSignal();
         const writeAllowed = createSignal();
         let lateWrite: Promise<JsonWireValue> | undefined;
-        const execution = claim.executor.execute({
+        const execution = claim.executor.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,
@@ -629,7 +629,7 @@ describe('AppInboxHandlerExecutor attempt deadline', () => {
             begin(context, deadline);
         };
 
-        await claim.executor.execute({
+        await claim.executor.run({
             ...claim.input,
             registration: {
                 ...claim.input.registration,

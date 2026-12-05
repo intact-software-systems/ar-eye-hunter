@@ -107,7 +107,7 @@ runtime
     -> AppInboxCommandClient waits for ordinary command completion
     -> QueueBox application-inbox task
     -> InboxQueueReader invokes the registered callback once per reserved attempt
-    -> AppInboxHandlerExecutor.execute
+    -> AppInboxHandlerExecutor.run
     -> validateAppInboxCommandIdentity
     -> registration.decodeCommand(JsonWireValue)
     -> domain handler read/compute/validate

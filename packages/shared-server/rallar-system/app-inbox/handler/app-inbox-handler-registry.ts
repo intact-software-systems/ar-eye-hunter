@@ -51,7 +51,7 @@ export class AppInboxHandlerRegistry {
         }
         this.inboxQueueReader.onInboxMessageDo(registration.type, {
             onMessage: async (message, entry, attemptTelemetry) =>
-                await this.handlerExecutor.execute({ registration, message, entry, attemptTelemetry })
+                await this.handlerExecutor.run({ registration, message, entry, attemptTelemetry })
         });
         this.inboxQueueReader.registerTopics([registration.type]);
         this.registeredTypes.add(registration.type);

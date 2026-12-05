@@ -47,7 +47,7 @@ describe('AppInbox phase timing executor counters', () => {
         );
         await database.sql`select 'before the handler'`;
 
-        await executor.execute<JsonWireValue, JsonWireValue>({
+        await executor.run<JsonWireValue, JsonWireValue>({
             registration: {
                 type: AppInboxType.GROUP_CREATE,
                 decodeCommand: (value) => value,
