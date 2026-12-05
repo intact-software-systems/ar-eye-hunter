@@ -62,7 +62,7 @@ export function computeGroupPresenceWrite({
         subscriptionEffects: [],
         subscriptionOutcome: null,
         extraOutboxEntries: [
-            ...computeRoomEventSignals(step),
+            ...computeLobbyDeadlineSignals(step),
             ...computeGroupPresenceMoveDeparture({ ref: command.aggregateRef, read, facts })
         ],
         presenceAdmission,
@@ -114,8 +114,8 @@ function computeDirectorPresenceRevision({ command, facts, session, current }: P
     };
 }
 
-/** The event room's departure and organizer-recovery signals this presence write commits. */
-function computeRoomEventSignals({ command, facts, session, current }: PresenceWriteStep): ResourceEntry[] {
+/** The lobby deadline signals, departure and organizer recovery, this presence write commits for an event group. */
+function computeLobbyDeadlineSignals({ command, facts, session, current }: PresenceWriteStep): ResourceEntry[] {
     if (!current.eventRoom) {
         return [];
     }
