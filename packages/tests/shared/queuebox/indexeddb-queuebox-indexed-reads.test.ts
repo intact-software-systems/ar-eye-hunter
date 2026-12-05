@@ -28,6 +28,7 @@ import {
 import { toDueIds, toResourceIds } from './queue-due-order-contract.ts';
 import {
     createDueEntry,
+    describeQueueDueOrderExpiredReadBoundCases,
     describeQueueDueOrderInjectedClockAndSpentAttemptCases,
     describeQueueDueOrderStoreCases,
     DUE_CREATED_AT,
@@ -274,6 +275,94 @@ describe('IndexedDbQueueBox indexed reads', () => {
         expect(firstValue(reclaimed).key.resourceId).toBe('z-timed-out');
     });
 
+    it('reserves a timed-out row that sorts after 65 live reservations', async () => {
+        // Pins a lapsed lease the sweep never reached: it read 64 reserved rows of the type in key order and asked only
+        // those whether they had timed out, so a lease that ended behind 64 live ones waited until rows ahead of it
+        // settled. 65 live rows put the lapsed one past that read.
+        const now = Temporal.Now.instant();
+        const typeId = 'timeout.behind-live.v1';
+        const queue = new IndexedDbQueueBox({
+            dbName: `indexeddb-indexed-reads-timeout-behind-live-${crypto.randomUUID()}`,
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        await enqueueLiveReservations(queue, typeId, { count: 65, startTs: now });
+        await queue.enqueue(createEntry(typeId, 'z-timed-out', {
+            status: EntityStatus.RESERVED,
+            startTs: now.subtract({ seconds: 30 }),
+            attempts: 1
+        }));
+
+        const reclaimed = await queue.reserveTimeoutEntries({
+            typeIds: new Set([typeId]),
+            reservationInput: 1,
+            timeSinceStartTs: Temporal.Duration.from({ seconds: 10 })
+        });
+
+        expect(toResourceIds([...reclaimed.values()])).toEqual(['z-timed-out']);
+    });
+
+    it('finalizes a stale spent reservation that sorts after 65 live reservations', async () => {
+        // The finalization sweep made the same 64-row read, so a spent reservation behind 64 live ones was never ended.
+        const now = Temporal.Now.instant();
+        const typeId = 'finalization.behind-live.v1';
+        const queue = new IndexedDbQueueBox({
+            dbName: `indexeddb-indexed-reads-finalization-behind-live-${crypto.randomUUID()}`,
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        await enqueueLiveReservations(queue, typeId, { count: 65, startTs: now });
+        await queue.enqueue(createEntry(typeId, 'z-spent', {
+            status: EntityStatus.RESERVED,
+            startTs: now.subtract({ seconds: 30 }),
+            attempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts
+        }));
+
+        const finalized = await queue.reserveRetryExhaustionFinalizations(new Set([typeId]), {
+            processingAttempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts,
+            maxToReserve: 1,
+            staleAfterMs: 10_000
+        });
+
+        expect(toResourceIds([...finalized.values()].map((selection) => selection.entry))).toEqual(['z-spent']);
+    });
+
+    it('reads each lease sweep of a type holding fewer than 64 reservations in one index read', async () => {
+        // The common case keeps the read the sweeps made before they paged: one page of 64 rows, not one page per row
+        // the sweep may take. Ten live reservations sit ahead of the one row each sweep takes.
+        const now = Temporal.Now.instant();
+        const typeId = 'sweep.one-read.v1';
+        const queue = new IndexedDbQueueBox({
+            dbName: `indexeddb-indexed-reads-sweep-one-read-${crypto.randomUUID()}`,
+            observer: createPassThroughIndexedDbOperationObserver()
+        });
+        await enqueueLiveReservations(queue, typeId, { count: 10, startTs: now });
+        for (const [resourceId, attempts] of [['z-timed-out', 1], ['z-spent', DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts]] as const) {
+            await queue.enqueue(createEntry(typeId, resourceId, {
+                status: EntityStatus.RESERVED,
+                startTs: now.subtract({ seconds: 30 }),
+                attempts
+            }));
+        }
+        const getAllSpy = vi.spyOn(IDBIndex.prototype, 'getAll');
+
+        const reclaimed = await queue.reserveTimeoutEntries({
+            typeIds: new Set([typeId]),
+            reservationInput: 4,
+            timeSinceStartTs: Temporal.Duration.from({ seconds: 10 })
+        });
+        const timeoutReads = getAllSpy.mock.calls.map(([, count]) => count);
+        getAllSpy.mockClear();
+        const finalized = await queue.reserveRetryExhaustionFinalizations(new Set([typeId]), {
+            processingAttempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts,
+            maxToReserve: 4,
+            staleAfterMs: 10_000
+        });
+        const finalizationReads = getAllSpy.mock.calls.map(([, count]) => count);
+
+        expect(toResourceIds([...reclaimed.values()])).toEqual(['z-timed-out']);
+        expect(toResourceIds([...finalized.values()].map((selection) => selection.entry))).toEqual(['z-spent']);
+        expect({ timeoutReads, finalizationReads }).toEqual({ timeoutReads: [64], finalizationReads: [64] });
+    });
+
     it('isAnyEntryToLock returns true when one RETRY row is due and false when none is', async () => {
         const typeId = 'probe.type.v1';
         const queue = new IndexedDbQueueBox({
@@ -351,6 +440,7 @@ describe('IndexedDbQueueBox indexed reads', () => {
 
 describeQueueDueOrderInjectedClockAndSpentAttemptCases('IndexedDB', async (queueName) => createQueueAt(queueName));
 describeQueueDueOrderStoreCases('IndexedDB', async (queueName) => createQueueAt(queueName));
+describeQueueDueOrderExpiredReadBoundCases('IndexedDB', async (queueName, now) => createQueueAt(queueName, now));
 
 describe('IndexedDbQueueBox due order', () => {
     it('a fairness reservation of an undated RETRY row selects it at its creation instant', async () => {
@@ -382,7 +472,10 @@ describe('IndexedDbQueueBox due order', () => {
     it.each([
         ['expired rows first', 0],
         ['fifteen live rows first', 15]
-    ])('a due page and a due claim read past 320 expired rows in pages of sixteen: %s', async (_label, liveFirst) => {
+    ])('a due page and a due claim reach their bound of 256 expired rows in two index reads: %s', async (_label, liveFirst) => {
+        // Pins the read's cost at its bound: the first step asks for the sixteen rows a page or claim wants, and a read
+        // that goes on is passing rows it does not count, so its next step asks for 256. Reading on sixteen at a
+        // time took seventeen index reads to pass 256 expired rows. 320 expired rows leave 64 behind the bound.
         const queue = createQueueAt('read-past-pages');
         for (const [index, id] of toDueIds(liveFirst, 'a-live').entries()) {
             await queue.enqueue(createDueEntry(id, { nextTs: DUE_NOW.subtract({ seconds: 600 - index }) }));
@@ -395,20 +488,39 @@ describe('IndexedDbQueueBox due order', () => {
         }
         await queue.enqueue(createDueEntry('c-live', { nextTs: DUE_NOW.subtract({ seconds: 1 }) }));
         const getAllSpy = vi.spyOn(IDBIndex.prototype, 'getAll');
+        const claimDueRows = async () =>
+            await queue.reserveEntries({
+                typeIds: new Set([DUE_TYPE_ID]),
+                statusIds: new Set([EntityStatus.NEW, EntityStatus.RETRY]),
+                reservationInput: 16
+            });
 
         const page = await queue.readWorkPage({ typeId: DUE_TYPE_ID, status: EntityStatus.NEW, maxToRead: 16, order: 'due', cursor: null });
-        const pageReads = getAllSpy.mock.calls.length;
+        const pageReads = getAllSpy.mock.calls.map(([, count]) => count);
         getAllSpy.mockClear();
-        const claimed = await queue.reserveEntries({
-            typeIds: new Set([DUE_TYPE_ID]),
-            statusIds: new Set([EntityStatus.NEW, EntityStatus.RETRY]),
-            reservationInput: 16
-        });
-        const claimReads = getAllSpy.mock.calls.length;
+        const claimed = await claimDueRows();
+        const claimReads = getAllSpy.mock.calls.map(([, count]) => count);
+        const removed = queue.getReservationExpiredDeleteCount(DUE_TYPE_ID);
+        const claimedBehindBound = await claimDueRows();
 
-        // 321 rows read 16 at a time; the claim reads the same and one page of its RETRY rows.
-        expect({ page: page.entries.length, pageReads, claimed: claimed.size, claimReads })
-            .toEqual({ page: liveFirst + 1, pageReads: 21, claimed: liveFirst + 1, claimReads: 22 });
+        // The claim reads its NEW rows as the page does, and one page of its RETRY rows, of which there are none.
+        expect({
+            page: toResourceIds(page.entries),
+            pageBound: page.expiredBoundDueTs?.toString(),
+            pageReads,
+            claimed: toResourceIds(claimed.values()),
+            claimReads: claimReads.toSorted((left, right) => Number(left) - Number(right)),
+            removed,
+            claimedBehindBound: toResourceIds(claimedBehindBound.values())
+        }).toEqual({
+            page: toDueIds(liveFirst, 'a-live'),
+            pageBound: DUE_NOW.subtract({ seconds: 400 - 255 }).toString(),
+            pageReads: [16, 256],
+            claimed: toDueIds(liveFirst, 'a-live'),
+            claimReads: [16, 16, 256],
+            removed: 256,
+            claimedBehindBound: ['c-live']
+        });
     });
 
     it('a due page of reserved rows, which carry no next time, holds them in key order', async () => {
@@ -423,11 +535,11 @@ describe('IndexedDbQueueBox due order', () => {
     });
 });
 
-function createQueueAt(name: string): IndexedDbQueueBox {
+function createQueueAt(name: string, now: () => Temporal.Instant = () => DUE_NOW): IndexedDbQueueBox {
     return new IndexedDbQueueBox({
         dbName: `indexeddb-due-order-${name}-${crypto.randomUUID()}`,
         observer: createPassThroughIndexedDbOperationObserver(),
-        now: () => DUE_NOW
+        now
     });
 }
 
@@ -446,6 +558,20 @@ async function seedMixedTypeAndStatusEntries(queue: IndexedDbQueueBox): Promise<
         }
     }
     await Promise.all(entries.map((entry) => queue.enqueue(entry)));
+}
+
+/** Reservations taken at `startTs` after one attempt, whose keys sort ahead of any `z-` row of the type. */
+async function enqueueLiveReservations(
+    queue: IndexedDbQueueBox,
+    typeId: string,
+    input: { count: number; startTs: Temporal.Instant; }
+): Promise<void> {
+    await Promise.all(Array.from({ length: input.count }, (_unused, index) =>
+        queue.enqueue(createEntry(typeId, `a-live-${String(index).padStart(3, '0')}`, {
+            status: EntityStatus.RESERVED,
+            startTs: input.startTs,
+            attempts: 1
+        }))));
 }
 
 /**

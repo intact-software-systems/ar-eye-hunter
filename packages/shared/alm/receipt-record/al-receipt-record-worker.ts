@@ -116,7 +116,7 @@ export class ALReceiptRecordWorker {
     private async selectReady(port: ALWorkQueuePort, pageSize: number): Promise<ALWorkReadySelection> {
         const { clock } = this.dependencies;
         const startedAtMs = clock.nowMs();
-        const claims = await port.claim({ maxCount: pageSize, observedEntries: undefined });
+        const claims = await port.claim({ maxCount: pageSize, observedEntries: undefined, heldTypes: new Set() });
         return {
             claims,
             nextReadyAtMs: undefined,

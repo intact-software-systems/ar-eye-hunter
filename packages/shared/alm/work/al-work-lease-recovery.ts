@@ -23,8 +23,8 @@ export interface ALWorkLeaseSweepState {
 }
 
 /**
- * Of each kind, at most one sweep that comes back with room to spare per lease. A fresh pair holds both
- * allowances, so the owner's first batch sweeps.
+ * Of each kind, at most one sweep of every work type that comes back with room to spare per lease. A fresh pair
+ * holds both allowances, so the owner's first batch sweeps.
  */
 export function createLimitedALWorkLeaseRecovery(leaseMs: number, nowMs: number): ALWorkLeaseRecovery {
     return {

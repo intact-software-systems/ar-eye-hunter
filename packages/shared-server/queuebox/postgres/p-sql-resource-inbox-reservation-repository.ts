@@ -147,7 +147,8 @@ export class PSqlResourceInboxReservationRepository {
                     status: request.status,
                     position: `${last.audit.createdTs.toString()}/${last.db!.id}`
                 }
-                : null
+                : null,
+            expiredBoundDueTs: null
         };
     }
 
@@ -159,7 +160,7 @@ export class PSqlResourceInboxReservationRepository {
             order by next_ts asc nulls first, ri_row_id asc
             limit ${request.maxToRead}
         `;
-        return { entries: rows.map(toDomain), nextCursor: null };
+        return { entries: rows.map(toDomain), nextCursor: null, expiredBoundDueTs: null };
     }
 
     /**

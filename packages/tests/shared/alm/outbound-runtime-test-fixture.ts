@@ -95,8 +95,8 @@ import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-
 
 /**
  * How long after its lease end an outbound lane recovers a crashed lease or an exhausted row at worst, a
- * backlog larger than one sweep included: a sweep that comes back with room to spare closes its window for
- * one lease, while a sweep that fills its room keeps it open, so a backlog drains on consecutive
+ * backlog larger than one sweep included: a sweep that comes back with fewer rows than it read for closes its
+ * window for one lease, while a sweep that fills its read keeps it open, so a backlog drains on consecutive
  * batches once the window reopens. Then the remembered readiness answer ages and the idle engine waits
  * at most one jittered idle pass.
  */
@@ -379,7 +379,7 @@ export async function claimOutboundTestWork<TPrepared>(
     maxCount: number
 ): Promise<readonly ALOutboundEffectSnapshot<TPrepared>[]> {
     const port = createOutboundWorkPort(stores.workQueue, stores.admissionStore.namespace);
-    const claims = await port.claim({ maxCount, observedEntries: undefined });
+    const claims = await port.claim({ maxCount, observedEntries: undefined, heldTypes: new Set() });
     return await Promise.all(claims.map((claim) => stores.admissionStore.readWorkSnapshot(claim.entry, undefined)));
 }
 
