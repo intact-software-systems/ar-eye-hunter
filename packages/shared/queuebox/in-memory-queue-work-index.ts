@@ -1,12 +1,13 @@
 import type { Temporal } from '@js-temporal/polyfill';
 
 import {
-    getPersistentOrderedTreeItem,
-    getPersistentOrderedTreeItemsAfter,
-    insertPersistentOrderedTreeItem,
-    removePersistentOrderedTreeItem,
-    type PersistentOrderedTree
-} from './in-memory/persistent-ordered-tree.ts';
+    getImmutableOrderedTreeItem,
+    getImmutableOrderedTreeItemsAfter,
+    insertImmutableOrderedTreeItem,
+    removeImmutableOrderedTreeItem,
+    type ImmutableOrderedTreeLocate,
+    type ImmutableOrderedTreeNode
+} from '../ordered-tree/immutable-ordered-tree.ts';
 import type { ResourceInboxWorkPage } from './queue-box-types.ts';
 import { toResourceEntryDueEpochNanoseconds } from './resource-inbox/resource-inbox-claim-order.ts';
 import type { EntityStatus, ResourceEntry } from './ResourceEntry.ts';
@@ -36,7 +37,7 @@ export namespace InMemoryQueueWorkIndex {
     }
 }
 
-type PlacementTree = PersistentOrderedTree.Node<InMemoryQueueWorkIndex.Placement> | null;
+type PlacementTree = ImmutableOrderedTreeNode<InMemoryQueueWorkIndex.Placement> | null;
 
 /**
  * One type and status's keys three times over: in key order, and in due order with the rows that carry a next time
@@ -57,7 +58,7 @@ interface DueStreamHead {
 const EMPTY_SCOPE: QueueWorkScope = { byKey: null, dated: null, undated: null };
 
 /**
- * An index of queue-owned keys; message values remain in InMemoryQueueBox. Every tree is persistent, so a copy holds
+ * An index of queue-owned keys; message values remain in InMemoryQueueBox. Every tree is immutable, so a copy holds
  * the roots and no write copies the keys it does not move.
  */
 export class InMemoryQueueWorkIndex {
@@ -78,7 +79,7 @@ export class InMemoryQueueWorkIndex {
         const scope = this.scopes.get(toScopeId(request.typeId, request.status)) ?? EMPTY_SCOPE;
         const after = request.cursor?.position;
         const keys: string[] = [];
-        for (const placement of getPersistentOrderedTreeItemsAfter(scope.byKey, locateKeyAfter(after))) {
+        for (const placement of getImmutableOrderedTreeItemsAfter(scope.byKey, locateKeyAfter(after))) {
             keys.push(placement.key);
             if (keys.length === request.maxToRead) {
                 break;
@@ -104,7 +105,7 @@ export class InMemoryQueueWorkIndex {
         );
         return mergeDueOrderedPlacements(scopes.flatMap((scope) => [
             readDatedPlacements(scope.dated, lastEpochNs),
-            getPersistentOrderedTreeItemsAfter(scope.undated, locateFirst)
+            getImmutableOrderedTreeItemsAfter(scope.undated, locateFirst)
         ]));
     }
 
@@ -149,7 +150,7 @@ export class InMemoryQueueWorkIndex {
         entry: ResourceEntry | undefined
     ): InMemoryQueueWorkIndex.Placement | undefined {
         const scope = entry === undefined ? undefined : this.scopes.get(toScopeId(entry.typeId, entry.status));
-        return getPersistentOrderedTreeItem(scope?.byKey ?? null, locateKey(key));
+        return getImmutableOrderedTreeItem(scope?.byKey ?? null, locateKey(key));
     }
 }
 
@@ -170,8 +171,8 @@ function toScopeWith(scope: QueueWorkScope, placement: InMemoryQueueWorkIndex.Pl
     const dueOrder = placement.dated ? 'dated' : 'undated';
     return {
         ...scope,
-        byKey: insertPersistentOrderedTreeItem(scope.byKey, placement, locateKey(placement.key)),
-        [dueOrder]: insertPersistentOrderedTreeItem(scope[dueOrder], placement, locateDue(placement))
+        byKey: insertImmutableOrderedTreeItem(scope.byKey, placement, locateKey(placement.key)),
+        [dueOrder]: insertImmutableOrderedTreeItem(scope[dueOrder], placement, locateDue(placement))
     };
 }
 
@@ -179,17 +180,17 @@ function toScopeWithout(scope: QueueWorkScope, placement: InMemoryQueueWorkIndex
     const dueOrder = placement.dated ? 'dated' : 'undated';
     return {
         ...scope,
-        byKey: removePersistentOrderedTreeItem(scope.byKey, locateKey(placement.key)),
-        [dueOrder]: removePersistentOrderedTreeItem(scope[dueOrder], locateDue(placement))
+        byKey: removeImmutableOrderedTreeItem(scope.byKey, locateKey(placement.key)),
+        [dueOrder]: removeImmutableOrderedTreeItem(scope[dueOrder], locateDue(placement))
     };
 }
 
-function locateKey(key: string): PersistentOrderedTree.Locate<InMemoryQueueWorkIndex.Placement> {
+function locateKey(key: string): ImmutableOrderedTreeLocate<InMemoryQueueWorkIndex.Placement> {
     return (held) => key < held.key ? -1 : key > held.key ? 1 : 0;
 }
 
 /** The position after `after`, so the read starts at the next key; absent, the position before every key. */
-function locateKeyAfter(after: string | undefined): PersistentOrderedTree.Locate<InMemoryQueueWorkIndex.Placement> {
+function locateKeyAfter(after: string | undefined): ImmutableOrderedTreeLocate<InMemoryQueueWorkIndex.Placement> {
     return after === undefined ? locateFirst : (held) => after < held.key ? -1 : 1;
 }
 
@@ -199,7 +200,7 @@ function locateFirst(): number {
 
 function locateDue(
     placement: InMemoryQueueWorkIndex.Placement
-): PersistentOrderedTree.Locate<InMemoryQueueWorkIndex.Placement> {
+): ImmutableOrderedTreeLocate<InMemoryQueueWorkIndex.Placement> {
     return (held) => compareDuePlacements(placement, held);
 }
 
@@ -217,7 +218,7 @@ function* readDatedPlacements(
     dated: PlacementTree,
     lastEpochNs: bigint | undefined
 ): Generator<InMemoryQueueWorkIndex.Placement> {
-    for (const placement of getPersistentOrderedTreeItemsAfter(dated, locateFirst)) {
+    for (const placement of getImmutableOrderedTreeItemsAfter(dated, locateFirst)) {
         if (lastEpochNs !== undefined && placement.dueAtEpochNs > lastEpochNs) {
             return;
         }

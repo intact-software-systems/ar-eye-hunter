@@ -1,25 +1,23 @@
-export namespace PersistentOrderedTree {
-    export interface Node<T> {
-        readonly item: T;
-        readonly height: number;
-        readonly left: Node<T> | null;
-        readonly right: Node<T> | null;
-    }
-
-    /** Where the position a caller seeks lies from a held item: negative before it, zero at it, positive after it. */
-    export type Locate<T> = (held: T) => number;
+export interface ImmutableOrderedTreeNode<T> {
+    readonly item: T;
+    readonly height: number;
+    readonly left: ImmutableOrderedTreeNode<T> | null;
+    readonly right: ImmutableOrderedTreeNode<T> | null;
 }
+
+/** Where the position a caller seeks lies from a held item: negative before it, zero at it, positive after it. */
+export type ImmutableOrderedTreeLocate<T> = (held: T) => number;
 
 /**
  * An AVL tree of immutable nodes: an update rebuilds only its search path and answers a new root, so every earlier
  * root still reads the tree as it was and a copy of the tree is a copy of its root. The item at `locate`'s position,
  * when the tree holds one, is replaced.
  */
-export function insertPersistentOrderedTreeItem<T>(
-    root: PersistentOrderedTree.Node<T> | null,
+export function insertImmutableOrderedTreeItem<T>(
+    root: ImmutableOrderedTreeNode<T> | null,
     item: T,
-    locate: PersistentOrderedTree.Locate<T>
-): PersistentOrderedTree.Node<T> {
+    locate: ImmutableOrderedTreeLocate<T>
+): ImmutableOrderedTreeNode<T> {
     if (root === null) {
         return createNode(item, null, null);
     }
@@ -29,24 +27,24 @@ export function insertPersistentOrderedTreeItem<T>(
     }
     return balanceNode(
         side < 0
-            ? createNode(root.item, insertPersistentOrderedTreeItem(root.left, item, locate), root.right)
-            : createNode(root.item, root.left, insertPersistentOrderedTreeItem(root.right, item, locate))
+            ? createNode(root.item, insertImmutableOrderedTreeItem(root.left, item, locate), root.right)
+            : createNode(root.item, root.left, insertImmutableOrderedTreeItem(root.right, item, locate))
     );
 }
 
-export function removePersistentOrderedTreeItem<T>(
-    root: PersistentOrderedTree.Node<T> | null,
-    locate: PersistentOrderedTree.Locate<T>
-): PersistentOrderedTree.Node<T> | null {
+export function removeImmutableOrderedTreeItem<T>(
+    root: ImmutableOrderedTreeNode<T> | null,
+    locate: ImmutableOrderedTreeLocate<T>
+): ImmutableOrderedTreeNode<T> | null {
     if (root === null) {
         return null;
     }
     const side = locate(root.item);
     if (side < 0) {
-        return balanceNode(createNode(root.item, removePersistentOrderedTreeItem(root.left, locate), root.right));
+        return balanceNode(createNode(root.item, removeImmutableOrderedTreeItem(root.left, locate), root.right));
     }
     if (side > 0) {
-        return balanceNode(createNode(root.item, root.left, removePersistentOrderedTreeItem(root.right, locate)));
+        return balanceNode(createNode(root.item, root.left, removeImmutableOrderedTreeItem(root.right, locate)));
     }
     if (root.left === null || root.right === null) {
         return root.left ?? root.right;
@@ -54,9 +52,9 @@ export function removePersistentOrderedTreeItem<T>(
     return balanceNode(createNode(getFirstItem(root.right), root.left, removeFirstItem(root.right)));
 }
 
-export function getPersistentOrderedTreeItem<T>(
-    root: PersistentOrderedTree.Node<T> | null,
-    locate: PersistentOrderedTree.Locate<T>
+export function getImmutableOrderedTreeItem<T>(
+    root: ImmutableOrderedTreeNode<T> | null,
+    locate: ImmutableOrderedTreeLocate<T>
 ): T | undefined {
     let current = root;
     while (current !== null) {
@@ -70,11 +68,11 @@ export function getPersistentOrderedTreeItem<T>(
 }
 
 /** The items after `locate`'s position, in order, read one at a time; a `locate` that answers negative reads all. */
-export function* getPersistentOrderedTreeItemsAfter<T>(
-    root: PersistentOrderedTree.Node<T> | null,
-    locate: PersistentOrderedTree.Locate<T>
+export function* getImmutableOrderedTreeItemsAfter<T>(
+    root: ImmutableOrderedTreeNode<T> | null,
+    locate: ImmutableOrderedTreeLocate<T>
 ): Generator<T> {
-    const path: PersistentOrderedTree.Node<T>[] = [];
+    const path: ImmutableOrderedTreeNode<T>[] = [];
     let current = root;
     while (current !== null || path.length > 0) {
         while (current !== null) {
@@ -95,11 +93,11 @@ export function* getPersistentOrderedTreeItemsAfter<T>(
     }
 }
 
-function getFirstItem<T>(root: PersistentOrderedTree.Node<T>): T {
+function getFirstItem<T>(root: ImmutableOrderedTreeNode<T>): T {
     return root.left === null ? root.item : getFirstItem(root.left);
 }
 
-function removeFirstItem<T>(root: PersistentOrderedTree.Node<T>): PersistentOrderedTree.Node<T> | null {
+function removeFirstItem<T>(root: ImmutableOrderedTreeNode<T>): ImmutableOrderedTreeNode<T> | null {
     return root.left === null
         ? root.right
         : balanceNode(createNode(root.item, removeFirstItem(root.left), root.right));
@@ -107,13 +105,13 @@ function removeFirstItem<T>(root: PersistentOrderedTree.Node<T>): PersistentOrde
 
 function createNode<T>(
     item: T,
-    left: PersistentOrderedTree.Node<T> | null,
-    right: PersistentOrderedTree.Node<T> | null
-): PersistentOrderedTree.Node<T> {
+    left: ImmutableOrderedTreeNode<T> | null,
+    right: ImmutableOrderedTreeNode<T> | null
+): ImmutableOrderedTreeNode<T> {
     return { item, left, right, height: 1 + Math.max(left?.height ?? 0, right?.height ?? 0) };
 }
 
-function balanceNode<T>(root: PersistentOrderedTree.Node<T>): PersistentOrderedTree.Node<T> {
+function balanceNode<T>(root: ImmutableOrderedTreeNode<T>): ImmutableOrderedTreeNode<T> {
     const difference = (root.left?.height ?? 0) - (root.right?.height ?? 0);
     if (difference > 1) {
         const left = root.left!;
@@ -134,12 +132,12 @@ function balanceNode<T>(root: PersistentOrderedTree.Node<T>): PersistentOrderedT
     return root;
 }
 
-function rotateLeft<T>(root: PersistentOrderedTree.Node<T>): PersistentOrderedTree.Node<T> {
+function rotateLeft<T>(root: ImmutableOrderedTreeNode<T>): ImmutableOrderedTreeNode<T> {
     const right = root.right!;
     return createNode(right.item, createNode(root.item, root.left, right.left), right.right);
 }
 
-function rotateRight<T>(root: PersistentOrderedTree.Node<T>): PersistentOrderedTree.Node<T> {
+function rotateRight<T>(root: ImmutableOrderedTreeNode<T>): ImmutableOrderedTreeNode<T> {
     const left = root.left!;
     return createNode(left.item, left.left, createNode(root.item, left.right, root.right));
 }

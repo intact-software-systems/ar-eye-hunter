@@ -22,7 +22,7 @@ import { InMemoryQueueWorkIndex } from './in-memory-queue-work-index.ts';
 import {
     readInMemoryQueueDueClaimEntries,
     readInMemoryQueueDuePage,
-    type InMemoryQueueDueRead
+    type InMemoryQueueDueSelection
 } from './in-memory/in-memory-queue-due-read.ts';
 import { matchesQueueBoxCompletedRetention, type QueueBoxCompletedRetention } from './queue-box-completed-retention.ts';
 import {
@@ -650,7 +650,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     }
 
     /** The rows a claim looks at, in its claim order; ties in either order keep arrival order. */
-    private getClaimCandidates(claim: InMemoryQueueDueRead.Selection, now: Temporal.Instant): Iterable<ResourceEntry> {
+    private getClaimCandidates(claim: InMemoryQueueDueSelection, now: Temporal.Instant): Iterable<ResourceEntry> {
         if (resolveResourceInboxClaimOrder(claim.statusIds) === 'due') {
             return readInMemoryQueueDueClaimEntries(
                 { index: this.workIndex, entries: this.data, now },

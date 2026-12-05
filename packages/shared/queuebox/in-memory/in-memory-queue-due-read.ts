@@ -15,25 +15,23 @@ import {
     type ResourceEntry
 } from '../ResourceEntry.ts';
 
-export namespace InMemoryQueueDueRead {
-    /** The memory queue as one read sees it: its work index, its entry map and its clock's now. */
-    export interface Source {
-        readonly index: InMemoryQueueWorkIndex;
-        readonly entries: ReadonlyMap<string, ResourceEntry>;
-        readonly now: Temporal.Instant;
-    }
+/** The memory queue as one read sees it: its work index, its entry map and its clock's now. */
+export interface InMemoryQueueDueReadSource {
+    readonly index: InMemoryQueueWorkIndex;
+    readonly entries: ReadonlyMap<string, ResourceEntry>;
+    readonly now: Temporal.Instant;
+}
 
-    export interface Selection {
-        readonly typeIds: ReadonlySet<string>;
-        readonly statusIds: ReadonlySet<EntityStatus>;
-        /** Absent permits every topic; a row of another topic is read past, uncounted, and neither taken nor removed. */
-        readonly allowedTopicIds: ReadonlySet<string> | undefined;
-    }
+export interface InMemoryQueueDueSelection {
+    readonly typeIds: ReadonlySet<string>;
+    readonly statusIds: ReadonlySet<EntityStatus>;
+    /** Absent permits every topic; a row of another topic is read past, uncounted, and neither taken nor removed. */
+    readonly allowedTopicIds: ReadonlySet<string> | undefined;
+}
 
-    export interface Claim extends Selection {
-        /** Removes an expired row the claim read past, before the claim reads its next row. */
-        readonly removeExpired: (key: string) => void;
-    }
+export interface InMemoryQueueDueClaim extends InMemoryQueueDueSelection {
+    /** Removes an expired row the claim read past, before the claim reads its next row. */
+    readonly removeExpired: (key: string) => void;
 }
 
 /**
@@ -42,7 +40,7 @@ export namespace InMemoryQueueDueRead {
  * rows of another.
  */
 export function readInMemoryQueueDuePage(
-    source: InMemoryQueueDueRead.Source,
+    source: InMemoryQueueDueReadSource,
     request: ResourceInboxWorkPage.Request
 ): ResourceInboxWorkPage {
     const entries: ResourceEntry[] = [];
@@ -76,8 +74,8 @@ export function readInMemoryQueueDuePage(
  * (`resource-inbox-claim-order.ts`): every row read before it is due no later, and the next claim reads on.
  */
 export function* readInMemoryQueueDueClaimEntries(
-    source: InMemoryQueueDueRead.Source,
-    claim: InMemoryQueueDueRead.Claim
+    source: InMemoryQueueDueReadSource,
+    claim: InMemoryQueueDueClaim
 ): Generator<ResourceEntry> {
     const expiredCounts = new Map<string, number>();
     const read = { typeIds: claim.typeIds, statusIds: claim.statusIds, nextTimeAtOrBefore: source.now };
