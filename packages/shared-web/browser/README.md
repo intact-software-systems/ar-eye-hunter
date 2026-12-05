@@ -239,7 +239,12 @@ The browser transport storage and WebSocket owners are feature-colocated:
   scope's parts URI-encoded), requested once per connect by
   [BrowserTransportRuntime.init](./connection/browser-transport-runtime.ts)
   with the connect's own signal and released when the connect ends, after its
-  runtimes stop, or when the connect fails. The tab it is granted to drains the
+  runtimes stop, or when the connect fails. A connect ends, besides a
+  disconnect and a lost server clock, when the server closes its socket as
+  `connection-replaced` because a later connect of the session took its place
+  ([session-connection-lifecycle.ts](./session/session-connection-lifecycle.ts)),
+  so the lock follows the socket to the tab that connected last. The tab it is
+  granted to drains the
   session's durable lanes; every other tab admits and waits, and the next
   tab's lock is granted when the owner's connect ends, whose bootstrap batch
   takes over. Ownership turns true at most once per connect and never back
