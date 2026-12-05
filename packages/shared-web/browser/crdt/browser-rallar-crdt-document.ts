@@ -213,35 +213,8 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
         this.assertOpen();
         const startedAt = this.now();
         const admitted = await this.localEdits.run(this.documentKey, async () => await this.admitLocalEdit(payload));
-        const update = admitted.right;
-        if (update === undefined) {
-            return admitted;
-        }
-
-        try {
-            await this.storeAndSendLocalUpdate(update);
-            this.liveSync.recordMetric(
-                'crdt.local.apply.ms',
-                Math.max(0, this.now() - startedAt)
-            );
-            this.liveSync.recordMetric('crdt.pending.age.ms', 0, {
-                updateId: update.updateId
-            });
-            return admitted;
-        }
-        catch (error) {
-            const failure = toError(error);
-            await this.persistence.rememberFailedUpdate({
-                update,
-                retryable: true,
-                reason: failure.message
-            });
-            this.liveSync.recordMetric(
-                'crdt.pending.failed.count',
-                this.failed.size
-            );
-            throw failure;
-        }
+        await admitted.foldRight(async (update) => await this.settleAppliedLocalEdit(update, startedAt));
+        return admitted;
     }
 
     public async sequenceInsert(
@@ -429,6 +402,8 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
         const update = (await this.persistence.protectUpdate(
             engineUpdate
         )) as RallarCrdtUpdateEnvelope<TPayload>;
+        // A close that ran during the await, or while this edit was queued behind another, leaves nothing to apply to.
+        this.assertOpen();
         const refusal = computeRallarCrdtUpdateRefusal({
             update,
             wsTopicPolicy: this.readWsTopicPolicy(),
@@ -441,6 +416,39 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
         this.operations.remember(engineUpdate);
         this.pending.set(update.updateId, update);
         return Either.ofRight(update);
+    }
+
+    /**
+     * Stores and sends an applied edit. A failure here rejects the call while the edit stays applied and pending, listed
+     * failed as retryable.
+     */
+    private async settleAppliedLocalEdit(
+        update: RallarCrdtUpdateEnvelope<TPayload>,
+        startedAt: number
+    ): Promise<void> {
+        try {
+            await this.storeAndSendLocalUpdate(update);
+            this.liveSync.recordMetric(
+                'crdt.local.apply.ms',
+                Math.max(0, this.now() - startedAt)
+            );
+            this.liveSync.recordMetric('crdt.pending.age.ms', 0, {
+                updateId: update.updateId
+            });
+        }
+        catch (error) {
+            const failure = toError(error);
+            await this.persistence.rememberFailedUpdate({
+                update,
+                retryable: true,
+                reason: failure.message
+            });
+            this.liveSync.recordMetric(
+                'crdt.pending.failed.count',
+                this.failed.size
+            );
+            throw failure;
+        }
     }
 
     /** The edit is applied already, so the snapshot is emitted whether the send was admitted, deferred or refused. */

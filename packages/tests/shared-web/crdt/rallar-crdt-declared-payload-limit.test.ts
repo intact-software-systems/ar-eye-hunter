@@ -7,6 +7,7 @@ import {
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
+import { BrowserCrdtDocumentPersistence } from '@shared-web/browser/crdt/browser-crdt-document-persistence.ts';
 import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
 import type { RallarCrdtDocument, RallarCrdtOpenScope } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import type { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser-rallar-message-sender.ts';
@@ -41,7 +42,7 @@ import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createBrowserMessageSenderFixture, toQueuedMessageAdmission } from '../messages/browser-message-sender-fixture.ts';
@@ -279,6 +280,52 @@ describe('a CRDT edit over the update topic\'s declared limit (A7)', () => {
         expect(requireRallarCrdtUpdate(second)).toMatchObject({ lamport: 2, parents: [firstUpdate.updateId] });
         expect(firstUpdate).toMatchObject({ lamport: 1, parents: [] });
         expect(document.read()).toEqual({ title: 'first', summary: 'second' });
+    });
+});
+
+/**
+ * A local edit's update is protected (encrypted, where the document is) between its build and its apply. Whatever the
+ * page does meanwhile is settled before the edit is applied: an update from elsewhere is the edit's concurrent sibling,
+ * and a close leaves the edit, and every edit queued behind it, unapplied.
+ */
+describe('a CRDT edit whose update is being protected', () => {
+    it('applies a peer\'s update that arrives meanwhile as the edit\'s concurrent sibling, and the next edit names both', async () => {
+        const room: DeclaredLimitReceive[] = [];
+        const pageA = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy(), 'replica-a', room);
+        const pageB = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy(), 'replica-b', room);
+        const documentA = await pageA.openDocument('ws');
+        const documentB = await pageB.openDocument('ws');
+        const protection = holdNextProtection();
+
+        const mineCall = documentA.applyLocal(toTitleEdit('mine'));
+        await protection.entered;
+        const theirs = requireRallarCrdtUpdate(await documentB.applyLocal(toSummaryEdit('theirs')));
+        expect(documentA.read()).toEqual({ summary: 'theirs' });
+        protection.release();
+        const mine = requireRallarCrdtUpdate(await mineCall);
+
+        expect(mine.parents).toEqual([]);
+        expect(documentA.read()).toEqual({ title: 'mine', summary: 'theirs' });
+        const next = requireRallarCrdtUpdate(await documentA.applyLocal(toTitleEdit('next')));
+        expect(next.parents).toEqual([mine.updateId, theirs.updateId].sort());
+    });
+
+    it('a close during the protection leaves the held edit, and the one queued behind it, unapplied', async () => {
+        const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
+        const document = await fixture.openDocument('ws');
+        const protection = holdNextProtection();
+
+        const held = document.applyLocal(toTitleEdit('held'));
+        const queued = document.applyLocal(toSummaryEdit('queued'));
+        await protection.entered;
+        await document.close();
+        protection.release();
+
+        await expect(held).rejects.toThrow('CRDT document is closed.');
+        await expect(queued).rejects.toThrow('CRDT document is closed.');
+        expect(document.read()).toEqual({});
+        expect(document.pendingUpdates()).toEqual([]);
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
     });
 });
 
@@ -523,6 +570,21 @@ describe('a CRDT edit applied before the page knew the declared limit (A7)', () 
         expect(document.failedPendingUpdates()).toEqual([]);
     });
 });
+
+/** Holds the next local update's protection until released; `entered` settles once the edit reaches it. */
+function holdNextProtection(): { readonly entered: Promise<void>; release(): void; } {
+    const entered = Promise.withResolvers<void>();
+    const released = Promise.withResolvers<void>();
+    const protection = vi.spyOn(BrowserCrdtDocumentPersistence.prototype, 'protectUpdate').mockImplementationOnce(
+        async (update) => {
+            entered.resolve();
+            await released.promise;
+            return update;
+        }
+    );
+    onTestFinished(() => protection.mockRestore());
+    return { entered: entered.promise, release: () => released.resolve() };
+}
 
 function toAdmittedCarriers(fixture: DeclaredLimitFixture, typeId: string): ALDeliveryCarrier[] {
     return fixture.admitted.filter((admission) => admission.typeId === typeId).map((admission) => admission.carrier);
