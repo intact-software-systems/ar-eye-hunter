@@ -22,7 +22,6 @@ import {
     type RallarCrdtJsonValue,
     type RallarCrdtMapDeleteOperation,
     type RallarCrdtMapSnapshotSet,
-    type RallarCrdtMutableJsonRecord,
     type RallarCrdtNumberMergePolicy,
     type RallarCrdtNumberSnapshotWrite,
     type RallarCrdtOperation,
@@ -83,6 +82,11 @@ export type RallarCrdtDocumentOptions<TValue = RallarCrdtJsonValue> = Readonly<{
 }>;
 
 type InternalUpdate = RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>;
+
+/** A JSON object still being built: a fresh copy that a materialized value is written into. */
+interface MutableJsonRecord {
+    [key: string]: RallarCrdtJsonValue;
+}
 
 type MaterializedDocument = Readonly<{
     value: RallarCrdtJsonValue;
@@ -1234,8 +1238,8 @@ function materializeMap(
         sets: Map<string, MapSet>;
         deletes: Set<string>;
     }>
-): RallarCrdtMutableJsonRecord {
-    const value: RallarCrdtMutableJsonRecord = {};
+): MutableJsonRecord {
+    const value: MutableJsonRecord = {};
 
     for (const [key, entry] of sortedMapEntries(map)) {
         const liveSets = Array.from(entry.sets.values())
@@ -1720,7 +1724,7 @@ function setJsonValueAtPath(
     }
 
     const root = isPlainRecord(next) ? next : {};
-    let cursor: RallarCrdtMutableJsonRecord = root;
+    let cursor: MutableJsonRecord = root;
 
     for (let index = 0; index < path.length - 1; index += 1) {
         const segment = path[index] ?? '';
@@ -1729,7 +1733,7 @@ function setJsonValueAtPath(
             cursor = child;
         }
         else {
-            const created: RallarCrdtMutableJsonRecord = {};
+            const created: MutableJsonRecord = {};
             cursor[segment] = created;
             cursor = created;
         }
@@ -1748,7 +1752,7 @@ function toRallarCrdtJsonValue<TValue>(value: TValue): RallarCrdtJsonValue {
     return JSON.parse(canonicalRallarCrdtJson(value)) as RallarCrdtJsonValue;
 }
 
-function isPlainRecord(value: RallarCrdtJsonValue | undefined): value is RallarCrdtMutableJsonRecord {
+function isPlainRecord(value: RallarCrdtJsonValue | undefined): value is MutableJsonRecord {
     return (
         !!value &&
         typeof value === 'object' &&
