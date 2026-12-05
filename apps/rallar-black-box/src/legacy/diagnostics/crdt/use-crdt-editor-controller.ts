@@ -230,10 +230,10 @@ export function useCrdtEditorController({
         action: string,
         batch: RallarCrdtOperationBatch
     ): Promise<void> => {
-        setLastBatch(batch);
-        setLastOperationGroupId(batch.operationGroupId);
         await runEditorAction(action, async (document) => {
             const update = requireRallarCrdtUpdate(await document.applyLocal(batch));
+            setLastBatch(batch);
+            setLastOperationGroupId(batch.operationGroupId);
             return {
                 action,
                 updateId: update.updateId,
