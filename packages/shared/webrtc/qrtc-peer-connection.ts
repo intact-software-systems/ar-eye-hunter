@@ -1201,7 +1201,7 @@ export class QRtcPeerConnection {
                     return;
                 }
                 try {
-                    await this.processSignal({ ...capture, pc }, signal);
+                    await this.applySignal({ ...capture, pc }, signal);
                     if (binding && !binding.retired) {
                         this.observeNativeState(binding, 'transport-attached', nativeBatch);
                     }
@@ -1276,7 +1276,7 @@ export class QRtcPeerConnection {
         });
     }
 
-    private async processSignal(capture: QRtcPeerConnection.NativeSignalCapture, signal: QRtcSignal): Promise<void> {
+    private async applySignal(capture: QRtcPeerConnection.NativeSignalCapture, signal: QRtcSignal): Promise<void> {
         if (signal.signalType === QRtcSignalingType.Answer) {
             await this.handleAnswer(capture, signal);
         }
