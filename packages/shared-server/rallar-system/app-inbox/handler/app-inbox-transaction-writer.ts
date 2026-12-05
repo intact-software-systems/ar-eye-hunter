@@ -14,7 +14,7 @@ import {
     AppInboxAttemptDeadlineExceededError,
     AppInboxReservationConflictError,
     toAppInboxCompletionAwaitability,
-    type AppInboxExecutionMetadata
+    type AppInboxAttemptMetadata
 } from '../app-inbox-contracts.ts';
 import { toAppInboxAttemptTimingDetails } from './app-inbox-attempt-timing.ts';
 import type { AppInboxCompletionComputed, AppInboxCompletionFacts } from './app-inbox-completion-computation.ts';
@@ -28,16 +28,16 @@ export type AppInboxHandlerFinalization =
     }>;
 
 export interface AppInboxMutationTransactionWriter {
-    readCompletionFacts(context: AppInboxExecutionMetadata): AppInboxCompletionFacts;
+    readCompletionFacts(context: AppInboxAttemptMetadata): AppInboxCompletionFacts;
 
     writeComputedMutation<Result>(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         computed: AppInboxCompletionComputed<Result>,
         write: PSqlTransactionWrite<void>
     ): Promise<Result>;
 }
 
-/** A write outside an executor-run attempt has no deadline to lose. */
+/** A write outside a handler attempt has no deadline to lose. */
 const UNBOUNDED_ATTEMPT_DEADLINE: ClaimableDeadlineClaim = { tryClaim: () => true, isExpired: () => false };
 
 export namespace AppInboxTransactionWriter {
@@ -73,16 +73,16 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
     }
 
     /** The attempt's transaction claims the deadline just before it commits; a lost claim rolls the attempt back. */
-    begin(context: AppInboxExecutionMetadata, deadline: ClaimableDeadlineClaim): void {
+    begin(context: AppInboxAttemptMetadata, deadline: ClaimableDeadlineClaim): void {
         this.finalizationByContext.set(context, { state: 'pending' });
         this.deadlineByContext.set(context, deadline);
     }
 
-    read(context: AppInboxExecutionMetadata): AppInboxHandlerFinalization {
+    read(context: AppInboxAttemptMetadata): AppInboxHandlerFinalization {
         return this.finalizationByContext.get(context) ?? { state: 'pending' };
     }
 
-    readCompletionFacts(context: AppInboxExecutionMetadata): AppInboxCompletionFacts {
+    readCompletionFacts(context: AppInboxAttemptMetadata): AppInboxCompletionFacts {
         return this.readEntryCompletionFacts(context.entry);
     }
 
@@ -96,7 +96,7 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
     }
 
     async writeComputedMutation<Result>(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         computed: AppInboxCompletionComputed<Result>,
         write: PSqlTransactionWrite<void>
     ): Promise<Result> {
@@ -105,7 +105,7 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
     }
 
     async writeComputedTerminalFailure<Result>(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         computed: AppInboxCompletionComputed<Result>
     ): Promise<void> {
         await this.writeFinalizedMutation(context, computed, async () => {});
@@ -146,7 +146,7 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
     }
 
     private async writeFinalizedMutation<DurableResult>(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         computed: AppInboxCompletionComputed<DurableResult>,
         write: PSqlTransactionWrite<void>
     ): Promise<void> {
@@ -169,7 +169,7 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
         );
     }
 
-    private ensurePending(context: AppInboxExecutionMetadata): void {
+    private ensurePending(context: AppInboxAttemptMetadata): void {
         const current = this.finalizationByContext.get(context);
         if (current?.state === 'transaction-finalized') {
             throw new Error('App inbox handler context is already finalized');
@@ -180,7 +180,7 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
     }
 
     private async inTransaction<ReturnResult>(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         details: RallarTimingDetails,
         write: PSqlTransactionWrite<ReturnResult>
     ): Promise<ReturnResult> {
@@ -216,7 +216,7 @@ export class AppInboxTransactionWriter implements AppInboxMutationTransactionWri
             : this.database;
     }
 
-    private toTimingDetails(context: AppInboxExecutionMetadata): RallarTimingDetails {
+    private toTimingDetails(context: AppInboxAttemptMetadata): RallarTimingDetails {
         return toAppInboxAttemptTimingDetails(
             context.enqueue,
             context.entry,
