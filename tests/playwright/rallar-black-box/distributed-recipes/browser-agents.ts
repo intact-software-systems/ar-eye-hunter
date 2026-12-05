@@ -326,17 +326,17 @@ export async function openScriptedControlAgent(
 
         function cleanup() {
             clearTimeout(timeout);
-            socket.removeEventListener('open', handleOpen);
-            socket.removeEventListener('error', handleError);
+            socket.removeEventListener('open', onOpen);
+            socket.removeEventListener('error', onError);
         }
 
-        function handleOpen() {
+        function onOpen() {
             socket.send(JSON.stringify(toScriptedRegistration(input, Date.now())));
             cleanup();
             resolve();
         }
 
-        function handleError() {
+        function onError() {
             cleanup();
             reject(new Error(`Scripted control agent ${input.agentId} WebSocket failed.`));
         }
@@ -346,8 +346,8 @@ export async function openScriptedControlAgent(
             socket.close();
             reject(new Error(`Scripted control agent ${input.agentId} did not open.`));
         }, SCRIPTED_CONTROL_AGENT_OPEN_TIMEOUT_MS);
-        socket.addEventListener('open', handleOpen);
-        socket.addEventListener('error', handleError);
+        socket.addEventListener('open', onOpen);
+        socket.addEventListener('error', onError);
     });
     return socket;
 }
