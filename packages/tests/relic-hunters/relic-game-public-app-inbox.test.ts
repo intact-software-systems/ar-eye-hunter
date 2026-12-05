@@ -191,7 +191,7 @@ describe('Relic public application AppInbox', () => {
         try {
             fixture.appInbox.stop();
             let proposals = 0;
-            await expect(fixture.inbox.execute(fixture.command, async () => {
+            await expect(fixture.inbox.writeCommandUntilCompletion(fixture.command, async () => {
                 proposals += 1;
                 return createRelicGame(fixture.ref.groupId, fixture.ref.groupId, fixture.nowEpochMs);
             })).rejects.toMatchObject({ failure: { code: 'app-inbox-lifecycle-rejected', status: 503 } });
