@@ -41,7 +41,7 @@ export type MeshAlgorithmRunner = (
     input: InsertToMeshInputDto
 ) => InsertToMeshComputedDto;
 
-export type ProcessGroupUpdateMeshDeps = {
+export type GroupMeshDependencies = {
     insertMeshAlgorithmTimed: MeshAlgorithmRunner;
 };
 
@@ -53,14 +53,14 @@ export type UpdateGroupMeshInputDto = {
     globalGraph: WeightedGraph;
     fifoSteiner: ReadonlySet<string>;
     globalArgs: GlobalMeshArgs;
-    deps: ProcessGroupUpdateMeshDeps;
+    deps: GroupMeshDependencies;
 };
 
 export type CreateGroupMeshInputDto = {
     group: GroupSnapshot;
     globalGraph: WeightedGraph;
     globalArgs: GlobalMeshArgs;
-    deps: ProcessGroupUpdateMeshDeps;
+    deps: GroupMeshDependencies;
     maxDegree?: number;
     orderMemberSessionIds?: (
         memberSessionIds: readonly VertexId[],
@@ -78,7 +78,7 @@ export type CreateGroupMeshComputedDto = {
     reason?: string;
 };
 
-export type ProcessGroupUpdateMeshResult = {
+export type UpdateGroupMeshComputedDto = {
     input: UpdateGroupMeshInputDto;
     elapsedMs: number;
     reconfigured: boolean;
@@ -185,7 +185,7 @@ export function createGroupMesh(
 
 export function updateGroupMesh(
     input: UpdateGroupMeshInputDto
-): ProcessGroupUpdateMeshResult {
+): UpdateGroupMeshComputedDto {
     const started = performance.now();
     const memberSessionIds = readGroupMemberSessionIds(input.group);
 
