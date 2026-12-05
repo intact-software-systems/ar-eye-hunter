@@ -302,6 +302,26 @@ describe('Browser transport cleanup', () => {
         expect(fixture.ends).toEqual([{ kind: 'connection-replaced' }]);
     });
 
+    it('refuses a connect an operation starts after its socket was replaced, until the application connects again', async () => {
+        const fixture = createReplaceableConnection();
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
+        closeSocket(fixture, { code: 1000, reason: 'connection-replaced' });
+        await vi.waitFor(() => expect(fixture.runtime.readConnectState()).toBe('idle'));
+
+        await expect(fixture.connection.connect(toConnectionInput(fixture.middleware.session, 'operation')))
+            .rejects.toThrow('Rallar is not connected. Call rallar.connect() first.');
+        expect(mocks.initialiseMiddleware).toHaveBeenCalledTimes(1);
+        expect(fixture.runtime.readConnectState()).toBe('idle');
+
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
+        closeSocket(fixture, { code: 1006, reason: '' });
+        await fixture.connection.disconnect();
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session, 'operation'));
+
+        expect(mocks.initialiseMiddleware).toHaveBeenCalledTimes(3);
+        expect(fixture.runtime.readConnectState()).toBe('connected');
+    });
+
     it('tells a ws lifecycle subscriber that arrived after connect the replaced socket\'s close, then disconnected', async () => {
         const fixture = createReplaceableConnection();
         const wsController = new BrowserRallarWsController({
@@ -1179,9 +1199,13 @@ function toInitOptions(): BrowserTransportInitOptions {
     };
 }
 
-function toConnectionInput(session: AuthSession): RallarSessionConnectionInput {
+function toConnectionInput(
+    session: AuthSession,
+    requestedBy: RallarSessionConnectionInput['requestedBy'] = 'application'
+): RallarSessionConnectionInput {
     return {
         rtcCaptureConfiguration: { mode: 'off', origin: 'product-default' },
+        requestedBy,
         session,
         scope: undefined,
         operationOptions: {},

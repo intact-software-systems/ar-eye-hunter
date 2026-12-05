@@ -1,9 +1,10 @@
 import { toAuthSessionKey } from '@shared-web/browser/auth/to-auth-session-key.ts';
 import type { RallarConnectionRuntimePort } from '@shared-web/browser/composition/browser-facade-runtime-state.ts';
-import type {
-    BrowserTransportInitOptions,
-    BrowserTransportRuntime,
-    BrowserTransportRuntimePort
+import {
+    RALLAR_NOT_CONNECTED_MESSAGE,
+    type BrowserTransportInitOptions,
+    type BrowserTransportRuntime,
+    type BrowserTransportRuntimePort
 } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { reportBrowserConnectionCleanupFailure } from '@shared-web/browser/connection/close-browser-transport-resources.ts';
 import { createBrowserConnectionReservation } from '@shared-web/browser/connection/create-browser-connection-reservation.ts';
@@ -39,6 +40,11 @@ import { isConnectionReplacedClose } from '@shared/websocket/is-connection-repla
 
 export interface RallarSessionConnectionInput {
     readonly rtcCaptureConfiguration: RtcSignalingDiagnostics.CaptureConfiguration;
+    /**
+     * `application` for `rallar.connect()`; `operation` for a connect an operation starts on demand, which a connect
+     * another page of the session replaced refuses until the application connects again.
+     */
+    readonly requestedBy: 'application' | 'operation';
     readonly session: AuthSession;
     readonly scope: StateScope | undefined;
     readonly operationOptions: RallarOperationOptions;
@@ -91,6 +97,8 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
     private acceptingConnection = false;
     private stopClockObservation: (() => void) | undefined;
     private stopReplacementObservation: (() => void) | undefined;
+    /** Set when a connect ends as replaced: an operation's connect would replace the page that replaced it. */
+    private replacedUntilApplicationConnects = false;
     private readonly input: BrowserSessionConnectionLifecycle.Input;
 
     public constructor(input: BrowserSessionConnectionLifecycle.Input) {
@@ -141,7 +149,11 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         if (this.connectionPromise) {
             return await waitForRallarOperation(this.connectionPromise, input.operationOptions);
         }
+        if (input.requestedBy === 'operation' && this.replacedUntilApplicationConnects) {
+            throw new Error(RALLAR_NOT_CONNECTED_MESSAGE);
+        }
 
+        this.replacedUntilApplicationConnects = false;
         this.rtcCaptureConfiguration = Object.freeze({ ...input.rtcCaptureConfiguration });
         const storage = input.diagnosticsPorts.storage;
         const middlewareOptions = {
@@ -318,6 +330,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
 
     private cleanupConnection(middleware: ApiMiddleware | undefined, end: RallarConnectionEnd): void {
         this.lifecycleIsDisconnected = true;
+        this.replacedUntilApplicationConnects = end.kind === 'connection-replaced';
         this.stopClockObservation?.();
         this.stopClockObservation = undefined;
         this.stopReplacementObservation?.();
