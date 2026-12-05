@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
@@ -38,7 +38,8 @@ const POLICY: RallarServerWsTopicPolicy = {
         { topicId: 'room.live-feed', participation: 'members', fanout: 'live-only' },
         { topicId: 'room.silent-feed', participation: 'members', fanout: 'none' }
     ],
-    proxyRoutes: [{ from: { typeId: 'stored.v1' }, fanout: 'outbox', suppressDefaultFanout: false }]
+    proxyRoutes: [{ from: { typeId: 'stored.v1' }, fanout: 'outbox', suppressDefaultFanout: false }],
+    maxPayloadBytes: 65_536
 };
 
 /** The same server with no implicit user topic, and a granted topic id that declares one type: much is peer-only. */
@@ -59,6 +60,10 @@ const LIMIT_POLICY: RallarServerWsTopicPolicy = {
 };
 /** Sixteen bytes in UTF-8 once serialized: exactly at the declared limits. */
 const AT_LIMIT = 'abcdefghijklmn';
+/** The same server with its own payload limit lowered under the page's, binding every topic it carries that declares none. */
+const ROUTER_LIMIT_POLICY: RallarServerWsTopicPolicy = { ...POLICY, maxPayloadBytes: 1_024 };
+/** Two thousand bytes in UTF-8 once serialized: over the WS server's own limit, under the page's. */
+const OVER_ROUTER_LIMIT = 'x'.repeat(1_998);
 const LIVE_POLICY: ALPublicationPolicy = { cadenceMs: 500, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } };
 
 /** The first leg of each strategy the page can start a room send on; `rtc-with-ws-fallback` hands over to WS. */
@@ -223,11 +228,14 @@ describe('the send-time decision: the page asks the advertised topic policy befo
             const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
             const message = withResource(toRoomSend(fixture, 'room.capped-feed'), `${AT_LIMIT}o`);
 
+            const readRefusalDetails = watchRefusalDetails(fixture);
+
             expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(readRefusalDetails()).toEqual(['The payload is over its topic\'s declared limit.']);
             expect(fixture.admitted).toEqual([]);
         });
 
-        it('carries a send exactly at the limit, and one over it on a topic that declares none', async () => {
+        it('carries a send exactly at the limit, and one over it on a topic that declares none, under the WS server\'s own limit', async () => {
             const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
             const sends = [
                 withResource(toRoomSend(fixture, 'room.capped-feed'), AT_LIMIT),
@@ -275,6 +283,39 @@ describe('the send-time decision: the page asks the advertised topic policy befo
         });
     });
 
+    describe.each(LEGS)('the WS server\'s own payload limit, starting on $name', (leg) => {
+        it('refuses a send over the WS server\'s own limit on a topic that declares none, as oversized, on every carrier, with no hand-over', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: ROUTER_LIMIT_POLICY, permissions: undefined });
+            const message = withResource(toRoomSend(fixture, 'room.implicit-feed'), OVER_ROUTER_LIMIT);
+
+            const readRefusalDetails = watchRefusalDetails(fixture);
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(readRefusalDetails()).toEqual(['The payload is over the WS server\'s own limit.']);
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('refuses the same on a declared topic that states no limit', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: ROUTER_LIMIT_POLICY, permissions: undefined });
+            const message = withResource(toRoomSend(fixture, 'room.live-feed'), OVER_ROUTER_LIMIT);
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('carries over RTC a send over the WS server\'s own limit on a topic the server does not carry', async () => {
+            const fixture = createTopicPolicyDispatchFixture({
+                policy: { ...ROUTER_LIMIT_POLICY, allowImplicitUserTopics: false },
+                permissions: undefined
+            });
+            const message = withResource(toRoomSend(fixture, 'app.peer-only'), OVER_ROUTER_LIMIT);
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' }))
+                .toMatchObject(leg.carrier === 'ws' ? toRefused('unsupported') : { state: 'queued' });
+            expect(fixture.admitted).toEqual(leg.carrier === 'ws' ? [] : ['rtc']);
+        });
+    });
+
     describe('the WS-first strategy, ws-then-rtc', () => {
         const wsThenRtc: TopicPolicyLeg = { name: 'ws-then-rtc', carrier: 'ws', canFallback: true };
 
@@ -298,6 +339,14 @@ describe('the send-time decision: the page asks the advertised topic policy befo
         it('does not hand to RTC a send over its topic\'s declared limit', async () => {
             const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
             const message = withResource(toRoomSend(fixture, 'room.capped-feed'), `${AT_LIMIT}o`);
+
+            expect(await readDispatched(fixture, { message, leg: wsThenRtc, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('does not hand to RTC a send over the WS server\'s own limit', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: ROUTER_LIMIT_POLICY, permissions: undefined });
+            const message = withResource(toRoomSend(fixture, 'room.implicit-feed'), OVER_ROUTER_LIMIT);
 
             expect(await readDispatched(fixture, { message, leg: wsThenRtc, access: 'members' })).toMatchObject(toRefused('oversized'));
             expect(fixture.admitted).toEqual([]);
@@ -377,6 +426,15 @@ function toRefused(reason: string): object {
         state: 'rejected',
         evidence: { attempts: [], carrierFallback: undefined, failure: { kind: 'refused', reason } }
     };
+}
+
+/** Reads the detail of each refused admission the dispatch records from now on; a lifecycle states none. */
+function watchRefusalDetails(fixture: TopicPolicyDispatchFixture): () => string[] {
+    const record = vi.spyOn(fixture.deliveries, 'record');
+    return () =>
+        record.mock.calls.flatMap(([settlement]) =>
+            settlement.kind === 'admission' && settlement.verdict.kind === 'refused' ? [settlement.verdict.detail] : []
+        );
 }
 
 async function readDispatched(

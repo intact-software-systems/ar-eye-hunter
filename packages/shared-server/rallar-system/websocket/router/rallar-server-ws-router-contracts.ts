@@ -221,6 +221,10 @@ export interface RallarServerWsProxyRule<T extends RallarServerWsPayload> {
 }
 
 export interface RallarServerWsRouterOptions {
+    /**
+     * The router's own payload limit, which binds a carried topic whose declaration names none and is advertised in
+     * its topic policy: a finite number of bytes at or above 0, else construction throws. Absent: 64 KiB.
+     */
     readonly maxPayloadBytes?: number;
     readonly sendNacks?: boolean;
     readonly allowImplicitUserTopics?: boolean;

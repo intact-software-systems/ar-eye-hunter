@@ -14,7 +14,8 @@ const POLICY = {
     proxyRoutes: [
         { from: { typeId: 'move.v1' }, fanout: 'outbox', suppressDefaultFanout: false },
         { from: { topicId: 'app.chat' }, suppressDefaultFanout: true }
-    ]
+    ],
+    maxPayloadBytes: 65_536
 } as const satisfies RallarServerWsTopicPolicy;
 
 describe('decodeRallarServerWsTopicPolicy', () => {
@@ -27,9 +28,23 @@ describe('decodeRallarServerWsTopicPolicy', () => {
                 proxyRoutes: []
             }).right
         ).toStrictEqual({ ...POLICY, topics: [POLICY.topics[0]], proxyRoutes: [] });
+        expect(decodeRallarServerWsTopicPolicy({ ...POLICY, scope: 'room', maxMessageBytes: 1 }).right).toStrictEqual(POLICY);
     });
 
-    it('decodes a policy that states no payload limit, as a server from before the limit was advertised sends', () => {
+    it.each<[string, ApiJsonObject]>([
+        ['no', omitPolicyMaxPayloadBytes()],
+        ['a string', { ...POLICY, maxPayloadBytes: '65536' }],
+        ['a null', { ...POLICY, maxPayloadBytes: null }],
+        ['a negative', { ...POLICY, maxPayloadBytes: -1 }],
+        ['a non-finite', { ...POLICY, maxPayloadBytes: Number.POSITIVE_INFINITY }]
+    ])('refuses a policy that states %s WS server limit, naming maxPayloadBytes', (_, value) => {
+        const decoded = decodeRallarServerWsTopicPolicy(value);
+
+        expect(decoded.right).toBeUndefined();
+        expect(decoded.left).toMatch(/maxPayloadBytes/);
+    });
+
+    it('decodes a topic that states no payload limit, as a declaration that names none', () => {
         const policy = { ...POLICY, topics: [POLICY.topics[0], { ...POLICY.topics[1], maxPayloadBytes: undefined }] };
 
         expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right)
@@ -91,5 +106,10 @@ function withRoute(route: ApiJsonValue): ApiJsonObject {
 
 function omitMaxPayloadBytes(topic: RallarServerWsTopicPolicy.Topic): RallarServerWsTopicPolicy.Topic {
     const { maxPayloadBytes: _omitted, ...rest } = topic;
+    return rest;
+}
+
+function omitPolicyMaxPayloadBytes(): ApiJsonObject {
+    const { maxPayloadBytes: _omitted, ...rest } = POLICY;
     return rest;
 }

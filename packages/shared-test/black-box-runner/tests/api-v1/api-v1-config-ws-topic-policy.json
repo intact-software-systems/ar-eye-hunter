@@ -28,6 +28,7 @@
           "wsTopicPolicy": {
             "defaultFanout": "live-only",
             "allowImplicitUserTopics": true,
+            "maxPayloadBytes": 65536,
             "topics": [
               { "topicId": "room.bb-granted-feed", "participation": "granted", "fanout": "outbox" },
               {

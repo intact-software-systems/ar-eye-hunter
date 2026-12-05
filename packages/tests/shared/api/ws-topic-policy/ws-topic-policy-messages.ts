@@ -8,7 +8,8 @@ export const NO_DECLARATIONS: RallarServerWsTopicPolicy = {
     defaultFanout: 'live-only',
     allowImplicitUserTopics: true,
     topics: [],
-    proxyRoutes: []
+    proxyRoutes: [],
+    maxPayloadBytes: 65_536
 };
 
 /** An at-least-once world broadcast on the topic and type. */

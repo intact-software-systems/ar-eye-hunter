@@ -25,7 +25,10 @@ export namespace RallarServerWsTopicDeclarations {
         readonly participation: RallarServerWsTopicParticipation;
         /** Absent: the declarations' `defaultFanout`. */
         readonly fanout?: RallarServerWsFanout;
-        /** The payload resource's UTF-8 byte limit, binding every carrier. Absent: the declaration names none. */
+        /**
+         * The payload resource's UTF-8 byte limit, binding every carrier. Absent: the declaration names none, and the
+         * declarations' own `maxPayloadBytes` binds it.
+         */
         readonly maxPayloadBytes?: number;
     }
 
@@ -42,11 +45,14 @@ export interface RallarServerWsTopicDeclarations {
     readonly allowImplicitUserTopics: boolean;
     readonly topics: readonly RallarServerWsTopicDeclarations.Topic[];
     readonly proxyRoutes: readonly RallarServerWsTopicDeclarations.ProxyRoute[];
+    /** The WS server's own payload limit: the UTF-8 byte limit of a carried topic whose declaration names none. */
+    readonly maxPayloadBytes: number;
 }
 
 /**
  * The WS server's topic policy as plain data, with no callback, producer list or scope: what a client reads to ask
- * the server's own topic-policy rules before it sends. Each topic states its resolved fanout and any declared limit.
+ * the server's own topic-policy rules before it sends. It states the server's own payload limit, and each topic its
+ * resolved fanout and any declared limit.
  */
 export namespace RallarServerWsTopicPolicy {
     export interface Topic extends RallarServerWsTopicDeclarations.Topic {

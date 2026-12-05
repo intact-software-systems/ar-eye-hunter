@@ -69,6 +69,7 @@ test('/api/config states the WS topic policy as declared when the request is ans
         const { wsTopicPolicy } = await (await server.app.request('/api/config')).json();
 
         assert.deepEqual(wsTopicPolicy, server.rallar.ws.getTopicPolicy());
+        assert.equal(wsTopicPolicy.maxPayloadBytes, 65_536);
         assert.deepEqual(
             wsTopicPolicy.topics.filter((topic: { topicId: string; }) => !topic.topicId.endsWith('.crdt')),
             [

@@ -79,7 +79,17 @@ describe('the /api/config boundary decoder', () => {
         const { wsTopicPolicy: _wsTopicPolicy, ...olderServer } = SERVED;
 
         expect(decodeApiConfigResponse(olderServer, API_URL).left).toBe(
-            'The /api/config response states no valid wsTopicPolicy: The WS topic policy states no defaultFanout or allowImplicitUserTopics.'
+            'The /api/config response states no valid wsTopicPolicy: ' +
+                'The WS topic policy states no defaultFanout, allowImplicitUserTopics or maxPayloadBytes.'
+        );
+    });
+
+    it('refuses a WS topic policy that states no WS server payload limit, as from a server that predates it', () => {
+        const { maxPayloadBytes: _maxPayloadBytes, ...olderPolicy } = NO_DECLARATIONS;
+
+        expect(decodeApiConfigResponse({ ...SERVED, wsTopicPolicy: olderPolicy }, API_URL).left).toBe(
+            'The /api/config response states no valid wsTopicPolicy: ' +
+                'The WS topic policy states no defaultFanout, allowImplicitUserTopics or maxPayloadBytes.'
         );
     });
 

@@ -1,5 +1,6 @@
 import { Either } from '../../resilience/Either.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../api-json-value.ts';
+import { isRallarServerWsPayloadLimit } from './is-rallar-server-ws-payload-limit.ts';
 import {
     RALLAR_SERVER_WS_FANOUTS,
     RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS,
@@ -12,9 +13,11 @@ import {
 export function decodeRallarServerWsTopicPolicy(value: ApiJsonValue): Either<string, RallarServerWsTopicPolicy> {
     if (
         !isApiJsonObject(value) || !isFanout(value.defaultFanout) ||
-        typeof value.allowImplicitUserTopics !== 'boolean'
+        typeof value.allowImplicitUserTopics !== 'boolean' || !isRallarServerWsPayloadLimit(value.maxPayloadBytes)
     ) {
-        return Either.ofLeft('The WS topic policy states no defaultFanout or allowImplicitUserTopics.');
+        return Either.ofLeft(
+            'The WS topic policy states no defaultFanout, allowImplicitUserTopics or maxPayloadBytes.'
+        );
     }
     const topics = decodeEach(value.topics, decodeTopic);
     const proxyRoutes = decodeEach(value.proxyRoutes, decodeProxyRoute);
@@ -30,7 +33,8 @@ export function decodeRallarServerWsTopicPolicy(value: ApiJsonValue): Either<str
         defaultFanout: value.defaultFanout,
         allowImplicitUserTopics: value.allowImplicitUserTopics,
         topics,
-        proxyRoutes
+        proxyRoutes,
+        maxPayloadBytes: value.maxPayloadBytes
     });
 }
 

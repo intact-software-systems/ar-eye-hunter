@@ -134,6 +134,10 @@ it('describes the WS topic policy on /api/config exactly as the server states it
         .toBe(true);
     expect(withPolicy({ ...wsTopicPolicy, defaultFanout: 'stored' })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, allowImplicitUserTopics: 'true' })).toBe(false);
+    const { maxPayloadBytes: _maxPayloadBytes, ...withoutServerLimit } = wsTopicPolicy;
+    expect(withPolicy(withoutServerLimit)).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, maxPayloadBytes: '65536' })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, maxPayloadBytes: -1 })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, participation: 'all' }] })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, fanout: undefined }] })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, maxPayloadBytes: 1_024 }] })).toBe(true);
