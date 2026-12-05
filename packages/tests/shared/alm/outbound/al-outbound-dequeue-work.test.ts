@@ -9,7 +9,7 @@ import {
 
 import { createRallarALOutboundDequeueTiming, toALOutboundDequeueTimingEvents } from '@shared-server/rallar-system/observability/al-outbound-dequeue-timing.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import { newALReceiptControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALAdmissionClientRecord, decodeALOutboundMessageVersion } from '@shared/alm/al-admission-value-validation.ts';
@@ -1628,9 +1628,9 @@ async function readMixedBatchMessageVersion(stores: OutboundTestStores, message:
 /** The server's terminal receipt `msgId` of the message `subjectMsgId`. */
 function createDequeuedReceipt(msgId = 'dequeued-receipt', subjectMsgId = 'subject'): ALMessage {
     return {
-        ...newALReceiptControlMessage(
-            { v: 4, msgId, senderId: 'server', ts: Date.now(), traceId: 'trace-al-outbound-dequeue-work' },
-            {
+        ...newALServerControlMessage({ v: 4, msgId, senderId: 'server', ts: Date.now(), traceId: 'trace-al-outbound-dequeue-work' }, {
+            type: 'receipt',
+            payload: {
                 msgId: subjectMsgId,
                 originPeerId: 'origin',
                 phase: 'complete',
@@ -1640,7 +1640,7 @@ function createDequeuedReceipt(msgId = 'dequeued-receipt', subjectMsgId = 'subje
                 snapshotVersion: 7,
                 observedAtEpochMs: 1000
             }
-        ),
+        }),
         constraints: { expiresAtMs: Date.now() + 30_000 }
     };
 }

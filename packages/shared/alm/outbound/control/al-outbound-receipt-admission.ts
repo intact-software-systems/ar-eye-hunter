@@ -23,7 +23,6 @@ import {
     isALOutboundTerminalReceipt,
     toALOutboundReceiptMutation,
     toALOutboundReceiptSettlement,
-    toALOutboundReceiptTrackMutations,
     validateALOutboundReceiptAdmission,
     type ALOutboundReceiptAdmissionRead,
     type ALOutboundReceiptWrite
@@ -44,10 +43,8 @@ export interface ALOutboundReceiptAdmissionDependencies<TPrepared> {
 
 /**
  * A server receipt moving a receipt row: at the origin, and at the WS server for its own pending row of
- * an outbox-fanned message. At a browser origin whose carriers share their heads, an `admitted` receipt
- * also moves the recipients it names on the shared head and resolves the room floor (S4ii-R7). One
- * conditional commit fenced on the message's version, and on the origin's version only when it reads those shared-head
- * rows (ruling 26); a conflict starts a fresh read, and the few attempts
+ * an outbox-fanned message. The shared head's positions are the ordering report's to move, not a receipt's. One
+ * conditional commit fenced on the message's version; a conflict starts a fresh read, and the few attempts
  * bound a receipt racing the origin's own writes. A receipt that runs out of them is retained as work and
  * replayed until its deadline, since the row would otherwise keep waiting on acknowledgements the receipt
  * already counted.
@@ -161,7 +158,7 @@ export class ALOutboundReceiptAdmission<TPrepared> {
 }
 
 /**
- * The receipt's row and the shared-head rows it moves, and, when the sender still waits on the server to first answer
+ * The receipt's row, and, when the sender still waits on the server to first answer
  * for the message, the end of that wait and its timer: any receipt proves the server has the message. A terminal
  * receipt also ends the message: its row stays as the final snapshot, its timer and repair count go, and its sent row
  * is marked.
@@ -188,12 +185,10 @@ function toReceiptCommitBundle<TPrepared>(
     return {
         senderId: receipt.originPeerId,
         expectedVersion: read.clientRecord?.version,
-        // Only the shared-head positions an admitted receipt answers are rows the sender's other messages share.
-        fencesSender: read.trackPositions !== undefined,
+        fencesSender: false,
         message: toALOutboundMessageFence(receipt, read.messageVersion, stored?.reference.expiresAtMs),
         mutations: [
             toALOutboundReceiptMutation(write, receipt),
-            ...toALOutboundReceiptTrackMutations(read.trackPositions, write),
             ...waitEnd,
             ...messageEnd
         ],

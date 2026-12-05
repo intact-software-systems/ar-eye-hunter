@@ -282,15 +282,32 @@ This is browser storage, not a server write. The resumed send's outcome surface 
 ## 5. What stays a stated limit, and why
 
 1. **A cross-instance drop between ingress and send.** In a cluster, a recipient on an instance other than the dequeuing
-   one, which that instance drops, still reads a gap that stalls until D713's hold or resync. Only the dequeuing instance
-   reports its drops. Closing it needs one report per instance, a fan-in the server does not have.
+   one, which that instance drops, still reads a gap that stalls until D713's hold or resync. The report names the
+   dequeuing instance's drops alone; every instance that holds the origin's socket sends that same report from the row's
+   cluster notice (ruling 12). Closing it needs one report per instance, a fan-in the server does not have.
 2. **The report wait bound.** An RTC frame sent after `AL_ORDERING_REPORT_WAIT_MS` without a report stamps the floor. A
    left-out recipient then holds for up to 10.5 s (D713). This happens only when the origin's WS socket is down at that
    moment.
 3. **A lost report.** The report is live (Q2). An origin whose socket closes before it lands keeps that sequence on the
-   floor until the row expires, which is today's W2 for that one sequence.
+   floor until its message expires (each floor entry carries its own expiry), which is today's W2 for that one
+   sequence. The cost is bounded: the first RTC send on the track to wait the sequence out waits the full 1 s (limit 2)
+   and remembers it, so later sends on the track wait only for a pending sequence above it. It remembers only what its
+   first read found pending: a sequence minted during its wait had less than the bound, and the next send waits for it. A lost report costs one
+   1 s wait per lost sequence, not one per RTC send, while the page holds the record (the last 256 tracks that waited
+   one out; past that a track's next send waits once more).
 4. **A frozen recipient that never connects** stays expected on both carriers. It is R3's presence question, not parity.
 5. **A resumed send outside the deadline** ends as today. D56's deadline rule applies after a reload too.
+6. **An audience past a control's entry limit.** A report carries its audience as a control collection, bounded at
+   `collectionEntries` (256). A row whose audience, its origin left out, is larger gets no report, and nothing fails:
+   the publication stands, and the origin's bounded wait (limits 2 and 3) covers the missing report. The origin cannot
+   tell such a room from a lost report, so in a room over 256 every WS-leg sequence that an own RTC send on its track
+   follows costs that send the full 1 s wait once (limit 3), and the RTC record then stamps the floor (limit 2).
+7. **A congested fallback leg waits before RTC refuses it.** An own sequenced room send's RTC leg takes its track's turn
+   and the report wait (P2) before its admission plans it, and only that plan reads backpressure (D184). A leg the plan
+   then refuses as `congested` has waited up to `AL_ORDERING_REPORT_WAIT_MS` (1 s) behind a pending report first.
+   Judging congestion before the turn needs the plan's own next hops and its congestion policy (and spends a scripted
+   backpressure fault's count), so it would plan every such send twice; the wait applies only while a report is
+   pending on the track.
 
 ## 6. The lane family: `hand-over`
 
@@ -488,7 +505,6 @@ Each question is recorded with the words it was asked in, the options offered, a
     - Answer: "Share one memory backend (Recommended)".
     - Both carriers' volatile pairs of one session use one memory backend, so the latest-value row is shared on the
       volatile lane as it is on the durable one. Slice 1 builds it.
-
 11. 2026-12-03, a question from slice 1's sixth fix round, first decided under the maintainer's overnight instruction
     of 2026-12-02 and confirmed by the maintainer on 2026-12-03. Asked: "Fallback continuity slice 1 (#1006), fix round 6. Every WS-leg send now states
     the origin's word, plain `ws` sends included. A send whose sequence the application set past the track's head (1,
@@ -513,7 +529,124 @@ Each question is recorded with the words it was asked in, the options offered, a
       sequence.
     - Answer: "Skipping send: no word (Recommended)".
     - That is the option recorded above as "A skipping send states no word (Recommended)", as built.
-12. 2026-12-03, the registry entry of slice 1 (#1006), put by the controller session to the maintainer. Numbered 16
+12. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+    maintainer on 2026-12-03. Question: "T1
+    slice 2 (#1030). In a cluster one instance dequeues a WS-leg row, and that instance rarely holds the origin's
+    socket. The report is live only (ruling 2), so it cannot go through the control outbox, which writes a row. Where
+    should the report be sent from?"
+    - Options:
+      - "Every instance, from the row's cluster notice (Recommended)": the dequeuing instance sends it to a local
+        origin socket after its dequeue commit, and every instance that receives the row's notice sends it from the
+        notice's own judgement (`droppedSessionIds`), so whichever instance holds the origin's socket delivers it.
+      - "The dequeuing instance alone": a report is lost whenever the origin is on another instance, so every later
+        RTC send on that track waits the full 1 s and then stamps the floor.
+      - "A written control row": writes outside AppInbox; departs from ruling 2.
+    - Taken: "Every instance, from the row's cluster notice". `queue-box-pub-sub-bridge.ts`
+      (`sendRemoteQueueBoxOutboxEntry`) calls `WsQueueBoxServerService.sendOrderingReport`. One control id per row
+      (`al-ordering-report:<fnv1a64(origin, msgId)>`), so a repeat is the same report and moves nothing.
+    - Cost if wrong: a cluster bridge that sends a control it did not dequeue; reverting it is one call, and the
+      reports then reach only an origin on the dequeuing instance.
+    - Answer: "Every instance (Recommended)", the option recorded above as "Every instance, from the row's cluster
+      notice (Recommended)", as built.
+13. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+    maintainer on 2026-12-03. Question: "T1
+    slice 2 (#1030). Ruling 1 says the browser asks for the report on every ordered room send its WS leg carries under
+    `rtc-with-ws-fallback`. But every WS first admission of a sequenced room send on a shared head (plain `ws` and
+    `ws-then-rtc` too) adds its sequence to the room floor, and only a report takes it off. Which sends should ask?"
+    - Options:
+      - "Every WS-leg copy that states the origin's word (Recommended)": the flag rides beside
+        `originPriorSeqByRecipient` and `carrierPriorSeq` (`toALOutboundOriginOrdering`), so every send that adds
+        itself to the floor asks; costs one live control per such row.
+      - "Only under the strategy": a plain `ws` or `ws-then-rtc` send adds itself to the floor and is never taken off
+        until its message expires, so each RTC send on its track waits the full 1 s (P2) and stamps the floor.
+      - "Keep `unreceiptedSeq` for sends that ask no report": keeps two floor rules; the W2 stall stays for them.
+    - Taken: "Every WS-leg copy that states the origin's word", wider than ruling 1's wording.
+    - Measured cost at the origin (fix round, 2026-12-03): each report is one control admission and one sender-fenced
+      commit writing a position row per reached recipient. A focused benchmark of ordered plain `ws` sends (`ack:
+      'none'`, 4 tracks, a 14-recipient audience, the report 20 ms after each admission) found:
+      - memory store, 400 sends at about 400/s: 800 commits instead of 400, no conflict, send admission p50/p95 0.9/1.2
+        ms on slice 2 with reports against 0.9/1.3 ms on slice 1;
+      - IndexedDB (fake-indexeddb), 100 sends at 50/s: about 70 sender-fence conflicts per 100 sends (none without
+        reports), every report committed, send admission p50/p95/p99 3.2/6.4/17.3 ms against 3.1/4.8/17.2 ms on slice
+        1;
+      - IndexedDB at about 400/s saturates the fake store on either slice (about 17 of 400 sends admitted at once, the
+        rest retained); reports add about 3 % to its conflicts.
+    - Cost if wrong: one live control per WS-leg sequenced room row outside the strategy; narrowing it later means a
+      floor rule for sends that ask no report.
+    - Answer: "Every WS-leg copy (Recommended)", the option recorded above as "Every WS-leg copy that states the
+      origin's word (Recommended)", as built. Put to the maintainer in the AppInbox rule's words: "This writes outside
+      AppInbox: each report the origin page receives is one control admission and one commit that writes a
+      `sent-position` row per reached recipient in the page's own alm-outbound-admission store, on the transport
+      admission path, which departs from the rule that every incoming database mutation goes through AppInbox; the
+      wider the set of sends that ask, the more such commits. What AppInbox would cost instead: not measured."
+14. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02 and confirmed by the
+    maintainer on 2026-12-03. Question: "T1
+    slice 2 (#1030). The server's receipt and its ordering report each had a builder in `al-control.ts`
+    (`newALReceiptControlMessage`, `newALOrderingReportControlMessage`), which left the file at 12 runtime value exports
+    (the changed-style gate's responsibility-count threshold). `@shared/mod.ts` re-exports the whole file. Should the
+    server's two controls share one builder?"
+    - Options:
+      - "One builder, `newALServerControlMessage(id, control)` (Recommended)": it takes the `ALServerControlMessage`
+        union slice 2 already names (`{ type: 'receipt' | 'ordering-report', payload }`), as `isALServerControlMessage`
+        and `acceptServerControl` do. Both per-control builders leave `al-control.ts` and the `@shared/mod.ts` surface.
+        22 files change their call (2 product, 20 tests); none of them wakes a `boundary.unknown` finding (measured per
+        file before the change).
+      - "Keep one builder per control": the file stays at 12 and needs a registered exception or a reviewed
+        disposition; not decided overnight.
+      - "Move another export out of `al-control.ts`": `isALHopCompletionAck`, `toALControlRecipientPeerId` and
+        `AL_RECEIPT_DEADLINE_GRACE_MS` each belong to the control contract; no other file owns them.
+    - Taken: "One builder, `newALServerControlMessage(id, control)`".
+    - Cost if wrong: a consumer outside this repository that imports `newALReceiptControlMessage` from `@shared/mod.ts`
+      no longer finds it. Restoring it is one exported function, which takes the file back to 12 exports.
+    - Answer: "One builder (Recommended)", the option recorded above as "One builder,
+      `newALServerControlMessage(id, control)` (Recommended)", as built.
+
+15. 2026-12-03, first decided under the maintainer's overnight instruction of 2026-12-02, corrected and re-decided in
+    the final small round the same day, and confirmed by the maintainer on 2026-12-03. Question: "T1 slice 2 (#1030). The ordering report's commit was
+    fenced on the sender, so it conflicted with every concurrent admission of the same sender on any track. Only
+    reports write the shared `ordering-head` sent positions (`compute-al-outbound-ordering-report-admission.ts`);
+    recording admissions write their pair's own namespace (`al-outbound-admission-mutations.ts`,
+    `toALOutboundOrderingTrackMutations`), so a position moved backwards only by two reports of one track that read it
+    before either commits. Two such reports already conflict on the `room-sent-floor` guard while the floor still waits
+    on their sequences; the sender fence added protection only for a report whose sequence has left the floor (the 64
+    cap, `AL_OUTBOUND_MAX_PENDING_REPORT_SEQS`). Should the report's commit keep its sender fence?"
+    - Options:
+      - "Fence the sender only for a report whose sequence the floor dropped (Recommended, taken)": every report that
+        moves a position writes the floor under its guard, changed when the floor waits on its sequence and written
+        back unchanged when the floor dropped it. A report that changes the floor commits without the sender fence:
+        every other report and every WS-leg mint of the track writes that row. A report whose sequence the floor
+        dropped keeps the sender fence, since two of them change nothing on the floor; every mint moves the sender
+        version, so it also sees a report whose sequence was minted after its read. `assertALOutboundBundleRows`
+        admits a shared position without the sender fence only beside a floor change of its track. No row shape, guard
+        kind or backend changes.
+      - "Drop the sender fence and have every report guard the floor row" (the review's (a)): rejected, it is not
+        correct. Two reports whose sequences the floor both dropped each write the floor back unchanged, so neither
+        guard sees the other's commit, and the later commit moves a recipient back (the second pin below fails under
+        it: the held report commits instead of conflicting).
+      - "Keep the sender fence on every report" (the previous choice): correct, at the measured cost below.
+      - "Guard each position row on its read value": a new `sent-position` guard kind in the admission store's mutation
+        vocabulary; not needed once the floor carries the guard.
+    - Measured (`npm run perf:alm:ordering-report-cost`, IndexedDB, 4 tracks, 50 ordered WS-leg sends a second, each
+      report 20 ms after its send, 3 runs each, load 4.3 to 5.3): sender fence on every report, 56, 69 and 58 report
+      conflicts and 19, 13 and 20 send conflicts per 100 sends, send admission p95 6.7, 6.1 and 6.1 ms; the floor
+      guard, 0 conflicts of either kind, p95 5.0, 4.9 and 5.0 ms; no reports at all, p95 5.1, 4.0 and 4.6 ms.
+    - Pinned in `al-outbound-shared-ordering-head.test.ts`: a report of a sequence the floor dropped, held after its
+      read while a later report of the track commits, conflicts and leaves the recipients at the later sequence; two
+      reports of sequences the floor both dropped do the same. `al-outbound-admission-fences.test.ts` pins that an
+      unfenced shared position beside a floor written back unchanged is refused.
+    - One effect of the change: an RTC recording admission that read the floor before a report committed no longer
+      conflicts with that report, so it stamps the floor as read (each reached recipient at the pending sequence), the
+      conservative record limit 2 already allows; before, its retry read the exact positions. The P2 wait keeps the
+      window to a report landing between that wait's last read and the admission's commit.
+    - Cost if wrong: if the floor guard misses a writer of the shared positions not named here, a recipient's position
+      moves back and it reads a sequence it was sent as a gap, held for at most D713's bound. Restoring the fence is
+      one field (`fencesSender: true`) in `toALOutboundOrderingReportCommit`.
+    - The benchmark is committed as `packages/tests/shared/alm/outbound/al-outbound-ordering-report-cost.test.ts`,
+      skipped unless `RALLAR_ORDERING_REPORT_COST_MEASUREMENT=1`; the unit lane selects it, so it needs no
+      `tests/manual-suites.json` entry (the registry owns only files no CI command selects).
+    - Answer: "Fence only dropped ones (Recommended)", the option recorded above as "Fence the sender only for a report
+      whose sequence the floor dropped (Recommended, taken)", as built.
+16. 2026-12-03, the registry entry of slice 1 (#1006), put by the controller session to the maintainer. Numbered 16
     because slice 2's branch already holds 12 to 15. Asked: "#1006 (T1 slice 1, fallback continuity) adds one entry to
     docs/app-inbox-direct-write-registry.md and its pins: the row family `toALOutboundSentPositionTrackPrefix`, class
     transport-direct, store alm-outbound-admission. Do you accept that registry entry? What I checked on its head
@@ -686,6 +819,300 @@ Merge with main 02e623473 (A7, R10, P4, 2026-12-03):
 Open item, folded into slice 2 by ruling 8: a WS-leg copy that reaches the server after its bounded hold has ended is
 dropped `stale` without an answer, and the sender's handle runs to `receipt-exhausted`.
 
+### Slice 2 as built (2026-12-03)
+
+- **The report (P1, rulings 1 and 2).** `toWsQueueBoxServerOrderingReport` builds it from the audience less the
+  origin and the sessions the server sent nothing. A durable row reports at its dequeue: `publishDequeuedRow` sends it
+  live to a local origin socket, from the captured policy's `admittedAudience` and the dequeue's judged drops
+  (`toWsQueueBoxServerJudgedDrops`), and every instance that receives the row's cluster notice sends it too
+  (ruling 12). Nothing is written.
+- **The live-only room publication reports at ingress.** The lane found it: a client's room send on a live-only topic
+  is never a dequeued row (the router publishes it live from ingress), so no report was sent and the RTC send behind
+  it stamped the floor. The ingress instance, which holds the origin's socket, sends the report after the live notice
+  (`publishRallarServerLiveWsNotice`) or the local live-only fanout, naming the audience the router authorized and no
+  drops: a session another instance fails to reach is the cluster residue of limit 1.
+- **The ask (ruling 13).** `toALOutboundOriginOrdering` stamps `reportAudience: true` with the origin's word, and
+  `toALOriginUnstatedMessage` strips all three before a recipient copy.
+- **The floor.** A new key, `pending-report-floor`, holds `pendingReportSeqs: [{ seq, expiresAtMs }]`, ascending, capped
+  at 64 with the oldest dropped; the priors read its highest live entry. A row under the old key expires on its own,
+  so no migration. `unreceiptedSeq`, the `admitted`-driven position write (`readReceiptTrackPositions`,
+  `toALOutboundReceiptTrackMutations`) and the receipt's sender fence are deleted; the W2 pin in
+  `al-outbound-shared-ordering-head.test.ts` turned.
+- **The origin (`ALOutboundOrderingReportAdmission`, `alm/outbound/server-control/`).** The WS client hands it, as
+  a receipt, to `acceptServerControl` (renamed from `acceptReceipt`), and `ALOutboundServerControlAdmission` picks the
+  report or the receipt admission by type.
+  It reads the stored row of the report's message and refuses a sequence that row does not hold; it moves every
+  audience member the report does not name dropped to the sequence in the shared namespace, forward only, and removes
+  the sequence from the floor, in one commit over the floor it read (fenced on the sender until the final small
+  round, ruling 15); a conflict retries, then waits as pending-control work. It takes a report for a message a
+  terminal receipt already ended (W3).
+- **The wait (P2, ruling 3).** `ALOutboundOrderingReportWait`, which `WebRtcOverlayMulticastManager` runs around an RTC
+  admission, reads the floor every 25 ms for an own sequenced room send, up to `AL_ORDERING_REPORT_WAIT_MS` (1 s) from
+  its call. Since the fix round, a track's sends take turns through the wait and their admission, and a sequence is
+  waited out once. The manager takes `timers`.
+- **Ruling 8.** On `not-admitted` for a copy that asked for a report, the server reads its track snapshot
+  (`ALInboundMessageRuntime.readOrderingSnapshot`); at or past the copy's sequence it answers live with
+  `toWsQueueBoxServerStaleCopyAnswer`: a terminal `complete` receipt naming the ingress audience outside, for a
+  receipted copy, and a report naming everybody dropped.
+- **The lane.** Two `three-agent` cells over `rtc-with-ws-fallback`, full scope, withheld from hosted manifests. As
+  first built their WS-leg sends were post-admission hand-overs, which mint nothing and never touch the floor, so both
+  cells passed on slice 1; the fix round made them fresh WS-leg admissions (below).
+  `hand-over-left-out` (W2 and W1's audience): sends 2 (`ack: 'none'`) and 4 (receipted) are best-effort sends RTC
+  refuses `congested` at admission while its leg is held at the watermark (D185), so each mints on WS, raises the floor
+  and asks for its report; both skip `recipient-b` (`exceptPeers`). `recipient-b` reads 1, 3, 5, the sender sees no
+  gap NACK, and the sender committed both reports. The lane names `recipient-b` as the session beside the room's
+  leader, so `receiver` takes the director's chair for each cell.
+  `hand-over-late-joiner` (L): sends 1 and 2 are the same fresh WS-leg admissions and skip `recipient-b`; it reads 3
+  with no gap NACK, and the sender committed both reports. The lane admits no fresh page mid-cell, so L's joiner is a
+  page fresh on the track, which is the case the floor broke. W1 proper, a dequeue re-check drop, is covered by unit
+  tests only (`ws-queue-box-server-ordering-report.test.ts` and `al-outbound-shared-ordering-head.test.ts`).
+
+Open item (not decided overnight): a dequeue drop of a _handed-over_ send. The RTC admission already recorded its
+frozen recipients at the send's sequence in the RTC pair's own namespace, and the report moves positions forward only,
+so a recipient the WS dequeue drops still reads a gap on the next RTC send. Slice 3's narrowing meets the same rows.
+
+Second round (2026-12-03, on slice 2 merged with slice 1 `a06b15bc2` and `main` bd0b69b55):
+
+- **A WS-leg send that asks for no report leaves nothing on the floor.** A send that skips sequences states no word
+  (ruling 11) and so asks for no report, yet its first admission still added its sequence to the floor, which only a
+  report takes off: every later RTC send on the track waited the full 1 s and stamped the floor until the message
+  expired. On the WS leg (the pair with a recording carrier), the floor now takes a sequence only when the copy asked
+  for its report (`toALOutboundReportedOrderingHead`). The RTC pair, which never asks, keeps its rule. The test in
+  `al-outbound-shared-ordering-head.test.ts` waited 1 075 ms before the fix.
+- **Slice 1's gap-span walk meets no report-driven position.** `computeALOrderingMissingSpan` walks the server's
+  buffered copies and the carrier priors they name. The report moves only the origin's shared positions, which feed the
+  RTC priors and the origin's record, never `carrierPriorSeq`. Nothing changed.
+- **Ruling 8 is proven through the real ingress.** A WS-leg copy of 1 sent after 1 and 2 is refused `not-admitted` by
+  the real inbound admission. The socket ingress then answers the origin live with a `complete` receipt naming the
+  audience outside and a report naming everybody dropped, and forwards the copy to nobody
+  (`ws-queue-box-server-ordering-report.test.ts`). Without the wiring, the origin is sent neither control.
+- **What the merge broke.**
+  - The room-send cell's socket-read switch (`apps/api-v1/scripts/perf/alm-room-send/to-room-send-socket-read.ts`)
+    had no `ordering-report` case, which failed the tests typecheck. A report now stays unclassified, like an ACK.
+  - The re-settle pin (`alm-cell-resettle.test.ts`) now lists `hand-over-left-out` and `hand-over-late-joiner`, which
+    take the director's chair mid-cell.
+- **Bundles.** The facade measured 343.5 KiB and the headless agent 446.2 KiB, so the budgets rose to 344 and 447.
+- **Lanes** (PostgreSQL API, database `alm_s2_r2`, ports 18695, 5695 and 5696, load 3 to 5): all green.
+  - The five hand-over cells over the strategy passed.
+  - Over ws, `ordering-resync`, `ordering-gap-repair`, `seeded-loss-unreceipted-stream`, `lost-stream-start` and
+    `buffered-track-drains` passed.
+  - The four fallback cells over the strategy passed.
+  - `ordering-resync` and `ordering-gap-repair` passed over rtc.
+
+Open item, closed in the third round: the changed-style gate still reports four findings, and no placement clears them
+without an exemption, a reviewed disposition, or moving existing helpers.
+
+- `al-control-value-codec.ts` has cognitive load 51 and 12 runtime value exports.
+  - The report's decoder needs the codec's private field decoders (`decodeControlRecord`,
+    `decodeControlIdentifierArray`, `decodeControlNumber`, `decodeControlIdentifier`).
+  - Exporting them adds exports. Moving them loses the boundary dispositions of `readControlArrayEntries` and of the
+    module. Rewriting them in a new folder duplicates the dense-array and closed-record checks.
+- `al-control.ts` has 12 runtime value exports.
+  - `newALOrderingReportControlMessage` needs the private `newALControlMessage`.
+  - Exporting that keeps the count at 12. A generic `newALServerControlMessage` in place of
+    `newALReceiptControlMessage` touches 21 files, each of which wakes its sleeping `boundary.unknown` findings.
+- `web-rtc-overlay-multicast-manager.ts` has 1 203 lines after the discount.
+  - `main` sits at 1 199 of 1 200 since #1011, and the report wait adds 4 lines.
+  - Every other owner of the wait adds as many lines or more.
+
+Third round (2026-12-03, on `main` 1990046cb):
+
+- **The merge.** `main` brought #1002 (R1, the ordered-track rate) and #1003 (R1b, the `identity-conflict` NACK
+  reason). The codec took `identity-conflict` without a conflict.
+  - Fourteen files conflicted where `main` added `orderedTrackRate` beside `volatileBudget` and slice 1 had replaced
+    `volatileBudget` with the connect's volatile pairs (`outboundVolatileStores`). Each keeps both: the pair and the
+    rate ledger. A test `main` added (`initialise-browser-rtc-runtime.test.ts`, R1's ledger) now takes the pair too.
+  - `toALOutboundMintingPlan` keeps both rules. An own admission that names an ordering key is charged to the track's
+    rate (`main`). A hand-over of a sequenced room send runs on the durable lane and is never charged, since its first
+    admission was (slice 1).
+  - `main`'s plan rows are in `alm-v1-production-readiness.md`, which this branch does not touch.
+- **Bundles.** On the merged tree the facade measured 345.2 KiB and the headless agent 448.2 KiB, over 344 and 447, so
+  the budgets rose to 346 and 449 (`main`'s are 343 and 445). After the structural commits the facade measured 345.1.
+- **The changed-style gate passes** (`PASS: no new repository style findings`), with no exemption, reviewed disposition
+  or registry edit.
+  - `web-rtc-overlay-multicast-manager.ts`, 1 203 to 1 169 lines after the discount: its three private tracking plans
+    (retry, repair, supersedence), which read only the effective policy, join `toRtcAckTrackingPlan` in
+    `multicast/to-rtc-tracking-plans.ts` (was `to-rtc-ack-tracking-plan.ts`). The WS client
+    (`to-ws-queue-box-client-dispatch-plan.ts`) and server (`ws-queue-box-server-outbound-planning.ts`) keep private
+    copies of the same translations. One carrier-neutral module would add a file to `alm/outbound/`, which sits at its
+    reviewed density of 22, so it is not done here.
+  - `al-control.ts`, 12 to 11 runtime exports: one builder for the server's two controls (ruling 14).
+  - `al-control-value-codec.ts`, cognitive load 51 to 49. The closed-record and dense-array decoders each spelled the
+    enumerable-data-property check; it is one predicate now (`isControlDataProperty`). The report's sequence is decoded
+    through the ranged decoder the gap request numbers use (`decodeControlNumberWithin`, `POSITIVE_CONTROL_NUMBER_RANGE`),
+    not a check of its own.
+  - `al-control-value-codec.ts`, 12 to 11 runtime exports: the NACK reasons an inbound plan names belong to the plan.
+    `ALInboundNackPlanReason` is a type in `al-policy.ts` beside `ALMessageHandlingPlan`, so `al-policy.ts` no longer
+    imports the codec. The list a stored plan is checked against (`AL_INBOUND_NACK_PLAN_REASONS`) is in the plan's
+    decoder (`decode-al-inbound-plan.ts`), keyed by each reason, so a reason the type gains or loses fails to compile
+    there.
+  - Not taken: building the report's decoder on `api/exact-object-decoding.ts` would weaken it, since those primitives
+    accept accessors and unbounded identifiers. Moving the codec's field decoders into a module of their own leaves the
+    closed record's `unknown` index signature as a new `boundary.unknown` finding, and `al-contracts/` has 20 direct
+    files, so any new file there is a density finding.
+- **What the merge broke in the lane.** `main`'s R1 refuses a third ordered send on one key inside its burst of 2.
+  `hand-over-track-order`, `hand-over-ws-leg-reorder` and `hand-over-mid-stream` send three ordered sends in one burst by
+  design (a later send must overtake one still live on RTC), so each failed at its third send's admission. Their sender
+  now connects at the raised figure, as `main` connects its ordering cells (R1's ruling 6), and the prologue pin in
+  `alm-cell-settle.test.ts` lists them. `hand-over-left-out` and `hand-over-late-joiner` pass at the shipped rate and keep
+  it.
+- **Validation** (each under the heavy-suite lock, load average at start and end):
+  - `npm run typecheck`: pass, tests typecheck 0 errors (05:12, load 1.5).
+  - `check:repo-style:changed -- origin/main HEAD`: `PASS: no new repository style findings`;
+    `check-test-structure-coupling.mjs --changed origin/main HEAD`: pass; `check:direct-writes`: pass (05:12 to 05:19,
+    load 1.5 to 2.1).
+  - Focused Vitest (alm, services, al-contracts, the `al-*` tests, multicast, websocket, shared-web messages, al-runtime,
+    rtc and connection, shared-server websocket, queue-pubsub and performance, rallar-black-box, shared-test, the public
+    API snapshots and both bundle-boundary tests): 1 270 files, 17 370 tests passed, 6 skipped. `check:browser-bundles`:
+    ok. `test:bun:platform`: 1 736 passed, 0 failed (05:30 to 05:34, load 3.6 to 4.4).
+  - After the cell fix: `packages/tests/shared-test` 5 666 passed; the control server's Bun tests 477 passed (05:41,
+    load 1.6).
+- **Lanes** (PostgreSQL API, fresh databases `alm_s2_r3` and `alm_s2_r3b`, ports 18695, 5695 and 5696).
+  - Over ws, `ordering-resync`, `ordering-gap-repair`, `seeded-loss-unreceipted-stream`, `lost-stream-start` and
+    `buffered-track-drains` passed (05:37 to 05:39, load 6.5 to 5.2).
+  - The five hand-over cells over the strategy failed three cells on the merged tree, as above, and passed all five after
+    the fix (05:42 to 05:45, load 5.4 to 3.8).
+
+Merge with slice 1 after #1005 (2026-12-03, slice 1 `ce25559c6`, which carries `main` 9fb620a18):
+
+- **The inbound authorization keeps both rules.** #1005 binds an RTC copy's sender to its channel peer only when it is
+  no room send, leaving a room send's origin to its proof (`isALSenderBoundToPeer`); slice 2 admits a receipt or an
+  ordering report only from the trusted server. The control rule runs after the sender rule, so #1005's relaxation never
+  reaches a server control. `read-al-inbound-message-authorization.test.ts` now pins the report beside the receipt:
+  refused from a WS session and from an RTC peer, admitted from the trusted server, and refused when an RTC relay passes
+  either dressed as a frozen room send under another sender.
+- **The proof's field classes.** The pin in `al-publication-proof.test.ts` keeps slice 1's `originPriorSeqByRecipient`
+  and `carrierPriorSeq` and slice 2's `reportAudience` excluded, and #1005's `targets.granted` `signed-when-present`.
+- **The ask rides the signed hand-over unchanged.** `toALOutboundOriginOrdering` stamps `reportAudience: true` with the
+  origin's word, so slice 1's #1005 test already carried it: the WS-leg envelope with the ask verifies against the RTC
+  original, and the server's copy, compared exactly, carries none of the three fields (`toALOriginUnstatedMessage`).
+  The test now names the ask.
+- **What the merge broke in the lane.** #1005 dropped RTC's `unsupported` refusal of a receipted room send its origin
+  never freezes, so `hand-over-left-out`'s send 4, a receipted list send, went over RTC and the cell failed its
+  refused-at-admission assertion. Send 4 now hands over on an RTC hold of its own, as send 2 does, and the cell asserts
+  its `not-ready` hand-over; the refused-at-admission helper had no other user and is deleted.
+- **Bundles.** The facade measured 344.8 KiB and the headless agent 447.7 KiB, so the budgets returned to slice 1's 345
+  and 448.
+- **Validation** (each heavy command under the heavy-suite lock).
+  - `npm run typecheck`: pass, tests typecheck 0 errors (09:39, load 3.1 to 3.3).
+  - `check:repo-style:changed -- origin/main HEAD`: `PASS: no new repository style findings`;
+    `check-test-structure-coupling.mjs --changed origin/main HEAD`, `check:test-reachability` and `check:direct-writes`:
+    pass (09:36 to 09:44, load 2.7 to 2.7).
+  - Focused Vitest (alm, services, al-contracts, the `al-*` tests, multicast, resilience, websocket, all of shared-web,
+    shared-server websocket, queue-pubsub and al-runtime, rallar-black-box, shared-test): 1 436 files, 18 583 passed, 44
+    skipped, and 21 files that bind ports or signal processes failed in the sandbox (09:40 to 09:48, load 3.0 to 2.3);
+    those 21 passed outside it, 313 tests (10:05, load 1.6 to 1.4). `test:bun:platform` outside the sandbox: 1 736
+    passed, 0 failed (10:05 to 10:07, load 1.4 to 2.1).
+  - After the cell fix: `packages/tests/shared-test` 5 730 passed, the control server's Bun tests 477 passed, the
+    shared-test typecheck passed (10:16 to 10:17, load 1.4 to 4.3).
+- **Lanes** (PostgreSQL API, a fresh database per set, dropped after, ports 18695, 5695 and 5696).
+  - Over the strategy, the five hand-over cells, `fallback-within-deadline` and `receipt-exhausted-fallback`: six passed
+    and `hand-over-left-out` failed on the merged tree (`alm_s2_m1`, 10:09 to 10:13, load 1.1 to 2.2); all seven passed
+    after the fix (`alm_s2_m1b`, 10:19 to 10:23, load 1.5 to 2.9).
+  - Over ws, `ordering-resync`, `ordering-gap-repair`, `seeded-loss-unreceipted-stream`, `lost-stream-start` and
+    `buffered-track-drains` passed (`alm_s2_m2`, 10:25 to 10:27, load 1.5 to 2.4).
+  - Over rtc, `ordering-gap-repair`, `lost-stream-start` and #1005's `room-rtc-missing-proof`, `room-rtc-forged-sender`
+    and `room-rtc-forged-ordered-sequence` passed (`alm_s2_m3`, 10:29 to 10:31, load 1.3 to 2.0).
+
+Fix round after the final review (2026-12-03, on `f9a85c3b7`):
+
+- **The two report cells now fail on slice 1 (blocker).** Every WS-leg send in `hand-over-left-out` and
+  `hand-over-late-joiner` was a post-admission hand-over, which plans at stage `hand-over`, mints nothing and never
+  touches the floor, so the report was never needed. Their WS-leg sends are now best-effort sends RTC refuses
+  `congested` at admission while its leg is held at the watermark (`toCongestedAtAdmissionSends`), so each is a fresh
+  WS-leg admission; the sender waits for the committed admission of each report (`toOrderingReportCommittedWait`), so
+  neither cell can pass vacuously. The left-out helpers moved to `hand-over-left-out-commands.ts`, which keeps
+  `hand-over-commands.ts` under 12 runtime exports.
+  - Red with slice 1's runtime product files (`ce25559c6`, `al-control-type-ids.ts` kept for the cells' import) swapped
+    in (`alm_s2_f_red`, 11:09 to 11:10, load 4.1 to 2.3): 1 failed. `hand-over-left-out` timed out at
+    `observe-acknowledged-3` (`recipient-b` stalled on 2); `hand-over-late-joiner` failed `no-gap-nack` (`recipient-b`
+    asked for 1 and 2).
+  - Green on slice 2 (`alm_s2_f_a`, the five hand-over cells, 11:12 to 11:15, load 1.4 to 2.5): 3 passed, 4 skipped.
+- **The P2 wait keeps a sender's order (finding 2).** Each send polled on its own timer, so a later send could find
+  the floor clear and mint before an earlier waiter (the reviewer's probe: A=3, B=2). A track's own sequenced sends
+  now take turns (`KeyedSerialRuns`, held at most `2 × AL_ORDERING_REPORT_WAIT_MS`) through the wait and the admission.
+  Chaining the wait alone was not enough: the admissions still raced (2 of 5 runs inverted), since nothing serializes
+  outbound commits. Red, then green in 6 of 6 runs (`al-outbound-shared-ordering-head.test.ts`).
+- **A lost report costs one wait per sequence (finding 3).** A wait that runs out remembers the highest sequence it
+  found pending (a `LatestRepository` of 256 tracks); a later send waits only for one above it. Red at 1 085 ms, then
+  green; limit 3 states the bound. The wait takes `sessionId` instead of reaching through the connection service.
+- **A report past 256 recipients no longer fails its row (finding 4).** `toWsQueueBoxServerOrderingReport` returns
+  undefined past `collectionEntries`, `sendOrderingReport` contains its own errors, and the dequeue and the cluster
+  bridge send the report after the row's copies; limit 6 states it. A dequeued row with 300 recipients went to `RETRY`
+  before and completes now; the bridge test pins the report after the local sends. A client's live-only report names
+  the local recipients its fanout failed or found below their position as dropped.
+- **Ruling 8 answers only the ordering refusal (finding 5).** The inbound acceptance's `not-admitted` carries the plan's
+  `dropReasonCode` (absent for a refusal before any plan), and the ingress answers only `ordering-rejected`. The lane
+  reads the snapshot under `runStoreOperation`. Both tests were red (a false terminal on a store blip; a thrown
+  `QuotaExceededError`) and are green. Four test files that compared a plan refusal exactly now name its code.
+- **Ruling 13's cost is measured (finding 6)** and recorded under ruling 13. The report kept its sender fence
+  (ruling 15) in that round; the final small round replaces it with the floor guard.
+- **Nits.** A repeated report settles as `duplicate`; the floor's cap note and the outbound README state exactly what a
+  dropped wait costs and every place a report is sent from; the dispatch plan's tracking translations of the RTC
+  overlay, the WS client and the WS server are one module, `alm/outbound/tracking/to-al-outbound-tracking-plans.ts`
+  (a new feature folder, so `alm/outbound/` stays at its reviewed 22 files).
+- **Bundles.** The facade measured 345.03 KiB, over 345, so its budget rose to 346; the headless agent stayed under 448.
+- **Validation** (heavy commands under the heavy-suite lock).
+  - `npm run typecheck`: pass, tests typecheck 0 errors (11:24 to 11:25, load 1.4 to 3.8).
+  - Focused Vitest outside the sandbox (alm, services, al-contracts, multicast, resilience, the `al-*` and `webrtc-*`
+    tests, all of shared-web, shared-server websocket, queue-pubsub and performance, rallar-black-box and its
+    headless agent, shared-test): 1 488 files, 19 407 passed, 6 skipped, 1 failed, the facade budget, fixed above
+    (11:25 to 11:27, load 3.8 to 17.8, the governance checks running beside it).
+  - `test:bun:platform` outside the sandbox: 1 104 passed, 4 failed, all four in `ws-room-exclusive-claim.test.ts`,
+    which compared the refusal without its new drop code; fixed, 5 of 5 pass (11:27 to 11:28, load 17.8 to 11.8).
+  - `check:repo-style:changed -- origin/main HEAD`: one finding, `hand-over-commands.ts` at 12 runtime exports, fixed by
+    the split above; `check-test-structure-coupling.mjs --changed`, `check:test-reachability` and `check:direct-writes`:
+    pass (11:25 to 11:33).
+- **Lanes** (PostgreSQL API, a fresh database per set, dropped after, ports 18695, 5695 and 5696).
+  - Over ws, `ordering-resync`, `ordering-gap-repair`, `seeded-loss-unreceipted-stream`, `lost-stream-start` and
+    `buffered-track-drains` passed (`alm_s2_f_b`, 11:34 to 11:36, load 1.4 to 1.3).
+  - Over rtc, `ordering-gap-repair`, `lost-stream-start` and `room-rtc-forged-ordered-sequence` passed (`alm_s2_f_c`,
+    11:38 to 11:39, load 1.3 to 8.2).
+  - Over the strategy, `fallback-within-deadline` and `receipt-exhausted-fallback` passed (`alm_s2_f_d`, 11:41 to 11:42,
+    load 2.1 to 1.9).
+
+Final small round (2026-12-03, on `9319bb10d`):
+
+- **A wait remembers only what it waited the whole bound for (S1).** A wait that ran out remembered the highest
+  sequence it found pending at any read, so a sequence the WS leg minted 100 ms before the bound was taken as waited
+  out and the track's next RTC send admitted without waiting for its report. It now remembers the highest sequence of
+  its first read, and its bound runs from its turn rather than its call, so that first read always has the whole
+  bound. `accept` no longer writes the last read (N5). Red (the second send went out at once), then green, in
+  `al-outbound-shared-ordering-head.test.ts`.
+- **The report fences on the floor (S2, ruling 15).** Ruling 15's text is corrected and its option re-decided: a report
+  whose sequence the floor waits on commits over the floor alone; one whose sequence the floor dropped writes it back
+  unchanged and keeps the sender fence. The review's (a), the floor guard alone, is rejected: two dropped reports
+  would both pass it. Two pins, each red under the variant it rules out (a dropped report without the floor guard;
+  the floor guard alone), then green. A report also keeps the floor row's longest wait as its expiry, as a mint does.
+  At 50 ordered sends a second on IndexedDB, conflicts per 100 sends fell from 56 to 69 (reports) and 13 to 20 (sends)
+  to 0, and the send admission p95 from 6.1 to 6.7 ms to 4.9 to 5.0 ms. The benchmark is committed as
+  `al-outbound-ordering-report-cost.test.ts`, skipped unless `npm run perf:alm:ordering-report-cost` sets its variable.
+  The floor-fence rule lives in `al-outbound-room-sent-floor.ts`, so `al-outbound-admission-mutations.ts` stays at a
+  cognitive load of 46 (main 45; the first placement measured 52 and failed the changed-style gate).
+- **The WS client plans its tracking through the one module (N1).** Its ack plan is `toALOutboundAckTrackingPlan` over
+  its receipt audience, and a send with no repair algorithm plans no repair tracking instead of a disabled one; every
+  reader treats the two alike and the WS client has no repair planner. Red (`toStrictEqual`), then green.
+- **Limits 6 and 7 (N2, N4).** Limit 6 states the 1 s a room over 256 costs each WS-leg sequence an RTC send follows.
+  Limit 7 states that a congested fallback leg waits up to 1 s before its admission's plan refuses it: judging
+  congestion before the turn would plan each such send twice.
+- **The live-only report names every session it sent nothing (N3).** That fanout runs only without the live notice
+  transport, so no other instance sends the copy: an audience session with no socket here is now named dropped,
+  beside a failed write and a position past the sequence. With the transport the report still names no drops (limit
+  1). Red, then green, in `rallar-server-ws-publication-audience.test.ts`, whose earlier live-only test now feeds a
+  live send that reached its sessions (the fixture's own send resolved nobody).
+- **Bundles.** The facade measured 345.0 of 346 KiB and the headless agent 448.1 of 449 KiB; no budget changed.
+- **Validation** (heavy commands under the heavy-suite lock).
+  - `npm run typecheck`: pass, tests typecheck 0 errors (12:23, load 2.6 to 3.8).
+  - Focused Vitest outside the sandbox (alm, services, multicast, al-contracts and the `al-*` tests of shared,
+    shared-web messages, al-runtime and websocket, shared-server websocket and queue-pubsub, shared-test, both bundle
+    boundary tests): 923 files, 13 471 passed, 7 skipped, 0 failed (12:23 to 12:25, load 3.8 to 12.2).
+  - `test:bun:platform` outside the sandbox: 1 736 passed, 0 failed (12:27 to 12:29, load 2.9 to 4.2).
+  - `check:repo-style:changed -- origin/main HEAD`: one finding, `al-outbound-admission-mutations.ts` at cognitive load
+    52, fixed by moving the floor-fence rule (above); `check-test-structure-coupling.mjs --changed`,
+    `check:test-reachability` and `check:direct-writes`: pass (12:29 to 12:37, load 4.2 to 2.5).
+- **Lane** (PostgreSQL API, fresh database `alm_s2_final`, dropped after, ports 18695, 5695 and 5696): the five
+  hand-over cells over `rtc-with-ws-fallback` passed, 3 passed and 4 skipped (12:37 to 12:41, load 2.4 to 2.8).
+
 ## 8. Slices, in order, and the files each meets
 
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
@@ -697,7 +1124,9 @@ changes browser code measures both bundle budgets after merging `main`:
   with 9fb620a18, 344.1 with c1f7ff893);
 - the headless agent measured 451.677 KiB on the same tree, against main's budget of 449.6, so its budget is 451.7
   (450.005 merged with 34b7e7ed4, 449.03 with ea5e6e0e2, 449.0 with d3c6abf17, 448.7 with 1d2af9433, 448.8 with
-  6104ed608, 448.1 with 02e623473, 446.9 with 9fb620a18, 447.2 with c1f7ff893).
+  6104ed608, 448.1 with 02e623473, 446.9 with 9fb620a18, 447.2 with c1f7ff893);
+- on slice 2 merged with `main` 294d3825b the facade measured 349.816 KiB (358,212 bytes) against main's budget of
+  348.8, so its budget is 349.9, and the headless agent 453.113 KiB against main's 452.1, so its budget is 453.2.
 
 A slice that crosses a budget raises it to the smallest whole KiB above its measurement, as D714 did.
 

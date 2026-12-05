@@ -53,11 +53,26 @@ describe('the WS client dispatch plan', () => {
                 expectedPeerIds: ['server'],
                 nextHopPeerIds: ['server']
             },
-            retryTracking: { enabled: true, maxAttempts: 3 },
-            repairTracking: { enabled: false }
+            retryTracking: { enabled: true, maxAttempts: 3 }
         });
         expect(plan.msg.qos?.durability).toEqual({ algo: 'local-outbox' });
         expect(plan.preparedMessages).toHaveLength(1);
+    });
+
+    it('plans its tracking through the carriers\' one module: the ack over its receipt audience, no repair for none', () => {
+        const plan = toWsQueueBoxClientDispatchPlan(commandToServer(), CONTEXT);
+
+        expect(plan.ackTracking).toStrictEqual({
+            enabled: true,
+            timeoutMs: 2_000,
+            maxAttempts: 3,
+            expectedPeerIds: ['server'],
+            expectedPeerIdsUpdate: undefined,
+            nextHopPeerIds: ['server'],
+            mode: 'receiver'
+        });
+        expect(plan.repairTracking).toBeUndefined();
+        expect(toWsQueueBoxClientDispatchPlan(roomSend('best-effort'), CONTEXT).ackTracking).toBeUndefined();
     });
 
     it('preserves the original signed envelope when WS selects its local expiry policy', () => {

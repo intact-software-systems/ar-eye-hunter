@@ -71,7 +71,7 @@ const RECEIPTED_AUDIENCE_KEYS_BY_CARRIER = {
 const HAND_OVER_THREE_AGENT_KEYS_BY_CARRIER = {
     ws: [],
     rtc: [],
-    'rtc-with-ws-fallback': ['hand-over-mid-stream']
+    'rtc-with-ws-fallback': ['hand-over-mid-stream', 'hand-over-left-out', 'hand-over-late-joiner']
 } as const;
 
 /** The membership fence runs where one hop judges the roster; its rejection only where the server does. */
@@ -626,6 +626,8 @@ describe('alm-conformance recipe family', () => {
             'paced-isolation-lists',
             'repair-exhausted',
             'hand-over-mid-stream',
+            'hand-over-left-out',
+            'hand-over-late-joiner',
             ...GRANTED_RTC_THREE_AGENT_KEYS,
             ...ROOM_RTC_KEYS,
             'receipted-relay-path',
@@ -1001,6 +1003,8 @@ describe('alm-conformance recipe family', () => {
             'receipted-audience',
             'receipted-audience',
             'receipted-audience',
+            'hand-over-left-out',
+            'hand-over-late-joiner',
             ...AUDIENCE_KEYS,
             ...LEADER_ACK_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
             ...CLAIM_KEYS_BY_CARRIER['rtc-with-ws-fallback'],
@@ -1948,7 +1952,11 @@ describe('alm-conformance recipe family', () => {
                 `rtc-with-ws-fallback hand-over-track-order sender alm-rtc-with-ws-fallback-hand-over-track-order-sender-${hold}`
             ),
             // The mid-stream hand-over holds sends 4 to 6 on their RTC leg alone, once send 3 was acknowledged.
-            'rtc-with-ws-fallback hand-over-mid-stream sender alm-rtc-with-ws-fallback-hand-over-mid-stream-sender-hold-4-5-6-rtc'
+            'rtc-with-ws-fallback hand-over-mid-stream sender alm-rtc-with-ws-fallback-hand-over-mid-stream-sender-hold-4-5-6-rtc',
+            // The left-out cell holds RTC at its watermark for send 2 once send 1 was acknowledged, and for send 4 once send 3 was.
+            ...['hold-backpressure-2', 'hold-backpressure-4'].map((hold) =>
+                `rtc-with-ws-fallback hand-over-left-out sender alm-rtc-with-ws-fallback-hand-over-left-out-sender-${hold}`
+            )
         ]);
         expect(uncovered).toEqual([]);
     });

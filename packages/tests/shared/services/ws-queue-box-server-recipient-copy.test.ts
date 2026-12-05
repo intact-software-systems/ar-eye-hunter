@@ -186,7 +186,9 @@ describe('a handed-over sequenced room send its origin signed (#1005)', () => {
 
             const copy = toWsQueueBoxServerRecipientCopy({ message: restamped, recipientPeerId: 'b', sentPositions: { b: 1 } });
 
-            expect(handedOver.ordering).toMatchObject({ originPriorSeqByRecipient: { b: 2, c: 2 }, carrierPriorSeq: 1 });
+            // The word asks for the server's report too (slice 2): the signed original never covers the ask, and the
+            // server's copy, exactly as below, carries none of the three.
+            expect(handedOver.ordering).toMatchObject({ originPriorSeqByRecipient: { b: 2, c: 2 }, carrierPriorSeq: 1, reportAudience: true });
             expect(copy.right).toEqual({
                 ...original,
                 targets: { mode: 'multicast', groupRef: original.targets!.groupRef, recipientPeerIds: ['b', 'c'], snapshotVersion: 3 },

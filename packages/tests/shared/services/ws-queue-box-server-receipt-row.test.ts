@@ -11,7 +11,7 @@ import {
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     AL_RECEIPT_DEADLINE_GRACE_MS,
-    newALReceiptControlMessage
+    newALServerControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
@@ -218,9 +218,15 @@ async function relayFrames(socket: SimulatedWebSocket, origin: OriginClient): Pr
 
 function receiptMessage(input: ReceiptMessageInput): ALMessage {
     return {
-        ...newALReceiptControlMessage(
-            { v: 4, msgId: 'receipt-complete', senderId: 'server', ts: input.observedAtEpochMs, traceId: 'trace-ws-queue-box-server-receipt-row' },
-            {
+        ...newALServerControlMessage({
+            v: 4,
+            msgId: 'receipt-complete',
+            senderId: 'server',
+            ts: input.observedAtEpochMs,
+            traceId: 'trace-ws-queue-box-server-receipt-row'
+        }, {
+            type: 'receipt',
+            payload: {
                 msgId: 'room-message-1',
                 originPeerId: 'a',
                 expectedRecipientPeerIds: ['b', 'c'],
@@ -230,7 +236,7 @@ function receiptMessage(input: ReceiptMessageInput): ALMessage {
                 phase: 'complete',
                 observedAtEpochMs: input.observedAtEpochMs
             }
-        ),
+        }),
         constraints: { expiresAtMs: input.expiresAtMs }
     };
 }

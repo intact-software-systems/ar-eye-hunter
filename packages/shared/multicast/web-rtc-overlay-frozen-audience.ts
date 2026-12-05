@@ -14,13 +14,13 @@ import { resolveALOutboundStoreDurability, type ALQosEffectivePolicy } from '../
 import { isALLogicalReceiptMode } from '../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundDispatchPlan } from '../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../alm/outbound/al-outbound-transport-message.ts';
+import { toALOutboundAckTrackingPlan } from '../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 import { Either } from '../resilience/Either.ts';
 import type { OverlayMulticasterContext } from './overlay-multicast-contracts.ts';
 import {
     computeRtcRoomSnapshotAdmission,
     type RtcRoomSnapshotAdmission
 } from './room-authority/rtc-room-snapshot-admission.ts';
-import { toRtcAckTrackingPlan } from './to-rtc-ack-tracking-plan.ts';
 import { toUnfrozenRoomMessage } from './to-unfrozen-room-message.ts';
 
 /** The origin that freezes its own room send, and for a granted publication the sessions it may reach. */
@@ -266,6 +266,6 @@ export function toRtcEmptyAudienceDispatchPlan(
         lane: resolveALOutboundStoreDurability(effective.durability.algo),
         msg: plan.msg,
         preparedMessages: [],
-        ackTracking: toRtcAckTrackingPlan(effective, [])
+        ackTracking: toALOutboundAckTrackingPlan(effective, [])
     };
 }

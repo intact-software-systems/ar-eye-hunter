@@ -26,7 +26,13 @@ import type {
 import { toConformanceInput } from './alm-conformance-test-input.ts';
 
 const FALLBACK = 'rtc-with-ws-fallback';
-const HAND_OVER_KEYS = ['hand-over-mid-stream', 'hand-over-ws-leg-reorder', 'hand-over-track-order'] as const;
+const HAND_OVER_KEYS = [
+    'hand-over-mid-stream',
+    'hand-over-ws-leg-reorder',
+    'hand-over-track-order',
+    'hand-over-left-out',
+    'hand-over-late-joiner'
+] as const;
 const STALE_REASON = 'Ordering runtime rejected message as stale';
 
 function toStep(scenarioKey: string): AlmConformanceStepInput {
@@ -166,7 +172,7 @@ describe('the RTC-only hold on the fallback carrier', () => {
 });
 
 describe('the hand-over cells (slice 1)', () => {
-    it('run over the fallback carrier alone, mid-stream on three agents in smoke, the WS-leg reorder on two in full', () => {
+    it('run over the fallback carrier alone, mid-stream on three agents in smoke, the WS-leg reorder and track order on two in full', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const keys = createAlmConformanceRecipes(toConformanceInput(carrier))
                 .map((scenario) => scenario.scenarioKey)
@@ -399,3 +405,105 @@ function requireScenarioKey(recipe: RallarBlackBoxTestRecipe): string {
     }
     return key;
 }
+
+describe('the hand-over cells of the ordering report (slice 2)', () => {
+    const leftOut = requireCell('hand-over-left-out');
+    const lateJoiner = requireCell('hand-over-late-joiner');
+
+    it('run over the fallback carrier alone, on three agents, in full', () => {
+        for (const carrier of ALM_CONFORMANCE_CARRIERS) {
+            const keys = createAlmConformanceRecipes(toConformanceInput(carrier))
+                .map((scenario) => scenario.scenarioKey)
+                .filter((key) => key === 'hand-over-left-out' || key === 'hand-over-late-joiner');
+            expect(keys, carrier).toEqual(carrier === FALLBACK ? ['hand-over-left-out', 'hand-over-late-joiner'] : []);
+        }
+        for (const cell of [leftOut, lateJoiner]) {
+            expect(cell.laneFamily).toBe('three-agent');
+            expect(cell.roles).toEqual(['sender', 'receiver', 'recipient-b']);
+            expect(cell.tags).toEqual(['full']);
+        }
+    });
+
+    it('admits the left-out sends 2 (no receipt) and 4 (receipted) fresh on WS, each refused congested at RTC admission and skipping recipient-b', () => {
+        const sends = toSends(leftOut.sender);
+        expect(sends.map(({ seq, ack, reliability, exceptPeers }) => [seq, ack, reliability, exceptPeers])).toEqual([
+            [1, 'receiver', 'at-least-once', undefined],
+            [2, 'none', 'best-effort', ['recipient-b']],
+            [3, 'receiver', 'at-least-once', undefined],
+            [4, 'receiver', 'best-effort', ['recipient-b']],
+            [5, 'receiver', 'at-least-once', undefined]
+        ]);
+        expect(toFaults(leftOut.sender).map(({ carrier, action }) => [carrier, action])).toEqual([
+            ['rtc', 'backpressure'],
+            ['rtc', 'backpressure'],
+            ['rtc', 'backpressure'],
+            ['rtc', 'backpressure']
+        ]);
+        const places = toPlaces(leftOut.sender, [
+            'assert-reached-1',
+            'hold-backpressure-2',
+            'send-2',
+            'release-backpressure-2',
+            'assert-attemptRefusalReasons-0-2',
+            'send-3',
+            'assert-reached-3',
+            'hold-backpressure-4',
+            'send-4',
+            'release-backpressure-4',
+            'assert-attemptRefusalReasons-0-4',
+            'send-5',
+            'no-gap-nack',
+            'ordering-report-2',
+            'ordering-report-4'
+        ]);
+        expect(places).toEqual(places.toSorted((left, right) => left - right));
+        expect(findCommand(leftOut.sender, 'no-gap-nack')).toMatchObject({ absent: true });
+        expect(toAssertedValue(leftOut.sender, 'observe-transport-accepted-2', 'attemptRefusalReasons.0')).toBe('congested');
+        expect(toAssertedValue(leftOut.sender, 'observe-acknowledged-4', 'attemptRefusalReasons.0')).toBe('congested');
+    });
+
+    it('waits for the sender\'s committed admission of each WS-leg send\'s ordering report', () => {
+        for (const [cell, seqs] of [[leftOut, [2, 4]], [lateJoiner, [1, 2]]] as const) {
+            for (const seq of seqs) {
+                expect(findCommand(cell.sender, `ordering-report-${seq}`)).toMatchObject({
+                    kind: 'wait',
+                    match: {
+                        contains: expect.stringMatching(/"typeId":"al\.control\.ordering-report\.v1".*"outcome":"committed"/)
+                    }
+                });
+            }
+        }
+    });
+
+    it('opens the track for recipient-b at the RTC send after two fresh WS-leg sends that skipped it', () => {
+        const sends = toSends(lateJoiner.sender);
+        expect(sends.map(({ seq, ack, reliability, exceptPeers }) => [seq, ack, reliability, exceptPeers])).toEqual([
+            [1, 'none', 'best-effort', ['recipient-b']],
+            [2, 'none', 'best-effort', ['recipient-b']],
+            [3, 'receiver', 'at-least-once', undefined]
+        ]);
+        expect(toFaults(lateJoiner.sender).map(({ carrier, action }) => [carrier, action])).toEqual([
+            ['rtc', 'backpressure'],
+            ['rtc', 'backpressure']
+        ]);
+        const places = toPlaces(lateJoiner.sender, [
+            'hold-backpressure-1-2',
+            'send-1',
+            'send-2',
+            'release-backpressure-1-2',
+            'send-3',
+            'no-gap-nack',
+            'ordering-report-1',
+            'ordering-report-2'
+        ]);
+        expect(places).toEqual(places.toSorted((left, right) => left - right));
+        expect(findCommand(lateJoiner.sender, 'no-gap-nack')).toMatchObject({ absent: true });
+    });
+
+    it('has the receiver read every send in order once, and recipient-b only those that reached it', () => {
+        expectInOrderOnce(leftOut.receiver, 5);
+        expectInOrderOnce(lateJoiner.receiver, 3);
+        expect(findCommand(leftOut.recipientB!, 'received-5')).toMatchObject({ count: 3, absent: false, ascendingBy: 'seq' });
+        expect(findCommand(lateJoiner.recipientB!, 'received-3')).toMatchObject({ count: 1, absent: false });
+    });
+});

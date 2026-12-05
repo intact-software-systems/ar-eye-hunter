@@ -1,5 +1,6 @@
 import { isALRoomSend } from '../../al-contracts/al-audience-narrowing.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';
 import {
     decodeALControlMessage,
     toALControlRecipientPeerId,
@@ -96,7 +97,7 @@ function isALSenderBoundToPeer(msg: ALMessage, source: ALInboundMessageRuntime.P
 }
 
 /**
- * A receipt is the server's word, so only the trusted server speaks one. A WS session never relays, so
+ * A receipt and an ordering report are the server's word, so only the trusted server speaks one. A WS session never relays, so
  * its ACK or NACK speaks only for itself, whoever it is addressed to. Any other control is for this receiver,
  * or a session's receiver ACK, NACK or repair a relaying WS server admits for the origin it names.
  */
@@ -110,8 +111,8 @@ async function readALInboundControlRejection(
         return decoded.left;
     }
     const control = decoded.right!;
-    if (control.type === 'receipt' && source.kind !== 'trusted-server') {
-        return { code: 'unauthorized', message: 'AL receipt control comes only from the trusted server' };
+    if (isALServerControlMessage(control) && source.kind !== 'trusted-server') {
+        return { code: 'unauthorized', message: `AL ${control.type} control comes only from the trusted server` };
     }
     if (
         (control.type === 'ack' || control.type === 'nack') && source.kind === 'ws-client' &&
@@ -126,7 +127,7 @@ async function readALInboundControlRejection(
     if (toALControlRecipientPeerId(control) === receiver.selfPeerId) {
         return undefined;
     }
-    if (source.kind !== 'ws-client' || control.type === 'receipt') {
+    if (source.kind !== 'ws-client' || isALServerControlMessage(control)) {
         return NOT_THIS_RECEIVER;
     }
     return await readALInboundRelayedControlRejection({

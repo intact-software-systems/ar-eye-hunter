@@ -33,7 +33,7 @@ test('a second session\'s exclusive send on a claimed resource is NACKed held-by
         const refused = await runtime.service.acceptIncomingMessage(contender, 'session-1');
         await waitForRoomSends(() => false);
 
-        assert.deepEqual(refused.right, { kind: 'not-admitted', reason: HELD_BY_OTHER_DETAIL });
+        assert.deepEqual(refused.right, { kind: 'not-admitted', reason: HELD_BY_OTHER_DETAIL, dropReasonCode: 'held-by-other' });
         assert.deepEqual(readNackReasons(runtime.sent, 'session-1'), ['held-by-other']);
         assert.deepEqual(readPickupSends(runtime.sent), [
             ['session-1', claim.id.msgId],
@@ -67,7 +67,7 @@ test('two sessions claiming one free resource at once: one wins, and the loser i
         );
 
         assert.deepEqual(firstAcceptance.right, { kind: 'admitted' });
-        assert.deepEqual(secondAcceptance.right, { kind: 'not-admitted', reason: HELD_BY_OTHER_DETAIL });
+        assert.deepEqual(secondAcceptance.right, { kind: 'not-admitted', reason: HELD_BY_OTHER_DETAIL, dropReasonCode: 'held-by-other' });
         assert.deepEqual(readNackReasons(runtime.sent, 'session-2'), ['held-by-other']);
         assert.deepEqual(readNackReasons(runtime.sent, 'session-1'), []);
         assert.deepEqual(readPickupSends(runtime.sent), [
@@ -102,7 +102,7 @@ test('the holder\'s exclusive re-send on its claimed resource is admitted, deliv
             ['session-2', renewal.id.msgId]
         ]);
         assert.deepEqual(readNackReasons(runtime.sent, 'session-1'), []);
-        assert.deepEqual(contender.right, { kind: 'not-admitted', reason: HELD_BY_OTHER_DETAIL });
+        assert.deepEqual(contender.right, { kind: 'not-admitted', reason: HELD_BY_OTHER_DETAIL, dropReasonCode: 'held-by-other' });
         assert.deepEqual(readNackReasons(runtime.sent, 'session-2'), ['held-by-other']);
     }
     finally {
@@ -130,7 +130,7 @@ test('a claim lapses with its message: the next session\'s exclusive send is adm
             ['session-1', reclaim.id.msgId],
             ['session-3', reclaim.id.msgId]
         ]);
-        assert.deepEqual(formerHolder.right, { kind: 'not-admitted', reason: HELD_BY_OTHER_DETAIL });
+        assert.deepEqual(formerHolder.right, { kind: 'not-admitted', reason: HELD_BY_OTHER_DETAIL, dropReasonCode: 'held-by-other' });
         assert.deepEqual(readNackReasons(runtime.sent, 'session-1'), ['held-by-other']);
     }
     finally {

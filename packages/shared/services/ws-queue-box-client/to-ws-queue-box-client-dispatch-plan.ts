@@ -4,8 +4,6 @@ import {
     planALMessageHandling,
     resolveALOutboundStoreDurability,
     resolveALQosNormalizationInput,
-    resolveSupersedenceKey,
-    type ALQosEffectivePolicy,
     type ALQosInputProvider,
     type ALQosNormalizationInput
 } from '../../al-contracts/al-policy.ts';
@@ -13,15 +11,18 @@ import { computeALOutboundAckRefusal } from '../../alm/outbound/admission/comput
 import { computeALOutboundOrderingRefusal } from '../../alm/outbound/admission/sequencing/compute-al-outbound-ordering-refusal.ts';
 import {
     toALOutboundCongestionDrop,
-    type ALOutboundDispatchPlan,
-    type ALOutboundRetryTrackingPlan,
-    type ALOutboundSupersedenceTrackingPlan
+    type ALOutboundDispatchPlan
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import {
     toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../../alm/outbound/al-outbound-transport-message.ts';
 import { toProofPreservingALOutboundMessage } from '../../alm/outbound/to-al-outbound-message.ts';
+import {
+    toALOutboundRepairTrackingPlan,
+    toALOutboundRetryTrackingPlan,
+    toALOutboundSupersedenceTrackingPlan
+} from '../../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 import { Either } from '../../resilience/Either.ts';
 import {
     toWsQueueBoxClientAckTrackingPlan,
@@ -86,13 +87,9 @@ export function toWsQueueBoxClientDispatchPlan(
                 msg,
                 context.serverPeerId
             ),
-            retryTracking: toRetryTrackingPlan(normalized.effective),
-            repairTracking: {
-                enabled: normalized.effective.repair.algo !== 'none',
-                algo: normalized.effective.repair.algo,
-                maxAttempts: normalized.effective.repair.opts.maxRepairs
-            },
-            supersedenceTracking: toSupersedenceTrackingPlan(normalized.effective, msg)
+            retryTracking: toALOutboundRetryTrackingPlan(normalized.effective),
+            repairTracking: toALOutboundRepairTrackingPlan(normalized.effective),
+            supersedenceTracking: toALOutboundSupersedenceTrackingPlan(normalized.effective, msg)
         })
     );
 }
@@ -120,33 +117,4 @@ function computeCongestionRefusal(
         lane: 'volatile',
         preparedMessages: []
     });
-}
-
-function toRetryTrackingPlan(
-    effective: ALQosEffectivePolicy
-): ALOutboundRetryTrackingPlan | undefined {
-    if (effective.retry.algo === 'none') {
-        return undefined;
-    }
-
-    return {
-        enabled: true,
-        maxAttempts: effective.retry.opts.maxAttempts
-    };
-}
-
-function toSupersedenceTrackingPlan(
-    effective: ALQosEffectivePolicy,
-    msg: ALMessage
-): ALOutboundSupersedenceTrackingPlan | undefined {
-    if (effective.supersedence.algo === 'none') {
-        return undefined;
-    }
-
-    return {
-        enabled: true,
-        algo: effective.supersedence.algo,
-        key: resolveSupersedenceKey(msg, effective),
-        replacesMsgId: effective.supersedence.opts.replacesMsgId
-    };
 }

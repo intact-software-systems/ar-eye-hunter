@@ -5,6 +5,7 @@ import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { resolveWsQueueBoxServerProvenScope } from '@shared/services/ws-queue-box-server/scope/resolve-ws-queue-box-server-recipient-scope.ts';
+import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import type { LiveWsInboundReference } from '../../queue-pubsub/live-ws-notice.ts';
 import { publishRallarServerLiveWsNotice } from './publish-rallar-server-live-ws-notice.ts';
@@ -180,16 +181,17 @@ async function publishRallarServerWsFanout(
         }
         case 'live-only': {
             const groupRef = readALTargetGroupRef(input.message);
+            const recipientSessionIds = input.audience === undefined ? undefined : resolveAuthorizedRoomSessionIds({
+                message: input.message,
+                audience: input.audience,
+                admittedPeerIds: input.admittedPeerIds,
+                topic: input.topic,
+                nowEpochMs: input.nowEpochMs
+            });
             const result = input.service.sendToTargetsWithResult({
                 message: input.message,
                 sentPositions: null,
-                recipientSessionIds: input.audience === undefined ? undefined : resolveAuthorizedRoomSessionIds({
-                    message: input.message,
-                    audience: input.audience,
-                    admittedPeerIds: input.admittedPeerIds,
-                    topic: input.topic,
-                    nowEpochMs: input.nowEpochMs
-                }),
+                recipientSessionIds,
                 admittedPeerIds: input.admittedPeerIds,
                 roomSessionGenerations: input.topic.participation === 'server'
                     ? input.audience?.recipientConnectionGenerationIds
@@ -203,9 +205,33 @@ async function publishRallarServerWsFanout(
             if (result.status === 'no-recipients') {
                 console.warn(`Rallar server WS topic had no recipients: ${input.message.route.topicId}`);
             }
+            input.service.sendOrderingReport(
+                input.message,
+                recipientSessionIds,
+                toLiveOnlyUnsentSessionIds(recipientSessionIds, result)
+            );
             return toRallarServerWsLivePublishResult(input.message, input.fanout, result);
         }
     }
+}
+
+/**
+ * The audience sessions a live-only fanout sent nothing: a failed write, a position already past the sequence, or no
+ * socket here. This fanout runs only without the live notice transport, so no other instance sends the copy and a
+ * session with no socket here reached nobody. With no room audience it names the failures alone.
+ */
+function toLiveOnlyUnsentSessionIds(
+    audience: readonly string[] | undefined,
+    result: WsServerLiveSendResult
+): readonly string[] {
+    const unsent = new Set([...result.failures.map((failure) => failure.peerId), ...result.belowPositionPeerIds]);
+    if (audience === undefined) {
+        return [...unsent];
+    }
+    const sent = new Set(
+        result.recipients.map((recipient) => recipient.peerId).filter((peerId) => !unsent.has(peerId))
+    );
+    return audience.filter((sessionId) => !sent.has(sessionId));
 }
 
 /** Only the outbox admission mints the server's own sequence; any other fanout would send the keyed message unsequenced. */
