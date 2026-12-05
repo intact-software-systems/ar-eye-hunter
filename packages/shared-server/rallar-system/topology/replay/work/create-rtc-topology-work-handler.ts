@@ -116,19 +116,19 @@ export function createRtcTopologyWorkHandler(
     const deferredCriterionPetitioner = createDeferredCriterionPetitioner(options);
     return {
         onMessage: async (message, entry) => {
-            await processRtcTopologyWork({ options, message, entry, deferredCriterionPetitioner });
+            await writeRtcTopologyWork({ options, message, entry, deferredCriterionPetitioner });
         }
     };
 }
 
-interface ProcessRtcTopologyWorkInput {
+interface WriteRtcTopologyWorkInput {
     readonly options: RtcTopologyWorkHandlerOptions;
     readonly message: ALMessage;
     readonly entry: ResourceEntry;
     readonly deferredCriterionPetitioner: DeferredCriterionPetitioner | null;
 }
 
-async function processRtcTopologyWork(input: ProcessRtcTopologyWorkInput): Promise<void> {
+async function writeRtcTopologyWork(input: WriteRtcTopologyWorkInput): Promise<void> {
     const { options, message, entry, deferredCriterionPetitioner } = input;
     const nowEpochMs = options.nowEpochMs();
     const reservationFinish = computeRtcTopologyReservationFinish(entry, new Date(nowEpochMs));

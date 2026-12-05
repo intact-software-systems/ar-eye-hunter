@@ -5,7 +5,7 @@ import { GroupConnectTriggerLatchRepository } from '@shared-server/rallar-system
 import { computeRtcTopologyOutboxInsert } from '@shared-server/rallar-system/topology/mutation/rtc-topology-outbox-entry.ts';
 import { RtcTopologyExecutionRepository } from '@shared-server/rallar-system/topology/persistence/rtc-topology-execution-repository.ts';
 import type { GroupTopologyGroupSnapshotReader } from '@shared-server/rallar-system/topology/planning/group-topology-planning-contracts.ts';
-import { RtcTopologyReplayEntryHandlerService } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.ts';
+import { RtcTopologyReplayEntryStepService } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.ts';
 import { readRtcTopologyWorkEnvelope } from '@shared-server/rallar-system/topology/replay/work/rtc-topology-work-codec.ts';
 import {
     createGroupTopologyRuntimeOwners,
@@ -70,7 +70,7 @@ describe('RTC topology websocket publication', () => {
             targetResolver: createWsServerTargetResolver(server, { grantedTopics: new WsGrantedTopicSet() })
         });
         onTestFinished(() => service.dispose());
-        const replay = new RtcTopologyReplayEntryHandlerService({
+        const replay = new RtcTopologyReplayEntryStepService({
             publications: {
                 findPublication: async () => fixture.publication
             },
@@ -87,7 +87,7 @@ describe('RTC topology websocket publication', () => {
         });
 
         await expect(
-            replay.handle(
+            replay.replay(
                 fixture.entry,
                 fixture.databaseNowEpochMs,
                 new AbortController().signal

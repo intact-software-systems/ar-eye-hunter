@@ -3,7 +3,7 @@ import { RtcTopologyPublicationRepository } from '@shared-server/rallar-system/t
 import type { RtcTopologyPublication } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication.ts';
 import { computeRtcTopologyPublicationOutbox } from '@shared-server/rallar-system/topology/publication/rtc-topology-ws-outbox-entry.ts';
 import type { RtcTopologyReplayDiagnosticsEvent } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-diagnostics.ts';
-import { RtcTopologyReplayEntryHandlerService } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.ts';
+import { RtcTopologyReplayEntryStepService } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.ts';
 import { RtcTopologyReplayPageStep } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-page-step.ts';
 import { RtcTopologyReplayTurnFailureLog } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-turn-failure-log.ts';
 import type { RtcTopologyDeliveryLogEntry } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-contracts.ts';
@@ -106,7 +106,7 @@ async function createReplayPage(secondRow: 'expired-retention' | 'malformed-v4')
                 return { status: 'advanced' };
             }
         },
-        entryHandler: new RtcTopologyReplayEntryHandlerService({
+        entryStep: new RtcTopologyReplayEntryStepService({
             publications,
             outbox: { getItem: async (key) => outbox.find((page) => isKeysEqual(page.key, key)) },
             snapshots: { findSnapshot: async () => createTopologySnapshot(groupRef, 3) },

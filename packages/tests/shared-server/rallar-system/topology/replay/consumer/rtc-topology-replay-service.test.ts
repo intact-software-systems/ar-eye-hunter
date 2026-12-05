@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
     RtcTopologyReplayCursorCasInput,
     RtcTopologyReplayCursorSnapshot,
-    RtcTopologyReplayEntryHandler,
+    RtcTopologyReplayEntryStep,
     RtcTopologyReplayPageInput,
     RtcTopologyReplayPageResult,
     RtcTopologyReplayPort
@@ -46,7 +46,7 @@ describe('RtcTopologyReplayService', () => {
     it('keeps duplicate notification and local-commit wakes single-flight', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const send = deferredEntryHandling();
-        const service = replayService(repository, { handler: send.handler });
+        const service = replayService(repository, { entryStep: send.entryStep });
         await service.start();
         repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
 
@@ -117,8 +117,8 @@ describe('RtcTopologyReplayService', () => {
     it('advances only through the contiguous predecessor of a send failure', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const service = replayService(repository, {
-            handler: {
-                handle: async (entry) => entry.sequence === 2 ? { status: 'send-failed' } : { status: 'delivered' }
+            entryStep: {
+                replay: async (entry) => entry.sequence === 2 ? { status: 'send-failed' } : { status: 'delivered' }
             }
         });
         await service.start();
@@ -135,8 +135,8 @@ describe('RtcTopologyReplayService', () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const handledSequences: number[] = [];
         const service = replayService(repository, {
-            handler: {
-                handle: async (entry) => {
+            entryStep: {
+                replay: async (entry) => {
                     handledSequences.push(entry.sequence);
                     return { status: 'delivered' };
                 }
@@ -160,8 +160,8 @@ describe('RtcTopologyReplayService', () => {
     it('stalls the corrupt entry without advancing its durable cursor', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const service = replayService(repository, {
-            handler: {
-                handle: async () => {
+            entryStep: {
+                replay: async () => {
                     throw new RtcTopologyDeliveryCorruptionError('corrupt durable reference');
                 }
             }
@@ -182,7 +182,7 @@ describe('RtcTopologyReplayService', () => {
     it('acknowledges no-local-recipient as successful replay', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const service = replayService(repository, {
-            handler: { handle: async () => ({ status: 'no-local-recipient' }) }
+            entryStep: { replay: async () => ({ status: 'no-local-recipient' }) }
         });
         await service.start();
         repository.publish(PUBLISHER_A, entries(PUBLISHER_A, 1));
@@ -344,12 +344,12 @@ describe('RtcTopologyReplayService', () => {
         expect(warnings.lines()).toEqual([]);
     });
 
-    it('logs nothing for an entry handler that throws because shutdown aborted it', async () => {
+    it('logs nothing for an entry step that throws because shutdown aborted it', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const handlingStarted = deferred<void>();
         const service = replayService(repository, {
-            handler: {
-                handle: async (_entry, _databaseNowEpochMs, signal) => {
+            entryStep: {
+                replay: async (_entry, _databaseNowEpochMs, signal) => {
                     handlingStarted.resolve();
                     await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }));
                     throw new Error('entry handling aborted');
@@ -366,11 +366,11 @@ describe('RtcTopologyReplayService', () => {
         expect(warnings.lines()).toEqual([]);
     });
 
-    it('logs a throwing entry handler in the first turn while start still resolves', async () => {
+    it('logs a throwing entry step in the first turn while start still resolves', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: entries(PUBLISHER_A, 1) });
         const service = replayService(repository, {
-            handler: {
-                handle: async () => {
+            entryStep: {
+                replay: async () => {
                     throw new Error('entry refused');
                 }
             }
@@ -387,8 +387,8 @@ describe('RtcTopologyReplayService', () => {
     it('writes one line, the cursor error, when the advance after an entry failure throws', async () => {
         const repository = new FakeReplayRepository({ [PUBLISHER_A]: [] });
         const service = replayService(repository, {
-            handler: {
-                handle: async (entry) => {
+            entryStep: {
+                replay: async (entry) => {
                     if (entry.sequence === 2) {
                         throw new Error('entry refused');
                     }
@@ -551,8 +551,8 @@ describe('RtcTopologyReplayService', () => {
         const scheduler = fakeScheduler();
         const service = replayService(repository, {
             scheduler,
-            handler: {
-                handle: async () => {
+            entryStep: {
+                replay: async () => {
                     throw new Error('entry refused');
                 }
             }
@@ -577,8 +577,8 @@ describe('RtcTopologyReplayService', () => {
         let handlingObservedAbort = false;
         const service = replayService(repository, {
             scheduler,
-            handler: {
-                handle: async (_entry, _databaseNowEpochMs, signal) => {
+            entryStep: {
+                replay: async (_entry, _databaseNowEpochMs, signal) => {
                     handlingStarted.resolve();
                     await new Promise<void>((resolve) => {
                         signal.addEventListener(
@@ -642,7 +642,7 @@ describe('RtcTopologyReplayService', () => {
 function replayService(
     repository: FakeReplayRepository,
     options: Readonly<{
-        handler?: RtcTopologyReplayEntryHandler;
+        entryStep?: RtcTopologyReplayEntryStep;
         hydrateGap?: (signal: AbortSignal) => Promise<void>;
         scheduler?: RtcTopologyReplayServiceScheduler;
         onHealthFailure?: (error: Error) => void;
@@ -652,7 +652,7 @@ function replayService(
     return new RtcTopologyReplayService({
         consumerStreamId: CONSUMER,
         repository,
-        entryHandler: options.handler ?? { handle: async () => ({ status: 'delivered' }) },
+        entryStep: options.entryStep ?? { replay: async () => ({ status: 'delivered' }) },
         hydrateGap: options.hydrateGap ?? (async () => undefined),
         policy: REPLAY_POLICY,
         scheduler: options.scheduler,
@@ -859,13 +859,13 @@ function fakeScheduler(): RtcTopologyReplayServiceScheduler & {
 
 function deferredEntryHandling() {
     let complete: (
-        result: Awaited<ReturnType<RtcTopologyReplayEntryHandler['handle']>>
+        result: Awaited<ReturnType<RtcTopologyReplayEntryStep['replay']>>
     ) => void = () => undefined;
     let start: () => void = () => undefined;
     const started = new Promise<void>((resolve) => {
         start = resolve;
     });
-    const result = new Promise<Awaited<ReturnType<RtcTopologyReplayEntryHandler['handle']>>>(
+    const result = new Promise<Awaited<ReturnType<RtcTopologyReplayEntryStep['replay']>>>(
         (resolve) => {
             complete = resolve;
         }
@@ -874,8 +874,8 @@ function deferredEntryHandling() {
     let maximumConcurrency = 0;
     const handledSequences: number[] = [];
     return {
-        handler: {
-            handle: async (entry: RtcTopologyDeliveryLogEntry) => {
+        entryStep: {
+            replay: async (entry: RtcTopologyDeliveryLogEntry) => {
                 concurrency += 1;
                 maximumConcurrency = Math.max(maximumConcurrency, concurrency);
                 handledSequences.push(entry.sequence);

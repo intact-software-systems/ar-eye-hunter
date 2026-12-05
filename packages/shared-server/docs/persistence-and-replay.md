@@ -359,7 +359,7 @@ process entries inline. Each turn uses bounded pages through
 
 For each publisher, replay reads from the consumer cursor toward current HEAD,
 validates contiguous sequence and exact payload shape, invokes the entry
-handler, and advances the cursor transactionally. An entry handler validates
+step, and advances the cursor transactionally. An entry step validates
 the immutable publication but reloads current topology before delivery, so an
 old publication never becomes current authority.
 
@@ -378,7 +378,7 @@ violation that outlasts them refuses with the database's own error.
 A failure in the first turn rejects the service's start. A later turn that fails
 logs a warning with the error and the publisher stream it was reading, or says
 it failed before reading one, and writes nothing; the next wake or poll runs the
-next turn. An entry handler that throws, and so stalls its publisher, logs the
+next turn. An entry step that throws, and so stalls its publisher, logs the
 same kind of line naming that publisher. Turns run on the one-second poll and on
 every notification and local-commit wake, so a stream stuck on one entry fails
 many times a minute: each publisher stream, and discovery on its own, logs its
