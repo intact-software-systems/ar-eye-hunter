@@ -224,6 +224,7 @@ function mutationRead(storageRevision: number): GroupMutationRead {
         activeMembers: [owner],
         plannedLayoutRow: null,
         lobbyState: null,
+        targetMoveClaim: null,
         connectTriggerLatch: null,
         acceptedLayoutRow: null
     };

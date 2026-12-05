@@ -21,7 +21,7 @@ import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbou
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { EnqueuedType, type OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';

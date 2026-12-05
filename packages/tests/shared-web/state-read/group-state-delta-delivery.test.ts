@@ -20,7 +20,7 @@ import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { createPassThroughGroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
@@ -239,7 +239,6 @@ class GroupDeltaReceiver implements StateCacheInboxSource {
     readonly controls: ALMessage[] = [];
     private readonly cache = new BrowserStateCacheLifecycle();
     private readonly manager: BrowserStateCacheLifecycle.RtcGroupPort = {
-        notifyClientPresenceChanged: async () => {},
         notifyOverlayTopologyChanged: async () => {},
         acceptGroupUpdate: async () => {},
         ensureAllGroupsConnected: async () => {},

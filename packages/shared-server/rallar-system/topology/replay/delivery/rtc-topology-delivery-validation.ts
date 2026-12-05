@@ -59,6 +59,13 @@ export function isRtcTopologyDeliveryRetryableConflict(error: Error): boolean {
     );
 }
 
+/** A cursor insert read a publisher stream that maintenance retired before the insert's foreign-key check. */
+export function isRtcTopologyReplayCursorPublisherRetired(error: Error): boolean {
+    const candidate = error as RtcTopologyDeliveryDatabaseError;
+    const constraint = candidate.constraint_name ?? candidate.constraint;
+    return candidate.code === '23503' && constraint === 'rtc_topology_replay_cursor_publisher_fk';
+}
+
 export function computeRtcTopologyDeliveryAppend(
     publisherStreamId: string,
     publication: RtcTopologyPublication,

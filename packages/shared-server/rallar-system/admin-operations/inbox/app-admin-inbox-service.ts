@@ -175,7 +175,7 @@ export class AppAdminInboxService {
             type: AppInboxType.ADMIN_PRUNE_EXPIRED,
             decodeCommand: decodeAdminPruneCommand,
             encodeResult: (result) => encodeAppInboxResult(result, 'Admin prune AppInbox result'),
-            handle: async (command, context) => await this.pruneExpiredCommand(command, context)
+            writeQueuedCommand: async (command, context) => await this.pruneExpiredCommand(command, context)
         });
         this.handlers.assertRegistrationComplete([AppInboxType.ADMIN_PRUNE_EXPIRED]);
     }

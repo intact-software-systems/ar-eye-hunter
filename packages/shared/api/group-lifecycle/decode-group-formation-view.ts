@@ -64,6 +64,10 @@ const FIELD_CHECKS = {
             'Held reshape must be null or name its wanted reasons, known, once each and in order, and the instant its gate opens',
         isValid: isNullOr(isHeldTopologyReshape)
     },
+    pendingPresenceSummaryWorkCount: {
+        message: 'Pending presence-summary work count must be a non-negative integer',
+        isValid: isNonNegativeInteger
+    },
     maxFormationAttempts: {
         message: 'Attempt budget must be null or a positive integer',
         isValid: isNullOr(isPositiveInteger)

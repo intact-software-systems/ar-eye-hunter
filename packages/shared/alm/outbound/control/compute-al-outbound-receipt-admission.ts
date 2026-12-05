@@ -20,6 +20,7 @@ import {
     isALOutboundReceiptComplete,
     toALOutboundAcknowledgementFact
 } from '../transition-al-outbound-pending-ack.ts';
+import { toALOutboundStandingRefusals } from './to-al-outbound-receipt-classes.ts';
 
 /** What one origin holds about the message a receipt names, read in one session. */
 export interface ALOutboundReceiptAdmissionSurface {
@@ -60,7 +61,10 @@ export interface ALOutboundReceiptAdmissionCandidate {
  * A receipt answers against the row an earlier receipt left, or, when none has, against the message
  * the origin sent: a terminal receipt may overtake its `admitted` one. It replaces the expected set with
  * the server's frozen audience and adds the recipients it confirmed, and those it records outside the
- * audience, to those already counted.
+ * audience, to those already counted. A server's receipt carries no refused list: the row keeps the refusals it
+ * holds of recipients still expected and unconfirmed, which only the WS server's own row has, from its sessions'
+ * NACKs. A WS client's row refuses nobody, so on `ws` an origin's `refusedRecipientPeerIds` is always empty, and a
+ * session's refusal reaches it only as `timed-out` at the message deadline.
  */
 export function computeALOutboundReceiptAdmission(
     read: ALOutboundReceiptAdmissionRead
@@ -72,15 +76,16 @@ export function computeALOutboundReceiptAdmission(
     const expected = read.receipt.expectedRecipientPeerIds;
     const acked = new Set([...current.ackedPeerIds, ...read.receipt.confirmedRecipientPeerIds]);
     const outside = new Set([...current.outsideAudiencePeerIds, ...read.receipt.outsideAudienceRecipientPeerIds]);
+    const peers = {
+        expectedPeerIds: expected,
+        ackedPeerIds: expected.filter((peerId) => acked.has(peerId)),
+        outsideAudiencePeerIds: expected.filter((peerId) => outside.has(peerId)),
+        refusedPeers: current.refusedPeers
+    };
     return {
         read,
         write: {
-            value: {
-                ...current,
-                expectedPeerIds: expected,
-                ackedPeerIds: expected.filter((peerId) => acked.has(peerId)),
-                outsideAudiencePeerIds: expected.filter((peerId) => outside.has(peerId))
-            },
+            value: { ...current, ...peers, refusedPeers: toALOutboundStandingRefusals(peers) },
             expireAtTimestamp: computeALReceiptRetentionExpiryMs(current.deadlineAtMs)
         }
     };
@@ -196,6 +201,7 @@ function toTrackedReceipt(read: ALOutboundReceiptAdmissionRead): ALOutboundPendi
         expectedPeerIds: [],
         ackedPeerIds: [],
         outsideAudiencePeerIds: [],
+        refusedPeers: [],
         timeoutMs: tracking.timeoutMs,
         maxAttempts: tracking.maxAttempts,
         attempts: 0,

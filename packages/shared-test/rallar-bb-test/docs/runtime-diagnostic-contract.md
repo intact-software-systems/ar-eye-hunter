@@ -104,6 +104,27 @@ says why the connection ended: `rallar-disconnect` for the session's own disconn
 reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
 like). A page that leaves its room with no command and no auth end therefore names the clock as the cause.
 
+## Server Clock Renewal Diagnostics
+
+The connection's server clock renews its observation at half its 30 s maximum age and retries a failed renewal on a
+500 ms, 1 s, then 2 s backoff until the observation expires. The browser's
+`RallarDiagnosticsPorts.serverClockDiagnostics` port receives one record per failed renewal attempt, after the session
+has decided whether the clock's observation still holds (and, when it has expired, ended the connection), and the
+harness's bridge publishes it as a `warning` on `rallar.browser.server_clock.renewal_failed`. The event's `data` is the
+record:
+
+- `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample outside the
+  500 ms round-trip bound) or `discontinuity` (the observation expired or no longer overlaps)
+- `roundTripMs`: the measured round trip, present only when the sample answered with an observation the clock then
+  refused; a timeout, a network or HTTP failure and a closed clock measure none
+- `remainingAgeMs`: the validity the held observation had left when the attempt failed; zero once the clock holds no
+  valid observation (expired, or dropped by a fault); the disconnect's reason names which
+
+The renewals that failed before a `server-clock-ended: Remote clock observation has expired.` disconnect are recorded
+before it; the attempt that found the expiry is recorded right after it. An expiry with no record means no renewal
+attempt completed: the renewal timer never ran, or its last attempt was still in flight when another read found the
+expiry. A throwing sink cannot keep an expired clock from ending the connection.
+
 ## RTC Lifecycle Diagnostics
 
 `rallar.browser.rtc.lifecycle` carries one RTC lifecycle event per emission. Its
@@ -438,7 +459,7 @@ every session the page opens. The event's `data` is the event itself:
 - `kind`: `commit-phases`, `effect-drain-started`, `effect-drain`, `readiness-probe`, `control-admission`,
   `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
   `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`, `message-end-stored`,
-  `publication-staging` or `publication-opportunity` (the last two are described under
+  `held-send-expired`, `publication-staging` or `publication-opportunity` (the last two are described under
   **Publication stage diagnostics** below). `track-index-end` is the WS server's: the
   index end of a tracked row that ended unrecorded answered other than `deleted`. It
   carries `msgId`, `trackKey`, `seq` and `outcome` — `absent`, `other-message`,
@@ -459,9 +480,21 @@ every session the page opens. The event's `data` is the event itself:
   `runAdmissionUnlessEnding` skipped never stored it); a run that conflicts states
   nothing. "The durable lane" is the lane the runtime composes as durable, IndexedDB in
   the browser; a runtime composed without stores gets a memory-backed durable lane, which
-  states the event for an end that does not outlive the runtime
+  states the event for an end that does not outlive the runtime. `held-send-expired` is a
+  browser lane's statement that a send it released held (`not-ready`) or for a retry reached the
+  message deadline: before the lane claimed it again, so the lane stated it `expired` from memory
+  (an expired row is never claimed), or during the attempt of its next claim, which stated it
+  `expired` itself or its admission answered the `expired` verdict, or during an attempt whose claim
+  found the row past the deadline and ended it before decoding it, after which the lane stated it
+  `expired` from memory. It is written once per message, except that a copy the lane never held,
+  released after the statement, writes it a second time. It carries `lane`, `msgId`, `effectKind`
+  (`send-prepared`, `admit-message` or `dequeue-message`) and `deadlineAtMs`, then the trace pair,
+  and no payload. A message the page cancelled or handed over states none, and the WS server's lane
+  never states it. The lane knows only its own page's cancel and hand-over, so a message superseded,
+  cancelled from another tab, or completed by its receipt while a copy was still held can be stated
+  too
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored` and the two
+  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
   below, and `control-admission` is a verdict, not a phase. On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
@@ -476,7 +509,7 @@ every session the page opens. The event's `data` is the event itself:
   with any `run`),
   `relay-forward-not-enqueued`,
   `receipt-confirmation`,
-  `congestion`, `rtc-ack-submission` and `track-index-end`. `publication-staging` is the one
+  `congestion`, `rtc-ack-submission`, `track-index-end` and `held-send-expired`. `publication-staging` is the one
   message-scoped kind without the pair: it carries the value's `traceId` before
   `atMs` and no `corrId`, and `publication-opportunity` names no message.
   `traceId` is the message's envelope
@@ -788,11 +821,14 @@ every session the page opens. The event's `data` is the event itself:
   verdict is the send handle's. A browser proof counts a relay's `planner-drop`
   as events with `outcome` `skipped` and `reason` `planner-drop`. Nothing is
   retried or re-sent for it. A forward that is enqueued or already held states
-  nothing, so the event is rare, not one per relayed frame. One gap: a forward
-  that was retained as `pending` and is replayed later ends in the effect
-  worker, which holds the verdict but not whether its owner is a relay (the
-  runtime knows no own peer id), so a refusal there is stated as a delivery
-  settlement, which a relay has no send handle to show, and not as this event:
+  nothing, so the event is rare, not one per relayed frame. A forward that was
+  retained as `pending` states it when its replay in the effect worker ends it:
+  the verdict its commit reached, `refused` / `unauthorized` when the room
+  authority it reads first refuses it, or `expired` / `none` when the replay
+  finds its deadline passed. The worker knows the row is a relay's
+  forward because its prepared copies keep the hop it arrived from. A replay
+  that is deferred again states nothing, nor does a retained forward the work
+  queue sweeps at its deadline before any replay reads it:
   `{"kind":"relay-forward-not-enqueued","msgId":"frame-1","typeId":"chat.message.v1","outcome":"skipped","reason":"planner-drop","traceId":"trace-1","corrId":"frame-1"}`
 - `receipt-confirmation` is a separate closed observation for each receipt
   admission attempt that reaches a validation decision or actual commit
@@ -948,8 +984,8 @@ publication succeed. The event's `data` is the event itself:
 - `lane`, on `effect-drain`, `claim-settled` and `rotation-alive`: `durable` for
   the owner over the IndexedDB pair, `volatile` for the one over the session's
   memory pair (worker id `…/volatile`)
-- `admission-outcome` carries `msgId`, `typeId`, `carrier`, `outcome` and
-  `reason` when decodable ingress reaches the diagnostic path after the business
+- `admission-outcome` carries `msgId`, `typeId`, `carrier`, `outcome`,
+  `reason` and `fromPeerId` when decodable ingress reaches the diagnostic path after the business
   call returns and guarded projection/publication succeeds. Disposed ingress, a
   value that never decodes, or a thrown business path can emit none; disabled or
   failed diagnostics can also lose this event. Its absence does not establish an
@@ -975,8 +1011,12 @@ publication succeed. The event's `data` is the event itself:
   verdict, and its row's next replay reads `duplicate`. A replay's event
   states its first retained arrival's carrier, which a second copy on the other
   carrier does not change (that copy states `pending` under its own carrier). A
-  retained control's replay states no `admission-outcome`: only its ingress
-  stated `pending` / `pending-admission`. No field marks an event as a replay's. A later arrival of the same
+  retained control's replay that reaches a verdict states one more event too,
+  mapped as its ingress's is (`rejected` / `expired` past its deadline, and
+  `not-handled` / `storage-unavailable: <cause>` when its outbound owner could
+  not persist the hand-over), with `fromPeerId` `null`; a replay cut short by
+  shutdown states nothing. Only that `null` marks an event as a replay's, and
+  only a control's. A later arrival of the same
   `msgId` (a copy on the other carrier, a retried copy) states its own event
   too, so the latest event for a `msgId` is not by itself where the message
   stopped. On one carrier, only the order separates a replay's verdict from a
@@ -1006,6 +1046,11 @@ publication succeed. The event's `data` is the event itself:
   `rejected` with `membership-fenced: Room sender is not an active member of
   the room roster`, or `membership-fenced: Room sender has no live session in a
   roster beyond its stamp`, and its hop NACKs it `membership-fenced`
+- `fromPeerId` is the hop the message arrived from: the RTC peer of an
+  `rtc-peer` source, the WS peer of a `ws-client` connection, and the sender
+  itself for a `trusted-server` source. It follows `reason`, before `traceId`.
+  It is `null` on a retained control's replay, whose row keeps only the carrier
+  it arrived on
 - a raw control a recipe submits through `messages.control` is decided by its
   addressee's ingress like any control. When this event is captured, it carries
   the recipe's authored `msgId`: a retired `al.control.ack.v2` reads

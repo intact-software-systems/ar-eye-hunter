@@ -435,7 +435,7 @@ function createGroupStateInboxServiceFactory(
             timing: input.outboxStageTiming
         });
         outboxQueueReader.onOutboxMessageDo(AppOutboxType.GROUP_PRESENCE_SUMMARY, {
-            onMessage: async (message, entry) => await presenceSummary.processReservedEntry(message, entry)
+            onMessage: async (message, entry) => await presenceSummary.writeReservedEntry(message, entry)
         }, [GROUP_PRESENCE_SUMMARY_TOPIC]);
 
         const service = new GroupStateInboxService(
@@ -458,7 +458,7 @@ function createGroupStateInboxServiceFactory(
         );
         installGroupMoveDeadline({
             outboxQueueReader,
-            enqueue: (command, traceId) => service.enqueueGroupMoveExpiry(command, traceId),
+            enqueue: (command, traceId) => service.enqueueGroupMoveDeadline(command, traceId),
             now: input.nowEpochMs
         });
         return service;

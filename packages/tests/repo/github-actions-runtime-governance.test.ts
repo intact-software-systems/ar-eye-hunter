@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 interface WorkflowStep {
     readonly 'continue-on-error'?: boolean;
+    readonly env?: Readonly<Record<string, string>>;
     readonly if?: string;
     readonly name?: string;
     readonly run?: string;
@@ -133,8 +134,12 @@ describe('GitHub Actions runtime governance', () => {
             if: '${{ inputs.bun == \'true\' }}'
         });
         expect(setup.inputs['bun-version'].default).toBe('1.4.4');
-        // No lane caches a runtime directly; npm handles its own cache through setup-node.
-        expect(setup.runs.steps.filter((step) => step.uses?.startsWith('actions/cache'))).toEqual([]);
+        // No runtime is cached directly; npm handles its own cache through setup-node. The only cache is the
+        // Playwright apt archive pair, pinned below.
+        expect(setup.runs.steps.flatMap((step) => step.uses?.startsWith('actions/cache') ? [step.uses] : [])).toEqual([
+            'actions/cache/restore@v6',
+            'actions/cache/save@v6'
+        ]);
         expect(bunLanes.length).toBeGreaterThan(0);
         for (const job of Object.values(releaseGate.jobs)) {
             expect(job.steps[0]).toMatchObject({
@@ -142,6 +147,50 @@ describe('GitHub Actions runtime governance', () => {
                 with: { ref: '${{ github.event_name == \'workflow_dispatch\' && github.sha || inputs.candidate_ref }}' }
             });
             expect(job.steps.filter((step) => step.uses === 'actions/cache@v6')).toEqual([]);
+        }
+    });
+
+    it('caches the Playwright apt archives around the install without letting the cache fail or stall a lane', async () => {
+        const setup = await readYaml<ActionDocument>('.github/actions/release-gate-setup/action.yml');
+        const steps = setup.runs.steps;
+        const indexOf = (name: string): number => steps.findIndex((step) => step.name === name);
+        const keyIndex = indexOf('Resolve the Playwright apt archive cache key');
+        const restoreIndex = indexOf('Restore the Playwright apt archives');
+        const offerIndex = indexOf('Offer the cached Playwright apt archives to apt');
+        const installIndex = indexOf('Install Playwright Chromium');
+        const collectIndex = indexOf('Collect the Playwright apt archives');
+        const saveIndex = indexOf('Save the Playwright apt archives');
+        const cacheSteps = [keyIndex, restoreIndex, offerIndex, collectIndex, saveIndex].map((index) => steps[index]);
+        const onMiss = 'steps.playwright-apt-cache.outputs.cache-hit != \'true\'';
+        const keyLine = steps[keyIndex]?.run?.split('\n').find((line) => line.includes('key='));
+
+        expect(keyIndex).toBeGreaterThan(-1);
+        expect(restoreIndex).toBeGreaterThan(keyIndex);
+        expect(offerIndex).toBeGreaterThan(restoreIndex);
+        expect(installIndex).toBeGreaterThan(offerIndex);
+        expect(collectIndex).toBeGreaterThan(installIndex);
+        expect(saveIndex).toBeGreaterThan(collectIndex);
+        expect(steps[installIndex]?.run).toBe('npx playwright install --with-deps chromium');
+        expect(steps[installIndex]?.['continue-on-error']).toBeUndefined();
+        expect(steps[restoreIndex]?.uses).toBe('actions/cache/restore@v6');
+        expect(steps[restoreIndex]?.env).toEqual({ SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1' });
+        expect(steps[saveIndex]?.uses).toBe('actions/cache/save@v6');
+        expect(steps[saveIndex]?.with).toEqual(steps[restoreIndex]?.with);
+        expect(steps[restoreIndex]?.with?.['path']).toBe('~/.cache/playwright-apt-archives');
+        expect(steps[collectIndex]?.if).toContain(onMiss);
+        expect(steps[saveIndex]?.if).toContain(onMiss);
+        expect(steps[saveIndex]?.if).toContain('steps.playwright-apt-collect.outputs.collected == \'true\'');
+        // The key names only the runner, its image and the locked Playwright version: nothing that changes per run.
+        expect([...(keyLine ?? '').matchAll(/\$\{(\w+)/gu)].map((match) => match[1])).toEqual([
+            'RUNNER_OS',
+            'RUNNER_ARCH',
+            'ImageOS',
+            'ImageVersion',
+            'playwright_version'
+        ]);
+        for (const step of cacheSteps) {
+            expect(step?.if).toContain('inputs.playwright == \'true\'');
+            expect(step?.['continue-on-error']).toBe(true);
         }
     });
 

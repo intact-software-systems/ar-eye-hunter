@@ -113,8 +113,7 @@ describe('an acknowledged receipt and its ACK-timeout work row', () => {
                 kind: 'receipt-exhausted',
                 msgId: msg.id.msgId,
                 cause: 'hop-refused',
-                hopPeerId: 'server',
-                nackReason: 'expired'
+                refusals: [{ peerId: 'server', reason: 'expired' }]
             })
         ]);
     });

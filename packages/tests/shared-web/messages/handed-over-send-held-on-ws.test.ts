@@ -34,7 +34,7 @@ describe('a handed-over send whose WS copy is held too', () => {
     });
 
     it.each(['volatile', 'local-outbox'] as const)(
-        'on the %s lane it sends nothing, keeps no receipt row and states no terminal fact; it reads submitted until its deadline and expired after it, and nothing leaves once the hold lifts',
+        'on the %s lane it sends nothing, keeps no receipt row and states no terminal fact before its deadline; it reads submitted until its deadline and expired after it, and nothing leaves once the hold lifts',
         async (durability) => {
             const sender = await openPresentWsHoldSender();
             sender.faults.inject(sender.hold);
@@ -61,7 +61,7 @@ describe('a handed-over send whose WS copy is held too', () => {
                 evidence: {
                     attempts: [{ carrier: 'ws', outcome: 'not-ready', submissionAttempted: false }],
                     failure: { kind: 'expired' },
-                    reason: 'The deadline elapsed before a terminal settlement.'
+                    reason: 'The message deadline passed while its send was held or waiting to retry.'
                 },
                 lateSettlementCount: 0
             });
@@ -87,8 +87,14 @@ describe('a handed-over send whose WS copy is held too', () => {
 
         sender.faults.inject({ ...sender.hold, remaining: 0 });
         await advanceAndRun(sender, 100);
+        // The RTC-minted sequence and record stay; the WS leg adds the origin's word to the server: the record names
+        // each frozen recipient at 1, which no carrier of this session holds a row of, so it states none, and WS sent
+        // the track nothing before.
         expect(sender.readSentFrames(message.id.msgId)).toEqual([
-            expect.objectContaining({ targets: message.targets, ordering: message.ordering })
+            expect.objectContaining({
+                targets: message.targets,
+                ordering: { ...message.ordering, originPriorSeqByRecipient: {}, carrierPriorSeq: 0 }
+            })
         ]);
         expect(handle.lifecycle().state).toBe('transport-accepted');
     });

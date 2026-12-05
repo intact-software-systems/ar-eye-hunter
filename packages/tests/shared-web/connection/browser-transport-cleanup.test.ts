@@ -25,6 +25,7 @@ import { toALDurableOwnerLockName, type ALBrowserLockOptions } from '@shared/alm
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -1025,6 +1026,7 @@ interface DeliveryObservationFixture {
 
 function createDeliveryObservation(transport: BrowserTransportRuntime): DeliveryObservationFixture {
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

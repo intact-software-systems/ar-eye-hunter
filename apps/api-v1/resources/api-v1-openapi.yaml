@@ -3301,7 +3301,11 @@ paths:
         While the session holds a live client-state session,
         `connectionGenerationId` must be one of its live connection
         generations; a closed socket's generation is refused `403`
-        (`stale-generation`).
+        (`stale-generation`). Otherwise, a connect naming the generation of
+        the session's recorded socket close (the newest-started socket of the
+        session in that application and workspace whose close is recorded)
+        writes no presence, whatever its `connectedAtEpochMs`, and answers
+        `200` with the group's current snapshot.
         An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found").
       security:
@@ -6706,6 +6710,26 @@ components:
                     last admission on its track.
                 processLocal:
                   type: boolean
+        - type: object
+          required: [appOutbox]
+          properties:
+            appOutbox:
+              type: object
+              required: [exhaustedRowsByType, processLocal]
+              properties:
+                exhaustedRowsByType:
+                  type: object
+                  additionalProperties:
+                    type: integer
+                    minimum: 1
+                  description: >-
+                    The outbox rows this process released FAILED after their last attempt failed, since it started,
+                    keyed by the type of work each carries. A row whose lease lapses on its last attempt stays
+                    RESERVED and is not counted. Counted in memory and never stored: a restart resets it, and in a
+                    cluster each server counts only the rows it ran. A counted row's work is not done and is not
+                    retried.
+                processLocal:
+                  type: boolean
 
     RtcTopologyAdminMetrics:
       type: object
@@ -7702,6 +7726,7 @@ components:
         - wsOutboxRecipientCountByTopicId
         - wsEgressBytesByTopicId
         - wsOutboxNoLocalRecipientCount
+        - wsRoomPublicationNoRecipientCount
         - wsOutboundRejectedWorkCount
         - rttAcceptedWriteCount
         - rttTopologyEffectCount
@@ -7855,6 +7880,16 @@ components:
         wsOutboxNoLocalRecipientCount:
           type: integer
           minimum: 0
+        wsRoomPublicationNoRecipientCount:
+          type: integer
+          minimum: 0
+          description: >-
+            Room publications sent live-only (fanout `live-only`, not through the outbox) whose audience, when the WS
+            server read it, named no session but the sender's own, so they reached nobody else. Non-zero in normal use
+            (a member alone in a room sends to nobody else), so it explains a missing delivery after the fact; it is
+            not an alarm. Counted only where the API publishes live notices (`database.pubSub` `postgres`); a room
+            publication sent on the outbox is never counted. The admin metrics reset's `group-formation` category
+            resets it.
         wsOutboundRejectedWorkCount:
           type: integer
           minimum: 0
@@ -9322,6 +9357,7 @@ components:
         - layoutStale
         - pending
         - heldReshape
+        - pendingPresenceSummaryWorkCount
         - maxFormationAttempts
         - condition
         - remediation
@@ -9375,6 +9411,15 @@ components:
           anyOf:
             - { $ref: '#/components/schemas/HeldTopologyReshape' }
             - { type: 'null' }
+        pendingPresenceSummaryWorkCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            How many of the group's presence-summary work rows the queue will still attempt (waiting, in a retry's
+            backoff or executing), counted at this read after the snapshot causalRevision names; 0 means no
+            presence-summary work of a write up to that revision is still queued, though the deltas that work wrote
+            may still be in delivery. A row that exhausted its attempts or expired is not counted.
         groupRef:
           $ref: '#/components/schemas/GroupRef'
         lifecycleState:

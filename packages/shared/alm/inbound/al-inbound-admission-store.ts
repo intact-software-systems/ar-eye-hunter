@@ -28,6 +28,8 @@ import { ALAdmissionBackendConflictError } from '../ALAdmissionBackendConflictEr
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
 import type { ALOrderingAcceptance } from '../compute-al-ordering-observation.ts';
 import {
+    toALSupersedenceLatestKey,
+    toALSupersedenceReplacementKey,
     type ALLatestSupersedenceValue,
     type ALReplacementSupersedenceValue,
     type ALSupersedenceAcceptance
@@ -195,6 +197,7 @@ export interface ALInboundMessageReadDto {
     readonly namespace: string;
     readonly kind: 'incoming';
     readonly orderingTrackTtlMs: number;
+    readonly orderingObserver: ALOrderingObserver;
     readonly msg: ALMessage;
     readonly fromPeerId: string;
     readonly source: ALInboundMessageRuntime.Source;
@@ -324,11 +327,13 @@ export type ALInboundAdmissionMutation =
     }>
     | Readonly<{
         kind: 'set-supersedence-latest';
+        senderId: string;
         supersedenceKey: string;
         value: ALLatestSupersedenceValue;
     }>
     | Readonly<{
         kind: 'set-supersedence-replacement';
+        senderId: string;
         msgId: string;
         value: ALReplacementSupersedenceValue;
     }>
@@ -554,6 +559,13 @@ export namespace ProviderBackedALInboundAdmissionStore {
         readonly liveIdMarker?: ALInboundLiveIdMarkerRead;
     }
 
+    /** A message's supersedence rows: its sender's latest-wins row for `key`, and its own replacement row. */
+    export interface SupersedenceRow {
+        readonly senderId: string;
+        readonly key: string | undefined;
+        readonly msgId: string;
+    }
+
     export interface OrderingRead {
         readonly trackKey: string | undefined;
         readonly snapshot: ALOrderingTrackSnapshot | undefined;
@@ -626,7 +638,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             const dedupExpiresAt = await session.read(this.toDedupKey(prePlan.dedupKey), decodeALAdmissionNumber);
             const claim = await this.readClaim(session, toALInboundClaimKey(input));
             const ordering = await this.readOrderingState(session, toALOrderingTrackKey(msg), input.nowMs);
-            const supersedence = await this.readSupersedenceState(session, prePlan.supersedence.key, msg.id.msgId);
+            const supersedence = await this.readSupersedenceState(session, {
+                senderId: msg.id.senderId,
+                key: prePlan.supersedence.key,
+                msgId: msg.id.msgId
+            });
             const deliveryProgress = await this.readDeliveryProgress(session, ordering.trackKey);
             const { pendingAck, acks, nacks } = await readStoredAcknowledgements(rows);
             const controlOwners = await readStoredControlOwnerIndex(session, this.namespace, msg.id.msgId);
@@ -749,7 +765,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             const { msgId, senderId } = snapshot.msg.id;
             const messageOwner = await this.readMessageOwner(session, snapshot.msg);
             const deliveryProgress = await this.readDeliveryProgress(session, trackKey);
-            const supersedence = await this.readSupersedenceState(session, snapshot.plan.supersedence.key, msgId);
+            const supersedence = await this.readSupersedenceState(session, {
+                senderId,
+                key: snapshot.plan.supersedence.key,
+                msgId
+            });
             const { pendingAck, acks, nacks } = await readStoredAcknowledgements({
                 database: session,
                 namespace: this.namespace,
@@ -829,11 +849,11 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 source: owner.source,
                 nowMs,
                 supersedenceKey: owner.supersedenceKey,
-                supersedence: await this.readSupersedenceState(
-                    session,
-                    owner.supersedenceKey ?? undefined,
-                    stored.msg.id.msgId
-                ),
+                supersedence: await this.readSupersedenceState(session, {
+                    senderId: stored.msg.id.senderId,
+                    key: owner.supersedenceKey ?? undefined,
+                    msgId: stored.msg.id.msgId
+                }),
                 supersedenceTrackTtlMs: this.supersedenceTrackTtlMs
             };
         });
@@ -1007,7 +1027,7 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
             messageOwner,
             ...await readStoredAcknowledgements(reference),
             controlOwners: await readStoredControlOwnerIndex(database, this.namespace, msgId),
-            supersedence: await this.readSupersedenceState(database, rows.supersedence?.key, msgId),
+            supersedence: await this.readSupersedenceState(database, { senderId, key: rows.supersedence?.key, msgId }),
             dedup: dedup && {
                 key: dedup.key,
                 expiresAtTimestamp: await database.read(this.toDedupKey(dedup.key), decodeALAdmissionNumber)
@@ -1026,19 +1046,19 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
 
     private async readSupersedenceState(
         database: Pick<ALAdmissionBackend, 'read'>,
-        key: string | undefined,
-        msgId: string
+        row: ProviderBackedALInboundAdmissionStore.SupersedenceRow
     ): Promise<ALInboundSupersedenceReadState> {
+        const { senderId, key, msgId } = row;
         if (!key) {
             return {};
         }
 
         const latest = await database.read(
-            this.toSupersedenceLatestKey(key),
+            toALSupersedenceLatestKey(this.namespace, senderId, key),
             (value) => decodeALAdmissionSupersedenceValue(value, 'latest')
         );
         const replacement = await database.read(
-            this.toSupersedenceReplacementKey(msgId),
+            toALSupersedenceReplacementKey(this.namespace, senderId, msgId),
             (value) => decodeALAdmissionSupersedenceValue(value, 'replacement')
         );
 
@@ -1078,13 +1098,13 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
                 );
             case 'set-supersedence-latest':
                 return await tx.set(
-                    this.toSupersedenceLatestKey(mutation.supersedenceKey),
+                    toALSupersedenceLatestKey(this.namespace, mutation.senderId, mutation.supersedenceKey),
                     mutation.value,
                     mutation.value.updatedAtMs + this.supersedenceTrackTtlMs
                 );
             case 'set-supersedence-replacement':
                 return await tx.set(
-                    this.toSupersedenceReplacementKey(mutation.msgId),
+                    toALSupersedenceReplacementKey(this.namespace, mutation.senderId, mutation.msgId),
                     mutation.value,
                     mutation.value.updatedAtMs + this.supersedenceTrackTtlMs
                 );
@@ -1187,14 +1207,6 @@ class ProviderBackedALInboundAdmissionStore implements ALInboundAdmissionStore {
 
     private toOrderingPrefix(): string {
         return `${this.namespace}:ordering:`;
-    }
-
-    private toSupersedenceLatestKey(key: string): string {
-        return `${this.namespace}:supersedence:latest:${key}`;
-    }
-
-    private toSupersedenceReplacementKey(msgId: string): string {
-        return `${this.namespace}:supersedence:replacement:${msgId}`;
     }
 }
 

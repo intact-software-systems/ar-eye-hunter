@@ -168,7 +168,7 @@ try {
                 }
                 await runAppInboxPumpUntilCompletion(
                     runtime,
-                    runtime.group.processGroupMoveUntilCompletion({
+                    runtime.group.writeGroupMoveUntilCompletion({
                         traceId: `move-bench-${action}`,
                         request: {
                             requestId: crypto.randomUUID(),

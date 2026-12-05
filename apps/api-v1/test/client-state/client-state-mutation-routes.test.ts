@@ -27,12 +27,12 @@ import {
 const REQUEST_ID = 'ClientMutationRequest_012345';
 
 test('client mutation routes hand the request trace to the AppInbox enqueue and refuse a body trace', async () => {
-    const processCalls: AppInboxEnqueueInput[] = [];
+    const writeCalls: AppInboxEnqueueInput[] = [];
     const app = createClientRouteApp(createClientRouteDeps({
         session: createAuthSession('alice'),
         clientService: {},
-        processClientAppInbox: (input) => {
-            processCalls.push(input);
+        writeClientAppInbox: (input) => {
+            writeCalls.push(input);
             return Promise.resolve(toClientStateWritten(createClientSnapshot('alice')));
         }
     }));
@@ -49,16 +49,16 @@ test('client mutation routes hand the request trace to the AppInbox enqueue and 
     assert.equal(traced.status, 200);
     assert.equal(traced.headers.get('x-request-id'), 'trace-client-route');
     assert.equal(bodyTraced.status, 400);
-    assert.deepEqual(processCalls.map((enqueue) => enqueue.traceId), ['trace-client-route']);
+    assert.deepEqual(writeCalls.map((enqueue) => enqueue.traceId), ['trace-client-route']);
 });
 
 test('a mutation route the timing middleware never traced fails as an unexpected 500, not a client error', async () => {
-    const processCalls: AppInboxEnqueueInput[] = [];
+    const writeCalls: AppInboxEnqueueInput[] = [];
     const deps = createClientRouteDeps({
         session: createAuthSession('alice'),
         clientService: {},
-        processClientAppInbox: (input) => {
-            processCalls.push(input);
+        writeClientAppInbox: (input) => {
+            writeCalls.push(input);
             return Promise.resolve(toClientStateWritten(createClientSnapshot('alice')));
         }
     });
@@ -71,16 +71,16 @@ test('a mutation route the timing middleware never traced fails as an unexpected
     );
 
     assert.equal(response.status, 500);
-    assert.deepEqual(processCalls, []);
+    assert.deepEqual(writeCalls, []);
 });
 
 test('malformed client REST mutations return terminal 400 before inbox enqueue', async () => {
-    const processCalls: AppInboxEnqueueInput[] = [];
+    const writeCalls: AppInboxEnqueueInput[] = [];
     const deps = createClientRouteDeps({
         session: createAuthSession('alice'),
         clientService: {},
-        processClientAppInbox: (input) => {
-            processCalls.push(input);
+        writeClientAppInbox: (input) => {
+            writeCalls.push(input);
             return Promise.resolve(toClientStateWritten(createClientSnapshot('alice')));
         }
     });
@@ -153,16 +153,16 @@ test('malformed client REST mutations return terminal 400 before inbox enqueue',
         assert.equal(response.status, 400, testCase.path);
         assert.match((await response.json()).message, /Client|client/);
     }
-    assert.equal(processCalls.length, 0);
+    assert.equal(writeCalls.length, 0);
 });
 
 test('client REST lifecycle accepts equal causal timestamp boundaries', async () => {
-    const processCalls: AppInboxEnqueueInput[] = [];
+    const writeCalls: AppInboxEnqueueInput[] = [];
     const deps = createClientRouteDeps({
         session: createAuthSession('alice'),
         clientService: {},
-        processClientAppInbox: (input) => {
-            processCalls.push(input);
+        writeClientAppInbox: (input) => {
+            writeCalls.push(input);
             return Promise.resolve(toClientStateWritten(createClientSnapshot('alice')));
         }
     });
@@ -212,7 +212,7 @@ test('client REST lifecycle accepts equal causal timestamp boundaries', async ()
         });
         assert.equal(response.status, 200, testCase.path);
     }
-    assert.equal(processCalls.length, 3);
+    assert.equal(writeCalls.length, 3);
 });
 
 test('client REST mutation preserves explicit terminal idempotency 409', async () => {
@@ -223,12 +223,12 @@ test('client REST mutation preserves explicit terminal idempotency 409', async (
             status: 409
         }
     );
-    let processCount = 0;
+    let writeCount = 0;
     const deps = createClientRouteDeps({
         session: createAuthSession('alice'),
         clientService: {},
-        processClientAppInbox: () => {
-            processCount += 1;
+        writeClientAppInbox: () => {
+            writeCount += 1;
             return Promise.reject(conflict);
         }
     });
@@ -258,7 +258,7 @@ test('client REST mutation preserves explicit terminal idempotency 409', async (
         denial: null,
         retry: null
     });
-    assert.equal(processCount, 1);
+    assert.equal(writeCount, 1);
 });
 
 test('a session heartbeat whose issued session expired before enqueue answers its typed 401, not 500', async () => {
@@ -267,7 +267,7 @@ test('a session heartbeat whose issued session expired before enqueue answers it
     const deps = createClientRouteDeps({
         session: expired,
         clientService: {},
-        processClientAppInbox: (enqueue, authority) => {
+        writeClientAppInbox: (enqueue, authority) => {
             const [firstIssue, ...otherIssues] = validateIssuedClientMutationIngress(
                 authority,
                 readAuthenticatedClientMutationIngress(enqueue),
@@ -361,7 +361,7 @@ test('client mutation routes hydrate the receiving node cache from remotely proc
             listEventPage: () => Promise.resolve({ events: [], hasMore: false })
         },
         requireApiAuthSession: () => Promise.resolve(createAuthSession('alice')),
-        processClientAppInbox: (_input: AppInboxEnqueueInput) =>
+        writeClientAppInbox: (_input: AppInboxEnqueueInput) =>
             Promise.resolve(Either.ofRight({
                 status: 'ok',
                 result: { snapshot, event: null }
@@ -415,7 +415,7 @@ test('client mutation routes preserve committed success when cache hydration fai
         const deps = createClientRouteDeps({
             session: createAuthSession('alice'),
             clientService: {},
-            processClientAppInbox: () =>
+            writeClientAppInbox: () =>
                 Promise.resolve({
                     status: 'ok',
                     result: { snapshot, event: null }

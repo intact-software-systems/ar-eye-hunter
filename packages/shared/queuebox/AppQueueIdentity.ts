@@ -11,8 +11,16 @@ export function toAppQueueKey(key: Key): Key {
     return {
         topicId: toQueueKeyPart(key.topicId, RESOURCE_INBOX_TOPIC_ID_MAX_LENGTH),
         resourceId: toQueueKeyPart(key.resourceId, RESOURCE_INBOX_RESOURCE_ID_MAX_LENGTH),
-        contextId: toQueueKeyPart(key.contextId, RESOURCE_INBOX_CONTEXT_ID_MAX_LENGTH)
+        contextId: toAppQueueContextId(key.contextId)
     };
+}
+
+/**
+ * The context id a row keyed by `toAppQueueKey` is stored under: `contextId` itself, or its bounded hash when it is
+ * too long.
+ */
+export function toAppQueueContextId(contextId: string): string {
+    return toQueueKeyPart(contextId, RESOURCE_INBOX_CONTEXT_ID_MAX_LENGTH);
 }
 
 export function toAppQueueCreatedBy(value: string): string {

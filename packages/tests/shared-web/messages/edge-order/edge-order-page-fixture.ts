@@ -111,6 +111,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
     });
     const wsHandlers = new Map<string, BrowserWebSocketInboxHandler>();
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,
@@ -203,6 +204,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
                 expectedRecipientPeerIds: [RECIPIENT_PEER_ID],
                 confirmedRecipientPeerIds: [RECIPIENT_PEER_ID],
                 unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete: true,
                 traceId: message.id.traceId

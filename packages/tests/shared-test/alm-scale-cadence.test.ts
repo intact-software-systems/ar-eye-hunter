@@ -60,6 +60,7 @@ import { toIdleALOutboundCongestionEpisodeFigures } from '@shared/alm/outbound/c
 import { toIdleALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createBrowserRallarRequiredMethodsTestDouble } from './browser-rallar-required-methods-test-double.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from './idle-rallar-edge-order-usage.ts';
@@ -130,6 +131,7 @@ function openShot(payload: ScaleWirePayload, starts: ShotStart[]): RallarMessage
             expectedRecipientPeerIds: ['director-session'],
             confirmedRecipientPeerIds: ['director-session'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true,
             traceId: 'trace-alm-scale-cadence'
@@ -271,6 +273,7 @@ class ScaleActor {
     readonly role: 'director' | 'player';
     readonly session: AuthSession;
     readonly registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 1_000,
@@ -793,6 +796,7 @@ class ScaleCohort {
             expectedRecipientPeerIds: expected,
             confirmedRecipientPeerIds: confirmed,
             unconfirmedRecipientPeerIds: unconfirmed,
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: unconfirmed.length === 0,
             traceId: 'trace-alm-scale-cadence'
@@ -1024,6 +1028,7 @@ it.each([
                 expectedRecipientPeerIds: ['director-session'],
                 confirmedRecipientPeerIds: ['director-session'],
                 unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete: true,
                 traceId: 'trace-alm-scale-cadence'

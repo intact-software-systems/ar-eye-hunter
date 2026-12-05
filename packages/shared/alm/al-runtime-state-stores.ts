@@ -1,6 +1,7 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
 import type { ALMessageHandlingPlan, ALReceiptMode } from '../al-contracts/al-policy.ts';
 import type { Key } from '../queuebox/ResourceEntry.ts';
+import type { ALDeliveryReceiptRefusal } from './delivery/al-delivery-failure.ts';
 import type { ALOutboundSendAttemptIdentity } from './outbound/admission/al-outbound-admission-store.ts';
 
 export interface ALBufferedOrderedMessageSnapshot {
@@ -25,6 +26,12 @@ export interface ALOutboundPendingAckSnapshot {
     readonly ackedPeerIds: readonly string[];
     /** Expected recipients that answered they are not in the audience: neither confirmed nor owed a retry. */
     readonly outsideAudiencePeerIds: readonly string[];
+    /**
+     * Expected peers whose terminal NACK in their own word refused the message, in the order admitted: each neither
+     * acked nor outside the audience, one entry per peer, the first refusal standing. A confirmation or an outside
+     * answer takes a peer's entry out.
+     */
+    readonly refusedPeers: readonly ALDeliveryReceiptRefusal[];
     readonly timeoutMs: number;
     readonly maxAttempts: number;
     readonly attempts: number;

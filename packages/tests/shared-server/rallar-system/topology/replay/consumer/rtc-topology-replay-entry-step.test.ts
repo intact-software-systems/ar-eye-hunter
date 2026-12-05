@@ -1,5 +1,5 @@
 import type { RtcTopologyPublication } from '@shared-server/rallar-system/topology/publication/rtc-topology-publication.ts';
-import { RtcTopologyReplayEntryHandlerService } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.ts';
+import { RtcTopologyReplayEntryStepService } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.ts';
 import { RtcTopologyDeliveryCorruptionError } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { validateALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
@@ -16,13 +16,13 @@ import { assembleStateSnapshotMessages } from '../../../../../shared/state-snaps
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { createRtcTopologyReplayFixture } from './rtc-topology-replay-fixture.ts';
 
-describe('RtcTopologyReplayEntryHandlerService', () => {
+describe('RtcTopologyReplayEntryStepService', () => {
     it('delivers the exact immutable outbox message when the publication is current', async () => {
         const fixture = createRtcTopologyReplayFixture();
-        const { handler, send } = createHandler(fixture);
+        const { step, send } = createStep(fixture);
 
         await expect(
-            handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
+            step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
         ).resolves.toEqual({ status: 'delivered' });
         expect(send).toHaveBeenCalledOnce();
         expect(send).toHaveBeenCalledWith(JSON.parse(fixture.outbox[0].resource));
@@ -30,9 +30,9 @@ describe('RtcTopologyReplayEntryHandlerService', () => {
 
     it('replays every page and recipient batch of a 1500-session publication as one logical result', async () => {
         const fixture = createRtcTopologyReplayFixture(1500);
-        const { handler, send } = createHandler(fixture);
+        const { step, send } = createStep(fixture);
         expect(fixture.outbox.length).toBeGreaterThan(6);
-        await expect(handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal))
+        await expect(step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal))
             .resolves.toEqual({ status: 'delivered' });
         const messages = send.mock.calls.map(([message]) => message);
         expect(messages.map((message) => message.id.msgId)).toEqual(fixture.outbox.map((entry) => JSON.parse(entry.resource).id.msgId));
@@ -51,18 +51,18 @@ describe('RtcTopologyReplayEntryHandlerService', () => {
 
     it('rejects a missing final durable page before sending any part of the publication', async () => {
         const fixture = createRtcTopologyReplayFixture(1500);
-        const { handler, send } = createHandler({ ...fixture, outbox: fixture.outbox.slice(0, -1) });
-        await expect(handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal))
+        const { step, send } = createStep({ ...fixture, outbox: fixture.outbox.slice(0, -1) });
+        await expect(step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal))
             .rejects.toBeInstanceOf(RtcTopologyDeliveryCorruptionError);
         expect(send.mock.calls).toEqual([]);
     });
 
     it('does not advance the replay predecessor when a later page send fails', async () => {
         const fixture = createRtcTopologyReplayFixture(1500);
-        const { handler, send } = createHandler(fixture);
+        const { step, send } = createStep(fixture);
         send.mockImplementationOnce(() => ({ status: 'sent-live' }))
             .mockImplementationOnce(() => ({ status: 'failed' }));
-        await expect(handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal))
+        await expect(step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal))
             .resolves.toEqual({ status: 'send-failed' });
         expect(send).toHaveBeenCalledTimes(2);
     });
@@ -76,10 +76,10 @@ describe('RtcTopologyReplayEntryHandlerService', () => {
             version: fixture.currentSnapshot.version + 1,
             updatedAtEpochMs: fixture.currentSnapshot.updatedAtEpochMs + 1
         };
-        const { handler, send } = createHandler({ ...fixture, currentSnapshot });
+        const { step, send } = createStep({ ...fixture, currentSnapshot });
 
         await expect(
-            handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
+            step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
         ).resolves.toEqual({ status: 'current-repair' });
         const message = send.mock.calls[0]![0];
         expect(assembleStateSnapshotMessages(send.mock.calls.map(([page]) => page), fixture.entry.groupRef, fixture.databaseNowEpochMs)[0].resource).toBe(
@@ -103,10 +103,10 @@ describe('RtcTopologyReplayEntryHandlerService', () => {
             version: fixture.currentSnapshot.version + 1,
             updatedAtEpochMs: fixture.currentSnapshot.updatedAtEpochMs + 1
         };
-        const { handler, send } = createHandler({ ...fixture, currentSnapshot });
+        const { step, send } = createStep({ ...fixture, currentSnapshot });
 
-        await handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal);
-        await handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal);
+        await step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal);
+        await step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal);
 
         const traces = [...new Set(send.mock.calls.map(([page]) => page.id.traceId))];
         expect(traces).toHaveLength(2);
@@ -127,14 +127,14 @@ describe('RtcTopologyReplayEntryHandlerService', () => {
             version: fixture.currentSnapshot.version + 1,
             updatedAtEpochMs: fixture.currentSnapshot.updatedAtEpochMs + 1
         };
-        const { handler, send } = createHandler({
+        const { step, send } = createStep({
             ...fixture,
             currentSnapshot: plannedAhead,
             acceptedSnapshot
         });
 
         await expect(
-            handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
+            step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
         ).resolves.toEqual({ status: 'current-repair' });
         const message = send.mock.calls[0]![0];
         expect(assembleStateSnapshotMessages(send.mock.calls.map(([page]) => page), fixture.entry.groupRef, fixture.databaseNowEpochMs)[0].resource).toBe(
@@ -159,26 +159,26 @@ describe('RtcTopologyReplayEntryHandlerService', () => {
             version: fixture.currentSnapshot.version + 1,
             updatedAtEpochMs: fixture.currentSnapshot.updatedAtEpochMs + 1
         };
-        const { handler, send } = createHandler({
+        const { step, send } = createStep({
             ...fixture,
             currentSnapshot: tombstone,
             acceptedSnapshot: staleAccepted
         });
 
         await expect(
-            handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
+            step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
         ).resolves.toEqual({ status: 'current-repair' });
         expect(assembleStateSnapshotMessages(send.mock.calls.map(([page]) => page), fixture.entry.groupRef, fixture.databaseNowEpochMs)[0].resource).toBe(
             JSON.stringify(tombstone)
         );
     });
 
-    it('treats no current local recipient as successful handling', async () => {
+    it('treats no current local recipient as a successful replay', async () => {
         const fixture = createRtcTopologyReplayFixture();
-        const { handler } = createHandler(fixture, 'no-recipients');
+        const { step } = createStep(fixture, 'no-recipients');
 
         await expect(
-            handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
+            step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
         ).resolves.toEqual({ status: 'no-local-recipient' });
     });
 
@@ -186,20 +186,20 @@ describe('RtcTopologyReplayEntryHandlerService', () => {
         'stops the contiguous replay predecessor on %s',
         async (sendStatus) => {
             const fixture = createRtcTopologyReplayFixture();
-            const { handler } = createHandler(fixture, sendStatus);
+            const { step } = createStep(fixture, sendStatus);
 
             await expect(
-                handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
+                step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
             ).resolves.toEqual({ status: 'send-failed' });
         }
     );
 
     it('returns a typed retention gap without attempting a send', async () => {
         const fixture = createRtcTopologyReplayFixture();
-        const { handler, send } = createHandler({ ...fixture, publication: undefined, outbox: undefined });
+        const { step, send } = createStep({ ...fixture, publication: undefined, outbox: undefined });
 
         await expect(
-            handler.handle(
+            step.replay(
                 fixture.entry,
                 fixture.entry.retainUntilEpochMs,
                 new AbortController().signal
@@ -210,16 +210,16 @@ describe('RtcTopologyReplayEntryHandlerService', () => {
 
     it('propagates corruption for a missing unexpired durable reference', async () => {
         const fixture = createRtcTopologyReplayFixture();
-        const { handler, send } = createHandler({ ...fixture, outbox: undefined });
+        const { step, send } = createStep({ ...fixture, outbox: undefined });
 
         await expect(
-            handler.handle(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
+            step.replay(fixture.entry, fixture.databaseNowEpochMs, new AbortController().signal)
         ).rejects.toBeInstanceOf(RtcTopologyDeliveryCorruptionError);
         expect(send).not.toHaveBeenCalled();
     });
 });
 
-function createHandler(
+function createStep(
     fixture:
         & Omit<ReturnType<typeof createRtcTopologyReplayFixture>, 'publication' | 'outbox'>
         & Readonly<{
@@ -231,7 +231,7 @@ function createHandler(
 ) {
     const send = vi.fn((_message: ALMessage) => ({ status: sendStatus }));
     return {
-        handler: new RtcTopologyReplayEntryHandlerService({
+        step: new RtcTopologyReplayEntryStepService({
             publications: {
                 findPublication: vi.fn(async () => fixture.publication)
             },

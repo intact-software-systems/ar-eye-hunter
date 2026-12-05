@@ -30,7 +30,7 @@ test('a seated guest leaves through the self-service member route and nothing el
             throw authenticationRequired('Guest cannot use account authentication');
         },
         nowEpochMs: () => 120,
-        processGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot),
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot),
         readGroupSnapshot: async () => ({ source: 'durable', status: 'found', snapshot: current })
     });
     const put = (path: string, requestId: string) =>
@@ -76,7 +76,7 @@ test('temporary room management commands use the seated guest credential and sta
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
     const { app } = createGroupStateRouteTestRuntime({ installStateAuthentication: false, nowEpochMs: () => 120, isTemporaryGroupAvailable: async () => true,
         requireApiAuthSession: async () => { throw authenticationRequired('Account sign-in required'); },
-        processGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot),
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot),
         readGroupSnapshot: async () => ({ source: 'durable', status: 'found', snapshot })
     });
     const post = (path: string, body: object) => app.request('/api/state/apps/app-1/workspaces/workspace-1/groups/' + path, {

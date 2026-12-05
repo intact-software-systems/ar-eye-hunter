@@ -40,7 +40,11 @@ export function createRallarAlmReceiptDiagnosticsRecorder(
     };
 }
 
-/** A receipt fact opens or refreshes the message's entry; any other settlement only moves its last kind. */
+/**
+ * A receipt fact opens or refreshes the message's entry; any other settlement only moves its last kind. An entry's
+ * unconfirmed peers are those that did not confirm and are not outside the audience: the ones the receipt still owes,
+ * then those that refused it, so a `hop-refused` end still names who did not confirm.
+ */
 export function toRallarAlmReceiptEntry(
     current: AdminOperationsAlmReceiptEntry | undefined,
     settlement: ALDeliverySettlement,
@@ -52,7 +56,7 @@ export function toRallarAlmReceiptEntry(
                 msgId: settlement.msgId,
                 mode: settlement.mode,
                 confirmedPeerIds: settlement.confirmedRecipientPeerIds,
-                unconfirmedPeerIds: settlement.unconfirmedRecipientPeerIds,
+                unconfirmedPeerIds: [...settlement.unconfirmedRecipientPeerIds, ...settlement.refusedRecipientPeerIds],
                 lastSettlementKind: settlement.kind,
                 receiptExhausted: current?.receiptExhausted ?? false,
                 updatedAtEpochMs: nowEpochMs,
@@ -63,7 +67,7 @@ export function toRallarAlmReceiptEntry(
                 msgId: settlement.msgId,
                 mode: settlement.mode,
                 confirmedPeerIds: settlement.confirmedPeerIds,
-                unconfirmedPeerIds: settlement.unconfirmedPeerIds,
+                unconfirmedPeerIds: [...settlement.unconfirmedPeerIds, ...settlement.refusedPeerIds],
                 lastSettlementKind: settlement.kind,
                 receiptExhausted: true,
                 updatedAtEpochMs: nowEpochMs,

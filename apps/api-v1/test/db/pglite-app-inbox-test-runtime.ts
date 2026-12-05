@@ -75,7 +75,7 @@ export async function readPGliteAppInboxFailure(
     };
     const entry = await inbox.entries.findByKey(key);
     assert.ok(entry);
-    const reserved = await inbox.reservations.startProcessingEntity(entry);
+    const reserved = await inbox.reservations.reserveEntry(entry);
     assert.ok(reserved.right);
     await results.replace(
         toResourceEntryWithUpdatedResource(

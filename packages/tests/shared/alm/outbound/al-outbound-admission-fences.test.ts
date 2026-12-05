@@ -158,10 +158,12 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         expect(await fixture.backend.read(`${FENCE_NAMESPACE}:version:second`, (value) => value)).toBe(1);
     });
 
+    // A latest-wins row is keyed by its sender (ruled 2026-12-02), so the commit that moves it is the same sender's, and
+    // the sender version that commit moved is the fence that aborts the stale one.
     it('aborts a moved supersedence observation without a write or a revision bump', async () => {
         const fixture = await createFenceFixture(storage);
         const stale = await readSupersedingBundle(fixture.store, createSupersedingMessage('sender-a', 1));
-        const winner = await readSupersedingBundle(fixture.store, createSupersedingMessage('sender-b', 2));
+        const winner = await readSupersedingBundle(fixture.store, createSupersedingMessage('sender-a', 2));
 
         expect(await fixture.store.commitBundle(winner)).toBe('committed');
         const before = await fixture.readAdmissionState();
@@ -273,9 +275,14 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
             return await write(operation, executionExpiresAtMs);
         });
 
-        const receipt = createServerReceipt(message, 'admitted', ['peer-1'], {
-            controlMsgId: `receipt-admitted-${message.id.msgId}`,
-            confirmedRecipientPeerIds: ['peer-1']
+        const receipt = createServerReceipt({
+            message,
+            phase: 'admitted',
+            expectedRecipientPeerIds: ['peer-1'],
+            answer: {
+                controlMsgId: `receipt-admitted-${message.id.msgId}`,
+                confirmedRecipientPeerIds: ['peer-1']
+            }
         });
         expect(await receipts.admit(receipt)).toEqual({ kind: 'committed' });
 
@@ -760,6 +767,7 @@ async function seedControlObligation(
                 expectedPeerIds: ['peer-1'],
                 ackedPeerIds: [],
                 outsideAudiencePeerIds: [],
+                refusedPeers: [],
                 timeoutMs: 2_000,
                 maxAttempts: 3,
                 attempts: 0,
@@ -994,9 +1002,14 @@ function toFenceMessageVersionKey(bundle: ALOutboundCommitBundle<OutboundTestPay
 
 /** The WS server's receipt control `controlMsgId` to the origin of one message, as its aggregation builds it. */
 function createFenceReceiptControl(controlMsgId: string): ALMessage {
-    const receipt = createServerReceipt(createOutboundMessage('receipt-subject'), 'admitted', ['peer-1'], {
-        controlMsgId,
-        confirmedRecipientPeerIds: []
+    const receipt = createServerReceipt({
+        message: createOutboundMessage('receipt-subject'),
+        phase: 'admitted',
+        expectedRecipientPeerIds: ['peer-1'],
+        answer: {
+            controlMsgId,
+            confirmedRecipientPeerIds: []
+        }
     });
     return { ...receipt, constraints: { expiresAtMs: Date.now() + 30_000 } };
 }

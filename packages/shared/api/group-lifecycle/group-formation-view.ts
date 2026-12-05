@@ -53,6 +53,13 @@ export type GroupFormationView = Readonly<{
      */
     heldReshape: HeldTopologyReshape | null;
     /**
+     * How many of the group's presence-summary work rows the queue will still attempt — waiting, in a retry's backoff
+     * or executing — counted at this read, after the snapshot `causalRevision` names. Zero means no presence-summary
+     * work of a write up to that revision is still queued; the deltas that work wrote may still be in delivery. A row
+     * that exhausted its attempts or expired is no longer queued, so it is not counted.
+     */
+    pendingPresenceSummaryWorkCount: number;
+    /**
      * The attempt budget the series is spending, so an application can explain
      * `formation-attempts-exhausted` (product decision 39). The numerator is
      * `formationAttemptCount`; the attempt that reaches this parks the group.

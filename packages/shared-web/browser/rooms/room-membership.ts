@@ -23,7 +23,7 @@ import {
 } from './room-membership-group-state-workflows.ts';
 import { runRoomTargetMutation, type RunRoomTargetMutationInput } from './update-room.ts';
 
-interface RoomMembershipInput extends Omit<RunRoomTargetMutationInput, 'room' | 'options' | 'execute'> {
+interface RoomMembershipInput extends Omit<RunRoomTargetMutationInput, 'room' | 'options' | 'writeRoomMutation'> {
     readonly room: string | GroupRef | RallarRoomTargetInput;
 }
 
@@ -61,7 +61,7 @@ export async function revokeRoomInvite(
     return await runRoomTargetMutation({
         ...input,
         options,
-        execute: async ({ roomId, session, scope, policies, assertCurrent }) =>
+        writeRoomMutation: async ({ roomId, session, scope, policies, assertCurrent }) =>
             await revokeStateGroupInvite({
                 groupId: roomId,
                 targetPrincipalId: input.principalId,
@@ -82,7 +82,7 @@ export async function rotateRoomJoinCode(
     return await runRoomTargetMutation<GroupJoinCodeResponse>({
         ...input,
         options,
-        execute: async ({ roomId, session, scope, policies, assertCurrent }) =>
+        writeRoomMutation: async ({ roomId, session, scope, policies, assertCurrent }) =>
             await rotateStateGroupJoinCode({
                 groupId: roomId,
                 request: {
@@ -112,7 +112,7 @@ export async function createRoomInvite(
     return await runRoomTargetMutation({
         ...input,
         options,
-        execute: async ({ roomId, session, scope, policies, assertCurrent }) =>
+        writeRoomMutation: async ({ roomId, session, scope, policies, assertCurrent }) =>
             await createStateGroupInvite({
                 groupId: roomId,
                 targetPrincipalId: input.principalId,
@@ -132,7 +132,9 @@ export async function acceptRoomInvite(
     return await runRoomTargetMutation({
         ...input,
         options: input.options ?? {},
-        execute: async ({ roomId, session, scope, policies, generationId, context, signal, assertCurrent }) => {
+        writeRoomMutation: async (
+            { roomId, session, scope, policies, generationId, context, signal, assertCurrent }
+        ) => {
             const snapshot = await acceptStateGroupInvite({
                 nowMs: () => readGroupPresenceCreationEpochMs(context),
                 groupPresence: context.middleware.heartbeat.groupPresence,
@@ -182,7 +184,7 @@ export async function setRoomMemberRole(
     return await runRoomTargetMutation({
         ...input,
         options,
-        execute: async ({ roomId, session, scope, policies, assertCurrent }) =>
+        writeRoomMutation: async ({ roomId, session, scope, policies, assertCurrent }) =>
             await setStateGroupMemberRole({
                 groupId: roomId,
                 targetPrincipalId: input.principalId,
@@ -206,7 +208,7 @@ export async function transferRoomOwnership(
     return await runRoomTargetMutation({
         ...input,
         options,
-        execute: async ({ roomId, session, scope, policies, assertCurrent }) =>
+        writeRoomMutation: async ({ roomId, session, scope, policies, assertCurrent }) =>
             await transferStateGroupOwnership({
                 groupId: roomId,
                 request: {
@@ -235,7 +237,7 @@ async function governRoomMember(
     return await runRoomTargetMutation({
         ...input,
         options,
-        execute: async ({ roomId, session, scope, policies, assertCurrent }) =>
+        writeRoomMutation: async ({ roomId, session, scope, policies, assertCurrent }) =>
             await changeMembership({
                 groupId: roomId,
                 targetPrincipalId: input.principalId,

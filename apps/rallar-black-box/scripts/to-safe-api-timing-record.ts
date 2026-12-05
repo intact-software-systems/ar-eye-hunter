@@ -41,7 +41,7 @@ const DETAIL_IDENTITIES = ['clientId', 'type', 'topicId', 'contextId', 'resource
 const DETAIL_NUMBERS = [
     'attempt',
     'attempts',
-    'processingAttempts',
+    'maxAttempts',
     'reservationAttempt',
     'queueAgeMs',
     'dueAgeMs',

@@ -4,9 +4,9 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import { validateGroupMutationRequest } from '@shared-server/rallar-system/group-state/mutation/command-validation/group-mutation-request-validation.ts';
 import {
     createAuthorityHarness,
-    processAuthenticated,
     requireGroupStateResult,
-    SCOPE
+    SCOPE,
+    writeAuthenticated
 } from '../inbox/group-state-inbox-test-runtime.ts';
 
 const schedule = { revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
@@ -31,7 +31,7 @@ describe('server ownership of session schedule metadata', () => {
         const ref = { ...SCOPE, groupId: 'scheduled-room' };
         const upcoming = { ...schedule, startsAtEpochMs: harness.nowEpochMs + 3_600_000 };
         requireGroupStateResult(
-            await processAuthenticated({
+            await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,
@@ -60,7 +60,7 @@ describe('server ownership of session schedule metadata', () => {
         );
 
         const updated = requireGroupStateResult(
-            await processAuthenticated({
+            await writeAuthenticated({
                 service: harness.service,
                 reader: harness.reader,
                 authority: harness.sessions.owner,

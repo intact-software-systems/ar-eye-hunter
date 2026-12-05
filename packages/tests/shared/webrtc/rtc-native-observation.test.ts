@@ -368,14 +368,14 @@ describe('original native owner evidence', () => {
             }
         });
         for (const candidate of ['first', 'last']) {
-            await peer.connection.handleSignal({
+            await peer.connection.receiveSignal({
                 signalType: 'IceCandidate',
                 connectionGeneration: 1,
                 payload: { description: null, candidate: { candidate } }
             });
         }
         events.length = 0;
-        await peer.connection.handleSignal({
+        await peer.connection.receiveSignal({
             signalType: 'Offer',
             offerId: 'offer',
             connectionGeneration: 1,
@@ -447,7 +447,7 @@ describe('original native owner evidence', () => {
             const failure = new DOMException('private-operation', 'OperationError');
             if (operation === 'description') {
                 vi.spyOn(native, 'setRemoteDescription').mockRejectedValue(failure);
-                await expect(peer.connection.handleSignal({
+                await expect(peer.connection.receiveSignal({
                     signalType: 'Offer',
                     offerId: 'offer',
                     connectionGeneration: 1,
@@ -455,14 +455,14 @@ describe('original native owner evidence', () => {
                 })).rejects.toBe(failure);
             }
             else {
-                await peer.connection.handleSignal({
+                await peer.connection.receiveSignal({
                     signalType: 'Offer',
                     offerId: 'offer',
                     connectionGeneration: 1,
                     payload: { description: { type: 'offer', sdp: 'private-sdp' }, candidate: null }
                 });
                 vi.spyOn(native, 'addIceCandidate').mockRejectedValue(failure);
-                await expect(peer.connection.handleSignal({
+                await expect(peer.connection.receiveSignal({
                     signalType: 'IceCandidate',
                     connectionGeneration: 1,
                     payload: { description: null, candidate: { candidate: 'private-candidate' } }
@@ -501,7 +501,7 @@ describe('original native owner evidence', () => {
         const native = runtime.createdConnections[0];
         const failure = new DOMException('private-description', 'OperationError');
         vi.spyOn(native, 'setRemoteDescription').mockRejectedValue(failure);
-        await expect(peer.connection.handleSignal({
+        await expect(peer.connection.receiveSignal({
             signalType: 'Offer',
             offerId: 'offer',
             connectionGeneration: 1,
@@ -704,7 +704,7 @@ describe('original native owner evidence', () => {
         const failure = new DOMException('private-error-message', 'OperationError');
         vi.spyOn(runtime.createdConnections[0], 'setRemoteDescription').mockRejectedValue(failure);
         await expect(
-            peer.connection.handleSignal({
+            peer.connection.receiveSignal({
                 signalType: 'Offer',
                 offerId: 'offer',
                 connectionGeneration: 1,
@@ -743,7 +743,7 @@ describe('original native owner evidence', () => {
             entered.resolve();
             return description.promise;
         });
-        const applying = peer.connection.handleSignal({
+        const applying = peer.connection.receiveSignal({
             signalType: 'Offer',
             offerId: 'offer',
             connectionGeneration: 1,
@@ -981,13 +981,13 @@ describe('original native owner evidence', () => {
         Object.defineProperty(native, 'sctp', { configurable: true, value: sctp });
         native.dispatchEvent(new Event('signalingstatechange'));
         expect(peer.connection.readNativeSnapshot().state).toMatchObject({ transportObjectOrdinal: { status: 'observed', value: 1 }, attachmentGap: false });
-        await peer.connection.handleSignal({
+        await peer.connection.receiveSignal({
             signalType: 'Offer',
             offerId: 'offer',
             connectionGeneration: 1,
             payload: { description: { type: 'offer', sdp: 'private-sdp' }, candidate: null }
         });
-        await peer.connection.handleSignal({
+        await peer.connection.receiveSignal({
             signalType: 'IceCandidate',
             connectionGeneration: 1,
             payload: { description: null, candidate: { candidate: 'private-address', usernameFragment: 'private-fragment' } }
@@ -1096,14 +1096,14 @@ describe('original native owner evidence', () => {
             throw new Error('Expected started peer');
         }
         const native = runtime.createdConnections[0];
-        await peer.connection.handleSignal({
+        await peer.connection.receiveSignal({
             signalType: 'Offer',
             offerId: 'remote-offer',
             connectionGeneration: 5,
             payload: { description: { type: 'offer', sdp: 'private-sdp' }, candidate: null }
         });
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
-        await peer.connection.handleSignal({
+        await peer.connection.receiveSignal({
             signalType: 'Answer',
             offerId: 'offer',
             connectionGeneration: 4,

@@ -18,7 +18,11 @@ import {
 } from './al-inbound-planner-snapshot.ts';
 import { toALInboundResyncCursor } from './al-inbound-resync-required.ts';
 import type { ALInboundDispatchDisposition } from './al-inbound-runtime-diagnostics.ts';
-import { isAuthorizedStoredWsClientDelivery, toALDeliveryCarrier } from './al-inbound-source-validation.ts';
+import {
+    isAuthorizedStoredWsClientDelivery,
+    toALDeliveryCarrier,
+    toALInboundSourcePeerId
+} from './al-inbound-source-validation.ts';
 import {
     prepareALInboundCommitBundle,
     readALInboundEffectFacts
@@ -273,6 +277,23 @@ export class ALInboundOrderedDelivery {
             missingRanges: [],
             releasableSeqs: []
         };
+        if (await this.commitResyncRequired(msg, read, ordering) === 'conflict') {
+            return 'retry';
+        }
+        this.recordResyncRequired(msg, read, {
+            ...ordering,
+            lastContiguousSeq: completedThrough,
+            expectedSeq: completedThrough + 1
+        });
+        throw new NonRetryableException('Inbound ordered delivery requires resynchronization');
+    }
+
+    /** Commits the resynchronization NACK; a disposed owner commits nothing and reads as a conflict. */
+    private async commitResyncRequired(
+        msg: ALMessage,
+        read: ALInboundBufferedReleaseReadDto,
+        ordering: ALOrderingObservation
+    ): Promise<'committed' | 'conflict'> {
         const computed = prepareALInboundCommitBundle({
             read,
             facts: readALInboundEffectFacts(
@@ -292,14 +313,9 @@ export class ALInboundOrderedDelivery {
             this.dependencies.signal.aborted ||
             await this.dependencies.admissionStore.commitBundle(signed) === 'conflict'
         ) {
-            return 'retry';
+            return 'conflict';
         }
-        this.recordResyncRequired(msg, read, {
-            ...ordering,
-            lastContiguousSeq: completedThrough,
-            expectedSeq: completedThrough + 1
-        });
-        throw new NonRetryableException('Inbound ordered delivery requires resynchronization');
+        return 'committed';
     }
 
     private async signReceiptControls(
@@ -413,7 +429,7 @@ function toResyncRequiredNackEffect(
         carrier: toALDeliveryCarrier(read.source),
         payload: {
             kind: 'send-nack',
-            toPeerId: read.source.kind === 'trusted-server' ? msg.id.senderId : read.source.peerId,
+            toPeerId: toALInboundSourcePeerId(read.source, msg),
             msgId: msg.id.msgId,
             reason: 'resync-required',
             ordering,

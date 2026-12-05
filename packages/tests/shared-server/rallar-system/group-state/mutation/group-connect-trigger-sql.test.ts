@@ -414,7 +414,7 @@ async function reserveTopologyWork(h: PublicationHandlerHarness, key: Key): Prom
     if (!entry || entry.status !== EntityStatus.NEW) {
         throw new Error('Missing new topology work');
     }
-    const reserved = await h.resources.reservations.startProcessingEntity(entry);
+    const reserved = await h.resources.reservations.reserveEntry(entry);
     if (!reserved.right) {
         throw new Error('Topology reservation rejected');
     }

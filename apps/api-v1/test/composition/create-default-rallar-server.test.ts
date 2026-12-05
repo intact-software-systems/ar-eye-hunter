@@ -1,8 +1,14 @@
+import { Temporal } from '@js-temporal/polyfill';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
+import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
+import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
+import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
+import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 
 import { createDefaultRallarServer } from '../../src/composition/create-default-rallar-server.ts';
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
@@ -13,6 +19,7 @@ import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite
 import {
     createPGliteTracedRallarServer,
     issueTracedTestSession,
+    preparePGliteTracedRallarServer,
     waitFor,
     writeTracedRequest,
     type PGliteTracedRallarServer
@@ -90,6 +97,74 @@ test('default server sends every group-state delta from its WS service peer, rec
         await server.stop();
     }
 });
+
+test('the admin realtime read reports an outbox row of the composed reader that failed its last attempt, by type', async () => {
+    // Started only after the one pass below, so that pass is the row's only attempt; a FAILED row is never claimed again.
+    const server = await preparePGliteTracedRallarServer({});
+    try {
+        const reader = server.rallar.runtime.outboxQueueReader;
+        reader.onOutboxMessageDo(EXHAUSTING_TYPE, {
+            onMessage: async () => {
+                throw new Error('Delivery temporarily unavailable');
+            }
+        }, ['app-outbox.exhausting']);
+        server.rallar.mountRest(server.app);
+        await reader.enqueueIfAbsent(newALUntargetedMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'api-v1',
+            route: newALRoute('app-outbox.exhausting', 'test-scope', 'exhausting'),
+            typeId: EXHAUSTING_TYPE,
+            resource: {},
+            options: { ttlMs: 300_000 }
+        }));
+        await reader.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createSingleAttemptResilience());
+        server.rallar.start();
+        const admin = await issueTracedTestSession(server.rallar.runtime, 'admin');
+
+        const response = await server.app.request('/api/admin/operations/realtime', {
+            headers: { authorization: `Bearer ${admin.accessToken}`, 'x-client-id': admin.clientId }
+        });
+
+        assert.equal(response.status, 200);
+        assert.deepEqual((await response.json()).appOutbox, {
+            exhaustedRowsByType: { [EXHAUSTING_TYPE]: 1 },
+            processLocal: true
+        });
+    }
+    finally {
+        await server.stop();
+    }
+});
+
+test('the admin realtime read reports the room publications the WS server admitted to no recipient', async () => {
+    const server = await createPGliteTracedRallarServer();
+    try {
+        server.rallar.runtime.groupFormationMetrics.wsDelivery({ kind: 'room-publication-no-recipient' });
+        const admin = await issueTracedTestSession(server.rallar.runtime, 'admin');
+
+        const response = await server.app.request('/api/admin/operations/realtime', {
+            headers: { authorization: `Bearer ${admin.accessToken}`, 'x-client-id': admin.clientId }
+        });
+
+        assert.equal(response.status, 200);
+        assert.equal((await response.json()).groupFormation.metrics.wsRoomPublicationNoRecipientCount, 1);
+    }
+    finally {
+        await server.stop();
+    }
+});
+
+const EXHAUSTING_TYPE = 'test.exhausting-work';
+
+/** The server's own outbox policy allows 20 attempts over minutes; this pass's own policy makes its attempt the last. */
+function createSingleAttemptResilience(): ResourceInboxResilience {
+    const duration = Temporal.Duration.from({ seconds: 10 });
+    return ResourceInboxResilience.create({
+        circuitBreakerPolicy: new CircuitBreakerPolicy(10, duration, duration, duration),
+        retryPolicy: { ...DEFAULT_RESOURCE_INBOX_RETRY_POLICY, maxAttempts: 1 },
+        reservationLeaseMs: ResourceInboxResilience.DEFAULT_RESERVATION_LEASE_MS
+    });
+}
 
 async function writeGroupWithPresence(server: PGliteTracedRallarServer): Promise<readonly GroupDeltaRow[]> {
     const owner = await issueTracedTestSession(server.rallar.runtime, 'owner');

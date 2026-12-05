@@ -112,6 +112,15 @@ export function resolveALOrderingPriorSeq(msg: ALMessage, recipientPeerId: strin
     return record === undefined || seq === undefined ? undefined : record[recipientPeerId] ?? seq - 1;
 }
 
+/** The message without the origin's word to the WS server (its record and carrier prior), which a WS leg states. */
+export function toALOriginUnstatedMessage(message: ALMessage): ALMessage {
+    if (message.ordering?.originPriorSeqByRecipient === undefined && message.ordering?.carrierPriorSeq === undefined) {
+        return message;
+    }
+    const { originPriorSeqByRecipient: _record, carrierPriorSeq: _carrierPriorSeq, ...ordering } = message.ordering;
+    return { ...message, ordering };
+}
+
 /** The track a message names a key on but no sequence for: the outbound owning the track mints the next one there. */
 export function toALSequenceMintTrackKey(msg: ALMessage): string | undefined {
     const orderingKey = msg.ordering?.orderingKey;

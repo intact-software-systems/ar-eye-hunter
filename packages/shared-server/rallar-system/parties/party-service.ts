@@ -88,11 +88,11 @@ export class PartyService {
             }),
             encodeResult: (result) => decodeJsonWireValue(result, 'Party result'),
             decodeResult: decodePartyResult,
-            handle: (command, context) => this.execute(command, context)
+            writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
         });
     }
 
-    private async execute(
+    private async writeQueuedCommand(
         command: PartyCommand,
         context: AppInboxMessageContext<PartyMutationResult>
     ): Promise<PartyMutationResult> {

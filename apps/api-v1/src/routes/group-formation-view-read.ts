@@ -46,6 +46,8 @@ export interface ReadGroupFormationViewDependencies {
     readonly readLifecyclePolicy: (ref: GroupRef) => Promise<GroupLifecyclePolicyRead>;
     /** The planned slot's stored topology-input fingerprint; null before a planning cycle stored one. */
     readonly readPlannedLayoutFingerprint: (ref: GroupRef) => Promise<string | null>;
+    /** The group's presence-summary work rows the queue will still attempt; zero when none is queued. */
+    readonly readPendingPresenceSummaryWorkCount: (ref: GroupRef) => Promise<number>;
     readonly reshapeGates: Pick<RtcTopologyExecutionRepository, 'readTopologyReshapeGate'>;
 }
 
@@ -54,21 +56,10 @@ export async function readGroupFormationView(
     snapshot: GroupSnapshot,
     deps: ReadGroupFormationViewDependencies
 ): Promise<GroupFormationView> {
-    const { authority, view, policy, layoutStale, reshapeGate } = await readFormationViewInputs(
-        groupRef,
-        snapshot,
-        deps
-    );
+    const inputs = await readFormationViewInputs(groupRef, snapshot, deps);
+    const { authority, view, policy, layoutStale, reshapeGate, pendingPresenceSummaryWorkCount } = inputs;
     const group = authority.group.group;
-    const status = computeActivationStatus({
-        group,
-        policy,
-        planned: view.snapshot,
-        accepted: view.acceptedSnapshot,
-        authority,
-        layoutStale,
-        replanQueued: view.pending !== null
-    });
+    const status = computeActivationStatus(toActivationStatusInput(inputs));
     return {
         groupRef,
         lifecycleState: group.lifecycleState,
@@ -85,6 +76,7 @@ export async function readGroupFormationView(
             state: reshapeGate,
             bounds: authority.reshapeBounds
         }),
+        pendingPresenceSummaryWorkCount,
         maxFormationAttempts: policy === null ? null : policy.activation.maxFormationAttempts,
         condition: status.condition,
         remediation: status.remediation,
@@ -99,6 +91,7 @@ interface GroupFormationViewInputs {
     readonly policy: GroupLifecyclePolicy | null;
     readonly layoutStale: boolean;
     readonly reshapeGate: TopologyReshapeGateState | null;
+    readonly pendingPresenceSummaryWorkCount: number;
 }
 
 async function readFormationViewInputs(
@@ -116,9 +109,12 @@ async function readFormationViewInputs(
         }),
         deps.topologyQuery.readTopologyView(groupRef)
     ]);
-    const [policyRead, layoutStale] = await Promise.all([
+    // Counted after the planning snapshot: a row is written in the same transaction as the revision it follows, so a
+    // revision the snapshot states has its summary row visible to this count unless the queue has settled it.
+    const [policyRead, layoutStale, pendingPresenceSummaryWorkCount] = await Promise.all([
         deps.readLifecyclePolicy(groupRef),
-        readLayoutStale({ groupRef, authority, planned: view.snapshot, deps })
+        readLayoutStale({ groupRef, authority, planned: view.snapshot, deps }),
+        deps.readPendingPresenceSummaryWorkCount(groupRef)
     ]);
     return {
         authority,
@@ -128,7 +124,8 @@ async function readFormationViewInputs(
         // the whole surface fails closed together rather than per field.
         policy: toReadGroupLifecyclePolicy(policyRead),
         layoutStale,
-        reshapeGate: storedReshapeGate?.state ?? null
+        reshapeGate: storedReshapeGate?.state ?? null,
+        pendingPresenceSummaryWorkCount
     };
 }
 
@@ -140,6 +137,18 @@ interface ComputeActivationStatusInput {
     readonly authority: GroupTopologyPlanningAuthority;
     readonly layoutStale: boolean;
     readonly replanQueued: boolean;
+}
+
+function toActivationStatusInput(inputs: GroupFormationViewInputs): ComputeActivationStatusInput {
+    return {
+        group: inputs.authority.group.group,
+        policy: inputs.policy,
+        planned: inputs.view.snapshot,
+        accepted: inputs.view.acceptedSnapshot,
+        authority: inputs.authority,
+        layoutStale: inputs.layoutStale,
+        replanQueued: inputs.view.pending !== null
+    };
 }
 
 interface GroupFormationViewActivation {

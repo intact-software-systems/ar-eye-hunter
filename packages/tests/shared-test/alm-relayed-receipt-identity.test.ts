@@ -38,6 +38,7 @@ function toReceiptValue(role: string, route: OriginRoute) {
         expectedRecipientPeerIds: recipients,
         confirmedRecipientPeerIds: recipients,
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         confirmedHopPeerIds: route === 'relayed' ? ['recipient-b-session'] : recipients,
         unconfirmedHopPeerIds: []

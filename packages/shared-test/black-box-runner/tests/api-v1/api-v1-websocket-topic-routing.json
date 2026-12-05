@@ -456,6 +456,43 @@
       }
     },
     {
+      "name": "pollGroupReadShowsAliceAndBobArrival",
+      "type": "http.poll-until",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "poll": {
+          "maxAttempts": 10,
+          "maxDurationMs": 10000,
+          "backoffMs": 100,
+          "backoffMultiplier": 2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          },
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}",
+              "principalId": "{aliceClientId}"
+            },
+            {
+              "sessionId": "{bobSessionId}",
+              "principalId": "{bobClientId}"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "sendApplicationMessage",
       "type": "ws.send",
       "connection": "rallarWs",

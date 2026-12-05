@@ -311,7 +311,7 @@ describe('ClientStateInboxHandler phases', () => {
             })
         );
 
-        const result = await fixture.handler.processAuthorisedWsConnect(
+        const result = await fixture.handler.writeQueuedAuthorisedWsConnect(
             { connection: CONNECTION, ticketDigest: TICKET_DIGEST, holderId: TEST_WS_CONNECTION_HOLDER_ID },
             context
         );
@@ -366,7 +366,7 @@ describe('ClientStateInboxHandler phases', () => {
             toAuthorisedWsClientDisconnectEnqueue(input)
         );
 
-        await fixture.handler.processAuthorisedWsDisconnect(input, context);
+        await fixture.handler.writeQueuedAuthorisedWsDisconnect(input, context);
 
         expect(fixture.actions).toEqual(
             writesDomain
@@ -414,7 +414,7 @@ describe('ClientStateInboxHandler phases', () => {
             data: { atEpochMs: NOW_EPOCH_MS, afterKey: null }
         });
 
-        await fixture.handler.processExpiredSessionCommands(context, {
+        await fixture.handler.writeQueuedExpiredSessionCommands(context, {
             atEpochMs: NOW_EPOCH_MS,
             afterKey: null
         });
@@ -454,7 +454,7 @@ describe('ClientStateInboxHandler phases', () => {
             data: input
         });
 
-        await fixture.handler.processExpiredSessionCommands(context, input);
+        await fixture.handler.writeQueuedExpiredSessionCommands(context, input);
 
         expect(fixture.continuationWriteCount()).toBe(1);
         expect(fixture.actions.slice(-2)).toEqual(['observe', 'wake']);
@@ -483,7 +483,7 @@ describe('ClientStateInboxHandler phases', () => {
         });
 
         await expect(
-            fixture.handler.processExpiredSessionCommands(context, input)
+            fixture.handler.writeQueuedExpiredSessionCommands(context, input)
         ).rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
 
         expect(fixture.pageReadCount()).toBe(1);
@@ -492,7 +492,7 @@ describe('ClientStateInboxHandler phases', () => {
         expect(fixture.continuationWriteCount()).toBe(0);
 
         await expect(
-            fixture.handler.processExpiredSessionCommands(context, input)
+            fixture.handler.writeQueuedExpiredSessionCommands(context, input)
         ).resolves.toHaveLength(pageSize);
 
         expect(fixture.pageReadCount()).toBe(2);
@@ -532,7 +532,7 @@ describe('ClientStateInboxHandler phases', () => {
             data: {}
         });
 
-        await fixture.handler.processCommand(
+        await fixture.handler.writeQueuedCommand(
             context,
             toUpsertClientPrincipalMutationInput({
                 scope: SCOPE,
@@ -583,7 +583,7 @@ describe('ClientStateInboxHandler phases', () => {
         });
         const input = { ...original, input: { ...original.input, actorPrincipalId, actorSessionId } };
 
-        await expect(fixture.handler.processCommand(context, input)).rejects.toMatchObject({
+        await expect(fixture.handler.writeQueuedCommand(context, input)).rejects.toMatchObject({
             code: 'client-mutation-rejected',
             status: 400,
             message
@@ -611,7 +611,7 @@ describe('ClientStateInboxHandler phases', () => {
         });
 
         await expect(
-            fixture.handler.processCommand(
+            fixture.handler.writeQueuedCommand(
                 context,
                 toUpsertClientPrincipalMutationInput({
                     scope: SCOPE,

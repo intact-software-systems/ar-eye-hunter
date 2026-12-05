@@ -43,9 +43,9 @@ export function createAppInboxRetryFinalizer(
     dependencies: AppInboxRetryFinalizerDependencies
 ): ResourceInboxRetryFinalizer<AppInboxRetryFinalization> {
     return async (finalization) => {
-        if (finalization.reservationAttempt < finalization.processingAttempts) {
+        if (finalization.reservationAttempt < finalization.maxAttempts) {
             throw new RangeError(
-                'App inbox exhaustion reservation precedes the processing retry limit'
+                'App inbox exhaustion reservation precedes the retry attempt limit'
             );
         }
         const work = createAppInboxRetryFinalizationWork(finalization, dependencies.finishedRetentionMs);
@@ -74,7 +74,7 @@ export function recordAppInboxRetryExhaustionTiming(
             operation: 'retry-exhaustion',
             requestId: exhaustion.entry.key.resourceId,
             details: {
-                processingAttempts: exhaustion.processingAttempts,
+                maxAttempts: exhaustion.maxAttempts,
                 reservationAttempt: exhaustion.reservationAttempt,
                 selectedLane: exhaustion.lane,
                 classification: exhaustion.classification,
@@ -109,7 +109,7 @@ function createAppInboxRetryFinalizationWork(
     return {
         completion,
         timingDetails: {
-            processingAttempts: finalization.processingAttempts,
+            maxAttempts: finalization.maxAttempts,
             reservationAttempt: finalization.reservationAttempt,
             selectedLane: finalization.lane,
             classification: finalization.classification,
@@ -152,7 +152,7 @@ function toDiagnostics(exhaustion: AppInboxRetryFinalization): AppInboxFailure {
         denial: null,
         retry: {
             kind: 'exhausted',
-            attempts: exhaustion.processingAttempts,
+            attempts: exhaustion.maxAttempts,
             lane: exhaustion.lane,
             queueAgeMs: exhaustion.queueAgeMs,
             dueAgeMs: exhaustion.dueAgeMs
@@ -161,13 +161,13 @@ function toDiagnostics(exhaustion: AppInboxRetryFinalization): AppInboxFailure {
 }
 
 function toFinalizedAtEpochMs(exhaustion: AppInboxRetryFinalization): number {
-    return isProcessingFinalization(exhaustion)
+    return isRetryExhaustion(exhaustion)
         ? exhaustion.exhaustedAtEpochMs
         : exhaustion.finalizedAtEpochMs;
 }
 
-function isProcessingFinalization(
+function isRetryExhaustion(
     exhaustion: AppInboxRetryFinalization
 ): exhaustion is ResourceInboxRetryExhaustion {
-    return exhaustion.failure.source === 'processing';
+    return exhaustion.failure.source === 'compute';
 }

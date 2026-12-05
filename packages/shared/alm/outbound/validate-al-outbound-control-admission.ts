@@ -22,7 +22,7 @@ import {
     type ALOutboundControlIssue
 } from './control/read-al-outbound-recipient-proof.ts';
 import { resolveALOutboundRelayRejection } from './control/resolve-al-outbound-relay-rejection.ts';
-import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
+import { toALOutboundUnsettledPeerIds } from './control/to-al-outbound-receipt-classes.ts';
 import { validateALOutboundOutsideAudienceNack } from './control/validate-al-outbound-outside-audience-nack.ts';
 import { validateALOutboundRelayedNack } from './control/validate-al-outbound-relayed-nack.ts';
 import { validateALOutboundEndedMessageControl } from './message-end/validate-al-outbound-ended-message-control.ts';
@@ -79,7 +79,7 @@ function validateAcknowledgement(
  * Any other NACK, and a repair request, comes from a peer a repair may come from, or, when the repair authority judged
  * it, from one a send that tracks no receipt may be repaired for (6c); a gap NACK a relay re-sends for a recipient below
  * it comes from a next hop, or for a room send from a relay the repair authority planned a repair to (6d), names a
- * recipient the receipt still owes, as an outside-audience NACK does, and is refused under `hop` and `subtree`
+ * recipient the receipt still owes or holds refused, as an outside-audience NACK does, and is refused under `hop` and `subtree`
  * (S4ii-R3, D582; under those receipts a hop speaks only for itself, D706). Its ordering hints name the retained
  * message's track.
  */
@@ -107,8 +107,9 @@ function validateRepairRequest(
  * exception is the terminal ACK of a next hop whose recipient the receipt already counted, or which confirms no
  * expected peer: one that answered `not-subscribed`, or a relay's own hop-end when the relay is no recipient. It
  * completes that hop, which the hop view records, so a retry never resends into its subtree. A hop-end that confirms
- * nobody, which a relay forwards for a recipient the receipt still owes, moves that recipient outside the audience when
- * it comes from a peer a relayed NACK may come from.
+ * nobody, which a relay forwards for a recipient the receipt still owes or holds refused, moves that recipient outside
+ * the audience when it comes from a peer a relayed NACK may come from, exactly as that recipient's own
+ * `not-subscribed` NACK would.
  */
 function validateAcknowledgedReceipt(
     read: ALControlAdmissionRead,
@@ -137,7 +138,7 @@ function isForwardedOutsideHopEnd(
     ack: ALAckPayload
 ): boolean {
     return isALOutboundRecipientControlSender(read, ack.fromPeerId) &&
-        isALOutboundImpliedNotSubscribedAck(pending.mode, ack, toALOutboundReceiptClasses(pending).unconfirmedPeerIds);
+        isALOutboundImpliedNotSubscribedAck(pending.mode, ack, toALOutboundUnsettledPeerIds(pending));
 }
 
 function isOpenNextHopCompletion(read: ALControlAdmissionRead, ack: ALAckPayload): boolean {

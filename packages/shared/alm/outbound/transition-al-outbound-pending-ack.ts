@@ -1,8 +1,10 @@
 import {
     isALHopCompletionAck,
-    type ALAckPayload
+    type ALAckPayload,
+    type ALNackPayload
 } from '../../al-contracts/al-control.ts';
 import type { ALAckAlgo, ALReceiptMode } from '../../al-contracts/al-policy.ts';
+import { isALOwnWord } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundPendingAckSnapshot } from '../al-runtime-state-stores.ts';
 import { isALRecipientConfirmationAck } from '../delivery/is-al-recipient-confirmation-ack.ts';
@@ -10,7 +12,17 @@ import type {
     ALOutboundAckTrackingPlan,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
-import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
+import {
+    toALOutboundReceiptClasses,
+    toALOutboundStandingRefusals,
+    type ALOutboundReceiptPeers
+} from './control/to-al-outbound-receipt-classes.ts';
+
+/** What a control's commit does to the receipt row: leaves it, removes it, or sets it to `value`. */
+export type ALPendingAckWrite =
+    | Readonly<{ kind: 'unchanged'; }>
+    | Readonly<{ kind: 'remove'; }>
+    | Readonly<{ kind: 'set'; value: ALOutboundPendingAckSnapshot; }>;
 
 /**
  * What one peer knows of the relay tree: its own next hops, and those whose subtree completed (a leaf
@@ -25,7 +37,7 @@ export interface OverlayTree {
 export interface ToALOutboundAcknowledgementFactInput {
     readonly receipt: Pick<
         ALOutboundPendingAckSnapshot,
-        'msgId' | 'mode' | 'expectedPeerIds' | 'ackedPeerIds' | 'outsideAudiencePeerIds'
+        'msgId' | 'mode' | 'expectedPeerIds' | 'ackedPeerIds' | 'outsideAudiencePeerIds' | 'refusedPeers'
     >;
     readonly hops: OverlayTree;
     readonly complete: boolean;
@@ -96,12 +108,17 @@ export function toALOutboundTrackedReceipt(
     }
     const outsideAudiencePeerIds = (input.current?.outsideAudiencePeerIds ?? [])
         .filter((peerId) => expectedPeerIds.has(peerId));
-    return {
-        msgId: input.msgId,
-        mode,
+    const peers = {
         expectedPeerIds: [...expectedPeerIds],
         ackedPeerIds: [...ackedPeerIds],
         outsideAudiencePeerIds,
+        refusedPeers: input.current?.refusedPeers ?? []
+    };
+    return {
+        msgId: input.msgId,
+        mode,
+        ...peers,
+        refusedPeers: toALOutboundStandingRefusals(peers),
         timeoutMs: input.tracking.timeoutMs,
         maxAttempts: input.tracking.maxAttempts,
         attempts: input.current?.attempts ?? 0,
@@ -132,18 +149,23 @@ export function acceptALOutboundPendingAckSnapshot(
             ackedPeerIds.add(peerId);
         }
     }
-    return { ...input.current, ackedPeerIds: [...ackedPeerIds] };
+    const accepted = { ...input.current, ackedPeerIds: [...ackedPeerIds] };
+    return { ...accepted, refusedPeers: toALOutboundStandingRefusals(accepted) };
 }
 
-/** An outside-audience NACK places its recipient outside the audience: neither confirmed nor still owed (PL10). */
+/**
+ * An outside-audience NACK places its recipient outside the audience: neither confirmed nor still owed (PL10), and no
+ * longer refused, since an outside answer outranks a refusal.
+ */
 export function acceptALOutboundOutsideAudienceNack(
     current: ALOutboundPendingAckSnapshot,
     logicalRecipientPeerId: string
 ): ALOutboundPendingAckSnapshot {
-    return {
+    const accepted = {
         ...current,
         outsideAudiencePeerIds: [...new Set([...current.outsideAudiencePeerIds, logicalRecipientPeerId])]
     };
+    return { ...accepted, refusedPeers: toALOutboundStandingRefusals(accepted) };
 }
 
 /**
@@ -191,6 +213,7 @@ export function toALOutboundAcknowledgementFact(input: ToALOutboundAcknowledgeme
         expectedRecipientPeerIds: receipt.expectedPeerIds,
         confirmedRecipientPeerIds: classes.confirmedPeerIds,
         unconfirmedRecipientPeerIds: classes.unconfirmedPeerIds,
+        refusedRecipientPeerIds: classes.refusedPeerIds,
         outsideAudienceRecipientPeerIds: classes.outsideAudiencePeerIds,
         complete: input.complete
     };
@@ -198,12 +221,29 @@ export function toALOutboundAcknowledgementFact(input: ToALOutboundAcknowledgeme
 
 /**
  * Every expected peer is acked or outside the audience, and somebody confirmed: a receipt whose every recipient is
- * outside confirmed nothing, so it stays open until its deadline. A receipt that expected nobody is complete.
+ * outside confirmed nothing, so it stays open until its deadline, and one a peer refused never completes. A receipt
+ * that expected nobody is complete.
  */
-export function isALOutboundReceiptComplete(
-    pending: Pick<ALOutboundPendingAckSnapshot, 'expectedPeerIds' | 'ackedPeerIds' | 'outsideAudiencePeerIds'>
-): boolean {
+export function isALOutboundReceiptComplete(pending: ALOutboundReceiptPeers): boolean {
     const classes = toALOutboundReceiptClasses(pending);
     return pending.expectedPeerIds.length === 0 ||
-        (classes.confirmedPeerIds.length > 0 && classes.unconfirmedPeerIds.length === 0);
+        (classes.confirmedPeerIds.length > 0 && classes.unconfirmedPeerIds.length === 0 &&
+            classes.refusedPeerIds.length === 0);
+}
+
+/**
+ * The receipt row a peer's terminal NACK leaves. One in its recipient's own word refuses that recipient while the
+ * receipt still owes it, recorded in the row; the first refusal stands. One that refuses nobody removes a receipt
+ * that owes nobody, which no confirmation can complete, and leaves any other as it is.
+ */
+export function computeALOutboundPeerRefusalWrite(
+    current: ALOutboundPendingAckSnapshot,
+    nack: ALNackPayload
+): ALPendingAckWrite {
+    const unconfirmedPeerIds = toALOutboundReceiptClasses(current).unconfirmedPeerIds;
+    if (isALOwnWord(nack) && unconfirmedPeerIds.includes(nack.fromPeerId)) {
+        const refusal = { peerId: nack.fromPeerId, reason: nack.reason };
+        return { kind: 'set', value: { ...current, refusedPeers: [...current.refusedPeers, refusal] } };
+    }
+    return unconfirmedPeerIds.length === 0 ? { kind: 'remove' } : { kind: 'unchanged' };
 }

@@ -390,7 +390,7 @@ async function runJoinAttempt(
         await authSessions.putSession(attempt.storedSession);
     }
     let settled = false;
-    const pending = group.processAuthenticatedGroupEntryUntilCompletion(enqueue, attempt.authority)
+    const pending = group.writeAuthenticatedGroupEntryUntilCompletion(enqueue, attempt.authority)
         .finally(() => (settled = true));
     while (!settled) {
         await inbox.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createWorkerResilience());

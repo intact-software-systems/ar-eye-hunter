@@ -15,10 +15,10 @@ import { presenceConnectEnqueue } from './group-state-inbox-presence-fixtures.ts
 import {
     createAuthorityHarness,
     createResilience,
-    processAuthenticated,
     requireGroupStateResult,
     SCOPE,
     waitForQueueEntry,
+    writeAuthenticated,
     type AuthorityHarness
 } from './group-state-inbox-test-runtime.ts';
 
@@ -132,7 +132,7 @@ describe('temporary room discovery', () => {
 
         expect(matchesGroupDirectoryQuery(created.result.snapshot, { kind: null, q: null, includeEmpty: true })).toBe(false);
         expect(await quickJoin(harness)).toEqual({ status: 'unavailable' });
-        const joined = await processAuthenticated({
+        const joined = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.guest,
@@ -151,7 +151,7 @@ describe('temporary room discovery', () => {
     it('lists a live temporary room after its presence summary converges', async () => {
         const harness = await createAuthorityHarness(['owner', 'guest']);
         await createRoom(harness, { retention: { mode: 'temporary' } });
-        const connected = await processAsOwner(harness, presenceConnectEnqueue(ROOM_REF.groupId, 'owner', harness.nowEpochMs));
+        const connected = await writeAsOwner(harness, presenceConnectEnqueue(ROOM_REF.groupId, 'owner', harness.nowEpochMs));
         expect(connected.left).toBeUndefined();
         const observed = await harness.repository.readPresenceSummaryEntries(ROOM_REF);
         if (observed.group === undefined || observed.current === undefined) {
@@ -247,7 +247,7 @@ function validateCreate(fields: object) {
 }
 
 function createRoom(harness: AuthorityHarness, request: Partial<CreateGroupRequest> = {}) {
-    return processAsOwner(harness, {
+    return writeAsOwner(harness, {
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_CREATE,
         resourceId: 'create-temporary',
@@ -268,7 +268,7 @@ function createRoom(harness: AuthorityHarness, request: Partial<CreateGroupReque
 }
 
 function updateRoom(harness: AuthorityHarness, request: UpdateGroupRequest) {
-    return processAsOwner(harness, {
+    return writeAsOwner(harness, {
         traceId: 'trace-test-fixture',
         type: AppInboxType.GROUP_UPDATE,
         resourceId: request.requestId,
@@ -277,12 +277,12 @@ function updateRoom(harness: AuthorityHarness, request: UpdateGroupRequest) {
     });
 }
 
-function processAsOwner(harness: AuthorityHarness, input: AuthenticatedGroupMutationEnqueue) {
-    return processAuthenticated({ service: harness.service, reader: harness.reader, authority: harness.sessions.owner, input });
+function writeAsOwner(harness: AuthorityHarness, input: AuthenticatedGroupMutationEnqueue) {
+    return writeAuthenticated({ service: harness.service, reader: harness.reader, authority: harness.sessions.owner, input });
 }
 
 async function quickJoin(harness: AuthorityHarness) {
-    const pending = harness.service.processQuickJoinUntilCompletion({
+    const pending = harness.service.writeQuickJoinUntilCompletion({
         traceId: 'trace-test-fixture',
         scope: SCOPE,
         request: { requestId: 'quick-join', includeEmpty: true }

@@ -130,6 +130,7 @@ describe('ALM lifecycle recipe evidence', () => {
             expectedRecipientPeerIds: ['receiver'],
             confirmedRecipientPeerIds: ['receiver'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             attempts: 1,
             attemptOutcomes: [],

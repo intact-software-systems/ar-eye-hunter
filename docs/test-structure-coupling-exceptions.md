@@ -2227,8 +2227,8 @@ moved or changed test.
       "domain": "RTC topology replay live delivery",
       "owner": "Rallar server maintainers",
       "summary": "A corrupt delivery-log entry sends nothing: corruption propagates to the replay consumer without reaching the socket. Executable assertion: “propagates corruption for a missing unexpired durable reference”.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#propagates corruption for a missing unexpired durable reference",
-      "coverageRelation": "The named assertion executes the replay entry handler on a corrupt entry and observes the owned live-send port; the absence of a send is the constraint that invalid history never reaches members.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#propagates corruption for a missing unexpired durable reference",
+      "coverageRelation": "The named assertion executes the replay entry step on a corrupt entry and observes the owned live-send port; the absence of a send is the constraint that invalid history never reaches members.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "WS queue-box live sender (sendToTargetsWithResult)",
@@ -2242,8 +2242,8 @@ moved or changed test.
       "domain": "Server canonical queue and replay admission",
       "owner": "Rallar server maintainers",
       "summary": "A publication missing its final durable page rejects as corruption before any page reaches the sender. Executable assertion: “rejects a missing final durable page before sending any part of the publication”.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#rejects a missing final durable page before sending any part of the publication",
-      "coverageRelation": "The test removes the final persisted page from a multi-page publication, calls the real handler and checks the owned send port remained empty. This differs from the existing missing-whole-reference test by catching streaming before complete-page validation.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#rejects a missing final durable page before sending any part of the publication",
+      "coverageRelation": "The test removes the final persisted page from a multi-page publication, calls the real entry step and checks the owned send port remained empty. This differs from the existing missing-whole-reference test by catching streaming before complete-page validation.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "RtcTopologyReplayLiveSender.sendToTargetsWithResult",
@@ -2256,15 +2256,15 @@ moved or changed test.
       "id": "rtc-topology-replay-single-live-send",
       "domain": "RTC topology replay live delivery",
       "owner": "Rallar server maintainers",
-      "summary": "One handler invocation for the current single-page publication sends its immutable durable outbox message once. Executable assertion: “delivers the exact immutable outbox message when the publication is current”.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#delivers the exact immutable outbox message when the publication is current",
-      "coverageRelation": "The named assertion invokes the real replay handler once with a current single-page publication and observes its owned live-send port. The count requires delivery without duplicate submission within this handler attempt; it does not constrain multi-page publications or later retry attempts.",
+      "summary": "One entry step replay for the current single-page publication sends its immutable durable outbox message once. Executable assertion: “delivers the exact immutable outbox message when the publication is current”.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#delivers the exact immutable outbox message when the publication is current",
+      "coverageRelation": "The named assertion invokes the real replay entry step once with a current single-page publication and observes its owned live-send port. The count requires delivery without duplicate submission within this entry step replay; it does not constrain multi-page publications or later retry attempts.",
       "interactionRequirement": {
         "interactionKind": "count",
         "ownedPort": "WS queue-box live sender (sendToTargetsWithResult)",
-        "observableEffect": "The single-page fixture produces one live sender invocation carrying the immutable durable outbox message during this handler attempt.",
-        "requiredConstraint": "Exactly one live send in this invocation for this single-page publication. Multi-page publications send their required pages, and later handler retries may resend.",
-        "failureRationale": "Zero sends would silently omit the current page while reporting delivery; duplicate submission within the same successful handler attempt would emit redundant live traffic. This assertion makes no exactly-once or at-most-once delivery claim across retries."
+        "observableEffect": "The single-page fixture produces one live sender invocation carrying the immutable durable outbox message during this entry step replay.",
+        "requiredConstraint": "Exactly one live send in this invocation for this single-page publication. Multi-page publications send their required pages, and later entry step retries may resend.",
+        "failureRationale": "Zero sends would silently omit the current page while reporting delivery; duplicate submission within the same successful entry step replay would emit redundant live traffic. This assertion makes no exactly-once or at-most-once delivery claim across retries."
       }
     },
     {
@@ -2272,7 +2272,7 @@ moved or changed test.
       "domain": "RTC topology replay live delivery",
       "owner": "Rallar server maintainers",
       "summary": "A later page failure ends this replay send attempt and returns send-failed without further page sends.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#does not advance the replay predecessor when a later page send fails",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#does not advance the replay predecessor when a later page send fails",
       "coverageRelation": "The owned sender succeeds once then refuses the next page; exactly two calls together with send-failed proves no subsequent page escaped after refusal.",
       "interactionRequirement": {
         "interactionKind": "count",
@@ -2287,8 +2287,8 @@ moved or changed test.
       "domain": "RTC topology replay live delivery",
       "owner": "Rallar server maintainers",
       "summary": "An expired delivery-log entry sends nothing: a retention gap is a typed result the consumer handles, never a stale delivery. Executable assertion: “returns a typed retention gap without attempting a send”.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#returns a typed retention gap without attempting a send",
-      "coverageRelation": "The named assertion executes the replay entry handler on an expired entry and observes the owned live-send port; the absence of a send is the constraint that expired history never reaches members.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#returns a typed retention gap without attempting a send",
+      "coverageRelation": "The named assertion executes the replay entry step on an expired entry and observes the owned live-send port; the absence of a send is the constraint that expired history never reaches members.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "WS queue-box live sender (sendToTargetsWithResult)",
@@ -4616,7 +4616,7 @@ moved or changed test.
       "coverageRelation": "The test claims ten pending connects of one group as one page through the real worker on PGlite, proves ten committed deltas, and counts the summary computation across the page's expansions and their validation.",
       "interactionRequirement": {
         "interactionKind": "count",
-        "ownedPort": "computeGroupPresenceSummary within GroupPresenceSummaryWork.processReservedEntry for one claimed page",
+        "ownedPort": "computeGroupPresenceSummary within GroupPresenceSummaryWork.writeReservedEntry for one claimed page",
         "observableEffect": "API main-thread CPU on every presence-summary claim: recomputing the summary and snapshot per expansion and again per validation made a page of N rows cost O(N squared) in member assembly.",
         "requiredConstraint": "Exactly two summary computations per page, one computing the shared state and one checking it, independent of the page's row count.",
         "failureRationale": "Recomputing the shared state per expansion yields the same deltas and summary, so only the call count distinguishes the per-page computation from the per-row one."
@@ -4952,21 +4952,6 @@ moved or changed test.
         "observableEffect": "The engine schedules its next pass at the readiness the stage last handed it, or falls back to its idle ceiling once that readiness is cleared.",
         "requiredConstraint": "The last wakeAt of each pass names the minimum next opportunity over the stage's lanes, and undefined once no lane is scheduled.",
         "failureRationale": "The engine keeps task readiness privately, and readLane already reports the right next opportunity per lane, so only the last readiness handed to the port shows a stage that computed its schedule but stalled a lane until the idle ceiling or kept an idle engine waking."
-      }
-    },
-    {
-      "id": "alm-publication-stage-absorbs-submit-failure",
-      "domain": "ALM outbound publication stage failure ownership",
-      "owner": "Rallar shared maintainers",
-      "summary": "A submit port that rejects settles each value of that opportunity as an admission failure and is never rethrown into the session engine as a task failure.",
-      "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#settles each selected value failed when submit throws and keeps the engine task healthy",
-      "coverageRelation": "The test stages one value against a submit that rejects, runs a real engine pass, reads the admission failed settlement of that value, and observes the engine's task failure reporter.",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "InboxOutboxEngine.Dependencies reportTaskFailure for the al-outbound-publication-stage task",
-        "observableEffect": "A rejected runnable is reported once as an owned task failure, which production logs as a failed queue task.",
-        "requiredConstraint": "No task failure is reported for an opportunity whose submit rejected, because the stage already settled each selected value.",
-        "failureRationale": "A stage that settled each value and then rethrew would still produce the expected admission failed settlement; only the absent reporter call shows the failure stayed with the stage."
       }
     },
     {
@@ -8633,59 +8618,59 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.test.ts#does not dispatch an expired notice for a later incarnation at the same physical key"
     },
     {
-      "id": "test-structure-coupling-3eb669e36287726d",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-08b531278f164122",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-missing-page-no-send",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
-      "rationale": "The test removes the final persisted page from a multi-page publication, calls the real handler and checks the owned send port remained empty. This differs from the existing missing-whole-reference test by catching streaming before complete-page validation.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#rejects a missing final durable page before sending any part of the publication"
+      "rationale": "The test removes the final persisted page from a multi-page publication, calls the real entry step and checks the owned send port remained empty. This differs from the existing missing-whole-reference test by catching streaming before complete-page validation.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#rejects a missing final durable page before sending any part of the publication"
     },
     {
-      "id": "test-structure-coupling-5b530e925eb450cb",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-b17c2e884a3ad557",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-single-live-send",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
-      "rationale": "This count observes the owned live sender during one handler invocation for the single-page fixture. It excludes omitted or duplicate submission within this successful attempt, without restricting multi-page publications or subsequent retries.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#delivers the exact immutable outbox message when the publication is current"
+      "rationale": "This count observes the owned live sender during one entry step replay for the single-page fixture. It excludes omitted or duplicate submission within this successful attempt, without restricting multi-page publications or subsequent retries.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#delivers the exact immutable outbox message when the publication is current"
     },
     {
-      "id": "test-structure-coupling-7694279a835a985d",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-60b796d1e27d8c16",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-corruption-suppressed-send",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
       "rationale": "The send-absence assertion directly proves that corruption for a missing durable reference propagates without any live delivery.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#propagates corruption for a missing unexpired durable reference"
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#propagates corruption for a missing unexpired durable reference"
     },
     {
-      "id": "test-structure-coupling-dcca6b53e9abe70a",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-b72a3463a2d8fd19",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-stop-after-page-failure",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
       "rationale": "The owned sender succeeds once then refuses the next page; exactly two calls together with send-failed proves no subsequent page escaped after refusal.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#does not advance the replay predecessor when a later page send fails"
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#does not advance the replay predecessor when a later page send fails"
     },
     {
-      "id": "test-structure-coupling-f34d70bf4a6739c1",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-adaf0767a0fffaff",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-suppressed-send",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
       "rationale": "The send-absence assertion directly proves that an expired entry resolves to a typed retention gap without any live delivery.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#returns a typed retention gap without attempting a send"
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#returns a typed retention gap without attempting a send"
     },
     {
       "id": "test-structure-coupling-2d06815d8f4515a0",
@@ -11799,17 +11784,6 @@ moved or changed test.
       "owner": "Rallar shared maintainers",
       "rationale": "With every lane idle the stage must clear its engine readiness with undefined, the D470 rule that an idle stage asks the engine for no pacing work.",
       "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#wakes the engine at the earliest next opportunity and not at all once every lane is idle"
-    },
-    {
-      "id": "test-structure-coupling-43b0cad5b4b1283b",
-      "path": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "alm-publication-stage-absorbs-submit-failure",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Rallar shared maintainers",
-      "rationale": "The absent task failure report is the witness that the rejected submit stayed with the stage after it settled the value failed.",
-      "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#settles each selected value failed when submit throws and keeps the engine task healthy"
     },
     {
       "id": "test-structure-coupling-ff2b94d5e880ebcb",

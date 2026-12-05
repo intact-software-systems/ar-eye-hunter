@@ -47,6 +47,7 @@ export function computeALInboundHeldTrackEntry(input: ComputeALInboundHeldTrackE
     const entered: ALInboundMessageReadDto = {
         kind: 'incoming',
         orderingTrackTtlMs: read.orderingTrackTtlMs,
+        orderingObserver: read.orderingObserver,
         namespace: read.namespace,
         msg: read.msg,
         fromPeerId: read.fromPeerId,

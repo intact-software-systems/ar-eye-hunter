@@ -16,6 +16,7 @@ import { toBrowserALRuntimeDbName, toBrowserSessionALInboundRuntimeStoreId } fro
 import {
     configureBrowserALRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
+    createBrowserALVolatileOutboundStores,
     resolveBrowserSessionALInboundRuntimeStores
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
@@ -206,7 +207,9 @@ describe('createBrowserWebSocketQueueBox', () => {
                 createDefaultVolatileSessionBudget(),
                 { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
             ),
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            outboundVolatileStores:
+                createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
+                    .wsClient,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveWsClientCheckpointStores(),
             connectTimeoutMs: 0
@@ -245,7 +248,9 @@ describe('createBrowserWebSocketQueueBox', () => {
                 createDefaultVolatileSessionBudget(),
                 { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
             ),
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            outboundVolatileStores:
+                createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
+                    .wsClient,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs: 25,
@@ -306,7 +311,9 @@ describe('createBrowserWebSocketQueueBox', () => {
                 createDefaultVolatileSessionBudget(),
                 { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
             ),
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            outboundVolatileStores:
+                createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
+                    .wsClient,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs,
@@ -355,7 +362,9 @@ describe('createBrowserWebSocketQueueBox', () => {
                 createDefaultVolatileSessionBudget(),
                 { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
             ),
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            outboundVolatileStores:
+                createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
+                    .wsClient,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs: 0,
@@ -421,7 +430,9 @@ describe('createBrowserWebSocketQueueBox', () => {
                 createDefaultVolatileSessionBudget(),
                 { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
             ),
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            outboundVolatileStores:
+                createBrowserALVolatileOutboundStores(clientData.sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now })
+                    .wsClient,
             orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(clientData.sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs,
@@ -587,7 +598,10 @@ async function openWsClient(input: OpenWsClientInput): Promise<WsQueueBoxClientS
                 workNowMs: input.workNowEpochMs ?? input.nowEpochMs ?? Date.now
             }
         ),
-        volatileBudget: input.budget,
+        outboundVolatileStores: createBrowserALVolatileOutboundStores(clientData.sessionId, input.budget, {
+            nowMs: input.nowEpochMs ?? Date.now,
+            workNowMs: input.workNowEpochMs ?? input.nowEpochMs ?? Date.now
+        }).wsClient,
         orderedTrackRate: input.orderedTrackRate ?? createDefaultOrderedTrackRate(),
         checkpointStores: input.checkpointStores,
         connectTimeoutMs: 0

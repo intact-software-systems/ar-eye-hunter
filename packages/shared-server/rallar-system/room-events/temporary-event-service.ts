@@ -92,7 +92,7 @@ export class TemporaryEventService {
             materialize: command => command,
             encodeResult: result => ({ revision: result.revision }),
             decodeResult: decodeEventResult,
-            handle: (creation, context) => this.createGuestEvent(creation, context)
+            writeQueuedCommand: (creation, context) => this.createGuestEvent(creation, context)
         });
         this.mutate = dependencies.appInbox.register({
             type: 'app:rallar-events:mutate',
@@ -103,7 +103,7 @@ export class TemporaryEventService {
             materialize: command => command,
             encodeResult: result => ({ revision: result.revision }),
             decodeResult: decodeEventResult,
-            handle: (command, context) => this.execute(command, context)
+            writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
         });
         this.expire = dependencies.appInbox.register({
             type: 'app:rallar-events:deadline',
@@ -118,7 +118,7 @@ export class TemporaryEventService {
                 if (!jsonEquals(result, command)) throw new TypeError('Room event deadline result differs from its command.');
                 return result;
             },
-            handle: (deadline, context) => this.settle(deadline, context)
+            writeQueuedCommand: (deadline, context) => this.settle(deadline, context)
         });
     }
 
@@ -157,7 +157,7 @@ export class TemporaryEventService {
             traceId: context.message.id.traceId, authority: { audience: [creation.principalId], fences: [] } }, context, { revision: after.revision });
     }
 
-    private async execute(input: RoomEventMutation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
+    private async writeQueuedCommand(input: RoomEventMutation, context: AppInboxMessageContext<TemporaryEventService.Result>) {
         const before = await this.repository.read(input.lobby);
         const nowEpochMs = this.dependencies.nowEpochMs();
         const authority = await this.authority.readMutation(input, before?.value ?? null, nowEpochMs);

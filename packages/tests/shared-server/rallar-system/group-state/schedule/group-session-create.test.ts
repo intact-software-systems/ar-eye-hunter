@@ -7,9 +7,9 @@ import type { CreateGroupRequest } from '@shared/api/state-types.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import {
     createAuthorityHarness,
-    processAuthenticated,
     requireGroupStateResult,
     SCOPE,
+    writeAuthenticated,
     type AuthorityHarness
 } from '../inbox/group-state-inbox-test-runtime.ts';
 
@@ -74,7 +74,7 @@ describe('scheduled room creation through AppInbox', () => {
             }
         );
 
-        const denied = await processAuthenticated({
+        const denied = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -136,7 +136,7 @@ function createRequest(scheduledStartAtEpochMs: number): CreateGroupRequest {
 }
 
 function create(harness: AuthorityHarness, request: CreateGroupRequest) {
-    return processAuthenticated({
+    return writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions.owner,
@@ -151,7 +151,7 @@ function create(harness: AuthorityHarness, request: CreateGroupRequest) {
 }
 
 function join(harness: AuthorityHarness, principalId: string) {
-    return processAuthenticated({
+    return writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions[principalId],

@@ -621,7 +621,7 @@ export class WebRtcConnectionService {
         if (entry) {
             this.observeSignalRoute('reuse-selected', message, undefined);
             try {
-                await entry.peer.connection.handleSignal(message);
+                await entry.peer.connection.receiveSignal(message);
                 this.observeSignalRoute('reuse-returned', message, undefined);
             }
             catch (caught) {
@@ -819,7 +819,7 @@ export class WebRtcConnectionService {
                     startedSetup: false
                 });
             }
-            await ensured.peer.connection.handleSignal(signal);
+            await ensured.peer.connection.receiveSignal(signal);
             return Either.ofRight(ensured);
         }
         catch (caught) {

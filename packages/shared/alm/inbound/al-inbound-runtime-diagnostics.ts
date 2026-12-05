@@ -119,6 +119,12 @@ export type ALInboundRuntimeDiagnosticsEvent =
             outcome: ALInboundAdmissionOutcome;
             /** The plan's drop reason, the rejection's code, or the acceptance kind that carries neither. */
             reason: string;
+            /**
+             * The hop the message arrived from: the RTC peer, the WS client of the connection, or, for a message the
+             * trusted server delivers, its sender. Null on a retained control's replay, whose row keeps only the
+             * carrier it arrived on.
+             */
+            fromPeerId: string | null;
         }>
         & ALMessageTrace
     )
@@ -469,6 +475,7 @@ export interface ALInboundAdmissionOutcomeInput {
     readonly msg: ALMessage;
     /** The carrier the message arrived on; a replay states its retained first arrival's. */
     readonly carrier: ALDeliveryCarrier;
+    readonly fromPeerId: string | null;
     readonly admitted: Either<ALMessageRejection, ALInboundMessageRuntime.Admission>;
 }
 
@@ -485,6 +492,7 @@ export function recordALInboundAdmissionOutcome(
             typeId: input.msg.payload.typeId,
             carrier: input.carrier,
             ...toALInboundAdmissionDiagnostics(input.admitted),
+            fromPeerId: input.fromPeerId,
             ...toALMessageTrace(input.msg)
         });
     }

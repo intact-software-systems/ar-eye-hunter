@@ -1,48 +1,54 @@
+import { toError } from '@shared/resilience/to-error.ts';
+
 import { RtcTopologyDeliveryLeaseLostError } from '../delivery/rtc-topology-delivery-stream-service.ts';
 import { RtcTopologyDeliveryCorruptionError } from '../delivery/rtc-topology-delivery-validation.ts';
 import type {
     RtcTopologyReplayCursorCasResult,
-    RtcTopologyReplayEntryHandler,
+    RtcTopologyReplayEntryStep,
     RtcTopologyReplayPageResult,
     RtcTopologyReplayPort
 } from './rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
+import type { RtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn-failure-log.ts';
 
 export type RtcTopologyReplayPublisherPageOutcome = 'done' | 'more' | 'failed';
 
-export namespace RtcTopologyReplayPageProcessor {
+export namespace RtcTopologyReplayPageStep {
     export interface Dependencies {
         readonly consumerStreamId: string;
         readonly repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
-        readonly entryHandler: RtcTopologyReplayEntryHandler;
+        readonly entryStep: RtcTopologyReplayEntryStep;
         readonly hydrateGap: (signal: AbortSignal) => Promise<void>;
+        readonly failureLog: RtcTopologyReplayTurnFailureLog;
         readonly diagnostics?: RtcTopologyReplayDiagnosticsSink;
     }
 
     export interface Input {
-        readonly result: Exclude<RtcTopologyReplayPageResult, Readonly<{ status: 'caught-up'; }>>;
+        readonly result: Extract<RtcTopologyReplayPageResult, Readonly<{ status: 'gap' | 'page'; }>>;
         readonly publisherStreamId: string;
         readonly signal: AbortSignal;
     }
 }
 
-export class RtcTopologyReplayPageProcessor {
+export class RtcTopologyReplayPageStep {
     readonly #consumerStreamId: string;
     readonly #repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
-    readonly #entryHandler: RtcTopologyReplayEntryHandler;
+    readonly #entryStep: RtcTopologyReplayEntryStep;
     readonly #hydrateGap: (signal: AbortSignal) => Promise<void>;
+    readonly #failureLog: RtcTopologyReplayTurnFailureLog;
     readonly #diagnostics: RtcTopologyReplayDiagnosticsSink | undefined;
 
-    constructor(dependencies: RtcTopologyReplayPageProcessor.Dependencies) {
+    constructor(dependencies: RtcTopologyReplayPageStep.Dependencies) {
         this.#consumerStreamId = dependencies.consumerStreamId;
         this.#repository = dependencies.repository;
-        this.#entryHandler = dependencies.entryHandler;
+        this.#entryStep = dependencies.entryStep;
         this.#hydrateGap = dependencies.hydrateGap;
+        this.#failureLog = dependencies.failureLog;
         this.#diagnostics = dependencies.diagnostics;
     }
 
-    async process(
-        input: RtcTopologyReplayPageProcessor.Input
+    async replay(
+        input: RtcTopologyReplayPageStep.Input
     ): Promise<RtcTopologyReplayPublisherPageOutcome> {
         const { result, publisherStreamId, signal } = input;
         if (result.status === 'gap') {
@@ -55,35 +61,35 @@ export class RtcTopologyReplayPageProcessor {
             });
         }
 
-        let lastHandledSequence = result.expectedCursorSequence;
+        let lastReplayedSequence = result.expectedCursorSequence;
         for (const entry of result.entries) {
             try {
-                const handled = await this.#entryHandler.handle(
+                const replayed = await this.#entryStep.replay(
                     entry,
                     result.databaseNowEpochMs,
                     signal
                 );
-                if (handled.status !== 'gap') {
-                    this.#diagnostics?.({ kind: 'entry', outcome: handled.status });
+                if (replayed.status !== 'gap') {
+                    this.#diagnostics?.({ kind: 'entry', outcome: replayed.status });
                 }
-                if (handled.status === 'send-failed') {
+                if (replayed.status === 'send-failed') {
                     await this.#advanceSuccessfulPredecessor({
                         publisherStreamId,
                         expectedSequence: result.expectedCursorSequence,
-                        lastHandledSequence
+                        lastReplayedSequence
                     });
                     return 'failed';
                 }
-                if (handled.status === 'gap') {
-                    return await this.#processEntryGap({
+                if (replayed.status === 'gap') {
+                    return await this.#replayEntryGap({
                         publisherStreamId,
                         expectedSequence: result.expectedCursorSequence,
-                        lastHandledSequence,
+                        lastReplayedSequence,
                         capturedHeadSequence: result.capturedHeadSequence,
                         signal
                     });
                 }
-                lastHandledSequence = entry.sequence;
+                lastReplayedSequence = entry.sequence;
             }
             catch (error) {
                 if (error instanceof RtcTopologyDeliveryLeaseLostError) {
@@ -95,8 +101,11 @@ export class RtcTopologyReplayPageProcessor {
                 await this.#advanceSuccessfulPredecessor({
                     publisherStreamId,
                     expectedSequence: result.expectedCursorSequence,
-                    lastHandledSequence
+                    lastReplayedSequence
                 });
+                if (!signal.aborted) {
+                    this.#failureLog.writeEntryFailure(publisherStreamId, toError(error));
+                }
                 return 'failed';
             }
         }
@@ -104,7 +113,7 @@ export class RtcTopologyReplayPageProcessor {
         const advanced = await this.#advanceSuccessfulPredecessor({
             publisherStreamId,
             expectedSequence: result.expectedCursorSequence,
-            lastHandledSequence
+            lastReplayedSequence
         });
         if (!advanced) {
             return 'failed';
@@ -112,11 +121,11 @@ export class RtcTopologyReplayPageProcessor {
         return result.hasMore ? 'more' : 'done';
     }
 
-    async #processEntryGap(
+    async #replayEntryGap(
         input: Readonly<{
             publisherStreamId: string;
             expectedSequence: number;
-            lastHandledSequence: number;
+            lastReplayedSequence: number;
             capturedHeadSequence: number;
             signal: AbortSignal;
         }>
@@ -128,7 +137,7 @@ export class RtcTopologyReplayPageProcessor {
         }
         return await this.#hydrateAndAdvanceGap({
             publisherStreamId: input.publisherStreamId,
-            expectedSequence: input.lastHandledSequence,
+            expectedSequence: input.lastReplayedSequence,
             capturedHeadSequence: input.capturedHeadSequence,
             signal: input.signal
         });
@@ -159,17 +168,17 @@ export class RtcTopologyReplayPageProcessor {
         input: Readonly<{
             publisherStreamId: string;
             expectedSequence: number;
-            lastHandledSequence: number;
+            lastReplayedSequence: number;
         }>
     ): Promise<boolean> {
-        if (input.lastHandledSequence === input.expectedSequence) {
+        if (input.lastReplayedSequence === input.expectedSequence) {
             return true;
         }
         const advanced = await this.#repository.compareAndSetCursor({
             consumerStreamId: this.#consumerStreamId,
             publisherStreamId: input.publisherStreamId,
             expectedSequence: input.expectedSequence,
-            nextSequence: input.lastHandledSequence
+            nextSequence: input.lastReplayedSequence
         });
         return this.#cursorAdvanced(advanced);
     }

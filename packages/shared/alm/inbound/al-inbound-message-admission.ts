@@ -1,6 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { decodeALMessageValue, type ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
 import { resolveALMessageExpireAtMs, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import { toALOriginUnstatedMessage } from '../../al-contracts/al-runtime.ts';
 import { NOT_COMPLETED_RETRYABLE_STATUSES, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { jsonEquals } from '../../repository/state-utils.ts';
 import { Either } from '../../resilience/Either.ts';
@@ -349,9 +350,11 @@ export class ALInboundMessageAdmission {
         }
         const stored = decodeALInboundWorkEntry(observed, admissionStore.namespace);
         // One message retained by an earlier arrival, over either carrier, is this same pending admission:
-        // the row keeps that first arrival's source, and only a different message or deadline is corrupt.
+        // the row keeps that first arrival's source, and only a different message or deadline is corrupt. The
+        // origin's word to the WS server is no part of the message: its WS leg states it again at each send.
         if (
-            stored.payload.kind !== 'admit-message' || !jsonEquals(stored.payload.msg, pending.msg) ||
+            stored.payload.kind !== 'admit-message' ||
+            !jsonEquals(toALOriginUnstatedMessage(stored.payload.msg), toALOriginUnstatedMessage(pending.msg)) ||
             stored.expireAtTimestamp !== deadline
         ) {
             throw new ALAdmissionCorruptionError(

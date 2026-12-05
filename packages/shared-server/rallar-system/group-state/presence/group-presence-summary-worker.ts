@@ -319,7 +319,7 @@ export class GroupPresenceSummaryWork {
      * delta row, in causal order. Claimed rows past what one page carries go
      * back to the queue unexpanded, for the next claim to take together.
      */
-    public async processReservedEntry(
+    public async writeReservedEntry(
         message: ALMessage,
         entry: ResourceEntry
     ): Promise<ResourceInboxHandlerRetryableConflict | undefined> {

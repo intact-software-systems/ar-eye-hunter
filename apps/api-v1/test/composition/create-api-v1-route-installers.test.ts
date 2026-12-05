@@ -210,6 +210,35 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
         runtime: createRuntime(),
         topology: createTopology(),
         admin: createAdmin(),
+        ...createFeatureInputs(),
+        crdtLogRepository: new InMemoryRallarCrdtLogRepository({ now: () => 1_000 }),
+        crdtMutations: {
+            writeCrdtAdminMutation: () => Promise.reject(new Error('mutation not used'))
+        },
+        authUserRepository: new AuthUserRepository(new UnusedRuntimeStateRepository()),
+        authentication: createAuthentication(),
+        operatorToken: { mode: 'disabled', allowedClientIds: [], ttlMs: 86_400_000 },
+        publicConfiguration: {
+            apiBaseUrl: 'http://localhost:8080',
+            wsBaseUrl: 'ws://localhost:8080',
+            endpoints: { createWs: '/api/ws/:id' },
+            rtcReplacedLayoutOverlapMs: 7_000,
+            serverPeerId: 'default-qbox-server'
+        },
+        ice: {
+            mode: 'local',
+            cacheTtlMs: 300_000,
+            rateLimit: { windowMs: 60_000, requests: 20 }
+        },
+        ...createGroupPolicyInputs(),
+        strictReadAuthorization: false,
+        nowEpochMs: () => 1_000,
+        createTokenId: () => 'token-id'
+    };
+}
+
+function createFeatureInputs(): Pick<CreateApiV1RouteInstallersInput, 'parties' | 'series' | 'roomEvents' | 'tournaments' | 'matchmaking' | 'friends'> {
+    return {
         parties: {
             reader: { read: rejectUnusedOperation },
             mutation: { submit: rejectUnusedOperation },
@@ -239,26 +268,20 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
             reader: { read: rejectUnusedOperation },
             mutation: { submit: rejectUnusedOperation },
             mutationQuota: { timebasedFilterMs: 60_000, maxNumberToAllow: 60 }
-        },
-        crdtLogRepository: new InMemoryRallarCrdtLogRepository({ now: () => 1_000 }),
-        crdtMutations: {
-            writeCrdtAdminMutation: () => Promise.reject(new Error('mutation not used'))
-        },
-        authUserRepository: new AuthUserRepository(new UnusedRuntimeStateRepository()),
-        authentication: createAuthentication(),
-        operatorToken: { mode: 'disabled', allowedClientIds: [], ttlMs: 86_400_000 },
-        publicConfiguration: {
-            apiBaseUrl: 'http://localhost:8080',
-            wsBaseUrl: 'ws://localhost:8080',
-            endpoints: { createWs: '/api/ws/:id' },
-            rtcReplacedLayoutOverlapMs: 7_000,
-            serverPeerId: 'default-qbox-server'
-        },
-        ice: {
-            mode: 'local',
-            cacheTtlMs: 300_000,
-            rateLimit: { windowMs: 60_000, requests: 20 }
-        },
+        }
+    };
+}
+
+function createGroupPolicyInputs(): Pick<
+    CreateApiV1RouteInstallersInput,
+    | 'guestTransferWindowMsByApplication'
+    | 'guestBookingByApplication'
+    | 'guestEventPolicies'
+    | 'temporaryRoomPolicies'
+    | 'groupAdmission'
+    | 'groupDefaultMaxMembers'
+> {
+    return {
         guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
         guestEventPolicies: {},
@@ -270,10 +293,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
             presencePrincipal: 120,
             presenceGroup: 1_200
         },
-        groupDefaultMaxMembers: null,
-        strictReadAuthorization: false,
-        nowEpochMs: () => 1_000,
-        createTokenId: () => 'token-id'
+        groupDefaultMaxMembers: null
     };
 }
 
@@ -303,24 +323,7 @@ function createRuntime(): ApiV1RouteInstallerRuntime {
         readiness: Promise.resolve(),
         viewWatches: { mutate: { submit: rejectUnusedOperation } },
         ...createAuthRuntime(),
-        appClientInboxService: {
-            writeAuthorisedWsClientConnect: rejectUnusedOperation,
-            enqueueAuthorisedWsClientDisconnect: rejectUnusedOperation,
-            processAuthenticatedEntryUntilCompletion: rejectUnusedOperation
-        },
-        groupStateInboxService: {
-            processAuthenticatedGroupEntryUntilCompletion: rejectUnusedOperation,
-            processGuestBookingUntilCompletion: rejectUnusedOperation,
-            processTemporaryGroupCreationUntilCompletion: rejectUnusedOperation,
-            processGuestAdmissionUntilCompletion: rejectUnusedOperation,
-            processQuickJoinUntilCompletion: rejectUnusedOperation,
-            processGroupMoveUntilCompletion: rejectUnusedOperation
-        },
-        topologyInboxService: {
-            processAuthenticatedEntryUntilCompletion: rejectUnusedOperation,
-            processAuthenticatedEntryUntilCompletionResult: rejectUnusedOperation,
-            processAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
-        },
+        ...createInboxRuntime(),
         clientStateService: {
             listEventPage: rejectUnusedOperation,
             listEvents: rejectUnusedOperation,
@@ -351,6 +354,29 @@ function createRuntime(): ApiV1RouteInstallerRuntime {
     };
 }
 
+function createInboxRuntime(): Pick<ApiV1RouteInstallerRuntime, 'appClientInboxService' | 'groupStateInboxService' | 'topologyInboxService'> {
+    return {
+        appClientInboxService: {
+            writeAuthorisedWsClientConnect: rejectUnusedOperation,
+            enqueueAuthorisedWsClientDisconnect: rejectUnusedOperation,
+            writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation
+        },
+        groupStateInboxService: {
+            writeAuthenticatedGroupEntryUntilCompletion: rejectUnusedOperation,
+            writeGuestBookingUntilCompletion: rejectUnusedOperation,
+            writeTemporaryGroupCreationUntilCompletion: rejectUnusedOperation,
+            writeGuestAdmissionUntilCompletion: rejectUnusedOperation,
+            writeQuickJoinUntilCompletion: rejectUnusedOperation,
+            writeGroupMoveUntilCompletion: rejectUnusedOperation
+        },
+        topologyInboxService: {
+            writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation,
+            writeAuthenticatedEntryUntilCompletionResult: rejectUnusedOperation,
+            writeAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
+        }
+    };
+}
+
 function createAuthRuntime(): Pick<ApiV1RouteInstallerRuntime, 'authSessionRepository' | 'appAuthInboxService' | 'passwordDerivationAdmission'> {
     return {
         authSessionRepository: {},
@@ -374,20 +400,20 @@ function createAdmin(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
         topologyWork: { read: rejectUnusedOperation },
         topologyPlans: { read: rejectUnusedOperation },
         operations: {
-            overview: { execute: rejectUnusedOperation },
-            queues: { execute: rejectUnusedOperation },
-            realtime: { execute: rejectUnusedOperation },
-            state: { execute: rejectUnusedOperation },
-            crdt: { execute: rejectUnusedOperation },
-            system: { execute: rejectUnusedOperation },
-            metricsReset: { execute: rejectUnusedOperation },
-            topologyRecompute: { execute: rejectUnusedOperation },
-            prune: { execute: rejectUnusedOperation },
-            crdtIntegrity: { execute: rejectUnusedOperation },
-            crdtDebugExport: { execute: rejectUnusedOperation },
-            crdtCompact: { execute: rejectUnusedOperation },
-            crdtLifecycle: { execute: rejectUnusedOperation },
-            crdtErase: { execute: rejectUnusedOperation }
+            overview: { run: rejectUnusedOperation },
+            queues: { run: rejectUnusedOperation },
+            realtime: { run: rejectUnusedOperation },
+            state: { run: rejectUnusedOperation },
+            crdt: { run: rejectUnusedOperation },
+            system: { run: rejectUnusedOperation },
+            metricsReset: { run: rejectUnusedOperation },
+            topologyRecompute: { run: rejectUnusedOperation },
+            prune: { run: rejectUnusedOperation },
+            crdtIntegrity: { run: rejectUnusedOperation },
+            crdtDebugExport: { run: rejectUnusedOperation },
+            crdtCompact: { run: rejectUnusedOperation },
+            crdtLifecycle: { run: rejectUnusedOperation },
+            crdtErase: { run: rejectUnusedOperation }
         },
         support: {
             explainClient: rejectUnusedOperation,
@@ -416,6 +442,7 @@ function createTopology(): ApiV1RouteInstallerTopology {
         },
         adminClientIds: ['admin'],
         readPlannedLayoutFingerprint: () => Promise.resolve(null),
+        readPendingPresenceSummaryWorkCount: rejectUnusedOperation,
         groupStateRepository: {
             isTemporaryGroupAvailable: rejectUnusedOperation,
             readLobbyOccupancy: rejectUnusedOperation,

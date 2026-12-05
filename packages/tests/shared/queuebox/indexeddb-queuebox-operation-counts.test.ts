@@ -13,7 +13,7 @@ import { EntityStatus, NEVER_EXPIRE_TS, type ResourceEntry } from '@shared/queue
 import { describe, expect, it } from 'vitest';
 
 const TYPE_ID = 'counted.type.v1';
-const FINALIZATION_OPTIONS = { processingAttempts: 20, maxToReserve: 1, staleAfterMs: 5 * 60 * 1000 };
+const FINALIZATION_OPTIONS = { maxAttempts: 20, maxToReserve: 1, staleAfterMs: 5 * 60 * 1000 };
 
 // R-S3a-11: the observer counts the IndexedDB operations a call performs, not the calls. A volatile
 // page's storage window (D55) reads zero only if a call that opens no transaction counts nothing.
@@ -90,7 +90,7 @@ describe('IndexedDbQueueBox operation counts', () => {
         const queue = new IndexedDbQueueBox({ dbName: `counted-finalization-${crypto.randomUUID()}`, observer });
         await queue.enqueue(createEntry(EnqueuedType.APP_INBOX, {
             status: EntityStatus.RESERVED,
-            attempts: FINALIZATION_OPTIONS.processingAttempts,
+            attempts: FINALIZATION_OPTIONS.maxAttempts,
             startTs: Temporal.Now.instant().subtract({ minutes: 6 })
         }));
         observer.reset();

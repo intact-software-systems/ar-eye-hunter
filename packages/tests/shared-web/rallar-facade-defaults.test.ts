@@ -92,6 +92,10 @@ vi.mock(
     })
 );
 
+vi.mock(import('@shared-web/browser/state-cache/client-co-member-views-repository.ts'), () => ({
+    getAllClientCoMemberViews: vi.fn(() => [])
+}));
+
 vi.mock(
     import('@shared/repository/group-state-snapshots-repository.ts'),
     (): Partial<typeof GroupStateSnapshotsRepositoryModule> => ({
@@ -341,7 +345,8 @@ describe('Rallar facade default scope behavior', () => {
                     outboundDiagnostics: expect.any(Function),
                     inboundDiagnostics: expect.any(Function),
                     storage: expect.any(Function),
-                    groupStateDiagnostics: expect.any(Function)
+                    groupStateDiagnostics: expect.any(Function),
+                    serverClockDiagnostics: expect.any(Function)
                 }
             })
         );

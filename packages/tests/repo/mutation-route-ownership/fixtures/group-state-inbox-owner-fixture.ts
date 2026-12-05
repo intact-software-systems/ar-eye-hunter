@@ -15,15 +15,15 @@ export class GroupStateInboxService {
                 type,
                 decodeCommand: (value) => value,
                 encodeResult: (result) => result,
-                handle: async (_command, context) =>
-                    await this.groupStateInboxHandler.processGroupStateMutation(context)
+                writeQueuedCommand: async (_command, context) =>
+                    await this.groupStateInboxHandler.writeQueuedGroupStateMutation(context)
             });
         }
         this.handlers.registerHandler({
             type: AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP,
             decodeCommand: (value) => value,
             encodeResult: (result) => result,
-            handle: async (payload, context) =>
+            writeQueuedCommand: async (payload, context) =>
                 await writeGroupSessionCleanup({ payload, context })
         });
     }

@@ -137,40 +137,40 @@ export class AppCrdtInboxService {
         if (dependencies.auditDelivery !== undefined) {
             registerCrdtAuditDelivery(dependencies.auditDelivery);
         }
-        const processCrdtCommand = async (
+        const writeQueuedCrdtCommand = async (
             command: CrdtMutationCommand,
             context: AppInboxExecutionMetadata
-        ) => await this.processCommand(command, context);
+        ) => await this.writeQueuedCommand(command, context);
         const encodeCrdtResult = (result: CrdtMutationResult) => encodeAppInboxResult(result, 'CRDT AppInbox result');
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_UPDATE_APPEND,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: processCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_PROJECTION_REBUILD,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: processCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_SNAPSHOT_COMPACT,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: processCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_LIFECYCLE_UPDATE,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: processCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_ERASE,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: processCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.assertRegistrationComplete(CRDT_MUTATION_INBOX_TYPES);
     }
@@ -268,7 +268,7 @@ export class AppCrdtInboxService {
         });
     }
 
-    private async processCommand(
+    private async writeQueuedCommand(
         command: CrdtMutationCommand,
         appInboxContext: AppInboxExecutionMetadata
     ): Promise<CrdtMutationResult> {

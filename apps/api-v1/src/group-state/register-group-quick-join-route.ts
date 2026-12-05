@@ -24,7 +24,7 @@ export function registerGroupQuickJoinRoute(app: Hono, dependencies: GroupStateR
                     scope,
                     principalId: authority.clientId
                 });
-                const result = await dependencies.processQuickJoin(
+                const result = await dependencies.writeQuickJoin(
                     { scope, request, traceId: readApiRequestTraceId(context) },
                     authority
                 );

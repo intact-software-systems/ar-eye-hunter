@@ -47,7 +47,7 @@ import {
 } from './resource-inbox-row-codec.ts';
 import type { PSqlReservationObservationRow } from './to-p-sql-reservation-observations.ts';
 
-export interface StartProcessingEntitySkipped {
+export interface EntryReservationSkipped {
     readonly kind: 'expired-or-missing';
     readonly key: Key;
 }
@@ -163,8 +163,8 @@ export class PSqlResourceInboxReservationRepository {
     }
 
     /**
-     * Selects and starts processing the next eligible rows in one statement: the same rows
-     * `findEntriesSkipLocked` would lock, carrying the lease and attempt `startProcessingEntity` gives.
+     * Selects and reserves the next eligible rows in one statement: the same rows
+     * `findEntriesSkipLocked` would lock, carrying the lease and attempt `reserveEntry` gives.
      * Rows are taken in their `ResourceInboxClaimOrder`; creation order matters here because row ids
      * follow each session's cached sequence block rather than arrival. A context claim selects only its
      * contexts' heads: each context's first eligible row in claim order, of a context its caller did not
@@ -335,10 +335,10 @@ export class PSqlResourceInboxReservationRepository {
         return await readResourceInboxWorkPresences(this.sql, reads);
     }
 
-    async startProcessingEntity(
+    async reserveEntry(
         entry: ResourceEntry,
         maxAttempts: number = DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts
-    ): Promise<Either<StartProcessingEntitySkipped, ResourceEntry>> {
+    ): Promise<Either<EntryReservationSkipped, ResourceEntry>> {
         const attempts = entry.dequeueAudit.attempts + 1;
 
         const rows = await this.sql<ResourceInboxRow[]>`
@@ -357,11 +357,11 @@ export class PSqlResourceInboxReservationRepository {
         `;
 
         return rows.length === 0
-            ? Either.ofLeft<StartProcessingEntitySkipped, ResourceEntry>({
+            ? Either.ofLeft<EntryReservationSkipped, ResourceEntry>({
                 kind: 'expired-or-missing',
                 key: entry.key
             })
-            : Either.ofRight<StartProcessingEntitySkipped, ResourceEntry>(toDomain(rows[0]));
+            : Either.ofRight<EntryReservationSkipped, ResourceEntry>(toDomain(rows[0]));
     }
 
     /**

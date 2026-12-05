@@ -113,6 +113,7 @@ function toCommandEvidence(command: RallarBlackBoxTestCommand, evidence: RecipeE
         expectedRecipientPeerIds: sessions([...pin.confirmed, ...pin.unconfirmed, ...pin.outsideAudience]),
         confirmedRecipientPeerIds: sessions(confirmed),
         unconfirmedRecipientPeerIds: sessions(unconfirmed),
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: sessions(pin.outsideAudience)
     };
 }

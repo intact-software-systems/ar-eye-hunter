@@ -244,11 +244,11 @@ function scanRegistration(state, call) {
         });
     }
 
-    const handleInitializer = readPropertyInitializer(registration, 'handle');
-    const entryNodes = resolveVisibleCallableEdges(handleInitializer);
+    const writeQueuedCommandInitializer = readPropertyInitializer(registration, 'writeQueuedCommand');
+    const entryNodes = resolveVisibleCallableEdges(writeQueuedCommandInitializer);
     if (entryNodes.length === 0) {
         addFinding(state, {
-            node: handleInitializer ?? registration,
+            node: writeQueuedCommandInitializer ?? registration,
             ruleId: navigationRuleIds.unnamedDeferredEdge,
             message:
                 'Deferred handler exposes neither visible work nor a transparent edge to a concrete named callable.'

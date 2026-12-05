@@ -35,6 +35,7 @@ import { AL_FALLBACK_NOT_READY_ATTEMPTS } from '@shared/alm/delivery/resolve-al-
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundEnqueueResult } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { isRallarValidationError } from '@shared/api/rallar-validation.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createBrowserMessageSenderFixture } from './browser-message-sender-fixture.ts';
@@ -494,6 +495,7 @@ interface PeerFallbackFixture {
 function createPeerFallbackFixture(rtcVerdict: ALDeliveryAdmissionVerdict): PeerFallbackFixture {
     const { context, admissions, handedOver } = createCarrierDoubles(rtcVerdict);
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,
@@ -626,6 +628,7 @@ function toExhausted(msgId: string): ALDeliverySettlement {
         atMs: Date.now(),
         mode: 'receiver',
         confirmedPeerIds: [],
+        refusedPeerIds: [],
         unconfirmedPeerIds: [DIRECTOR],
         outsideAudiencePeerIds: [],
         detail: 'The receipt ran out of retries after 3 of 3.',
@@ -646,6 +649,7 @@ function toReceipt(msgId: string, carrier: ALDeliveryCarrier): ALDeliverySettlem
         expectedRecipientPeerIds: [DIRECTOR],
         confirmedRecipientPeerIds: [DIRECTOR],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: true,
         traceId: 'trace-browser-rtc-peer-send'
