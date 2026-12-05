@@ -143,7 +143,7 @@ async function writeRtcTopologyWork(input: WriteRtcTopologyWorkInput): Promise<v
     );
     if (mutationRead.publicationClaim) {
         const replayRead = await readLoadedRtcTopologyWork(options, mutationRead);
-        await processLoadedRtcTopologyWork(options, replayRead, reservationFinish);
+        await writeLoadedRtcTopologyWork(options, replayRead, reservationFinish);
         return;
     }
     const facts = toRtcTopologyWorkFacts({ options, message, entry, workEnvelope, workId, nowEpochMs });
@@ -304,7 +304,7 @@ async function writeSkippedRttRefinement(input: WriteSkippedRttRefinementInput):
     });
 }
 
-async function processLoadedRtcTopologyWork(
+async function writeLoadedRtcTopologyWork(
     options: RtcTopologyWorkHandlerOptions,
     read: RtcTopologyReplayRead,
     reservationFinish: ResourceInboxReservationFinish
