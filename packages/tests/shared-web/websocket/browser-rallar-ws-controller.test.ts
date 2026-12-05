@@ -671,7 +671,8 @@ describe('Rallar WS lifecycle', () => {
         {
             end: { kind: 'server-clock-ended', reason: 'Remote clock observation has expired.' } as const,
             reason: 'server-clock-ended: Remote clock observation has expired.'
-        }
+        },
+        { end: { kind: 'connection-replaced' } as const, reason: 'connection-replaced' }
     ])('names why the connection ended on its disconnected lifecycle event: $end.kind', ({ end, reason }) => {
         const controller = new BrowserRallarWsController({
             readMiddleware: () => undefined,

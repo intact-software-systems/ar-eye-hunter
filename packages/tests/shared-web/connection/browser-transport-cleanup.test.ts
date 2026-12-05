@@ -261,6 +261,50 @@ describe('Browser transport cleanup', () => {
         ]);
     });
 
+    it('ends a connect whose socket another page of the session replaced, and releases its owner lock', async () => {
+        const browser = stubGrantedWebLocks();
+        const fixture = createReplaceableConnection();
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
+        await vi.waitFor(() => expect(browser.heldCount()).toBe(1));
+
+        closeSocket(fixture.middleware, { code: 1006, reason: '' });
+
+        expect(fixture.runtime.readConnectState()).toBe('connected');
+        expect(fixture.ends).toEqual([]);
+
+        closeSocket(fixture.middleware, { code: 1000, reason: 'connection-replaced' });
+
+        expect(fixture.ends).toEqual([{ kind: 'connection-replaced' }]);
+        expect(fixture.events).toEqual(['attached', 'connected', 'detached', 'room-cleared', 'disconnected']);
+        expect(fixture.runtime.readConnectState()).toBe('idle');
+        expect(fixture.transportRuntime.readMiddleware()).toBeUndefined();
+        await vi.waitFor(() => expect(browser.heldCount()).toBe(0));
+    });
+
+    it('connects again when asked after its socket was replaced, and a late close of the ended connect ends nothing', async () => {
+        const fixture = createReplaceableConnection();
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
+        closeSocket(fixture.middleware, { code: 1000, reason: 'connection-replaced' });
+
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
+        closeSocketOfConnect(fixture.middleware, 0, { code: 1000, reason: 'connection-replaced' });
+
+        expect(fixture.runtime.readConnectState()).toBe('connected');
+        expect(fixture.ends).toEqual([{ kind: 'connection-replaced' }]);
+    });
+
+    it('refuses a connect whose socket was replaced before the connect was accepted', async () => {
+        const fixture = createReplaceableConnection({ replacedBeforeAcceptance: true });
+
+        await expect(fixture.connection.connect(toConnectionInput(fixture.middleware.session))).rejects.toThrow(
+            'Rallar connection was replaced by another page of the session.'
+        );
+
+        expect(fixture.runtime.readConnectState()).toBe('idle');
+        expect(fixture.transportRuntime.readMiddleware()).toBeUndefined();
+        expect(fixture.events).toEqual(['attached', 'detached', 'room-cleared', 'disconnected']);
+    });
+
     it('contains the real asynchronous socket-close failure while shutdown remains immediate', async () => {
         const escaped: Error[] = [];
         const record = (error: Error) => {
@@ -962,6 +1006,85 @@ describe('the session\'s durable work claim', () => {
         expect(mocks.initialiseMiddleware.mock.calls.at(-1)?.[2].durableWorkOwnership.isOwned()).toBe(true);
     });
 });
+
+interface ReplaceableConnectionFixture {
+    readonly middleware: ReturnType<typeof createDefaultApiMiddlewareTestDouble>;
+    readonly transportRuntime: BrowserTransportRuntime;
+    readonly runtime: BrowserFacadeRuntimeState;
+    readonly connection: BrowserSessionConnectionLifecycle;
+    readonly events: string[];
+    readonly ends: RallarConnectionEnd[];
+}
+
+/** One session connection over the middleware double, with an observer of its lifecycle and of each end's reason. */
+function createReplaceableConnection(
+    options: { readonly replacedBeforeAcceptance?: boolean; } = {}
+): ReplaceableConnectionFixture {
+    const middleware = createDefaultApiMiddlewareTestDouble();
+    const { webSocketQueueBox } = middleware.middleware;
+    const health = webSocketQueueBox.readHealth();
+    vi.mocked(webSocketQueueBox.readHealth).mockReturnValue({
+        ...health,
+        replaced: options.replacedBeforeAcceptance === true
+    });
+    mocks.readSession.mockReturnValue(middleware.session);
+    mocks.initialiseMiddleware.mockImplementation(async () => ({
+        middleware: middleware.middleware,
+        rtcCaptureReceipt,
+        checkpoints: [],
+        serverClock: createDefaultBrowserServerClockFixture()
+    }));
+    const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
+    const runtime = new BrowserFacadeRuntimeState(transportRuntime);
+    const lifecycle = createRallarLifecycleCoordinator();
+    const events: string[] = [];
+    const ends: RallarConnectionEnd[] = [];
+    lifecycle.register({
+        id: 'session-observer',
+        order: 10,
+        attach: () => events.push('attached'),
+        detach: () => events.push('detached'),
+        connected: () => events.push('connected'),
+        disconnected: (end) => {
+            events.push('disconnected');
+            ends.push(end);
+        }
+    });
+    const connection = new BrowserSessionConnectionLifecycle({
+        ...createDefaultBrowserSessionQosInputs(),
+        sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
+        onResyncRequired: () => {},
+        publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
+        publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
+        topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
+        connectionRuntime: runtime,
+        transportRuntime,
+        lifecycle,
+        clearCurrentRoom: () => events.push('room-cleared')
+    });
+    onTestFinished(() => connection.disconnect());
+    return { middleware, transportRuntime, runtime, connection, events, ends };
+}
+
+type SocketCloseDouble = Pick<CloseEvent, 'code' | 'reason'>;
+
+/** Closes the double's socket as the real client reports a close: to every callback registered on it. */
+function closeSocket(middleware: ReplaceableConnectionFixture['middleware'], close: SocketCloseDouble): void {
+    const { socket } = middleware.middleware.webSocketQueueBox;
+    for (const [, callbacks] of vi.mocked(socket.onWebsocketCallbacksDo).mock.calls) {
+        callbacks.onClose?.(new CloseEvent('close', close));
+    }
+}
+
+/** Reports a close to the callbacks one connect registered, counted from the first connect. */
+function closeSocketOfConnect(
+    middleware: ReplaceableConnectionFixture['middleware'],
+    connectIndex: number,
+    close: SocketCloseDouble
+): void {
+    const { socket } = middleware.middleware.webSocketQueueBox;
+    vi.mocked(socket.onWebsocketCallbacksDo).mock.calls[connectIndex]?.[1].onClose?.(new CloseEvent('close', close));
+}
 
 interface GrantedWebLocksFixture {
     readonly names: readonly string[];
