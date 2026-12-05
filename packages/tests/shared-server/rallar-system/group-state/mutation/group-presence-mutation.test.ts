@@ -532,6 +532,23 @@ describe('presence that ends a pinned move participant generation', () => {
             .toThrow('A move claim was read outside its presence scope');
     });
 
+    it('rejects a connect that reuses the live generation id with a later connectedAt, so it ends no generation', () => {
+        const command = connect('generation-1', 1_500);
+        const read = { ...createHeartbeatRead(), targetClientSessions: [] };
+
+        expect(readsTargetMoveClaim(command, read)).toBe(false);
+        expect(() => computeGroupMutation({ command, read, facts: createMutationFacts() }))
+            .toThrow('A generationId cannot be reused with a different connectedAtEpochMs.');
+    });
+
+    it('answers a connect that reuses the live generation id with an earlier connectedAt as a no-op', () => {
+        const command = connect('generation-1', 500);
+        const read = { ...createHeartbeatRead(), targetClientSessions: [] };
+
+        expect(readsTargetMoveClaim(command, read)).toBe(false);
+        expect(computeGroupMutation({ command, read, facts: createMutationFacts() }).outcome).toBe('no-op');
+    });
+
     it.each([
         ['a heartbeat', () => computeGroupMutation({ command: heartbeat, read: createHeartbeatRead(), facts: createMutationFacts() })],
         [
