@@ -70,6 +70,20 @@ are grouped by the owner that makes each runtime decision:
    election, appointment, readiness, and transport owners to assemble the
    public diagnostics value.
 
+## Live channel
+
+A match that declares `livePublication` opens a `live` room channel of type `<topicId>.live.v1` on
+each start (`match/rallar-game-live-channel-runtime.ts`). It carries the director's high-rate
+latest values, such as a frame of every player's pose, beside the events that must each arrive.
+
+- Only the fresh local director publishes: `match.publishLive(value)` stamps a `live` envelope with
+  the director epoch and stages it on the channel's one stream. The publication policy paces the
+  stream; a newer value replaces one still staged, so `sent` means staged, not delivered, and names
+  no transport. A match without `livePublication` answers `skipped`.
+- A receiving page hands a value to `onLive` only when it targets the match's room, its carrier's
+  sender is the envelope's, and it passes the fresh-director, epoch and sequence checks events and
+  snapshots pass. The newest value wins: one no newer than a value already handed over is dropped.
+
 ## Spectator authorization
 
 `match/rallar-game-participation.ts` reads the current scoped session role. Match egress and
