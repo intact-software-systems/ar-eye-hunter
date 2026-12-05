@@ -432,6 +432,34 @@ describe('browser server clock connection lifetime', () => {
         expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');
     });
 
+    // A renewal cut off because the lifetime ended is no renewal failure: hiding the page is not a slow clock.
+    it('states nothing for a renewal in flight when the lifetime ends', async () => {
+        const timers = createManualTimers(0);
+        const clock = new BrowserServerClock(clockConfig, {
+            nowMonotonicMs: timers.nowMs,
+            fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + timers.nowMs() })
+        });
+        const renewal = Promise.withResolvers<Either<BrowserServerClock.Failure, RemoteClockWindow>>();
+        const failures: BrowserServerClockSession.RenewalFailure[] = [];
+        const session = new BrowserServerClockSession({
+            clock,
+            timers,
+            page: { document: undefined, window: undefined },
+            renewalDiagnostics: (failure) => failures.push(failure),
+            renewClock: () => renewal.promise,
+            refreshIntervalMs: 50,
+            ...retryPolicy
+        });
+        await session.start();
+        const renewing = timers.advance(50);
+
+        await session.close(new Error('Browser page suspension invalidated its server clock.'));
+        renewal.resolve(Either.ofLeft({ code: 'closed', cause: new Error('Server clock is closed.') }));
+        await renewing;
+
+        expect(failures).toEqual([]);
+    });
+
     // An application's own sink is public input: the diagnostic follows the expiry decision, so a throwing sink
     // cannot keep an expired clock alive.
     it('still ends the lifetime at expiry when the renewal sink throws', async () => {
