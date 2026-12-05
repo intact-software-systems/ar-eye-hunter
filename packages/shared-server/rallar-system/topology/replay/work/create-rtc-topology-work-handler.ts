@@ -154,18 +154,20 @@ async function writeRtcTopologyWork(input: WriteRtcTopologyWorkInput): Promise<v
         await deferredCriterionPetitioner?.request(accepted.work, mutationRead, facts.traceId);
         return;
     }
-    await writeComputedRtcTopologyWork({ ...attempt, entry, reservationFinish });
-}
-
-async function writeComputedRtcTopologyWork(input: ReadRtcTopologyWorkComputationInput): Promise<void> {
-    const { options, facts, reservationFinish } = input;
-    const computationInput = await readRtcTopologyWorkComputationInput(input);
+    const computationInput = await readRtcTopologyWorkComputationInput({ ...attempt, entry, reservationFinish });
     if (computationInput === null) {
         // The group is gone: there is no layout to plan or remove, so the row is settled work (D290).
         await writeRtcTopologyWorkCompletion(options.database, reservationFinish);
         return;
     }
     releaseReshapeDueWorkNotDue(computationInput);
+    await writeComputedRtcTopologyWork(options, computationInput);
+}
+
+async function writeComputedRtcTopologyWork(
+    options: RtcTopologyWorkHandlerOptions,
+    computationInput: ComputeRtcTopologyWorkInput
+): Promise<void> {
     const computeStartedAtMs = options.topologyPlanning.readDurationNowMs();
     const computation = computeRtcTopologyWork(computationInput);
     const issues = validateRtcTopologyWork(computationInput, computation);
@@ -181,7 +183,7 @@ async function writeComputedRtcTopologyWork(input: ReadRtcTopologyWorkComputatio
         accepted: computed.accepted,
         computedWrite: computed.write,
         computeDurationMs: options.topologyPlanning.readDurationNowMs() - computeStartedAtMs,
-        traceId: facts.traceId
+        traceId: computationInput.facts.traceId
     });
 }
 
