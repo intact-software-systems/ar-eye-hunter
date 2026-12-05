@@ -1,16 +1,21 @@
 import {
-    computeGroupMoveExpiry,
+    computeGroupMoveDeadline,
     computeGroupMoveMutation,
-    validateGroupMoveExpiry,
+    validateGroupMoveDeadline,
     validateGroupMoveMutation
 } from '@shared-server/rallar-system/group-state/move/compute-group-move-mutation.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
-import { decodeGroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
+import type { GroupMutationDescriptor } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
+import { decodeGroupMoveDeadline, type GroupMoveDeadline } from '@shared-server/rallar-system/group-state/move/group-move-deadline.ts';
 import { GroupMoveRepository } from '@shared-server/rallar-system/group-state/move/group-move-repository.ts';
 import { GroupMoveService } from '@shared-server/rallar-system/group-state/move/group-move-service.ts';
+import type {
+    GroupMutationComputed,
+    GroupMutationComputedWrite
+} from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
 import { computeGroupMutation } from '@shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts';
 import { writeGroupMutation } from '@shared-server/rallar-system/group-state/mutation/write/write-group-mutation.ts';
 import { partyAccountKey, partyRecordKey } from '@shared-server/rallar-system/parties/persistence/party-account.ts';
@@ -24,6 +29,7 @@ import type { GroupMove, GroupMoveAction } from '@shared/api/mutation/group-move
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 
 import { createTestAuthSession } from '../group-state-test-runtime.ts';
+import { toGroupMoveDeparture } from './group-move-departure-fixture.ts';
 import { createGroupMoveTestDatabase, DESTINATION, type GroupMoveTestDatabase } from './group-move-test-database.ts';
 
 const TARGET = { ...DESTINATION, groupId: 'target' };
@@ -289,10 +295,13 @@ describe('group move service', () => {
         const fixture = await database();
         const move = await fixture.act('propose');
         fixture.advance(120_000);
-        const read = await fixture.moveService.readExpiry({ source: move.source, moveId: move.moveId, expiresAtEpochMs: move.expiresAtEpochMs }, 'expiry-test');
-        const computed = computeGroupMoveExpiry(read);
-        expect(validateGroupMoveExpiry(read, computed)).toEqual([]);
-        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, computed));
+        const read = await fixture.moveService.readDeadline(
+            { source: move.source, moveId: move.moveId, expiresAtEpochMs: move.expiresAtEpochMs },
+            'expiry-test'
+        );
+        const computed = computeGroupMoveDeadline(read);
+        expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
+        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computed));
         expect((await fixture.moves.listForPrincipal(DESTINATION, 'bob'))[0].status).toBe('expired');
     });
 
@@ -307,24 +316,24 @@ describe('group move service', () => {
         expect(deadline!.entry.dequeueAudit.nextTs?.epochMilliseconds).toBe(dueAtEpochMs);
         await fixture.storage.sql.begin((transaction) => fixture.moveService.write(transaction, cancelled));
         expect((await fixture.moves.listForPrincipal(DESTINATION, 'bob'))[0].status).toBe('cancelled');
-        const early = await fixture.moveService.readExpiry(command, 'too-early');
-        expect(() => computeGroupMoveExpiry(early)).toThrow('not due');
+        const early = await fixture.moveService.readDeadline(command, 'too-early');
+        expect(() => computeGroupMoveDeadline(early)).toThrow('not due');
         const old = (await fixture.moves.find(cancelled.result))!;
         fixture.advance(86_400_000);
         await fixture.storage.sql`delete from runtime_state_store where store_namespace in ('group_moves','group_move_participant_lookup')`;
         expect(await fixture.moves.listForPrincipal(DESTINATION, 'bob')).toEqual([]);
         const replacement = await recreateMoveForAnotherCohort(fixture, { key: old.entry.key, original: cancelled.result, atEpochMs: dueAtEpochMs });
         const oldProposal = { source: cancelled.result.source, moveId: cancelled.result.moveId, expiresAtEpochMs: cancelled.result.expiresAtEpochMs };
-        expect(computeGroupMoveExpiry(await fixture.moveService.readExpiry(oldProposal, 'reused-proposal')).result).toBeNull();
-        const read = await fixture.moveService.readExpiry(command, 'retained-history-expired');
-        const computed = computeGroupMoveExpiry(read);
-        expect(validateGroupMoveExpiry(read, computed)).toEqual([]);
+        expect(computeGroupMoveDeadline(await fixture.moveService.readDeadline(oldProposal, 'reused-proposal')).result).toBeNull();
+        const read = await fixture.moveService.readDeadline(command, 'retained-history-expired');
+        const computed = computeGroupMoveDeadline(read);
+        expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
         if (computed.kind !== 'terminal-retention') {
             throw new Error('Expected retained-history publication');
         }
-        expect(validateGroupMoveExpiry(read, { ...computed, publication: { ...computed.publication, outbox: [] } })).not.toEqual([]);
+        expect(validateGroupMoveDeadline(read, { ...computed, publication: { ...computed.publication, outbox: [] } })).not.toEqual([]);
         await assertHistoryOutboxRollback(fixture, computed);
-        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, computed));
+        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computed));
         expect((await fixture.moves.find(replacement))!.value.move).toEqual(replacement);
         const rows = await fixture.storage.sql<{ ri_resource: string; }[]>`select ri_resource from resource_inbox where ri_topic_id='view.invalidated'`;
         const recipients = rows.map(({ ri_resource }) => JSON.parse(ri_resource)).filter((notice) => notice.id.traceId === 'retained-history-expired')
@@ -337,16 +346,89 @@ describe('group move service', () => {
         const move = await fixture.act('propose');
         fixture.advance(120000);
         const deadline = { source: move.source, moveId: move.moveId, expiresAtEpochMs: move.expiresAtEpochMs };
-        const staleRead = await fixture.moveService.readExpiry(deadline, 'expiry-race');
-        const stale = computeGroupMoveExpiry(staleRead);
+        const staleRead = await fixture.moveService.readDeadline(deadline, 'expiry-race');
+        const stale = computeGroupMoveDeadline(staleRead);
         fixture.advance(-120000);
         await fixture.act('cancel');
-        await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, stale)))
+        await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, stale)))
             .rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
         fixture.advance(120000);
-        const retryRead = await fixture.moveService.readExpiry(deadline, 'expiry-retry');
-        const retry = computeGroupMoveExpiry(retryRead);
+        const retryRead = await fixture.moveService.readDeadline(deadline, 'expiry-retry');
+        const retry = computeGroupMoveDeadline(retryRead);
         expect(retry).toMatchObject({ result: { status: 'cancelled' }, mutation: null });
+    });
+
+    it('cancels on a pinned departure, releases every claim and tells every participant', async () => {
+        const fixture = await database();
+        const move = await fixture.act('propose');
+        const read = await fixture.moveService.readDeadline(toGroupMoveDeparture(move, 'bob', fixture.nowEpochMs), 'bob-left');
+        const computed = computeGroupMoveDeadline(read);
+        expect(validateGroupMoveDeadline(read, computed)).toEqual([]);
+        await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computed));
+        expect(await fixture.moves.listForPrincipal(DESTINATION, 'alice')).toEqual([
+            { ...move, status: 'cancelled', reason: 'source-roster-changed', completedAtEpochMs: fixture.nowEpochMs }
+        ]);
+        const claims = await fixture.storage.sql<{ count: string; }[]>`select count(*)::text as count from runtime_state_store
+            where store_namespace in ('group_move_source_claims', 'group_move_participant_claims')`;
+        expect(Number(claims[0].count)).toBe(0);
+        const rows = await fixture.storage.sql<{ ri_resource: string; }[]>`select ri_resource from resource_inbox where ri_topic_id = 'view.invalidated'`;
+        expect(
+            rows.map(({ ri_resource }) => JSON.parse(ri_resource)).filter((notice) => notice.id.traceId === 'bob-left')
+                .map((notice) => notice.targets.principalRef.principalId).sort()
+        ).toEqual(['alice', 'bob']);
+    });
+
+    it('ends a proposal racing its organizer disconnect refused or cancelled, never proposed without them', async () => {
+        for (const first of ['proposal', 'disconnect'] as const) {
+            const fixture = await database();
+            // The disconnect's preparation stores Alice's auth session, so it reads first; both read before either writes.
+            const disconnect = computeGroupMutation(await fixture.prepare(aliceDisconnect(), 'alice'));
+            const proposal = await fixture.prepareMove('propose');
+            const commit = (computed: GroupMutationComputed) =>
+                fixture.storage.sql.begin((transaction) => writeGroupMutation(transaction, requireMutationWrite(computed)));
+            const propose = () => fixture.storage.sql.begin((transaction) => fixture.moveService.write(transaction, proposal));
+            if (first === 'proposal') {
+                await propose();
+                await expect(commit(disconnect)).rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
+                const retried = computeGroupMutation(await fixture.prepare(aliceDisconnect(), 'alice'));
+                await commit(retried);
+                const [departure, ...rest] = moveDepartures(retried);
+                expect(rest).toEqual([]);
+                const read = await fixture.moveService.readDeadline(departure, 'organizer-left');
+                await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computeGroupMoveDeadline(read)));
+                expect(await fixture.moves.listForPrincipal(DESTINATION, 'bob')).toMatchObject([{ status: 'cancelled', reason: 'source-roster-changed' }]);
+            }
+            else {
+                await commit(disconnect);
+                expect(moveDepartures(disconnect)).toEqual([]);
+                await expect(propose()).rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
+                await expect(fixture.prepareMove('propose')).rejects.toThrow('Only a present player may organize a group move.');
+                expect(await fixture.moves.listForPrincipal(DESTINATION, 'bob')).toEqual([]);
+            }
+        }
+    });
+
+    it('leaves one terminal decision when a departure and the expiry race in either order', async () => {
+        for (const winner of ['expiry', 'departure'] as const) {
+            const fixture = await database();
+            const move = await fixture.act('propose');
+            const departure = toGroupMoveDeparture(move, 'alice', fixture.nowEpochMs);
+            const early = computeGroupMoveDeadline(await fixture.moveService.readDeadline(departure, 'departure-race'));
+            fixture.advance(120_000);
+            const expiry = { source: move.source, moveId: move.moveId, expiresAtEpochMs: move.expiresAtEpochMs };
+            const late = computeGroupMoveDeadline(await fixture.moveService.readDeadline(expiry, 'expiry-race'));
+            const [first, second] = winner === 'expiry' ? [late, early] : [early, late];
+            await fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, first));
+            await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, second)))
+                .rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
+            const retried = computeGroupMoveDeadline(
+                await fixture.moveService.readDeadline(winner === 'expiry' ? departure : expiry, 'race-retry')
+            );
+            const decided = winner === 'expiry' ? 'expired' : 'cancelled';
+            // The loser writes nothing; a losing departure reports no move, a losing expiry the stored decision.
+            expect(retried).toMatchObject({ result: winner === 'expiry' ? null : { status: decided }, mutation: null });
+            expect((await fixture.moves.listForPrincipal(DESTINATION, 'bob')).map((stored) => stored.status)).toEqual([decided]);
+        }
     });
 
     it('requires both confirmations and commits both destination admissions with one outcome', async () => {
@@ -395,6 +477,29 @@ describe('group move service', () => {
     });
 });
 
+function aliceDisconnect(): GroupMutationDescriptor {
+    return mutationDescriptor({
+        operation: 'disconnectPresence',
+        scope: DESTINATION,
+        groupId: DESTINATION.groupId,
+        sessionId: 'alice-session',
+        request: { requestId: 'alice-leaves', actorPrincipalId: 'alice', principalId: 'alice', generationId: 'alice-generation' }
+    });
+}
+
+function requireMutationWrite(computed: GroupMutationComputed): GroupMutationComputedWrite {
+    if (computed.outcome !== 'write') {
+        throw new Error(`Expected a presence write, received ${computed.outcome}`);
+    }
+    return computed;
+}
+
+function moveDepartures(computed: GroupMutationComputed): readonly GroupMoveDeadline[] {
+    return requireMutationWrite(computed).outboxWrites.map((write) => decodePersistedALMessageRow(write.entry))
+        .filter((message) => message.payload.typeId === 'GROUP_MOVE_DEADLINE')
+        .map((message) => decodeGroupMoveDeadline(JSON.parse(message.payload.resource)));
+}
+
 interface ReplacementMoveInput {
     readonly key: string;
     readonly original: GroupMove;
@@ -429,13 +534,13 @@ async function recreateMoveForAnotherCohort(fixture: GroupMoveServiceFixture, { 
     return move;
 }
 
-async function assertHistoryOutboxRollback(fixture: GroupMoveServiceFixture, computed: GroupMoveService.ExpiryComputed): Promise<void> {
+async function assertHistoryOutboxRollback(fixture: GroupMoveServiceFixture, computed: GroupMoveService.DeadlineComputed): Promise<void> {
     const proofs = () =>
         fixture.storage.sql<{ count: number; }[]>`select count(*)::integer as count from runtime_state_store where store_namespace='ws-outbox-provenance'`;
     const before = await proofs();
     await fixture.storage.sql`create function reject_move_notice() returns trigger language plpgsql as 'begin return null; end'`;
     await fixture.storage.sql`create trigger reject_move_notice before insert on resource_inbox for each row execute function reject_move_notice()`;
-    await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeExpiry(transaction, computed))).rejects.toThrow();
+    await expect(fixture.storage.sql.begin((transaction) => fixture.moveService.writeDeadline(transaction, computed))).rejects.toThrow();
     expect(await proofs()).toEqual(before);
     await fixture.storage.sql`drop trigger reject_move_notice on resource_inbox`;
 }

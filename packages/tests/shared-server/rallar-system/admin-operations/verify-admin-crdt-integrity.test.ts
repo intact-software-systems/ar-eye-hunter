@@ -43,7 +43,7 @@ describe('VerifyAdminCrdtIntegrity', () => {
             }
         });
 
-        const result = await verifyIntegrity.execute({
+        const result = await verifyIntegrity.run({
             adminSession: createAdminSession(),
             request: { document: DOCUMENT },
             traceId: 'trace-admin-crdt-integrity'

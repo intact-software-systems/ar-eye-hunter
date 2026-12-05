@@ -28,7 +28,7 @@ export class PSqlAdminQueueReader {
         this.options = options;
     }
 
-    async execute(_input: AdminOperationReadRequest): Promise<AdminOperationsQueuesResponse> {
+    async run(_input: AdminOperationReadRequest): Promise<AdminOperationsQueuesResponse> {
         const [queueTotal, queueExpired, queueGroups, resultTotal, resultExpired, resultGroups] = await Promise.all([
             this.countQueueRows(),
             this.countExpiredQueueRows(),

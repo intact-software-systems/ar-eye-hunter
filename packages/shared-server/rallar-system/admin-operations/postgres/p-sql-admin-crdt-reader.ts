@@ -44,7 +44,7 @@ export class PSqlAdminCrdtReader {
         this.options = options;
     }
 
-    async execute(input: AdminOperationReadRequest): Promise<AdminOperationsCrdtResponse> {
+    async run(input: AdminOperationReadRequest): Promise<AdminOperationsCrdtResponse> {
         const scope = input.scope;
         const [total, byLifecycle, byScopeType, storage] = await Promise.all([
             this.countDocuments(scope),

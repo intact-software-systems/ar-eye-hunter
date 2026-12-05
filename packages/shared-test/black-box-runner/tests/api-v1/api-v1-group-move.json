@@ -34,7 +34,8 @@
     "rallarWsBaseUrl": {
       "env": "RALLAR_WS_BASE_URL",
       "default": "ws://127.0.0.1:18080"
-    }
+    },
+    "departureTargetId": "move-departure-target-{runId}"
   },
   "execution": {
     "correlation": {
@@ -1353,6 +1354,161 @@
       },
       "expect": {
         "status": 403
+      }
+    },
+    {
+      "name": "createDepartureTarget",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/move-create-departure-target-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "groupId": "{departureTargetId}",
+          "displayName": "Move departure target",
+          "kind": "room",
+          "joinMode": "open",
+          "maxMembers": 2,
+          "createdByPrincipalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "group": {
+            "activeMemberCount": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "moveDeparturePropose",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/group-moves/requests/moveDeparturePropose-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "moveId": "departure-move-{runId}",
+          "source": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{sourceId}"
+          },
+          "destination": {
+            "applicationId": "{applicationId}",
+            "workspaceId": "{workspaceId}",
+            "groupId": "{departureTargetId}"
+          },
+          "action": "propose",
+          "joinCode": null,
+          "inviteToken": null
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "proposed"
+        }
+      }
+    },
+    {
+      "name": "organizerLeavesSource",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{sourceId}/sessions/{aliceSessionId}/disconnect/requests/move-alice-leaves-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}",
+          "x-request-id": "bb-move-departure-{runId}"
+        },
+        "body": {
+          "generationId": "move-alice-generation-{runId}",
+          "principalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{sourceId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "participantReceivesDepartureCancel",
+      "type": "ws.wait",
+      "connection": "bobObserverSocket",
+      "expect": {
+        "connection": "bobObserverSocket",
+        "withinMs": 10000,
+        "decodeJsonPaths": [
+          "payload.resource"
+        ],
+        "message": {
+          "id": {
+            "traceId": "bb-move-departure-{runId}"
+          },
+          "route": {
+            "topicId": "view.invalidated"
+          },
+          "payload": {
+            "typeId": "view.invalidated",
+            "resource": {
+              "version": 1,
+              "resource": "room-move",
+              "scope": {
+                "applicationId": "{applicationId}",
+                "workspaceId": "{workspaceId}"
+              },
+              "principalId": "{bobObserverClientId}"
+            }
+          },
+          "targets": {
+            "mode": "broadcast",
+            "scope": "principal",
+            "principalRef": {
+              "applicationId": "{applicationId}",
+              "workspaceId": "{workspaceId}",
+              "principalId": "{bobObserverClientId}"
+            }
+          }
+        },
+        "consume": true
+      }
+    },
+    {
+      "name": "participantSeesDepartureCancel",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/group-moves",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": [
+          {
+            "moveId": "departure-move-{runId}",
+            "status": "cancelled",
+            "reason": "source-roster-changed"
+          }
+        ]
       }
     },
     {

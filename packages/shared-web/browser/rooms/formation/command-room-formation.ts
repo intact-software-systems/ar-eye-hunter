@@ -22,7 +22,7 @@ import { toRallarRoomLayout } from './room-formation-observation.ts';
 import type { RallarRoomLayoutSlotsPort } from './room-layout-slots.ts';
 
 export interface RoomFormationServiceDependencies
-    extends Omit<RunRoomTargetMutationInput, 'room' | 'options' | 'execute'> {
+    extends Omit<RunRoomTargetMutationInput, 'room' | 'options' | 'writeRoomMutation'> {
     readonly slots: RallarRoomLayoutSlotsPort;
     /**
      * One room refresh: the point read, then the topology read-through whose
@@ -60,7 +60,7 @@ export async function commandRoomFormation(input: CommandRoomFormationInput): Pr
         ...input.dependencies,
         room: input.roomRef,
         options: input.options,
-        execute: async ({ roomId, scope, policies }) =>
+        writeRoomMutation: async ({ roomId, scope, policies }) =>
             await new Command<GroupSnapshot>(
                 (signal) =>
                     roomGroupStateHttpApi.commandLifecycle({

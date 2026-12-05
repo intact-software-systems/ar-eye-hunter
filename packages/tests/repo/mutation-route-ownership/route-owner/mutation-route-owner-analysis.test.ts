@@ -79,7 +79,7 @@ describe('Mutation route owner analysis contracts', () => {
 
     it.each([
         { type: 'app:rallar-events:mutate', field: 'sourcePath', before: 'events.mutate.submit(', after: 'events.other.submit(' },
-        { type: 'app:rallar-events:mutate', field: 'dispatchSourcePath', before: 'this.execute(command, context)', after: 'this.settle(command, context)' },
+        { type: 'app:rallar-events:mutate', field: 'dispatchSourcePath', before: 'this.writeQueuedCommand(command, context)', after: 'this.settle(command, context)' },
         { type: 'app:rallar-events:deadline', field: 'sourcePath', before: 'this.expire.enqueue(', after: 'this.mutate.enqueue(' },
         { type: 'GROUP_GUEST_ADMIT', field: 'sourcePath', before: 'dependencies.writeTemporaryRoomCreation(', after: 'dependencies.other(' }
     ] as const)('rejects a disconnected $before handoff', change => {

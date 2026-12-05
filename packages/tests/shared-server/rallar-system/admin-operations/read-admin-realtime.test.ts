@@ -61,7 +61,7 @@ describe('ReadAdminRealtime', () => {
             readAlmDeliveredMarkers: () => Promise.resolve(259)
         });
 
-        const realtime = await readRealtime.execute({ adminSession: createAdminSession() });
+        const realtime = await readRealtime.run({ adminSession: createAdminSession() });
 
         expect(realtime.caches).toEqual({ groupAudienceSnapshots: 7, groupAudienceMemberships: 9, processLocal: true });
         expect(realtime.almReceipts).toEqual({
