@@ -72,7 +72,7 @@ describe('RTC topology replay drain operation-count harness', () => {
         });
     });
 
-    it('stops a started replay service when workload execution throws', async () => {
+    it('stops a started replay service when the workload throws', async () => {
         const calls: string[] = [];
         await expect(
             runRtcTopologyReplayServiceLifecycle(

@@ -225,13 +225,13 @@ function toWorkerOutput(
             receipt: null,
             failure
         }),
-        (execution) => ({
+        (mutationResult) => ({
             requestId,
             status: 'applied',
-            attemptCount: execution.receipt.attemptCount,
-            acceptedVersion: execution.receipt.acceptedVersion,
-            outboxIds: execution.receipt.outboxIds,
-            receipt: execution.receipt,
+            attemptCount: mutationResult.receipt.attemptCount,
+            acceptedVersion: mutationResult.receipt.acceptedVersion,
+            outboxIds: mutationResult.receipt.outboxIds,
+            receipt: mutationResult.receipt,
             failure: null
         })
     );
