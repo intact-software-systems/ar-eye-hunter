@@ -45,8 +45,8 @@ export function computeGroupPresenceWrite({
 }: ComputeGroupPresenceWriteInput): GroupMutationComputed {
     const current = requireGroup(read, command.aggregateRef).value;
     const guard = computePresenceGuard(read, session, operation);
-    const step = { command, facts, session, current };
-    const revised = computeDirectorPresenceRevision(step);
+    const input = { command, facts, session, current };
+    const revised = computeDirectorPresenceRevision(input);
     return computeGroupMutationWriteResult({
         command,
         read,
@@ -62,7 +62,7 @@ export function computeGroupPresenceWrite({
         subscriptionEffects: [],
         subscriptionOutcome: null,
         extraOutboxEntries: [
-            ...computeEventDeadlineSignals(step),
+            ...computeEventDeadlineSignals(input),
             ...computeGroupPresenceMoveDeparture({ ref: command.aggregateRef, read, facts })
         ],
         presenceAdmission,
@@ -87,7 +87,7 @@ function computePresenceGuard(
         : { kind: 'presence', operation: 'delete', value: session, expectedRevision: predecessor.entry.revision };
 }
 
-interface PresenceWriteStep {
+interface PresenceWriteInput {
     readonly command: ComputeGroupPresenceWriteInput['command'];
     readonly facts: GroupMutationFacts;
     readonly session: GroupPresenceSession;
@@ -95,7 +95,7 @@ interface PresenceWriteStep {
 }
 
 /** The group revised by the appointed director's presence or loss; undefined when its metadata does not change. */
-function computeDirectorPresenceRevision({ command, facts, session, current }: PresenceWriteStep): Group | undefined {
+function computeDirectorPresenceRevision({ command, facts, session, current }: PresenceWriteInput): Group | undefined {
     const appointment = readRallarGroupDirectorAppointment(current.metadata);
     let metadata = current.metadata;
     if (
@@ -115,7 +115,7 @@ function computeDirectorPresenceRevision({ command, facts, session, current }: P
 }
 
 /** The room event's deadline signals, departure and organizer recovery, this presence write commits. */
-function computeEventDeadlineSignals({ command, facts, session, current }: PresenceWriteStep): ResourceEntry[] {
+function computeEventDeadlineSignals({ command, facts, session, current }: PresenceWriteInput): ResourceEntry[] {
     if (!current.eventRoom) {
         return [];
     }
