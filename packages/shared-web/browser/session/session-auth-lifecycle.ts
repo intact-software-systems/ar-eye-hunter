@@ -44,7 +44,7 @@ import { resolveRtcCaptureConfiguration } from '@shared/webrtc/rtc-capture-confi
 
 import { deleteEndedSessionALRuntimeEntries } from './delete-ended-session-al-runtime-entries.ts';
 import { FinishingGuestObserver } from './finishing-guest-observer.ts';
-import type { RallarSessionConnectionLifecycle } from './session-connection-lifecycle.ts';
+import type { RallarSessionConnectionInput, RallarSessionConnectionLifecycle } from './session-connection-lifecycle.ts';
 
 export interface RallarAuthSessionEndOptions {
     readonly revoke: boolean;
@@ -109,7 +109,7 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
     public connectWithRtcCapture(
         scopedOptions: RallarScopedOperationOptions = {}
     ): Promise<BrowserTransportRuntime.Connection> {
-        return this.connectWithIntent(scopedOptions, 'explicit');
+        return this.connectWithIntent(scopedOptions, 'explicit', 'application');
     }
 
     /** Omitted capture intent preserves the owned graph's active or pending selection. */
@@ -119,13 +119,15 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         const intent = toBrowserRtcCaptureIntent(scopedOptions);
         return (await this.connectWithIntent(
             { ...scopedOptions, ...intent.options },
-            intent.connectionIntent
+            intent.connectionIntent,
+            'operation'
         )).middleware;
     }
 
     private async connectWithIntent(
         scopedOptions: RallarScopedOperationOptions,
-        intent: 'explicit' | 'acquire'
+        intent: 'explicit' | 'acquire',
+        requestedBy: RallarSessionConnectionInput['requestedBy']
     ): Promise<BrowserTransportRuntime.Connection> {
         const capturedOptions = { ...scopedOptions, ...toRallarOperationOptions(scopedOptions) };
         await this.waitForAuthEnd();
@@ -152,6 +154,7 @@ export class BrowserSessionAuthLifecycle implements RallarSessionAuthLifecycle {
         });
         const connected = await this.input.connectionLifecycle.connect({
             rtcCaptureConfiguration,
+            requestedBy,
             session,
             scope,
             operationOptions,

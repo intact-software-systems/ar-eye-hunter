@@ -1,4 +1,3 @@
-import { toStateScope } from '@shared/api/api-type-utils.ts';
 import { BrowserALDurableWorkClaim } from '@shared-web/browser/al-runtime/browser-al-durable-work-claim.ts';
 import {
     BrowserALSessionChannel,
@@ -26,6 +25,7 @@ import {
     type AuthSession,
     type IceConfig
 } from '@shared/api/api-config.ts';
+import { toStateScope } from '@shared/api/api-type-utils.ts';
 import { readSession } from '@shared/api/auth.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Command } from '@shared/cache/Command.ts';
@@ -61,6 +61,9 @@ export interface BrowserTransportRuntimePort {
     refreshIceConfig(options?: RallarRtcIceConfigRefreshOptions): Promise<void>;
     shutdown(reason?: string): void;
 }
+
+/** What a call that needs this page's connection is refused with while the page has none. */
+export const RALLAR_NOT_CONNECTED_MESSAGE = 'Rallar is not connected. Call rallar.connect() first.';
 
 export namespace BrowserTransportRuntime {
     /** One connect's middleware as the facade holds it, and the checkpoints its page lifecycle flushes. */
@@ -146,7 +149,7 @@ export class BrowserTransportRuntime implements BrowserTransportRuntimePort {
     public requireMiddleware(): ApiMiddleware {
         const middleware = this.readMiddleware();
         if (!middleware) {
-            throw new Error('Rallar is not connected. Call rallar.connect() first.');
+            throw new Error(RALLAR_NOT_CONNECTED_MESSAGE);
         }
 
         return middleware;
