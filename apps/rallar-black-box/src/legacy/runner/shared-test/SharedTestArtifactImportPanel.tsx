@@ -45,7 +45,7 @@ export function SharedTestArtifactImportPanel() {
         setParseResult(parseBlackBoxRunnerArtifactBundle(nextFiles));
     };
 
-    const handleFiles = async (
+    const onArtifactFilesChange = async (
         event: ChangeEvent<HTMLInputElement>
     ): Promise<void> => {
         setReadError(undefined);
@@ -101,7 +101,7 @@ export function SharedTestArtifactImportPanel() {
                         type="file"
                         multiple
                         accept=".json,.jsonl,application/json"
-                        onChange={(event) => void handleFiles(event)}
+                        onChange={(event) => void onArtifactFilesChange(event)}
                     />
                 </label>
                 <button

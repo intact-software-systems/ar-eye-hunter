@@ -11,9 +11,9 @@ export function useExperienceRoute(): AppExperience {
     const [experience, setExperience] = useState(readExperience);
 
     useEffect(() => {
-        const handlePopState = (): void => setExperience(readExperience());
-        window.addEventListener('popstate', handlePopState);
-        return () => window.removeEventListener('popstate', handlePopState);
+        const onPopState = (): void => setExperience(readExperience());
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
     }, []);
 
     return experience;
