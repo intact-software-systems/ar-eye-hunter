@@ -5519,6 +5519,23 @@ record and merge `main` only. Answer, word for word: "Record now, build after th
 build now with subagents, or merge `main` only and build after the reset; answer, word for word:
 "Build now (Recommended)".
 
+Ruled on 2026-12-05, three points of refusing before applying, each asked alone with every option.
+Decided from the code, not asked: CRDT reads the update topic's limit from the topic policy the page
+read at its last connect, the one the dispatch binds, and measures with the same shared rule
+(`isRallarServerWsOversizedPayload`); a constant in the page would copy the server's default, which
+`maxUpdateBytes` can change. What `Left` carries when nothing was applied: options "Sizes, no
+update", "Keep the update field" (an envelope that was never applied, stored or sent) and "Bare
+refusal"; answer, word for word: "Sizes, no update (Recommended)", so `Left` is
+`{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`. An edit made before the
+page has read any topic policy cannot be measured and is applied: options "Right, listed failed"
+(a later send the page refuses lists it in `failedPendingUpdates()` with `retryable: false`, so
+`Left` always means "not applied" and question 2's bookkeeping stays for this case only), "Measure
+against a default" and "Second Left kind"; answer, word for word: "Right, listed failed
+(Recommended)". The page's own payload limit (`messages.maxPayloadBytes`, 64 KiB by default):
+options "Check the smaller" (measure against the smaller of the declared limit and the page's own,
+with the same `Left`) and "Declared limit only"; answer, word for word: "Check the smaller
+(Recommended)".
+
 ### R10, 2026-12-02: decisions taken overnight, and questions A, B and C; all ruled on 2026-12-03
 
 The maintainer was away. Each decision below was decided under the maintainer's overnight
