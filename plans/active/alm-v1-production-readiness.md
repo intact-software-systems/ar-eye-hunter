@@ -5188,19 +5188,38 @@ sync on, in that browser's other tabs; the update stays pending, is listed in
 page for; an update made while no carrier was up answers `Right`, and a later `sync()` that the
 page refuses lists it failed in the same way.
 
-Not decided, one question #1044 leaves: a refused update forks the page that made it from the
-stored history. The server never stores the refused update, the page's later updates name it as a
-parent, and a peer reaches it only while that page is up and answers a sync request; an update over
-64 KiB fits no sync response either. The engine cannot take an edit back, so the only answer that
-leaves no fork is to refuse before the edit is applied (option D of question 1, set aside as the
-larger change). Options for the maintainer: refuse before the edit is applied, in its own slice;
-raise the update limit to the sync limit; state the fork as a limit.
+Confirmed by the maintainer on 2026-12-05, each asked on its own with every option, answers word
+for word: question 1, "Either with typed Left (Recommended)"; question 2, "Stays pending, listed
+failed (Recommended)" (against "Leaves pending, listed failed" and "Leaves pending, served on
+request"); question 3, "Oversized only (Recommended)"; question 4, "Leave as is (Recommended)".
 
-Not decided, two questions #1034 leaves: whether the router's own payload limit, which covers a
-topic that declares none, is advertised and bound as a declared one is (the ruling's words are "a
-declared topic's"; no composition sets that limit, so it equals the page's own 64 KiB today); and
-what a send that names no room on a topic declared `scope: 'room'` gets before it leaves the page
-(today the server answers `unauthorized` after the send, over WS only).
+Ruled on 2026-12-05, the fork a refused update leaves. The question: a refused oversized update
+stays in the local document, the server never stores it, and the page's later updates name it as a
+parent, so that page is forked from the stored history, on `main` too. Options put: refuse before
+the edit is applied, in #1044; land #1044 as built and refuse before applying in the next slice;
+raise the update limit to 64 KiB; state the fork as a limit. Answer, word for word: "Refuse before
+applying, in #1044 (Recommended)". What it means: CRDT measures the update before the engine
+applies it; over the limit the edit never enters the document, and `Left` means "not applied". The
+bookkeeping of question 2 stays for an update that was applied before the page knew the limit. Not
+built yet.
+
+Ruled on 2026-12-05, where the helper that unwraps a mutation's answer lives. Options put: move the
+black-box runtime's other four CRDT files into its `crdt/` folder now; leave the one-file folder;
+raise the runtime folder's reviewed cap to 22. Answer, word for word: "Move the CRDT files in now
+(Recommended)". In #1044, not built yet.
+
+Ruled on 2026-12-05, the two questions #1034 left. The router's own payload limit, which covers a
+topic that declares none and equals the page's own 64 KiB today: options "Advertise and bind it"
+and "Leave it, state it as a limit"; answer, word for word: "Advertise and bind it (Recommended)".
+A send that names no room on a topic declared `scope: 'room'`, which today gets `unauthorized` from
+the server after the send over WS and nothing over RTC: options "Advertise scope, refuse at origin"
+and "Leave it, state it as a limit"; answer, word for word: "Advertise scope, refuse at origin
+(Recommended)". Both extend the advertised topic policy; one pull request after #1044, not started.
+
+Ruled on 2026-12-05, when this is built. The account's weekly usage limit stopped building on
+2026-12-04 and resets on 2026-12-09. Options put: record now and build after the reset; build now;
+record and merge `main` only. Answer, word for word: "Record now, build after the reset
+(Recommended)". #1044 stays draft until then.
 
 ### R10, 2026-12-02: decisions taken overnight, and two questions not asked yet
 
