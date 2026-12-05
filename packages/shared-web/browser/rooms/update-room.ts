@@ -42,10 +42,10 @@ export interface RunRoomTargetMutationInput<TResult extends GroupSnapshot | Grou
     readonly resolveOperationScope: (scope?: StateScope) => StateScope | undefined;
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
-    readonly execute: (input: RunRoomTargetMutationExecutionInput<TResult>) => Promise<TResult>;
+    readonly writeRoomMutation: (input: RunRoomTargetMutationWriteInput<TResult>) => Promise<TResult>;
 }
 
-interface RunRoomTargetMutationExecutionInput<TResult> {
+interface RunRoomTargetMutationWriteInput<TResult> {
     readonly roomId: string;
     readonly session: AuthSession;
     readonly scope: StateScope;
@@ -56,15 +56,15 @@ interface RunRoomTargetMutationExecutionInput<TResult> {
     readonly assertCurrent: () => void;
 }
 
-interface UpdateRoomOperationInput extends Omit<RunRoomTargetMutationInput, 'room' | 'options' | 'execute'> {
+interface UpdateRoomOperationInput extends Omit<RunRoomTargetMutationInput, 'room' | 'options' | 'writeRoomMutation'> {
     readonly input: RallarUpdateRoomInput;
 }
 
-interface RoomLifecycleOperationInput extends Omit<RunRoomTargetMutationInput, 'options' | 'execute'> {
+interface RoomLifecycleOperationInput extends Omit<RunRoomTargetMutationInput, 'options' | 'writeRoomMutation'> {
     readonly options?: RallarRoomLifecycleOptions;
 }
 
-interface UpdateRoomMetadataOperationInput extends Omit<RunRoomTargetMutationInput, 'execute'> {
+interface UpdateRoomMetadataOperationInput extends Omit<RunRoomTargetMutationInput, 'writeRoomMutation'> {
     readonly room: string | GroupRef;
     readonly patch: ApiJsonObject;
 }
@@ -92,7 +92,7 @@ async function runAuthenticatedRoomTargetMutation<TResult extends GroupSnapshot 
         (target.roomRef
             ? toStateScope(target.roomRef)
             : (input.resolveOperationScope(target.options.scope) ?? defaultStateScope()));
-    const result = await input.execute({
+    const result = await input.writeRoomMutation({
         roomId: target.roomId,
         session: fence.session,
         scope,
@@ -118,7 +118,7 @@ export async function updateRoom(
         ...input,
         room: input.input,
         options: input.input,
-        execute: async ({ roomId, session, scope, policies }) =>
+        writeRoomMutation: async ({ roomId, session, scope, policies }) =>
             await updateStateGroupDetails({
                 groupId: roomId,
                 request,
@@ -181,7 +181,7 @@ async function changeRoomLifecycle(
     return await runRoomTargetMutation({
         ...input,
         options,
-        execute: async ({ roomId, session, scope, policies }) =>
+        writeRoomMutation: async ({ roomId, session, scope, policies }) =>
             input.status === 'archived'
                 ? await archiveStateGroup({
                     groupId: roomId,
@@ -210,7 +210,9 @@ function toUpdateRoomRequest(input: RallarUpdateRoomInput): UpdateStateGroupBody
         ...(input.kind === undefined ? {} : { kind: input.kind }),
         ...(input.joinMode === undefined ? {} : { joinMode: input.joinMode }),
         ...(input.directoryListing === undefined ? {} : { directoryListing: input.directoryListing }),
-        ...(input.guestInvitationVerifier === undefined ? {} : { guestInvitationVerifier: input.guestInvitationVerifier }),
+        ...(input.guestInvitationVerifier === undefined
+            ? {}
+            : { guestInvitationVerifier: input.guestInvitationVerifier }),
         ...(input.maxMembers === undefined ? {} : { maxMembers: input.maxMembers }),
         ...(input.maxSpectators === undefined ? {} : { maxSpectators: input.maxSpectators }),
         ...(input.maxSessionsPerMember === undefined
