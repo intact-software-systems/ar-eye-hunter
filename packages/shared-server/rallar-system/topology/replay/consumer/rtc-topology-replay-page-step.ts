@@ -13,7 +13,7 @@ import type { RtcTopologyReplayTurnFailureLog } from './rtc-topology-replay-turn
 
 export type RtcTopologyReplayPublisherPageOutcome = 'done' | 'more' | 'failed';
 
-export namespace RtcTopologyReplayPageProcessor {
+export namespace RtcTopologyReplayPageStep {
     export interface Dependencies {
         readonly consumerStreamId: string;
         readonly repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
@@ -30,7 +30,7 @@ export namespace RtcTopologyReplayPageProcessor {
     }
 }
 
-export class RtcTopologyReplayPageProcessor {
+export class RtcTopologyReplayPageStep {
     readonly #consumerStreamId: string;
     readonly #repository: Pick<RtcTopologyReplayPort, 'compareAndSetCursor'>;
     readonly #entryHandler: RtcTopologyReplayEntryHandler;
@@ -38,7 +38,7 @@ export class RtcTopologyReplayPageProcessor {
     readonly #failureLog: RtcTopologyReplayTurnFailureLog;
     readonly #diagnostics: RtcTopologyReplayDiagnosticsSink | undefined;
 
-    constructor(dependencies: RtcTopologyReplayPageProcessor.Dependencies) {
+    constructor(dependencies: RtcTopologyReplayPageStep.Dependencies) {
         this.#consumerStreamId = dependencies.consumerStreamId;
         this.#repository = dependencies.repository;
         this.#entryHandler = dependencies.entryHandler;
@@ -47,8 +47,8 @@ export class RtcTopologyReplayPageProcessor {
         this.#diagnostics = dependencies.diagnostics;
     }
 
-    async process(
-        input: RtcTopologyReplayPageProcessor.Input
+    async replay(
+        input: RtcTopologyReplayPageStep.Input
     ): Promise<RtcTopologyReplayPublisherPageOutcome> {
         const { result, publisherStreamId, signal } = input;
         if (result.status === 'gap') {
@@ -81,7 +81,7 @@ export class RtcTopologyReplayPageProcessor {
                     return 'failed';
                 }
                 if (handled.status === 'gap') {
-                    return await this.#processEntryGap({
+                    return await this.#replayEntryGap({
                         publisherStreamId,
                         expectedSequence: result.expectedCursorSequence,
                         lastHandledSequence,
@@ -121,7 +121,7 @@ export class RtcTopologyReplayPageProcessor {
         return result.hasMore ? 'more' : 'done';
     }
 
-    async #processEntryGap(
+    async #replayEntryGap(
         input: Readonly<{
             publisherStreamId: string;
             expectedSequence: number;

@@ -3,8 +3,6 @@ import { GroupId, PeerId } from '../api/api-config.ts';
 export interface WebRtcGroupManagerState {
     readonly groupIds: readonly GroupId[];
     readonly desiredPeerIds: readonly PeerId[];
-    readonly onlinePeerIds: readonly PeerId[];
-    readonly onlineDesiredPeerIds: readonly PeerId[];
     readonly connectablePeerIds: readonly PeerId[];
     readonly peerIdsWithNoReconnectableLanes: readonly PeerId[];
     readonly peerOwners: ReadonlyMap<PeerId, readonly GroupId[]>;

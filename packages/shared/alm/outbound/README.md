@@ -1251,7 +1251,7 @@ re-check narrowed, less the sender; a row admitted to no audience (account-view 
 (live-only) send record nothing. The dequeue and the receipt retry re-check the captured audience
 against durable presence (the WS server's `durable` filter): a session with no live connection generation anywhere is
 dropped and judged outside whatever this instance's sockets hold; a principal row judges only the principal's own
-sessions and keeps a co-member's, and a row naming neither a room nor a principal keeps its captured audience (the
+sessions and keeps a co-member's (a co-member view row's audience), and a row naming neither a room nor a principal keeps its captured audience (the
 addendum's Slice 7 limits). A receipt retry records outside only the drops it still waits on. At send each instance
 re-checks against its own open sockets (`local`), and the cluster bridge reports the captured sessions that re-check
 dropped beside the recipients it skipped below their position, judged only when the session's socket here is open; a

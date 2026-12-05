@@ -268,7 +268,8 @@ describe('client mutation idempotency convergence', () => {
             expect(idempotent?.commandHash).toMatch(/^sha256:[0-9a-f]{64}$/);
             expect(idempotent?.receipt.commandHash).toBe(idempotent?.commandHash);
             const records = await outboxFor(runtime, ['same-request']);
-            expect(records).toHaveLength(2);
+            // The first writer's event alone: the principal has no live session and no co-member.
+            expect(records).toHaveLength(1);
             expect(idempotent?.receipt.outboxIds).toEqual(records.map((record) => record.key.resourceId));
 
             const conflictRuntime = new AggregateBarrierRepository();
@@ -297,7 +298,7 @@ describe('client mutation idempotency convergence', () => {
             const rejectedIndex = results.findIndex((result) => result.status === 'rejected');
             await expect(rejectedIndex === 0 ? firstConflictAttempt() : secondConflictAttempt())
                 .rejects.toBeInstanceOf(ClientMutationIdempotencyConflictError);
-            expect(await outboxFor(conflictRuntime, ['different-content'])).toHaveLength(2);
+            expect(await outboxFor(conflictRuntime, ['different-content'])).toHaveLength(1);
         }
     );
 });

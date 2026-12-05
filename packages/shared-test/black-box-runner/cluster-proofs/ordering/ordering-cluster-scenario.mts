@@ -234,12 +234,13 @@ export class OrderingClusterScenario {
     }
 
     /**
-     * The principal upsert on the secondary reaches, from the primary's dequeue, every live session of Alice and of her
-     * full-visibility co-member Bob, wherever their sockets are.
+     * The principal upsert on the secondary reaches, from the primary's dequeue, every live session of Alice, wherever
+     * its socket is. Her co-member Bob learns the change through her co-member view and never receives the event.
      */
     async #assertTrack1Entry(parties: Parties): Promise<Omit<Track1Evidence, 'secondSeq'>> {
         const { c, r, x, s } = parties;
         const secondary = this.#input.plans[1]!.baseUrl;
+        const viewsBefore = this.#countCoMemberViewFrames(s);
         const requestId = await this.#upsertPrincipal({ ...c.session, apiBaseUrl: secondary }, 'ordering-1');
         const first = await this.#waitForPrincipalFrame(r, requestId);
         const firstSeq = first.ordering!.seq!;
@@ -247,9 +248,7 @@ export class OrderingClusterScenario {
         const copies = [
             { party: c, frame: await this.#waitForPrincipalFrame(c, requestId) },
             { party: r, frame: first },
-            { party: x, frame: await this.#waitForPrincipalFrame(x, requestId) },
-            // Bob shares the room with full visibility, so Alice's principal event addresses his session too.
-            { party: s, frame: await this.#waitForPrincipalFrame(s, requestId) }
+            { party: x, frame: await this.#waitForPrincipalFrame(x, requestId) }
         ];
         for (const { party, frame } of copies) {
             assertInOrderOnTrack(party, frame, `${party.session.label} enters the principal track in order`);
@@ -259,9 +258,24 @@ export class OrderingClusterScenario {
         assert.deepEqual(
             sentPositions,
             Object.fromEntries(copies.map(({ party, frame }) => [party.session.sessionId, toPriorSeq(party, frame)])),
-            'The record names every live session of the audience at its prior position, the remote ones and the co-member included'
+            'The record names every live session of the principal at its prior position, the remote ones included'
+        );
+        await waitForProofCondition(
+            () => this.#countCoMemberViewFrames(s) > viewsBefore,
+            'the co-member view of the upsert on Bob\'s session'
+        );
+        assert.deepEqual(
+            s.socket.frames.filter((frame) =>
+                frame.route.topicId === AppTopics.clientStateEvent && frame.id.traceId === requestId
+            ),
+            [],
+            'Alice\'s principal event never reaches her co-member Bob'
         );
         return { msgId: first.id.msgId, orderingKey: first.ordering!.orderingKey!, firstSeq, sentPositions };
+    }
+
+    #countCoMemberViewFrames(party: Party): number {
+        return party.socket.frames.filter((frame) => frame.route.topicId === AppTopics.clientStateCoMemberView).length;
     }
 
     /** The frozen granted row records both sessions live on the secondary although the primary holds no socket of them. */

@@ -8,7 +8,7 @@ import type {
 } from './rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from './rtc-topology-replay-diagnostics.ts';
 import { RtcTopologyReplayDrain } from './rtc-topology-replay-drain.ts';
-import { RtcTopologyReplayPageProcessor } from './rtc-topology-replay-page-processor.ts';
+import { RtcTopologyReplayPageStep } from './rtc-topology-replay-page-step.ts';
 import {
     defaultRtcTopologyReplayScheduler,
     type RtcTopologyReplayServiceScheduler
@@ -60,7 +60,7 @@ export class RtcTopologyReplayService {
             ...RTC_TOPOLOGY_REPLAY_FAILURE_LOG_POLICY,
             nowMs: () => scheduler.nowMs()
         });
-        const pageProcessor = new RtcTopologyReplayPageProcessor({
+        const pageStep = new RtcTopologyReplayPageStep({
             consumerStreamId: dependencies.consumerStreamId,
             repository: dependencies.repository,
             entryHandler: dependencies.entryHandler,
@@ -71,7 +71,7 @@ export class RtcTopologyReplayService {
         this.#drain = new RtcTopologyReplayDrain({
             consumerStreamId: dependencies.consumerStreamId,
             repository: dependencies.repository,
-            pageProcessor,
+            pageStep,
             policy: dependencies.policy,
             failureLog: this.#failureLog,
             diagnostics: dependencies.diagnostics

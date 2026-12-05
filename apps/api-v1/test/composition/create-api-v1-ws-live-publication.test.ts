@@ -14,6 +14,7 @@ import { createClientSnapshot, TEST_SCOPE } from '../client-state/client-state-r
 
 test('Postgres publisher uses the shared notice channel and freezes only live principal sessions', async () => {
     const notified: object[] = [];
+    const deliveryDiagnostics = () => {};
     const snapshot = createClientSnapshot('alice');
     const session: ClientSession = {
         ...TEST_SCOPE,
@@ -42,6 +43,7 @@ test('Postgres publisher uses the shared notice channel and freezes only live pr
             listen: async () => {}
         },
         nowEpochMs: () => 100,
+        deliveryDiagnostics,
         clientStates: {
             readCurrentSnapshot: async () => ({
                 ...snapshot,
@@ -54,6 +56,7 @@ test('Postgres publisher uses the shared notice channel and freezes only live pr
         }
     });
     assert.ok(publication);
+    assert.equal(publication.deliveryDiagnostics, deliveryDiagnostics);
     assert.deepEqual(await publication.readPrincipalSessionIds?.({ ...TEST_SCOPE, principalId: 'alice' }), ['session-1']);
     assert.deepEqual(await publication.readPrincipalSessionIds?.({ ...TEST_SCOPE, principalId: 'bob' }), undefined);
     await publication.transport.publish({
@@ -77,6 +80,7 @@ test('local and disabled API modes do not claim a cluster publisher', () => {
                 mode,
                 notification: null,
                 nowEpochMs: () => 100,
+                deliveryDiagnostics: () => {},
                 clientStates: { readCurrentSnapshot: async () => undefined }
             }),
             undefined
@@ -117,6 +121,7 @@ test('Postgres publisher reads a socket as current only while the uncached clien
         mode: 'postgres',
         notification: { notify: async () => {}, listen: async () => {} },
         nowEpochMs: () => 100,
+        deliveryDiagnostics: () => {},
         clientStates
     });
     try {

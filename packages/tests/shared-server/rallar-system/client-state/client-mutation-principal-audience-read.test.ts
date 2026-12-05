@@ -179,7 +179,7 @@ describe('client mutation principal audience read', () => {
             groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
-        })).toEqual(['alice-session', 'bob-session', 'dave-session']);
+        })).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session', 'dave-session'] });
     });
 
     it('reads co-members\' live sessions without the instances they accumulated', async () => {
@@ -203,7 +203,7 @@ describe('client mutation principal audience read', () => {
             groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
-        })).toEqual(['alice-session', 'bob-session', 'carol-session', 'dave-session']);
+        })).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session', 'carol-session', 'dave-session'] });
         // The three co-members' three active sessions, from one statement and with no reread guard.
         expect(runtime.coMemberRowsPerBatch).toEqual([3]);
     });
@@ -296,7 +296,7 @@ describe('client mutation principal audience read', () => {
             groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
-        })).toEqual(['alice-session', 'bob-session', 'mallory-session']);
+        })).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session', 'mallory-session'] });
     });
 
     it('keeps only live sessions of active co-members in the requested scope', async () => {
@@ -348,7 +348,7 @@ describe('client mutation principal audience read', () => {
             groupMemberships: read.audienceGroupMemberships,
             coMemberSessions: read.audienceCoMemberSessions,
             nowEpochMs: AUDIENCE_EPOCH_MS
-        })).toEqual(['alice-session', 'bob-session']);
+        })).toEqual({ ownSessionIds: ['alice-session'], coMemberSessionIds: ['bob-session'] });
         expect(runtime.batches.flat().filter(isPresenceOrGrantSelector)).toEqual([]);
         expect(runtime.batches.flat().filter(isCoMemberPrincipalSelector)).toEqual([]);
     });
@@ -378,7 +378,7 @@ describe('client mutation principal audience read', () => {
         expect(audienceSelectors(runtime.batches.flat())).toEqual([]);
         expect(read.audienceGroupMemberships).toEqual([]);
         expect(read.audienceCoMemberSessions).toEqual([]);
-        expect(computed).toMatchObject({ outcome: 'write', principalAudienceSessionIds: ['alice-session'] });
+        expect(computed).toMatchObject({ outcome: 'write', ownAudienceSessionIds: ['alice-session'], coMemberAudienceSessionIds: [] });
         expect(() => assertClientMutationInvariants({ command, read, computed })).not.toThrow();
     });
 
@@ -393,7 +393,8 @@ describe('client mutation principal audience read', () => {
 
         expect(computed).toMatchObject({
             outcome: 'write',
-            principalAudienceSessionIds: ['bob-session', 'carol-session', 'dave-session']
+            ownAudienceSessionIds: [],
+            coMemberAudienceSessionIds: ['bob-session', 'carol-session', 'dave-session']
         });
         expect(runtime.batches.flat().filter(isPresenceOrGrantSelector)).toEqual([]);
         expect(runtime.batches.flat().filter(isCoMemberPrincipalSelector)).toEqual([]);
@@ -414,7 +415,7 @@ describe('client mutation principal audience read', () => {
             assertClientMutationInvariants({
                 command,
                 read,
-                computed: { ...computed, principalAudienceSessionIds: ['alice-session', 'bob-session'] }
+                computed: { ...computed, ownAudienceSessionIds: ['alice-session', 'bob-session'] }
             })
         ).toThrow('Client session heartbeat audience is not the principal\'s own sessions');
     });

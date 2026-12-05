@@ -25,6 +25,58 @@ const command = {
     ri_resource: '{}'
 };
 
+const coMemberViewClientRow = {
+    ...command,
+    ri_resource_id: 'physical-client-row-1',
+    ri_resource: JSON.stringify({
+        payload: {
+            typeId: 'CLIENT_PRINCIPAL_UPSERT',
+            resource: JSON.stringify({ requestId: 'client-command-1' })
+        }
+    }),
+    result_resource: JSON.stringify({
+        status: 'ok',
+        result: {
+            snapshot: {
+                stateRevision: 4,
+                principal: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'principal-1' }
+            },
+            event: { eventId: 'event-1', requestId: 'client-command-1', snapshotVersion: 4 }
+        }
+    })
+};
+
+const coMemberViewCommandEvidence = {
+    appInboxResourceId: 'physical-client-row-1',
+    appInboxTopicId: 'app-inbox',
+    appInboxContextId: 'scope',
+    valid: true,
+    commandType: 'CLIENT_PRINCIPAL_UPSERT',
+    commandIds: ['client-command-1'],
+    receipt: {
+        appInboxResourceId: 'physical-client-row-1',
+        commandId: 'client-command-1',
+        commandHash: `sha256:${'c'.repeat(64)}`,
+        outcome: 'applied',
+        outboxIds: [],
+        identityKind: 'physical-resource-id',
+        requestId: 'client-command-1',
+        aggregateRef: { applicationId: 'app-1', workspaceId: 'workspace-1', principalId: 'principal-1' },
+        stateRevision: 4,
+        snapshotVersion: 4,
+        eventId: 'event-1'
+    }
+} satisfies PersistedCommandEvidence;
+
+const coMemberViewRow = {
+    ri_resource_id: 'co-member-view-row-1',
+    ri_topic_id: 'client-state.co-member-view',
+    fk_ext_bank_id: 'principal-context',
+    ri_type_id: 'WS_OUTBOX',
+    ri_status: 'NEW',
+    ri_resource: JSON.stringify({ id: { msgId: 'a'.repeat(64) } })
+};
+
 describe('durable AppInbox public result evidence', () => {
     it('requires the public client response shape without inventing outbox ids', () => {
         const client = {
@@ -129,6 +181,52 @@ describe('durable AppInbox public result evidence', () => {
             overdueRecoveryFixture: undefined,
             commandEvidence: authoritative
         })).toMatchObject({ atomicCompletionFailures: 1, statusResultFailures: 1 });
+    });
+
+    function deriveCoMemberViewEvidence(receiptOutboxIds: readonly string[], viewRowId: string) {
+        const authoritative: readonly PersistedCommandEvidence[] = [{
+            ...coMemberViewCommandEvidence,
+            receipt: { ...coMemberViewCommandEvidence.receipt, outboxIds: receiptOutboxIds }
+        }];
+        return deriveApiV1StateWriteEvidence({
+            spec: {
+                match: 'scope',
+                commandTypes: ['CLIENT_PRINCIPAL_UPSERT'],
+                expectedEffectsByCommandType: { CLIENT_PRINCIPAL_UPSERT: ['principal-state:co-member-view'] }
+            },
+            rawRows: [coMemberViewClientRow],
+            rawOutboxRows: [{ ...coMemberViewRow, ri_resource_id: viewRowId }],
+            commandEvidence: authoritative
+        });
+    }
+
+    it('links a co-member view row, whose id names no command, to the client command whose receipt lists it', () => {
+        expect(deriveCoMemberViewEvidence(['co-member-view-row-1'], 'co-member-view-row-1')).toMatchObject({
+            atomicCompletionFailures: 0,
+            finalEffectFailureCount: 0,
+            resourceOutbox: [{
+                resourceId: 'co-member-view-row-1',
+                outboxId: 'a'.repeat(64),
+                commandId: 'client-command-1',
+                effectKind: 'principal-state:co-member-view'
+            }]
+        });
+    });
+
+    it('reports the expected co-member view effect missing when no receipt lists the view row', () => {
+        expect(deriveCoMemberViewEvidence([], 'co-member-view-row-1')).toMatchObject({
+            resourceOutbox: [],
+            finalEffectFailureCount: 1,
+            finalEffectFailures: ['physical-client-row-1']
+        });
+    });
+
+    it('fails closed when the receipt lists a row other than the co-member view row', () => {
+        expect(deriveCoMemberViewEvidence(['co-member-view-row-2'], 'co-member-view-row-1')).toMatchObject({
+            resourceOutbox: [],
+            finalEffectFailureCount: 1,
+            finalEffectFailures: ['physical-client-row-1']
+        });
     });
 
     it('rejects a swapped group in a same-shaped group result', () => {

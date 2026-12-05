@@ -1,4 +1,4 @@
-import type { ClientInfo, OverlayInfo } from '@shared/api/api-config.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { createDefaultGroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy-presets.ts';
 import { toGroupMemberPolicy } from '@shared/api/group-lifecycle/to-normalized-group-lifecycle-policy.ts';
@@ -96,14 +96,6 @@ export function createRtcConnectionHarness(
         peerIdsWithNoReconnectableLanes: () => [...service.peerIdsWithNoReconnectableLanes()],
         markReconnectable: simulation.markReconnectable,
         nativePeer: simulation.nativePeer
-    };
-}
-
-export function createClientInfo(sessionId: string, isOnline: boolean): ClientInfo {
-    return {
-        clientId: sessionId,
-        sessionId,
-        isOnline
     };
 }
 

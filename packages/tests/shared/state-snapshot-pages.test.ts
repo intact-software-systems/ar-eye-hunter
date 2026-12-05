@@ -140,6 +140,30 @@ describe('bounded state snapshot publication and assembly', () => {
         assembly.dispose();
     });
 
+    it('assembles a principal-scoped page on the client snapshot and the co-member view topics', () => {
+        for (const topicId of [AppTopics.clientStateSnapshot, AppTopics.clientStateCoMemberView]) {
+            const messages = computeStateSnapshotPages(createPrincipalPublication(topicId)).right!;
+            const assembly = new StateSnapshotAssembly();
+            const results = messages.map((message) => assembly.accept({ message, scope, nowMs: 1000 }));
+            expect(results.at(-1)?.right?.kind).toBe('complete');
+            assembly.dispose();
+        }
+    });
+
+    it('refuses a co-member view page outside a principal scope', () => {
+        const publication = createPublication(1);
+        const messages = computeStateSnapshotPages({
+            ...publication,
+            envelope: {
+                ...publication.envelope,
+                route: { ...publication.envelope.route, topicId: AppTopics.clientStateCoMemberView }
+            }
+        }).right!;
+        const assembly = new StateSnapshotAssembly();
+        expect(assembly.accept({ message: messages[0], scope, nowMs: 1000 }).left?.code).toBe('malformed');
+        assembly.dispose();
+    });
+
     it('expires partial transfers and cancels all retained pages on disposal', () => {
         vi.useFakeTimers();
         const messages = computeStateSnapshotPages(createPublication(1)).right!;
@@ -151,6 +175,23 @@ describe('bounded state snapshot publication and assembly', () => {
         expect(assembly.accept({ message: messages[0], scope, nowMs: 1000 }).left?.code).toBe('malformed');
     });
 });
+
+function createPrincipalPublication(topicId: string): StateSnapshotPublication {
+    const principalRef = { ...scope, principalId: 'alice' };
+    return {
+        scope: { ...scope, kind: 'principal', resourceId: 'alice' },
+        revision: 'revision=3',
+        resource: JSON.stringify({ principalId: 'alice' }),
+        envelope: {
+            id: { v: 4, msgId: 'principal-snapshot-1', ts: 1000, senderId: 'rallar-server', traceId: 'trace-principal' },
+            route: { topicId, contextId: 'alice', resourceId: 'snapshot' },
+            targets: { mode: 'broadcast', scope: 'principal', principalRef },
+            constraints: { expiresAtMs: 100_000 },
+            delivery: { reliability: 'at-least-once', ack: 'none' },
+            audit: { createdBy: 'rallar-server', createdTs: 1000 }
+        }
+    };
+}
 
 function createPublication(recipientCount: number): StateSnapshotPublication {
     return Object.freeze({

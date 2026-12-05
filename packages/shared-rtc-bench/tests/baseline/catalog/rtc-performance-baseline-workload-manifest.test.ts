@@ -70,7 +70,6 @@ RTC-B04\tmulticast-serialization\tpeers-100-payload-65536\tW1-3/R1-15\t3/15\trtc
 RTC-B04\tmulticast-serialization\tpeers-1000-payload-4096\tW1-3/R1-15\t3/15\trtc-b04-multicast-serialization-peers-1000-payload-4096
 RTC-B04\tmulticast-serialization\tpeers-1000-payload-65536\tW1-3/R1-15\t3/15\trtc-b04-multicast-serialization-peers-1000-payload-65536
 RTC-B04\tgroup-cache-fallback\tfixed\tW1-3/R1-15\t3/15\trtc-b04-group-cache-fallback-fixed
-RTC-B04\tgroup-manager-state\tfixed\tW1-3/R1-15\t3/15\trtc-b04-group-manager-state-fixed
 RTC-B04\tgroup-manager-peer-owners\tfixed\tW1-3/R1-15\t3/15\trtc-b04-group-manager-peer-owners-fixed
 RTC-B04\theartbeat-callback-churn\tfixed\tW1-3/R1-15\t3/15\trtc-b04-heartbeat-callback-churn-fixed
 `);
@@ -264,7 +263,7 @@ describe('RTC baseline workload manifests', () => {
         });
     });
 
-    it('visits all 732 ordered B01-B04 outers with each case-owned inner count', () => {
+    it('visits all 714 ordered B01-B04 outers with each case-owned inner count', () => {
         const manifest = deriveRtcBaselineCaptureManifest({
             ...primaryRequest,
             baselineId: '20260807-0123456789ab-e3-memory',
@@ -305,8 +304,8 @@ describe('RTC baseline workload manifests', () => {
                 outerIndex += 1;
             }
         }
-        expect(outerIndex).toBe(732);
-        expect(manifest.outerAttempts).toHaveLength(732);
+        expect(outerIndex).toBe(714);
+        expect(manifest.outerAttempts).toHaveLength(714);
     });
     it('orders noisy workloads by manifest and scopes repeat evaluation to matching metrics', () => {
         const metric = {

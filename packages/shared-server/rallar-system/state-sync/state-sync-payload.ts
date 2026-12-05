@@ -44,25 +44,28 @@ export function decodeStateSyncMessage(message: ALMessage): StateSyncDecodeResul
         return { kind: 'invalid' };
     }
     try {
-        const value: unknown = JSON.parse(message.payload.resource);
-        if (isStateSnapshotTopic(message.payload.typeId)) {
-            return decodeSnapshotPage(message, value);
-        }
-        if (message.payload.typeId === AppTopics.clientStateEvent) {
-            validateAuthoritativeClientEvent(value);
-            const target = readALPrincipalBroadcastTarget(message);
-            return target && sameScope(target, value) && target.principalId === value.principalId
-                ? { kind: 'decoded', payload: { kind: 'client-event', event: value } }
-                : { kind: 'invalid' };
-        }
-        validateGroupStateDeltaEnvelope(value);
-        return hasMatchingGroupAudience(message, value.event)
-            ? { kind: 'decoded', payload: { kind: 'group-event', envelope: value } }
-            : { kind: 'invalid' };
+        return decodeStateSyncResource(message, JSON.parse(message.payload.resource));
     }
     catch {
         return { kind: 'invalid' };
     }
+}
+
+function decodeStateSyncResource(message: ALMessage, value: unknown): StateSyncDecodeResult {
+    if (isStateSnapshotTopic(message.payload.typeId)) {
+        return decodeSnapshotPage(message, value);
+    }
+    if (message.payload.typeId === AppTopics.clientStateEvent) {
+        validateAuthoritativeClientEvent(value);
+        const target = readALPrincipalBroadcastTarget(message);
+        return target && sameScope(target, value) && target.principalId === value.principalId
+            ? { kind: 'decoded', payload: { kind: 'client-event', event: value } }
+            : { kind: 'invalid' };
+    }
+    validateGroupStateDeltaEnvelope(value);
+    return hasMatchingGroupAudience(message, value.event)
+        ? { kind: 'decoded', payload: { kind: 'group-event', envelope: value } }
+        : { kind: 'invalid' };
 }
 
 function decodeSnapshotPage(message: ALMessage, value: unknown): StateSyncDecodeResult {
@@ -103,6 +106,7 @@ function hasMatchingGroupAudience(message: ALMessage, groupRef: GroupRef): boole
 
 function isStateSyncTopic(typeId: string): boolean {
     return typeId === AppTopics.clientStateSnapshot || typeId === AppTopics.clientStateEvent ||
+        typeId === AppTopics.clientStateCoMemberView ||
         typeId === AppTopics.groupStateSnapshot || typeId === AppTopics.groupDirectorySnapshot ||
         typeId === AppTopics.groupStateEvent;
 }

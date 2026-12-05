@@ -15,9 +15,9 @@ import {
     collectEvidenceNamedStrings,
     parseEvidenceJson
 } from './api-v1-state-write-json-evidence.ts';
-import { matchesRoomAccessEffect } from './room-access-effect-evidence.ts';
 import type { PersistedCommandEvidence } from './api-v1-state-write-receipt-evidence.ts';
 import { validatePersistedAppInboxResult } from './api-v1-state-write-result-evidence.ts';
+import { matchesRoomAccessEffect, type RoomAccessEvidenceIdentity } from './room-access-effect-evidence.ts';
 import { toStateWriteEvidenceInstant } from './to-state-write-evidence-instant.ts';
 
 export interface ApiV1StateWriteEvidenceDerivationInput {
@@ -252,6 +252,18 @@ function canonicalEffect(row: OutboxRow): CanonicalOutboxEffect | undefined {
     return toAdminPruneEffect(row);
 }
 
+function isCoMemberViewRow(row: OutboxRow): boolean {
+    return row.ri_type_id === 'WS_OUTBOX' && row.ri_topic_id === 'client-state.co-member-view';
+}
+
+/** A co-member view's message id is a digest that names no command; only its command's receipt lists the row. */
+function toCoMemberViewEffect(row: OutboxRow, commandId: string | undefined): CanonicalOutboxEffect | undefined {
+    const msgId = toEvidenceMessageIdentity(parseEvidenceJson(row.ri_resource)).msgId;
+    return commandId === undefined || msgId === undefined
+        ? undefined
+        : { commandId, effectKind: 'principal-state:co-member-view', outboxId: msgId };
+}
+
 function toAdminPruneEffect(
     row: OutboxRow
 ): CanonicalOutboxEffect | undefined {
@@ -449,6 +461,50 @@ function findPersistedCommandEvidence(
     );
 }
 
+interface RoomAccessCommand {
+    readonly identity: RoomAccessEvidenceIdentity;
+    readonly commandId: string;
+}
+
+function toRoomAccessByResourceId(
+    commandEvidence: readonly PersistedCommandEvidence[]
+): ReadonlyMap<string, RoomAccessCommand> {
+    return new Map(
+        commandEvidence.flatMap(({ roomAccessIdentity, receipt }) =>
+            roomAccessIdentity && receipt
+                ? [
+                    [roomAccessIdentity.physicalKey.resourceId, {
+                        identity: roomAccessIdentity,
+                        commandId: receipt.commandId
+                    }] as const
+                ]
+                : []
+        )
+    );
+}
+
+function toCommandIdByReceiptOutboxId(appInbox: readonly ParsedInboxRow[]): ReadonlyMap<string, string> {
+    return new Map(
+        appInbox.flatMap(({ receipt }) =>
+            receipt ? receipt.outboxIds.map((outboxId) => [outboxId, receipt.commandId] as const) : []
+        )
+    );
+}
+
+function resolveCanonicalEffect(
+    row: OutboxRow,
+    access: RoomAccessCommand | undefined,
+    commandIdByReceiptOutboxId: ReadonlyMap<string, string>
+): CanonicalOutboxEffect | undefined {
+    if (access && matchesRoomAccessEffect(row, access.identity)) {
+        return { commandId: access.commandId, effectKind: 'room-access', outboxId: access.identity.sourceMessageId };
+    }
+    if (isCoMemberViewRow(row)) {
+        return toCoMemberViewEffect(row, commandIdByReceiptOutboxId.get(row.ri_resource_id));
+    }
+    return canonicalEffect(row);
+}
+
 function linkOutboxEvidence(
     appInbox: readonly ParsedInboxRow[],
     rawOutboxRows: readonly OutboxRow[],
@@ -457,17 +513,14 @@ function linkOutboxEvidence(
     const inboxByCommandId = new Map(
         appInbox.flatMap((row) => row.commandIds.map((commandId) => [commandId, row] as const))
     );
-    const accessByResourceId = new Map(commandEvidence.flatMap(command =>
-        command.roomAccessIdentity && command.receipt
-            ? [[command.roomAccessIdentity.physicalKey.resourceId, {
-                identity: command.roomAccessIdentity, commandId: command.receipt.commandId
-            }] as const] : []
-    ));
+    const accessByResourceId = toRoomAccessByResourceId(commandEvidence);
+    const commandIdByReceiptOutboxId = toCommandIdByReceiptOutboxId(appInbox);
     return rawOutboxRows.flatMap((row) => {
-        const access = accessByResourceId.get(row.ri_resource_id);
-        const canonical = access && matchesRoomAccessEffect(row, access.identity)
-            ? { commandId: access.commandId, effectKind: 'room-access', outboxId: access.identity.sourceMessageId }
-            : canonicalEffect(row);
+        const canonical = resolveCanonicalEffect(
+            row,
+            accessByResourceId.get(row.ri_resource_id),
+            commandIdByReceiptOutboxId
+        );
         if (!canonical) {
             return [];
         }
@@ -476,34 +529,44 @@ function linkOutboxEvidence(
             return [];
         }
         const adminPruneCommand = findPersistedCommandEvidence(commandEvidence, command)?.adminPruneCommand;
-        const pageMatchesCommand = canonical.adminPrunePage !== undefined &&
-            adminPruneCommand !== undefined &&
-            adminPrunePageMatchesCommand(canonical.adminPrunePage, adminPruneCommand);
-        return [
-            {
-                resourceId: row.ri_resource_id,
-                outboxId: canonical.outboxId,
-                topicId: row.ri_topic_id,
-                typeId: row.ri_type_id,
-                status: row.ri_status,
-                commandId: canonical.commandId,
-                appInboxResourceId: command.resourceId,
-                appInboxTopicId: command.topicId,
-                appInboxContextId: command.contextId,
-                effectKind: canonical.effectKind,
-                ...(canonical.adminPrunePage === undefined
-                    ? {}
-                    : {
-                        adminPrunePageCategory: canonical.adminPrunePage.category,
-                        adminPrunePageMatchesCommand: pageMatchesCommand
-                    }),
-                stage: canonical.effectKind === 'rtc-topology-recompute' &&
-                        command.commandType.startsWith('GROUP_')
-                    ? 'downstream'
-                    : 'direct'
-            }
-        ];
+        return [toLinkedOutboxEvidence({ row, canonical, command, adminPruneCommand })];
     });
+}
+
+interface LinkedOutboxEvidenceInput {
+    readonly row: OutboxRow;
+    readonly canonical: CanonicalOutboxEffect;
+    readonly command: ParsedInboxRow;
+    readonly adminPruneCommand: PersistedCommandEvidence['adminPruneCommand'];
+}
+
+function toLinkedOutboxEvidence(
+    { row, canonical, command, adminPruneCommand }: LinkedOutboxEvidenceInput
+): LinkedOutboxEvidence {
+    const pageMatchesCommand = canonical.adminPrunePage !== undefined &&
+        adminPruneCommand !== undefined &&
+        adminPrunePageMatchesCommand(canonical.adminPrunePage, adminPruneCommand);
+    return {
+        resourceId: row.ri_resource_id,
+        outboxId: canonical.outboxId,
+        topicId: row.ri_topic_id,
+        typeId: row.ri_type_id,
+        status: row.ri_status,
+        commandId: canonical.commandId,
+        appInboxResourceId: command.resourceId,
+        appInboxTopicId: command.topicId,
+        appInboxContextId: command.contextId,
+        effectKind: canonical.effectKind,
+        ...(canonical.adminPrunePage === undefined
+            ? {}
+            : {
+                adminPrunePageCategory: canonical.adminPrunePage.category,
+                adminPrunePageMatchesCommand: pageMatchesCommand
+            }),
+        stage: canonical.effectKind === 'rtc-topology-recompute' && command.commandType.startsWith('GROUP_')
+            ? 'downstream'
+            : 'direct'
+    };
 }
 
 function adminPrunePageMatchesCommand(

@@ -239,7 +239,6 @@ class GroupDeltaReceiver implements StateCacheInboxSource {
     readonly controls: ALMessage[] = [];
     private readonly cache = new BrowserStateCacheLifecycle();
     private readonly manager: BrowserStateCacheLifecycle.RtcGroupPort = {
-        notifyClientPresenceChanged: async () => {},
         notifyOverlayTopologyChanged: async () => {},
         acceptGroupUpdate: async () => {},
         ensureAllGroupsConnected: async () => {},

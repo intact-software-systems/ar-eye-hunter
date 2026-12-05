@@ -240,7 +240,7 @@ committed group/config/RTT mutation
 replay startup, poll, notification, or local-commit wake
   -> RtcTopologyReplayService single-flight turn
   -> RtcTopologyReplayDrain bounded pages
-  -> RtcTopologyReplayPageProcessor
+  -> RtcTopologyReplayPageStep
   -> validate durable entry
   -> reload current topology when publication is relevant
   -> WebSocket delivery or current-state hydration

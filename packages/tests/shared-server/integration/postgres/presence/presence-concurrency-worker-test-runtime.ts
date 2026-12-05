@@ -225,7 +225,7 @@ export async function expectPendingWorkerOutboxes(
     expect(new Set(outboxIds).size).toBe(outboxIds.length);
     const entries = await readDirectResourceOutboxEntries(input.sql, outboxIds);
     for (const output of input.outputs) {
-        // A connected client publishes a snapshot to its live session as well as its principal.
+        // A connected client's snapshot goes to its live session; every applied write carries its event.
         const effects: readonly WorkerOutboxEffect[] = output.operation === 'client-heartbeat' || output.operation === 'client-reconnect'
             ? ['principal-state:snapshot', ...input.effects]
             : input.effects;

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ClientInfo } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
@@ -10,8 +9,7 @@ describe('WebRtcGroupPeerLedger', () => {
         const ledger = new WebRtcGroupPeerLedger({
             localSessionId: 'session-local',
             repositories: {
-                groupCache: new LatestRepository<string, GroupSnapshot>(),
-                clientCache: new LatestRepository<string, ClientInfo>()
+                groupCache: new LatestRepository<string, GroupSnapshot>()
             },
             maxPeerConnections: 10,
             overlayTransitionGraceMs: -5_000,

@@ -1,16 +1,24 @@
 import { validateClientMutationReceipt } from '@shared-server/rallar-system/client-state/client-mutation-receipt-validation.ts';
 import type { ClientMutationReceipt } from '@shared-server/rallar-system/client-state/persistence/client-state-persistence-contracts.ts';
 import { ClientMutationRejectedError } from '@shared-server/rallar-system/client-state/validation/client-mutation-rejection.ts';
+import { toClientEventOutboxResourceId } from '@shared-server/rallar-system/state-sync/state-sync-entry-computation.ts';
 import {
     describe,
     expect,
     it
 } from 'vitest';
 
+const EVENT_OUTBOX_ID = toClientEventOutboxResourceId({
+    aggregateRef: { applicationId: 'app', workspaceId: 'workspace', principalId: 'alice' },
+    commandId: 'command',
+    snapshotVersion: 1
+});
+
 describe('client mutation receipt outbox identities', () => {
-    it.each([2, 3, 600])('accepts %i immutable event and snapshot carrier identities', (count) => {
+    // An applied write always carries its event; own snapshot pages and a co-member view add rows when sessions exist.
+    it.each([1, 2, 3, 600])('accepts %i immutable event and snapshot carrier identities', (count) => {
         const receipt = createReceipt({
-            outboxIds: Array.from({ length: count }, (_, index) => `durable-outbox-${index}`)
+            outboxIds: [EVENT_OUTBOX_ID, ...Array.from({ length: count - 1 }, (_, index) => `durable-outbox-${index}`)]
         });
         expect(() => validateClientMutationReceipt(receipt, 'receipt')).not.toThrow();
         expect(receipt.outboxIds).toHaveLength(count);
@@ -18,10 +26,11 @@ describe('client mutation receipt outbox identities', () => {
 
     it.each([
         { outboxIds: [] },
-        { outboxIds: ['only-event'] },
-        { outboxIds: ['event', 'snapshot', 'snapshot'] },
-        { outboxIds: ['event', 'snapshot', ''] }
-    ])('rejects incomplete or non-unique applied identities $outboxIds', ({ outboxIds }) => {
+        { outboxIds: ['wrong-event'] },
+        { outboxIds: ['snapshot-outbox', 'view-outbox'] },
+        { outboxIds: [EVENT_OUTBOX_ID, 'snapshot', 'snapshot'] },
+        { outboxIds: [EVENT_OUTBOX_ID, 'snapshot', ''] }
+    ])('rejects incomplete, uncorrelated or non-unique applied identities $outboxIds', ({ outboxIds }) => {
         expect(() => validateClientMutationReceipt(createReceipt({ outboxIds }), 'receipt'))
             .toThrow(ClientMutationRejectedError);
     });
@@ -35,7 +44,7 @@ describe('client mutation receipt outbox identities', () => {
         [
             { outcome: 'no-op', eventId: null, outboxIds: ['unexpected'] },
             { outcome: 'no-op', eventId: 'unexpected', outboxIds: [] },
-            { outcome: 'applied', eventId: null, outboxIds: ['event', 'snapshot'] }
+            { outcome: 'applied', eventId: null, outboxIds: [EVENT_OUTBOX_ID, 'snapshot'] }
         ] as const
     )('rejects event and outbox identities inconsistent with $outcome', (changes) => {
         expect(() => validateClientMutationReceipt(createReceipt(changes), 'receipt'))
@@ -57,6 +66,6 @@ function createReceipt(changes: Partial<ClientMutationReceipt>): ClientMutationR
         presenceVersion: 1,
         eventId: 'event',
         ...changes,
-        outboxIds: Object.freeze([...(changes.outboxIds ?? ['event-outbox', 'snapshot-outbox'])])
+        outboxIds: Object.freeze([...(changes.outboxIds ?? [EVENT_OUTBOX_ID, 'snapshot-outbox'])])
     });
 }

@@ -1,4 +1,5 @@
 import { configureSharedGraphRepositories } from '@shared-graph/repository/configure-shared-graph-repositories.ts';
+import { configureClientCoMemberViewRepository } from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
 import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { configureSharedStateRepositories } from '@shared/repository/configure-shared-state-repositories.ts';
@@ -18,6 +19,7 @@ export function configureTestCacheRepositories(
         },
         manager
     );
+    configureClientCoMemberViewRepository({ ttlMs: MINUTE_MS }, manager);
 
     configureOverlayRepositories(
         {

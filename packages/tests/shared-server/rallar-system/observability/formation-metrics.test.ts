@@ -286,6 +286,18 @@ describe('group formation metrics recorder', () => {
         expect(recorder.readMetrics().wsOutboundRejectedWorkCount).toBe(1);
     });
 
+    it('counts each room publication admitted to no recipient, and a reset clears the count', () => {
+        const recorder = createGroupFormationMetricsRecorder();
+        expect(emptyGroupFormationMetrics().wsRoomPublicationNoRecipientCount).toBe(0);
+
+        recorder.wsDelivery({ kind: 'room-publication-no-recipient' });
+        recorder.wsDelivery({ kind: 'room-publication-no-recipient' });
+        expect(recorder.readMetrics().wsRoomPublicationNoRecipientCount).toBe(2);
+
+        recorder.resetMetrics();
+        expect(recorder.readMetrics().wsRoomPublicationNoRecipientCount).toBe(0);
+    });
+
     it('starts the live-resend counters at zero', () => {
         expect(emptyGroupFormationMetrics().wsLiveResend).toEqual(NO_LIVE_RESEND);
     });
