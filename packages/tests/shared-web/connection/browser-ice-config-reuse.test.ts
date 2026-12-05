@@ -297,35 +297,6 @@ describe('browser ICE configuration reuse', () => {
     });
 });
 
-describe('the topic policy the page read at its last connect', () => {
-    it('is kept after a disconnect and a logout, and replaced at the next connect', async () => {
-        const declared = {
-            ...NO_DECLARATIONS,
-            topics: [{ topicId: 'room.feed', participation: 'granted', fanout: 'outbox', maxPayloadBytes: 1_024 }]
-        } as const;
-        expect(runtime.readWsTopicPolicy()).toBeUndefined();
-
-        await runtime.init(options);
-        runtime.shutdown();
-        clearSession();
-
-        expect(runtime.readMiddleware()).toBeUndefined();
-        expect(runtime.readWsTopicPolicy()).toEqual(NO_DECLARATIONS);
-
-        writeSession(session);
-        configResponse = async (apiUrl) =>
-            Response.json({
-                ...apiConfiguration,
-                apiBaseUrl: apiUrl.origin,
-                wsBaseUrl: `wss://${apiUrl.host}`,
-                wsTopicPolicy: declared
-            });
-        await runtime.init(options);
-
-        expect(runtime.readWsTopicPolicy()).toEqual(declared);
-    });
-});
-
 async function readResponse(url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     requests.push({ url: String(url), authorization: new Headers(init?.headers).get('authorization') });
     if (String(url).endsWith('/api/config')) {

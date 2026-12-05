@@ -103,6 +103,8 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
     /** Local edits are built, measured and applied one at a time, so each one names the edit before it as a parent. */
     private readonly localEdits = new KeyedSerialRuns<string>();
     private tabSync: RallarCrdtTabSync<TPayload> | undefined;
+    /** Set when `close()` or `destroy()` starts: from then on no edit that is not applied yet is applied. */
+    private closing = false;
     private closed = false;
 
     public constructor(options: BrowserRallarCrdtDocument.Options<TValue, TPayload>) {
@@ -210,7 +212,7 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
     public async applyLocal(
         payload: TPayload
     ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
-        this.assertOpen();
+        this.assertOpenForEdits();
         const startedAt = this.now();
         const admitted = await this.localEdits.run(this.documentKey, async () => await this.admitLocalEdit(payload));
         await admitted.foldRight(async (update) => await this.settleAppliedLocalEdit(update, startedAt));
@@ -327,7 +329,8 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
             return;
         }
 
-        await this.flush();
+        this.closing = true;
+        await this.persistence.flush();
         this.tabSync?.close();
         this.tabSync = undefined;
         this.liveSync.close();
@@ -341,6 +344,7 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
     }
 
     public async destroy(): Promise<void> {
+        this.closing = true;
         if (!this.closed) {
             this.tabSync?.close();
             this.tabSync = undefined;
@@ -402,8 +406,8 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
         const update = (await this.persistence.protectUpdate(
             engineUpdate
         )) as RallarCrdtUpdateEnvelope<TPayload>;
-        // A close that ran during the await, or while this edit was queued behind another, leaves nothing to apply to.
-        this.assertOpen();
+        // A close that started during the await, or while this edit was queued, leaves nothing to apply to.
+        this.assertOpenForEdits();
         const refusal = computeRallarCrdtUpdateRefusal({
             update,
             wsTopicPolicy: this.readWsTopicPolicy(),
@@ -419,8 +423,8 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
     }
 
     /**
-     * Stores and sends an applied edit. A failure here rejects the call while the edit stays applied and pending, listed
-     * failed as retryable.
+     * Stores and sends an applied edit. A failure here rejects the call while the edit stays applied and pending,
+     * listed failed as retryable.
      */
     private async settleAppliedLocalEdit(
         update: RallarCrdtUpdateEnvelope<TPayload>,
@@ -467,6 +471,12 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
 
     private assertOpen(): void {
         if (this.closed) {
+            throw new Error('CRDT document is closed.');
+        }
+    }
+
+    private assertOpenForEdits(): void {
+        if (this.closing) {
             throw new Error('CRDT document is closed.');
         }
     }

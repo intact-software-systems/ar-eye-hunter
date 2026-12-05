@@ -3326,7 +3326,8 @@ snapshot's `group`.
 - `health()` reports pending counts, live transport counters, last server append
   sequence, last durable ACK time, and corrupt local artifact count.
 - `ref` is the document's `RallarCrdtDocumentRef`.
-- `close()` flushes, stops tab and live sync, and releases the document.
+- `close()` flushes, stops tab and live sync, and releases the document. An
+  edit not yet applied when `close()` starts rejects and is not applied.
 - `destroy()` removes the document's local persistence and releases it.
 
 ### A refused update

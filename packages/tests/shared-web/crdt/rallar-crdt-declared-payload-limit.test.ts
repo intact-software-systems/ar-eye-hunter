@@ -327,6 +327,29 @@ describe('a CRDT edit whose update is being protected', () => {
         expect(document.pendingUpdates()).toEqual([]);
         expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
     });
+
+    it('an edit whose protection ends while close() is still flushing is not applied', async () => {
+        const fixture = createDeclaredLimitFixture(toAdvertisedCrdtTopicPolicy());
+        const document = await fixture.openDocument('ws');
+        const protection = holdNextProtection();
+        const flushing = Promise.withResolvers<void>();
+        const flush = vi.spyOn(BrowserCrdtDocumentPersistence.prototype, 'flush').mockImplementationOnce(
+            async () => await flushing.promise
+        );
+        onTestFinished(() => flush.mockRestore());
+
+        const edit = document.applyLocal(toTitleEdit('late'));
+        await protection.entered;
+        const closing = document.close();
+        protection.release();
+
+        await expect(edit).rejects.toThrow('CRDT document is closed.');
+        flushing.resolve();
+        await closing;
+        expect(document.read()).toEqual({});
+        expect(document.pendingUpdates()).toEqual([]);
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+    });
 });
 
 describe('a CRDT edit applied before the page knew the declared limit (A7)', () => {
