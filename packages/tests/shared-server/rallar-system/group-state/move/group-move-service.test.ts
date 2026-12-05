@@ -402,7 +402,7 @@ describe('group move service', () => {
                 await commit(disconnect);
                 expect(moveDepartures(disconnect)).toEqual([]);
                 await expect(propose()).rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
-                await expect(fixture.prepareMove('propose')).rejects.toThrow();
+                await expect(fixture.prepareMove('propose')).rejects.toThrow('Only a present player may organize a group move.');
                 expect(await fixture.moves.listForPrincipal(DESTINATION, 'bob')).toEqual([]);
             }
         }
