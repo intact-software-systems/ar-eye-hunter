@@ -1828,6 +1828,10 @@ Notes on the rows that need them:
   it. #1028 retries both on a short backoff, bounds unchanged. That lowers the chance of a close;
   it does not reopen a connection once closed, and the renewal's failure code was not recorded, so
   the entry stays open until slow-regime runs read it green.
+  It failed the same way twice more after #1028 on main's slow runs (47319327317 and
+  47322087958). As the maintainer ruled on 2026-12-05, the browser now records each failed renewal
+  (`rallar.browser.server_clock.renewal_failed`: code, round trip when measured, remaining age)
+  and renews at half the 30 s maximum age, so the retries have 15 s, not 10 s; the entry stays open.
   The same cell failed once more at a normal pace (#1028's observation run 47003281564, 1.82 ms/op),
   with another cause: Chromium refused the receiver's own offer to the sibling at
   `setLocalDescription` ("Fingerprint provided but no identity available"), the peer stayed

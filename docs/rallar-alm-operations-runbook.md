@@ -429,6 +429,7 @@ In the browser, an application passes diagnostics ports with
 - `storage`: every ALM storage event (`ALStorageEvent`); it replaces `onStorageReset`.
 - `signalingDiagnostics`: RTC signalling.
 - `groupStateDiagnostics`: each change of the group cache.
+- `serverClockDiagnostics`: each failed server-clock renewal attempt.
 - `indexedDbOperationObserver`: IndexedDB operations.
 
 `transportFaultPort` and `submissionReadinessFaultPort` in the same input inject faults for tests;
