@@ -534,14 +534,14 @@ export class WebRtcOverlayMulticastManager {
     private async enqueueThroughCircuitBreaker(
         msgs: readonly ALMessage[]
     ): Promise<readonly ALOutboundEnqueueResult[]> {
-        const either = await CircuitBreaker.tryToExecute<readonly ALOutboundEnqueueResult[]>(
+        const either = await CircuitBreaker.tryToRun<readonly ALOutboundEnqueueResult[]>(
             this.circuitBreaker,
             () => this.outboundRuntime.enqueueAllIfAbsent(msgs),
             (results) => results.every(isRtcEnqueueBreakerSuccess)
         );
         return either.fold(
             (error) =>
-                error.message === 'Not allowed to execute'
+                error.message === 'Not allowed to run'
                     ? this.refuseHandoff(msgs, 'circuit-open')
                     : msgs.map((msg) =>
                         WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, {

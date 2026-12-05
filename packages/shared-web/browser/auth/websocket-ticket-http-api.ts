@@ -123,7 +123,7 @@ export async function createWebSocketTicket(
 
     try {
         const limiterKey = readApiRequestSession(options)?.sessionId ?? 'anonymous';
-        const ticket = await RateLimiter.tryToExecuteOrElse<WebSocketTicketResponse>(
+        const ticket = await RateLimiter.tryToRunOrElse<WebSocketTicketResponse>(
             readWebSocketTicketLocalLimiter(limiterKey),
             () => createWebSocketTicketThroughCircuitBreaker(options),
             rejectWebSocketTicketLocalRateLimit
@@ -265,7 +265,7 @@ async function rejectWebSocketTicketLocalRateLimit(): Promise<WebSocketTicketRes
 async function createWebSocketTicketThroughCircuitBreaker(
     options: ApiMutationRequestOptions
 ): Promise<WebSocketTicketResponse> {
-    const result = await CircuitBreaker.tryToExecute<WebSocketTicketAttempt>(
+    const result = await CircuitBreaker.tryToRun<WebSocketTicketAttempt>(
         webSocketTicketCircuitBreaker,
         () => sendWebSocketTicketAttempt(options),
         isSuccessfulWebSocketTicketAttempt

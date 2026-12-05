@@ -77,14 +77,14 @@ export class CircuitBreaker {
         );
     }
 
-    static async tryToExecute<T>(
+    static async tryToRun<T>(
         circuitBreaker: CircuitBreaker,
         supplier: () => Promise<T>,
         isSuccessful: (result: T) => boolean = () => true
     ): Promise<Either<Error, T>> {
         try {
             if (!circuitBreaker.allow()) {
-                return Either.ofLeft(new Error('Not allowed to execute'));
+                return Either.ofLeft(new Error('Not allowed to run'));
             }
 
             const value = await supplier();

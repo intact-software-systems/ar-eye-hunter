@@ -179,7 +179,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     }
 
     async cleanupAsync(): Promise<boolean> {
-        return RateLimiter.tryToExecuteOrDefault(
+        return RateLimiter.tryToRunOrDefault(
             this.cleanupRateLimiter,
             async () => this.cleanup(),
             false
