@@ -163,8 +163,9 @@ export async function moveConsentRecoveryJourney(host: Page, guest: Page, game: 
         await openArenaOperations(guest);
     }
     await expect(guest.getByText(`Entered ${source}.`, { exact: true })).toBeVisible({ timeout: 30000 });
-    await guestMove.getByRole('button', { name: 'Confirm move', exact: true }).click();
+    // The reload replaced the guest's pinned generation, so the move is cancelled without a click.
     await expect(guestMove.getByRole('status')).toContainText('cancelled');
+    await expect(guestMove.getByRole('button', { name: 'Confirm move', exact: true })).toHaveCount(0);
     await expect(host.getByText(`Entered ${source}.`, { exact: true })).toBeVisible({ timeout: 30000 });
     await expect(hostMove.getByRole('status')).toContainText('cancelled');
     await hostMove.getByRole('button', { name: 'Propose move', exact: true }).click();
