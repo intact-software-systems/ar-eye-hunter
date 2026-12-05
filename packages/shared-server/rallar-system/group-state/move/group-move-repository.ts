@@ -77,14 +77,7 @@ export class GroupMoveRepository {
         if (!stored || stored.expireAtTimestamp <= this.now()) {
             return null;
         }
-        const claim = decodeStoredGroupMoveClaim(JSON.parse(stored.value));
-        if (
-            claim.principalId !== principalId || claim.source.applicationId !== scope.applicationId ||
-            claim.source.workspaceId !== scope.workspaceId
-        ) {
-            throw new TypeError('Stored group move participant claim identity differs from its key');
-        }
-        return claim;
+        return decodeClaimUnderKey(stored, { scope, principalId });
     }
 
     async read(
@@ -114,11 +107,9 @@ export class GroupMoveRepository {
                 if (!entry || entry.expireAtTimestamp <= nowEpochMs) {
                     return { ...claim, current: null };
                 }
-                const value = decodeStoredGroupMoveClaim(JSON.parse(entry.value));
+                const value = decodeClaimUnderKey(entry, { scope: move.source, principalId: claim.principalId });
                 if (
-                    entry.key !== claim.key || value.principalId !== claim.principalId ||
-                    value.source.applicationId !== move.source.applicationId ||
-                    value.source.workspaceId !== move.source.workspaceId ||
+                    entry.key !== claim.key ||
                     (claim.kind === 'source' && !isSameGroupRef(value.source, move.source)) ||
                     (claim.kind === 'lookup' && !jsonEquals(value, { ...identity, principalId: claim.principalId }))
                 ) {
@@ -143,11 +134,8 @@ export class GroupMoveRepository {
         const nowEpochMs = this.now();
         const lookups = selection.entries.filter((entry) => entry.expireAtTimestamp > nowEpochMs);
         const moves = await Promise.all(lookups.map(async (stored) => {
-            const claim = decodeStoredGroupMoveClaim(JSON.parse(stored.value));
-            if (
-                stored.key !== groupMoveLookupKey(claim, principalId) || claim.principalId !== principalId ||
-                claim.source.applicationId !== scope.applicationId || claim.source.workspaceId !== scope.workspaceId
-            ) {
+            const claim = decodeClaimUnderKey(stored, { scope, principalId });
+            if (stored.key !== groupMoveLookupKey(claim, principalId)) {
                 throw new TypeError('Stored group move participant lookup identity differs');
             }
             const record = await this.find(claim);
@@ -223,6 +211,24 @@ export async function writeGroupMoveStorage(
         return 'conflict';
     }
     return 'applied';
+}
+
+interface ClaimKeySlot {
+    readonly scope: Pick<GroupRef, 'applicationId' | 'workspaceId'>;
+    /** The account the key names; null for a source claim. */
+    readonly principalId: string | null;
+}
+
+/** A claim stored under a key that names its scope and account; one naming another scope or account is corrupt. */
+function decodeClaimUnderKey(entry: RuntimeStateEntry, slot: ClaimKeySlot): StoredGroupMoveClaim {
+    const claim = decodeStoredGroupMoveClaim(JSON.parse(entry.value));
+    if (
+        claim.principalId !== slot.principalId || claim.source.applicationId !== slot.scope.applicationId ||
+        claim.source.workspaceId !== slot.scope.workspaceId
+    ) {
+        throw new TypeError('Stored group move claim identity differs from its key');
+    }
+    return claim;
 }
 
 function decodeStoredMove(entry: RuntimeStateEntry, identity: GroupMoveClaim): RuntimeStateEntryValue<GroupMoveRecord> {
