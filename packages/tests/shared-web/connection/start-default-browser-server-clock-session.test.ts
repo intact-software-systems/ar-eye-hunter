@@ -110,7 +110,7 @@ describe('default browser clock renewal', () => {
         'keeps the clock when renewal samples beyond the round-trip bound last %i ms, else ends it at expiry',
         async (slowForMs, expired) => {
             useFakeClock();
-            const slowSamplesUntil = stubSlowRenewalsFor(slowForMs);
+            const readFirstRenewalAtMs = stubSlowRenewalsFor(slowForMs);
             const failures: BrowserServerClockSession.RenewalFailure[] = [];
             const session = await startDefaultBrowserServerClockSession({
                 baseUrl: 'https://test',
@@ -123,7 +123,7 @@ describe('default browser clock renewal', () => {
 
             await vi.advanceTimersByTimeAsync(45_000);
 
-            expect(slowSamplesUntil()).toBeDefined();
+            expect(readFirstRenewalAtMs()).toBeDefined();
             expect((session.signal.reason as Error | undefined)?.message).toBe(
                 expired ? 'Remote clock observation has expired.' : undefined
             );

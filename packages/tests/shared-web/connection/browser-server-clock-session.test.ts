@@ -343,14 +343,15 @@ describe('browser server clock connection lifetime', () => {
                 page: { document: undefined, window: undefined },
                 renewalDiagnostics: () => {},
                 renewClock: () => clock.refresh(),
-                refreshIntervalMs: 20_000,
+                refreshIntervalMs: 15_000,
                 ...productionRetryPolicy
             });
             await session.start();
             await timers.advanceTo(35_000);
             expect(session.signal.aborted).toBe(expired);
             if (!expired) {
-                expect(requests).toBe(5);
+                // The acquisition, three slow renewals from 15 s, the fast fourth, and the next renewal 15 s after it.
+                expect(requests).toBe(6);
                 expect(session.readWindow().right).toBeDefined();
             }
             else {
