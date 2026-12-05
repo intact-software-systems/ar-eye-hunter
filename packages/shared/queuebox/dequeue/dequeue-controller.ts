@@ -220,7 +220,10 @@ export class DequeueController<K, V, T> {
         return this;
     }
 
-    /** Given each compute-lane reservation's entries; the map it returns is what is claimed and computed. */
+    /**
+     * Given each compute-lane reservation's entries; the map it returns is what is computed and released. An entry
+     * it drops stays RESERVED until its lease times out, and still counts against the pass budget.
+     */
     onReservedEntriesDo(reservedEntriesSelector?: (m: Map<K, V>) => Promise<Map<K, V>>): this {
         this.reservedEntriesSelector = reservedEntriesSelector;
         return this;
