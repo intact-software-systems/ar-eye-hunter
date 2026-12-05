@@ -103,7 +103,7 @@ test('a passive Relic producer admits new work and pending/completed replay whil
             assert.deepEqual(await cold.relicGameInboxService.wait(admission), { status: 'initialized', gameId: 'cold-expedition' });
             assert.deepEqual(await first.relicGameInboxService.wait(pending), { status: 'initialized', gameId: command.gameId });
             assert.deepEqual(
-                await first.relicGameInboxService.execute(command, async () => {
+                await first.relicGameInboxService.writeCommandUntilCompletion(command, async () => {
                     throw new Error('Completed replay must not create another proposal');
                 }),
                 { status: 'initialized', gameId: command.gameId }

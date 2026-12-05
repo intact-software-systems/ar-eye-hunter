@@ -33,7 +33,7 @@ export class ReadAdminOverview {
         this.options = options;
     }
 
-    async execute(
+    async run(
         input: AdminOperationReadRequest
     ): Promise<AdminOperationsOverviewResponse> {
         const [queues, state, crdt, system, realtime] = await Promise.all([

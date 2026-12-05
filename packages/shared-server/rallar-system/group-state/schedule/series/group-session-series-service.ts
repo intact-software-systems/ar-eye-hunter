@@ -68,7 +68,7 @@ export class GroupSessionSeriesService {
             materialize: command => command,
             encodeResult: result => ({ revision: result.revision }),
             decodeResult: value => { const row = requireRecord(value, 'Series result'); requirePositiveInteger(row.revision, 'Series revision'); return { revision: Number(row.revision) }; },
-            handle: (mutation, context) => this.execute(mutation, context)
+            handle: (mutation, context) => this.writeQueuedCommand(mutation, context)
         });
     }
 
@@ -101,7 +101,7 @@ export class GroupSessionSeriesService {
             (hostId === actor.principalId || offer.recipientId === actor.principalId) ? offer : null };
     }
 
-    private async execute(mutation: GroupSessionSeriesService.Mutation, context: AppInboxMessageContext<{revision:number}>) {
+    private async writeQueuedCommand(mutation: GroupSessionSeriesService.Mutation, context: AppInboxMessageContext<{revision:number}>) {
         const { series, actor, command } = mutation;
         const now = this.dependencies.nowEpochMs();
         const traceId = context.message.id.traceId;

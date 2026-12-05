@@ -136,7 +136,7 @@ function hasExactGeneralAdminRouteOperation(
     }
     return hasNamedOwnerOperationCall({
         program: input.enqueueSource,
-        ownerName: 'execute',
+        ownerName: 'run',
         callName: 'writeCrdtAdminMutation',
         expectedOperationValues: [`literal:${operation}`]
     });
@@ -669,7 +669,7 @@ function hasSingleLiveMemberCall(
 ): boolean {
     return readLiveFunctionFacts(root).calls.filter((call) => {
         const path = readMemberPath(decodeAstNode(call.callee));
-        return path.endsWith(`.${ownerName}.execute`);
+        return path.endsWith(`.${ownerName}.run`);
     }).length === 1;
 }
 
