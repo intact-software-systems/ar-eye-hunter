@@ -14,6 +14,7 @@ import {
     createRallarGameSequenceTracker,
     resolveRallarGameTypeIds,
     type RallarGameEnvelope,
+    type RallarGameEnvelopeKind,
     type RallarGameMatchHandle,
     type RallarGameRallarFacade
 } from '@shared-web/game/mod.ts';
@@ -22,6 +23,7 @@ import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-co
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { RallarValidationError } from '@shared/api/rallar-validation.ts';
 
 import { createMessageDelivery, type MessageDeliveryFixture } from './messages/test-message-delivery.ts';
 import { createGameRoomStateFixture } from './rallar-game-room-state-fixture.ts';
@@ -268,10 +270,18 @@ function toDirectorStatus(director: DirectorView | undefined): RallarDirectorSta
 }
 
 /** A live envelope as the director's match stamps it. */
-function toLiveEnvelope(input: { readonly senderId: string; readonly seq: number; readonly directorEpoch?: number; }): LiveEnvelope {
+interface LiveEnvelopeInput {
+    readonly senderId: string;
+    readonly seq: number;
+    readonly directorEpoch?: number;
+    readonly protocol?: string;
+    readonly kind?: RallarGameEnvelopeKind;
+}
+
+function toLiveEnvelope(input: LiveEnvelopeInput): LiveEnvelope {
     return createRallarGameEnvelope({
-        protocol: PROTOCOL,
-        kind: 'live',
+        protocol: input.protocol ?? PROTOCOL,
+        kind: input.kind ?? 'live',
         roomRef: ROOM_REF,
         senderId: input.senderId,
         senderGenerationId: `generation-${input.senderId}`,
@@ -406,6 +416,24 @@ describe('a Rallar Game match\'s live channel: the director\'s page', () => {
         page.match.stop();
     });
 
+    it('refuses an invalid live publication when the match is created, not when it starts', () => {
+        const invalid: ALPublicationPolicy = { ...LIVE_PUBLICATION, cadenceMs: -1 };
+
+        expect(() => createLivePage({ director: FRESH_LOCAL_DIRECTOR, livePublication: invalid }))
+            .toThrow(RallarValidationError);
+    });
+
+    it('answers not-ready before the match starts, sending nothing', async () => {
+        const page = createLivePage({ director: FRESH_LOCAL_DIRECTOR, livePublication: LIVE_PUBLICATION });
+
+        expect(await page.match.publishLive({ tick: 1 })).toEqual({
+            status: 'not-ready',
+            reason: 'The live channel opens when the match starts.'
+        });
+        expect(page.channels).toEqual([]);
+        expect(page.sends).toEqual([]);
+    });
+
     it('skips a value when the match declares no live channel, and opens none', async () => {
         const page = createLivePage({ director: FRESH_LOCAL_DIRECTOR });
         await page.match.start();
@@ -482,6 +510,16 @@ describe('a Rallar Game match\'s live channel: a receiving page', () => {
             name: 'another room',
             director: FRESH_REMOTE_DIRECTOR,
             arrival: { carrier: 'ws', envelope: toLiveEnvelope({ senderId: 'peer-b', seq: 1 }), targetRoomRef: OTHER_ROOM_REF }
+        },
+        {
+            name: 'another protocol',
+            director: FRESH_REMOTE_DIRECTOR,
+            arrival: { carrier: 'rtc', envelope: toLiveEnvelope({ senderId: 'peer-b', seq: 1, protocol: 'other.game.v1' }) }
+        },
+        {
+            name: 'another envelope kind',
+            director: FRESH_REMOTE_DIRECTOR,
+            arrival: { carrier: 'rtc', envelope: toLiveEnvelope({ senderId: 'peer-b', seq: 1, kind: 'event' }) }
         }
     ])('drops a live value from $name', async ({ director, arrival }) => {
         const page = createLivePage({ director, livePublication: LIVE_PUBLICATION });

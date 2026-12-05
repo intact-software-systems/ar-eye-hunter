@@ -10,6 +10,7 @@ import type { RallarGameMatchConfig, RallarGameTypeIds } from '../match/rallar-g
 import type { RallarGameMatchRoutingRuntime } from '../match/rallar-game-match-routing-runtime.ts';
 import type { RallarGameMatchStatusRuntime } from '../match/rallar-game-match-status-runtime.ts';
 import { readRallarGameSessionRole } from '../match/rallar-game-participation.ts';
+import { RALLAR_GAME_STOPPED_SEND_RESULT } from '../transport/rallar-game-send-refusals.ts';
 import type { RallarGameSendResult } from '../transport/rallar-game-send-result.ts';
 import {
     DEFAULT_RALLAR_GAME_CAPABILITY_TTL_MS,
@@ -81,7 +82,7 @@ export class RallarGameHostElectionRuntime<TInput, TIntent, TSnapshot, TEvent, T
         capability: Partial<RallarGameHostCapability> = {}
     ): Promise<RallarGameSendResult> {
         if (this.input.status.isStopped) {
-            return { status: 'stopped', reason: 'Rallar Game match is stopped.' };
+            return RALLAR_GAME_STOPPED_SEND_RESULT;
         }
 
         const localPeerId = this.input.readLocalPeerId();

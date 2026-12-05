@@ -2,15 +2,23 @@ import type {
     RallarMessage,
     RallarTypedMessageChannel
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
-import type { RallarUnsubscribe } from '@shared-web/browser/rallar.ts';
-import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { RallarSubscriptionScope } from '@shared-web/browser/rallar.ts';
+import {
+    decodeALPublicationPolicy,
+    type ALPublicationPolicy
+} from '@shared/al-contracts/publication/al-publication-policy.ts';
 import {
     AL_DELIVERY_ADMITTED_STATES,
     type ALDeliveryLifecycle,
     type ALDeliveryState
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { throwRallarValidation } from '@shared/api/rallar-validation.ts';
 import { isRallarGameEnvelope, type RallarGameEnvelope } from '../envelopes.ts';
+import { isRallarGameRoomTarget } from '../transport/is-rallar-game-room-target.ts';
+import {
+    RALLAR_GAME_NO_DIRECTOR_SEND_RESULT,
+    RALLAR_GAME_STOPPED_SEND_RESULT
+} from '../transport/rallar-game-send-refusals.ts';
 import type { RallarGameSendResult } from '../transport/rallar-game-send-result.ts';
 import type { RallarGameMatchConfig, RallarGameTypeIds } from './rallar-game-match-contracts.ts';
 import type { RallarGameMatchRoutingRuntime } from './rallar-game-match-routing-runtime.ts';
@@ -42,16 +50,22 @@ export namespace RallarGameLiveChannelRuntime {
 /** Owns the match's live channel: opened per start, the fresh director's values out, and its values in. */
 export class RallarGameLiveChannelRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive> {
     private readonly input: RallarGameLiveChannelRuntime.Input<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>;
+    /** Absent, the match declares no live channel. */
+    private readonly publication: ALPublicationPolicy | undefined;
     private channel: RallarTypedMessageChannel<RallarGameEnvelope<TLive>> | undefined;
-    private unsubscribes: readonly RallarUnsubscribe[] = [];
+    private subscriptions: RallarSubscriptionScope | undefined;
 
+    /** Throws `RallarValidationError` for an invalid `livePublication`, so a misconfigured match never starts. */
     constructor(input: RallarGameLiveChannelRuntime.Input<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>) {
         this.input = input;
+        this.publication = input.config.livePublication === undefined
+            ? undefined
+            : decodeLivePublication(input.config.livePublication);
     }
 
     start(): void {
         const { config, typeIds } = this.input;
-        if (config.livePublication === undefined) {
+        if (this.publication === undefined) {
             return;
         }
 
@@ -60,20 +74,17 @@ export class RallarGameLiveChannelRuntime<TInput, TIntent, TSnapshot, TEvent, TP
             typeId: typeIds.live,
             purpose: 'live',
             access: 'members',
-            publication: config.livePublication
+            publication: this.publication
         });
         this.channel = channel;
-        this.unsubscribes = [
-            channel.onRtc(async (envelope, message) => await this.receive(envelope, message)),
-            channel.onWs(async (envelope, message) => await this.receive(envelope, message))
-        ];
+        this.subscriptions = config.rallar.subscriptions()
+            .add(channel.onRtc(async (envelope, message) => await this.receive(envelope, message)))
+            .add(channel.onWs(async (envelope, message) => await this.receive(envelope, message)));
     }
 
     stop(): void {
-        for (const unsubscribe of this.unsubscribes) {
-            unsubscribe();
-        }
-        this.unsubscribes = [];
+        this.subscriptions?.unsubscribe();
+        this.subscriptions = undefined;
         this.channel = undefined;
     }
 
@@ -83,15 +94,15 @@ export class RallarGameLiveChannelRuntime<TInput, TIntent, TSnapshot, TEvent, TP
      */
     async publish(value: TLive): Promise<RallarGameSendResult> {
         if (this.input.status.isStopped) {
-            return { status: 'stopped', reason: 'Rallar Game match is stopped.' };
+            return RALLAR_GAME_STOPPED_SEND_RESULT;
         }
-        if (this.input.config.livePublication === undefined) {
+        if (this.publication === undefined) {
             return { status: 'skipped', reason: 'This match declares no live channel.' };
         }
 
         const director = this.input.status.readFreshDirectorStatus();
         if (!director) {
-            return { status: 'no-director', reason: 'No fresh director is available.' };
+            return RALLAR_GAME_NO_DIRECTOR_SEND_RESULT;
         }
         if (!director.isDirector) {
             return { status: 'not-director', reason: 'Only the fresh local director can publish live values.' };
@@ -119,7 +130,7 @@ export class RallarGameLiveChannelRuntime<TInput, TIntent, TSnapshot, TEvent, TP
     ): Promise<void> {
         if (
             this.input.status.isStopped ||
-            !this.isMatchRoomTarget(message.raw) ||
+            !isRallarGameRoomTarget(message.raw, this.input.readRoomTarget().roomRef) ||
             !isRallarGameEnvelope(envelope, this.input.config.protocol) ||
             envelope.senderId !== message.senderId ||
             this.input.status.readFreshDirectorStatus() === undefined ||
@@ -130,12 +141,10 @@ export class RallarGameLiveChannelRuntime<TInput, TIntent, TSnapshot, TEvent, TP
 
         await this.input.config.onLive?.(envelope);
     }
+}
 
-    private isMatchRoomTarget(message: ALMessage): boolean {
-        const target = readALTargetGroupRef(message);
-        const { roomRef } = this.input.readRoomTarget();
-        return target !== undefined && roomRef !== undefined && isSameGroupRef(target, roomRef);
-    }
+function decodeLivePublication(policy: ALPublicationPolicy): ALPublicationPolicy {
+    return decodeALPublicationPolicy(policy).fold(throwRallarValidation, (decoded) => decoded);
 }
 
 function toLiveSendResult(lifecycle: ALDeliveryLifecycle): RallarGameSendResult {

@@ -12,7 +12,7 @@ import type { RallarGameMatchStatus } from './rallar-game-match-status.ts';
 
 export namespace RallarGameMatchLifecycleRuntime {
     export interface Input<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive> {
-        readonly config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence>;
+        readonly config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>;
         readonly laneIds: RallarGameLaneIds;
         readonly typeIds: RallarGameTypeIds;
         readonly status: RallarGameMatchStatusRuntime;
