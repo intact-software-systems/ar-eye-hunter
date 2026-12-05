@@ -56,6 +56,8 @@ interface SessionPageProbe {
     send(marker: string, ttlMs: number): Promise<SendReading>;
     /** A durable send that is admitted and not waited on. */
     leave(marker: string, ttlMs: number): Promise<void>;
+    /** The state this page's handle reads for the send it left; undefined before `leave`. */
+    readLeftSendState(): string | undefined;
     sendVolatile(marker: string): Promise<void>;
     /** Connects again and enters the room again, as an application does when its user asks. */
     reconnect(): Promise<void>;
@@ -78,6 +80,7 @@ interface TwoPageReadings {
     readonly sameSession: boolean;
     readonly alone: Readonly<{ socket: SocketReading; ownerLock: OwnerLockHolder; send: SendReading; }>;
     readonly afterSecondConnect: BothPagesReading;
+    readonly leftSendStateOnFirst: string | undefined;
     readonly sendFromFirst: SendReading;
     readonly sendFromSecond: SendReading;
     readonly settled: BothPagesReading;
@@ -180,6 +183,7 @@ test.describe('full-stack two pages of one session', () => {
                 await expectOwnerLockHolder(first, 'second');
             });
             const afterSecondConnect = await readBothPages(first, second);
+            const leftSendStateOnFirst = await first.evaluate((probe) => probe.readLeftSendState());
             const sendFromFirst = await sendFromPage(first, 'first-page-beside-second');
             const sendFromSecond = await sendFromPage(second, 'second-page-durable');
             await second.evaluate(async (probe) => await probe.sendVolatile('second-page-volatile'));
@@ -194,6 +198,7 @@ test.describe('full-stack two pages of one session', () => {
                 sameSession: sessionId === await second.evaluate((probe) => probe.sessionId),
                 alone,
                 afterSecondConnect,
+                leftSendStateOnFirst,
                 sendFromFirst,
                 sendFromSecond,
                 settled: await readBothPages(first, second),
@@ -253,6 +258,9 @@ async function expectSecondPageOwnsAndFirstIsDisconnected(readings: TwoPageReadi
     await test.step('the first page\'s connect ends: it is told disconnected, with the reason connection-replaced', () => {
         expect(afterReplacement.map((event) => event.kind)).toEqual(['close', 'disconnected']);
         expect(afterReplacement[1]).toMatchObject({ reason: 'connection-replaced', isOpen: false });
+    });
+    await test.step('the first page can no longer hear how the send it left ends: its handle reads unobservable', () => {
+        expect(readings.leftSendStateOnFirst).toBe('unobservable');
     });
     await test.step('neither page connects again within 8 s: the lock and the socket stay on the second page', () => {
         expect(readings.settled.firstSocket).toMatchObject({ isOpen: false, reconnecting: false });
@@ -443,6 +451,7 @@ async function acquireSessionPageProbe(
                     access: 'members',
                     durability: 'local-outbox'
                 });
+                let leftSend: Awaited<ReturnType<typeof notes.sendWs>> | undefined;
                 const volatileNotes = rallar.messages.room<{ marker: string; }>({
                     roomId: groupId,
                     topicId,
@@ -502,8 +511,9 @@ async function acquireSessionPageProbe(
                         }
                     },
                     leave: async (marker, ttlMs) => {
-                        await notes.sendWs({ marker }, { ttlMs });
+                        leftSend = await notes.sendWs({ marker }, { ttlMs });
                     },
+                    readLeftSendState: () => leftSend?.lifecycle().state,
                     sendVolatile: async (marker) => {
                         await volatileNotes.sendWs({ marker });
                     },
