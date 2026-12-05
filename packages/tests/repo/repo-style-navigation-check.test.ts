@@ -16,7 +16,7 @@ const registryContract = `
     interface AppInboxHandlerRegistry {
         registerHandler(input: {
             readonly type: AppInboxType;
-            readonly handle: (input: unknown) => Promise<unknown>;
+            readonly writeQueuedCommand: (input: unknown) => Promise<unknown>;
         }): void;
     }
     declare const registry: AppInboxHandlerRegistry;
@@ -49,7 +49,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -79,7 +79,7 @@ describe('IDE causal navigation analyzer', () => {
                 return input;
             }
             for (const type of [AppInboxType.GROUP_UPDATE, AppInboxType.CLIENT_SESSION_CONNECT]) {
-                registry.registerHandler({ type, handle: handleMutation });
+                registry.registerHandler({ type, writeQueuedCommand: handleMutation });
             }
         `);
 
@@ -97,11 +97,11 @@ describe('IDE causal navigation analyzer', () => {
             const handler = new GroupUpdateHandler();
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: async (input) => handler.handle(input)
+                writeQueuedCommand: async (input) => handler.handle(input)
             });
             registry.registerHandler({
                 type: AppInboxType.CLIENT_SESSION_CONNECT,
-                handle: handler.handle
+                writeQueuedCommand: handler.handle
             });
         `);
 
@@ -115,7 +115,7 @@ describe('IDE causal navigation analyzer', () => {
             const selectedType = AppInboxType.GROUP_UPDATE;
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: async (input) => handlers[selectedType](input)
+                writeQueuedCommand: async (input) => handlers[selectedType](input)
             });
         `);
 
@@ -573,7 +573,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -603,7 +603,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -643,7 +643,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -676,7 +676,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -696,7 +696,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -723,7 +723,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -751,7 +751,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -780,11 +780,11 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
             registry.registerHandler({
                 type: AppInboxType.CLIENT_SESSION_CONNECT,
-                handle: handleClientConnect
+                writeQueuedCommand: handleClientConnect
             });
         `);
 
@@ -814,7 +814,7 @@ describe('IDE causal navigation analyzer', () => {
                         }
                         registry.registerHandler({
                             type: AppInboxType.GROUP_UPDATE,
-                            handle: handleGroupUpdate
+                            writeQueuedCommand: handleGroupUpdate
                         });
                     `
                 )
@@ -878,7 +878,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -916,7 +916,7 @@ describe('IDE causal navigation analyzer', () => {
             }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: alias
+                writeQueuedCommand: alias
             });
         `);
 
@@ -933,7 +933,7 @@ describe('IDE causal navigation analyzer', () => {
             async function handleGroupUpdate(): Promise<unknown> { return edge0(); }
             registry.registerHandler({
                 type: AppInboxType.GROUP_UPDATE,
-                handle: handleGroupUpdate
+                writeQueuedCommand: handleGroupUpdate
             });
         `);
 
@@ -1047,7 +1047,7 @@ function genericRegistration(label = 'mutation'): string {
         ${registryContract}
         async function handle${label}(input: unknown): Promise<unknown> { return input; }
         for (const type of [AppInboxType.GROUP_UPDATE]) {
-            registry.registerHandler({ type, handle: handle${label} });
+            registry.registerHandler({ type, writeQueuedCommand: handle${label} });
         }
     `;
 }
@@ -1058,7 +1058,7 @@ function dynamicRegistration(): string {
         declare const handlers: Record<string, (input: unknown) => Promise<unknown>>;
         registry.registerHandler({
             type: AppInboxType.GROUP_UPDATE,
-            handle: async (input) => handlers[AppInboxType.GROUP_UPDATE](input)
+            writeQueuedCommand: async (input) => handlers[AppInboxType.GROUP_UPDATE](input)
         });
     `;
 }

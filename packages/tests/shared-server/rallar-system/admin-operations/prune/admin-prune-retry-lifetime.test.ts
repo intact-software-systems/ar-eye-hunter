@@ -22,12 +22,12 @@ import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry
 import {
     DEFAULT_RESOURCE_INBOX_RETRY_HORIZON_MS,
     DEFAULT_RESOURCE_INBOX_RETRY_POLICY,
-    RESOURCE_INBOX_RETRY_PROCESSING_MARGIN_MS,
+    RESOURCE_INBOX_RETRY_EXPIRY_MARGIN_MS,
     retryAfterAttempt
 } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 
 const NOW = 1_700_000_000_000;
-const RETRY_LIFETIME = DEFAULT_RESOURCE_INBOX_RETRY_HORIZON_MS + RESOURCE_INBOX_RETRY_PROCESSING_MARGIN_MS;
+const RETRY_LIFETIME = DEFAULT_RESOURCE_INBOX_RETRY_HORIZON_MS + RESOURCE_INBOX_RETRY_EXPIRY_MARGIN_MS;
 
 describe('admin prune retry lifetime', () => {
     it('gives every successor and pending result a complete 20-attempt retry horizon', () => {

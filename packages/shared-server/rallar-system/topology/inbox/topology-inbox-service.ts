@@ -122,31 +122,31 @@ export class TopologyInboxService {
             type: AppInboxType.TOPOLOGY_CONFIG_PUT,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: writeQueuedTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.registerHandler({
             type: AppInboxType.TOPOLOGY_CONFIG_DELETE,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: writeQueuedTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.registerHandler({
             type: AppInboxType.TOPOLOGY_OVERRIDE_PUT,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: writeQueuedTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.registerHandler({
             type: AppInboxType.TOPOLOGY_OVERRIDE_DELETE,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: writeQueuedTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.registerHandler({
             type: AppInboxType.TOPOLOGY_RECONFIGURE,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: writeQueuedTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.assertRegistrationComplete(TOPOLOGY_CONFIG_INBOX_TYPES);
     }

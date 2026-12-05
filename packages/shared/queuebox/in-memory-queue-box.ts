@@ -605,7 +605,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
         const candidates = this.getRetryExhaustionCandidates(
             new Set([EnqueuedType.APP_INBOX]),
             {
-                processingAttempts: workInput.maxAttempts,
+                maxAttempts: workInput.maxAttempts,
                 staleAfterMs: workInput.finalizationStaleAfterMs,
                 allowedTopicIds: workInput.allowedTopicIds
             },
@@ -620,10 +620,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
      */
     private *getRetryExhaustionCandidates(
         typeIds: ReadonlySet<string>,
-        criteria: Pick<
-            ResourceInboxFinalizationReservationOptions,
-            'processingAttempts' | 'staleAfterMs' | 'allowedTopicIds'
-        >,
+        criteria: Pick<ResourceInboxFinalizationReservationOptions, 'maxAttempts' | 'staleAfterMs' | 'allowedTopicIds'>,
         now: Temporal.Instant
     ): Generator<[ResourceEntryKeyString, ResourceEntry]> {
         const staleBefore = now.subtract({ milliseconds: criteria.staleAfterMs });
@@ -631,7 +628,7 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
             if (
                 !isExpiredResourceEntry(entry, now) &&
                 isResourceInboxTopicSelected(entry.key.topicId, criteria.allowedTopicIds) &&
-                entry.dequeueAudit.attempts >= criteria.processingAttempts &&
+                entry.dequeueAudit.attempts >= criteria.maxAttempts &&
                 entry.dequeueAudit.attempts < Number.MAX_SAFE_INTEGER &&
                 entry.dequeueAudit.startTs !== undefined &&
                 Temporal.Instant.compare(entry.dequeueAudit.startTs, staleBefore) <= 0

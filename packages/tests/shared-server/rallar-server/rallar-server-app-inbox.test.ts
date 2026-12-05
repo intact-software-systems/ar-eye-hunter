@@ -415,7 +415,7 @@ describe('public application AppInbox', () => {
                 }
                 return value;
             },
-            handle: async (command, context) =>
+            writeQueuedCommand: async (command, context) =>
                 await harness.inbox.commit(context, command.capturedAt ?? 0, async (transaction) => {
                     await transaction`update inventory set quantity = quantity - ${command.quantity}, revision = revision + 1 where warehouse = ${command.warehouse}`;
                 })
@@ -588,7 +588,7 @@ function registerStock(harness: Harness, decodeResult: (value: JsonWireValue, co
         },
         encodeResult: (result: JsonWireValue) => result,
         decodeResult,
-        handle: (command: StockCommand, context: AppInboxMessageContext<JsonWireValue>) => reserveStock(harness, command, context)
+        writeQueuedCommand: (command: StockCommand, context: AppInboxMessageContext<JsonWireValue>) => reserveStock(harness, command, context)
     });
 }
 

@@ -1,0 +1,332 @@
+import { expect, type Browser, type Page, type TestInfo } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { cpus, loadavg } from 'node:os';
+import { dirname } from 'node:path';
+
+import { roomBrowserTest, useIsolatedRoomPage, type IsolatedRoomPageRole } from '../room-browser-fixture.ts';
+import { openArenaOperations } from '../room-player-journey.ts';
+import {
+    computeDirectorSendRates,
+    type CapacityCountsTree,
+    type CapacitySample,
+    type DirectorFreshnessSample,
+    type DirectorSendRatesCapture
+} from './compute-director-send-rates.ts';
+import { startPageFrameCapture, type PageFrameCapture } from './director-frame-capture.ts';
+
+const DIRECTOR_TOPIC_ID = 'room.ar-eye-hunter.director';
+const POSE_LANE = 'rtc-game-input:input';
+const WINDOW_MS = 60_000;
+const ARRIVAL_GRACE_MS = 2_000;
+const ROOM_SIZES = [2, 3, 4, 6, 8];
+const ISOLATED_ROLES: readonly IsolatedRoomPageRole[] = [
+    'guest',
+    'third',
+    'fourth',
+    'fifth',
+    'sixth',
+    'seventh',
+    'eighth'
+];
+
+/**
+ * Measurement, not a gate: what AR Eye's director offers the RTC carrier's rate limiter and the WS server's send caps,
+ * and what each player's sockets then see. Every figure is read from outside the product: frames at the sockets and
+ * the server's admin capacity counts.
+ */
+roomBrowserTest('director send rates through the RTC limiter and the WS send caps', async ({ page, browser }) => {
+    roomBrowserTest.skip(
+        process.env.RALLAR_AR_EYE_DIRECTOR_SEND_RATES !== '1' || process.env.RALLAR_ARENA_FULL_STACK !== '1',
+        'Opt-in measurement on the local full stack.'
+    );
+    const playerCount = Number(process.env.RALLAR_DIRECTOR_SEND_RATES_PLAYERS ?? '2');
+    expect(ROOM_SIZES).toContain(playerCount);
+    roomBrowserTest.setTimeout(240_000 + playerCount * 30_000);
+    const testInfo = roomBrowserTest.info();
+    await useIsolatedPlayers(
+        { browser, testInfo, count: playerCount - 1, use: (others) => measure([page, ...others], testInfo) },
+        []
+    );
+});
+
+interface IsolatedPlayersInput {
+    browser: Browser;
+    testInfo: TestInfo;
+    count: number;
+    use: (pages: readonly Page[]) => Promise<void>;
+}
+
+async function useIsolatedPlayers(input: IsolatedPlayersInput, opened: readonly Page[]): Promise<void> {
+    if (opened.length === input.count) {
+        await input.use(opened);
+        return;
+    }
+    await useIsolatedRoomPage(
+        input.browser,
+        (page) => useIsolatedPlayers(input, [...opened, page]),
+        input.testInfo,
+        ISOLATED_ROLES[opened.length]!,
+        {}
+    );
+}
+
+async function measure(players: readonly Page[], testInfo: TestInfo): Promise<void> {
+    const startedAt = new Date().toISOString();
+    const loadAverageAtStart = loadavg();
+    const apiBaseUrl = `http://127.0.0.1:${process.env.RALLAR_ARENA_API_PORT ?? '8080'}`;
+    // A smaller canvas costs a software-rendered browser less per frame, so its pose loop can reach its 20 a second.
+    const viewport = toViewport(process.env.RALLAR_DIRECTOR_SEND_RATES_VIEWPORT);
+    const readCaptures = players.map((player, index) => startPageFrameCapture(player, index, DIRECTOR_TOPIC_ID));
+    const capacity = startCapacitySampling(apiBaseUrl);
+    try {
+        await enterOneRoom(players, requireBaseUrl(testInfo), viewport);
+        await startMatch(players);
+        const rtcReadyPeersAtStart = await Promise.all(players.map(readRtcReadyPeers));
+        const windowStartEpochMs = Math.ceil((Date.now() + 1_000) / 1_000) * 1_000;
+        const windowEndEpochMs = windowStartEpochMs + WINDOW_MS;
+        await waitUntil(windowStartEpochMs);
+        const freshness = await sampleFreshness(players.slice(1), windowEndEpochMs);
+        await waitUntil(windowEndEpochMs + ARRIVAL_GRACE_MS);
+        const rtcReadyPeersAtEnd = await Promise.all(players.map(readRtcReadyPeers));
+        const captures = await Promise.all(readCaptures.map((read) => read()));
+        const capture: DirectorSendRatesCapture = {
+            pageCount: players.length,
+            directorPageIndex: 0,
+            windowStartEpochMs,
+            windowEndEpochMs,
+            arrivalGraceMs: ARRIVAL_GRACE_MS,
+            poseLane: POSE_LANE,
+            frames: captures.flatMap((pageCapture) => pageCapture.frames),
+            lanes: captures.flatMap((pageCapture) => pageCapture.lanes),
+            nacks: captures.flatMap((pageCapture) => pageCapture.nacks),
+            capacity: capacity.samples,
+            freshness: freshness.map((sample) => ({ ...sample, pageIndex: sample.pageIndex + 1 }))
+        };
+        writeRunReport({
+            run: {
+                ...readMachineFacts(),
+                playerCount: players.length,
+                startedAt,
+                loadAverageAtStart,
+                viewport: viewport ?? 'project default',
+                windowStart: new Date(windowStartEpochMs).toISOString(),
+                windowEnd: new Date(windowEndEpochMs).toISOString(),
+                rtcReadyPeersAtStart,
+                rtcReadyPeersAtEnd
+            },
+            figures: computeDirectorSendRates(capture),
+            captureSummary: toCaptureSummary(captures),
+            capacitySamples: capacity.samples.length,
+            capacityReadFailures: capacity.failures
+        }, testInfo);
+    }
+    finally {
+        capacity.stop();
+    }
+}
+
+/** Every player registers, the first opens a room, and the others join it. */
+async function enterOneRoom(
+    players: readonly Page[],
+    spaBaseUrl: string,
+    viewport: { width: number; height: number; } | undefined
+): Promise<void> {
+    const runId = crypto.randomUUID().slice(0, 6);
+    for (const [index, player] of players.entries()) {
+        player.setDefaultTimeout(30_000);
+        if (viewport !== undefined) {
+            await player.setViewportSize(viewport);
+        }
+        await registerHunter(player, spaBaseUrl, `rate-${runId}-${index}`);
+    }
+    const [director, ...others] = players as [Page, ...Page[]];
+    await director.getByRole('button', { name: 'New Arena', exact: true }).click();
+    const roomRow = director.locator('.room-row.active');
+    await expect(roomRow).toHaveAttribute('data-room-id', /.+/);
+    const roomId = await roomRow.getAttribute('data-room-id');
+    for (const other of others) {
+        await other.getByRole('button', { name: 'Quick Join', exact: true }).click();
+        await expect(other.locator('.room-row.active')).toHaveAttribute('data-room-id', roomId!);
+    }
+}
+
+/** The first player takes the director's seat and starts a three-minute match that every page then shows. */
+async function startMatch(players: readonly Page[]): Promise<void> {
+    const [director, ...others] = players as [Page, ...Page[]];
+    await appointDirector(director);
+    await director.getByRole('button', { name: '3m', exact: true }).click();
+    for (const player of players) {
+        await expect(player.locator('.match-panel strong')).toHaveText(/^[0-3]:\d{2}$/, { timeout: 30_000 });
+    }
+    for (const other of others) {
+        await other.getByRole('button', { name: 'Diag', exact: true }).click();
+    }
+}
+
+function readMachineFacts() {
+    return {
+        commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+        loadAverageAtEnd: loadavg(),
+        cpus: cpus().length,
+        rendering: process.env.RALLAR_DIRECTOR_SEND_RATES_GPU === '1' ? 'hardware' : 'software'
+    };
+}
+
+function toViewport(value: string | undefined): { width: number; height: number; } | undefined {
+    const match = /^(\d+)x(\d+)$/.exec(value ?? '');
+    return match ? { width: Number(match[1]), height: Number(match[2]) } : undefined;
+}
+
+function requireBaseUrl(testInfo: TestInfo): string {
+    const baseUrl = testInfo.project.use.baseURL;
+    if (!baseUrl) {
+        throw new Error('The director send-rates project needs the configured SPA base URL.');
+    }
+    return baseUrl;
+}
+
+async function registerHunter(page: Page, spaBaseUrl: string, username: string): Promise<void> {
+    await page.goto(spaBaseUrl);
+    await openArenaOperations(page);
+    await page.getByRole('button', { name: 'Register', exact: true }).click();
+    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('Display name', { exact: true }).fill(username);
+    await page.getByLabel('Password', { exact: true }).fill('Director-rates-123!');
+    await page.getByRole('button', { name: 'Create Hunter', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Quick Join', exact: true })).toBeVisible();
+}
+
+async function appointDirector(director: Page): Promise<void> {
+    const appoint = director.getByRole('button', { name: 'Appoint this SPA', exact: true });
+    const start = director.getByRole('button', { name: '3m', exact: true });
+    // The host's own automatic appointment can land between the enabled check and the click.
+    await expect(async () => {
+        if (await appoint.isEnabled()) {
+            await appoint.click({ timeout: 1_000 });
+        }
+        await expect(start).toBeEnabled({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+}
+
+async function readRtcReadyPeers(page: Page): Promise<string | null> {
+    return await page.locator('[data-arena-rtc-ready-peers]').first().getAttribute('data-arena-rtc-ready-peers');
+}
+
+async function waitUntil(epochMs: number): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, epochMs - Date.now())));
+}
+
+/** Reads each other page's diagnostics Director rows once a second; page indexes here count from the first other. */
+async function sampleFreshness(others: readonly Page[], untilEpochMs: number): Promise<DirectorFreshnessSample[]> {
+    const samples: DirectorFreshnessSample[] = [];
+    for (let next = Date.now(); next < untilEpochMs; next += 1_000) {
+        await waitUntil(next);
+        const read = await Promise.all(others.map(async (other, pageIndex) => {
+            const rows = await other.locator('.diagnostics-section').filter({ hasText: 'Director' }).first()
+                .locator('.diagnostics-row').allInnerTexts();
+            return toFreshnessSample(pageIndex, Date.now(), rows);
+        }));
+        samples.push(...read);
+    }
+    return samples;
+}
+
+function toFreshnessSample(pageIndex: number, atEpochMs: number, rows: readonly string[]): DirectorFreshnessSample {
+    const value = (label: string) => rows.find((row) => row.startsWith(label))?.slice(label.length).trim();
+    const heartbeat = /^(\d+) ms ago$/.exec(value('Heartbeat') ?? '');
+    return {
+        pageIndex,
+        atEpochMs,
+        fresh: value('Fresh') === 'yes',
+        heartbeatAgeMs: heartbeat ? Number(heartbeat[1]) : undefined
+    };
+}
+
+/** Reads the server's capacity counts once a second as the demo admin, from before the players arrive. */
+function startCapacitySampling(apiBaseUrl: string) {
+    const samples: CapacitySample[] = [];
+    let failures = 0;
+    let auth: { clientId: string; header: string; } | undefined;
+    let stopped = false;
+    const readOnce = async (): Promise<void> => {
+        auth ??= await logInAdmin(apiBaseUrl);
+        const response = await fetch(`${apiBaseUrl}/api/admin/operations/realtime`, {
+            headers: { Authorization: auth.header, 'x-client-id': auth.clientId }
+        });
+        if (!response.ok) {
+            auth = response.status === 401 ? undefined : auth;
+            throw new Error(`Admin realtime read answered ${response.status}.`);
+        }
+        const body = await response.json() as { almCapacity?: { counts?: CapacityCountsTree; }; };
+        if (body.almCapacity?.counts === undefined) {
+            throw new Error('Admin realtime read carries no almCapacity.counts.');
+        }
+        samples.push({ atEpochMs: Date.now(), counts: body.almCapacity.counts });
+    };
+    const loop = async (): Promise<void> => {
+        while (!stopped) {
+            const next = Date.now() + 1_000;
+            await readOnce().catch(() => {
+                failures += 1;
+            });
+            await waitUntil(next);
+        }
+    };
+    void loop();
+    return {
+        samples,
+        get failures() {
+            return failures;
+        },
+        stop: () => {
+            stopped = true;
+        }
+    };
+}
+
+async function logInAdmin(apiBaseUrl: string): Promise<{ clientId: string; header: string; }> {
+    const response = await fetch(`${apiBaseUrl}/api/auth/login/requests/director-rates-${crypto.randomUUID()}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'admin' })
+    });
+    if (!response.ok) {
+        throw new Error(`Admin login answered ${response.status}.`);
+    }
+    const body = await response.json() as { clientId: string; accessToken: string; };
+    return { clientId: body.clientId, header: `Bearer ${body.accessToken}` };
+}
+
+function toCaptureSummary(captures: readonly PageFrameCapture[]) {
+    return captures.map((pageCapture, pageIndex) => ({
+        pageIndex,
+        directorFrames: computeTotals(
+            pageCapture.frames.map((
+                frame
+            ) => [`${frame.carrier} ${frame.direction} ${frame.kind}`, 1, frame.frameBytes])
+        ),
+        lanes: computeTotals(
+            pageCapture.lanes.map((lane) => [`${lane.lane} ${lane.direction}`, lane.frames, lane.bytes])
+        ),
+        overloadedNacks: pageCapture.nacks.length,
+        samples: pageCapture.samples
+    }));
+}
+
+function computeTotals(
+    entries: readonly (readonly [key: string, frames: number, bytes: number])[]
+): Record<string, { frames: number; bytes: number; }> {
+    const totals: Record<string, { frames: number; bytes: number; }> = {};
+    for (const [key, frames, bytes] of entries) {
+        const total = totals[key] ?? { frames: 0, bytes: 0 };
+        totals[key] = { frames: total.frames + frames, bytes: total.bytes + bytes };
+    }
+    return totals;
+}
+
+function writeRunReport(report: object, testInfo: TestInfo): void {
+    const path = process.env.RALLAR_DIRECTOR_SEND_RATES_OUT ?? testInfo.outputPath('director-send-rates.json');
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify(report, null, 2));
+}

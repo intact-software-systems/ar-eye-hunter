@@ -118,7 +118,7 @@ describe('PSqlQueueBox reservation claim', () => {
             statusIds: new Set([EntityStatus.RETRY]),
             reservationInput: { maxToReserve: 1, maxAttempts: 2 }
         })).values();
-        const started = await repository.reservations.startProcessingEntity(
+        const started = await repository.reservations.reserveEntry(
             (await repository.entries.findByKey({ topicId: 'app-inbox.test', resourceId: 'by-start', contextId: 'context-1' }))!,
             2
         );

@@ -52,7 +52,7 @@ describe('AppInbox phase timing executor counters', () => {
                 type: AppInboxType.GROUP_CREATE,
                 decodeCommand: (value) => value,
                 encodeResult: (result) => result,
-                handle: async (_command, context) => {
+                writeQueuedCommand: async (_command, context) => {
                     await database.sql`select 'handler read'`;
                     return await commit(writer, context, { accepted: true });
                 }

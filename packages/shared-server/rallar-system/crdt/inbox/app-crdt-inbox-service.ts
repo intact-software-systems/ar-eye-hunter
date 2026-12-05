@@ -146,31 +146,31 @@ export class AppCrdtInboxService {
             type: AppInboxType.CRDT_UPDATE_APPEND,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_PROJECTION_REBUILD,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_SNAPSHOT_COMPACT,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_LIFECYCLE_UPDATE,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_ERASE,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.assertRegistrationComplete(CRDT_MUTATION_INBOX_TYPES);
     }

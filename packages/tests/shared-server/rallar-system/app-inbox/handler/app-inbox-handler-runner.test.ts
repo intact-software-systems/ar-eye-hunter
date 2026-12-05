@@ -154,7 +154,7 @@ describe('AppInboxHandlerRunner registered handler finalization', () => {
                 return { requestId: value.requestId };
             },
             encodeResult: (result) => ({ status: result.outcome, source: 'handler' }),
-            handle: async () => ({ outcome: 'accepted' as const })
+            writeQueuedCommand: async () => ({ outcome: 'accepted' as const })
         });
 
         const pending = harness.service.enqueueAndWait(harness.enqueue);
@@ -175,7 +175,7 @@ describe('AppInboxHandlerRunner registered handler finalization', () => {
                 throw new TypeError('Group create command is invalid');
             },
             encodeResult: (result) => result,
-            handle: async () => {
+            writeQueuedCommand: async () => {
                 domainMutationStarted = true;
                 return { status: 'unexpected' as const };
             }
@@ -416,7 +416,7 @@ describe('AppInboxHandlerRunner claim invariants', () => {
             ...claim.input,
             registration: {
                 ...claim.input.registration,
-                handle: async (_command, context) => {
+                writeQueuedCommand: async (_command, context) => {
                     const completionInput = {
                         ...claim.writer.readCompletionFacts(context),
                         status: EntityStatus.COMPLETED,
@@ -449,7 +449,7 @@ describe('AppInboxHandlerRunner claim invariants', () => {
                 ...claim.input,
                 registration: {
                     ...claim.input.registration,
-                    handle: async () => {
+                    writeQueuedCommand: async () => {
                         nowEpochMs += handlerDurationMs;
                         return { status: 'accepted' };
                     }
@@ -476,7 +476,7 @@ describe('AppInboxHandlerRunner trace on its timing lines', () => {
 
         await claim.runner.run({
             ...claim.input,
-            registration: { ...claim.input.registration, handle: async () => ({ status: 'accepted' }) }
+            registration: { ...claim.input.registration, writeQueuedCommand: async () => ({ status: 'accepted' }) }
         });
 
         expect(claim.timing.map(({ component, operation, traceId }) => ({ component, operation, traceId }))).toEqual([
@@ -493,7 +493,7 @@ describe('AppInboxHandlerRunner trace on its timing lines', () => {
             ...claim.input,
             registration: {
                 ...claim.input.registration,
-                handle: async () => await Promise.reject(new Error('retryable test failure'))
+                writeQueuedCommand: async () => await Promise.reject(new Error('retryable test failure'))
             }
         }).catch(() => undefined);
 
@@ -510,7 +510,7 @@ describe('AppInboxHandlerRunner trace on its timing lines', () => {
             ...claim.input,
             registration: {
                 ...claim.input.registration,
-                handle: async () => {
+                writeQueuedCommand: async () => {
                     nowEpochMs += 60_001;
                     return { status: 'accepted' };
                 }
@@ -534,7 +534,7 @@ describe('AppInboxHandlerRunner attempt deadline', () => {
             ...claim.input,
             registration: {
                 ...claim.input.registration,
-                handle: () => {
+                writeQueuedCommand: () => {
                     started.resolve();
                     return new Promise<never>(() => undefined);
                 }
@@ -564,7 +564,7 @@ describe('AppInboxHandlerRunner attempt deadline', () => {
             ...claim.input,
             registration: {
                 ...claim.input.registration,
-                handle: () => {
+                writeQueuedCommand: () => {
                     started.resolve();
                     return new Promise<never>(() => undefined);
                 }
@@ -588,7 +588,7 @@ describe('AppInboxHandlerRunner attempt deadline', () => {
             ...claim.input,
             registration: {
                 ...claim.input.registration,
-                handle: async (_command, context) => {
+                writeQueuedCommand: async (_command, context) => {
                     started.resolve();
                     await writeAllowed.promise;
                     const completionInput = {
@@ -741,7 +741,7 @@ function createDirectRunnerClaim(
         type: AppInboxType.GROUP_CREATE,
         decodeCommand: (value) => value,
         encodeResult: (result) => result,
-        handle: async () => null
+        writeQueuedCommand: async () => null
     };
     return {
         harness,

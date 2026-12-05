@@ -324,7 +324,7 @@ function hasOwnerDispatch({
             return false;
         }
         const typeArgument = readObjectPropertyValue(registration, 'type');
-        const handler = readObjectCallback(registration, 'handle');
+        const handler = readObjectCallback(registration, 'writeQueuedCommand');
         const exactType = matchesMarker(typeArgument ?? call, application ? `'${type}'` : `AppInboxType.${type}`);
         const loopType = !application && !!typeArgument &&
             hasLiveAppInboxRegistration(program, filePath, call, typeArgument, type, loadProgram);
