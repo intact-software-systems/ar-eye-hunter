@@ -17,8 +17,8 @@ import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import {
     AppInboxType,
-    type AppInboxEnqueue,
-    type AppInboxExecutionMetadata
+    type AppInboxAttemptMetadata,
+    type AppInboxEnqueue
 } from '../../app-inbox/app-inbox-contracts.ts';
 import { toUnavailableAppInboxFailure, type AppInboxFailure } from '../../app-inbox/app-inbox-failure.ts';
 import {
@@ -251,7 +251,7 @@ export class AppAdminInboxService {
 
     private async pruneExpiredCommand(
         value: AdminPruneCommand,
-        context: AppInboxExecutionMetadata
+        context: AppInboxAttemptMetadata
     ): Promise<AdminPruneEnqueueResult> {
         const command = decodeAdminPruneCommand(value);
         assertAdminPruneQueueIdentity(command, context);
@@ -284,7 +284,7 @@ export class AppAdminInboxService {
 
     private async read(
         command: AdminPruneCommand,
-        context: AppInboxExecutionMetadata
+        context: AppInboxAttemptMetadata
     ): Promise<AdminPruneRead> {
         const nowEpochMs = this.config.appInbox.nowEpochMs?.() ?? Date.now();
         const countPairs = ADMIN_PRUNE_EXPIRED_CATEGORIES.map(async (category) => {
