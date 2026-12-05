@@ -22,9 +22,10 @@ export namespace ComputeRallarCrdtUpdateRefusal {
 
 /**
  * The refusal of a local update whose send the page's message dispatch would refuse as oversized: the update is the
- * send's payload, counted as the dispatch counts it, against the smaller of the update topic's declared limit and the
- * page's own. The page's own limit is the only one that applies before the page read a topic policy, and to a document
- * that no live carrier sends, so no topic's limit binds it.
+ * send's payload, serialized as the message's resource is and counted in the UTF-8 bytes both of the dispatch's
+ * checks count, against the smaller of the update topic's declared limit and the page's own. The page's own limit is
+ * the only one that applies before the page read a topic policy, and to a document that no live carrier sends, so no
+ * topic's limit binds it.
  */
 export function computeRallarCrdtUpdateRefusal(
     input: ComputeRallarCrdtUpdateRefusal.Input
