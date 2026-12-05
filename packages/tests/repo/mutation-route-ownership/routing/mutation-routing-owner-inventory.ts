@@ -42,8 +42,8 @@ export const MUTATION_ROUTE_OWNER_DISPATCH_PATHS = {
     'TemporaryEventService.createGuestEvent': 'createGuestEvent',
     'TemporaryEventService.writeQueuedCommand': 'writeQueuedCommand',
     'TemporaryEventService.settle': 'settle',
-    handleGroupMove: 'handleGroupMove',
-    expireGroupMove: 'expireGroupMove',
+    writeQueuedGroupMove: 'writeQueuedGroupMove',
+    writeQueuedGroupMoveDeadline: 'writeQueuedGroupMoveDeadline',
     'AppAdminInboxService.pruneExpiredCommand': 'pruneExpiredCommand',
     'AuthInboxHandler.writeQueuedAuthMutation': 'authInboxHandler.writeQueuedAuthMutation',
     'AppClientInboxService.writeQueuedAuthorisedWsConnect': 'writeQueuedAuthorisedWsConnect',
@@ -81,7 +81,7 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         enqueueSource: 'groupMove',
         enqueueMarker: 'writeGroupMove',
         ownerSource: 'groupMove',
-        owner: 'handleGroupMove',
+        owner: 'writeQueuedGroupMove',
         familyRegistrationMarker: 'registerGroupMoveRoutes',
         rootSource: 'groupRoot',
         constructionRootMarker: 'registerGroupStateRoutes'
@@ -95,7 +95,7 @@ export const MUTATION_ROUTE_INVENTORY_ROWS: readonly MutationRouteInventoryRow[]
         enqueueSource: 'groupMoveDeadline',
         enqueueMarker: 'input.enqueue',
         ownerSource: 'groupMove',
-        owner: 'expireGroupMove'
+        owner: 'writeQueuedGroupMoveDeadline'
     },
     {
         transport: 'HTTP',
