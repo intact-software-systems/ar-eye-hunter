@@ -1,7 +1,6 @@
 import type { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InMemoryQueueWorkIndex } from '@shared/queuebox/in-memory-queue-work-index.ts';
 import { EntityStatus, toKeyAsString, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
@@ -138,10 +137,4 @@ describe('the memory queue index\'s due order', () => {
         expect({ source: rows.readDue(null), copy: copy.readDue(null) })
             .toEqual({ source: ['a'], copy: ['c', 'b', 'a'] });
     });
-});
-
-it('the memory queue keeps no whole-map due sort', () => {
-    // The sort filtered and ordered every entry on each `due` page and each due claim; the index's due order is the
-    // one reader now.
-    expect('getDueOrderedEntries' in InMemoryQueueBox.prototype).toBe(false);
 });

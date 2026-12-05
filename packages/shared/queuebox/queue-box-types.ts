@@ -55,11 +55,12 @@ export interface ResourceInboxWorkPage {
     /** A full page may require one final empty read to discover the end. */
     readonly nextCursor: ResourceInboxWorkPage.Cursor | null;
     /**
-     * Set when a `due` page stopped at its bound of expired rows (`resource-inbox-claim-order.ts`) before it was
-     * full: the due instant of the row it stopped at. The page shows no row behind it, none of which is due earlier,
-     * and a claim removes the expired rows in the way once they are due, so a reader takes the instant as the
-     * earliest time the type and status may hold work the page did not show, and reads again then. Null when the
-     * page did not stop there: always on a `key` page and on PostgreSQL.
+     * Set when a `due` page of NEW or RETRY rows stopped at its bound of expired rows
+     * (`resource-inbox-claim-order.ts`) before it was full: the due instant of the row it stopped at. The page shows
+     * no row behind it, none of which is due earlier, and a claim removes the expired rows in the way once they are
+     * due, so a reader takes the instant as the earliest time the type and status may hold work the page did not
+     * show, and reads again then. Null when the page did not stop there: always on a `key` page, on a page of
+     * another status and on PostgreSQL.
      */
     readonly expiredBoundDueTs: Temporal.Instant | null;
 }

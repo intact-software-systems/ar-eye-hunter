@@ -8,7 +8,12 @@ import {
     RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST,
     toResourceEntryDueInstant
 } from '../resource-inbox/resource-inbox-claim-order.ts';
-import { isExpiredResourceEntry, type EntityStatus, type ResourceEntry } from '../ResourceEntry.ts';
+import {
+    isExpiredResourceEntry,
+    NEW_AND_RETRY_STATUSES,
+    type EntityStatus,
+    type ResourceEntry
+} from '../ResourceEntry.ts';
 
 export namespace InMemoryQueueDueRead {
     /** The memory queue as one read sees it: its work index, its entry map and its clock's now. */
@@ -33,7 +38,8 @@ export namespace InMemoryQueueDueRead {
 
 /**
  * A `due` page: the earliest live rows of the request's type and status in due order, due yet or not, as far as the
- * page's bound of expired rows.
+ * page's bound of expired rows. Only a page of a status a claim reads keeps the bound: no claim removes the expired
+ * rows of another.
  */
 export function readInMemoryQueueDuePage(
     source: InMemoryQueueDueRead.Source,
@@ -41,12 +47,15 @@ export function readInMemoryQueueDuePage(
 ): ResourceInboxWorkPage {
     const entries: ResourceEntry[] = [];
     const read = { typeIds: [request.typeId], statusIds: [request.status], nextTimeAtOrBefore: null };
+    const maxExpiredCount = NEW_AND_RETRY_STATUSES.has(request.status)
+        ? RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST
+        : Infinity;
     let expiredCount = 0;
     for (const { key } of source.index.readDue(read)) {
         const entry = source.entries.get(key)!;
         if (isExpiredResourceEntry(entry, source.now)) {
             expiredCount += 1;
-            if (expiredCount === RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST) {
+            if (expiredCount === maxExpiredCount) {
                 return { entries, nextCursor: null, expiredBoundDueTs: toResourceEntryDueInstant(entry) };
             }
         }

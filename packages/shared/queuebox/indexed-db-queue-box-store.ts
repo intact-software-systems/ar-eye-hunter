@@ -169,7 +169,8 @@ interface StoredQueueWorkIndexes {
 
 /**
  * A `due` page's live rows: every pending row is in the due index; a row of any other status has no next time, so it
- * ties and keeps key order.
+ * ties and keeps key order. Only a page of pending rows keeps the bound of expired rows: no claim removes the expired
+ * rows of another status.
  */
 async function readStoredQueueDuePage(
     indexes: StoredQueueWorkIndexes,
@@ -178,9 +179,10 @@ async function readStoredQueueDuePage(
 ): Promise<StoredQueueWorkPage> {
     const isExpired = (stored: StoredResourceEntry) => isStoredQueueEntryExpired(stored, now);
     const isLive = (stored: StoredResourceEntry) => !isExpired(stored);
+    const isPending = NEW_AND_RETRY_STATUSES.has(request.status);
     const read = await readCountedIndexedDbEntries({
         readNext: (after, maxToRead) =>
-            NEW_AND_RETRY_STATUSES.has(request.status)
+            isPending
                 ? readNextIndexedDbDueEntries({
                     index: indexes.due,
                     typeId: request.typeId,
@@ -198,7 +200,7 @@ async function readStoredQueueDuePage(
         maxToReadFirst: request.maxToRead,
         allowedTopicIds: undefined,
         isCounted: isLive,
-        isBounded: isExpired
+        isBounded: (stored) => isPending && isExpired(stored)
     });
     return {
         entries: read.entries.filter(isLive),

@@ -88,11 +88,11 @@ afterEach(() => {
 
 describe.each(LANE_STORES)('the outbound lane behind expired rows of its work type on the %s store', (_store, createStores) => {
     it('delivers a message queued behind 600 expired rows', async () => {
-        // Pins the bound's liveness: a claim removes 256 expired rows and takes nothing, and the page the lane reads
-        // next stops at 256 more and shows no row. Were that page's bound not a ready time, the lane would rest with
-        // the message still queued behind the rows left: so it does on IndexedDB, while the memory lane claims
-        // again as it admits. Every expired row is due before the message's send. The admission runs the first
-        // batch itself, and the clock is the real one because an admission reads it.
+        // The bound must not cost the delivery an unbounded claim made: a claim removes 256 expired rows and takes
+        // nothing, and the page the lane reads next stops at 256 more and shows no row. On IndexedDB the lane would
+        // rest with the message still queued were that page's bound not a ready time; the memory lane claims again
+        // as it admits, so there the case holds without it. Every expired row is due before the message's send. The
+        // admission runs the first batch itself, and the clock is the real one because an admission reads it.
         const stores = createStores();
         const nowMs = Date.now();
         for (let index = 0; index < 600; index += 1) {

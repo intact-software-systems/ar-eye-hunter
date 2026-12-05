@@ -268,5 +268,46 @@ export function describeQueueDueOrderExpiredReadBoundCases(storeName: string, cr
                 atBound: { claimed: [], left: 45 }
             });
         });
+
+        it('a claim stopped at one status\'s bound takes no row of another status due after the row it stopped at', async () => {
+            // Pins what a claim at its bound takes: only rows due at or before the earliest row it stopped at. The
+            // NEW row behind the 300 expired rows is due before the RETRY row, so a claim that took the RETRY row
+            // while the NEW rows were still unread would take a later row in place of an earlier one.
+            const queue = await createQueueWithClock('expired-across-statuses', () => DUE_NOW);
+            for (let index = 0; index < 300; index += 1) {
+                await queue.enqueue(createDueEntry(`a-expired-${String(index).padStart(3, '0')}`, {
+                    nextTs: DUE_NOW.subtract({ seconds: 1_000 - index }),
+                    expiryTs: EXPIRED_AT
+                }));
+            }
+            await queue.enqueue(createDueEntry('b-new-live', { nextTs: DUE_NOW.subtract({ seconds: 500 }) }));
+            await queue.enqueue(createDueEntry('c-retry-live', { nextTs: DUE_NOW.subtract({ seconds: 1 }), status: EntityStatus.RETRY, attempts: 1 }));
+            const claim = { typeIds: new Set([DUE_TYPE_ID]), maxToReserve: 16 };
+
+            const claimedFirst = await claimDue(queue, claim);
+            const claimedNext = await claimDue(queue, claim);
+
+            expect({ first: toResourceIds(claimedFirst), next: toResourceIds(claimedNext) })
+                .toEqual({ first: [], next: ['b-new-live', 'c-retry-live'] });
+        });
+
+        it('a due page of a status no claim reads keeps no bound: it reads past every expired row', async () => {
+            // The bound's instant is when a claim removes the expired rows in the way. No claim reads a reserved
+            // row, so a bound on this page would hide the live row behind it for good.
+            const queue = await createQueueWithClock('expired-reserved', () => DUE_NOW);
+            for (let index = 0; index < 300; index += 1) {
+                await queue.enqueue(createDueEntry(`a-expired-${String(index).padStart(3, '0')}`, {
+                    nextTs: undefined,
+                    status: EntityStatus.RESERVED,
+                    expiryTs: EXPIRED_AT
+                }));
+            }
+            await queue.enqueue(createDueEntry('b-live', { nextTs: undefined, status: EntityStatus.RESERVED }));
+
+            const page = await readDuePage(queue, EntityStatus.RESERVED);
+
+            expect({ ids: toResourceIds(page.entries), bound: page.expiredBoundDueTs })
+                .toEqual({ ids: ['b-live'], bound: null });
+        });
     });
 }

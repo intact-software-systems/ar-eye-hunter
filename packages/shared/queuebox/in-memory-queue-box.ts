@@ -295,8 +295,11 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
     private applyEntries(
         entries: readonly (readonly [string, ResourceEntry | undefined])[]
     ): SynchronousNotifications.Publication {
+        // A batch that names a key twice writes its last entry: the index is told the row the map still holds, so it
+        // can place a key once only.
+        const written = new Map(entries);
         const workIndex = this.workIndex.clone();
-        for (const [key, entry] of entries) {
+        for (const [key, entry] of written) {
             if (entry === undefined) {
                 workIndex.remove(key, this.data.get(key));
             }
@@ -304,8 +307,8 @@ export class InMemoryQueueBox implements QueueBoxResourceEntryRepository {
                 workIndex.replace(key, this.data.get(key), entry);
             }
         }
-        const publication = this.changes.capture(entries.map(([key]) => key));
-        for (const [key, entry] of entries) {
+        const publication = this.changes.capture([...written.keys()]);
+        for (const [key, entry] of written) {
             if (entry === undefined) {
                 this.data.delete(key);
             }
