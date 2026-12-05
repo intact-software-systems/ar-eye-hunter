@@ -1,17 +1,11 @@
+import { observeRoomReadLifecycle } from './observe-room-read-lifecycle.ts';
+import { RoomPurgeWakeup } from './room-purge-wakeup.ts';
+import { explicitRoomRef, readObservedRoom, readObservedRoomDelta, validateReadRevision, type ObservedRoomMetadata } from './observed-room.ts';
+import { isRetryableApiViewFailure } from '../api/read-api-view.ts';
 import { toExponentialBackoffMs } from '@shared/resilience/ComputeAsyncTask.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { ApiHttpError } from '../api/http-error.ts';
-import { isRetryableApiViewFailure } from '../api/read-api-view.ts';
 import { notifyListener } from '../messages/rallar-listener-delivery.ts';
-import { observeRoomReadLifecycle } from './observe-room-read-lifecycle.ts';
-import {
-    explicitRoomRef,
-    readObservedRoom,
-    readObservedRoomDelta,
-    validateReadRevision,
-    type ObservedRoomMetadata
-} from './observed-room.ts';
-import { RoomPurgeWakeup } from './room-purge-wakeup.ts';
 
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { CreateBrowserRallarRoomsInput } from '../rooms/browser-rallar-rooms.ts';
@@ -21,10 +15,7 @@ import { captureRoomSession } from '../rooms/room-session-fence.ts';
 interface WatchRoomRevisionInput<T> extends Pick<RallarRoomEventOptions, 'eventTypes'> {
     readonly room: GroupRef;
     readonly services: Pick<CreateBrowserRallarRoomsInput, 'requireSession' | 'ws' | 'auth' | 'roomEvents'>;
-    subscribeInvalidation?(
-        room: GroupRef,
-        invalidate: (reason: 'program-changed' | 'access-changed') => void
-    ): () => void;
+    subscribeInvalidation?(room: GroupRef, invalidate: (reason: 'program-changed' | 'access-changed') => void): () => void;
     readonly signal?: AbortSignal;
     readEarliestServerEpochMs?(): number | undefined;
     read?(room: GroupRef, signal: AbortSignal): Promise<ObservedRoomMetadata>;
@@ -88,9 +79,7 @@ export function watchRoomRevision<T extends { readonly revision: number; }>(
         const readSignal = AbortSignal.any([attempt.signal, AbortSignal.timeout(15_000)]);
         try {
             fence.assertCurrent();
-            group = input.read
-                ? await input.read(room, readSignal)
-                : await readObservedRoom(room, requireSession, readSignal);
+            group = input.read ? await input.read(room, readSignal) : await readObservedRoom(room, requireSession, readSignal);
             next = input.project(group);
             validateReadRevision(next, observed, announcedRevision, input.regresses);
         }
@@ -119,9 +108,7 @@ export function watchRoomRevision<T extends { readonly revision: number; }>(
             queued = false;
             announcedRevision = 0;
             publish('stale', null);
-            if (!signal.aborted) {
-                input.onDenied?.(error);
-            }
+            if (!signal.aborted) input.onDenied?.(error);
             return;
         }
         publish('stale');
@@ -148,12 +135,7 @@ export function watchRoomRevision<T extends { readonly revision: number; }>(
         }
         wake();
     }) ?? roomEvents.onEvent((_event, message) => {
-        const announced = readObservedRoomDelta(
-            message,
-            room,
-            input.project,
-            Math.max(announcedRevision, observed?.revision ?? 0)
-        );
+        const announced = readObservedRoomDelta(message, room, input.project, Math.max(announcedRevision, observed?.revision ?? 0));
         if (!announced) {
             return;
         }
