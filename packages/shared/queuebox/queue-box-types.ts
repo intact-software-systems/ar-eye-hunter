@@ -89,7 +89,7 @@ export type ResourceInboxFairnessReservationInput =
 export interface ResourceInboxFinalizationReservationOptions {
     /** Absent permits every topic; an empty set permits none. */
     readonly allowedTopicIds?: ReadonlySet<string>;
-    readonly processingAttempts: number;
+    readonly maxAttempts: number;
     readonly maxToReserve: number;
     readonly staleAfterMs: number;
 }
@@ -317,8 +317,8 @@ export function toSaturatedResourceInboxFairnessScanBudget(
 export function toResourceInboxFinalizationReservationOptions(
     input: ResourceInboxFinalizationReservationOptions
 ): ResourceInboxFinalizationReservationOptions {
-    if (!Number.isSafeInteger(input.processingAttempts) || input.processingAttempts < 1) {
-        throw new Error('processingAttempts must be a positive safe integer');
+    if (!Number.isSafeInteger(input.maxAttempts) || input.maxAttempts < 1) {
+        throw new Error('maxAttempts must be a positive safe integer');
     }
     if (!Number.isSafeInteger(input.maxToReserve) || input.maxToReserve < 0) {
         throw new Error('maxToReserve must be a non-negative safe integer');

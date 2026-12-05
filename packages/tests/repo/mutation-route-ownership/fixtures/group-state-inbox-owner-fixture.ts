@@ -15,7 +15,7 @@ export class GroupStateInboxService {
                 type,
                 decodeCommand: (value) => value,
                 encodeResult: (result) => result,
-                handle: async (_command, context) =>
+                writeQueuedCommand: async (_command, context) =>
                     await this.groupStateInboxHandler.writeQueuedGroupStateMutation(context)
             });
         }
@@ -23,7 +23,7 @@ export class GroupStateInboxService {
             type: AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP,
             decodeCommand: (value) => value,
             encodeResult: (result) => result,
-            handle: async (payload, context) =>
+            writeQueuedCommand: async (payload, context) =>
                 await writeGroupSessionCleanup({ payload, context })
         });
     }

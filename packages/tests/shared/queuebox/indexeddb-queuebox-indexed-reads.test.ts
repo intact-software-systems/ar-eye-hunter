@@ -317,7 +317,7 @@ describe('IndexedDbQueueBox indexed reads', () => {
         }));
 
         const finalized = await queue.reserveRetryExhaustionFinalizations(new Set([typeId]), {
-            processingAttempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts,
+            maxAttempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts,
             maxToReserve: 1,
             staleAfterMs: 10_000
         });
@@ -352,7 +352,7 @@ describe('IndexedDbQueueBox indexed reads', () => {
         const timeoutReads = getAllSpy.mock.calls.map(([, count]) => count);
         getAllSpy.mockClear();
         const finalized = await queue.reserveRetryExhaustionFinalizations(new Set([typeId]), {
-            processingAttempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts,
+            maxAttempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts,
             maxToReserve: 4,
             staleAfterMs: 10_000
         });

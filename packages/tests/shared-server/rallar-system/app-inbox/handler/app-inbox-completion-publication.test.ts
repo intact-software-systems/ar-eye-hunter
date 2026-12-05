@@ -130,7 +130,7 @@ describe('Committed AppInbox completion publication', () => {
             type: AppInboxType.GROUP_CREATE,
             decodeCommand: (value) => value,
             encodeResult: (value) => value,
-            handle: async () => ({ accepted: true })
+            writeQueuedCommand: async () => ({ accepted: true })
         });
         let returned = false;
         const replace = results.replace.bind(results);

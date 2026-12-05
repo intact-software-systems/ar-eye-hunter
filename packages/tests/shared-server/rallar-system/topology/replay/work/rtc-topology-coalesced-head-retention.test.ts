@@ -298,7 +298,7 @@ async function finishHead(h: HeadHarness): Promise<ResourceEntry> {
 }
 
 async function runHead(h: HeadHarness, head: ResourceEntry): Promise<void> {
-    const reserved = await h.resources.reservations.startProcessingEntity(head);
+    const reserved = await h.resources.reservations.reserveEntry(head);
     if (!reserved.right) {
         throw new Error('The queue refused to reserve the coalesced head');
     }

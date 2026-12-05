@@ -666,11 +666,11 @@ function concreteNavigationRegistrationSource(): string {
     return [
         'type Handler = () => void;',
         'interface AppInboxHandlerRegistry {',
-        '  registerHandler(input: { readonly type: string; readonly handle: Handler }): void;',
+        '  registerHandler(input: { readonly type: string; readonly writeQueuedCommand: Handler }): void;',
         '}',
         'declare const registry: AppInboxHandlerRegistry;',
         'function handleGroupUpdate(): void {}',
-        'registry.registerHandler({ type: \'GROUP_UPDATE\', handle: handleGroupUpdate });'
+        'registry.registerHandler({ type: \'GROUP_UPDATE\', writeQueuedCommand: handleGroupUpdate });'
     ].join('\n');
 }
 
@@ -678,12 +678,12 @@ function indirectNavigationRegistrationSource(): string {
     return [
         'type Handler = () => void;',
         'interface AppInboxHandlerRegistry {',
-        '  registerHandler(input: { readonly type: string; readonly handle: Handler }): void;',
+        '  registerHandler(input: { readonly type: string; readonly writeQueuedCommand: Handler }): void;',
         '}',
         'declare const registry: AppInboxHandlerRegistry;',
         'function handleGroupUpdate(): void {}',
         'for (const type of [\'GROUP_UPDATE\']) {',
-        '  registry.registerHandler({ type, handle: handleGroupUpdate });',
+        '  registry.registerHandler({ type, writeQueuedCommand: handleGroupUpdate });',
         '}'
     ].join('\n');
 }
@@ -694,7 +694,7 @@ function interfacePivotRegistrationSource(): string {
         'interface MutationResult { readonly value: string; }',
         'type Handler = (input: MutationInput) => Promise<MutationResult>;',
         'interface AppInboxHandlerRegistry {',
-        '  registerHandler(input: { readonly type: string; readonly handle: Handler }): void;',
+        '  registerHandler(input: { readonly type: string; readonly writeQueuedCommand: Handler }): void;',
         '}',
         'interface GroupMutationService {',
         '  compute(input: MutationInput): Promise<MutationResult>;',
@@ -708,7 +708,7 @@ function interfacePivotRegistrationSource(): string {
         'async function handleGroupUpdate(input: MutationInput): Promise<MutationResult> {',
         '  return service.compute(input);',
         '}',
-        'registry.registerHandler({ type: \'GROUP_UPDATE\', handle: handleGroupUpdate });'
+        'registry.registerHandler({ type: \'GROUP_UPDATE\', writeQueuedCommand: handleGroupUpdate });'
     ].join('\n');
 }
 
