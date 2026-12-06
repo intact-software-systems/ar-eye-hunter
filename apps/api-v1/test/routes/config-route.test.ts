@@ -57,6 +57,7 @@ test('/api/config reads the WS topic policy when it answers each request', async
     let wsTopicPolicy: RallarServerWsTopicPolicy = NO_DECLARATIONS;
     const app = createConfigRouteTestApp({ getWsTopicPolicy: () => wsTopicPolicy });
     assert.deepEqual((await (await app.request('/api/config')).json()).wsTopicPolicy, NO_DECLARATIONS);
+    assert.equal((await (await app.request('/api/config')).json()).wsTopicPolicy.maxPayloadBytes, 65_536);
 
     wsTopicPolicy = {
         ...NO_DECLARATIONS,

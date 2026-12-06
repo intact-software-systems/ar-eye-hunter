@@ -134,11 +134,20 @@ it('describes the WS topic policy on /api/config exactly as the server states it
         .toBe(true);
     expect(withPolicy({ ...wsTopicPolicy, defaultFanout: 'stored' })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, allowImplicitUserTopics: 'true' })).toBe(false);
+    const { maxPayloadBytes: _maxPayloadBytes, ...withoutServerLimit } = wsTopicPolicy;
+    expect(withPolicy(withoutServerLimit)).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, maxPayloadBytes: '65536' })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, maxPayloadBytes: -1 })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, participation: 'all' }] })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, fanout: undefined }] })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, maxPayloadBytes: 1_024 }] })).toBe(true);
     expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, maxPayloadBytes: '1024' }] })).toBe(false);
-    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, scope: 'room' }] })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, maxPayloadBytes: -1 }] })).toBe(false);
+    for (const scope of ['app', 'room', 'world']) {
+        expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, scope }] })).toBe(true);
+    }
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, scope: 'planet' }] })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, scope: 1 }] })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ ...route, from: {} }] })).toBe(false);
     expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ from: route.from }] })).toBe(false);
 });

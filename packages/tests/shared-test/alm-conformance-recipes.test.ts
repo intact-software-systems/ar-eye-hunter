@@ -43,6 +43,8 @@ import { toNestedCommands } from './to-nested-commands.ts';
 const CONFORMANCE_TOPIC_ID = 'room.alm-conformance';
 /** A `room.` topic makes any send room-scoped, so the world cell publishes under `app.`. */
 const WORLD_TOPIC_ID = 'app.alm-conformance.world';
+
+const ROOM_SCOPED_TOPIC_ID = 'app.alm-conformance-room-scoped';
 const INBOUND_DIAGNOSTICS_TOPIC = 'rallar.browser.alm.inbound_diagnostics';
 /** Matches the lane's deadline (`hetzner-alm-manifest-entries.ts`'s `ALM_CONFORMANCE_DEADLINE_MS`). */
 const ALM_CONFORMANCE_DEADLINE_MS = 18_000;
@@ -145,7 +147,8 @@ const GRANTED_RTC_TWO_AGENT_KEYS = [
 const TOPIC_POLICY_KEYS = [
     'granted-topic-send-without-grant',
     'live-publication-on-outbox-topic',
-    'payload-over-declared-topic-limit'
+    'payload-over-declared-topic-limit',
+    'room-scoped-send-without-room'
 ] as const;
 
 /**
@@ -153,6 +156,9 @@ const TOPIC_POLICY_KEYS = [
  * lane's server that is under the page's own.
  */
 const DECLARED_LIMIT_KEY = 'payload-over-declared-topic-limit';
+
+/** The topic-policy cell whose refused send addresses the world on the lane server's room-scoped `app.` topic. */
+const ROOM_SCOPED_KEY = 'room-scoped-send-without-room';
 
 /** The granted three-agent cells that keep the room's default topology. */
 const GRANTED_RTC_ROOM_KEYS = [
@@ -266,13 +272,17 @@ function toAdmissionOutcomeTypeIds(contains: string | undefined): readonly strin
  * A cell's topics: the world cells' own app topic, the granted one of the subscription and granted rtc cells, or the
  * members one.
  */
-function toTopicCell(scenario: AlmConformanceScenario): 'world' | 'granted' | 'topic-policy' | 'declared-limit' | 'members' {
+function toTopicCell(
+    scenario: AlmConformanceScenario
+): 'world' | 'granted' | 'topic-policy' | 'declared-limit' | 'room-scoped' | 'members' {
     return scenario.scenarioId === 'world-routing' || scenario.scenarioId === 'room-less-unicast-receipt'
         ? 'world'
         : scenario.scenarioId.startsWith('subscription-') || scenario.scenarioId.startsWith('granted-rtc-')
         ? 'granted'
         : scenario.scenarioId === DECLARED_LIMIT_KEY
         ? 'declared-limit'
+        : scenario.scenarioId === ROOM_SCOPED_KEY
+        ? 'room-scoped'
         : TOPIC_POLICY_KEYS.some((key) => key === scenario.scenarioId)
         ? 'topic-policy'
         : 'members';
@@ -825,18 +835,21 @@ describe('alm-conformance recipe family', () => {
         }
     });
 
-    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic, the granted cells over the granted topic, the topic-policy cells from a members connect onto it, and the declared-limit cell onto the CRDT topic', () => {
+    it('routes every carrier over one room WS topic the product admits, the world cell over its own app topic, the granted cells over the granted topic, the topic-policy cells from a members connect onto it, the declared-limit cell onto the CRDT topic, and the room-scoped cell\'s world send onto the room-scoped topic', () => {
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const scenarios = createAlmConformanceRecipes(toConformanceInput(carrier));
             const topicIdsOf = (cell: ReturnType<typeof toTopicCell>) =>
                 toAllRoleRecipes(scenarios.filter((scenario) => toTopicCell(scenario) === cell))
                     .flatMap((recipe) => recipe.commands.filter((command) => !isWorldSend(command)).flatMap(toRoutedTopicIds));
-            const worldSends = toAllRoleRecipes(scenarios).flatMap((recipe) => recipe.commands.filter(isWorldSend));
+            const worldSendsOf = (selected: readonly AlmConformanceScenario[]) =>
+                toAllRoleRecipes(selected).flatMap((recipe) => recipe.commands.filter(isWorldSend));
+            const roomScoped = scenarios.filter((scenario) => toTopicCell(scenario) === 'room-scoped');
+            const worldSends = worldSendsOf(scenarios.filter((scenario) => toTopicCell(scenario) !== 'room-scoped'));
 
             expect(topicIdsOf('members').length).toBeGreaterThan(0);
             expect(new Set(topicIdsOf('members'))).toEqual(new Set([CONFORMANCE_TOPIC_ID]));
             expect(new Set(topicIdsOf('world'))).toEqual(new Set([WORLD_TOPIC_ID]));
-            // A world send names no room, so every cell publishes it on the world topic.
+            // A world send names no room, so every cell but the room-scoped one publishes it on the world topic.
             expect(new Set(worldSends.flatMap(toRoutedTopicIds))).toEqual(new Set([WORLD_TOPIC_ID]));
             // A cell's cues travel on the members topic, beside its granted publications.
             expect(new Set(topicIdsOf('granted'))).toEqual(new Set([GRANTED_TOPIC_ID, CONFORMANCE_TOPIC_ID]));
@@ -844,8 +857,19 @@ describe('alm-conformance recipe family', () => {
             expect(new Set(topicIdsOf('topic-policy'))).toEqual(new Set([CONFORMANCE_TOPIC_ID, GRANTED_TOPIC_ID]));
             // The declared-limit cell's connect declares the members topic, and its refused send names the CRDT one.
             expect(new Set(topicIdsOf('declared-limit'))).toEqual(new Set([CONFORMANCE_TOPIC_ID, RALLAR_CRDT_ROOM_TOPIC_ID]));
+            // The room-scoped cell's connect declares the members topic, and its refused world send names the room-scoped one.
+            expect(new Set(topicIdsOf('room-scoped'))).toEqual(new Set([CONFORMANCE_TOPIC_ID]));
+            expect(new Set(worldSendsOf(roomScoped).flatMap(toRoutedTopicIds))).toEqual(new Set([ROOM_SCOPED_TOPIC_ID]));
         }
-        for (const topicId of [CONFORMANCE_TOPIC_ID, WORLD_TOPIC_ID, GRANTED_TOPIC_ID, RALLAR_CRDT_ROOM_TOPIC_ID]) {
+        for (
+            const topicId of [
+                CONFORMANCE_TOPIC_ID,
+                WORLD_TOPIC_ID,
+                GRANTED_TOPIC_ID,
+                RALLAR_CRDT_ROOM_TOPIC_ID,
+                ROOM_SCOPED_TOPIC_ID
+            ]
+        ) {
             expect(validateRallarWsUserTopicId(topicId).errors).toEqual([]);
         }
     });

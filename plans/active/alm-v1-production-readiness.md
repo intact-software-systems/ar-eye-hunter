@@ -5732,7 +5732,34 @@ and "Leave it, state it as a limit"; answer, word for word: "Advertise and bind 
 A send that names no room on a topic declared `scope: 'room'`, which today gets `unauthorized` from
 the server after the send over WS and nothing over RTC: options "Advertise scope, refuse at origin"
 and "Leave it, state it as a limit"; answer, word for word: "Advertise scope, refuse at origin
-(Recommended)". Both extend the advertised topic policy; one pull request after #1044, not started.
+(Recommended)". Both extend the advertised topic policy. Built in #1084: the advertised
+`wsTopicPolicy` states the router's own `maxPayloadBytes` and each topic's `scope`, and the page
+refuses both sends at the origin on every carrier (`isRallarServerWsOversizedPayload`,
+`isRallarServerWsRoomlessRoomTopicSend`). CRDT's update limit is the same rule's answer
+(`resolveRallarServerWsMaxPayloadBytes`): the update topic's declared limit, else the router's
+advertised limit, and still the smaller of that and the page's own.
+
+Asked on 2026-12-06 while building #1084, each asked alone with both options. Q1, the page reads a
+policy that states no router limit (an older server). What then? Options: "Required; the connect
+fails" (Recommended). `wsTopicPolicy.maxPayloadBytes` is a required number; a page of this build
+refuses an `/api/config` without it. The router refuses, at construction, a limit that is not a
+finite number of bytes at or above 0. "Optional; bind nothing". Absent means the page knows no limit
+and binds none. Answer, word for word: "Required; connect fails (Recommended)". Q2, what does "names
+no room" mean at the page and in the router? Options: "No room `GroupRef` in the targets"
+(Recommended). The rule is `scope === 'room'` and `readALTargetGroupRef(message) === undefined`; the
+router refuses by the same function before it calls its room authorizer. Cost: a custom
+`authorizeRoomMessage` that admits such a send by room id alone no longer sees it; API-v1's roomless
+send that stamped a snapshot floor answers `unauthorized` where it answered `not-yet-in-sync`; a
+world send on such a topic under strategy `rtc` ends `unauthorized` at the origin where its RTC leg
+said `unsupported`. "The router's rule as it is". No room id by the router's own reading
+(`route.contextId` on a `room.` topic counts). No server answer changes, and it binds no topic any
+server here declares. Answer, word for word: "No room GroupRef (Recommended)". The lane key: the
+lane could not stage a roomless send on a room-scoped topic: the lane server's only non-granted
+room-scoped topics have `room.` ids, whose world send the page refuses at the call. Asked whether to
+add an API-v1 configuration key for a room-scoped lane topic, or to prove the row by unit tests
+alone. Answer, word for word: "Can we have both?". Both are built: the row keeps its unit-test
+proofs, and `roomScopedWsTopics` / `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON` declares
+`app.alm-conformance-room-scoped` for the lane cell.
 
 Ruled on 2026-12-05, when this is built. The account's weekly usage limit stopped building on
 2026-12-04 and resets on 2026-12-09. Options put: record now and build after the reset; build now;

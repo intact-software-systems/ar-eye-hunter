@@ -263,11 +263,15 @@ export interface ApiV1CrdtConfiguration {
     readonly documentTypePolicies: readonly RallarCrdtDocumentTypePolicy[];
 }
 
-/** A room topic api-v1 installs with `participation: 'granted'` (D499): only grant holders publish and subscribe. */
-export interface ApiV1GrantedWsTopicConfiguration {
+/** A room topic api-v1 installs with `scope: 'room'`: a send on it names its room. */
+export interface ApiV1RoomScopedWsTopicConfiguration {
     readonly topicId: string;
     readonly typeId?: string;
     readonly fanout: RallarServerWsFanout;
+}
+
+/** A room topic api-v1 installs with `participation: 'granted'` (D499): only grant holders publish and subscribe. */
+export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomScopedWsTopicConfiguration {
     readonly serverProducerIds: readonly string[];
 }
 
@@ -355,6 +359,8 @@ export interface ApiV1Configuration {
     readonly ice: ApiV1IceConfiguration;
     readonly crdt: ApiV1CrdtConfiguration;
     readonly grantedWsTopics: readonly ApiV1GrantedWsTopicConfiguration[];
+    /** Installed with `participation: 'members'`: a send reaches every live session of the room's active members. */
+    readonly roomScopedWsTopics: readonly ApiV1RoomScopedWsTopicConfiguration[];
     /** The WS server's capacity figures, the ruled defaults under what the configuration names; restart-only. */
     readonly wsCapacityLimits: WsQueueBoxServerCapacityLimits;
     readonly blackBox: ApiV1BlackBoxConfiguration;

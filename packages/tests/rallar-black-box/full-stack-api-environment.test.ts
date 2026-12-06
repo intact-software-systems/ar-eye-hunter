@@ -11,13 +11,13 @@ describe.each(['memory', 'postgres'] as const)('%s API shell launch', (mode) => 
         ['http://localhost:5177', 'http://localhost:5177,http://127.0.0.1:5177'],
         ['http://127.0.0.1:5178', 'http://127.0.0.1:5178,http://localhost:5178'],
         ['http://a&b:5177', 'http://a&b:5177']
-    ])('launches with literal URL values and granted-topic JSON for %s', async (spaBaseUrl, cors) => {
+    ])('launches with literal URL values and granted- and room-scoped-topic JSON for %s', async (spaBaseUrl, cors) => {
         const directory = await mkdtemp(join(tmpdir(), 'rallar-api-environment-'));
         onTestFinished(() => rm(directory, { recursive: true, force: true }));
         await writeFile(
             join(directory, 'bun'),
             `#!/bin/sh
-exec node -e 'process.stdout.write(JSON.stringify({api:process.env.RALLAR_API_BASE_URL,ws:process.env.RALLAR_WS_BASE_URL,topics:JSON.parse(process.env.RALLAR_GRANTED_WS_TOPICS_JSON),cors:process.env.CORS_ORIGINS}))'
+exec node -e 'process.stdout.write(JSON.stringify({api:process.env.RALLAR_API_BASE_URL,ws:process.env.RALLAR_WS_BASE_URL,topics:JSON.parse(process.env.RALLAR_GRANTED_WS_TOPICS_JSON),roomScopedTopics:JSON.parse(process.env.RALLAR_ROOM_SCOPED_WS_TOPICS_JSON),cors:process.env.CORS_ORIGINS}))'
 `,
             { mode: 0o700 }
         );
@@ -43,7 +43,8 @@ exec node -e 'process.stdout.write(JSON.stringify({api:process.env.RALLAR_API_BA
             topics: [
                 { topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] },
                 { topicId: 'room.publication-workload.granted', fanout: 'live-only', serverProducerIds: [] }
-            ]
+            ],
+            roomScopedTopics: [{ topicId: 'app.alm-conformance-room-scoped', fanout: 'none' }]
         });
     });
 });

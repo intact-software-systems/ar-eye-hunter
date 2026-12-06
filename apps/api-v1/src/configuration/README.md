@@ -121,6 +121,11 @@ The configuration reader recognizes only these operational overrides:
   room-scoped `participation: 'granted'` topic (D499): only principals holding a publication grant publish, only the
   live sessions of principals granted `subscribe` that subscribed to the topic receive, and an invalid entry rejects
   startup.
+- Room-scoped WS topics: `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`, overriding the top-level `roomScopedWsTopics` (empty by
+  default). Each entry is exactly `{ topicId, typeId?, fanout }`, decoded as a granted entry is. api-v1 installs each
+  with `scope: 'room'` and `participation: 'members'`: every member of the room publishes, and a send whose targets name
+  no room `GroupRef` is refused `unauthorized`. A topic id the granted list also names, or an invalid entry, rejects
+  startup.
 - WS capacity figures: `RALLAR_WS_CAPACITY_LIMITS_JSON`, overriding the top-level `wsCapacityLimits` (`{}` by
   default). The override replaces the whole `wsCapacityLimits` value of the configuration source, and that value is
   then merged over the defaults: a figure the source named and the override leaves out goes back to its default. The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact

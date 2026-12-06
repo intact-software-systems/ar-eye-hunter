@@ -10,6 +10,7 @@ import {
 } from '../../packages/shared-test/rallar-bb-test/browser-test-budgets/full-stack-web-server-start-timeouts.ts';
 import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-step-identities.ts';
 import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
+import { ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/topic-policy/room-scoped-send-without-room.ts';
 
 /**
  * How long the timed full-stack API may take to stop gracefully once Playwright stops it. It runs after the tests, so
@@ -277,7 +278,11 @@ export function createFullStackApiProfileEnvironment(): Readonly<Record<string, 
         RALLAR_LOGIN_IP_RATE_LIMIT: String(CO_LOCATED_AUTH_IP_RATE_LIMIT),
         RALLAR_AUTH_CREDENTIAL_SECRET: 'local-rallar-full-stack-auth-credential-secret-v1',
         RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: 'local-rallar-full-stack-operator-secret-v1',
-        RALLAR_GRANTED_WS_TOPICS_JSON: JSON.stringify(grantedTopics)
+        RALLAR_GRANTED_WS_TOPICS_JSON: JSON.stringify(grantedTopics),
+        RALLAR_ROOM_SCOPED_WS_TOPICS_JSON: JSON.stringify([{
+            topicId: ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID,
+            fanout: 'none'
+        }])
     };
 }
 

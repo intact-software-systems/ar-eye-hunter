@@ -1,6 +1,6 @@
 import {
     AL_MESSAGE_ENVELOPE_VERSION,
-    isRoomScopedALMessage,
+    readALTargetGroupRef,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
@@ -14,6 +14,7 @@ import { isReservedRallarWsTopicId, RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } f
 import type { StateScope } from '@shared/api/state-types.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
 import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
+import { isRallarServerWsPayloadLimit } from '@shared/api/ws-topic-policy/is-rallar-server-ws-payload-limit.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import type {
     RallarServerWsFanout,
@@ -137,7 +138,6 @@ export namespace RallarServerWsRouter {
 
 export class RallarServerWsRouter {
     private readonly registry: RallarServerWsTopicRegistry;
-    private readonly maxPayloadBytes: number;
     private readonly sendNacks: boolean;
     private readonly defaultFanout: RallarServerWsFanout;
     /** Built once over the registry's live arrays: the ingress reads it per message and allocates nothing. */
@@ -156,18 +156,19 @@ export class RallarServerWsRouter {
         service: WsQueueBoxServerService,
         options: RallarServerWsRouterOptions
     ) {
+        const maxPayloadBytes = options.maxPayloadBytes ?? RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES;
+        assertAdvertisedPayloadLimit(maxPayloadBytes);
         this.service = service;
         this.serverPeerId = service.name;
         this.registry = new RallarServerWsTopicRegistry(options.grantedTopics);
-        this.maxPayloadBytes = options.maxPayloadBytes ??
-            RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES;
         this.sendNacks = options.sendNacks ?? true;
         this.defaultFanout = options.defaultFanout ?? 'live-only';
         this.topicDeclarations = {
             defaultFanout: this.defaultFanout,
             allowImplicitUserTopics: options.allowImplicitUserTopics ?? true,
             topics: this.registry.topics,
-            proxyRoutes: this.registry.proxyRoutes
+            proxyRoutes: this.registry.proxyRoutes,
+            maxPayloadBytes
         };
         this.authorizeRoomMessage = options.authorizeRoomMessage;
         this.readServerPublishAudience = options.readServerPublishAudience;
@@ -449,7 +450,7 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected Rallar server WS message without targets: ${message.route.topicId}`
             };
         }
-        if (isRallarServerWsOversizedPayload(this.topicDeclarations.topics, message, this.maxPayloadBytes)) {
+        if (isRallarServerWsOversizedPayload(this.topicDeclarations, message)) {
             return {
                 code: 'oversized',
                 reason: 'overloaded',
@@ -459,7 +460,12 @@ export class RallarServerWsRouter {
         return this.resolveFanoutRejection(message);
     }
 
-    /** A reserved topic, an unknown one, and a granted topic's publication that names no room are refused by topic. */
+    /**
+     * A reserved topic, an unknown one, and a granted topic's publication whose targets name no room `GroupRef` are
+     * refused by topic, before the scope rule and any room authorization. The page also asks the granted refusal before
+     * the scope rule, but after the payload limit, so an oversized roomless send on a granted topic reads `oversized` at
+     * the page and `unsupported` here.
+     */
     private resolveTopicRejection(
         message: ALMessage,
         definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
@@ -478,7 +484,7 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected unknown WS topic: ${message.route.topicId}`
             };
         }
-        if (definition?.participation === 'granted' && !isRoomScopedALMessage(message)) {
+        if (definition?.participation === 'granted' && readALTargetGroupRef(message) === undefined) {
             return {
                 code: 'unsupported',
                 reason: 'unsupported',
@@ -644,6 +650,15 @@ interface RallarServerWsNackStamp {
     readonly serverPeerId: string;
     readonly nackMsgId: string;
     readonly observedAtEpochMs: number;
+}
+
+/** The topic policy advertises the router's own payload limit, so the limit needs a JSON form a page decodes. */
+function assertAdvertisedPayloadLimit(maxPayloadBytes: number): void {
+    if (!isRallarServerWsPayloadLimit(maxPayloadBytes)) {
+        throw new Error(
+            `Rallar server WS router maxPayloadBytes must be a finite number of bytes at or above 0: ${maxPayloadBytes}`
+        );
+    }
 }
 
 /** The NACK the server answers a refused message's origin with, naming the refusal's reason. */

@@ -207,7 +207,8 @@ export type {
 
 export type {
     RallarServerWsFanout,
-    RallarServerWsSelector
+    RallarServerWsSelector,
+    RallarServerWsTopicScope
 } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 export type {
     RallarServerWsAuthorizer,
@@ -226,7 +227,6 @@ export type {
     RallarServerWsRouterOptions,
     RallarServerWsTopicDefinition,
     RallarServerWsTopicMetadata,
-    RallarServerWsTopicScope,
     RallarServerWsUnicastInputDto,
     RallarServerWsValidator
 } from './rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';

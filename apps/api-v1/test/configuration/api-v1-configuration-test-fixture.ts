@@ -193,6 +193,7 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         ]
     },
     grantedWsTopics: [],
+    roomScopedWsTopics: [],
     wsCapacityLimits: {},
     blackBox: {
         operatorToken: {

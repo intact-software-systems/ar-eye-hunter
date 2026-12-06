@@ -5,6 +5,7 @@ import {
     type RallarCrdtServerTopicBridgeOptions
 } from '@shared-server/rallar-system/crdt/realtime/rallar-crdt-server-contracts.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
+import type { RallarServerWsRouterOptions } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
 import { BrowserCrdtDocumentPersistence } from '@shared-web/browser/crdt/browser-crdt-document-persistence.ts';
@@ -57,6 +58,8 @@ const PAGE_MAX_PAYLOAD_BYTES = 64 * 1024;
 const OVERSIZED_TITLE = 'x'.repeat(RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES + 1024);
 /** The dispatch's refusal detail, which the CRDT transport hands the document as its send's reason. */
 const OVERSIZED_DETAIL = 'The payload is over its topic\'s declared limit.';
+/** A WS server's own payload limit under the page's own, which binds a carried topic that declares none. */
+const ROUTER_MAX_PAYLOAD_BYTES = 8 * 1024;
 /** Every page's clock, so two fresh documents frame the same edit in envelopes of the same size. */
 const PAGE_NOW_MS = 1_700_000_000_000;
 
@@ -124,11 +127,13 @@ interface TitleDocument {
  * the document: an edit over the smaller one answers `Left` with both sizes and is never applied, stored or sent. An
  * edit made before the page read any topic policy is measured against the page's own limit alone; when it is applied
  * and a later send is refused, it stays pending and is listed failed for good. The ALM limits page and the CRDT guide
- * state the same. The CRDT document sends through the real `createRallarCrdtMessageTransport` over a real
- * `BrowserRallarMessageSender` and `BrowserRallarMessageDispatch`, asking the policy the server's own CRDT topic
- * declarations advertise; only the carriers' outbox admissions are doubles, and they record what reached them.
+ * state the same. On a carried update topic that declares no limit, the router's advertised limit takes the declared
+ * limit's place; on a topic the server does not carry, only the page's own limit binds. The CRDT document sends
+ * through the real `createRallarCrdtMessageTransport` over a real `BrowserRallarMessageSender` and
+ * `BrowserRallarMessageDispatch`, asking the policy a real router advertises; only the carriers' outbox admissions are
+ * doubles, and they record what reached them.
  */
-describe('a CRDT edit over the update topic\'s declared limit (A7)', () => {
+describe('a CRDT edit over the update topic\'s limit (A7)', () => {
     it.each<RallarCrdtTransportStrategy>(['ws', 'rtc', 'ws-then-rtc', 'rtc-with-ws-fallback'])(
         'on %s: applyLocal answers Left with the sizes before applying the edit, and nothing of it is kept or sent',
         async (strategy) => {
@@ -228,6 +233,40 @@ describe('a CRDT edit over the update topic\'s declared limit (A7)', () => {
         expect(document.read()).toEqual({});
         expect(document.pendingUpdates()).toEqual([]);
         expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+    });
+
+    it('on a carried update topic with no declared limit, an edit over the router\'s limit is refused with it', async () => {
+        const policy = toCrdtlessTopicPolicy({ maxPayloadBytes: ROUTER_MAX_PAYLOAD_BYTES });
+        const fixture = createDeclaredLimitFixture(policy);
+        const document = await fixture.openDocument('rtc-with-ws-fallback');
+
+        const refusal = requireRefusal(await document.applyLocal(toTitleEdit('x'.repeat(ROUTER_MAX_PAYLOAD_BYTES))));
+
+        expect(refusal).toEqual({
+            kind: 'refused',
+            reason: 'oversized',
+            payloadBytes: expect.any(Number),
+            maxPayloadBytes: ROUTER_MAX_PAYLOAD_BYTES
+        });
+        expect(refusal.payloadBytes).toBeLessThan(PAGE_MAX_PAYLOAD_BYTES);
+        expect(document.read()).toEqual({});
+        expect(document.pendingUpdates()).toEqual([]);
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+    });
+
+    it('on an update topic the server does not carry, an edit is measured against the page\'s own limit', async () => {
+        const fixture = createDeclaredLimitFixture(
+            toCrdtlessTopicPolicy({ maxPayloadBytes: ROUTER_MAX_PAYLOAD_BYTES, allowImplicitUserTopics: false })
+        );
+        const document = await fixture.openDocument('rtc');
+        const title = 'x'.repeat(2 * ROUTER_MAX_PAYLOAD_BYTES);
+
+        requireRallarCrdtUpdate(await document.applyLocal(toTitleEdit(title)));
+
+        expect(document.read()).toEqual({ title });
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual(['rtc']);
+        expect(requireRefusal(await document.applyLocal(toSummaryEdit('x'.repeat(PAGE_MAX_PAYLOAD_BYTES)))))
+            .toMatchObject({ maxPayloadBytes: PAGE_MAX_PAYLOAD_BYTES });
     });
 
     it('before the page read a topic policy, an edit is measured against the page\'s own limit only', async () => {
@@ -652,6 +691,20 @@ function toPeerSyncRequest(document: RallarCrdtSyncRequestEnvelope['document']):
 
 /** What a WS server that installs the CRDT topics, and declares nothing else, advertises at connect. */
 function toAdvertisedCrdtTopicPolicy(options: RallarCrdtServerTopicBridgeOptions = {}): RallarServerWsTopicPolicy {
+    const router = createTopicPolicyRouter({ grantedTopics: new WsGrantedTopicSet() });
+    installRallarCrdtWsTopics(router, options);
+    return router.getTopicPolicy();
+}
+
+/**
+ * What a WS server that installs no CRDT topic advertises at connect: the CRDT topics are then implicit user topics,
+ * which the server carries under its own `maxPayloadBytes`, unless it turns implicit topics off.
+ */
+function toCrdtlessTopicPolicy(options: Omit<RallarServerWsRouterOptions, 'grantedTopics'>): RallarServerWsTopicPolicy {
+    return createTopicPolicyRouter({ ...options, grantedTopics: new WsGrantedTopicSet() }).getTopicPolicy();
+}
+
+function createTopicPolicyRouter(options: RallarServerWsRouterOptions): RallarServerWsRouter {
     const service = createDefaultWsQueueBoxServerService({
         inboundVolatileStores: undefined,
         readAuthenticatedConnectionScope: () => undefined,
@@ -660,9 +713,7 @@ function toAdvertisedCrdtTopicPolicy(options: RallarCrdtServerTopicBridgeOptions
         name: 'server-1'
     });
     onTestFinished(() => service.dispose());
-    const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() });
-    installRallarCrdtWsTopics(router, options);
-    return router.getTopicPolicy();
+    return new RallarServerWsRouter(service, options);
 }
 
 /**

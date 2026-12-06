@@ -18,6 +18,7 @@ import { toConformanceInput } from './alm-conformance-test-input.ts';
 import { toNestedCommands } from './to-nested-commands.ts';
 
 const GRANTED_TOPIC_ID = 'room.alm-conformance-granted';
+const ROOM_SCOPED_TOPIC_ID = 'app.alm-conformance-room-scoped';
 const PROLOGUE = ['ensure-group', 'ensure-member', 'connect'] as const;
 const EPILOGUE = ['stats'] as const;
 
@@ -209,6 +210,56 @@ describe('a send over the payload limit its topic declares', () => {
     });
 
     // The CRDT update topic's fanout is `none`, and no receiver page opens its type, so no absence there could fail.
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s has the receiver only connect', (carrier) => {
+        const { receiver } = requireCell(scenarioId, carrier);
+
+        expect(toCommandNames(receiver)).toEqual([...PROLOGUE, ...EPILOGUE]);
+    });
+});
+
+describe('a send that names no room on a topic the server declares room-scoped', () => {
+    const scenarioId = 'room-scoped-send-without-room';
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('runs over %s in the full scope on the two-agent pages, naming no principal', (carrier) => {
+        const { laneFamily, roles, tags } = requireCell(scenarioId, carrier);
+
+        expect({ laneFamily, roles, tags }).toEqual({ laneFamily: 'two-agent', roles: ['sender', 'receiver'], tags: ['full'] });
+    });
+
+    it.each(ALM_CONFORMANCE_CARRIERS)(
+        'over %s sends once to the world on the room-scoped app. topic as a member, naming no room, and reads the refusal',
+        (carrier) => {
+            const { sender } = requireCell(scenarioId, carrier);
+            const send = requireSend(sender);
+
+            expect(toCommandNames(sender)).toEqual([
+                ...PROLOGUE,
+                'storage-counters-connected',
+                'send-1',
+                'observe-rejected-1',
+                'assert-refused-1',
+                'assert-unauthorized-1',
+                'assert-no-attempt-1',
+                ...EPILOGUE
+            ]);
+            expect(sender.commands.find((command) => command.commandId?.endsWith('-connect'))).not.toHaveProperty('rallar.messageSelector');
+            expect(send).toMatchObject({ carrier, topicId: ROOM_SCOPED_TOPIC_ID, scope: 'world', ack: 'none', reliability: 'best-effort' });
+            expect(send).not.toHaveProperty('roomRef');
+            expect(send).not.toHaveProperty('observe');
+            expectValidCommands(requireCell(scenarioId, carrier));
+        }
+    );
+
+    it.each(ALM_CONFORMANCE_CARRIERS)('over %s passes only on the origin\'s unauthorized refusal, with no attempt', async (carrier) => {
+        const { sender } = requireCell(scenarioId, carrier);
+        const refused = { ...REFUSED_WITHOUT_ATTEMPT, failure: { kind: 'refused', reason: 'unauthorized' } };
+
+        expect(await runVerdict(sender, refused)).toBe(true);
+        expect(await runVerdict(sender, { ...refused, failure: { kind: 'refused', reason: 'unsupported' } })).toBe(false);
+        expect(await runVerdict(sender, { ...refused, attempts: 1 })).toBe(false);
+    });
+
+    // The room-scoped topic's fanout is `none`, so no absence on it could fail.
     it.each(ALM_CONFORMANCE_CARRIERS)('over %s has the receiver only connect', (carrier) => {
         const { receiver } = requireCell(scenarioId, carrier);
 
