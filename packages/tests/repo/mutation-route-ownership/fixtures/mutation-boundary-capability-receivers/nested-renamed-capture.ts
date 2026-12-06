@@ -5,7 +5,7 @@ type NestedInput = Readonly<{
 }>;
 
 export function mutateNestedCapture(input: NestedInput): void {
-    let captured: unknown = undefined;
+    let captured: object | undefined = undefined;
     captured = input.nested.repository;
     [0].forEach(() => {
         const { insertPrincipal: write } = captured as ClientStateRepository;

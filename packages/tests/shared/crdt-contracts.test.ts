@@ -32,6 +32,8 @@ import {
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
 
+import { applyLocalCrdtEdit } from './crdt/apply-local-crdt-edit.ts';
+
 type CrdtTestDocument = Readonly<Record<string, RallarCrdtJsonValue>>;
 
 const roomRef = {
@@ -160,6 +162,17 @@ describe('Rallar CRDT contracts', () => {
         );
     });
 
+    it('rejects a malformed update under the id it carries, or under "unknown" when it carries none', () => {
+        const document = createRallarCrdtDocument<CrdtTestDocument>({ ref: documentRef, replicaId: 'replica-b' });
+        // JSON.parse stands in for wire values the document has to reject.
+        const misversioned = JSON.parse(JSON.stringify({ ...createUpdateEnvelope(), protocolVersion: 2 }));
+
+        expect(document.apply(misversioned)).toMatchObject({ status: 'rejected', updateId: 'update-1' });
+        expect(document.apply(JSON.parse('{"lamport":1}'))).toMatchObject({ status: 'rejected', updateId: 'unknown' });
+        expect(document.apply(JSON.parse('null'))).toMatchObject({ status: 'rejected', updateId: 'unknown' });
+        expect(document.read()).toEqual({});
+    });
+
     it('verifies update hashes against canonical envelopes', () => {
         const update = createUpdateEnvelope();
         const signed = {
@@ -209,14 +222,16 @@ describe('Rallar CRDT contracts', () => {
             createUpdateId: sequenceIds('b')
         });
 
-        const firstUpdate = first.applyLocal(
+        const firstUpdate = applyLocalCrdtEdit(
+            first,
             rallarCrdtBatch([
                 rallarCrdtAddCounterOperation(['votes'], 3),
                 rallarCrdtNumberMinOperation(['lowestLatencyMs'], 42),
                 rallarCrdtNumberMaxOperation(['highestScore'], 9)
             ])
         );
-        const secondUpdate = second.applyLocal(
+        const secondUpdate = applyLocalCrdtEdit(
+            second,
             rallarCrdtBatch([
                 rallarCrdtAddCounterOperation(['votes'], -1),
                 rallarCrdtNumberMinOperation(['lowestLatencyMs'], 21),
@@ -242,14 +257,16 @@ describe('Rallar CRDT contracts', () => {
             now: fixedNow(1_000),
             createUpdateId: sequenceIds('a')
         });
-        const first = full.applyLocal(
+        const first = applyLocalCrdtEdit(
+            full,
             rallarCrdtBatch([
                 rallarCrdtAddCounterOperation(['views'], 10),
                 rallarCrdtNumberMaxOperation(['peak'], 3)
             ])
         );
         const snapshot = full.snapshot('numeric-state');
-        const later = full.applyLocal(
+        const later = applyLocalCrdtEdit(
+            full,
             rallarCrdtBatch([
                 rallarCrdtAddCounterOperation(['views'], 5),
                 rallarCrdtNumberMaxOperation(['peak'], 7)
@@ -333,9 +350,7 @@ describe('Rallar CRDT contracts', () => {
             now: fixedNow(1_000),
             createUpdateId: sequenceIds('a')
         });
-        const update = document.applyLocal(
-            rallarCrdtBatch([rallarCrdtAddCounterOperation(['votes'], 1)])
-        );
+        const update = applyLocalCrdtEdit(document, rallarCrdtBatch([rallarCrdtAddCounterOperation(['votes'], 1)]));
         const record = {
             document: documentRef,
             documentKey: toRallarCrdtDocumentKey(documentRef),
@@ -444,7 +459,8 @@ describe('Rallar CRDT contracts', () => {
             createUpdateId: sequenceIds('b')
         });
 
-        const plaintextUpdate = first.applyLocal(
+        const plaintextUpdate = applyLocalCrdtEdit(
+            first,
             rallarCrdtBatch([
                 {
                     kind: 'map.set',
@@ -665,7 +681,8 @@ describe('Rallar CRDT deterministic engine', () => {
             createUpdateId: sequenceIds('b')
         });
 
-        const title = first.applyLocal(
+        const title = applyLocalCrdtEdit(
+            first,
             rallarCrdtBatch([
                 {
                     kind: 'register.set',
@@ -675,7 +692,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 }
             ])
         );
-        const priority = second.applyLocal(
+        const priority = applyLocalCrdtEdit(
+            second,
             rallarCrdtBatch([
                 {
                     kind: 'map.set',
@@ -713,7 +731,8 @@ describe('Rallar CRDT deterministic engine', () => {
             createUpdateId: sequenceIds('b')
         });
 
-        const add = first.applyLocal(
+        const add = applyLocalCrdtEdit(
+            first,
             rallarCrdtBatch([
                 {
                     kind: 'orset.add',
@@ -763,7 +782,8 @@ describe('Rallar CRDT deterministic engine', () => {
             createUpdateId: sequenceIds('b')
         });
 
-        const left = first.applyLocal(
+        const left = applyLocalCrdtEdit(
+            first,
             rallarCrdtBatch([
                 {
                     kind: 'register.set',
@@ -773,7 +793,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 }
             ])
         );
-        const right = second.applyLocal(
+        const right = applyLocalCrdtEdit(
+            second,
             rallarCrdtBatch([
                 {
                     kind: 'register.set',
@@ -790,7 +811,8 @@ describe('Rallar CRDT deterministic engine', () => {
         });
         expect(first.conflicts()).toHaveLength(1);
 
-        const resolved = first.applyLocal(
+        const resolved = applyLocalCrdtEdit(
+            first,
             rallarCrdtBatch([
                 {
                     kind: 'register.set',
@@ -825,7 +847,8 @@ describe('Rallar CRDT deterministic engine', () => {
             createUpdateId: sequenceIds('b')
         });
 
-        const left = first.applyLocal(
+        const left = applyLocalCrdtEdit(
+            first,
             rallarCrdtBatch([
                 {
                     kind: 'sequence.insert',
@@ -836,7 +859,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 }
             ])
         );
-        const right = second.applyLocal(
+        const right = applyLocalCrdtEdit(
+            second,
             rallarCrdtBatch([
                 {
                     kind: 'sequence.insert',
@@ -865,7 +889,8 @@ describe('Rallar CRDT deterministic engine', () => {
             createUpdateId: sequenceIds('a')
         });
 
-        const alpha = document.applyLocal(
+        const alpha = applyLocalCrdtEdit(
+            document,
             rallarCrdtBatch([
                 {
                     kind: 'sequence.insert',
@@ -876,7 +901,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 }
             ])
         );
-        const beta = document.applyLocal(
+        const beta = applyLocalCrdtEdit(
+            document,
             rallarCrdtBatch([
                 {
                     kind: 'sequence.insert',
@@ -887,7 +913,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 }
             ])
         );
-        document.applyLocal(
+        applyLocalCrdtEdit(
+            document,
             rallarCrdtBatch([
                 {
                     kind: 'sequence.move',
@@ -919,7 +946,8 @@ describe('Rallar CRDT deterministic engine', () => {
             createUpdateId: sequenceIds('a'),
             createSnapshotId: sequenceIds('snapshot')
         });
-        const add = source.applyLocal(
+        const add = applyLocalCrdtEdit(
+            source,
             rallarCrdtBatch([
                 {
                     kind: 'map.set',
@@ -968,7 +996,8 @@ describe('Rallar CRDT deterministic engine', () => {
             createUpdateId: sequenceIds('a'),
             createSnapshotId: sequenceIds('snapshot')
         });
-        const alpha = source.applyLocal(
+        const alpha = applyLocalCrdtEdit(
+            source,
             rallarCrdtBatch([
                 {
                     kind: 'sequence.insert',
@@ -979,7 +1008,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 }
             ])
         );
-        const beta = source.applyLocal(
+        const beta = applyLocalCrdtEdit(
+            source,
             rallarCrdtBatch([
                 {
                     kind: 'sequence.insert',
@@ -1036,7 +1066,8 @@ describe('Rallar CRDT deterministic engine', () => {
             createSnapshotId: sequenceIds('snapshot')
         });
 
-        const title = full.applyLocal(
+        const title = applyLocalCrdtEdit(
+            full,
             rallarCrdtBatch([
                 {
                     kind: 'map.set',
@@ -1046,7 +1077,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 }
             ])
         );
-        const tag = full.applyLocal(
+        const tag = applyLocalCrdtEdit(
+            full,
             rallarCrdtBatch([
                 {
                     kind: 'orset.add',
@@ -1056,7 +1088,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 }
             ])
         );
-        full.applyLocal(
+        applyLocalCrdtEdit(
+            full,
             rallarCrdtBatch([
                 {
                     kind: 'register.set',
@@ -1066,7 +1099,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 }
             ])
         );
-        const alpha = full.applyLocal(
+        const alpha = applyLocalCrdtEdit(
+            full,
             rallarCrdtBatch([
                 {
                     kind: 'sequence.insert',
@@ -1085,7 +1119,8 @@ describe('Rallar CRDT deterministic engine', () => {
         });
         compacted.importSnapshot(snapshot);
 
-        const later = full.applyLocal(
+        const later = applyLocalCrdtEdit(
+            full,
             rallarCrdtBatch([
                 {
                     kind: 'map.delete',
@@ -1139,7 +1174,8 @@ describe('Rallar CRDT deterministic engine', () => {
         });
 
         expect(() =>
-            document.applyLocal(
+            applyLocalCrdtEdit(
+                document,
                 rallarCrdtBatch([
                     {
                         kind: 'register.set',
@@ -1151,7 +1187,8 @@ describe('Rallar CRDT deterministic engine', () => {
             )
         ).not.toThrow();
         expect(() =>
-            document.applyLocal(
+            applyLocalCrdtEdit(
+                document,
                 rallarCrdtBatch([
                     {
                         kind: 'map.set',
@@ -1173,7 +1210,8 @@ describe('Rallar CRDT deterministic engine', () => {
         });
 
         for (let index = 0; index < 5; index += 1) {
-            document.applyLocal(
+            applyLocalCrdtEdit(
+                document,
                 rallarCrdtBatch([
                     {
                         kind: 'map.set',
@@ -1184,7 +1222,8 @@ describe('Rallar CRDT deterministic engine', () => {
                 ])
             );
         }
-        const next = document.applyLocal(
+        const next = applyLocalCrdtEdit(
+            document,
             rallarCrdtBatch([
                 {
                     kind: 'register.set',

@@ -87,9 +87,11 @@ import {
 import { WsQueueBoxServerConnectionCapacity } from './capacity/ws-queue-box-server-connection-capacity.ts';
 import { WsQueueBoxServerSenderCapacity } from './capacity/ws-queue-box-server-sender-capacity.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
+import { WsQueueBoxServerCapacityNack } from './ingress/ws-queue-box-server-capacity-nack.ts';
 import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
+import { toWsQueueBoxServerOrderingReport } from './ordering-report/to-ws-queue-box-server-ordering-report.ts';
 import { readWsQueueBoxServerIngressAdmission } from './receipt/read-ws-queue-box-server-ingress-admission.ts';
 import { resolveWsQueueBoxServerReceiptTerms } from './receipt/resolve-ws-queue-box-server-receipt-terms.ts';
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
@@ -419,7 +421,7 @@ export class WsQueueBoxServerService {
             enqueueOutbox: (message, plan) => this.outboundRuntime.enqueueIfAbsent(message, plan),
             liveDelivery: this.liveDelivery,
             acceptServerControl: (message) => this.outboundRuntime.acceptControlMessage(message, 'peer'),
-            acceptServerReceipt: (control) => this.outboundRuntime.acceptReceipt(control),
+            acceptServerReceipt: (control) => this.outboundRuntime.acceptServerControl(control),
             readOwnPendingReceipt: (msgId) => this.readOwnPendingReceipt(msgId),
             readOwnPendingAck: (msgId) => this.readOwnPendingAck(msgId)
         });
@@ -582,11 +584,41 @@ export class WsQueueBoxServerService {
         }
         finally {
             this.sessionViewObservers.acceptCommitted(message);
+            const judgedDrops = toWsQueueBoxServerJudgedDrops(admission.committedPolicy, admission.dequeueAuthority);
             await this.clusterPublication.writeDequeuedRow(message, entry, {
                 committedPolicy: admission.committedPolicy,
-                judgedDrops: toWsQueueBoxServerJudgedDrops(admission.committedPolicy, admission.dequeueAuthority)
+                judgedDrops
             });
+            this.sendOrderingReport(message, admission.committedPolicy?.admittedAudience, judgedDrops);
             await this.deferUnpublishedRowToAwaitedRecipients(message, entry, admission.committedPolicy);
+        }
+    }
+
+    /**
+     * The ordering report a WS-leg row asked for, sent live to its origin's socket here and never written (ruling 2):
+     * after the row's dequeue published it, after a live-only room publication, and from a cluster notice on an
+     * instance that holds the origin's socket. It never throws: a report that cannot be built or sent is lost, which the
+     * origin's bounded wait covers, and the publication it follows stands.
+     */
+    sendOrderingReport(
+        message: ALMessage,
+        audiencePeerIds: readonly string[] | undefined,
+        judgedDrops: readonly string[] | undefined
+    ): void {
+        try {
+            const report = toWsQueueBoxServerOrderingReport({
+                message,
+                audiencePeerIds,
+                droppedPeerIds: judgedDrops ?? [],
+                serverPeerId: this.name,
+                nowMs: this.clock.nowMs()
+            });
+            if (report !== undefined) {
+                this.liveDelivery.sendToResolvedPeer({ peerId: message.id.senderId, message: report });
+            }
+        }
+        catch (error) {
+            console.warn(`The ordering report of ${message.id.msgId} was not sent: ${String(error)}`);
         }
     }
 
@@ -750,6 +782,7 @@ export class WsQueueBoxServerService {
     /** The gates date a message on the admission's own clock, and hold a track as long as either lane's store keeps it. */
     private createSocketIngress(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerSocketIngress {
         const { inboundRuntime, capacityCounts } = dependencies;
+        const connectionCapacity = new WsQueueBoxServerConnectionCapacity(capacityCounts);
         return new WsQueueBoxServerSocketIngress({
             serverPeerId: this.name,
             receiptObserver: this.receiptObserver,
@@ -757,7 +790,7 @@ export class WsQueueBoxServerService {
             inboundRuntime: this.inboundRuntime,
             clock: inboundRuntime.clock,
             receipts: this.receipts,
-            connectionCapacity: new WsQueueBoxServerConnectionCapacity(capacityCounts),
+            connectionCapacity,
             senderCapacity: new WsQueueBoxServerSenderCapacity({
                 counts: capacityCounts,
                 trackHoldMs: Math.max(
@@ -765,6 +798,16 @@ export class WsQueueBoxServerService {
                     inboundRuntime.volatileStores?.admissionStore.orderingTrackTtlMs ?? 0
                 ),
                 isExemptSignal: dependencies.isExemptSignal
+            }),
+            // Only the live socket send: a capacity NACK never reaches the control delivery's cluster outbox.
+            capacityNack: new WsQueueBoxServerCapacityNack({
+                serverPeerId: this.name,
+                clock: inboundRuntime.clock,
+                newControlId: inboundRuntime.effectPreparation.newControlId,
+                liveDelivery: this.liveDelivery,
+                targetResolution: this.targetResolution,
+                connectionCapacity,
+                counts: capacityCounts
             })
         });
     }

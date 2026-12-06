@@ -44,7 +44,7 @@ describe('live RTC command-result polling projection', () => {
 
     it('releases an unsuccessful enqueue response after preserving its command diagnostic', async () => {
         httpFixture.state.responseOverrides.set('POST /runs/poll%2Frun/agents/agent-a/commands', { status: 503, body: 'enqueue-unavailable' });
-        await expect(httpFixture.control.executeResult({
+        await expect(httpFixture.control.runResult({
             runId: run.runId,
             agentId: 'agent-a',
             commandId: 'requested',
@@ -59,7 +59,7 @@ describe('live RTC command-result polling projection', () => {
         { variant: 'snapshot decode', status: 200, body: '{"results":[{"commandId":"requested","ok":"invalid"}]}' }
     ])('releases every projected response after a $variant failure', async ({ status, body }) => {
         httpFixture.state.responseOverrides.set('GET /runs/poll%2Frun?limitEvents=0&limitStats=0&limitReports=0&limitHeartbeats=0', { status, body });
-        await expect(httpFixture.control.executeResult({
+        await expect(httpFixture.control.runResult({
             runId: run.runId,
             agentId: 'agent-a',
             commandId: 'requested',
@@ -93,7 +93,7 @@ describe('live RTC command-result polling projection', () => {
             identity: { sessionLabel: 'local-fixture', updatedAtEpochMs: 100, region: 'local', provider: 'test', tags: [] }
         });
         run.results.set('unrelated', createHealthResult('unrelated'));
-        const waiting = httpFixture.control.executeResult({
+        const waiting = httpFixture.control.runResult({
             runId: run.runId,
             agentId: 'agent-a',
             commandId: 'connect-native',
@@ -153,7 +153,7 @@ describe('live RTC command-result polling projection', () => {
 
     it('keeps concurrent waits independent without narrowing the command or result window', async () => {
         const waits = ['first', 'second'].map((commandId) =>
-            httpFixture.control.executeResult({
+            httpFixture.control.runResult({
                 runId: run.runId,
                 agentId: 'agent-a',
                 commandId,
@@ -230,7 +230,7 @@ describe('live RTC command-result polling projection', () => {
         if (variant === 'wrong-command') {
             run.results.set('unrelated', createHealthResult('unrelated'));
         }
-        await expect(httpFixture.control.executeResult({
+        await expect(httpFixture.control.runResult({
             runId: run.runId,
             agentId: 'agent-a',
             commandId: 'requested',
@@ -240,7 +240,7 @@ describe('live RTC command-result polling projection', () => {
         expect(httpFixture.state.runReads.length).toBeGreaterThan(0);
     });
 
-    it('returns the exact failed result and preserves executeOk rejection', async () => {
+    it('returns the exact failed result and preserves runOk rejection', async () => {
         const failed: ControlResultEnvelope = {
             kind: 'result',
             protocolVersion: 1,
@@ -252,13 +252,13 @@ describe('live RTC command-result polling projection', () => {
         };
         run.results.set(failed.commandId, failed);
         const command = { runId: run.runId, agentId: 'agent-a', commandId: 'failed-command', command: { kind: 'health' as const }, timeoutMs: 150 };
-        expect(await httpFixture.control.executeResult(command)).toEqual({
+        expect(await httpFixture.control.runResult(command)).toEqual({
             agentId: 'agent-a',
             commandId: 'failed-command',
             ok: false,
             error: { code: 'fixture-failure', message: 'Command failed.' }
         });
-        await expect(httpFixture.control.executeOk(command)).rejects.toThrow('to succeed');
+        await expect(httpFixture.control.runOk(command)).rejects.toThrow('to succeed');
     });
 });
 

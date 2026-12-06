@@ -21,13 +21,13 @@ describe('rallar-bb runtime sockets', () => {
             }
         });
 
-        const openResult = await runtime.execute({
+        const openResult = await runtime.run({
             kind: 'ws.open',
             commandId: 'ws-open',
             connection: 'control',
             url: 'wss://control.example.test/ws'
         });
-        const sendResult = await runtime.execute({
+        const sendResult = await runtime.run({
             kind: 'ws.send',
             commandId: 'ws-send',
             connection: 'control',
@@ -35,7 +35,7 @@ describe('rallar-bb runtime sockets', () => {
                 text: 'hello'
             }
         });
-        const closeResult = await runtime.execute({
+        const closeResult = await runtime.run({
             kind: 'ws.close',
             commandId: 'ws-close',
             connection: 'control',
@@ -85,10 +85,10 @@ describe('rallar-bb runtime sockets', () => {
                 health: async () => ({ connected: true })
             }
         });
-        await runtime.execute({ kind: 'ws.open', commandId: 'ws-open', connection: 'control', url: 'wss://control.example.test/ws' });
+        await runtime.run({ kind: 'ws.open', commandId: 'ws-open', connection: 'control', url: 'wss://control.example.test/ws' });
 
-        const raw = await runtime.execute({ kind: 'ws.send', commandId: 'ws-send-raw', connection: 'control', data: undefined });
-        const signaling = await runtime.execute({ kind: 'ws.send', commandId: 'ws-send-rallar', connection: 'rallarApi', data: undefined });
+        const raw = await runtime.run({ kind: 'ws.send', commandId: 'ws-send-raw', connection: 'control', data: undefined });
+        const signaling = await runtime.run({ kind: 'ws.send', commandId: 'ws-send-rallar', connection: 'rallarApi', data: undefined });
 
         for (const result of [raw, signaling]) {
             expect(result.ok).toBe(false);
@@ -120,7 +120,7 @@ describe('rallar-bb runtime sockets', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-browser-rallar-raw-ws',
             config: {
@@ -129,13 +129,13 @@ describe('rallar-bb runtime sockets', () => {
                 }
             }
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'ws.open',
             commandId: 'open-browser-rallar-raw-ws',
             connection: 'control',
             url: 'wss://control.example.test/ws'
         });
-        const sendResult = await runtime.execute({
+        const sendResult = await runtime.run({
             kind: 'ws.send',
             commandId: 'send-browser-rallar-raw-ws',
             connection: 'control',
@@ -178,7 +178,7 @@ describe('rallar-bb runtime sockets', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             commandId: 'run-cancel-cleanup',
             recipe: {
@@ -212,7 +212,7 @@ describe('rallar-bb runtime sockets', () => {
                 ]
             }
         });
-        const health = await runtime.execute({
+        const health = await runtime.run({
             kind: 'health',
             commandId: 'health-after-cleanup'
         });
@@ -248,7 +248,7 @@ describe('rallar-bb runtime sockets', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-browser-ws',
             config: {
@@ -260,7 +260,7 @@ describe('rallar-bb runtime sockets', () => {
                 }
             }
         });
-        const sendResult = await runtime.execute({
+        const sendResult = await runtime.run({
             kind: 'ws.send',
             commandId: 'ws-send-rallar',
             connection: 'rallarApi',
@@ -335,7 +335,7 @@ describe('rallar-bb runtime sockets', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-browser-ws',
             config: {
@@ -353,13 +353,13 @@ describe('rallar-bb runtime sockets', () => {
                 }
             }
         });
-        const openResult = await runtime.execute({
+        const openResult = await runtime.run({
             kind: 'ws.open',
             commandId: 'ws-open-rallar',
             connection: 'rallarApi',
             url: 'wss://control.example.test/ws'
         });
-        const sendResult = await runtime.execute({
+        const sendResult = await runtime.run({
             kind: 'ws.send',
             commandId: 'ws-send-rallar',
             connection: 'rallarApi',

@@ -17,11 +17,13 @@ import {
     newALUnicastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type {
     ALInboundRuntimeStores,
     ALVolatileInboundRuntimeStores
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
@@ -183,8 +185,9 @@ function toReference(message: ALMessage): { readonly senderId: string; readonly 
     return { senderId: message.id.senderId, msgId: message.id.msgId };
 }
 
+/** The signal as a client's WS carrier writes it. */
 function signalingMessage(offerId: string, sdp = 'sdp'): ALMessage {
-    return newALUnicastMessage(
+    const message = newALUnicastMessage(
         {
             createdAtEpochMs: Date.now(),
             senderId: 'sender',
@@ -205,6 +208,8 @@ function signalingMessage(offerId: string, sdp = 'sdp'): ALMessage {
             }
         }
     );
+    // A client's carrier stamps the deadline its outbound admission keeps the signal for, as every real signal names.
+    return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
 }
 
 function durableMessage(): ALMessage {

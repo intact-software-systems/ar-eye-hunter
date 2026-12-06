@@ -988,8 +988,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return await (await this.readLaneForControl(msg)).acceptControlMessage(msg, source);
     }
 
-    /** A server receipt control about a message this owner originated; it writes the receipt row, never work. */
-    async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+    /** A receipt or an ordering report of the server about a message this owner originated; it writes rows, never work. */
+    async acceptServerControl(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
         if (this.disposed) {
             return { kind: 'not-handled' };
         }
@@ -997,7 +997,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return { kind: 'not-handled' };
         }
-        return await (await this.readLaneForControl(control)).acceptReceipt(control);
+        return await (await this.readLaneForControl(control)).acceptServerControl(control);
     }
 
     /**

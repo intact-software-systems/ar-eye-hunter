@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     afterEach,
     describe,
@@ -279,7 +280,11 @@ describe('WebRtcRxStreamerService channel receive pipeline', () => {
 
         expect(roomAuthorityRefresh.afterInboundAdmission).toHaveBeenCalledWith(
             message,
-            { kind: 'not-admitted', reason: 'not-yet-in-sync: Awaiting the required room snapshot version' }
+            {
+                kind: 'not-admitted',
+                reason: 'not-yet-in-sync: Awaiting the required room snapshot version',
+                dropReasonCode: 'not-yet-in-sync'
+            }
         );
     });
 
@@ -643,6 +648,7 @@ class RtcReceiveFixture {
         this.observeRoomAuthority();
         this.multicast = new shared.WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: this.connection.service,
             groupCache: this.groups,

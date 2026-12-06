@@ -319,6 +319,45 @@ const PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH = {
         'A send whose payload is over the `maxPayloadBytes` of the declaration its topic and type meet ends `rejected` `oversized` with no attempt and admits on neither carrier, whichever carrier it starts on.'
 } as const satisfies AlmCarrierProof;
 
+/** A7 topic scope: a send that names no room on a room-scoped topic is refused at the origin, whatever its first leg. */
+const ROOM_SCOPED_SEND_WITHOUT_ROOM_DISPATCH = {
+    kind: 'unit-test',
+    testFile: BROWSER_TOPIC_POLICY_DISPATCH_TEST,
+    testName:
+        'refuses a send that names no room on a topic the server declares room-scoped, as unauthorized, on every carrier, with no hand-over',
+    because:
+        'A send whose targets name no room `GroupRef`, on a topic the advertised policy declares `scope: \'room\'`, ends `rejected` `unauthorized` with no attempt and admits on neither carrier, whichever carrier it starts on.'
+} as const satisfies AlmCarrierProof;
+
+/** A7 topic scope: the router answers the same send as the page does, before its room authorizer. */
+const ROOM_SCOPED_SEND_WITHOUT_ROOM_INGRESS = {
+    kind: 'unit-test',
+    testFile: 'packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-ingress-refusal.test.ts',
+    testName: 'refuses %s declared room-scoped as unauthorized, before the room authorizer, which would admit it',
+    because:
+        'A world send on an `app.` topic declared room-scoped, and a roomless unicast on a `room.` one, reach the router, which refuses each `unauthorized`, NACKs it so and delivers it to no one; a page of an older build meets the same answer after the send.'
+} as const satisfies AlmCarrierProof;
+
+/** A7 payload limit: the WS server's own limit binds every carrier at the origin on a topic it carries and no declaration limits. */
+const PAYLOAD_OVER_ROUTER_LIMIT_DISPATCH = {
+    kind: 'unit-test',
+    testFile: BROWSER_TOPIC_POLICY_DISPATCH_TEST,
+    testName:
+        'refuses a send over the WS server\'s own limit on a topic that declares none, as oversized, on every carrier, with no hand-over',
+    because:
+        'A send on a topic the server carries that no declaration limits, with a payload over the `maxPayloadBytes` the server advertises, ends `rejected` `oversized` with no attempt and admits on neither carrier, whichever carrier it starts on. The lane cannot stage it, since its server\'s own limit is the page\'s own 64 KiB.'
+} as const satisfies AlmCarrierProof;
+
+/** A7 payload limit: the router refuses the same send by the limit it advertises, which the page reads. */
+const PAYLOAD_OVER_ROUTER_LIMIT_INGRESS = {
+    kind: 'unit-test',
+    testFile: 'packages/tests/shared-server/rallar-system/websocket/router/rallar-server-ws-topic-policy.test.ts',
+    testName:
+        'refuses a payload over the router\'s own limit on an undeclared topic, and the advertised policy answers the same',
+    because:
+        'A send on a topic no declaration limits, with a payload over the router\'s own `maxPayloadBytes`, is NACKed `overloaded` at the WS ingress, and the shared rule over the policy the router advertises refuses the same send; a page of an older build meets that answer after the send.'
+} as const satisfies AlmCarrierProof;
+
 /** A7 row 5: the page refuses a WS leg on a topic the WS server does not carry, and an RTC leg carries it. */
 const TOPIC_WS_DOES_NOT_CARRY_DISPATCH = {
     kind: 'unit-test',
@@ -1361,6 +1400,60 @@ export const ALM_CARRIER_MATRIX = {
                     { kind: 'lane-cell', scenarioKey: 'payload-over-declared-topic-limit' },
                     PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH
                 ]
+            }
+        }
+    },
+    'room-scoped-send-without-room': {
+        statement:
+            'A send whose targets name no room `GroupRef`, on a topic the server declares `scope: \'room\'`, is refused by the sender\'s page before any carrier takes it, as the router refuses it.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unauthorized' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'room-scoped-send-without-room' },
+                    ROOM_SCOPED_SEND_WITHOUT_ROOM_DISPATCH,
+                    ROOM_SCOPED_SEND_WITHOUT_ROOM_INGRESS
+                ]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unauthorized' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'room-scoped-send-without-room' },
+                    ROOM_SCOPED_SEND_WITHOUT_ROOM_DISPATCH,
+                    ROOM_SCOPED_SEND_WITHOUT_ROOM_INGRESS
+                ]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'unauthorized' },
+                proofs: [
+                    { kind: 'lane-cell', scenarioKey: 'room-scoped-send-without-room' },
+                    ROOM_SCOPED_SEND_WITHOUT_ROOM_DISPATCH,
+                    ROOM_SCOPED_SEND_WITHOUT_ROOM_INGRESS
+                ]
+            }
+        }
+    },
+    'payload-over-router-limit': {
+        statement:
+            'A send over the WS server\'s own payload limit, on a topic the server carries that no declaration limits, is refused by the sender\'s page before any carrier takes it.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [PAYLOAD_OVER_ROUTER_LIMIT_DISPATCH, PAYLOAD_OVER_ROUTER_LIMIT_INGRESS]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [PAYLOAD_OVER_ROUTER_LIMIT_DISPATCH, PAYLOAD_OVER_ROUTER_LIMIT_INGRESS]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [PAYLOAD_OVER_ROUTER_LIMIT_DISPATCH, PAYLOAD_OVER_ROUTER_LIMIT_INGRESS]
             }
         }
     },

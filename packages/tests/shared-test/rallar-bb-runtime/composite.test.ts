@@ -15,7 +15,7 @@ describe('rallar-bb runtime composite', () => {
         let activeCommands = 0;
         let maxActiveCommands = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -39,7 +39,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'parallel',
             commandId: 'parallel-room-traffic',
             maxConcurrency: 2,
@@ -101,7 +101,7 @@ describe('rallar-bb runtime composite', () => {
     it('runs later parallel groups after failures when failFast is disabled', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -128,7 +128,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'parallel',
             commandId: 'fail-slow-parallel',
             maxConcurrency: 1,
@@ -162,7 +162,7 @@ describe('rallar-bb runtime composite', () => {
     it('stops scheduling later parallel groups after failure by default', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -187,7 +187,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'parallel',
             commandId: 'fail-fast-parallel',
             maxConcurrency: 1,
@@ -216,7 +216,7 @@ describe('rallar-bb runtime composite', () => {
     it('keeps scheduling later parallel groups when a child reports cancelled without a runtime cancellation', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -228,7 +228,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'parallel',
             commandId: 'child-cancelled-parallel',
             maxConcurrency: 1,
@@ -259,7 +259,7 @@ describe('rallar-bb runtime composite', () => {
     it('continues within parallel groups and reports ok when continueOnFailure is enabled', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -284,7 +284,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'parallel',
             commandId: 'continue-parallel',
             maxConcurrency: 1,
@@ -321,7 +321,7 @@ describe('rallar-bb runtime composite', () => {
     it('stops parallel execution when cancellation is requested by a child command', async () => {
         const runtime = createDeterministicRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'parallel',
             commandId: 'cancel-parallel',
             maxConcurrency: 1,
@@ -357,7 +357,7 @@ describe('rallar-bb runtime composite', () => {
     it('stops scheduling parallel groups after the parent timeout is reached', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -374,7 +374,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'parallel',
             commandId: 'timeout-parallel',
             maxConcurrency: 1,
@@ -413,7 +413,7 @@ describe('rallar-bb runtime composite', () => {
                 let sequence = 1;
                 return (prefix: string) => `${prefix}-${sequence++}`;
             })(),
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -430,7 +430,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'position-loop',
             count: 3,
@@ -497,7 +497,7 @@ describe('rallar-bb runtime composite', () => {
     it('stops loop execution on child failure unless continueOnFailure is true', async () => {
         let sendCount = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -524,7 +524,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'fail-fast-loop',
             count: 4,
@@ -542,7 +542,7 @@ describe('rallar-bb runtime composite', () => {
     it('continues loop execution after child failure when continueOnFailure is enabled', async () => {
         let sendCount = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -567,7 +567,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'continue-loop',
             count: 3,
@@ -585,7 +585,7 @@ describe('rallar-bb runtime composite', () => {
     it('stops loop execution when cancellation is requested by a child command', async () => {
         const runtime = createDeterministicRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'cancel-loop',
             count: 2,
@@ -609,7 +609,7 @@ describe('rallar-bb runtime composite', () => {
     it('waits the configured interval between loop iterations', async () => {
         const sendCallEpochMs: number[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -625,7 +625,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'timed-loop',
             count: 2,
@@ -646,7 +646,7 @@ describe('rallar-bb runtime composite', () => {
             sleep: async (ms) => {
                 now += ms;
             },
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -672,14 +672,14 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'paced-loop',
             count: 3,
             intervalMs: 10,
             commands: [{ kind: 'rtc.send', commandId: 'paced-send', transport: 'realtime' }]
         });
-        const statsResult = await runtime.execute({ kind: 'stats', commandId: 'paced-stats' });
+        const statsResult = await runtime.run({ kind: 'stats', commandId: 'paced-stats' });
         const stats = getRallarBlackBoxLatestStats(runtime.state());
         expect(statsResult.value).toEqual(stats);
 
@@ -736,7 +736,7 @@ describe('rallar-bb runtime composite', () => {
             sleep: async (ms) => {
                 now += ms;
             },
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -760,7 +760,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'threshold-loop',
             count: 2,
@@ -784,7 +784,7 @@ describe('rallar-bb runtime composite', () => {
         let sendCount = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             now: () => now,
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -801,7 +801,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'duration-loop',
             durationMs: 25,
@@ -817,7 +817,7 @@ describe('rallar-bb runtime composite', () => {
     it('rejects loops that exceed the configured child command count limit', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -833,7 +833,7 @@ describe('rallar-bb runtime composite', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'too-large-loop',
             count: 3,
@@ -854,7 +854,7 @@ describe('rallar-bb runtime composite', () => {
         vi.useFakeTimers();
         try {
             const runtime = createDefaultRallarBlackBoxTestRuntime();
-            const loop = runtime.execute({
+            const loop = runtime.run({
                 kind: 'loop',
                 commandId: 'cancel-during-interval',
                 count: 2,
@@ -868,7 +868,7 @@ describe('rallar-bb runtime composite', () => {
             });
 
             await Promise.resolve();
-            await runtime.execute({
+            await runtime.run({
                 kind: 'recipe.cancel',
                 commandId: 'cancel-interval',
                 reason: 'operator stopped interval loop'
@@ -897,7 +897,7 @@ describe('rallar-bb runtime composite', () => {
         const runtime = createDeterministicRuntime();
         runtime.recordEvent({ kind: 'message', topic: 'round.closed', payload: { data: { waitedField: 1, assertedField: 2 } } });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             commandId: 'director-run',
             recipe: {

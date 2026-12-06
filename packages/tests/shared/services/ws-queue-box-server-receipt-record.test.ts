@@ -17,6 +17,10 @@ import { AL_WORK_READINESS_MEMORY_MS } from '@shared/alm/work/al-work-handler.ts
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import {
+    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    type WsQueueBoxServerCapacityLimits
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import { readWsQueueBoxServerIngressAdmission } from '@shared/services/ws-queue-box-server/receipt/read-ws-queue-box-server-ingress-admission.ts';
 import { toWsQueueBoxServerEndedReceiptControlId } from '@shared/services/ws-queue-box-server/receipt/to-ws-queue-box-server-receipt-control.ts';
@@ -57,6 +61,18 @@ const ORIGIN = 'o';
 const LIFETIME_MS = 30_000;
 const ROOM = ['o', 'r1', 'r2'];
 const ref: ALReceiptRecordRef = { originPeerId: ORIGIN, msgId: MSG_ID };
+/**
+ * A deployment whose capacity figures admit what the ruled ones refuse: a 45-minute deadline and an id longer than a
+ * receipt can name. The cases that pin the record's window and its unnameable ids need one.
+ */
+const BEYOND_RULED_CAPACITY_LIMITS: WsQueueBoxServerCapacityLimits = {
+    ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    sender: {
+        ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender,
+        idCharacters: AL_MESSAGE_RESOURCE_LIMITS.payloadBytes + 1,
+        dataHorizonMs: 60 * 60_000
+    }
+};
 
 interface RecordCluster {
     readonly clock: ReceiptClock;
@@ -84,6 +100,7 @@ interface StartInstanceInput {
     readonly toInboundStores: (stores: ALInboundRuntimeStores) => ALInboundRuntimeStores;
     readonly volatile: boolean;
     readonly starts: boolean;
+    readonly capacityLimits: WsQueueBoxServerCapacityLimits;
 }
 
 type AckVerdict =
@@ -380,7 +397,7 @@ describe('the WS server counts a receipt through the record every instance share
     // Pins a message whose own id no receipt control can name, admitted to nobody, throwing from its answer.
     it('admits a message whose own id a receipt cannot name to a room of its origin alone, and answers nothing', async () => {
         const cluster = createRecordCluster();
-        const a = await startInstance(cluster, instanceInput('a', [ORIGIN]));
+        const a = await startInstance(cluster, { ...instanceInput('a', [ORIGIN]), capacityLimits: BEYOND_RULED_CAPACITY_LIMITS });
         await connectOrigin(cluster, a);
         const longId = roomMessage({
             msgId: 'm'.repeat(AL_MESSAGE_RESOURCE_LIMITS.payloadBytes + 1),
@@ -607,8 +624,12 @@ describe('the WS server counts a receipt through the record every instance share
     // Pins a copy opening a head whose deadline the record's window cannot hold.
     it('a re-sent copy of a send whose deadline lies beyond the window opens nothing', async () => {
         const cluster = createRecordCluster();
-        const a = await startInstance(cluster, { ...instanceInput('a', ROOM), toRecordStores: failingFirstWrite });
-        const c = await startInstance(cluster, instanceInput('c', ROOM));
+        const a = await startInstance(cluster, {
+            ...instanceInput('a', ROOM),
+            toRecordStores: failingFirstWrite,
+            capacityLimits: BEYOND_RULED_CAPACITY_LIMITS
+        });
+        const c = await startInstance(cluster, { ...instanceInput('c', ROOM), capacityLimits: BEYOND_RULED_CAPACITY_LIMITS });
         await connectOrigin(cluster, a);
         await connectOrigin(cluster, c);
         const longLived = message(cluster, 45 * 60_000);
@@ -626,7 +647,7 @@ describe('the WS server counts a receipt through the record every instance share
     // Pins a copy reopening a receipt whose ended head expired while its admission row lives on.
     it('a re-sent copy as old as the window gives an ended receipt no second life', async () => {
         const cluster = createRecordCluster();
-        const instances = await startThree(cluster);
+        const instances = await startThree(cluster, BEYOND_RULED_CAPACITY_LIMITS);
         const longLived = message(cluster, 45 * 60_000);
         await connectOrigin(cluster, instances.a);
         await connectOrigin(cluster, instances.c);
@@ -735,7 +756,15 @@ function createRecordCluster(): RecordCluster {
 }
 
 function instanceInput(name: string, roomPeerIds: readonly string[]): StartInstanceInput {
-    return { name, roomPeerIds, toRecordStores: (stores) => stores, toInboundStores: (stores) => stores, volatile: false, starts: true };
+    return {
+        name,
+        roomPeerIds,
+        toRecordStores: (stores) => stores,
+        toInboundStores: (stores) => stores,
+        volatile: false,
+        starts: true,
+        capacityLimits: WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS
+    };
 }
 
 type RecordInstance = ClusterInstance & ReturnType<typeof createReceiptInstanceStores>;
@@ -760,7 +789,8 @@ async function startInstance(cluster: RecordCluster, input: StartInstanceInput):
         bus: cluster.bus,
         publisherId: input.name,
         engine: new InboxOutboxEngine(),
-        roomPeerIds: input.roomPeerIds
+        roomPeerIds: input.roomPeerIds,
+        capacityLimits: input.capacityLimits
     });
     if (input.starts) {
         instance.engine.start();
@@ -768,10 +798,13 @@ async function startInstance(cluster: RecordCluster, input: StartInstanceInput):
     return { ...instance, ...stores };
 }
 
-async function startThree(cluster: RecordCluster): Promise<Readonly<Record<'a' | 'b' | 'c', RecordInstance>>> {
-    const a = await startInstance(cluster, instanceInput('a', ROOM));
-    const b = await startInstance(cluster, instanceInput('b', ROOM));
-    const c = await startInstance(cluster, instanceInput('c', ROOM));
+async function startThree(
+    cluster: RecordCluster,
+    capacityLimits = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS
+): Promise<Readonly<Record<'a' | 'b' | 'c', RecordInstance>>> {
+    const a = await startInstance(cluster, { ...instanceInput('a', ROOM), capacityLimits });
+    const b = await startInstance(cluster, { ...instanceInput('b', ROOM), capacityLimits });
+    const c = await startInstance(cluster, { ...instanceInput('c', ROOM), capacityLimits });
     await connect(b, 'r1');
     await connect(c, 'r2');
     return { a, b, c };

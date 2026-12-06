@@ -477,12 +477,12 @@ async function measureServerVersionMoveAcrossDequeue(store: OwnReceiptStore, ins
 
 /** The server's sender version; a row no commit wrote is version 0. */
 async function readServerVersion(store: OwnReceiptStore, sent: ALMessage): Promise<number> {
-    const read = { msgId: sent.id.msgId, originPeerId: RECEIPT_SERVER_PEER_ID, phase: 'admitted', expectedRecipientPeerIds: [] } as const;
+    const read = { msgId: sent.id.msgId, originPeerId: RECEIPT_SERVER_PEER_ID } as const;
     return (await store.readReceiptAdmission(read)).clientRecord?.version ?? 0;
 }
 
 async function readPublicationVersion(store: OwnReceiptStore, sent: ALMessage): Promise<number> {
-    const read = { msgId: sent.id.msgId, originPeerId: RECEIPT_SERVER_PEER_ID, phase: 'admitted', expectedRecipientPeerIds: [] } as const;
+    const read = { msgId: sent.id.msgId, originPeerId: RECEIPT_SERVER_PEER_ID } as const;
     const version = (await store.readReceiptAdmission(read)).messageVersion?.version;
     if (version === undefined) {
         throw new Error('The publication has no version row');

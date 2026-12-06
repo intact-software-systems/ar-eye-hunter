@@ -1,11 +1,12 @@
+import { decodeLiveStandby } from './group-session-schedule.ts';
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
-import { requireEpoch, requireExactKeys, requireNullableEpoch, requirePositiveInteger, requireOneOf, requireRecord, requireString } from '../exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireExactOptionalKeys, requireNullableEpoch, requirePositiveInteger, requireOneOf, requireRecord, requireString } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { decodeWeeklySchedule, type SeriesHostView, type SeriesPreview, type SeriesView } from './group-session-series.ts';
 
 export function decodeSeriesView(value: unknown): SeriesView {
     const row = requireRecord(value, 'Series');
-    requireExactKeys(row, ['seriesId', 'revision', 'displayName', 'capacity', 'schedule', 'occurrences'], 'Series');
+    requireExactOptionalKeys({ value: row, required: ['seriesId', 'revision', 'displayName', 'capacity', 'schedule', 'occurrences'], optional: ['liveStandby'], label: 'Series' });
     requirePositiveInteger(row.revision, 'Series revision');
     requirePositiveInteger(row.capacity, 'Series capacity');
     requireString(row.displayName, 'Series title');
@@ -22,7 +23,7 @@ export function decodeSeriesView(value: unknown): SeriesView {
     });
     if (new Set(occurrences.map(item => item.ordinal)).size !== occurrences.length ||
         new Set(occurrences.map(item => item.roomRef.groupId)).size !== occurrences.length) throw new TypeError('Duplicate series occurrence.');
-    return { seriesId: assertValidRallarRouteId(row.seriesId), revision: row.revision, displayName: row.displayName,
+    return { ...decodeLiveStandby(row.liveStandby), seriesId: assertValidRallarRouteId(row.seriesId), revision: row.revision, displayName: row.displayName,
         capacity: row.capacity, schedule: decodeWeeklySchedule(row.schedule), occurrences };
 }
 

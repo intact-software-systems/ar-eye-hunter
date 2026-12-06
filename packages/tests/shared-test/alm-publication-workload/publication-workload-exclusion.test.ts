@@ -52,7 +52,7 @@ async function runExclusionGates(events: readonly RallarBlackBoxBrowserRallarEve
         .filter((command) => command.kind !== 'stats');
     const failed: string[] = [];
     for (const command of commands) {
-        const result = await runtime.execute(command);
+        const result = await runtime.run(command);
         if (!result.ok) {
             failed.push(result.commandId);
         }

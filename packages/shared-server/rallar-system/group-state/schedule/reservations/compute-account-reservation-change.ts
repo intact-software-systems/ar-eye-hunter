@@ -19,7 +19,7 @@ export function computeAccountReservationChange(mutation: GroupSessionMutation):
     const action = command.input.action;
     if (
         action !== 'reserve' && action !== 'withdraw' && action !== 'wait' && action !== 'reconfirm' &&
-        action !== 'accept-offer'
+        action !== 'accept-offer' && action !== 'confirm-standby' && action !== 'accept-standby'
     ) {
         throw new TypeError('Unsupported session reservation decision');
     }
@@ -30,7 +30,7 @@ export function computeAccountReservationChange(mutation: GroupSessionMutation):
     if (action !== 'withdraw') {
         const registered = reservations.value.principalIds.includes(principalId) ||
             activePlayerPrincipalIds.includes(principalId);
-        if (places?.registration.closed && !registered) {
+        if (places?.registration.closed && !registered && action !== 'confirm-standby' && action !== 'accept-standby') {
             return rejectedByGroupPolicy({
                 command,
                 read,
@@ -57,6 +57,7 @@ export function computeAccountReservationChange(mutation: GroupSessionMutation):
         activePlayerPrincipalIds,
         nowEpochMs: facts.attemptAtEpochMs,
         action,
+        lobbyPolicy: lobby?.policy,
         principalId,
         allocationRevision: stored.value.snapshotVersion + 1,
         cutoffEpochMs: places?.registration.atEpochMs ?? undefined,
@@ -80,7 +81,7 @@ export function computeAccountReservationChange(mutation: GroupSessionMutation):
     }
     const transferable = new Set(transferableSessionPrincipals(result.reservations, facts.attemptAtEpochMs));
     // Accepting changes what the code could move. A racing redemption must review a fresh transfer.
-    if (action === 'accept-offer') {
+    if (action === 'accept-offer' || action === 'accept-standby') {
         transferable.delete(principalId);
     }
     const pendingTransfers = (reservations.value.pendingTransfers ?? []).filter((offer) =>

@@ -1,3 +1,7 @@
+import { readPriorStandbyPlaces } from './standby/read-prior-standby-places.ts';
+import { activeSessionHost } from './active-session-host.ts';
+import { liveStandbyAdmission } from './reservations/live-standby-allocation.ts';
+import { sessionAttendance } from './session-attendance.ts';
 import {
     readGroupSessionSchedule,
     toGroupSessionTiming,
@@ -16,7 +20,7 @@ import { countGroupSessionOccupiedSeats } from './reservations/count-group-sessi
 
 export namespace GroupSessionDirectory {
     export interface Dependencies {
-        readonly repository: Pick<GroupStateRepository, 'readMutationExactEntries' | 'listSessionIntentsPage'>;
+        readonly repository: Pick<GroupStateRepository, 'readMutationExactEntries' | 'listSessionIntentsPage' | 'readStandbySlots' | 'findLobbyCommitmentEntry' | 'findSessionReservationsEntry' | 'findGroupEntry'>;
         readonly now: () => number;
     }
 }
@@ -53,7 +57,10 @@ export class GroupSessionDirectory {
             clientSessions: [],
             subscriptionPrincipalIds: []
         });
-        return toGroupSessionPreview({ ref, principalId, entries, audience, nowEpochMs: this.dependencies.now() });
+        const now = this.dependencies.now();
+        const preview = toGroupSessionPreview({ ref, principalId, entries, audience, nowEpochMs: now });
+        if (!preview?.standbyOpen) return preview;
+        return readPriorStandbyPlaces({ repository: this.dependencies.repository, ref, principalId, now, preview });
     }
 
     public async listForPrincipal(
@@ -101,17 +108,21 @@ function toGroupSessionPreview(
         .map((member) => member.principalId);
     const lobby = entries.scheduledLobby &&
         allocateLobbyPlaces(entries.scheduledLobby, nowEpochMs, entries.scheduledLobby.revision + 1);
-    const occupied = countGroupSessionOccupiedSeats({
+    const allocation = {
         maxPlayers: snapshot.group.maxMembers,
         schedule,
         reservations,
         activePlayerPrincipalIds: lobby ? lobby.seats.map((row) => row.principalId) : activePlayers,
-        nowEpochMs
-    });
+        nowEpochMs,
+        lobbyPolicy: lobby?.policy
+    };
+    const standby = liveStandbyAdmission(allocation,principalId);
+    const occupied = standby?.occupied ?? countGroupSessionOccupiedSeats(allocation);
     const reserved = reservations.principalIds.includes(principalId);
-    const admitted = activePlayers.includes(principalId);
+    const admitted = activePlayers.includes(principalId) &&
+        (!standby || !lobby || lobby.seats.some(seat => seat.principalId === principalId && !seat.offerWindow));
     const expired = timing.phase === 'reservations-expired' || timing.phase === 'cancelled';
-    const registrationClosed = Boolean(lobby?.registration.closed && !reserved && !admitted);
+    const registrationClosed = Boolean(lobby?.registration.closed && !reserved && !admitted && !standby);
     const availability = canUseGroupAdmissionCredentials({
         snapshot,
         actor: { principalId },
@@ -119,7 +130,17 @@ function toGroupSessionPreview(
         guestBooking: audience === 'guest-booking'
     });
     const { seriesHostId: _privateHost, ...publicSchedule } = schedule;
+    const attendance = sessionAttendance({
+        liveStandby: schedule.liveStandby === true,
+        hostId: activeSessionHost({ group: snapshot.group, schedule, member: snapshot.members.find(member => member.principalId === principalId), now: nowEpochMs }),
+        checkedIn: lobby ? lobby.seats.filter(seat => seat.present).length : activePlayers.length,
+        reservedAwaitingEntry: reservations.principalIds.filter(id => !activePlayers.includes(id)).length,
+        reservationsExpireAt: timing.reservationsExpireAtEpochMs,
+        waitlist: reservations.waitlist ?? [], now: nowEpochMs
+    }, principalId);
     return {
+        ...(attendance && { attendance }),
+        ...(standby && {standbyOpen: schedule.startedAtEpochMs === undefined}),
         roomRef: ref,
         displayName: snapshot.group.displayName,
         schedule: publicSchedule,
@@ -141,12 +162,12 @@ function toGroupSessionPreview(
             ? availability.code
             : registrationClosed
             ? 'group-admission-closed'
-            : !admitted && !(!expired && reserved) && occupied >= snapshot.group.maxMembers
+            : (standby ? !standby.canEnter : !admitted && !(!expired && reserved) && occupied >= snapshot.group.maxMembers)
             ? 'group-full'
             : null,
-        canReserve: !expired && !registrationClosed && availability.allowed &&
+        canReserve: !standby && !expired && !registrationClosed && availability.allowed &&
             (admitted || reserved || occupied < snapshot.group.maxMembers),
-        canEnter: !registrationClosed && (audience === 'account' || admitted || (reserved && !expired)) &&
+        canEnter: standby ? availability.allowed && standby.canEnter : !registrationClosed && (audience === 'account' || admitted || (reserved && !expired)) &&
             timing.phase !== 'upcoming' && timing.phase !== 'cancelled' && availability.allowed &&
             (admitted || (!expired && reserved) || occupied < snapshot.group.maxMembers)
     };

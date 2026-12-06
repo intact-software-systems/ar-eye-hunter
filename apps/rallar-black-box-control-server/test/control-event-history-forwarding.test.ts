@@ -34,7 +34,7 @@ test('distributed starts forward the actual run history choice to existing agent
     assert(start.command.kind === 'recipe.run');
     expect(start.command.eventHistory).toEqual({ mode: 'recent', maxEvents: 2 });
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    await runtime.execute(start.command);
+    await runtime.run(start.command);
     expect(runtime.state().eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 2 });
 });
 
@@ -72,7 +72,7 @@ test('reload segments preserve run override and authored history independently',
 
 test('controller finite result compaction preserves actual admitted history choice', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const result = await runtime.execute({
+    const result = await runtime.run({
         kind: 'recipe.run',
         commandId: 'history-receipt',
         eventHistory: { mode: 'recent', maxEvents: 2 },
@@ -95,7 +95,7 @@ test('controller finite result compaction preserves actual admitted history choi
 
 test('finite stored receipts preserve the actual accepted recipe segment and its original intent', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const result = await runtime.execute(
+    const result = await runtime.run(
         {
             kind: 'recipe.run',
             recipe: {

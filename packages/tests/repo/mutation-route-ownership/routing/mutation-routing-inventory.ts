@@ -4,8 +4,17 @@ import { readFileSync } from 'node:fs';
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
+import {
+    asMutationAstNode,
+    asMutationAstNodes,
+    decodeMutationAstNode,
+    readMutationAstName,
+    readMutationAstString,
+    type MutationAstNode,
+    type MutationAstValue
+} from '../mutation-ast.ts';
 import { MutationRouteResultMemo, type MutationRouteResult } from './mutation-route-result-memo.ts';
-import { findAstNode, type MutationRoutingAstNode } from './mutation-routing-call-graph.ts';
+import { findAstNode } from './mutation-routing-call-graph.ts';
 import { hasExactGroupRegistrationRoot } from './mutation-routing-group-registration.ts';
 import { findExactHttpRouteHandler } from './mutation-routing-http-registration.ts';
 import { decodeMutationRouteInventory } from './mutation-routing-inventory-decoding.ts';
@@ -50,7 +59,7 @@ interface SourceReadFailure {
     readonly filePath: string;
 }
 
-type SourceRead = Either<SourceReadFailure, MutationRoutingAstNode>;
+type SourceRead = Either<SourceReadFailure, MutationAstNode>;
 
 interface SourceReader {
     readonly readPaths: ReadonlySet<string>;
@@ -58,11 +67,11 @@ interface SourceReader {
 }
 
 interface CallChainPrograms {
-    readonly source: MutationRoutingAstNode;
-    readonly enqueueSource: MutationRoutingAstNode;
-    readonly ownerSource: MutationRoutingAstNode;
-    readonly typeOwnerSource: MutationRoutingAstNode;
-    readonly dispatchSource: MutationRoutingAstNode;
+    readonly source: MutationAstNode;
+    readonly enqueueSource: MutationAstNode;
+    readonly ownerSource: MutationAstNode;
+    readonly typeOwnerSource: MutationAstNode;
+    readonly dispatchSource: MutationAstNode;
 }
 
 const CANONICAL_INVENTORY_FIELDS = [
@@ -102,7 +111,7 @@ export function validateMutationRouteInventoryWithMemo(
     inventory: readonly MutationRouteInventoryEntry[],
     sourceOverrides: ReadonlyMap<string, string>
 ): readonly string[] {
-    const programs = new Map<string, MutationRoutingAstNode>();
+    const programs = new Map<string, MutationAstNode>();
     const issues = [...validateInventoryKeys(inventory)];
     for (const item of inventory) {
         const canonical = CANONICAL_INVENTORY_BY_KEY.get(toRouteKey(item));
@@ -168,7 +177,7 @@ function readRegistrationIssues(item: MutationRouteInventoryEntry, sources: Sour
 
 function readHttpRegistrationIssues(
     item: MutationRouteInventoryEntry,
-    program: MutationRoutingAstNode,
+    program: MutationAstNode,
     sources: SourceReader
 ): readonly string[] {
     const rootRead = item.constructionRootSourcePath ? sources.readProgram(item.constructionRootSourcePath) : undefined;
@@ -293,7 +302,7 @@ function validateCanonicalFields(
 
 function hasRegistrationRoot(
     item: MutationRouteInventoryEntry,
-    rootProgram: MutationRoutingAstNode | undefined
+    rootProgram: MutationAstNode | undefined
 ): boolean {
     if (!item.familyRegistrationMarker) {
         return true;
@@ -338,7 +347,7 @@ function toSourceFailureIssue(item: MutationRouteInventoryEntry, label: string, 
 // Programs are shared by every route of one call; readPaths belongs to the one route this reader serves.
 function createSourceReader(
     sourceOverrides: ReadonlyMap<string, string>,
-    programs: Map<string, MutationRoutingAstNode>
+    programs: Map<string, MutationAstNode>
 ): SourceReader {
     const readPaths = new Set<string>();
     return {
@@ -347,32 +356,35 @@ function createSourceReader(
             readPaths.add(filePath);
             const cached = programs.get(filePath);
             if (cached) {
-                return Either.ofRight<SourceReadFailure, MutationRoutingAstNode>(cached);
+                return Either.ofRight<SourceReadFailure, MutationAstNode>(cached);
             }
             try {
                 const source = sourceOverrides.get(filePath) ?? readFileSync(filePath, 'utf8');
-                const program: MutationRoutingAstNode = {
-                    ...parse(source, {
+                const program = decodeMutationAstNode(
+                    parse(source, {
                         sourceType: 'module',
                         sourceFilename: filePath,
                         plugins: ['typescript']
                     }).program
-                };
+                );
+                if (!program) {
+                    return Either.ofLeft<SourceReadFailure, MutationAstNode>({ filePath });
+                }
                 programs.set(filePath, program);
-                return Either.ofRight<SourceReadFailure, MutationRoutingAstNode>(program);
+                return Either.ofRight<SourceReadFailure, MutationAstNode>(program);
             }
             catch {
-                return Either.ofLeft<SourceReadFailure, MutationRoutingAstNode>({ filePath });
+                return Either.ofLeft<SourceReadFailure, MutationAstNode>({ filePath });
             }
         }
     };
 }
 
-function hasExactMarker(program: MutationRoutingAstNode, marker: string): boolean {
+function hasExactMarker(program: MutationAstNode, marker: string): boolean {
     return someNode(program, (node) => hasDirectExactMarker(node, marker));
 }
 
-function hasDirectExactMarker(program: MutationRoutingAstNode, marker: string): boolean {
+function hasDirectExactMarker(program: MutationAstNode, marker: string): boolean {
     const member = marker.match(/^(\w+)\.(\w+)$/);
     if (member) {
         const memberPath = toMemberPath(program);
@@ -380,15 +392,15 @@ function hasDirectExactMarker(program: MutationRoutingAstNode, marker: string): 
     }
     const quoted = marker.match(/^'([^']+)'$/);
     if (quoted) {
-        return toStringValue(program) === quoted[1];
+        return readMutationAstString(program) === quoted[1];
     }
     const comparison = marker.match(/^([\w.]+) === '([^']+)'$/);
     if (comparison) {
         return (
             program.type === 'BinaryExpression' &&
             program.operator === '===' &&
-            toMemberPath(asNode(program.left)) === comparison[1] &&
-            toStringValue(asNode(program.right)) === comparison[2]
+            toMemberPath(asMutationAstNode(program.left)) === comparison[1] &&
+            readMutationAstString(program.right) === comparison[2]
         );
     }
     const call = marker.match(/^(?:(\w+)\.)?(\w+)\((?:[^']*'([^']+)')?/);
@@ -397,58 +409,58 @@ function hasDirectExactMarker(program: MutationRoutingAstNode, marker: string): 
     }
     const property = marker.replace(/:$/, '');
     return (
-        toIdentifier(program) === property ||
+        readMutationAstName(program) === property ||
         toMemberName(program) === property ||
         ((program.type === 'ObjectProperty' || program.type === 'ObjectMethod') &&
-            toIdentifier(asNode(program.key)) === property)
+            readMutationAstName(asMutationAstNode(program.key)) === property)
     );
 }
 
-function hasExactCallMarker(program: MutationRoutingAstNode, call: RegExpMatchArray): boolean {
+function hasExactCallMarker(program: MutationAstNode, call: RegExpMatchArray): boolean {
     if (program.type !== 'CallExpression') {
         return false;
     }
-    const callee = asNode(program.callee);
+    const callee = asMutationAstNode(program.callee);
     if (toCallName(callee) !== call[2]) {
         return false;
     }
-    if (call[1] && toIdentifier(asNode(callee?.object)) !== call[1]) {
+    if (call[1] && readMutationAstName(asMutationAstNode(callee?.object)) !== call[1]) {
         return false;
     }
     return (
         !call[3] ||
-        asNodes(program.arguments).some((argument) => someNode(argument, (node) => toStringValue(node) === call[3]))
+        asMutationAstNodes(program.arguments).some((argument) => someNode(argument, (node) => readMutationAstString(node) === call[3]))
     );
 }
 
-function hasOwnerCallable(program: MutationRoutingAstNode, method: string): boolean {
+function hasOwnerCallable(program: MutationAstNode, method: string): boolean {
     return someNode(
         program,
         (node) =>
             ((node.type === 'ClassMethod' || node.type === 'ClassPrivateMethod') &&
-                toIdentifier(asNode(node.key)) === method) ||
-            (node.type === 'FunctionDeclaration' && toIdentifier(asNode(node.id)) === method) ||
+                readMutationAstName(asMutationAstNode(node.key)) === method) ||
+            (node.type === 'FunctionDeclaration' && readMutationAstName(asMutationAstNode(node.id)) === method) ||
             (node.type === 'ImportSpecifier' &&
-                (toIdentifier(asNode(node.local)) === method ||
-                    toIdentifier(asNode(node.imported)) === method))
+                (readMutationAstName(asMutationAstNode(node.local)) === method ||
+                    readMutationAstName(asMutationAstNode(node.imported)) === method))
     );
 }
 
-function someNode(value: unknown, predicate: (node: MutationRoutingAstNode) => boolean): boolean {
+function someNode(value: MutationAstValue, predicate: (node: MutationAstNode) => boolean): boolean {
     return findAstNode(value, predicate) !== undefined;
 }
 
-function toCallName(node: MutationRoutingAstNode | undefined): string {
-    return toIdentifier(node) || toMemberName(node);
+function toCallName(node: MutationAstNode | undefined): string {
+    return readMutationAstName(node) || toMemberName(node);
 }
 
-function toMemberName(node: MutationRoutingAstNode | undefined): string {
+function toMemberName(node: MutationAstNode | undefined): string {
     return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? toIdentifier(asNode(node.property))
+        ? readMutationAstName(asMutationAstNode(node.property))
         : '';
 }
 
-function toMemberPath(node: MutationRoutingAstNode | undefined): string {
+function toMemberPath(node: MutationAstNode | undefined): string {
     if (!node) {
         return '';
     }
@@ -456,32 +468,12 @@ function toMemberPath(node: MutationRoutingAstNode | undefined): string {
         return 'this';
     }
     if (node.type === 'Identifier') {
-        return toIdentifier(node);
+        return readMutationAstName(node);
     }
     if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
         return '';
     }
-    const object = toMemberPath(asNode(node.object));
-    const property = toIdentifier(asNode(node.property));
+    const object = toMemberPath(asMutationAstNode(node.object));
+    const property = readMutationAstName(asMutationAstNode(node.property));
     return object && property ? `${object}.${property}` : '';
-}
-
-function toIdentifier(node: MutationRoutingAstNode | undefined): string {
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function toStringValue(node: MutationRoutingAstNode | undefined): string {
-    return node && typeof node.value === 'string' ? node.value : '';
-}
-
-function asNode(value: unknown): MutationRoutingAstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as MutationRoutingAstNode)
-        : undefined;
-}
-
-function asNodes(value: unknown): readonly MutationRoutingAstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is MutationRoutingAstNode => node !== undefined)
-        : [];
 }

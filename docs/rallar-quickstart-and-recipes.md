@@ -685,7 +685,7 @@ doc.subscribe((snapshot) => {
     renderChecklist(snapshot.value);
 });
 
-await doc.applyLocal({
+const applied = await doc.applyLocal({
     kind: 'batch',
     operations: [
         {
@@ -699,10 +699,32 @@ await doc.applyLocal({
         }
     ]
 });
+applied.foldLeft((refusal) => {
+    showTooLarge(refusal.payloadBytes, refusal.maxPayloadBytes);
+});
 
 const health = doc.health();
-console.log(health.pendingUpdateCount, health.lastServerAppendSequence);
+console.log(
+    health.pendingUpdateCount,
+    health.failedPendingUpdateCount,
+    health.lastServerAppendSequence
+);
 ```
+
+`applyLocal` and the ten other mutation methods answer
+`Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>`. `Right` is the
+update envelope of an applied edit, also when the send was deferred or failed
+for a reason that can pass. `Left` is
+`{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`: the
+page measured the edit's update, counted after encryption, before applying it,
+and it is over the update topic's limit (its declared limit, 16 KiB by
+default, else the router's advertised limit when the server carries the topic)
+or the page's own payload limit. The edit was not applied, and nothing of it is
+stored or sent. Keep each edit under the limit. Before the page has read any
+topic policy it knows only its own limit, so an edit then is applied and answers
+`Right`; when its send is later refused, it stays pending and the application
+learns of it from `failedPendingUpdates()` and `health()`. See
+[A refused update](rallar-crdt-guide.md#a-refused-update).
 
 ## Media Calls
 

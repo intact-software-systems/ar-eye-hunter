@@ -152,6 +152,7 @@ function createDefaultApiV1SystemInstallers(
         crdtLogRepository,
         crdtPolicies: configuration.crdt.documentTypePolicies,
         grantedWsTopics: configuration.grantedWsTopics,
+        roomScopedWsTopics: configuration.roomScopedWsTopics,
         livePublication: wsOptions.livePublication,
         timing,
         recomputeTiming: toTimingOnSink(configuration.observability, timing)
@@ -250,6 +251,7 @@ function createConfiguredApiV1Runtime(
         }),
         ...toConfiguredApiV1RuntimePolicies(configuration),
         grantedTopics,
+        wsCapacityLimits: configuration.wsCapacityLimits,
         resilience: createApiV1MiddlewareResilience(
             configuration.topology.queueResilience,
             configuration.appInbox.retry

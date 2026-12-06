@@ -24,7 +24,7 @@ describe('http.request result redaction', () => {
                 )
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'http-sensitive-response',
             request: {
@@ -75,7 +75,7 @@ describe('http.request result redaction', () => {
                 )
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'http-rejected-status',
             request: {

@@ -1,11 +1,17 @@
-import type { MutationRoutingAstNode as AstNode } from './mutation-routing-call-graph.ts';
-
+import {
+    asMutationAstNode,
+    asMutationAstNodes,
+    readMutationAstMemberName,
+    readMutationAstName,
+    unwrapMutationAstExpression,
+    type MutationAstNode
+} from '../mutation-ast.ts';
 export type RegistrationTypeCollection =
     | Readonly<{ kind: 'known'; types: ReadonlySet<string>; }>
     | Readonly<{ kind: 'unknown'; types: ReadonlySet<string>; }>;
 
 export type RegistrationCollectionEvaluator = (
-    value: AstNode | undefined
+    value: MutationAstNode | undefined
 ) => RegistrationTypeCollection;
 
 export const UNKNOWN_REGISTRATION_TYPES: RegistrationTypeCollection = {
@@ -27,7 +33,7 @@ export function unknownRegistrationTypes(
 
 export function filterRegistrationTypes(
     collection: RegistrationTypeCollection,
-    callback: AstNode | undefined,
+    callback: MutationAstNode | undefined,
     evaluateCollection: RegistrationCollectionEvaluator
 ): RegistrationTypeCollection {
     const predicate = readCallback(callback);
@@ -35,7 +41,7 @@ export function filterRegistrationTypes(
         return UNKNOWN_REGISTRATION_TYPES;
     }
     const filtered = new Set<string>();
-    let unknown = collection.kind === 'unknown';
+    let unresolved = collection.kind === 'unknown';
     for (const type of collection.types) {
         const result = evaluateBoolean(
             predicate.body,
@@ -44,18 +50,18 @@ export function filterRegistrationTypes(
             evaluateCollection
         );
         if (result === undefined) {
-            unknown = true;
+            unresolved = true;
         }
         else if (result) {
             filtered.add(type);
         }
     }
-    return unknown ? unknownRegistrationTypes(filtered) : knownRegistrationTypes(filtered);
+    return unresolved ? unknownRegistrationTypes(filtered) : knownRegistrationTypes(filtered);
 }
 
 export function mapRegistrationTypes(
     collection: RegistrationTypeCollection,
-    callback: AstNode | undefined,
+    callback: MutationAstNode | undefined,
     evaluateCollection: RegistrationCollectionEvaluator
 ): RegistrationTypeCollection {
     const mapper = readCallback(callback);
@@ -63,7 +69,7 @@ export function mapRegistrationTypes(
         return UNKNOWN_REGISTRATION_TYPES;
     }
     const mapped = new Set<string>();
-    let unknown = collection.kind === 'unknown';
+    let unresolved = collection.kind === 'unknown';
     for (const type of collection.types) {
         const result = evaluateMappedValue(
             mapper.body,
@@ -72,7 +78,7 @@ export function mapRegistrationTypes(
             evaluateCollection
         );
         if (result.kind === 'unknown') {
-            unknown = true;
+            unresolved = true;
         }
         else {
             for (const mappedType of result.types) {
@@ -80,39 +86,39 @@ export function mapRegistrationTypes(
             }
         }
     }
-    return unknown ? unknownRegistrationTypes(mapped) : knownRegistrationTypes(mapped);
+    return unresolved ? unknownRegistrationTypes(mapped) : knownRegistrationTypes(mapped);
 }
 
 interface RegistrationCallback {
     readonly parameter: string;
-    readonly body: AstNode;
+    readonly body: MutationAstNode;
 }
 
-function readCallback(value: AstNode | undefined): RegistrationCallback | undefined {
+function readCallback(value: MutationAstNode | undefined): RegistrationCallback | undefined {
     if (
         value?.type !== 'ArrowFunctionExpression' &&
         value?.type !== 'FunctionExpression'
     ) {
         return undefined;
     }
-    const parameter = readName(asNodes(value.params)[0]);
-    let body = unwrap(asNode(value.body));
+    const parameter = readMutationAstName(asMutationAstNodes(value.params)[0]);
+    let body = unwrapMutationAstExpression(asMutationAstNode(value.body));
     if (body?.type === 'BlockStatement') {
-        const statements = asNodes(body.body);
+        const statements = asMutationAstNodes(body.body);
         body = statements.length === 1 && statements[0]?.type === 'ReturnStatement'
-            ? unwrap(asNode(statements[0].argument))
+            ? unwrapMutationAstExpression(asMutationAstNode(statements[0].argument))
             : undefined;
     }
     return body ? { parameter, body } : undefined;
 }
 
 function evaluateBoolean(
-    value: AstNode,
+    value: MutationAstNode,
     parameter: string,
     candidate: string,
     evaluateCollection: RegistrationCollectionEvaluator
 ): boolean | undefined {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return undefined;
     }
@@ -120,8 +126,8 @@ function evaluateBoolean(
         return node.value === true;
     }
     if (node.type === 'UnaryExpression' && node.operator === '!') {
-        const result = asNode(node.argument) && evaluateBoolean(
-            asNode(node.argument)!,
+        const result = asMutationAstNode(node.argument) && evaluateBoolean(
+            asMutationAstNode(node.argument)!,
             parameter,
             candidate,
             evaluateCollection
@@ -129,14 +135,14 @@ function evaluateBoolean(
         return result === undefined ? undefined : !result;
     }
     if (node.type === 'LogicalExpression') {
-        const left = asNode(node.left) && evaluateBoolean(
-            asNode(node.left)!,
+        const left = asMutationAstNode(node.left) && evaluateBoolean(
+            asMutationAstNode(node.left)!,
             parameter,
             candidate,
             evaluateCollection
         );
-        const right = asNode(node.right) && evaluateBoolean(
-            asNode(node.right)!,
+        const right = asMutationAstNode(node.right) && evaluateBoolean(
+            asMutationAstNode(node.right)!,
             parameter,
             candidate,
             evaluateCollection
@@ -158,8 +164,8 @@ function evaluateBoolean(
     if (
         node.type === 'BinaryExpression' && ['===', '!==', '==', '!='].includes(String(node.operator))
     ) {
-        const left = readTypeValue(asNode(node.left), parameter, candidate);
-        const right = readTypeValue(asNode(node.right), parameter, candidate);
+        const left = readTypeValue(asMutationAstNode(node.left), parameter, candidate);
+        const right = readTypeValue(asMutationAstNode(node.right), parameter, candidate);
         if (left === undefined || right === undefined) {
             return undefined;
         }
@@ -169,15 +175,15 @@ function evaluateBoolean(
     if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') {
         return undefined;
     }
-    const callee = asNode(node.callee);
-    if (readMemberName(callee) !== 'includes') {
+    const callee = asMutationAstNode(node.callee);
+    if (readMutationAstMemberName(callee) !== 'includes') {
         return undefined;
     }
-    const sought = readTypeValue(asNodes(node.arguments)[0], parameter, candidate);
+    const sought = readTypeValue(asMutationAstNodes(node.arguments)[0], parameter, candidate);
     if (sought === undefined) {
         return undefined;
     }
-    const collection = evaluateCollection(asNode(callee?.object));
+    const collection = evaluateCollection(asMutationAstNode(callee?.object));
     if (collection.types.has(sought)) {
         return true;
     }
@@ -185,12 +191,12 @@ function evaluateBoolean(
 }
 
 function evaluateMappedValue(
-    value: AstNode,
+    value: MutationAstNode,
     parameter: string,
     candidate: string,
     evaluateCollection: RegistrationCollectionEvaluator
 ): RegistrationTypeCollection {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return UNKNOWN_REGISTRATION_TYPES;
     }
@@ -200,7 +206,7 @@ function evaluateMappedValue(
     }
     if (node.type === 'ArrayExpression' || node.type === 'TupleExpression') {
         const mapped = new Set<string>();
-        for (const element of asNodes(node.elements)) {
+        for (const element of asMutationAstNodes(node.elements)) {
             const result = evaluateMappedValue(element, parameter, candidate, evaluateCollection);
             if (result.kind === 'unknown') {
                 return result;
@@ -214,8 +220,8 @@ function evaluateMappedValue(
     if (node.type !== 'ConditionalExpression') {
         return UNKNOWN_REGISTRATION_TYPES;
     }
-    const test = asNode(node.test) && evaluateBoolean(
-        asNode(node.test)!,
+    const test = asMutationAstNode(node.test) && evaluateBoolean(
+        asMutationAstNode(node.test)!,
         parameter,
         candidate,
         evaluateCollection
@@ -224,7 +230,7 @@ function evaluateMappedValue(
         return UNKNOWN_REGISTRATION_TYPES;
     }
     return evaluateMappedValue(
-        asNode(test ? node.consequent : node.alternate)!,
+        asMutationAstNode(test ? node.consequent : node.alternate)!,
         parameter,
         candidate,
         evaluateCollection
@@ -232,48 +238,16 @@ function evaluateMappedValue(
 }
 
 function readTypeValue(
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     parameter: string,
     candidate: string
 ): string | undefined {
-    const node = unwrap(value);
-    if (node?.type === 'Identifier' && readName(node) === parameter) {
+    const node = unwrapMutationAstExpression(value);
+    if (node?.type === 'Identifier' && readMutationAstName(node) === parameter) {
         return candidate;
     }
     if (node?.type !== 'MemberExpression' && node?.type !== 'OptionalMemberExpression') {
         return undefined;
     }
-    return readName(node.object) === 'AppInboxType' ? readName(node.property) : undefined;
-}
-
-function unwrap(value: AstNode | undefined): AstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' || value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' || value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrap(asNode(value.expression));
-    }
-    return value;
-}
-
-function readMemberName(node: AstNode | undefined): string {
-    return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? readName(node.property)
-        : '';
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as AstNode : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
+    return readMutationAstName(node.object) === 'AppInboxType' ? readMutationAstName(node.property) : undefined;
 }

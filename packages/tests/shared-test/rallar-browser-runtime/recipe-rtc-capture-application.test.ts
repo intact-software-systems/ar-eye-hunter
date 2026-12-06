@@ -153,7 +153,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
                 });
             }
             try {
-                const result = await runtime.execute({
+                const result = await runtime.run({
                     kind: 'recipe.run',
                     rtcCaptureMode: 'off',
                     recipe: {
@@ -221,7 +221,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             }
         };
         try {
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'recipe.run',
                 rtcCaptureMode: 'native',
                 recipe: {
@@ -273,7 +273,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
     it('required Native preserves actual applied partial coverage through page JSON success', async () => {
         const { facade, page, runtime, events } = createCaptureApplicationRuntime();
         try {
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'recipe.run',
                 rtcCaptureMode: 'native',
                 recipe: {
@@ -341,7 +341,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             return now;
         });
         try {
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'recipe.run',
                 rtcCaptureMode: 'off',
                 recipe: {
@@ -409,7 +409,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             await release.promise;
         });
         try {
-            const executing = runtime.execute({
+            const executing = runtime.run({
                 kind: 'recipe.run',
                 rtcCaptureMode: required ? 'off' : undefined,
                 recipe: {
@@ -511,7 +511,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             }
         };
         try {
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'recipe.run',
                 rtcCaptureMode: 'off',
                 recipe: {
@@ -590,7 +590,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             }
         };
         try {
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'recipe.run',
                 rtcCaptureMode: 'off',
                 recipe: {
@@ -692,7 +692,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
                     }
                 }
             });
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'recipe.run',
                 rtcCaptureMode: 'off',
                 recipe: {
@@ -827,7 +827,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
             throw new Error(decoded.error);
         }
         try {
-            const result = await runtime.execute(decoded.envelope.command);
+            const result = await runtime.run(decoded.envelope.command);
             const originalReceipt = completion?.rtcCapture.status === 'observed' ? completion.rtcCapture.value : undefined;
             expect(constructionConnected).toBe(true);
             expect(originalReceipt).toMatchObject({
@@ -921,7 +921,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
         const send = vi.fn().mockRejectedValueOnce(new Error('Black-box Rallar runtime is not connected.')).mockResolvedValue({ status: 'sent' });
         const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({ rallarRuntime: { ...createSpaBrowserRallarRuntime(), sendWs: send } });
         try {
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'recipe.run',
                 rtcCaptureMode: 'off',
                 recipe: {
@@ -1298,7 +1298,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
                 expect(facade.rtcCapture()?.configuration).toEqual({ mode: 'off', origin: 'step' });
             }
             else {
-                const result = await runtime.execute({
+                const result = await runtime.run({
                     kind: 'recipe.run',
                     rtcCaptureMode: 'native',
                     recipe: { schemaVersion: 1, recipeId: 'crdt', commands: [command] }

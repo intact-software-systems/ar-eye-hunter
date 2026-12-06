@@ -246,7 +246,7 @@ describe('ws lifecycle service', () => {
             void stopping.then(() => completion.resolve('stopped'));
             await flushLifecycle();
 
-            expect(callbacks.has('handle-ws-lifecycle')).toBe(false);
+            expect(callbacks.has('ws-lifecycle-service')).toBe(false);
             expect(await Promise.race([completion.promise, Promise.resolve('running')])).toBe('running');
 
             cleanup.resolve();
@@ -427,7 +427,7 @@ function closeLifecycleSocket(
     const connection = new ConnectionContext(
         { id: 'session-1', socket: new LifecycleTestWebSocket(), generationId, generationStartedAtEpochMs }
     );
-    callbacks.get('handle-ws-lifecycle')?.onClose?.(connection, new CloseEvent('close'));
+    callbacks.get('ws-lifecycle-service')?.onClose?.(connection, new CloseEvent('close'));
 }
 
 class LifecycleTestWebSocket extends EventTarget implements WebSocket {

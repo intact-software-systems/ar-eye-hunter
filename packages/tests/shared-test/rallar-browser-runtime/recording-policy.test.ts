@@ -131,7 +131,7 @@ it.each(['enabled', 'disabled'] as const)('records signaling with %s routine pol
         JSON.parse(JSON.stringify(mode === 'enabled' ? [...ordinarySignals, ...retained] : retained)).map((data: object) => expect.objectContaining({ data }))
     );
     expect(published.filter((event) => event.topic === 'rallar.browser.rtc.signaling_diagnostics' && event.routineBrowserDiagnostic).length).toBe(3);
-    expect((await recorder.execute({ kind: 'health' })).value).toMatchObject({
+    expect((await recorder.run({ kind: 'health' })).value).toMatchObject({
         browserDiagnostics: {
             omittedRoutineBrowserDiagnostics: mode === 'disabled' ? 4 : 0
         },
@@ -175,7 +175,7 @@ it.each(['enabled', 'disabled'] as const)('uses A’s installed lifecycle subscr
     expect(rows.length).toBe(mode === 'disabled' ? unsafe.length + 1 : healthy.length + unsafe.length + 2);
     expect(rows.slice(0, mode === 'disabled' ? unsafe.length : healthy.length + unsafe.length).map((row) => row.payload))
         .toEqual(JSON.parse(JSON.stringify(mode === 'disabled' ? unsafe : [...healthy, ...unsafe])).map((data: object) => expect.objectContaining({ data })));
-    expect((await recorder.execute({ kind: 'health' })).value).toMatchObject({
+    expect((await recorder.run({ kind: 'health' })).value).toMatchObject({
         browserDiagnostics: {
             omittedRoutineBrowserDiagnostics: mode === 'disabled' ? 5 : 0
         },
@@ -266,7 +266,7 @@ it.each(['enabled', 'disabled'] as const)('certifies only accepted healthy forma
     const rows = recorder.state().events.slice(before).filter((event) => event.topic === 'rallar.browser.formation.room-status');
     expect(rows).toHaveLength(mode === 'disabled' ? 18 : 20);
     expect(published.filter((event) => event.topic === 'rallar.browser.formation.room-status' && event.routineBrowserDiagnostic)).toHaveLength(2);
-    expect((await recorder.execute({ kind: 'health' })).value).toMatchObject({
+    expect((await recorder.run({ kind: 'health' })).value).toMatchObject({
         browserDiagnostics: {
             omittedRoutineBrowserDiagnostics: mode === 'disabled' ? 3 : 0
         }
@@ -307,7 +307,7 @@ it('retains unsupported signaling details at both the producer and marked record
         });
     }
     expect(recorder.state().events.filter((event) => event.topic === 'rallar.browser.rtc.signaling_diagnostics')).toHaveLength(24);
-    expect((await recorder.execute({ kind: 'health' })).value).toMatchObject({ browserDiagnostics: { omittedRoutineBrowserDiagnostics: 1 } });
+    expect((await recorder.run({ kind: 'health' })).value).toMatchObject({ browserDiagnostics: { omittedRoutineBrowserDiagnostics: 1 } });
 });
 
 it('retains every native evidence family through the live diagnostics port when routine recording is disabled', async () => {
@@ -323,7 +323,7 @@ it('retains every native evidence family through the live diagnostics port when 
     expect(published.filter((event) => event.topic === 'rallar.browser.rtc.signaling_diagnostics').every((event) => !event.routineBrowserDiagnostic)).toBe(
         true
     );
-    expect((await recorder.execute({ kind: 'health' })).value).toMatchObject({ browserDiagnostics: { omittedRoutineBrowserDiagnostics: 1 } });
+    expect((await recorder.run({ kind: 'health' })).value).toMatchObject({ browserDiagnostics: { omittedRoutineBrowserDiagnostics: 1 } });
 });
 
 it('retains contradictory and malformed RTC snapshots even when the event kind signals successful progress', async () => {
@@ -427,7 +427,7 @@ it.each(['producer', 'admission'] as const)('retains contradictory native signal
         expect(published.filter((event) => event.topic === topic).map((event) => event.routineBrowserDiagnostic))
             .toEqual([...supported.map(() => true), ...contradictory.map(() => undefined)]);
     }
-    expect((await recorder.execute({ kind: 'health' })).value).toMatchObject({
+    expect((await recorder.run({ kind: 'health' })).value).toMatchObject({
         browserDiagnostics: { omittedRoutineBrowserDiagnostics: supported.length + 1 }
     });
 });
@@ -470,7 +470,7 @@ it.each(['producer', 'admission'] as const)('retains connecting formation withou
     if (boundary === 'producer') {
         expect(published.filter((event) => event.topic === topic).map((event) => event.routineBrowserDiagnostic)).toEqual([undefined]);
     }
-    expect((await recorder.execute({ kind: 'health' })).value).toMatchObject({
+    expect((await recorder.run({ kind: 'health' })).value).toMatchObject({
         browserDiagnostics: { omittedRoutineBrowserDiagnostics: 1 }
     });
 });
@@ -502,7 +502,7 @@ it('retains marked no-data structured families and protected receipt topics befo
     }
     expect(recorder.state().events.map((row) => row.topic)).toEqual(protectedTopics);
     expect(recorder.state().events.every((row) => row.connection === 'observer-a')).toBe(true);
-    expect((await recorder.execute({ kind: 'health' })).value).toMatchObject({
+    expect((await recorder.run({ kind: 'health' })).value).toMatchObject({
         browserDiagnostics: { omittedRoutineBrowserDiagnostics: 2 }
     });
 });

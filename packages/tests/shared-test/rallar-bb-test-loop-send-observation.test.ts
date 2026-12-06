@@ -5,7 +5,7 @@ describe('loop send evidence', () => {
     it('preserves current simulated transport without inferring obsolete diagnostic statuses', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             now: () => 100,
-            commandExecutor: (command) =>
+            commandRunner: (command) =>
                 command.kind === 'rtc.send'
                     ? {
                         status: 'ok',
@@ -18,7 +18,7 @@ describe('loop send evidence', () => {
                     }
                     : undefined
         });
-        const result = await runtime.execute({ kind: 'loop', count: 1, commands: [{ kind: 'rtc.send', send: { data: 'payload' } }] });
+        const result = await runtime.run({ kind: 'loop', count: 1, commands: [{ kind: 'rtc.send', send: { data: 'payload' } }] });
         expect(result.ok).toBe(true);
         expect(result.value).toMatchObject({
             sends: {
@@ -41,7 +41,7 @@ describe('loop send evidence', () => {
     it('projects explicit send observations and generic WS identity independently', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             now: () => 100,
-            commandExecutor: (command) =>
+            commandRunner: (command) =>
                 command.kind === 'ws.send'
                     ? {
                         status: 'ok',
@@ -61,7 +61,7 @@ describe('loop send evidence', () => {
                     }
                     : undefined
         });
-        const result = await runtime.execute({ kind: 'loop', count: 1, commands: [{ kind: 'ws.send', data: 'payload' }] });
+        const result = await runtime.run({ kind: 'loop', count: 1, commands: [{ kind: 'ws.send', data: 'payload' }] });
         expect(result.value).toMatchObject({
             sends: {
                 observations: [{

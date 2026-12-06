@@ -758,7 +758,7 @@ describe('live RTC control client', () => {
         }
         expect(serialized).not.toContain('closed');
         expect(serialized).not.toContain('sensitive-output-sentinel');
-        const laterHealth = await httpFixture.control.executeOk({
+        const laterHealth = await httpFixture.control.runOk({
             runId: 'run-state-change',
             agentId: 'agent-a',
             commandId: 'later-health',

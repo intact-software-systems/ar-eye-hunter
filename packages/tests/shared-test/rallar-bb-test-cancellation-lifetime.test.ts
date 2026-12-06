@@ -30,7 +30,7 @@ describe('runtime cancellation lifetime', () => {
                 cleanup: async (cleanup) => {
                     cleanups.push(cleanup.reason);
                 },
-                commandExecutor: async (command) => {
+                commandRunner: async (command) => {
                     if (command.kind !== 'rtc.send') {
                         return undefined;
                     }
@@ -42,12 +42,12 @@ describe('runtime cancellation lifetime', () => {
                     return { status: 'ok', value: { sent: true } };
                 }
             });
-            const run = runtime.execute(toCommands(kind));
+            const run = runtime.run(toCommands(kind));
             try {
                 await entered.promise;
-                await runtime.execute({ kind: 'recipe.cancel' });
-                await runtime.execute({ kind: 'health' });
-                await runtime.execute({ kind: 'stats' });
+                await runtime.run({ kind: 'recipe.cancel' });
+                await runtime.run({ kind: 'health' });
+                await runtime.run({ kind: 'stats' });
             }
             finally {
                 release.resolve();
@@ -58,7 +58,7 @@ describe('runtime cancellation lifetime', () => {
             expect.soft(effects).toEqual(['blocked']);
             expect.soft(cleanups).toEqual(['cancelled']);
 
-            const next = await runtime.execute({
+            const next = await runtime.run({
                 kind: 'recipe.run',
                 recipe: { schemaVersion: 1, recipeId: 'next', commands: [{ kind: 'rtc.send', send: 'next' }] }
             });

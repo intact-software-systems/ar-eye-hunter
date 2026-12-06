@@ -1,3 +1,4 @@
+import { computeStandbyLobbyDeadlines } from '../schedule/group-session-deadline.ts';
 import type { ViewInvalidationPublication } from '../../websocket/outbox/compute-view-invalidation-publication.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
@@ -36,7 +37,7 @@ export function computeGroupLobbyMutation(input: GroupMutationWriteInput, group:
     if (!effects.length) {
         return { effects, outbox: [], provenance: [] };
     }
-    const publication = computeGroupLobbyPublication({
+    const publicationFacts = {
         roomRef: command.aggregateRef,
         groupCreatedAtEpochMs: group.created.atEpochMs,
         before,
@@ -45,8 +46,10 @@ export function computeGroupLobbyMutation(input: GroupMutationWriteInput, group:
         retentionMs: facts.expireAtEpochMs - facts.nowEpochMs,
         serviceId: facts.serviceId,
         traceId: facts.traceId
-    });
-    return { effects, ...publication };
+    };
+    const publication = computeGroupLobbyPublication(publicationFacts);
+    const wakes = computeStandbyLobbyDeadlines({ group, before, after, facts: publicationFacts });
+    return {effects,provenance:publication.provenance,outbox:[...publication.outbox,...wakes]};
 }
 
 function computeGroupLobbyRoster(input: GroupMutationWriteInput, group: Group, state: GroupLobbyRead): RoomLobby | null {

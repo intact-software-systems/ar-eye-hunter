@@ -2,6 +2,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { normalizeALQosPolicy, resolveALMessageExpireAtMs } from '@shared/al-contracts/al-policy.ts';
 import { assertValidRallarWsUserTopicId, isReservedRallarWsTopicId } from '@shared/api/rallar-validation.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import { isRallarServerWsPayloadLimit } from '@shared/api/ws-topic-policy/is-rallar-server-ws-payload-limit.ts';
 import { matchesRallarServerWsSelector } from '@shared/api/ws-topic-policy/matches-rallar-server-ws-selector.ts';
 import type {
     RallarServerWsFanout,
@@ -14,7 +15,7 @@ import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-de
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { WsGrantedTopicSet } from '../room-publication/ws-granted-topic-set.ts';
 import type {
-    RallarServerWsHandler,
+    RallarServerWsListener,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
@@ -25,9 +26,9 @@ import type {
     RallarServerWsTopicMetadata
 } from './rallar-server-ws-router-contracts.ts';
 
-interface RegisteredHandler {
+interface RegisteredListener {
     readonly selector: RallarServerWsSelector;
-    readonly handler: RallarServerWsHandler<JsonWireValue>;
+    readonly listener: RallarServerWsListener<JsonWireValue>;
 }
 
 export interface DispatchRallarServerWsProxyRulesInput {
@@ -42,7 +43,7 @@ export interface DispatchRallarServerWsProxyRulesInput {
 
 export class RallarServerWsTopicRegistry {
     private readonly definitions: RallarServerWsTopicDefinition<JsonWireValue>[] = [];
-    private readonly handlers = new Map<string, RegisteredHandler>();
+    private readonly listeners = new Map<string, RegisteredListener>();
     private readonly proxyRules = new Map<string, RallarServerWsProxyRule<JsonWireValue>>();
     /** The map's rules in order, changed with it, so the declarations read once stay current. */
     private readonly proxyRuleList: RallarServerWsProxyRule<JsonWireValue>[] = [];
@@ -87,15 +88,15 @@ export class RallarServerWsTopicRegistry {
 
     subscribe<T extends RallarServerWsPayload>(
         selector: RallarServerWsSelector,
-        handler: RallarServerWsHandler<T>
+        listener: RallarServerWsListener<T>
     ): () => boolean {
         assertSelector(selector);
-        const id = `handler:${crypto.randomUUID()}`;
-        this.handlers.set(id, {
+        const id = `listener:${crypto.randomUUID()}`;
+        this.listeners.set(id, {
             selector,
-            handler: (message, context) => handler(toTypedMessage(message), context)
+            listener: (message, context) => listener(toTypedMessage(message), context)
         });
-        return () => this.handlers.delete(id);
+        return () => this.listeners.delete(id);
     }
 
     addProxy<T extends RallarServerWsPayload>(rule: RallarServerWsProxyRule<T>): () => boolean {
@@ -152,16 +153,16 @@ export class RallarServerWsTopicRegistry {
             : { participation: 'members' };
     }
 
-    async dispatchHandlers(
+    async notifyListeners(
         message: RallarServerWsMessage<JsonWireValue>,
         context: RallarServerWsMessageContext
     ): Promise<void> {
-        for (const registered of this.handlers.values()) {
+        for (const registered of this.listeners.values()) {
             if (!matchesRallarServerWsSelector(registered.selector, message.raw)) {
                 continue;
             }
             this.requireDeliveryTime(message.raw);
-            await registered.handler(message, context);
+            await registered.listener(message, context);
         }
     }
 
@@ -208,7 +209,8 @@ export class RallarServerWsTopicRegistry {
 
     /**
      * Grants are per exact room topic, so a granted topic is room-scoped and its topic id has one participation. A
-     * server topic is a reserved live room topic, so no client ingress ever reaches it and no outbox stores it.
+     * server topic is a reserved live room topic, so no client ingress ever reaches it and no outbox stores it. A
+     * declared payload limit is advertised, so it needs a JSON form a page decodes and binds as the server does.
      */
     private assertDefinable(definition: RallarServerWsTopicMetadata): void {
         if (definition.participation === 'server') {
@@ -226,6 +228,13 @@ export class RallarServerWsTopicRegistry {
         }
         if (definition.participation === 'granted' && definition.scope !== 'room') {
             throw new Error(`Granted Rallar WS topic must be scoped to a room: ${toSelectorKey(definition)}`);
+        }
+        if (definition.maxPayloadBytes !== undefined && !isRallarServerWsPayloadLimit(definition.maxPayloadBytes)) {
+            throw new Error(
+                `Rallar WS topic maxPayloadBytes must be a finite number of bytes at or above 0: ${
+                    toSelectorKey(definition)
+                }`
+            );
         }
         const registered = this.definitions.filter((candidate) => candidate.topicId === definition.topicId);
         if (registered.some((candidate) => candidate.typeId === definition.typeId)) {

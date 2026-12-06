@@ -1,7 +1,7 @@
 import { createRallarServerAi } from '@shared-server/rallar-ai/create-rallar-server-ai.ts';
 import { decodeRallarServerAiJsonRequest, type RallarServerAiJsonRequest } from '@shared-server/rallar-ai/decode-rallar-server-ai-json-request.ts';
 import type {
-    RallarServerAiWebSocketHandler,
+    RallarServerAiWebSocketListener,
     RallarServerAiWebSocketMessage,
     RallarServerAiWebSocketMessageContext,
     RallarServerAiWebSocketPort,
@@ -143,14 +143,14 @@ export function createRallarServerAiTestWebSocket(): RallarServerAiTestWebSocket
     const topics: RallarServerAiWebSocketTopicDefinition[] = [];
     const selectors: RallarServerAiWebSocketSelector[] = [];
     const publications: RallarServerWsPublishInputDto[] = [];
-    let handler: RallarServerAiWebSocketHandler | undefined;
+    let listener: RallarServerAiWebSocketListener | undefined;
     const port: RallarServerAiWebSocketPort & RallarServerAiResultPublicationPort = {
         defineTopic: (definition) => {
             topics.push(definition);
         },
-        on: (selector, registeredHandler) => {
+        on: (selector, registeredListener) => {
             selectors.push(selector);
-            handler = registeredHandler;
+            listener = registeredListener;
             return () => true;
         },
         publish: async (input) => {
@@ -165,10 +165,10 @@ export function createRallarServerAiTestWebSocket(): RallarServerAiTestWebSocket
         selectors,
         publications,
         invoke: async (message, context = defaultContext()) => {
-            if (handler === undefined) {
-                throw new Error('RallarAI WebSocket handler is not installed.');
+            if (listener === undefined) {
+                throw new Error('RallarAI WebSocket listener is not installed.');
             }
-            await handler(message, context);
+            await listener(message, context);
         }
     };
 }

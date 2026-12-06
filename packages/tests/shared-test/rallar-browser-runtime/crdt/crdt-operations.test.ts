@@ -1,7 +1,7 @@
 import type { RallarCrdtOperationBatch } from '@shared/crdt/crdt-types.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { facade, loadRuntime, resetFacade, topics } from './browser-rallar-runtime-test-harness.ts';
+import { facade, loadRuntime, resetFacade, topics } from '../browser-rallar-runtime-test-harness.ts';
 import { CrdtDocumentTestDouble } from './crdt-document-test-double.ts';
 
 const TITLE_CHANGE_BATCH: RallarCrdtOperationBatch = {

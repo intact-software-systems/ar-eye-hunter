@@ -29,7 +29,7 @@ describe('rallar-bb-test loop until first-success', () => {
     it('polls an http.request + assert pair to convergence and exits early', async () => {
         const { runtime } = createPollingRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'poll-until-converged',
             until: 'first-success',
@@ -61,7 +61,7 @@ describe('rallar-bb-test loop until first-success', () => {
     it('stops an attempt at its first failing child and retries the whole iteration', async () => {
         const { runtime } = createPollingRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'poll-until-first-child-gate',
             until: 'first-success',
@@ -90,7 +90,7 @@ describe('rallar-bb-test loop until first-success', () => {
     it('exhausts the count bound with the last failing child in the error details', async () => {
         const { runtime } = createPollingRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'poll-until-exhausted',
             until: 'first-success',
@@ -123,7 +123,7 @@ describe('rallar-bb-test loop until first-success', () => {
     it('surfaces the delivery assert\'s actual and expected from a stats + assert poll that never passes', async () => {
         const { runtime } = createPollingRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'delivery-poll',
             until: 'first-success',
@@ -152,7 +152,7 @@ describe('rallar-bb-test loop until first-success', () => {
     it('applies exponential backoff between failed attempts', async () => {
         const { runtime, sleptDurations } = createPollingRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'poll-until-backoff',
             until: 'first-success',
@@ -177,7 +177,7 @@ describe('rallar-bb-test loop until first-success', () => {
     it('rejects continueOnFailure and lone backoffMultiplier in until mode at the runtime', async () => {
         const { runtime } = createPollingRuntime();
 
-        const contradiction = await runtime.execute({
+        const contradiction = await runtime.run({
             kind: 'loop',
             commandId: 'until-continue-contradiction',
             until: 'first-success',
@@ -187,7 +187,7 @@ describe('rallar-bb-test loop until first-success', () => {
         expect(contradiction.status).toBe('failed');
         expect(contradiction.error?.code).toBe('RALLAR_BLACK_BOX_LOOP_INVALID');
 
-        const loneBackoff = await runtime.execute({
+        const loneBackoff = await runtime.run({
             kind: 'loop',
             commandId: 'lone-backoff',
             backoffMultiplier: 2,

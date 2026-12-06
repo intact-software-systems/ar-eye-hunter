@@ -7,9 +7,9 @@ import {
     DIVERGE_COMPLETION,
     NORMAL_COMPLETION,
     type MutationExecutionAdapter,
-    type MutationExecutionAstNode as AstNode,
     type MutationExecutionPath
 } from '../execution/mutation-execution-path-state.ts';
+import { asMutationAstNodes, decodeMutationAstNode, readMutationAstName, type MutationAstNode } from '../mutation-ast.ts';
 import { collectRoutingExecutionPaths, type RoutingExecutionPath } from '../routing/mutation-routing-execution-paths.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { knownRegistrationTypes, unknownRegistrationTypes, type RegistrationTypeCollection } from '../routing/mutation-routing-registration-predicate.ts';
@@ -169,10 +169,10 @@ function expectRegistrationPathCount(body: string, count: number): void {
 }
 
 function appendRegistration(
-    call: AstNode,
+    call: MutationAstNode,
     path: RoutingExecutionPath<RegistrationTypeCollection>
 ): RoutingExecutionPath<RegistrationTypeCollection> {
-    const value = REGISTRATION_VALUES.get(readName(asNode(call.callee)));
+    const value = REGISTRATION_VALUES.get(readMutationAstName(call.callee));
     return value ? { ...path, values: [...path.values, value] } : path;
 }
 
@@ -187,12 +187,14 @@ function registrationTypeCollectionsEqual(
     );
 }
 
-function parseFunction(body: string): Readonly<{ program: AstNode; root: AstNode; }> {
-    const program = parse(`function inspect(flag: boolean) { ${body} }`, {
-        sourceType: 'module',
-        plugins: ['typescript']
-    }).program as unknown as AstNode;
-    const root = (program.body as readonly AstNode[])[0]!;
+function parseFunction(body: string): Readonly<{ program: MutationAstNode; root: MutationAstNode; }> {
+    const program = decodeMutationAstNode(
+        parse(`function inspect(flag: boolean) { ${body} }`, {
+            sourceType: 'module',
+            plugins: ['typescript']
+        }).program
+    )!;
+    const root = asMutationAstNodes(program.body)[0]!;
     return { program, root };
 }
 
@@ -246,14 +248,4 @@ function expectMissing(issues: readonly string[], type: string): void {
 
 function hasMissingIssue(issues: readonly string[], type: string): boolean {
     return issues.some((issue) => issue.includes(`${type} owner dispatch is not connected`));
-}
-
-function readName(value: AstNode | undefined): string {
-    return value && typeof value.name === 'string' ? value.name : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
 }

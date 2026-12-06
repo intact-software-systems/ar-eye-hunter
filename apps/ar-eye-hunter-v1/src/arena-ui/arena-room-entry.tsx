@@ -1,5 +1,5 @@
 import { SessionSeriesPanel } from '@shared-react/session-series-panel.tsx';
-import { GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
+import { ActiveGuestAttendance, GuestSessionBookingPanel } from '@shared-react/guest-session-booking-panel.tsx';
 import {
     useEffect,
     useState,
@@ -44,8 +44,9 @@ export function ArenaRoomEntry({ arena }: ArenaRoomEntryProps) {
     return (
         <section className="panel stack" aria-label="Shared room entry">
             <h3>Enter a shared arena</h3>
+            <ActiveGuestAttendance session={arena.session} rooms={arena.rooms} entry={arenaRoomEntry} />
             <SessionSeriesPanel key={arena.session?.sessionId} scope={ARENA_ROOM_SCOPE} session={arena.session} />
-            {!arena.session && entry.destination?.intent === 'preview-session' && (
+            {(!arena.session || arena.session.guestRoom) && entry.destination?.intent === 'preview-session' && (
                 <GuestSessionBookingPanel key={JSON.stringify(entry.destination.roomRef)} room={entry.destination.roomRef} entry={arenaRoomEntry} />
             )}
             <ArenaRoomEntryForm

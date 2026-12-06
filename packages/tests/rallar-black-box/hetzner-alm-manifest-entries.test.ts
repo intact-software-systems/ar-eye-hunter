@@ -238,6 +238,7 @@ describe('ALM conformance hosted lane families', () => {
             // The topic-policy cells' evidence is the local full lane's.
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-live-publication-on-outbox-topic`),
             ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-payload-over-declared-topic-limit`),
+            ...ALM_CONFORMANCE_CARRIERS.map((carrier) => `alm-${carrier}-room-scoped-send-without-room`),
             // A granted cell's grants name principals, which a hosted manifest's agents are not known by (D505).
             ...[
                 'granted-rtc-delivered',
@@ -281,6 +282,8 @@ describe('ALM conformance hosted lane families', () => {
             'alm-rtc-repair-exhausted',
             // The mid-stream hand-over's evidence is the local lane's, as the fault streams' is.
             'alm-rtc-with-ws-fallback-hand-over-mid-stream',
+            'alm-rtc-with-ws-fallback-hand-over-left-out',
+            'alm-rtc-with-ws-fallback-hand-over-late-joiner',
             'alm-rtc-unsigned-ack-refused',
             'alm-rtc-with-ws-fallback-unsigned-ack-refused',
             'alm-rtc-forged-recipient-ack',

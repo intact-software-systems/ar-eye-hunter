@@ -14,10 +14,12 @@ import {
     sendRallarCrdtSyncRequest,
     sendRallarCrdtSyncResponse,
     subscribeRallarCrdtLiveTransport,
+    type RallarCrdtLiveSendOutcome,
     type RallarCrdtMessageTransport,
     type RallarCrdtTransportKind
 } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import type { RallarCrdtHttpCatchUpClient } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import { resolveRallarCrdtOversizedRefusal } from '@shared-web/browser/crdt/resolve-rallar-crdt-oversized-refusal.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-data.ts';
 import {
     RALLAR_CRDT_PROTOCOL_VERSION,
@@ -99,6 +101,9 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
             diagnostics: this.diagnostics,
             requestLiveCatchUp: async (reason, strategy) => {
                 await this.requestLiveCatchUp(reason, strategy);
+            },
+            settleUpdateSend: async (update, outcome) => {
+                await this.settleUpdateSend(update, outcome);
             }
         });
     }
@@ -131,6 +136,7 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
         this.diagnostics.recordMetric(name, value, tags);
     }
 
+    /** Sends one local update live; it stays pending whatever becomes of the send. */
     public async sendUpdate(
         update: RallarCrdtUpdateEnvelope<TPayload>
     ): Promise<void> {
@@ -146,6 +152,7 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
                 outcome.reason ?? 'CRDT live update send failed.'
             );
         }
+        await this.settleUpdateSend(update, outcome);
     }
 
     public async sync(
@@ -306,6 +313,29 @@ export class BrowserCrdtLiveSync<TValue, TPayload extends RallarCrdtOperationBat
                 transport
             );
         }
+    }
+
+    /**
+     * States one live send of an applied update, by a local edit or by a manual sync. The page refuses an update as
+     * oversized at send time only when it was applied before the page knew the limit, or the limit fell at a reconnect.
+     * Such an update is listed failed for good and stays pending: the engine names it as a parent of this page's next
+     * update, and a peer that holds that next update receives this one only in a sync response, which is answered from
+     * the pending set.
+     */
+    private async settleUpdateSend(
+        update: RallarCrdtUpdateEnvelope<TPayload>,
+        outcome: RallarCrdtLiveSendOutcome
+    ): Promise<void> {
+        const refusal = resolveRallarCrdtOversizedRefusal(outcome);
+        if (!refusal) {
+            return;
+        }
+        await this.options.persistence.rememberFailedUpdate({
+            update,
+            retryable: false,
+            reason: refusal.reason ?? 'CRDT live update was refused as oversized.'
+        });
+        this.diagnostics.recordMetric('crdt.pending.failed.count', this.options.failed.size);
     }
 
     private pendingUpdates(): readonly RallarCrdtUpdateEnvelope<TPayload>[] {

@@ -23,6 +23,8 @@ import { toALReceiptRecordNamespace, type ALReceiptRecordRef } from '@shared/alm
 import type { ALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type {
     WsCapturedRecipientEligibilityFilters,
@@ -179,6 +181,8 @@ interface CreateClusterInstanceInput {
     readonly engine: InboxOutboxEngine;
     /** The room's sessions: a room message is authorized to and broadcast among exactly these. */
     readonly roomPeerIds: readonly string[];
+    /** The figures the instance's capacity gates judge by; the ruled defaults when absent. */
+    readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
 }
 
 /** A clock the test advances by hand; the test's end restores the real one. */
@@ -295,6 +299,7 @@ export async function createClusterInstance(input: CreateClusterInstanceInput): 
         name: input.name,
         queueEngine: engine,
         forwardsRoomScopedMessages: false,
+        capacityCounts: input.capacityLimits === undefined ? undefined : new WsQueueBoxServerCapacityCounts(input.capacityLimits),
         targetResolver: {
             requiresFrozenAudience: () => false,
             resolvePeerRecipients: (peerId) => openRecipients().filter((recipient) => recipient.peerId === peerId),

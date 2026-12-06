@@ -1278,7 +1278,9 @@ room's publication grants (see Group Policy And State Routes above), and the
 server's topic must be declared `participation: 'granted'`. API-v1 defines no
 app topics: it installs its granted topics, with `scope: 'room'`, from the
 `grantedWsTopics` configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
-exactly `{ topicId, typeId?, fanout, serverProducerIds }` (see
+exactly `{ topicId, typeId?, fanout, serverProducerIds }`, and its room-scoped
+`members` topics from `roomScopedWsTopics` or `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`,
+each entry exactly `{ topicId, typeId?, fanout }` (see
 `docs/environment-variables.md`). The server's declaration alone decides
 whether a topic is granted, on every carrier: the page reads it at each connect
 (see Topic Policy below), so a send on a declared granted topic needs `publish`
@@ -1788,17 +1790,17 @@ or failed delivery.
 ### Topic Policy
 
 A topic's fanout and participation are declared on the WS server
-(`ws.defineTopic`, the router's `defaultFanout` and `allowImplicitUserTopics`,
-and proxy rules; see Server Application). The server states those declarations
-as `wsTopicPolicy` in the `/api/config` response: `defaultFanout`,
-`allowImplicitUserTopics`, `topics` (each `topicId`, `typeId` where the
-declaration names one, `participation`, its resolved `fanout`, and
-`maxPayloadBytes` where the declaration names one) and `proxyRoutes` (each a
-selector `from`, its own `fanout` where it names one, and
-`suppressDefaultFanout`). No callback, producer list or scope is stated, nor
-the router's own payload limit for a topic that declares none. The page reads
-the response at every connect and refuses a response without a valid
-`wsTopicPolicy`.
+(`ws.defineTopic`, the router's `defaultFanout`, `allowImplicitUserTopics` and
+`maxPayloadBytes`, and proxy rules; see Server Application). The server states
+those declarations as `wsTopicPolicy` in the `/api/config` response:
+`defaultFanout`, `allowImplicitUserTopics`, `maxPayloadBytes` (the router's own
+payload limit, required), `topics` (each `topicId`, `typeId` where the
+declaration names one, `participation`, `scope` where the declaration names
+one, its resolved `fanout`, and `maxPayloadBytes` where the declaration names
+one) and `proxyRoutes` (each a selector `from`, its own `fanout` where it names
+one, and `suppressDefaultFanout`). No callback or producer list is stated. The
+page reads the response at every connect and refuses a response without a valid
+`wsTopicPolicy`; a policy without `maxPayloadBytes` is not valid.
 
 Before each carrier leg the page asks that policy the questions the server's
 ingress asks, with the same functions (`packages/shared/api/ws-topic-policy/`),
@@ -1809,9 +1811,13 @@ handed to the other carrier:
 - a send whose payload is over the `maxPayloadBytes` its topic's declaration
   states: `oversized`, on every carrier. The page counts what the server's
   ingress counts, the UTF-8 bytes of the payload resource, with the same
-  function. A declaration that names a type binds that type only; a topic that
-  declares no limit, and a topic the server does not carry, are bound by the
-  page's own payload limit alone;
+  function. A declaration that names a type binds that type only;
+- a send on a topic the server carries that no declaration limits (an implicit
+  topic, or a declared one that states no limit), with a payload over the
+  policy's own `maxPayloadBytes`: `oversized`, on every carrier. A topic the
+  server does not carry is a peer-only topic, which that limit does not bind.
+  The page's own payload limit, 64 KiB by default, answers first with the same
+  reason, so this is felt only on a server that sets its limit lower;
 - a live publication on a topic whose effective fanout is `outbox`:
   `unsupported`, on every carrier;
 - a send on a topic the policy declares `granted` without `publish` in the
@@ -1819,6 +1825,18 @@ handed to the other carrier:
   or lane declared; one that names no room: `unsupported`;
 - a send on a channel declared `granted` whose topic the policy does not
   declare `granted`: `unsupported`, on every carrier;
+- a send on a topic the policy declares `scope: 'room'` and not `granted`,
+  whose targets carry no room `GroupRef`: `unauthorized`, on every carrier. A
+  world send names no room, nor does a unicast that states no `GroupRef`; a
+  bare room id is not a room identity. The router refuses the same send
+  `unauthorized` before its room authorizer. Two roomless sends never reach
+  this check: the page refuses at the call a world send on a `room.` topic
+  (`$.topicId`, `world-on-room-topic`) and a room or principal send that
+  resolves no room (`missing-room`, `missing-room-ref`). A client that sends
+  either anyway meets the WS service before the router: a world send on a
+  `room.` topic, or a principal send that names no room, gets `malformed` (NACK
+  `no-route`); a room broadcast that names no `GroupRef` does not decode, and
+  the service drops it with no answer;
 - a WS leg on a topic the server does not carry (implicit topics off and no
   declaration, or a type a granted topic's declarations do not name):
   `unsupported`. An RTC leg carries such a topic: it is a peer-only topic, and
@@ -1830,18 +1848,15 @@ handed to the other carrier:
 Two differences stay by design. A fanout says what the WS server does with its
 own copy, so a send on a topic whose fanout is `none` still reaches the room's
 peers over RTC. And the page does not know a topic's `validate` or `authorize`
-callback, its `scope`, or the router's own payload limit for a topic that
-declares none: the server answers those after the send, as before.
+callback: the server answers those after the send, as before.
 
 A declared limit binds a peer-to-peer send that no server would have carried.
 The CRDT topics declare one (16 KiB for an update, 64 KiB for a sync frame), so
 a CRDT update over 16 KiB, which peers used to receive over RTC while the
-server refused it, is now refused at the origin on both carriers and stays
-pending on the page that made it. `applyLocal` returns the update as before,
-and the application learns of it only from the document's `health()`
-(`lastLiveSendStatus: 'failed'`, the refusal in `lastSyncError`), until CRDT
-states the refusal to its caller (ruled 2026-12-03, not built). A peer that
-asks for a sync still receives the update inside a sync response.
+server refused it, is now refused at the origin on both carriers. CRDT refuses
+such an edit before it is applied: the mutation method answers `Left`, and the
+edit is not applied. An update applied before the page knew the limit stays
+pending and is listed failed (see [A refused update](#a-refused-update)).
 
 **Limits:** the policy is the one the page read at its last connect.
 Declarations change only when the server is deployed; a page that stays
@@ -1855,10 +1870,13 @@ there to a subscribed session, and is otherwise dropped or only forwarded, with
 no answer (`no-publish-grant`). A page that only receives on
 a channel declared `granted` whose topic the server does not declare granted
 gets no signal: it receives the topic as a `members` topic, on both carriers. A
-page from this build cannot connect to a server that predates `wsTopicPolicy`:
-it refuses the `/api/config` response. A policy that states no
-`maxPayloadBytes`, as a server from before the field does, binds no payload:
-the server's `overloaded` NACK answers after the send, as before.
+page from this build cannot connect to a server that predates `wsTopicPolicy`
+or its `maxPayloadBytes`: it refuses the `/api/config` response, so deploy the
+API before or with the web app. A page from an older build ignores the
+policy's `maxPayloadBytes` and a topic's `scope`. Over WS the server answers
+its send over the router's limit (`oversized`, NACK `overloaded`) and its
+room-scoped send that names no room (`unauthorized`) after the send; over RTC
+nothing checks either.
 
 ### Replies
 
@@ -3291,11 +3309,21 @@ snapshot's `group`.
 
 - `read()` returns the merged value.
 - `subscribe(listener)` receives merged snapshots.
-- `applyLocal(batch)` applies and persists a local operation batch.
+- `applyLocal(batch)` applies and persists a local operation batch. It and the
+  ten mutation methods below answer
+  `Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`
+  (`Either` from `@shared/resilience/Either.ts`): `Right` is the update
+  envelope of an applied edit, `Left` is [a refused update](#a-refused-update),
+  whose edit was not applied.
 - `pendingUpdates()` returns locally produced updates not yet durably accepted.
 - `failedPendingUpdates()` returns recorded failures, each with
   `failedAtEpochMs`, `retryable` and `reason`: a local persist or send failure
-  in `applyLocal` (recorded `retryable: true`) or a rejected durable append.
+  in `applyLocal` (recorded `retryable: true`, and the update stays pending), a
+  rejected durable append (the server's `retryable`), or an applied update
+  whose send the page refused as oversized (`retryable: false`, and the update
+  stays pending).
+  Nothing removes an entry, and no later failure of the same update replaces
+  an entry listed `retryable: false`.
 - `dependencyBlockedUpdates()` returns updates waiting for missing parents or
   observed IDs.
 - `sequenceInsert(input, options?)`, `sequenceMove(input, options?)`, and
@@ -3318,8 +3346,111 @@ snapshot's `group`.
 - `health()` reports pending counts, live transport counters, last server append
   sequence, last durable ACK time, and corrupt local artifact count.
 - `ref` is the document's `RallarCrdtDocumentRef`.
-- `close()` flushes, stops tab and live sync, and releases the document.
+- `close()` flushes, stops tab and live sync, and releases the document. An
+  edit not yet applied when `close()` starts rejects and is not applied.
 - `destroy()` removes the document's local persistence and releases it.
+
+### A refused update
+
+The eleven mutation methods (`applyLocal`, `sequenceInsert`, `sequenceMove`,
+`sequenceDelete`, `counterAdd`, `counterIncrement`, `counterDecrement`,
+`numberMin`, `numberMax`, `undoOperationGroup`, `redoOperationGroup`) answer
+an `Either`.
+
+```ts
+const result = await doc.applyLocal(batch);
+result.fold(
+    (refusal) => showTooLarge(refusal.payloadBytes, refusal.maxPayloadBytes),
+    (update) => trackPending(update.updateId)
+);
+```
+
+- `Right` is the update envelope. The edit is applied and the update is
+  pending. This is also the answer when the send was deferred or a carrier
+  failed it for a reason that can pass (no carrier, a timeout, a carrier's
+  outbox that could not store it): a later `sync()` sends the update again.
+- `Left` is `RallarCrdtUpdateRefusal`:
+  `{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`.
+  The edit was not applied.
+- The call rejects when the edit cannot be built, encrypted or applied (an
+  invalid payload, an encryption failure, a closed document); nothing of the
+  edit is kept. It also rejects when the document's own local store, the
+  broadcast to other tabs, or a `metrics` sink fails after the edit was
+  applied. The edit is then applied: the update is pending and is listed in
+  `failedPendingUpdates()` with `retryable: true` and the failure's text,
+  unless a refused send already listed it with `retryable: false`, and a later
+  `sync()` sends it. Do not make the edit again; that applies it a second time
+  as a new update.
+
+Before an edit enters the document, the page builds its update without
+applying it and measures it as its message dispatch counts a send: the UTF-8
+bytes of the serialized update envelope, after encryption where the document
+is encrypted. `maxPayloadBytes` is the smaller of two limits. One is the
+update topic's limit in the topic policy the page read at its last connect: its
+declared `maxPayloadBytes` (16 KiB by default), else the router's advertised
+`maxPayloadBytes` when the server carries the topic. The page keeps that policy through a disconnect and a logout
+until its next connect reads the policy again. The other is the page's own
+message payload limit (`messages.maxPayloadBytes`, 64 KiB by default).
+`payloadBytes` is over it.
+Two mutations started without awaiting each other are built, measured and
+applied in call order, so the second names the first as a parent when both
+are applied.
+
+After a `Left`, the document is as it was before the call:
+
+- `read()` and the snapshot listeners do not show the edit, and no other tab
+  receives it.
+- Nothing is pending, listed in `failedPendingUpdates()`, or written to the
+  local store, and `health()` is unchanged.
+- Nothing is sent to a carrier, so no peer and no server sees it.
+- `operationGroupUpdateIds()` does not list it, and the next edit does not name
+  it as a parent.
+
+What the application can do is keep each edit under the limit, for example by
+splitting a large value across several edits.
+
+Before the page has read any topic policy, it knows only its own limit, so it
+measures an edit against that limit alone. An edit within it
+is applied and answers `Right`, even when it is over the update topic's
+limit. The same holds when that limit falls at a reconnect.
+The page refuses such an update when it sends it, and CRDT states that
+refusal as follows:
+
+- The update stays in `pendingUpdates()`, in memory and in the local store, and
+  is listed in `failedPendingUpdates()` with `retryable: false`, the time, and
+  the refusal's text as `reason`. `health().failedPendingUpdateCount` counts
+  it, and `pendingUpdateCount` and `updateLogLag` keep counting it. It is still
+  pending and still listed after the document is closed and opened again.
+  Nothing removes it from either list; there is no discard method.
+- The server never stores it: no carrier took it, so no append response names
+  it.
+- A peer receives it only inside a sync response that it asked this page for.
+  A sync frame carries up to 64 KiB, where an update frame carries 16 KiB. A
+  peer sends a sync request when it opens the document and when its
+  application calls `sync()`, and this page must be up to answer it.
+- Later updates from this page name it as a parent. A peer that has not
+  received it holds each of them as dependency-blocked and applies none until
+  it has.
+- `sync()` sends it again and the page refuses it again. The listed entry is
+  left as it is. A `sync()` that sent nothing else ends `deferred`, and its
+  `reason` is the first reason a carrier gave during that sync, taking the
+  updates in `pendingUpdates()` order and each update's carriers in strategy
+  order. When the refused update is the only one pending and its first carrier
+  refused it, that is the refusal's text.
+- `health()` reads `lastLiveSendStatus: 'failed'` until the next send replaces
+  it, and the refusal's text in `lastSyncError`. A later `applyLocal` that a
+  carrier admits does not clear `lastSyncError`; a `sync()` that does not end
+  `failed`, or an HTTP catch-up, does.
+
+The application learns of such a refusal from `failedPendingUpdates()` and
+`health()`: the mutation answered `Right`, and `RallarCrdtSyncResult` has no
+field for it.
+
+Not covered: a refusal for another reason (`unsupported`, `no-publish-grant`)
+leaves the update pending, stated only by `health()`; and a refusal the server
+sends after the send, which only a page holding an older topic policy than its
+server meets, is not seen by CRDT, which stops waiting once a carrier admits
+the send.
 
 ### Hardening Options
 
@@ -3355,7 +3486,10 @@ requests no catch-up; state a strategy to sync. WS is the safest choice. RTC can
 accelerate active peers but does not replace the durable server append log. An
 update leaves `pendingUpdates()` only when a durable append response names it:
 `accepted` or `duplicate` clears it; `rejected` moves it to
-`failedPendingUpdates()` with the server's `reason` and `retryable` flag. `sync()` requests durable WS catch-up
+`failedPendingUpdates()` with the server's `reason` and `retryable` flag.
+An applied update whose send the page refused as oversized
+([a refused update](#a-refused-update)) stays pending: the server never sees
+it, so no append response names it. `sync()` requests durable WS catch-up
 when the selected strategy includes WS, then keeps peer catch-up as a
 development/live-repair fallback. The shared `rallar` facade configures no HTTP
 catch-up. Pass `durableCatchUp` per document, or build a facade with
@@ -3919,6 +4053,12 @@ built before both: the router's granted topic definitions fill it, and the
 target resolver and the dispatch re-check read it. A composition with no
 granted topic still passes a new set.
 
+The router's `maxPayloadBytes` option is its own payload limit, 64 KiB when
+absent. It binds a topic the router carries that no declaration limits, and
+`/api/config` states it as `wsTopicPolicy.maxPayloadBytes`. It must be a finite
+number of bytes at or above 0, which has a JSON form: the router throws when
+built with any other value.
+
 The server application exposes:
 
 - `installSystemTopics()`
@@ -3939,7 +4079,8 @@ The server application exposes:
   members, each only on the connection generation its room presence records
   while that generation is still an active client connection. Defining
   one `topicId` with two participations, a granted topic without a room scope,
-  or a server topic that is not a reserved live room topic, throws. Declare
+  a server topic that is not a reserved live room topic, or a `maxPayloadBytes`
+  that is not a finite number of bytes at or above 0, throws. Declare
   topics while the server is composed: `/api/config` states the declarations in
   force when it answers, and a page reads them only when it connects (see Topic
   Policy under WS And RTC Messages).

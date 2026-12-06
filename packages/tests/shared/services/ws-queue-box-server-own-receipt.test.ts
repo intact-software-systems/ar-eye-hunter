@@ -125,7 +125,7 @@ describe('the receipt of a server publication is counted in the receipt record',
         const clock = installClock();
         const server = await createOwnReceiptServer(clock, defaultOptions(['a', 'b']));
         const delta = await publishDelta(server, clock, ['a', 'b']);
-        const read = { msgId: delta.id.msgId, originPeerId: RECEIPT_SERVER_PEER_ID, phase: 'admitted', expectedRecipientPeerIds: ['a', 'b'] } as const;
+        const read = { msgId: delta.id.msgId, originPeerId: RECEIPT_SERVER_PEER_ID } as const;
         const before = await server.store.readReceiptAdmission(read);
         expect(typeof before.messageVersion?.version).toBe('number');
 

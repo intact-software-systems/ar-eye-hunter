@@ -187,7 +187,7 @@ it('starts all six generated shots on five-second offsets despite two-second lea
             heartbeatTtlMs: 60_000
         }
     });
-    expect(await runtime.execute({ kind: 'director.status', commandId: 'alm-scale-player-ready-status', roomRef: GROUP, refresh: true })).toMatchObject({
+    expect(await runtime.run({ kind: 'director.status', commandId: 'alm-scale-player-ready-status', roomRef: GROUP, refresh: true })).toMatchObject({
         ok: true,
         value: { directorStatus: { appointment: { sessionId: 'director-session' } } }
     });
@@ -211,7 +211,7 @@ it('starts all six generated shots on five-second offsets despite two-second lea
         throw new Error('Missing player workload window');
     }
     // This focused proof ends before the distributed completion barrier; the cohort proof executes it.
-    const execution = runtime.execute({
+    const execution = runtime.run({
         ...traffic,
         groups: [{ ...traffic.groups[0], commands: [{ ...window, groups: [{ ...window.groups[0], commands: window.groups[0].commands.slice(0, 4) }] }] }]
     });
@@ -457,23 +457,23 @@ class ScaleActor {
         if (connect?.kind !== 'rtc.connect') {
             throw new Error('Scale actor has no authored RTC connect command');
         }
-        this.connectResult = await this.runtime.execute({ ...connect, readiness: undefined });
+        this.connectResult = await this.runtime.run({ ...connect, readiness: undefined });
         expect(this.connectResult, JSON.stringify(this.connectResult)).toMatchObject({ ok: true, value: { sessionId: this.session.sessionId } });
         const appoint = this.recipe.commands.find((command) => command.kind === 'director.appoint');
         if (appoint !== undefined) {
-            expect(await this.runtime.execute(appoint)).toMatchObject({ ok: true });
+            expect(await this.runtime.run(appoint)).toMatchObject({ ok: true });
         }
-        expect(await this.runtime.execute({ kind: 'director.status', commandId: `alm-scale-${this.role}-ready-status`, roomRef: GROUP, refresh: true }))
+        expect(await this.runtime.run({ kind: 'director.status', commandId: `alm-scale-${this.role}-ready-status`, roomRef: GROUP, refresh: true }))
             .toMatchObject({ ok: true });
-        expect(await this.runtime.execute({ kind: 'storage.counters', commandId: `alm-scale-${this.role}-storage-reset`, reset: true })).toMatchObject({
+        expect(await this.runtime.run({ kind: 'storage.counters', commandId: `alm-scale-${this.role}-storage-reset`, reset: true })).toMatchObject({
             ok: true
         });
     }
 
     async runSetup(): Promise<RallarBlackBoxTestResult> {
         const setupComplete = this.recipe.commands.findIndex((command) => command.commandId === `alm-scale-${this.role}-setup-complete`);
-        await this.runtime.execute({ kind: 'configure', config: { runId: 'scale-proof', agentId: this.agentId, apiBaseUrl: 'https://api.example.test' } });
-        return await this.runtime.execute({
+        await this.runtime.run({ kind: 'configure', config: { runId: 'scale-proof', agentId: this.agentId, apiBaseUrl: 'https://api.example.test' } });
+        return await this.runtime.run({
             kind: 'recipe.run',
             commandId: `${this.agentId}-setup`,
             recipe: { ...this.recipe, commands: this.recipe.commands.slice(0, setupComplete + 1) }
@@ -484,7 +484,7 @@ class ScaleActor {
         const prefix = `alm-scale-${this.role}`;
         const readyStatus = this.recipe.commands.findIndex((command) => command.commandId === `${prefix}-ready-status`);
         const setupComplete = this.recipe.commands.findIndex((command) => command.commandId === `${prefix}-setup-complete`);
-        return this.runtime.execute({
+        return this.runtime.run({
             kind: 'recipe.run',
             commandId: `${this.agentId}-setup-completion`,
             recipe: { ...this.recipe, commands: this.recipe.commands.slice(readyStatus + 1, setupComplete + 1) }
@@ -493,7 +493,7 @@ class ScaleActor {
 
     run(): Promise<RallarBlackBoxTestResult> {
         const trafficIndex = this.recipe.commands.findIndex((command) => command.kind === 'parallel');
-        return this.runtime.execute({
+        return this.runtime.run({
             kind: 'recipe.run',
             commandId: `${this.agentId}-run`,
             recipe: { ...this.recipe, commands: this.recipe.commands.slice(trafficIndex) }
@@ -811,7 +811,7 @@ class ScaleCohort {
         if (this.policy.cancelAtMs !== undefined) {
             setTimeout(() => {
                 for (const actor of this.actors) {
-                    void actor.runtime.execute({ kind: 'recipe.cancel', commandId: `${actor.agentId}-cancel`, reason: 'cancel cohort' });
+                    void actor.runtime.run({ kind: 'recipe.cancel', commandId: `${actor.agentId}-cancel`, reason: 'cancel cohort' });
                 }
             }, this.policy.cancelAtMs);
         }

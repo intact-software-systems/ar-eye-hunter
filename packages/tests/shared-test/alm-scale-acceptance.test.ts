@@ -153,12 +153,12 @@ async function runSampler(input: SamplerInput): Promise<SamplerExecution> {
             readCongestionCounters: async () => input.congestion
         }
     });
-    const execution = runtime.execute(getSampler(input.role));
+    const execution = runtime.run(getSampler(input.role));
     await vi.runAllTimersAsync();
     const result = await execution;
     const elapsedMs = Date.now() - 1_000;
     const sampledStartsMs = [...sampleStartsMs];
-    const finalExecution = runtime.execute({ kind: 'stats', commandId: `alm-scale-${input.role}-final-stats` });
+    const finalExecution = runtime.run({ kind: 'stats', commandId: `alm-scale-${input.role}-final-stats` });
     await vi.runAllTimersAsync();
     const final = await finalExecution;
     return { result, final, runtime, elapsedMs, sampleStartsMs: sampledStartsMs };
@@ -407,8 +407,8 @@ async function runTrafficScenario(scenario: TrafficScenario): Promise<RallarBlac
     const runtime = createTrafficRuntime(scenario);
     const recipe = createAlmScaleRecipes({ participantCount: scenario.participantCount ?? 15, group: GROUP, readyTimeoutMs: 45_000, almDiagnostics: false })
         .recipes[scenario.role === 'director' ? 0 : 1];
-    await runtime.execute(recipe.commands.find((command) => command.kind === 'rtc.connect')!);
-    await runtime.execute({ kind: 'director.status', commandId: 'alm-scale-player-ready-status', roomRef: GROUP, refresh: true });
+    await runtime.run(recipe.commands.find((command) => command.kind === 'rtc.connect')!);
+    await runtime.run({ kind: 'director.status', commandId: 'alm-scale-player-ready-status', roomRef: GROUP, refresh: true });
     if (!scenario.startDelayMs) {
         recordTrafficArrivals(runtime, scenario);
     }
@@ -420,10 +420,10 @@ async function runTrafficScenario(scenario: TrafficScenario): Promise<RallarBlac
         throw new Error('Missing traffic');
     }
     releaseSingleRoleBarrierOnArrival(runtime, scenario.role);
-    const execution = runtime.execute(traffic);
+    const execution = runtime.run(traffic);
     if (scenario.cancelAtMs !== undefined) {
         setTimeout(() => {
-            void runtime.execute({ kind: 'recipe.cancel', commandId: 'cancel-traffic', reason: 'test cancellation' });
+            void runtime.run({ kind: 'recipe.cancel', commandId: 'cancel-traffic', reason: 'test cancellation' });
         }, scenario.cancelAtMs);
     }
     await vi.runAllTimersAsync();

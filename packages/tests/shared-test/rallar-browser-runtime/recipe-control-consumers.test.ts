@@ -5,8 +5,8 @@ import {
     vi
 } from 'vitest';
 
-import { decodeBlackBoxRallarCrdtWaitInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts';
-import { matchesBlackBoxRallarCrdtWaitCondition } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/matches-black-box-rallar-crdt-wait-condition.ts';
+import { decodeBlackBoxRallarCrdtWaitInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts';
+import { matchesBlackBoxRallarCrdtWaitCondition } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/matches-black-box-rallar-crdt-wait-condition.ts';
 import { createDefaultRallarBlackBoxBrowserControlAgent } from '@shared-test/rallar-bb-test/browser-control-agent.ts';
 import { createDefaultRallarBlackBoxControlClient } from '@shared-test/rallar-bb-test/control-client.ts';
 import { resolveLatestWaitEvent } from '@shared-test/rallar-bb-test/wait/wait-event-match.ts';
@@ -30,11 +30,11 @@ import {
     CAPTURE_APPLICATION_API_CONFIG,
     createCaptureApplicationRuntime,
     createCaptureController,
-    executeSerializedControllerCommand,
-    executeSocketCommand,
     installCaptureApplicationTestEnvironment,
     readSocketRegistration,
     readSocketResult,
+    runSerializedControllerCommand,
+    runSocketCommand,
     type CaptureApplicationRuntime
 } from './capture-application-test-runtime.ts';
 
@@ -132,7 +132,7 @@ describe('controller accepted recipe execution intent', () => {
                 expected[1] = 10;
             }
             const [dispatch] = takeAgentDispatchableCommands(service, 'assert-intent', 'assert-agent');
-            const { result, envelope } = await executeSerializedControllerCommand(runtime, dispatch);
+            const { result, envelope } = await runSerializedControllerCommand(runtime, dispatch);
             const admitted = service.receiveClientEnvelope(envelope);
             const effects = events.filter((event) => event.topic === 'rallar.browser.connect_completed');
             const assertion = toRallarBlackBoxCompositeResultFlatEntries([result]).find((entry) => entry.kind === 'assert');
@@ -177,11 +177,11 @@ describe('controller accepted recipe execution intent', () => {
                 }).left
             ).toBeUndefined();
             const [load] = takeAgentDispatchableCommands(service, 'accepted-body-run', 'accepted-body-agent');
-            const { result: loadResult, envelope: loadEnvelope } = await executeSerializedControllerCommand(runtime, load);
+            const { result: loadResult, envelope: loadEnvelope } = await runSerializedControllerCommand(runtime, load);
             expect(loadResult).toMatchObject({ ok: true, value: { recipeBodyId: expect.any(String) } });
             expect(service.receiveClientEnvelope(loadEnvelope).accepted).toBe(true);
             if (replaceLocally) {
-                const replacement = await runtime.execute({
+                const replacement = await runtime.run({
                     kind: 'recipe.load',
                     commandId: 'local-replacement-load',
                     recipe: {
@@ -204,7 +204,7 @@ describe('controller accepted recipe execution intent', () => {
                 }).left
             ).toBeUndefined();
             const [run] = takeAgentDispatchableCommands(service, 'accepted-body-run', 'accepted-body-agent');
-            const { result, envelope } = await executeSerializedControllerCommand(runtime, run);
+            const { result, envelope } = await runSerializedControllerCommand(runtime, run);
             const admitted = service.receiveClientEnvelope(envelope);
             const effects = events.filter((event) => event.topic === 'rallar.browser.connect_completed').map((event) => event.connection);
             console.info(
@@ -314,7 +314,7 @@ describe('controller accepted recipe execution intent', () => {
                 if (scenario !== 'direct inline') {
                     expect(service.stageDistributedRun('inline-intent').left).toBeUndefined();
                     const [stage] = takeAgentDispatchableCommands(service, 'inline-intent-run', 'inline-agent');
-                    const { envelope } = await executeSerializedControllerCommand(runtime, stage);
+                    const { envelope } = await runSerializedControllerCommand(runtime, stage);
                     expect(service.receiveClientEnvelope(envelope).accepted).toBe(true);
                 }
                 if (scenario === 'mutated caller') {
@@ -337,7 +337,7 @@ describe('controller accepted recipe execution intent', () => {
                     return;
                 }
                 const [start] = takeAgentDispatchableCommands(service, 'inline-intent-run', 'inline-agent');
-                const { result, envelope } = await executeSerializedControllerCommand(runtime, start);
+                const { result, envelope } = await runSerializedControllerCommand(runtime, start);
                 const admitted = service.receiveClientEnvelope(envelope);
                 if (scenario === 'mutated caller defaults') {
                     expect(admitted.accepted).toBe(true);
@@ -472,7 +472,7 @@ describe('SDK recipe execution across actual control consumers', () => {
         try {
             await socket.open();
             expect(service.receiveClientEnvelope(readSocketRegistration(socket)).accepted).toBe(true);
-            const manual = await runtime.execute({ kind: 'health', commandId: rootId });
+            const manual = await runtime.run({ kind: 'health', commandId: rootId });
             expect(
                 socket.sent.map((wire) => parseControlClientMessage(wire)).some((parsed) =>
                     parsed.ok && parsed.envelope.kind === 'event' && parsed.envelope.commandId === rootId &&
@@ -626,7 +626,7 @@ describe('SDK recipe execution across actual control consumers', () => {
                     }
                     expect(queued.left).toBeUndefined();
                     const [dispatch] = takeAgentDispatchableCommands(service, address.runId, address.agentId);
-                    const envelope = dispatch === undefined ? readSocketResult(socket, rootCommandId) : await executeSocketCommand(socket, dispatch);
+                    const envelope = dispatch === undefined ? readSocketResult(socket, rootCommandId) : await runSocketCommand(socket, dispatch);
                     if (envelope === undefined) {
                         throw new Error('Interactive consumer did not return its recipe result.');
                     }
@@ -777,7 +777,7 @@ describe('SDK recipe execution across actual control consumers', () => {
             const [next] = takeAgentDispatchableCommands(service, 'settling-B', 'settling-agent');
             expect.soft(next).toBeDefined();
             if (next !== undefined) {
-                const result = await executeSocketCommand(resumed, next);
+                const result = await runSocketCommand(resumed, next);
                 expect(result).toMatchObject({ runId: 'settling-B', agentId: 'settling-agent', replayed: false, result: { ok: true } });
                 expect(service.receiveClientEnvelope(result).accepted).toBe(true);
                 const frames = resumed.sent.flatMap((wire) => {
@@ -865,12 +865,12 @@ describe('SDK recipe execution across actual control consumers', () => {
                 ).toBeUndefined();
                 const [prefix] = takeAgentDispatchableCommands(service, 'sdk-reload', 'reload-agent');
                 expect(prefix.deadlineEpochMs).toBe(deadlineEpochMs);
-                const prefixResult = await executeSocketCommand(prefixSocket, prefix);
+                const prefixResult = await runSocketCommand(prefixSocket, prefix);
                 expect(service.receiveClientEnvelope(prefixResult).accepted).toBe(true);
                 const [reload] = takeAgentDispatchableCommands(service, 'sdk-reload', 'reload-agent');
                 expect(reload.command.kind).toBe('agent.reload');
                 expect(reload.deadlineEpochMs).toBe(deadlineEpochMs);
-                const reloadResult = await executeSocketCommand(prefixSocket, reload);
+                const reloadResult = await runSocketCommand(prefixSocket, reload);
                 await vi.waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
                 expect(service.receiveClientEnvelope(reloadResult).accepted).toBe(true);
                 expect(takeAgentDispatchableCommands(service, 'sdk-reload', 'reload-agent')).toEqual([]);
@@ -892,7 +892,7 @@ describe('SDK recipe execution across actual control consumers', () => {
                 expect(sessionStorage.getItem('rallar-bb-agent-resume')).toBeNull();
                 const [suffix] = takeAgentDispatchableCommands(service, 'sdk-reload', 'reload-agent');
                 expect(suffix.deadlineEpochMs).toBe(deadlineEpochMs);
-                const suffixResult = await executeSocketCommand(suffixSocket, suffix);
+                const suffixResult = await runSocketCommand(suffixSocket, suffix);
                 const admitted = service.receiveClientEnvelope(suffixResult);
                 const effects = second.events.filter((event) => event.topic === 'rallar.browser.connect_completed');
                 console.info(

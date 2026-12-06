@@ -16,8 +16,8 @@ import {
     AUTH_OUTPUTS,
     BOB,
     createRecipeHttpPort,
-    executeRecipeSegment,
     GROUP_PATH,
+    runRecipeSegment,
     toGroupSnapshot,
     toTopology,
     type RecipeHttpPort
@@ -79,7 +79,7 @@ describe('API-v1 connect fence causal prerequisite', () => {
 });
 
 function executeConnectFence(fetch: BlackBoxFetch): ReturnType<typeof executeBlackBox> {
-    return executeRecipeSegment({
+    return runRecipeSegment({
         recipe: 'api-v1-group-connect-fence',
         start: 'bobArrivesAndTheStoreReplans',
         end: undefined,

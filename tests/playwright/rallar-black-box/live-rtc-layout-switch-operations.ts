@@ -62,7 +62,7 @@ export class LiveRtcLayoutSwitchOperations {
 
     async readServedOverlapMs(): Promise<number | undefined> {
         const { control, runId, owner } = this.#input;
-        const result = await control.executeOk({
+        const result = await control.runOk({
             runId,
             agentId: owner.agentId,
             commandId: this.#createCommandId('api-config'),
@@ -81,7 +81,7 @@ export class LiveRtcLayoutSwitchOperations {
         const { control, runId, owner, roomRef } = this.#input;
         const commandId = this.#createCommandId(`topology-${topologyKind}`);
         const requestedAtEpochMs = Date.now();
-        await control.executeOk({
+        await control.runOk({
             runId,
             agentId: owner.agentId,
             commandId,
@@ -107,7 +107,7 @@ export class LiveRtcLayoutSwitchOperations {
     async runStream(input: LiveRtcLayoutSwitchOperations.StreamInput): Promise<LiveRtcControlClient.Result> {
         const { control, runId, roomRef, messagesRtc } = this.#input;
         const { agent, qos } = input;
-        return await control.executeResult({
+        return await control.runResult({
             runId,
             agentId: agent.agentId,
             commandId: this.#createCommandId(`stream-${agent.prefix.toLowerCase()}`),

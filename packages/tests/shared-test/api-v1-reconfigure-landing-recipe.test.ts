@@ -14,7 +14,7 @@ import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import {
     AUTH_OUTPUTS,
     createRecipeHttpPort,
-    executeRecipeSegment,
+    runRecipeSegment,
     type RecipeHttpPort
 } from './api-v1-recipe-causal-prerequisite-fixture.ts';
 
@@ -59,7 +59,7 @@ describe('API-v1 reconfigure landing causal prerequisite', () => {
 });
 
 function executeLanding(fetch: BlackBoxFetch): ReturnType<typeof executeBlackBox> {
-    return executeRecipeSegment({
+    return runRecipeSegment({
         recipe: 'api-v1-reconfigure-landing-concurrency',
         start: 'twoReconfiguresLandAtOnce',
         end: undefined,

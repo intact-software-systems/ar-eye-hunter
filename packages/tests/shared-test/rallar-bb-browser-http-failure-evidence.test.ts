@@ -196,7 +196,7 @@ it.each(['fetch', 'body'] as const)('retains the reached %s phase without attrib
         }
     });
 
-    const result = await runtime.execute(command);
+    const result = await runtime.run(command);
     expect(result).toMatchObject({ ok: false, error: { code: 'RALLAR_BLACK_BOX_COMMAND_FAILED', details: { name: 'AbortError' } } });
     const event = runtime.state().events.find((event) => event.topic === 'rallar.bb.http.failure');
     expect(event).toMatchObject({ payload: { data: { kind: 'http-request-failed', phase, scopeAborted: false, scopeAbortOrigin: null } } });
@@ -244,7 +244,7 @@ it.each(['fetch', 'body'] as const)('observes its actual timeout while awaiting 
             );
         }
     });
-    const pending = runtime.execute({ ...command, timeoutMs: 50 });
+    const pending = runtime.run({ ...command, timeoutMs: 50 });
     await vi.advanceTimersByTimeAsync(49);
     expect(reachedFetch).toBe(true);
     expect(runtime.state().commandHistory).toEqual([]);
@@ -272,9 +272,9 @@ it('retains actual parent cancellation through the public runtime', async () => 
             return await new Promise<Response>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
         }
     });
-    const pending = runtime.execute(command);
+    const pending = runtime.run(command);
     await began.promise;
-    await runtime.execute({ kind: 'recipe.cancel', commandId: 'cancel', reason: 'private-cancel-sentinel' });
+    await runtime.run({ kind: 'recipe.cancel', commandId: 'cancel', reason: 'private-cancel-sentinel' });
     expect(await pending).toMatchObject({ ok: false });
     expect(runtime.state().events).toContainEqual(expect.objectContaining({
         topic: 'rallar.bb.http.failure',
@@ -370,7 +370,7 @@ it('preserves timeout precedence, an already aborted parent, and absent abort ow
 it.each(['none', 'text', 'json'] as const)('preserves successful %s body handling without producing failure evidence', async (body) => {
     vi.useFakeTimers();
     const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({ readSession: () => undefined, fetch: async () => new Response('{"value":1}') });
-    const result = await runtime.execute({ ...command, timeoutMs: 50, response: { body, maxBodyChars: 3 } });
+    const result = await runtime.run({ ...command, timeoutMs: 50, response: { body, maxBodyChars: 3 } });
     expect(result.ok).toBe(true);
     expect(runtime.state().events.some((event) => event.topic === 'rallar.bb.http.failure')).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
@@ -380,11 +380,11 @@ it.each(['none', 'text', 'json'] as const)('preserves successful %s body handlin
 
 it('keeps rejected HTTP status outcomes and request preparation failures outside the caught-failure evidence', async () => {
     const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({ readSession: () => undefined, fetch: async () => new Response('{}', { status: 403 }) });
-    expect(await runtime.execute({ ...command, response: { body: 'json', acceptedStatusCodes: [200] } })).toMatchObject({
+    expect(await runtime.run({ ...command, response: { body: 'json', acceptedStatusCodes: [200] } })).toMatchObject({
         ok: false,
         error: { code: 'RALLAR_BLACK_BOX_HTTP_STATUS_NOT_ACCEPTED' }
     });
-    expect(await runtime.execute({ ...command, commandId: 'unprepared', request: { path: '/missing-config' } })).toMatchObject({ ok: false });
+    expect(await runtime.run({ ...command, commandId: 'unprepared', request: { path: '/missing-config' } })).toMatchObject({ ok: false });
     expect(runtime.state().events.some((event) => event.topic === 'rallar.bb.http.failure')).toBe(false);
 });
 

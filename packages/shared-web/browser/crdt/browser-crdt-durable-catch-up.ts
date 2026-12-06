@@ -20,7 +20,6 @@ import {
     type RallarCrdtDocument,
     type RallarCrdtDocumentRef,
     type RallarCrdtDocumentTypePolicy,
-    type RallarCrdtFailedPendingUpdate,
     type RallarCrdtOperationBatch,
     type RallarCrdtTransportStrategy,
     type RallarCrdtUpdateEnvelope
@@ -163,16 +162,13 @@ export class BrowserCrdtDurableCatchUp<TValue, TPayload extends RallarCrdtOperat
                 continue;
             }
 
-            await this.options.persistence.removePendingUpdate(
-                result.update.updateId
-            );
-            const failed: RallarCrdtFailedPendingUpdate<TPayload> = {
+            // Listed before it leaves pending, so no reader between the two writes finds the update in neither.
+            await this.options.persistence.rememberFailedUpdate({
                 update: result.update,
-                failedAtEpochMs: this.options.now(),
                 retryable: result.retryable,
                 reason: result.reason
-            };
-            await this.options.persistence.rememberFailedUpdate(failed);
+            });
+            await this.options.persistence.removePendingUpdate(result.update.updateId);
         }
     }
 

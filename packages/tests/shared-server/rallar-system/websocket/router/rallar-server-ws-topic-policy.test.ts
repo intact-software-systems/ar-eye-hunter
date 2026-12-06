@@ -35,19 +35,34 @@ interface PolicyFixture {
 }
 
 describe('RallarServerWsRouter.getTopicPolicy', () => {
-    it('states the router\'s defaults and no topic or proxy route before any declaration', () => {
+    it('states the router\'s defaults, its own payload limit, and no topic or proxy route before any declaration', () => {
         expect(createPolicyFixture({}).router.getTopicPolicy()).toStrictEqual({
             defaultFanout: 'live-only',
             allowImplicitUserTopics: true,
             topics: [],
-            proxyRoutes: []
+            proxyRoutes: [],
+            maxPayloadBytes: 65_536
         });
         expect(
-            createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false }).router.getTopicPolicy()
-        ).toStrictEqual({ defaultFanout: 'outbox', allowImplicitUserTopics: false, topics: [], proxyRoutes: [] });
+            createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false, maxPayloadBytes: 1_024 }).router
+                .getTopicPolicy()
+        ).toStrictEqual({
+            defaultFanout: 'outbox',
+            allowImplicitUserTopics: false,
+            topics: [],
+            proxyRoutes: [],
+            maxPayloadBytes: 1_024
+        });
     });
 
-    it('states each declared topic as plain data with its resolved fanout, and a type id and a payload limit only where it names one', () => {
+    it.each([Number.POSITIVE_INFINITY, Number.NaN, -1])(
+        'refuses at construction a payload limit of %s, which is not a finite number of bytes',
+        (maxPayloadBytes) => {
+            expect(() => createPolicyFixture({ maxPayloadBytes })).toThrow(/maxPayloadBytes/);
+        }
+    );
+
+    it('states each declared topic as plain data with its resolved fanout, and a type id, a scope and a payload limit only where it names one', () => {
         const { router } = createPolicyFixture({ defaultFanout: 'none' });
         router
             .defineTopic({ topicId: 'app.chat', participation: 'members' })
@@ -79,9 +94,16 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
 
         expect(router.getTopicPolicy().topics).toStrictEqual([
             { topicId: 'app.chat', participation: 'members', fanout: 'none' },
-            { topicId: 'app.stored', typeId: 'stored.v1', participation: 'members', fanout: 'outbox', maxPayloadBytes: 1_024 },
-            { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', fanout: 'live-only' },
-            { topicId: 'rallar.room.authority', participation: 'server', fanout: 'live-only' }
+            {
+                topicId: 'app.stored',
+                typeId: 'stored.v1',
+                participation: 'members',
+                scope: 'app',
+                fanout: 'outbox',
+                maxPayloadBytes: 1_024
+            },
+            { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', scope: 'room', fanout: 'live-only' },
+            { topicId: 'rallar.room.authority', participation: 'server', scope: 'room', fanout: 'live-only' }
         ]);
     });
 
@@ -115,26 +137,26 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
             defaultFanout: 'live-only',
             allowImplicitUserTopics: true,
             topics: [{ topicId: 'app.chat', participation: 'members', fanout: 'live-only' }],
-            proxyRoutes: []
+            proxyRoutes: [],
+            maxPayloadBytes: 65_536
         });
     });
 });
 
+describe('RallarServerWsRouter.defineTopic', () => {
+    it.each([Number.POSITIVE_INFINITY, Number.NaN, -1])(
+        'refuses a declaration whose payload limit of %s is not a finite number of bytes, and declares nothing',
+        (maxPayloadBytes) => {
+            const { router } = createPolicyFixture({});
+
+            expect(() => router.defineTopic({ topicId: 'app.capped', participation: 'members', maxPayloadBytes }))
+                .toThrow(/maxPayloadBytes/);
+            expect(router.getTopicPolicy().topics).toStrictEqual([]);
+        }
+    );
+});
+
 describe('decodeRallarServerWsTopicPolicy over the router\'s advertised policy', () => {
-    it('states no limit for a declaration whose limit is not a finite number, so the policy still decodes', () => {
-        const { router } = createPolicyFixture({});
-        router
-            .defineTopic({ topicId: 'app.open', participation: 'members', maxPayloadBytes: Number.POSITIVE_INFINITY })
-            .defineTopic({ topicId: 'app.broken', participation: 'members', maxPayloadBytes: Number.NaN });
-        const policy = router.getTopicPolicy();
-
-        expect(policy.topics.map((topic) => [topic.topicId, 'maxPayloadBytes' in topic])).toEqual([
-            ['app.open', false],
-            ['app.broken', false]
-        ]);
-        expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right).toStrictEqual(policy);
-    });
-
     it('decodes the policy the router reads, after a JSON round trip, to the same value', () => {
         const { router } = createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false });
         router
@@ -292,10 +314,19 @@ describe('the WS ingress and the shared payload-limit rule', () => {
 
         expect(await Promise.all(answers))
             .toEqual([undefined, 'overloaded', undefined, 'overloaded', undefined, 'overloaded']);
-        // The advertised policy states the declared limits, so a page's answer is the server's on the first four.
-        const advertised = fixture.router.getTopicPolicy().topics;
-        expect(messages.map((message) => isRallarServerWsOversizedPayload(advertised, message, Number.POSITIVE_INFINITY)))
-            .toEqual([false, true, false, true, false, false]);
+        // The advertised policy states the declared limits and the router's own, so a page's answer is the server's.
+        const policy = fixture.router.getTopicPolicy();
+        expect(messages.map((message) => isRallarServerWsOversizedPayload(policy, message)))
+            .toEqual([false, true, false, true, false, true]);
+    });
+
+    it('refuses a payload over the router\'s own limit on an undeclared topic, and the advertised policy answers the same', async () => {
+        const fixture = createPolicyFixture({ maxPayloadBytes: 1_024 });
+        const command = createCommand('payload-over-router', 'app.undeclared', 'a.v1');
+        const message = { ...command, payload: { ...command.payload, resource: JSON.stringify('x'.repeat(1_998)) } };
+
+        expect(await readIngressNackReason(fixture, message)).toBe('overloaded');
+        expect(isRallarServerWsOversizedPayload(fixture.router.getTopicPolicy(), message)).toBe(true);
     });
 });
 

@@ -1,14 +1,8 @@
 import { readExactStaticString } from '../../execution/mutation-static-semantics.ts';
+import { asMutationAstNode, readMutationAstName, readMutationAstString, unwrapMutationAstExpression, type MutationAstValue } from '../../mutation-ast.ts';
 import type { MutationBoundaryLexicalBindings } from '../lexical/mutation-boundary-lexical-bindings.ts';
 import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
-import {
-    asCapabilityNode as asNode,
-    readCapabilityLiteralString as readLiteralString,
-    readCapabilityName as readName,
-    readCapabilityString as readString,
-    unwrapCapabilityExpression as unwrapExpression,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from './mutation-boundary-capability-ast.ts';
+import { readCapabilityLiteralString } from './mutation-boundary-capability-ast.ts';
 import type { FlowCapabilityMethod } from './mutation-boundary-capability-flow.ts';
 import type { CapabilityTypeResolver, CapabilityTypeShape } from './mutation-boundary-capability-types.ts';
 import type { CapabilityValueResolver } from './mutation-boundary-capability-values.ts';
@@ -25,10 +19,10 @@ export interface CapabilityBindingAnalysis {
 }
 
 export function readDirectCapabilityMethod(
-    value: unknown,
+    value: MutationAstValue,
     analysis: CapabilityBindingAnalysis
 ): FlowCapabilityMethod | undefined {
-    const node = unwrapExpression(asNode(value));
+    const node = unwrapMutationAstExpression(asMutationAstNode(value));
     if (
         node?.type !== 'MemberExpression' &&
         node?.type !== 'OptionalMemberExpression'
@@ -47,10 +41,10 @@ export function readDirectCapabilityMethod(
 }
 
 export function readCapabilityMethod(
-    value: unknown,
+    value: MutationAstValue,
     analysis: CapabilityBindingAnalysis
 ): FlowCapabilityMethod | undefined {
-    const node = unwrapExpression(asNode(value));
+    const node = unwrapMutationAstExpression(asMutationAstNode(value));
     if (!node) {
         return undefined;
     }
@@ -78,10 +72,10 @@ export function readCapabilityMethod(
 }
 
 export function capabilityExpressionKey(
-    value: unknown,
+    value: MutationAstValue,
     analysis: CapabilityBindingAnalysis
 ): string {
-    const node = unwrapExpression(asNode(value));
+    const node = unwrapMutationAstExpression(asMutationAstNode(value));
     if (!node) {
         return '';
     }
@@ -107,38 +101,27 @@ export function capabilityExpressionKey(
 }
 
 export function readCapabilityPropertyName(
-    value: unknown,
+    value: MutationAstValue,
     computed: boolean,
     analysis: CapabilityBindingAnalysis
 ): string {
-    const node = asNode(value);
+    const node = asMutationAstNode(value);
     if (!node) {
         return '';
     }
     if (node.type === 'StringLiteral') {
-        return readString(node);
+        return readMutationAstString(node) ?? '';
     }
     if (node.type === 'NumericLiteral' && typeof node.value === 'number') {
         return String(node.value);
     }
     if (node.type === 'PrivateName') {
-        return readName(node.id);
+        return readMutationAstName(node.id);
     }
     if (node.type === 'Identifier') {
-        return computed ? readExactStaticString(node, analysis.lexical) : readName(node);
+        return computed ? readExactStaticString(node, analysis.lexical) : readMutationAstName(node);
     }
-    return computed ? readExactStaticString(node, analysis.lexical) : readLiteralString(node);
-}
-
-export function isCapabilityFunction(node: AstNode): boolean {
-    return [
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ArrowFunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
+    return computed ? readExactStaticString(node, analysis.lexical) : readCapabilityLiteralString(node);
 }
 
 export function setCapability(

@@ -228,7 +228,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             });
             installSpaBrowserRallarEventBridge(runtime);
 
-            await runtime.execute({
+            await runtime.run({
                 kind: 'configure',
                 commandId: 'configure-browser-rallar',
                 config: {
@@ -246,7 +246,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                     }
                 }
             });
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'rtc.connect',
                 commandId: 'connect-browser-rallar',
                 connection: 'aliceRtc'
@@ -278,7 +278,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                 rallarRuntime: createSpaBrowserRallarRuntime()
             });
 
-            await runtime.execute({
+            await runtime.run({
                 kind: 'configure',
                 commandId: 'configure-real-command-path',
                 config: {
@@ -297,16 +297,16 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                     }
                 }
             });
-            const connectResult = await runtime.execute({
+            const connectResult = await runtime.run({
                 kind: 'rtc.connect',
                 commandId: 'connect-real-command-path',
                 connection: 'realRtc'
             });
-            const healthResult = await runtime.execute({
+            const healthResult = await runtime.run({
                 kind: 'health',
                 commandId: 'health-real-command-path'
             });
-            const sendResult = await runtime.execute({
+            const sendResult = await runtime.run({
                 kind: 'rtc.send',
                 commandId: 'send-real-command-path',
                 connection: 'realRtc',
@@ -382,7 +382,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-ready-peers',
             connection: 'rtc',
@@ -457,7 +457,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
         };
         const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({ readSession: () => undefined, rallarRuntime });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-ready-room',
             connection: 'rtc',
@@ -534,7 +534,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-room-not-ready',
             connection: 'rtc',
@@ -585,7 +585,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-room-wait-timeout',
             connection: 'rtc',
@@ -637,7 +637,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-room-refresh-failure',
             connection: 'rtc',
@@ -679,7 +679,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-already-ready',
             connection: 'rtc',
@@ -730,7 +730,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-after-room-refresh',
             connection: 'rtc',
@@ -782,7 +782,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                 }
             });
 
-            const pending = runtime.execute({
+            const pending = runtime.run({
                 kind: 'rtc.connect',
                 commandId: 'connect-pending-room-refresh',
                 connection: 'rtc',
@@ -840,7 +840,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                 }
             });
 
-            const pendingConnect = runtime.execute({
+            const pendingConnect = runtime.run({
                 kind: 'rtc.connect',
                 commandId: 'connect-cancelled-room-refresh',
                 connection: 'rtc',
@@ -853,7 +853,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             await vi.advanceTimersByTimeAsync(0);
             const signal = refreshRoom.mock.calls[0]?.[0].signal;
 
-            await runtime.execute({
+            await runtime.run({
                 kind: 'recipe.cancel',
                 commandId: 'cancel-pending-room-refresh',
                 reason: 'distributed run cancelled'
@@ -896,7 +896,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                 }
             });
 
-            const pending = runtime.execute({
+            const pending = runtime.run({
                 kind: 'rtc.connect',
                 commandId: 'connect-after-transient-refresh-failure',
                 connection: 'rtc',
@@ -955,7 +955,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                 }
             });
 
-            const pending = runtime.execute({
+            const pending = runtime.run({
                 kind: 'rtc.connect',
                 commandId: 'connect-after-stale-ready-health',
                 connection: 'rtc',
@@ -1034,7 +1034,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                     }
                 });
 
-                const pending = runtime.execute({
+                const pending = runtime.run({
                     kind: 'rtc.connect',
                     commandId: `connect-after-${refreshError.name}`,
                     connection: 'rtc',
@@ -1090,7 +1090,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-ready-after-command-timeout',
             connection: 'rtc',
@@ -1135,7 +1135,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-ready-timeout',
             connection: 'rtc',
@@ -1180,7 +1180,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-ready-timeout',
             connection: 'rtc',
@@ -1215,7 +1215,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.send',
             commandId: 'manual-send-no-peers',
             connection: 'aliceRtc',
@@ -1273,7 +1273,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.send',
             commandId: 'manual-send-replaced',
             connection: 'aliceRtc',
@@ -1307,7 +1307,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                 }
             });
 
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'loop',
                 commandId: `loop-${peerStatus}`,
                 count: 1,
@@ -1347,7 +1347,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.send',
             commandId: 'malformed-send-result',
             connection: 'aliceRtc',
@@ -1374,7 +1374,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.stream',
             commandId: 'malformed-stream-result',
             connection: 'aliceRtc',
@@ -1428,7 +1428,7 @@ describe('rallar-black-box SPA browser-rallar runtime', () => {
                 rallarRuntime: createSpaBrowserRallarRuntime()
             });
 
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'rtc.send',
                 commandId: 'manual-send-no-route',
                 connection: 'aliceRtc',

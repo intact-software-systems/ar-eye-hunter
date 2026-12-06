@@ -1,10 +1,13 @@
+import { allocateScheduledSeats } from './group-session-reservations.ts';
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+import { toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 import { allocateLobbyPlaces } from '@shared/api/room-lobbies/room-lobby-allocation.ts';
 import type { GroupMutationRead } from '../../mutation/group-mutation-contracts.ts';
 import { noOp, rejected } from '../../mutation/group-mutation-result.ts';
 import { computeSessionWrite, type GroupSessionMutation } from '../group-session-write.ts';
 import { withPendingTransfers } from './group-session-reservation-storage.ts';
-import { allocateScheduledSeats, transferableSessionPrincipals } from './group-session-waitlist.ts';
+import { transferableSessionPrincipals } from './group-session-waitlist.ts';
 
 export function settleScheduledSeats(
     { command, read, facts, stored, schedule }: Pick<
@@ -23,12 +26,18 @@ export function settleScheduledSeats(
         });
     }
     const due = deadline.dueAtEpochMs;
+    const reservations = read.sessionReservations;
+    if (!reservations) throw new TypeError('Settlement requires scheduled seats.');
+    const timing = toGroupSessionTiming(schedule, facts.attemptAtEpochMs);
+    const standbyBoundary = schedule.liveStandby && (due === timing.lobbyOpensAtEpochMs ||
+        due === timing.reservationsExpireAtEpochMs || due === reservations.value.standbyPriorityUntilEpochMs ||
+        (deadline.lobbyActivationId !== undefined && deadline.lobbyActivationId === read.lobbyState?.lobby?.value.activationId));
     if (
         stored.value.created.atEpochMs !== deadline.groupCreatedAtEpochMs ||
         deadline.expectedScheduleRevision !== schedule.revision ||
-        !read.sessionReservations?.value.waitlist?.some((row) =>
+        (!standbyBoundary && !reservations.value.waitlist?.some((row) =>
             'expiresAtEpochMs' in row && row.expiresAtEpochMs === due
-        )
+        ))
     ) {
         return noOp(command, read, facts);
     }
@@ -40,17 +49,19 @@ export function settleScheduledSeats(
     }
     const seats = allocateScheduledSeats({
         schedule,
-        reservations: read.sessionReservations.value,
+        lobbyPolicy: read.lobbyState?.lobby?.value.policy,
+        reservations: reservations.value,
         allocationRevision: stored.value.snapshotVersion + 1,
         nowEpochMs: facts.attemptAtEpochMs,
         cutoffEpochMs: read.lobbyState?.lobby?.value.registration.atEpochMs ?? undefined,
         maxPlayers: stored.value.maxMembers,
         activePlayerPrincipalIds: occupiedSessionPlayers(read, facts.attemptAtEpochMs)
     });
-    const transfers = (read.sessionReservations.value.pendingTransfers ?? []).filter((offer) =>
+    if (jsonEquals(seats,reservations.value)) return noOp(command,read,facts);
+    const transfers = (reservations.value.pendingTransfers ?? []).filter((offer) =>
         transferableSessionPrincipals(seats, facts.attemptAtEpochMs).includes(offer.principalId)
     );
-    return computeSessionWrite({ command, read, facts, stored, reservations: read.sessionReservations }, {
+    return computeSessionWrite({ command, read, facts, stored, reservations }, {
         schedule,
         reservations: withPendingTransfers({ ...command.aggregateRef, ...seats }, transfers),
         editsSchedule: false,

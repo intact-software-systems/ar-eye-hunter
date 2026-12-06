@@ -122,6 +122,40 @@ class ScheduleBrowserFixture {
 }
 
 describe('scheduled-session browser ownership', () => {
+    it('confirms a reviewed standby invitation after a refresh while requiring fresh review of a different queue release', async () => {
+        const test = new ScheduleBrowserFixture();
+        const invitation = { ...preview, standbyOpen: true, participation: 'waiting' as const };
+        test.api.list.mockResolvedValue({ sessions: [invitation], nextKey: null });
+        await test.owner.start();
+        const reviewed = test.owner.getState().sessions[0]!;
+        test.api.list.mockResolvedValue({ sessions: [{ ...invitation, serverNowEpochMs: 1_010 }], nextKey: null });
+        await test.owner.refresh();
+        const confirmed = { ...invitation, participation: 'standby-waiting' as const };
+        test.api.change.mockImplementation(async () => { test.api.list.mockResolvedValue({ sessions: [confirmed], nextKey: null }); });
+        await test.owner.act('confirm-standby', null, reviewed);
+        expect(test.owner.getState().sessions).toEqual([confirmed]);
+        const switched = { ...invitation, previousStandbyRoom: { ...ref, groupId: 'other' } };
+        test.api.list.mockResolvedValue({ sessions: [switched], nextKey: null });
+        await test.owner.refresh();
+        await test.owner.act('confirm-standby', null, reviewed);
+        expect(test.owner.getState().sessions).toEqual([switched]);
+    });
+    it('discards a standby decision rendered before the account session ended', async () => {
+        const test = new ScheduleBrowserFixture();
+        const invitation = { ...preview, standbyOpen: true, participation: 'waiting' as const };
+        test.api.list.mockResolvedValue({ sessions: [invitation], nextKey: null });
+        await test.owner.start();
+        const previous = test.owner.getState().sessions[0]!;
+        test.owner.stop();
+        test.changeAuth({ ...alice, clientId: 'bob', sessionId: 'bob-session' });
+        test.api.list.mockResolvedValue({ sessions: [{ ...invitation }], nextKey: null });
+        await test.owner.start();
+        test.api.change.mockImplementation(async () => {
+            test.api.list.mockResolvedValue({ sessions: [{ ...invitation, participation: 'standby-waiting' }], nextKey: null });
+        });
+        await test.owner.act('confirm-standby', null, previous);
+        expect(test.owner.getState().sessions[0]?.participation).toBe('waiting');
+    });
     it('does not poll and refreshes from a scoped notification or foreground restoration', async () => {
         vi.useFakeTimers();
         const test = new ScheduleBrowserFixture();
@@ -368,4 +402,23 @@ describe('scheduled-session browser ownership', () => {
         expect(test.owner.getState()).toMatchObject({ sessions: [preview], selected: preview, busy: false, retryPending: false });
         expect(test.owner.getState().error).toContain('Only the organizer can cancel');
     });
+});
+
+it('accepts the reviewed standby offer without entering and identifies the seat it will replace', async () => {
+    const test = new ScheduleBrowserFixture();
+    const previousSeatRoom = { ...scope, groupId: 'other-court' };
+    let activeRoom = previousSeatRoom;
+    test.enterScheduledLobby.mockImplementation(() => {
+        activeRoom = ref;
+        return { status: 'entered', destination: null, principalId: alice.clientId, failure: null };
+    });
+    test.api.read.mockResolvedValue({ ...preview, standbyOpen: true, participation: 'standby-offered',
+        offer: { revision: 7, expiresAtEpochMs: 9_000 }, previousSeatRoom });
+    await test.owner.start();
+    await test.owner.select(ref);
+    await test.owner.act('accept-standby');
+    expect(test.api.change.mock.lastCall?.[0].request).toMatchObject({
+        action: 'accept-standby', expectedScheduleRevision: 1, offerRevision: 7, previousSeatRoom
+    });
+    expect(activeRoom).toEqual(previousSeatRoom);
 });

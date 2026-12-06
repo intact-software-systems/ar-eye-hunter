@@ -802,7 +802,7 @@ describe('distributed recipes catalog', () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
 
         for (const command of fixture!.recipe.commands) {
-            const result = await runtime.execute(command);
+            const result = await runtime.run(command);
             expect(result.ok, result.error?.message).toBe(true);
         }
 

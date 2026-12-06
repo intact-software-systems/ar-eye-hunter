@@ -19,7 +19,7 @@ import {
     newALRoute,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { newALReceiptControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage, decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import type { ALOutboundCapturedPolicy } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
@@ -206,9 +206,9 @@ describe('QueueBoxPubSubBridge', () => {
             receiptObserver: (observation) => observations.push(observation)
         });
         const receipt = decodePersistedALMessageValue({
-            ...newALReceiptControlMessage(
-                { v: 4, msgId: 'receipt-1', senderId: 'server', ts: Date.now(), traceId: 'trace-receipt-subject-1' },
-                {
+            ...newALServerControlMessage({ v: 4, msgId: 'receipt-1', senderId: 'server', ts: Date.now(), traceId: 'trace-receipt-subject-1' }, {
+                type: 'receipt',
+                payload: {
                     msgId: 'subject',
                     originPeerId: 'origin',
                     phase: 'complete',
@@ -218,7 +218,7 @@ describe('QueueBoxPubSubBridge', () => {
                     snapshotVersion: 7,
                     observedAtEpochMs: 1000
                 }
-            ),
+            }),
             constraints: { expiresAtMs: Date.now() + 30_000 }
         });
 
@@ -570,6 +570,37 @@ describe('QueueBoxPubSubBridge', () => {
 
         expect(rechecked).toEqual([['subscriber', 'revoked'], ['subscriber', 'revoked']]);
         expect(addressed).toEqual([['subscriber'], ['subscriber']]);
+    });
+
+    it('has the remote instance send the ordering report from the notice\'s judgement after its local copies, the origin\'s socket being anywhere', async () => {
+        const bridge = createBridge();
+        const entry = createCanonicalRoomOutboxEntry(Date.now());
+        const outbox = new InMemoryQueueBox();
+        await persistCanonicalEntry(outbox, entry);
+        const orderingReports: OrderingReportSend[] = [];
+        const sends: WsServerLiveSendInputDto[] = [];
+        await installQueueBoxPubSubBridge({
+            wsQBoxServerService: createTestQueueBoxPubSubWsService({
+                outbox,
+                readAudience: async () => ['subscriber', 'revoked'],
+                orderingReports,
+                sends
+            }),
+            bridge,
+            channel: 'queuebox-events',
+            publisherId: 'local'
+        });
+
+        await bridge.subscriber!(
+            toPubSubMessage({ channel: 'queuebox-events', publisherId: 'remote', entry, droppedSessionIds: ['revoked'] })
+        );
+
+        expect(orderingReports).toEqual([{
+            msgId: decodePersistedALMessage(entry.resource).id.msgId,
+            audiencePeerIds: ['subscriber', 'revoked'],
+            judgedDrops: ['revoked'],
+            localSendsBefore: 1
+        }]);
     });
 
     it('sends nothing and requeues a remote frozen-audience row whose re-check cannot read (D498)', async () => {
@@ -1873,6 +1904,16 @@ interface CreateTestQueueBoxPubSubWsServiceInput {
     /** Whether the row reaches only its frozen audience (a granted topic); none does by default. */
     readonly requiresFrozenAudience?: (message: ALMessage) => boolean;
     readonly outsideWrites?: { msgId: string; sessionIds: readonly string[]; judgement: WsOutsideAudienceJudgement; }[];
+    readonly orderingReports?: OrderingReportSend[];
+}
+
+/** One ordering report the bridge asked its service to send, as the row and judgement it named. */
+interface OrderingReportSend {
+    readonly msgId: string;
+    readonly audiencePeerIds: readonly string[] | undefined;
+    readonly judgedDrops: readonly string[] | undefined;
+    /** How many local sends the instance had made when it offered the report: the report follows the row's copies. */
+    readonly localSendsBefore: number | undefined;
 }
 
 function createTestQueueBoxPubSubWsService(
@@ -1890,6 +1931,14 @@ function createTestQueueBoxPubSubWsService(
         writeOutsideAudience: (message, sessionIds, judgement) => {
             input.outsideWrites?.push({ msgId: message.id.msgId, sessionIds, judgement });
             return Promise.resolve();
+        },
+        sendOrderingReport(message, audiencePeerIds, judgedDrops) {
+            input.orderingReports?.push({
+                msgId: message.id.msgId,
+                audiencePeerIds,
+                judgedDrops,
+                localSendsBefore: input.sends?.length
+            });
         },
         sendToTargetsWithResult(send) {
             input.sends?.push(send);

@@ -172,7 +172,7 @@ async function runSenderTail(recipe: RallarBlackBoxTestRecipe, page: SenderPage)
             !(command.kind === 'messages.received' && command.absent === true)
         )
         .map((command) => command.kind === 'wait' ? { ...command, timeoutMs: 0 } : command);
-    return (await runtime.execute({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
+    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
 }
 
 describe('reply conformance scenarios', () => {

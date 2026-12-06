@@ -2,6 +2,7 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type {
     ALAckPayload,
     ALNackPayload,
+    ALOrderingReportPayload,
     ALReceiptPayload,
     ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
@@ -62,6 +63,7 @@ import type {
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
 import { readALOutboundMessageEnd } from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundMessageEndRead } from '../message-end/to-al-outbound-message-end-bundle.ts';
+import type { ALOutboundOrderingReportAdmissionSurface } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
 import {
     ALOutboundAdmissionEffectStore,
     type ALOutboundEffectCandidate,
@@ -250,9 +252,10 @@ export interface ALOutboundOrderingHead {
     readonly seq: number;
     readonly observedSeq: number | undefined;
     /**
-     * The session's carriers share the head and this admission records none of its recipients: the commit also adds
-     * `seq` to the track's room-wide sent position, so a carrier that records never states a recipient behind it
-     * until a receipt names who it reached. Undefined for an admission that moves no floor.
+     * The session's carriers share the head and this admission records none of its recipients but asks for the
+     * ordering report: the commit also adds `seq` to the track's room-wide sent position, so a carrier that records
+     * never states a recipient behind it until the report names whom it reached. Undefined for an admission that
+     * moves no floor.
      */
     readonly roomSentFloor: ALOutboundRoomSentFloorChange | undefined;
 }
@@ -264,17 +267,15 @@ export interface ALOutboundSentPositions {
     readonly priorSeqByRecipient: Readonly<Record<string, number>>;
 }
 
-/** What the origin reads for a receipt: the message and origin it names, and the audience the server routed. */
-export type ALOutboundReceiptAdmissionReadInput = Pick<
-    ALReceiptPayload,
-    'msgId' | 'originPeerId' | 'phase' | 'expectedRecipientPeerIds'
->;
+/** What the origin reads for a receipt: the message and origin it names. */
+export type ALOutboundReceiptAdmissionReadInput = Pick<ALReceiptPayload, 'msgId' | 'originPeerId'>;
 
 /**
- * The shared-head rows an `admitted` receipt answers: each recipient it names in the namespace the session's pairs
- * share, as last sent on the receipted message's track, and that track's room-wide sent position.
+ * The shared-head rows an ordering report answers: each recipient it says the server sent the sequence, in the
+ * namespace the session's pairs share, as last sent on the reported message's track, and that track's room-wide sent
+ * position.
  */
-export interface ALOutboundReceiptTrackPositions {
+export interface ALOutboundReportTrackPositions {
     readonly positions: ALOutboundSentPositions;
     readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
 }
@@ -564,6 +565,14 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
     readonly readReceiptAdmission: (
         receipt: ALOutboundReceiptAdmissionReadInput
     ) => Promise<ALOutboundReceiptAdmissionSurface>;
+
+    /** The track's sequences whose ordering report is pending and live, ascending; none at a pair with its own head. */
+    readonly readPendingReportSeqs: (trackKey: string) => Promise<readonly number[]>;
+
+    /** The reported message, its origin's version fence and the shared-head rows the report moves, in one session. */
+    readonly readOrderingReportAdmission: (
+        report: ALOrderingReportPayload
+    ) => Promise<ALOutboundOrderingReportAdmissionSurface>;
 
     /**
      * Decodes one claimed work row of this scope, including the canonical message its payload
@@ -857,8 +866,29 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 pending: await this.reads.readReceiptState(session, receipt),
                 firstHopWait: await this.reads.readFirstHopWait(session, receipt.msgId),
                 clientRecord,
+                messageVersion
+            };
+        });
+    }
+
+    async readPendingReportSeqs(trackKey: string): Promise<readonly number[]> {
+        return await this.backend.readWithin((session) => this.reads.readPendingReportSeqs(session, trackKey));
+    }
+
+    async readOrderingReportAdmission(
+        report: ALOrderingReportPayload
+    ): Promise<ALOutboundOrderingReportAdmissionSurface> {
+        return await this.backend.readWithin(async (session) => {
+            const [clientRecord, messageVersion, stored] = await Promise.all([
+                this.reads.readClientRecord(session, report.originPeerId),
+                this.reads.readMessageVersion(session, report),
+                this.reads.readStoredMessage(session, report.msgId)
+            ]);
+            return {
+                stored,
+                clientRecord,
                 messageVersion,
-                trackPositions: await this.reads.readReceiptTrackPositions(session, receipt, stored)
+                trackPositions: await this.reads.readReportTrackPositions(session, report, stored)
             };
         });
     }

@@ -19,8 +19,7 @@ import type {
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { BlackBoxRallarCrdtResourceController } from './black-box-rallar-crdt-resource-controller.ts';
-import type { BlackBoxRallarRuntimeDiagnostics } from './black-box-rallar-diagnostics.ts';
+import type { BlackBoxRallarRuntimeDiagnostics } from '../black-box-rallar-diagnostics.ts';
 import type {
     BlackBoxRallarConnectionConfig,
     BlackBoxRallarCrdtCommandDiagnostics,
@@ -30,9 +29,11 @@ import type {
     BlackBoxRallarCrdtWaitCondition,
     BlackBoxRallarCrdtWaitInput,
     BlackBoxRallarEvent
-} from './black-box-rallar-operation-contracts.ts';
-import type { BlackBoxRallarScopeDiagnostics } from './black-box-rallar-operation-policy.ts';
-import type { BlackBoxBrowserRallarRuntimeDependency } from './browser-rallar-runtime-composition.ts';
+} from '../black-box-rallar-operation-contracts.ts';
+import type { BlackBoxRallarScopeDiagnostics } from '../black-box-rallar-operation-policy.ts';
+import type { BlackBoxBrowserRallarRuntimeDependency } from '../browser-rallar-runtime-composition.ts';
+import type { BlackBoxRallarGenerationPort } from '../ports.ts';
+import { BlackBoxRallarCrdtResourceController } from './black-box-rallar-crdt-resource-controller.ts';
 import {
     decodeBlackBoxRallarCrdtApplyInput,
     decodeBlackBoxRallarCrdtHandle,
@@ -42,7 +43,7 @@ import {
     decodeBlackBoxRallarCrdtWaitInput
 } from './decode-black-box-rallar-crdt-input.ts';
 import { matchesBlackBoxRallarCrdtWaitCondition } from './matches-black-box-rallar-crdt-wait-condition.ts';
-import type { BlackBoxRallarGenerationPort } from './ports.ts';
+import { requireRallarCrdtUpdate } from './require-rallar-crdt-update.ts';
 
 const DEFAULT_WORKSPACE_ID = 'default';
 
@@ -219,7 +220,7 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = await document.applyLocal(batch);
+                const update = requireRallarCrdtUpdate(await document.applyLocal(batch));
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'applied',
@@ -327,11 +328,13 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = await document.undoOperationGroup({
-                    targetOperationGroupId,
-                    operations,
-                    ...(operationGroupId ? { operationGroupId } : {})
-                });
+                const update = requireRallarCrdtUpdate(
+                    await document.undoOperationGroup({
+                        targetOperationGroupId,
+                        operations,
+                        ...(operationGroupId ? { operationGroupId } : {})
+                    })
+                );
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'undone',
@@ -364,11 +367,13 @@ export class BlackBoxRallarCrdtController implements BlackBoxRallarCrdtRuntime {
 
         return await this.#runCrdtOperation(handle, async (document, assertCurrent) => {
             try {
-                const update = await document.redoOperationGroup({
-                    targetOperationGroupId,
-                    operations,
-                    ...(operationGroupId ? { operationGroupId } : {})
-                });
+                const update = requireRallarCrdtUpdate(
+                    await document.redoOperationGroup({
+                        targetOperationGroupId,
+                        operations,
+                        ...(operationGroupId ? { operationGroupId } : {})
+                    })
+                );
                 assertCurrent();
                 const diagnostics = this.#toCrdtDiagnostics({
                     status: 'redone',

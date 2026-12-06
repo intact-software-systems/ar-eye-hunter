@@ -1,3 +1,4 @@
+import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import { requirePositiveInteger } from '@shared/api/exact-object-decoding.ts';
 import { toGroupSessionTiming, type GroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import {
@@ -10,10 +11,12 @@ import type { GroupSessionReservations } from './group-session-reservations.ts';
 export type SessionWaiter =
     & { readonly eligibleUntilEpochMs?: number; }
     & (
-        | { readonly principalId: string; readonly state: 'waiting' | 'expired'; }
+        | { readonly principalId: string; readonly state: 'waiting' | 'expired' | 'standby-invited'; }
+        | { readonly principalId: string; readonly state: 'standby-waiting'; readonly scheduled: boolean; }
+        | { readonly principalId: string; readonly state: 'standby-accepted'; readonly expiresAtEpochMs: number; }
         | {
             readonly principalId: string;
-            readonly state: 'offered';
+            readonly state: 'offered' | 'standby-offered';
             readonly revision: number;
             readonly expiresAtEpochMs: number;
         }
@@ -24,13 +27,17 @@ export type SessionWaiter =
         }
     );
 
+function hasCurrentSessionPlace(row: SessionWaiter, now: number): boolean {
+    return row.state !== 'expired' && (row.eligibleUntilEpochMs ?? Infinity) > now &&
+        (!('expiresAtEpochMs' in row) || row.expiresAtEpochMs > now);
+}
+
 export function transferableSessionPrincipals(reservations: GroupSessionReservations, now: number): string[] {
     return [
         ...reservations.principalIds,
-        ...(reservations.waitlist ?? []).filter((row) =>
-            (row.eligibleUntilEpochMs ?? Infinity) > now &&
-            (row.state === 'waiting' || (row.state === 'offered' && row.expiresAtEpochMs > now))
-        ).map((row) => row.principalId)
+        ...(reservations.waitlist ?? []).filter(row =>
+            hasCurrentSessionPlace(row, now) && row.state !== 'reconfirm-holder' && row.state !== 'reconfirm-waiter'
+        ).map(row => row.principalId)
     ];
 }
 
@@ -60,11 +67,11 @@ export interface SessionAllocation {
     readonly nowEpochMs: number;
     readonly cutoffEpochMs?: number;
     readonly allocationRevision?: number;
+    readonly lobbyPolicy?: RoomLobby.Policy;
     readonly offerWindows?: SessionOfferWindows;
 }
 
-/** Claim, withdrawal, membership departure and the durable wake all use this allocator. */
-export function allocateScheduledSeats(input: SessionAllocation): GroupSessionReservations {
+export function allocateAdvanceSeats(input: SessionAllocation): GroupSessionReservations {
     const { reservations, nowEpochMs, schedule } = input;
     if (!reservations.waitlist?.length) {
         return reservations;
@@ -133,10 +140,7 @@ export function rescheduleReservations(
         RescheduleReservationsInput
 ): GroupSessionReservations {
     const expiresAtEpochMs = Math.min(cutoffEpochMs ?? Infinity, sessionOfferDeadline(schedule, now, windows));
-    const prior = (previous.waitlist ?? []).filter((row) =>
-        row.state !== 'expired' && (row.eligibleUntilEpochMs ?? Infinity) > now &&
-        (!('expiresAtEpochMs' in row) || row.expiresAtEpochMs > now)
-    );
+    const prior = (previous.waitlist ?? []).filter(row => hasCurrentSessionPlace(row, now));
     const holders = [
         ...previous.principalIds,
         ...prior.filter((row) => row.state === 'reconfirm-holder').map((row) => row.principalId)

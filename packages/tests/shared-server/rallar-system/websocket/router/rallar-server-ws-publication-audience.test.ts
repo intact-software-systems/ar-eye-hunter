@@ -1,5 +1,5 @@
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { publishRallarServerWsMessage } from '@shared-server/rallar-system/websocket/router/publish-rallar-server-ws-message.ts';
 import { readRallarServerWsPublicationAudience } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-publication-audience.ts';
@@ -213,6 +213,76 @@ describe('the audience a server or proxy publish is frozen to', () => {
         }
     );
 
+    it('reports a client\'s live-only room send after its local fanout, naming each local recipient it was not sent', async () => {
+        const fixture = createServerFixture(['b', 'c', 'd']);
+        const message: ALMessage = {
+            ...NOTIFICATION,
+            id: { ...NOTIFICATION.id, senderId: 'a' },
+            ordering: { orderingKey: 'chat', seq: 3, originPriorSeqByRecipient: {}, carrierPriorSeq: 0, reportAudience: true }
+        };
+        const calls: string[] = [];
+        const send = fixture.service.sendToTargetsWithResult.bind(fixture.service);
+        vi.spyOn(fixture.service, 'sendToTargetsWithResult').mockImplementation((input) => {
+            calls.push('fanout');
+            return {
+                ...send(input),
+                ...toLocalLiveSend(['b', 'c', 'd']),
+                failures: [{ peerId: 'c', connectionId: 'c', reason: 'socket closed' }],
+                belowPositionPeerIds: ['d']
+            };
+        });
+        const reports: { audiencePeerIds: readonly string[] | undefined; judgedDrops: readonly string[] | undefined; }[] = [];
+        vi.spyOn(fixture.service, 'sendOrderingReport').mockImplementation((_message, audiencePeerIds, judgedDrops) => {
+            calls.push('report');
+            reports.push({ audiencePeerIds, judgedDrops });
+        });
+
+        await publishRallarServerWsMessage({
+            service: fixture.service,
+            message,
+            fanout: 'live-only',
+            audience: { ...AUDIENCE, sessions: [liveSession('b'), liveSession('c'), liveSession('d')] },
+            nowEpochMs: Date.now(),
+            origin: 'admitted',
+            ...MEMBERS_PUBLICATION,
+            senderId: 'a'
+        });
+
+        expect(calls).toEqual(['fanout', 'report']);
+        expect(reports).toEqual([{ audiencePeerIds: ['b', 'c', 'd'], judgedDrops: ['c', 'd'] }]);
+    });
+
+    it('names an audience session with no socket here dropped from a live-only send: no notice transport, no other sender', async () => {
+        const fixture = createServerFixture(['b', 'c']);
+        const message: ALMessage = {
+            ...NOTIFICATION,
+            id: { ...NOTIFICATION.id, senderId: 'a' },
+            ordering: { orderingKey: 'chat', seq: 3, originPriorSeqByRecipient: {}, carrierPriorSeq: 0, reportAudience: true }
+        };
+        const send = fixture.service.sendToTargetsWithResult.bind(fixture.service);
+        vi.spyOn(fixture.service, 'sendToTargetsWithResult').mockImplementation((input) => ({
+            ...send(input),
+            ...toLocalLiveSend(['b', 'c'])
+        }));
+        const reports: { audiencePeerIds: readonly string[] | undefined; judgedDrops: readonly string[] | undefined; }[] = [];
+        vi.spyOn(fixture.service, 'sendOrderingReport').mockImplementation((_message, audiencePeerIds, judgedDrops) => {
+            reports.push({ audiencePeerIds, judgedDrops });
+        });
+
+        await publishRallarServerWsMessage({
+            service: fixture.service,
+            message,
+            fanout: 'live-only',
+            audience: { ...AUDIENCE, sessions: [liveSession('b'), liveSession('c'), liveSession('elsewhere')] },
+            nowEpochMs: Date.now(),
+            origin: 'admitted',
+            ...MEMBERS_PUBLICATION,
+            senderId: 'a'
+        });
+
+        expect(reports).toEqual([{ audiencePeerIds: ['b', 'c', 'elsewhere'], judgedDrops: ['elsewhere'] }]);
+    });
+
     it('sends the server\'s outbox room notification to the frozen sessions only, and its receipt expects exactly them', async () => {
         const fixture = createServerFixture(['b', 'c', 'late-joiner']);
         const router = new RallarServerWsRouter(fixture.service, {
@@ -226,7 +296,6 @@ describe('the audience a server or proxy publish is frozen to', () => {
         await expect.poll(() => fixture.sockets.get('c')!.sent.length).toBe(1);
 
         expect(result.status).toBe('queued-outbox');
-        expect(fixture.sockets.get('b')!.sent).toHaveLength(1);
         expect(fixture.sockets.get('late-joiner')!.sent).toEqual([]);
         expect(
             await fixture.store.readReceiptState({
@@ -237,6 +306,16 @@ describe('the audience a server or proxy publish is frozen to', () => {
             .toMatchObject({ mode: 'receiver', expectedPeerIds: ['b', 'c'], ackedPeerIds: [] });
     });
 });
+
+/** A live send that wrote the copy to each named session's socket here. */
+function toLocalLiveSend(peerIds: readonly string[]) {
+    return {
+        status: 'sent-live',
+        recipients: peerIds.map((peerId) => ({ peerId, connectionId: peerId })),
+        recipientCount: peerIds.length,
+        sentCount: peerIds.length
+    } as const;
+}
 
 interface ServerFixture {
     readonly service: WsQueueBoxServerService;

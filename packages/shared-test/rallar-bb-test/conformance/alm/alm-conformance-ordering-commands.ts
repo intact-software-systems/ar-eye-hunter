@@ -1,6 +1,8 @@
 import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 
+import type { BlackBoxRallarRecipientPeer } from '../../../black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
+
 import type { RallarBlackBoxTestCommand } from '../../rallar-black-box-test-contracts.ts';
 
 import { toControlAdmissionWait } from './alm-conformance-diagnostic-waits.ts';
@@ -30,6 +32,8 @@ export interface AlmConformanceOrderedSendOptions {
     readonly reliability?: 'best-effort';
     /** Absent, the send's lifetime bounds its command, or the non-expiring send budget when it states none. */
     readonly commandTimeoutMs?: number;
+    /** The room's lane roles the send skips; absent, it addresses the whole room. */
+    readonly exceptPeers?: readonly BlackBoxRallarRecipientPeer[];
 }
 
 /** One at-least-once send on the scenario's ordering key, admitted; the sequence names the send and its payload. */

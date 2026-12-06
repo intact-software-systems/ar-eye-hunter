@@ -1,3 +1,4 @@
+import { proveScheduledStandby } from './scheduled-standby-cluster-journey.mts';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { chromium, expect } from '@playwright/test';
@@ -10,6 +11,7 @@ import { openArenaOperations } from '../room-player-journey.ts';
 
 await runManagedClusterProof({
     applicationNamePrefix: 'vacancy',
+    environmentOverrides: { CORS_ORIGINS: 'http://127.0.0.1:19581,http://127.0.0.1:19582' },
     async runScenario({ plans, artifactDir }) {
         const [, first, second] = plans;
         assert.ok(first && second && first.port !== second.port);
@@ -29,14 +31,14 @@ await runManagedClusterProof({
             return groupId;
         }
         const groupId = await createSession('One available seat');
-        const outDir = resolve(artifactDir, 'arena');
         const root = resolve('apps/ar-eye-hunter-v1');
-        await build({ root, build: { outDir }, logLevel: 'warn' });
         await using resources = new AsyncDisposableStack();
         const pages = [];
-        for (const node of [first, second]) {
+        for (const [index, node] of [first, second].entries()) {
+            const outDir = resolve(artifactDir, 'arena-' + node.port);
+            await build({ root, define: { 'import.meta.env.API_BASE_URL': JSON.stringify(node.baseUrl) }, build: { outDir }, logLevel: 'warn' });
             const site = await preview({ root, configFile: false, build: { outDir },
-                preview: { host: '127.0.0.1', port: 0, proxy: { '/api': { target: node.baseUrl, ws: true, changeOrigin: true } } } });
+                preview: { host: '127.0.0.1', port: 19581 + index, strictPort: true, proxy: { '/api': { target: node.baseUrl, ws: true, changeOrigin: true } } } });
             resources.defer(() => site.close());
             const browser = await chromium.launch();
             resources.defer(() => browser.close());
@@ -182,5 +184,12 @@ await runManagedClusterProof({
             await expect(allocated).toContainText('Your lobby seat is reserved.');
             await expect(other.getByRole('button', { name: 'Reserve as a guest' })).toBeDisabled();
         } finally { send.resolve(); }
+        const browsers = [holder.page.context().browser()!, visitor.page.context().browser()!];
+        await Promise.all([holder.page.close(), visitor.page.close()]);
+        await proveScheduledStandby({
+            first: { api: first.baseUrl, origin: new URL(holder.link).origin + '/', browser: browsers[0]! },
+            second: { api: second.baseUrl, origin: new URL(visitor.link).origin + '/', browser: browsers[1]! },
+            owner, users
+        });
     }
 });

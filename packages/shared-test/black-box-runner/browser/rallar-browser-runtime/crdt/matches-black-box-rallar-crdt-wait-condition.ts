@@ -3,7 +3,7 @@ import type {
     RallarCrdtJsonPrimitive,
     RallarCrdtJsonValue
 } from '@shared/crdt/mod.ts';
-import type { BlackBoxRallarCrdtWaitCondition } from './black-box-rallar-operation-contracts.ts';
+import type { BlackBoxRallarCrdtWaitCondition } from '../black-box-rallar-operation-contracts.ts';
 
 // Health reports may omit fields; document values are canonical CRDT JSON.
 type CrdtWaitValue =

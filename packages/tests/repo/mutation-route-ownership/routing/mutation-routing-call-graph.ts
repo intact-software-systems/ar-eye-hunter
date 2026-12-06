@@ -1,51 +1,59 @@
-export interface MutationRoutingAstNode {
-    readonly type: string;
-    readonly [key: string]: unknown;
-}
+import {
+    asTypedMutationAstNode,
+    asTypedMutationAstNodes,
+    isMutationAstFunction,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstMemberName,
+    readMutationAstName,
+    readMutationAstString,
+    walkMutationAst,
+    type MutationAstNode,
+    type MutationAstValue
+} from '../mutation-ast.ts';
 
 interface ExecutedNodeScan {
     readonly matched: boolean;
     readonly callNames: ReadonlySet<string>;
-    readonly callbacks: readonly MutationRoutingAstNode[];
+    readonly callbacks: readonly MutationAstNode[];
 }
 
 export function findRouteRegistration(
-    program: MutationRoutingAstNode,
+    program: MutationAstNode,
     method: string,
     routePath: string
-): MutationRoutingAstNode | undefined {
+): MutationAstNode | undefined {
     return findAstNode(program, (node) => {
         if (node.type !== 'CallExpression') {
             return false;
         }
-        const callee = asNode(node.callee);
-        const arguments_ = asNodes(node.arguments);
+        const callee = asTypedMutationAstNode(node.callee);
+        const arguments_ = asTypedMutationAstNodes(node.arguments);
         return (
-            readMemberName(callee) === method && resolveModuleString(program, arguments_[0]) === routePath
+            readMutationAstMemberName(callee) === method && resolveModuleString(program, arguments_[0]) === routePath
         );
     });
 }
 
 export function resolveModuleString(
-    program: MutationRoutingAstNode,
-    value: MutationRoutingAstNode | undefined,
+    program: MutationAstNode,
+    value: MutationAstNode | undefined,
     resolving = new Set<string>()
 ): string | undefined {
     if (!value) {
         return undefined;
     }
-    const direct = readString(value);
+    const direct = readMutationAstString(value);
     if (direct !== undefined) {
         return direct;
     }
     if (value.type === 'Identifier') {
-        const name = readIdentifier(value);
+        const name = readMutationAstName(value);
         if (!name || resolving.has(name)) {
             return undefined;
         }
         const binding = findModuleConst(program, name);
         return binding
-            ? resolveModuleString(program, asNode(binding.init), new Set(resolving).add(name))
+            ? resolveModuleString(program, asTypedMutationAstNode(binding.init), new Set(resolving).add(name))
             : undefined;
     }
     if (value.type === 'TemplateLiteral') {
@@ -54,19 +62,19 @@ export function resolveModuleString(
     if (value.type !== 'BinaryExpression' || value.operator !== '+') {
         return undefined;
     }
-    const left = resolveModuleString(program, asNode(value.left), resolving);
-    const right = resolveModuleString(program, asNode(value.right), resolving);
+    const left = resolveModuleString(program, asTypedMutationAstNode(value.left), resolving);
+    const right = resolveModuleString(program, asTypedMutationAstNode(value.right), resolving);
     return left === undefined || right === undefined ? undefined : `${left}${right}`;
 }
 
 export function hasReachableAstNode(
-    program: MutationRoutingAstNode,
-    handler: MutationRoutingAstNode,
-    predicate: (node: MutationRoutingAstNode) => boolean
+    program: MutationAstNode,
+    handler: MutationAstNode,
+    predicate: (node: MutationAstNode) => boolean
 ): boolean {
     const functions = collectLocalFunctions(program);
     const pending = [handler];
-    const visited = new Set<MutationRoutingAstNode>();
+    const visited = new Set<MutationAstNode>();
     for (let current = pending.shift(); current !== undefined; current = pending.shift()) {
         if (visited.has(current)) {
             continue;
@@ -88,33 +96,33 @@ export function hasReachableAstNode(
 }
 
 function scanExecutedNodes(
-    root: MutationRoutingAstNode,
-    predicate: (node: MutationRoutingAstNode) => boolean
+    root: MutationAstNode,
+    predicate: (node: MutationAstNode) => boolean
 ): ExecutedNodeScan {
     const callNames = new Set<string>();
-    const callbacks: MutationRoutingAstNode[] = [];
+    const callbacks: MutationAstNode[] = [];
     const pending = [root];
     for (let node = pending.shift(); node !== undefined; node = pending.shift()) {
-        if (node !== root && isFunctionNode(node)) {
+        if (node !== root && isMutationAstFunction(node)) {
             continue;
         }
         if (typeof node.type === 'string' && predicate(node)) {
             return { matched: true, callNames, callbacks };
         }
         if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
-            const callee = asNode(node.callee);
+            const callee = asTypedMutationAstNode(node.callee);
             const name = readCallName(callee);
             if (name) {
                 callNames.add(name);
             }
-            if (callee && isFunctionNode(callee)) {
+            if (callee && isMutationAstFunction(callee)) {
                 callbacks.push(callee);
             }
-            callbacks.push(...asNodes(node.arguments).filter(isFunctionNode));
+            callbacks.push(...asTypedMutationAstNodes(node.arguments).filter(isMutationAstFunction));
         }
         else if (node.type === 'ReturnStatement') {
-            const returned = asNode(node.argument);
-            if (returned && isFunctionNode(returned)) {
+            const returned = asTypedMutationAstNode(node.argument);
+            if (returned && isMutationAstFunction(returned)) {
                 callbacks.push(returned);
             }
         }
@@ -123,21 +131,10 @@ function scanExecutedNodes(
     return { matched: false, callNames, callbacks };
 }
 
-function isFunctionNode(node: MutationRoutingAstNode): boolean {
-    return [
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ArrowFunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
-}
-
 export function findAstNode(
-    value: unknown,
-    predicate: (node: MutationRoutingAstNode) => boolean
-): MutationRoutingAstNode | undefined {
+    value: MutationAstValue,
+    predicate: (node: MutationAstNode) => boolean
+): MutationAstNode | undefined {
     if (Array.isArray(value)) {
         for (const item of value) {
             const found = findAstNode(item, predicate);
@@ -147,7 +144,7 @@ export function findAstNode(
         }
         return undefined;
     }
-    const node = asNode(value);
+    const node = asTypedMutationAstNode(value);
     if (node === undefined) {
         return undefined;
     }
@@ -164,19 +161,19 @@ export function findAstNode(
 }
 
 function collectLocalFunctions(
-    program: MutationRoutingAstNode
-): ReadonlyMap<string, MutationRoutingAstNode> {
-    const functions = new Map<string, MutationRoutingAstNode>();
-    visitAll(program, (node) => {
+    program: MutationAstNode
+): ReadonlyMap<string, MutationAstNode> {
+    const functions = new Map<string, MutationAstNode>();
+    walkMutationAst(program, (node) => {
         if (node.type === 'FunctionDeclaration') {
-            const name = readIdentifier(asNode(node.id));
+            const name = readMutationAstName(asTypedMutationAstNode(node.id));
             if (name) {
                 functions.set(name, node);
             }
         }
         else if (node.type === 'VariableDeclarator') {
-            const name = readIdentifier(asNode(node.id));
-            const init = asNode(node.init);
+            const name = readMutationAstName(asTypedMutationAstNode(node.id));
+            const init = asTypedMutationAstNode(node.init);
             if (
                 name &&
                 init &&
@@ -190,14 +187,14 @@ function collectLocalFunctions(
             node.type === 'ClassPrivateMethod' ||
             node.type === 'ObjectMethod'
         ) {
-            const name = readIdentifier(asNode(node.key));
+            const name = readMutationAstName(asTypedMutationAstNode(node.key));
             if (name) {
                 functions.set(name, node);
             }
         }
         else if (node.type === 'ObjectProperty') {
-            const name = readIdentifier(asNode(node.key));
-            const value = asNode(node.value);
+            const name = readMutationAstName(asTypedMutationAstNode(node.key));
+            const value = asTypedMutationAstNode(node.value);
             if (
                 name &&
                 value &&
@@ -211,12 +208,12 @@ function collectLocalFunctions(
 }
 
 function resolveTemplate(
-    program: MutationRoutingAstNode,
-    template: MutationRoutingAstNode,
+    program: MutationAstNode,
+    template: MutationAstNode,
     resolving: ReadonlySet<string>
 ): string | undefined {
-    const expressions = asNodes(template.expressions);
-    const quasis = asNodes(template.quasis);
+    const expressions = asTypedMutationAstNodes(template.expressions);
+    const quasis = asTypedMutationAstNodes(template.quasis);
     if (quasis.length !== expressions.length + 1) {
         return undefined;
     }
@@ -236,15 +233,15 @@ function resolveTemplate(
 }
 
 function findModuleConst(
-    program: MutationRoutingAstNode,
+    program: MutationAstNode,
     name: string
-): MutationRoutingAstNode | undefined {
-    for (const statement of asNodes(program.body)) {
+): MutationAstNode | undefined {
+    for (const statement of asTypedMutationAstNodes(program.body)) {
         if (statement.type !== 'VariableDeclaration' || statement.kind !== 'const') {
             continue;
         }
-        const binding = asNodes(statement.declarations).find(
-            (declaration) => readIdentifier(asNode(declaration.id)) === name
+        const binding = asTypedMutationAstNodes(statement.declarations).find(
+            (declaration) => readMutationAstName(asTypedMutationAstNode(declaration.id)) === name
         );
         if (binding) {
             return binding;
@@ -253,55 +250,39 @@ function findModuleConst(
     return undefined;
 }
 
-function visitAll(value: unknown, visit: (node: MutationRoutingAstNode) => void): void {
-    if (Array.isArray(value)) {
-        for (const item of value) {
-            visitAll(item, visit);
-        }
-        return;
-    }
-    const node = asNode(value);
-    if (node === undefined) {
-        return;
-    }
-    visit(node);
-    for (const child of readAstChildren(node)) {
-        visitAll(child, visit);
-    }
-}
-
 /** Parser metadata is never executable; normalize child records and arrays at this one boundary. */
-function readAstChildren(node: MutationRoutingAstNode): readonly MutationRoutingAstNode[] {
-    const children: MutationRoutingAstNode[] = [];
+function readAstChildren(node: MutationAstNode): readonly MutationAstNode[] {
+    const children: MutationAstNode[] = [];
     for (const [name, value] of Object.entries(node)) {
-        if (['loc', 'start', 'end', 'comments', 'tokens'].includes(name)) {
+        if (MUTATION_AST_METADATA_KEYS.has(name)) {
             continue;
         }
-        const child = asNode(value);
-        children.push(...(child === undefined ? asNodes(value) : [child]));
+        const child = asTypedMutationAstNode(value);
+        children.push(...(child === undefined ? asTypedMutationAstNodes(value) : [child]));
     }
     return children;
 }
 
-function readCallName(node: MutationRoutingAstNode | undefined): string {
-    return readIdentifier(node) || readMemberName(node);
+export function readCallName(node: MutationAstNode | undefined): string {
+    return readMutationAstName(node) || readMutationAstMemberName(node);
 }
 
-function readMemberName(node: MutationRoutingAstNode | undefined): string {
-    return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? readIdentifier(asNode(node.property))
-        : '';
+export function readMemberPath(node: MutationAstNode | undefined): string {
+    if (!node) {
+        return '';
+    }
+    if (node.type === 'Identifier') {
+        return readMutationAstName(node);
+    }
+    if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
+        return '';
+    }
+    const object = readMemberPath(asTypedMutationAstNode(node.object));
+    const property = readMutationAstName(asTypedMutationAstNode(node.property));
+    return object && property ? `${object}.${property}` : '';
 }
 
-function readIdentifier(node: MutationRoutingAstNode | undefined): string {
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function readString(node: MutationRoutingAstNode | undefined): string | undefined {
-    return node && typeof node.value === 'string' ? node.value : undefined;
-}
-
-function readTemplateElement(node: MutationRoutingAstNode | undefined): string | undefined {
+function readTemplateElement(node: MutationAstNode | undefined): string | undefined {
     if (node?.type !== 'TemplateElement') {
         return undefined;
     }
@@ -309,17 +290,4 @@ function readTemplateElement(node: MutationRoutingAstNode | undefined): string |
     return value !== null && typeof value === 'object' && 'cooked' in value && typeof value.cooked === 'string'
         ? value.cooked
         : undefined;
-}
-
-function asNode(value: unknown): MutationRoutingAstNode | undefined {
-    if (value === null || typeof value !== 'object' || Array.isArray(value) || !('type' in value) || typeof value.type !== 'string') {
-        return undefined;
-    }
-    return value as MutationRoutingAstNode;
-}
-
-function asNodes(value: unknown): readonly MutationRoutingAstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is MutationRoutingAstNode => node !== undefined)
-        : [];
 }

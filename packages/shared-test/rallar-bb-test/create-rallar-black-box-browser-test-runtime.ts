@@ -302,7 +302,7 @@ export function createRallarBlackBoxBrowserTestRuntime(
         now: dependencies.now,
         sleep: dependencies.sleep,
         idFactory: dependencies.idFactory,
-        commandExecutor: (command, context) => adapter.dispatch(command, context),
+        commandRunner: (command, context) => adapter.dispatch(command, context),
         cleanup: (input, context) => adapter.cleanupOwnedResources(input, context),
         readAlmUsage: rallarRuntime === undefined
             ? undefined

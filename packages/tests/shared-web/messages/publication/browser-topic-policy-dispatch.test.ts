@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
@@ -10,7 +10,7 @@ import {
 } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
 import type { BrowserTypedChannelPolicy } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
-import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALBroadcastMessage, newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -38,7 +38,8 @@ const POLICY: RallarServerWsTopicPolicy = {
         { topicId: 'room.live-feed', participation: 'members', fanout: 'live-only' },
         { topicId: 'room.silent-feed', participation: 'members', fanout: 'none' }
     ],
-    proxyRoutes: [{ from: { typeId: 'stored.v1' }, fanout: 'outbox', suppressDefaultFanout: false }]
+    proxyRoutes: [{ from: { typeId: 'stored.v1' }, fanout: 'outbox', suppressDefaultFanout: false }],
+    maxPayloadBytes: 65_536
 };
 
 /** The same server with no implicit user topic, and a granted topic id that declares one type: much is peer-only. */
@@ -59,6 +60,22 @@ const LIMIT_POLICY: RallarServerWsTopicPolicy = {
 };
 /** Sixteen bytes in UTF-8 once serialized: exactly at the declared limits. */
 const AT_LIMIT = 'abcdefghijklmn';
+/** The same server with its own payload limit lowered under the page's, binding every topic it carries that declares none. */
+const ROUTER_LIMIT_POLICY: RallarServerWsTopicPolicy = { ...POLICY, maxPayloadBytes: 1_024 };
+/** Two thousand bytes in UTF-8 once serialized: over the WS server's own limit, under the page's. */
+const OVER_ROUTER_LIMIT = 'x'.repeat(1_998);
+/** The same server with a declared scope on each topic it carries: only a room-scoped topic binds a send to a room. */
+const SCOPE_POLICY: RallarServerWsTopicPolicy = {
+    ...POLICY,
+    topics: [
+        { topicId: 'room.granted-feed', participation: 'granted', scope: 'room', fanout: 'live-only' },
+        { topicId: 'room.scoped-feed', participation: 'members', scope: 'room', fanout: 'live-only' },
+        { topicId: 'app.room-scoped-feed', participation: 'members', scope: 'room', fanout: 'live-only' },
+        { topicId: 'app.app-feed', participation: 'members', scope: 'app', fanout: 'live-only' },
+        { topicId: 'app.world-feed', participation: 'members', scope: 'world', fanout: 'live-only' },
+        { topicId: 'app.plain-feed', participation: 'members', fanout: 'live-only' }
+    ]
+};
 const LIVE_POLICY: ALPublicationPolicy = { cadenceMs: 500, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } };
 
 /** The first leg of each strategy the page can start a room send on; `rtc-with-ws-fallback` hands over to WS. */
@@ -223,11 +240,14 @@ describe('the send-time decision: the page asks the advertised topic policy befo
             const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
             const message = withResource(toRoomSend(fixture, 'room.capped-feed'), `${AT_LIMIT}o`);
 
+            const readRefusalDetails = watchRefusalDetails(fixture);
+
             expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(readRefusalDetails()).toEqual(['The payload is over its topic\'s declared limit.']);
             expect(fixture.admitted).toEqual([]);
         });
 
-        it('carries a send exactly at the limit, and one over it on a topic that declares none', async () => {
+        it('carries a send exactly at the limit, and one over it on a topic that declares none, under the WS server\'s own limit', async () => {
             const fixture = createTopicPolicyDispatchFixture({ policy: LIMIT_POLICY, permissions: undefined });
             const sends = [
                 withResource(toRoomSend(fixture, 'room.capped-feed'), AT_LIMIT),
@@ -275,6 +295,88 @@ describe('the send-time decision: the page asks the advertised topic policy befo
         });
     });
 
+    describe.each(LEGS)('the WS server\'s own payload limit, starting on $name', (leg) => {
+        it('refuses a send over the WS server\'s own limit on a topic that declares none, as oversized, on every carrier, with no hand-over', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: ROUTER_LIMIT_POLICY, permissions: undefined });
+            const message = withResource(toRoomSend(fixture, 'room.implicit-feed'), OVER_ROUTER_LIMIT);
+
+            const readRefusalDetails = watchRefusalDetails(fixture);
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(readRefusalDetails()).toEqual(['The payload is over the WS server\'s own limit.']);
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('refuses the same on a declared topic that states no limit', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: ROUTER_LIMIT_POLICY, permissions: undefined });
+            const message = withResource(toRoomSend(fixture, 'room.live-feed'), OVER_ROUTER_LIMIT);
+
+            const readRefusalDetails = watchRefusalDetails(fixture);
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(readRefusalDetails()).toEqual(['The payload is over the WS server\'s own limit.']);
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('carries over RTC a send over the WS server\'s own limit on a topic the server does not carry', async () => {
+            const fixture = createTopicPolicyDispatchFixture({
+                policy: { ...ROUTER_LIMIT_POLICY, allowImplicitUserTopics: false },
+                permissions: undefined
+            });
+            const message = withResource(toRoomSend(fixture, 'app.peer-only'), OVER_ROUTER_LIMIT);
+
+            expect(await readDispatched(fixture, { message, leg, access: 'members' }))
+                .toMatchObject(leg.carrier === 'ws' ? toRefused('unsupported') : { state: 'queued' });
+            expect(fixture.admitted).toEqual(leg.carrier === 'ws' ? [] : ['rtc']);
+        });
+    });
+
+    describe.each(LEGS)('a room-scoped topic, starting on $name', (leg) => {
+        it('refuses a send that names no room on a topic the server declares room-scoped, as unauthorized, on every carrier, with no hand-over', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: SCOPE_POLICY, permissions: undefined });
+            // A page refuses a world send on a `room.` topic at the call; on an `app.` topic it reaches the dispatch.
+            const topicIds = ['room.scoped-feed', 'app.room-scoped-feed'];
+
+            const readRefusalDetails = watchRefusalDetails(fixture);
+
+            for (const topicId of topicIds) {
+                expect(await readDispatched(fixture, { message: toWorldSend(fixture, topicId), leg, access: 'members' }))
+                    .toMatchObject(toRefused('unauthorized'));
+            }
+            expect(readRefusalDetails()).toEqual(topicIds.map(() => 'A room-scoped topic\'s send names a room.'));
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('carries a room send on a room-scoped topic', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: SCOPE_POLICY, permissions: undefined });
+
+            expect(await readDispatched(fixture, { message: toRoomSend(fixture, 'room.scoped-feed'), leg, access: 'members' }))
+                .toMatchObject({ state: 'queued' });
+            expect(fixture.admitted).toEqual([leg.carrier]);
+        });
+
+        it('carries a world send on a topic declared app-scoped, world-scoped or with no scope', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: SCOPE_POLICY, permissions: undefined });
+            const topicIds = ['app.app-feed', 'app.world-feed', 'app.plain-feed'];
+
+            for (const topicId of topicIds) {
+                expect(await readDispatched(fixture, { message: toWorldSend(fixture, topicId), leg, access: 'members' }))
+                    .toMatchObject({ state: 'queued' });
+            }
+            expect(fixture.admitted).toEqual(topicIds.map(() => leg.carrier));
+        });
+
+        it('keeps unsupported for a granted topic\'s send that names no room', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: SCOPE_POLICY, permissions: undefined });
+
+            for (const access of ['members', 'granted'] as const) {
+                expect(await readDispatched(fixture, { message: toWorldSend(fixture, 'room.granted-feed'), leg, access }))
+                    .toMatchObject(toRefused('unsupported'));
+            }
+            expect(fixture.admitted).toEqual([]);
+        });
+    });
+
     describe('the WS-first strategy, ws-then-rtc', () => {
         const wsThenRtc: TopicPolicyLeg = { name: 'ws-then-rtc', carrier: 'ws', canFallback: true };
 
@@ -300,6 +402,22 @@ describe('the send-time decision: the page asks the advertised topic policy befo
             const message = withResource(toRoomSend(fixture, 'room.capped-feed'), `${AT_LIMIT}o`);
 
             expect(await readDispatched(fixture, { message, leg: wsThenRtc, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('does not hand to RTC a send over the WS server\'s own limit', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: ROUTER_LIMIT_POLICY, permissions: undefined });
+            const message = withResource(toRoomSend(fixture, 'room.implicit-feed'), OVER_ROUTER_LIMIT);
+
+            expect(await readDispatched(fixture, { message, leg: wsThenRtc, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(fixture.admitted).toEqual([]);
+        });
+
+        it('does not hand to RTC a send that names no room on a room-scoped topic', async () => {
+            const fixture = createTopicPolicyDispatchFixture({ policy: SCOPE_POLICY, permissions: undefined });
+            const message = toWorldSend(fixture, 'room.scoped-feed');
+
+            expect(await readDispatched(fixture, { message, leg: wsThenRtc, access: 'members' })).toMatchObject(toRefused('unauthorized'));
             expect(fixture.admitted).toEqual([]);
         });
 
@@ -379,6 +497,15 @@ function toRefused(reason: string): object {
     };
 }
 
+/** Reads the detail of each refused admission the dispatch records from now on; a lifecycle states none. */
+function watchRefusalDetails(fixture: TopicPolicyDispatchFixture): () => string[] {
+    const record = vi.spyOn(fixture.deliveries, 'record');
+    return () =>
+        record.mock.calls.flatMap(([settlement]) =>
+            settlement.kind === 'admission' && settlement.verdict.kind === 'refused' ? [settlement.verdict.detail] : []
+        );
+}
+
 async function readDispatched(
     fixture: TopicPolicyDispatchFixture,
     send: DispatchedSend
@@ -451,6 +578,19 @@ function toRoomSend(fixture: TopicPolicyDispatchFixture, topicId: string, typeId
         route: { topicId, contextId: ROOM_REF.groupId, resourceId: 'one' },
         groupRef: ROOM_REF,
         typeId,
+        resource: {},
+        options: { ack: 'none', ttlMs: 30_000 }
+    });
+}
+
+/** A send that names no room: a world broadcast, which carries no GroupRef. */
+function toWorldSend(fixture: TopicPolicyDispatchFixture, topicId: string): ALMessage {
+    return newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: fixture.context.session.sessionId,
+        route: { topicId, contextId: 'world', resourceId: 'one' },
+        scope: 'world',
+        typeId: 'feed.v1',
         resource: {},
         options: { ack: 'none', ttlMs: 30_000 }
     });

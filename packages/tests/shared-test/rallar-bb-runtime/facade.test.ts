@@ -12,18 +12,18 @@ describe('rallar-bb runtime facade', () => {
     it.each(['typed', 'untyped'] as const)('preserves %s two-argument control-address cache scope', async (caller) => {
         let execution = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async () => ({ status: 'ok', value: { execution: ++execution } })
+            commandRunner: async () => ({ status: 'ok', value: { execution: ++execution } })
         });
         const command = { kind: 'health', commandId: 'same-command' } as const;
         const first = { runId: 'A', agentId: 'agent' };
         const second = { runId: 'B', agentId: 'agent' };
-        const execute = (identity: ControlClientIdentity) =>
+        const runForIdentity = (identity: ControlClientIdentity) =>
             caller === 'typed'
-                ? runtime.execute(command, identity)
-                : Reflect.apply(runtime.execute, runtime, [command, identity]);
-        const original = await execute(first);
-        const replay = await execute(first);
-        const successor = await execute(second);
+                ? runtime.run(command, identity)
+                : Reflect.apply(runtime.run, runtime, [command, identity]);
+        const original = await runForIdentity(first);
+        const replay = await runForIdentity(first);
+        const successor = await runForIdentity(second);
         expect(original.value).toEqual({ execution: 1 });
         expect(replay.value).toEqual({ execution: 1 });
         expect(replay.replayed).toBe(true);
@@ -37,7 +37,7 @@ describe('rallar-bb runtime facade', () => {
         const release = Promise.withResolvers<void>();
         const effects: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind === 'reset') {
                     entered.resolve();
                     await release.promise;
@@ -53,11 +53,11 @@ describe('rallar-bb runtime facade', () => {
         });
         const original = { runId: 'reset-A', agentId: 'agent-A' };
         const current = reassigned ? { runId: 'reset-B', agentId: 'agent-B' } : original;
-        const resetting = runtime.execute({ kind: 'reset', commandId: 'reset-A-command' }, original);
+        const resetting = runtime.run({ kind: 'reset', commandId: 'reset-A-command' }, original);
         await entered.promise;
         try {
-            const configured = await runtime.execute({ kind: 'configure', commandId: 'B-config', config: { defaults: { connection: 'B' } } }, current);
-            const loaded = await runtime.execute({
+            const configured = await runtime.run({ kind: 'configure', commandId: 'B-config', config: { defaults: { connection: 'B' } } }, current);
+            const loaded = await runtime.run({
                 kind: 'recipe.load',
                 commandId: 'B-load',
                 recipe: { schemaVersion: 1, recipeId: 'B-body', commands: [{ kind: 'health', commandId: 'B-health' }] }
@@ -80,7 +80,7 @@ describe('rallar-bb runtime facade', () => {
                 expect(settled.status).toBe('idle');
                 expect(Object.keys(settled.resultCache)).toEqual(['reset-A-command']);
             }
-            const run = await runtime.execute({ kind: 'recipe.run', commandId: 'B-run' }, current);
+            const run = await runtime.run({ kind: 'recipe.run', commandId: 'B-run' }, current);
             expect.soft(run.ok).toBe(reassigned);
             expect.soft(effects.length).toBe(reassigned ? 1 : 0);
         }
@@ -92,7 +92,7 @@ describe('rallar-bb runtime facade', () => {
 
     it('drives a black-box runner RTC scenario through the facade adapter', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind === 'rtc.connect') {
                     return {
                         status: 'ok',
@@ -247,7 +247,7 @@ describe('rallar-bb runtime facade', () => {
             minSnapshotVersion: 7
         };
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 executedCommands.push(command);
                 if (command.kind === 'rtc.connect') {
                     return {

@@ -10,7 +10,7 @@ export interface WsQueueBoxServerCapacityRate {
 /**
  * What one socket may send, judged on each frame's raw size once the socket has parsed it and the callback has decoded
  * it (README, "The sizes a frame meets"). Two silent limits come first: Bun closes the connection past 16 MiB, and the
- * socket server drops a frame over `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`. The gate counts every other frame,
+ * socket server drops a frame over `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`. The gate judges every other frame,
  * including one the decoder refused, whose refusal the ingress acts on only after the gate.
  */
 export interface WsQueueBoxServerConnectionCapacityLimits {
@@ -18,6 +18,8 @@ export interface WsQueueBoxServerConnectionCapacityLimits {
     readonly frameBytes: WsQueueBoxServerCapacityRate;
     readonly framesInFlight: number;
     readonly bytesInFlight: number;
+    /** How many refusal NACKs the server writes to one connection; a refusal past it is answered with none. */
+    readonly refusalNackRate: WsQueueBoxServerCapacityRate;
 }
 
 /** What one sender session may make the server hold, judged on a decoded message. Bytes are envelope UTF-8 bytes. */
@@ -32,7 +34,10 @@ export interface WsQueueBoxServerSenderCapacityLimits {
     readonly tracks: number;
 }
 
-/** The limits are contract; their figures are configuration, and these defaults are the ruled ones. */
+/**
+ * The limits are contract; their figures are configuration, and these defaults are the ruled ones, except the refusal NACK
+ * budget's burst of 10, which no ruling names.
+ */
 export interface WsQueueBoxServerCapacityLimits {
     readonly connection: WsQueueBoxServerConnectionCapacityLimits;
     readonly sender: WsQueueBoxServerSenderCapacityLimits;
@@ -46,7 +51,8 @@ export const WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS: WsQueueBoxServerCapaci
         frameRate: Object.freeze({ perSecond: 200, burst: 400 }),
         frameBytes: Object.freeze({ perSecond: MIB, burst: 2 * MIB }),
         framesInFlight: 400,
-        bytesInFlight: 4 * MIB
+        bytesInFlight: 4 * MIB,
+        refusalNackRate: Object.freeze({ perSecond: 10, burst: 10 })
     }),
     sender: Object.freeze({
         idCharacters: 128,
@@ -77,41 +83,19 @@ export type WsQueueBoxServerCapacityKeyField =
     | 'supersedence-key'
     | 'replaces-message-id';
 
-export interface WsQueueBoxServerCapacityRateRefusal {
+/**
+ * A capacity refusal is a value: the `code` and `message` its caller reads as an `ALMessageRejection`, and the `limit`
+ * the counts record it under. Only its message states the figures.
+ */
+export interface WsQueueBoxServerCapacityRefusal {
     readonly code: 'capacity';
-    readonly limit: WsQueueBoxServerCapacityRateLimit;
-    /** When the bucket next holds the frame's cost; `Infinity` (JSON writes `null`) for a cost above the bucket's burst. */
-    readonly retryAfterMs: number;
+    readonly limit:
+        | WsQueueBoxServerCapacityRateLimit
+        | WsQueueBoxServerCapacityCountLimit
+        | 'deadline-horizon'
+        | 'id-length';
     readonly message: string;
 }
-
-export interface WsQueueBoxServerCapacityCountRefusal {
-    readonly code: 'capacity';
-    readonly limit: WsQueueBoxServerCapacityCountLimit;
-    readonly message: string;
-}
-
-export interface WsQueueBoxServerCapacityHorizonRefusal {
-    readonly code: 'capacity';
-    readonly limit: 'deadline-horizon';
-    readonly horizonAtMs: number;
-    readonly message: string;
-}
-
-export interface WsQueueBoxServerCapacityIdLengthRefusal {
-    readonly code: 'capacity';
-    readonly limit: 'id-length';
-    readonly field: WsQueueBoxServerCapacityKeyField;
-    readonly maxCharacters: number;
-    readonly message: string;
-}
-
-/** A capacity refusal is a value: it carries `code` and `message` as `ALMessageRejection` does, and never widens it. */
-export type WsQueueBoxServerCapacityRefusal =
-    | WsQueueBoxServerCapacityRateRefusal
-    | WsQueueBoxServerCapacityCountRefusal
-    | WsQueueBoxServerCapacityHorizonRefusal
-    | WsQueueBoxServerCapacityIdLengthRefusal;
 
 /** One bucket of a gate, read at an instant for a cost; reading it spends nothing. */
 export interface WsQueueBoxServerCapacityBucketReading {
@@ -145,6 +129,7 @@ export function validateWsQueueBoxServerCapacityLimits(
         ...validateByteRate('connection.frameBytes', connection.frameBytes),
         ...validateFramesInFlight(connection),
         ...validateByteFigure('connection.bytesInFlight', connection.bytesInFlight),
+        ...validateRate('connection.refusalNackRate', connection.refusalNackRate),
         ...validateCount('sender.idCharacters', sender.idCharacters),
         ...validateCount('sender.dataHorizonMs', sender.dataHorizonMs),
         ...validateCount('sender.signalHorizonMs', sender.signalHorizonMs),
@@ -169,29 +154,25 @@ export function createWsQueueBoxServerRateLimiter(
     return RateLimiter.initWithTs(rate.burst * 1_000 / rate.perSecond, rate.burst, createdAtMs);
 }
 
-/** The one construction of a horizon refusal: the gate's horizon for the message, or the ledger's. */
-export function toWsQueueBoxServerHorizonRefusal(horizonAtMs: number): WsQueueBoxServerCapacityHorizonRefusal {
-    return {
-        code: 'capacity',
-        limit: 'deadline-horizon',
-        horizonAtMs,
-        message: 'The message names a deadline past the horizon the server keeps a message for.'
-    };
-}
+/** The one horizon refusal, whether the gate's horizon for the message refuses it or the ledger's. */
+export const WS_QUEUE_BOX_SERVER_HORIZON_REFUSAL: WsQueueBoxServerCapacityRefusal = Object.freeze({
+    code: 'capacity',
+    limit: 'deadline-horizon',
+    message: 'The message names a deadline past the horizon the server keeps a message for.'
+});
 
 /** The refusal of a cost a bucket does not hold now, read without spending; `undefined` when it holds the cost. */
 export function computeWsQueueBoxServerRateRefusal(
     reading: WsQueueBoxServerCapacityBucketReading
-): WsQueueBoxServerCapacityRateRefusal | undefined {
-    const retryAfterMs = reading.bucket.computeWaitMsAt(reading.nowEpochMs, reading.tokens);
-    if (retryAfterMs === 0) {
+): WsQueueBoxServerCapacityRefusal | undefined {
+    const waitMs = reading.bucket.computeWaitMsAt(reading.nowEpochMs, reading.tokens);
+    if (waitMs === 0) {
         return undefined;
     }
-    const when = Number.isFinite(retryAfterMs) ? `in ${retryAfterMs} ms` : 'never, since the cost exceeds its burst';
+    const when = Number.isFinite(waitMs) ? `in ${waitMs} ms` : 'never, since the cost exceeds its burst';
     return {
         code: 'capacity',
         limit: reading.limit,
-        retryAfterMs,
         message: `The ${reading.limit} limit does not hold a cost of ${reading.tokens} now; it does ${when}.`
     };
 }

@@ -1,40 +1,35 @@
-import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from '../capabilities/mutation-boundary-capability-ast.ts';
+import { asMutationAstNode, asMutationAstNodes, unwrapMutationAstExpression, type MutationAstNode } from '../../mutation-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { CallableAliasWrite, CallableResolution } from './mutation-boundary-callable-resolution.ts';
 
 export interface CallablePatternWrite {
-    readonly owner: AstNode;
+    readonly owner: MutationAstNode;
     readonly projection: readonly string[];
-    readonly source: AstNode | undefined;
+    readonly source: MutationAstNode | undefined;
     readonly targetKey: string;
 }
 
 export function readCallablePatternWrites(
-    pattern: AstNode | undefined,
-    source: AstNode | undefined,
+    pattern: MutationAstNode | undefined,
+    source: MutationAstNode | undefined,
     access: CapabilityFlowAccess,
     projection: readonly string[] = []
 ): readonly CallablePatternWrite[] {
-    const node = unwrap(pattern);
+    const node = unwrapMutationAstExpression(pattern);
     if (!node) {
         return [];
     }
     if (node.type === 'AssignmentPattern') {
         return readCallablePatternWrites(
-            asNode(node.left),
-            source ?? asNode(node.right),
+            asMutationAstNode(node.left),
+            source ?? asMutationAstNode(node.right),
             access,
             projection
         );
     }
     if (node.type === 'RestElement') {
         return readCallablePatternWrites(
-            asNode(node.argument),
+            asMutationAstNode(node.argument),
             source,
             access,
             projection
@@ -58,7 +53,7 @@ export function readCallablePatternWrites(
     if (node.type === 'ArrayPattern') {
         const elements = Array.isArray(node.elements) ? node.elements : [];
         return elements.flatMap((element, index) => {
-            const item = asNode(element);
+            const item = asMutationAstNode(element);
             return item
                 ? readCallablePatternWrites(item, source, access, [
                     ...projection,
@@ -70,13 +65,13 @@ export function readCallablePatternWrites(
     if (node.type !== 'ObjectPattern') {
         return [];
     }
-    return asNodes(node.properties).flatMap((property) => {
+    return asMutationAstNodes(node.properties).flatMap((property) => {
         if (property.type !== 'ObjectProperty') {
             return [];
         }
         const name = access.propertyName(property.key, property.computed === true);
         return name
-            ? readCallablePatternWrites(asNode(property.value), source, access, [
+            ? readCallablePatternWrites(asMutationAstNode(property.value), source, access, [
                 ...projection,
                 name
             ])
@@ -85,8 +80,8 @@ export function readCallablePatternWrites(
 }
 
 export function isCapturedCallableWrite(
-    owner: AstNode,
-    writeNode: AstNode,
+    owner: MutationAstNode,
+    writeNode: MutationAstNode,
     access: CapabilityFlowAccess
 ): boolean {
     const ownerFunction = access.ownerFunctionKey(owner);
@@ -121,7 +116,7 @@ export function projectCallableResolution(
                 localProvenance: current.localProvenance,
                 members: new Map(),
                 targets: new Map(),
-                unknown: current.localProvenance
+                unresolved: current.localProvenance
             };
         }
         current = next;
@@ -129,8 +124,8 @@ export function projectCallableResolution(
     return current;
 }
 
-function rootIdentifier(value: AstNode): AstNode | undefined {
-    const node = unwrap(value);
+function rootIdentifier(value: MutationAstNode): MutationAstNode | undefined {
+    const node = unwrapMutationAstExpression(value);
     if (node?.type === 'Identifier') {
         return node;
     }
@@ -138,7 +133,7 @@ function rootIdentifier(value: AstNode): AstNode | undefined {
         node?.type === 'MemberExpression' ||
         node?.type === 'OptionalMemberExpression'
     ) {
-        const object = asNode(node.object);
+        const object = asMutationAstNode(node.object);
         return object ? rootIdentifier(object) : undefined;
     }
     return undefined;

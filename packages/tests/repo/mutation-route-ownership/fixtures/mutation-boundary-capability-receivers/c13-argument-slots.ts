@@ -25,7 +25,7 @@ export function mutateThroughExactSpreadSlots(
     let invoke:
         | ClientStateRepository['readSnapshot']
         | ClientStateRepository['updatePrincipal'] = repository.readSnapshot;
-    const install = (_ignored: unknown, callback: () => void = () => undefined) => callback();
+    const install = (_ignored: undefined, callback: () => void = () => undefined) => callback();
     const arguments_ = [, () => {
         invoke = repository.updatePrincipal;
     }] as const;
@@ -40,7 +40,7 @@ export function mutateThroughApplySpreadSlots(
     let invoke:
         | ClientStateRepository['deletePrincipal']
         | ClientStateRepository['readSnapshot'] = repository.readSnapshot;
-    const install = (_ignored: unknown, callback: () => void = () => undefined) => callback();
+    const install = (_ignored: undefined, callback: () => void = () => undefined) => callback();
 
     install.apply(undefined, [
         ...([, () => {

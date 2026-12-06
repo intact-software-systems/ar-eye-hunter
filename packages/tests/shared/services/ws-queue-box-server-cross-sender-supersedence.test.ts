@@ -73,7 +73,7 @@ describe('a WS client naming another member\'s latest-wins key at the server', (
 
         expect(run.answers).toEqual({
             'a-2': { kind: 'admitted' },
-            'a-1': { kind: 'not-admitted', reason: 'Message superseded by a-2' }
+            'a-1': { kind: 'not-admitted', reason: 'Message superseded by a-2', dropReasonCode: 'superseded' }
         });
         await expect.poll(() => readStreamFrames(run.recipientC)).toEqual(['a-2']);
     });

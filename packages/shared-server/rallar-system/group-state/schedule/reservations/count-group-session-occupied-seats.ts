@@ -1,9 +1,12 @@
 import { toGroupSessionTiming, type GroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
+import { liveStandbyAdmission } from './live-standby-allocation.ts';
+import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import { requireCurrentReservations } from './decode-group-session-reservations.ts';
 import type { GroupSessionReservations } from './group-session-reservations.ts';
 
 export interface GroupSessionSeatCountInput {
     readonly maxPlayers?: number;
+    readonly lobbyPolicy?: RoomLobby.Policy;
     readonly schedule: GroupSessionSchedule;
     readonly reservations: GroupSessionReservations;
     readonly activePlayerPrincipalIds: readonly string[];
@@ -12,6 +15,8 @@ export interface GroupSessionSeatCountInput {
 
 export function countGroupSessionOccupiedSeats(reservation: GroupSessionSeatCountInput): number {
     const reservations = requireCurrentReservations(reservation);
+    const standby = liveStandbyAdmission({...reservation, maxPlayers:reservation.maxPlayers ?? 64}, '');
+    if (standby) return standby.occupied;
     const phase = toGroupSessionTiming(reservation.schedule, reservation.nowEpochMs).phase;
     const activePlayers = new Set(reservation.activePlayerPrincipalIds);
     if (phase !== 'cancelled' && phase !== 'reservations-expired') {

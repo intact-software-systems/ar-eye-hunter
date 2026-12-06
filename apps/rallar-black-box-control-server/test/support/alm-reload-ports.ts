@@ -359,11 +359,11 @@ export class AlmReloadPorts {
             },
             readAlmUsage: async () =>
                 this.volatileSessions[role].readUsage(this.now, this.publicationLane.readReport()),
-            commandExecutor: (command) => this.executePort(role, command)
+            commandRunner: (command) => this.runPortCommand(role, command)
         });
     }
 
-    private executePort(
+    private runPortCommand(
         role: PortRole,
         command: RallarBlackBoxTestCommand
     ): RallarBlackBoxTestCommandOutcome | Promise<RallarBlackBoxTestCommandOutcome | undefined> | undefined {
@@ -388,7 +388,7 @@ export class AlmReloadPorts {
             case 'messages.cancel':
             case 'messages.receipts':
             case 'messages.received':
-                return this.executeMessagesPort(role, command);
+                return this.runMessagesPortCommand(role, command);
             case 'close':
                 return this.closePort(role);
             case 'barrier':
@@ -486,7 +486,7 @@ export class AlmReloadPorts {
     private async releaseBarrier(role: PortRole, barrierId: string): Promise<RallarBlackBoxTestCommandOutcome> {
         if (role === 'sender') {
             for (const fault of this.receiverBarrierFaults.get(barrierId) ?? []) {
-                const result = await this.receiver.execute(fault);
+                const result = await this.receiver.run(fault);
                 assert(result.ok);
             }
         }
@@ -495,7 +495,7 @@ export class AlmReloadPorts {
     }
 
     /** Every message port first runs the lane opportunities due by now, as the page's engine would have. */
-    private async executeMessagesPort(
+    private async runMessagesPortCommand(
         role: PortRole,
         command: PortCommand<MessagesPortKind>
     ): Promise<RallarBlackBoxTestCommandOutcome> {

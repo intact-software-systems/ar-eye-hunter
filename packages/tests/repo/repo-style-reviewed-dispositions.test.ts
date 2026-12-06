@@ -476,8 +476,14 @@ describe('reviewed repository style dispositions', () => {
     });
 
     it.each([
-        { relativeFile: 'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-crdt-controller.ts', maximumMagnitude: 117 },
-        { relativeFile: 'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts', maximumMagnitude: 89 },
+        {
+            relativeFile: 'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-controller.ts',
+            maximumMagnitude: 117
+        },
+        {
+            relativeFile: 'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
+            maximumMagnitude: 89
+        },
         { relativeFile: 'packages/shared-test/rallar-bb-test/control/control-rtc-capture-evidence.ts', maximumMagnitude: 91 },
         { relativeFile: 'packages/shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts', maximumMagnitude: 117 },
         { relativeFile: 'packages/shared/services/web-rtc-connection-service.ts', maximumMagnitude: 142 },

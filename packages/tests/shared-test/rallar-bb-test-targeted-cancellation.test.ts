@@ -29,7 +29,7 @@ describe('targeted recipe cancellation', () => {
                 started.resolve();
             }
         });
-        const running = runtime.execute({
+        const running = runtime.run({
             kind: 'recipe.run',
             commandId: 'new-root',
             recipe: {
@@ -42,14 +42,14 @@ describe('targeted recipe cancellation', () => {
         await started.promise;
         try {
             const cancel = { kind: 'recipe.cancel' as const, commandId: 'old-cleanup', targetCommandId: 'old-root' };
-            const outcome = await runtime.execute(cancel);
+            const outcome = await runtime.run(cancel);
             expect(outcome.value).toMatchObject({ cancelRequested: false, targetCommandId: 'old-root' });
             runtime.recordEvent({ kind: 'event', topic: 'release' });
             expect((await running).status).toBe('ok');
             expect(cleanup).toEqual([]);
         }
         finally {
-            await runtime.execute({ kind: 'recipe.cancel', commandId: 'test-cleanup' });
+            await runtime.run({ kind: 'recipe.cancel', commandId: 'test-cleanup' });
             await running;
             unsubscribe();
         }
@@ -69,27 +69,27 @@ it.each(
     const b = new PendingRecipe(runtime, { rootId: sameId ? 'a' : 'b', waitId: 'wait-b', topic: 'b-complete' });
     await Promise.all([a.started, b.started]);
     try {
-        const refused = await runtime.execute({ kind: 'recipe.cancel', targetCommandId: 'a' });
+        const refused = await runtime.run({ kind: 'recipe.cancel', targetCommandId: 'a' });
         expect(refused.value).toMatchObject({ cancelRequested: false });
         runtime.recordEvent({ kind: 'event', topic: `${firstToFinish}-complete` });
         expect((await (firstToFinish === 'a' ? a.result : b.result)).status).toBe('ok');
         const survivorId = firstToFinish === 'a' && !sameId ? 'b' : 'a';
-        const survivorCancel = await runtime.execute({ kind: 'recipe.cancel', targetCommandId: survivorId });
+        const survivorCancel = await runtime.run({ kind: 'recipe.cancel', targetCommandId: survivorId });
         expect(survivorCancel.value).toMatchObject({ cancelRequested: false });
         runtime.recordEvent({ kind: 'event', topic: firstToFinish === 'a' ? 'b-complete' : 'a-complete' });
         expect((await (firstToFinish === 'a' ? b.result : a.result)).status).toBe('ok');
         for (const targetCommandId of ['a', 'b']) {
-            expect((await runtime.execute({ kind: 'close', targetCommandId })).value).toMatchObject({ closed: false });
+            expect((await runtime.run({ kind: 'close', targetCommandId })).value).toMatchObject({ closed: false });
         }
         const next = new PendingRecipe(runtime, { rootId: 'next', waitId: 'wait-next', topic: 'never' });
         await next.started;
-        const accepted = await runtime.execute({ kind: 'recipe.cancel', targetCommandId: 'next' });
+        const accepted = await runtime.run({ kind: 'recipe.cancel', targetCommandId: 'next' });
         expect(accepted.value).toMatchObject({ cancelRequested: true });
         expect((await next.result).status).toBe('cancelled');
         next.stopWatching();
     }
     finally {
-        await runtime.execute({ kind: 'recipe.cancel' });
+        await runtime.run({ kind: 'recipe.cancel' });
         await Promise.all([a.result, b.result]);
         a.stopWatching();
         b.stopWatching();
@@ -117,7 +117,7 @@ class PendingRecipe {
                 started.resolve();
             }
         });
-        this.result = runtime.execute({
+        this.result = runtime.run({
             kind: 'recipe.run',
             commandId: input.rootId,
             recipe: {
@@ -132,7 +132,7 @@ class PendingRecipe {
 
 it('keeps ownership at the top-level through nested composites and cached replays', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const cached = await runtime.execute({ kind: 'stats', commandId: 'cached-stats' });
+    const cached = await runtime.run({ kind: 'stats', commandId: 'cached-stats' });
     expect(cached.ok).toBe(true);
     const entered = Promise.withResolvers<void>();
     const unsubscribe = runtime.subscribe((state) => {
@@ -140,7 +140,7 @@ it('keeps ownership at the top-level through nested composites and cached replay
             entered.resolve();
         }
     });
-    const running = runtime.execute({
+    const running = runtime.run({
         kind: 'recipe.run',
         commandId: 'outer',
         recipe: {
@@ -175,15 +175,15 @@ it('keeps ownership at the top-level through nested composites and cached replay
     });
     await entered.promise;
     try {
-        const nested = await runtime.execute({ kind: 'recipe.cancel', targetCommandId: 'nested-recipe' });
+        const nested = await runtime.run({ kind: 'recipe.cancel', targetCommandId: 'nested-recipe' });
         expect(nested.value).toMatchObject({ cancelRequested: false });
-        expect((await runtime.execute({ kind: 'stats', commandId: 'cached-stats' })).replayed).toBe(true);
-        const outer = await runtime.execute({ kind: 'recipe.cancel', targetCommandId: 'outer' });
+        expect((await runtime.run({ kind: 'stats', commandId: 'cached-stats' })).replayed).toBe(true);
+        const outer = await runtime.run({ kind: 'recipe.cancel', targetCommandId: 'outer' });
         expect(outer.value).toMatchObject({ cancelRequested: true });
         expect((await running).status).toBe('cancelled');
     }
     finally {
-        await runtime.execute({ kind: 'recipe.cancel' });
+        await runtime.run({ kind: 'recipe.cancel' });
         await running;
         unsubscribe();
     }

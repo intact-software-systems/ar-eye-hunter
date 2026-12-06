@@ -1,5 +1,5 @@
 type DomainRepository = Readonly<{
-    insertPrincipal(input: unknown): void;
+    insertPrincipal(input: object): void;
 }>;
 
 export function useOrdinaryDomainObject(

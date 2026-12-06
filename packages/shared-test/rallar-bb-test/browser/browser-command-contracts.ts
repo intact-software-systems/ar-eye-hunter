@@ -174,7 +174,7 @@ export type RallarBlackBoxBrowserTestRuntime =
 export type CreateRallarBlackBoxBrowserTestRuntimeOptions =
     & Omit<
         CreateRallarBlackBoxTestRuntimeOptions,
-        'commandExecutor' | 'cleanup' | 'readAlmUsage' | 'readCongestionCounters'
+        'commandRunner' | 'cleanup' | 'readAlmUsage' | 'readCongestionCounters'
     >
     & Readonly<{
         /** Omission records all diagnostics; the resolved selection is fixed for the adapter lifetime. */

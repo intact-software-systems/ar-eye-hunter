@@ -830,6 +830,12 @@ No hosted manifest carries them.
   `rejected`, `failure: { kind: 'refused', reason: 'oversized' }`, `attempts` 0, so no CRDT handler of the server sees
   it. The receiver only connects: the update topic's fanout is `none` and no receiver page opens its type, so it
   asserts no absence.
+- `room-scoped-send-without-room`: the sender sends once to the world (`scope: 'world'`, `ack: 'none'`, no `roomRef`)
+  on `app.alm-conformance-room-scoped`, which the lane's API server declares `scope: 'room'` with `members`
+  participation and fanout `none` (`RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`), over the cell's carrier. An `app.` topic,
+  because the page refuses a world send on a `room.` topic at the call (`world-on-room-topic`). The page refuses it at
+  the origin, as the router would: `rejected`, `failure: { kind: 'refused', reason: 'unauthorized' }`, `attempts` 0.
+  The receiver only connects.
 
 `receipted-relay-path` (`scenarios/relay-path/`, three-agent, `rtc`, full scope)
 sends a non-granted receipted multicast through the forced path. The receiver owns
@@ -1704,7 +1710,7 @@ command-schema fields.
 evaluates it and a control-dispatched recipe carrying it would validate green
 while asserting nothing. The `RallarBlackBoxTestRtcSendCommand.expect`
 TypeScript field exists only for the in-process black-box-runner adapter,
-which calls `runtime.execute` directly and records runner-side expectations.
+which calls `runtime.run` directly and records runner-side expectations.
 Distributed delivery expectations belong in `wait` and `assert` commands.
 
 A typed `messages.rtc` send fails its `rtc.send` on a handle that ends `rejected`, `failed`, `expired`, `cancelled`

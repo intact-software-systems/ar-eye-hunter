@@ -98,7 +98,7 @@ class RallarBlackBoxRtcClientAdapter implements RtcClient {
 
     async connect(): Promise<void> {
         const commandId = this.toNextCommandId('connect', this.request);
-        const result = await this.runtime.execute(toConnectCommand(this.request, this.connection, commandId));
+        const result = await this.runtime.run(toConnectCommand(this.request, this.connection, commandId));
         if (!result.ok) {
             throw toCommandFailure(result);
         }
@@ -115,7 +115,7 @@ class RallarBlackBoxRtcClientAdapter implements RtcClient {
         }
 
         const commandId = this.toNextCommandId('send', sendRequest);
-        const result = await this.runtime.execute(
+        const result = await this.runtime.run(
             toSendCommand({ request: sendRequest, connection: this.connection, commandId, message, interaction })
         );
         if (!result.ok) {
@@ -126,7 +126,7 @@ class RallarBlackBoxRtcClientAdapter implements RtcClient {
 
     async close(interaction?: RallarBlackBoxTestRecord): Promise<void> {
         const closeRequest = toInteractionRequest(interaction, this.request);
-        const result = await this.runtime.execute({
+        const result = await this.runtime.run({
             kind: 'close',
             commandId: this.toNextCommandId('close', closeRequest),
             metadata: {

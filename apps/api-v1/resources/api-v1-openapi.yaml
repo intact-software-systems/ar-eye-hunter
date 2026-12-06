@@ -1931,10 +1931,12 @@ paths:
               required: [guestSecret, action, expectedScheduleRevision]
               properties:
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
+                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, confirm-standby, accept-standby, start-session, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
                 transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
                 subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
-                offerRevision: { type: integer, minimum: 1, description: Required only for accept-offer. }
+                offerRevision: { type: integer, minimum: 1, description: Required for accepting the displayed scheduled or live offer. }
+                previousSeatRoom: { $ref: '#/components/schemas/GroupRef' }
+                previousStandbyRoom: { $ref: '#/components/schemas/GroupRef' }
                 expectedScheduleRevision: { type: integer, minimum: 1 }
       responses:
         '200':
@@ -5943,7 +5945,7 @@ components:
               required: [roomRef, status, deadlineEpochMs]
               properties:
                 roomRef: { $ref: '#/components/schemas/GroupRef' }
-                status: { enum: [waiting, offered, arriving, present, away] }
+                status: { enum: [waiting, offered, arriving, present, away, standby-accepted] }
                 deadlineEpochMs: { type: [integer, 'null'], minimum: 0 }
     MatchmakingSnapshot:
       type: object
@@ -7061,19 +7063,38 @@ components:
     AdminOperationsAlmCapacityCounts:
       type: object
       description: >-
-        What the WS server's capacity gates would have refused, and the most they saw held, in this process's memory
-        since it started. The gates count and refuse nothing: every frame and message gets the answer it got before
-        them. A decision that would refuse spends no token, holds nothing in flight and charges no ledger, exactly as an
-        enforcing gate's would, so each count is what enforcement would refuse if the client offered nothing again.
-      required: [enforced, limits, wouldRefuse, peaks, longestKeys, held]
+        What the WS server's capacity gates refused, what became of the NACK each refusal is answered with, and the most
+        the gates saw held, in this process's memory since it started. A refused frame or message is stored, delivered
+        and receipted nowhere, spends no token, holds nothing in flight and charges no ledger, so a client that offers it
+        again is judged afresh and counted again.
+      required: [limits, refused, refusalNacks, peaks, longestKeys, held]
       properties:
-        enforced:
-          type: boolean
-          description: Whether a limit refuses what it judges; `false` while the gates only count.
         limits:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityLimits'
-        wouldRefuse:
+        refused:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityRefusals'
+        refusalNacks:
+          type: object
+          description: >-
+            What became of the one `overloaded` NACK each refusal is answered with. The NACK is written to a socket this
+            process holds and nowhere else; the three sum to the refusals.
+          required: [sent, withheld, unaddressed]
+          properties:
+            sent:
+              type: integer
+              minimum: 0
+              description: Written to a socket of the refused sender.
+            withheld:
+              type: integer
+              minimum: 0
+              description: Held back by the connection's refusal NACK budget, `limits.connection.refusalNackRate`.
+            unaddressed:
+              type: integer
+              minimum: 0
+              description: >-
+                Not sendable: a control, an undecodable frame, a frame claiming another sender, a closed connection, a
+                sender with no open socket in this process, or a NACK the control limits refuse to build. None of
+                these spends a token of the connection's budget.
         peaks:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityPeaks'
         longestKeys:
@@ -7105,7 +7126,7 @@ components:
           description: >-
             What one socket may send, judged on each frame's raw size once the socket has parsed and decoded it, before
             any authority reads it.
-          required: [frameRate, frameBytes, framesInFlight, bytesInFlight]
+          required: [frameRate, frameBytes, framesInFlight, bytesInFlight, refusalNackRate]
           properties:
             frameRate:
               $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
@@ -7119,6 +7140,8 @@ components:
               type: integer
               minimum: 1
               description: The bytes of those frames, a text frame measured in UTF-16 code units.
+            refusalNackRate:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
         sender:
           type: object
           description: >-
@@ -7172,10 +7195,10 @@ components:
     AdminOperationsAlmCapacityRefusals:
       type: object
       description: >-
-        The decisions that would have refused, one per decision, under the first limit it fails. The connection gate
-        judges each frame by its raw size. The sender gate judges each decoded message before its admission writes it,
-        authorized or retained while its application authorization is still pending, and judges no control and no
-        message whose frame the connection gate would refuse, as enforcement would have answered that frame already.
+        The refusals answered, one per refused frame or message, under the first limit it fails. The connection gate
+        judges each frame by its raw size, before any authority reads it. The sender gate judges each decoded message
+        before its admission writes it, authorized or retained while its application authorization is still pending,
+        and judges no control and no message whose frame the connection gate refused.
       required:
         - frameRate
         - frameBytes
@@ -7224,7 +7247,7 @@ components:
         tracks:
           type: integer
           minimum: 0
-          description: Data messages that would open an ordering track past the sender's limit.
+          description: Data messages opening an ordering track past the sender's limit.
         deadlineHorizon:
           type: integer
           minimum: 0
@@ -7238,7 +7261,7 @@ components:
       type: object
       description: >-
         The highest each gate held for one connection or one sender, over all of them, read after each admitted spend.
-        A decision that would refuse holds nothing, so it raises no peak.
+        A refusal holds nothing, so it raises no peak.
       required: [framesInFlight, bytesInFlight, liveMessages, liveBytes, tracks, deepestDraws, farthestDeadlineAheadMs]
       properties:
         framesInFlight:
@@ -7287,7 +7310,7 @@ components:
           description: >-
             The farthest deadline ahead of the admission's clock the sender gate admitted, which the horizons judge; a
             message that names none is given its store's retention. A deadline past the horizon is counted in
-            `wouldRefuse.deadlineHorizon` instead.
+            `refused.deadlineHorizon` instead.
           required: [data, signal]
           properties:
             data:
@@ -7303,7 +7326,7 @@ components:
       type: object
       description: >-
         The longest of each sender-chosen key, in characters, on a message that is no control and reached the sender
-        gate, whether or not it would be refused.
+        gate, whether or not it is refused.
       required: [messageId, orderingKey, semanticKey, supersedenceKey, replacesMessageId]
       properties:
         messageId:
@@ -8264,13 +8287,13 @@ components:
     WsTopicPolicy:
       type: object
       description: >-
-        The WebSocket server's topic policy as declared when this response was answered: its defaults, each declared
-        topic's participation, fanout and payload limit, and each proxy route's selector and fanout, with no callback,
-        producer list or scope. A client reads it at every connect and asks the server's own topic-policy rules of it
-        before it sends, so it can refuse at the origin a send the server would refuse. The server stays the authority:
-        its refusal after the send still answers a client that holds an older policy, as across a deploy. A browser
-        refuses a body without it.
-      required: [defaultFanout, allowImplicitUserTopics, topics, proxyRoutes]
+        The WebSocket server's topic policy as declared when this response was answered: its defaults and its own
+        payload limit, each declared topic's participation, scope, fanout and payload limit, and each proxy route's
+        selector and fanout, with no callback or producer list. A client reads it at every connect and asks the server's
+        own topic-policy rules of it before it sends, so it can refuse at the origin a send the server would refuse. The
+        server stays the authority: its refusal after the send still answers a client that holds an older policy, as
+        across a deploy. A browser refuses a body without it, and a policy without `maxPayloadBytes`.
+      required: [defaultFanout, allowImplicitUserTopics, topics, proxyRoutes, maxPayloadBytes]
       properties:
         defaultFanout:
           $ref: '#/components/schemas/WsTopicFanout'
@@ -8285,6 +8308,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WsTopicPolicyProxyRoute'
+        maxPayloadBytes:
+          type: number
+          minimum: 0
+          description: >-
+            The server's own payload resource UTF-8 byte limit, binding every carrier on a topic the server carries
+            whose declaration names none, a declared topic or an implicit `app.*` or `room.*` one. A client refuses at
+            the origin a larger send on WS and on RTC alike; a topic the server does not carry is not bound by it.
       additionalProperties: false
 
     WsTopicFanout:
@@ -8308,14 +8338,25 @@ components:
         participation:
           type: string
           enum: [members, granted, server]
+        scope:
+          type: string
+          enum: [app, room, world]
+          description: >-
+            Where the declaration addresses the topic's sends. A `room` topic's send names a room `GroupRef` in its
+            targets on every carrier: a client refuses at the origin one that names none, and the server refuses it
+            too, answering `unauthorized` when the send reaches its room check, before its room authorizer. An earlier
+            check can answer first: the server answers a world send on a `room.` topic and a principal broadcast with
+            no `GroupRef` `malformed` (NACK `no-route`), and a granted topic's send that names no room `unsupported`.
+            Absent: the declaration names none.
         fanout:
           $ref: '#/components/schemas/WsTopicFanout'
         maxPayloadBytes:
           type: number
+          minimum: 0
           description: >-
             The payload resource's UTF-8 byte limit the declaration names, binding every carrier: a client refuses at
-            the origin a larger send on WS and on RTC alike. Absent: the declaration names none, and the server's own
-            limit, which it does not state, applies on WS.
+            the origin a larger send on WS and on RTC alike. Absent: the declaration names none, and the policy's own
+            `maxPayloadBytes` binds it.
       additionalProperties: false
 
     WsTopicPolicyProxyRoute:
@@ -9568,6 +9609,8 @@ components:
           additionalProperties: false
           properties:
             temporaryManager: { type: boolean, const: true }
+            bookingSessionId: { type: string, pattern: '^guest-session-[0-9a-f]{64}$' }
+            courtSessionId: { type: string, pattern: '^guest-session-[0-9a-f]{64}$' }
             displayName: { type: string, minLength: 1, maxLength: 64 }
             admittedAtEpochMs: { type: integer, minimum: 0 }
             expiresAtEpochMs: { type: integer, minimum: 1 }
@@ -10317,6 +10360,8 @@ components:
       additionalProperties: false
       required: [revision, startsAtEpochMs, cancelledAtEpochMs]
       properties:
+        startedAtEpochMs: { type: integer, minimum: 0, description: Actual host start of a standby-enabled session. }
+        liveStandby: { const: true, description: Waiters may confirm live standby when the lobby opens. }
         guestBooking: { const: true, description: The organizer enabled browser-bound guest reservations. }
         seriesId: { type: string }
         seriesHostId: { type: string }
@@ -10338,9 +10383,11 @@ components:
       properties:
         action:
           type: string
-          enum: [reserve, withdraw, wait, accept-offer, reconfirm, enable-seat-alerts, disable-seat-alerts, reschedule, cancel]
+          enum: [reserve, withdraw, wait, accept-offer, confirm-standby, accept-standby, reconfirm, enable-seat-alerts, disable-seat-alerts, start-session, reschedule, cancel]
         subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
-        offerRevision: { type: integer, minimum: 1, description: Required only for accept-offer. }
+        offerRevision: { type: integer, minimum: 1, description: Required for accepting the displayed scheduled or live offer. }
+        previousSeatRoom: { $ref: '#/components/schemas/GroupRef' }
+        previousStandbyRoom: { $ref: '#/components/schemas/GroupRef' }
         expectedScheduleRevision:
           type: integer
           minimum: 1
@@ -10418,6 +10465,7 @@ components:
           properties:
             action:
               const: publish
+            liveStandby: { const: true }
             schedule:
               $ref: '#/components/schemas/WeeklySeriesSchedule'
             capacity:
@@ -10505,6 +10553,7 @@ components:
         - schedule
         - occurrences
       properties:
+        liveStandby: { const: true }
         seriesId:
           type: string
         revision:
@@ -10664,7 +10713,7 @@ components:
           maximum: 64
         participation:
           type: string
-          enum: [none, reserved, admitted, waiting, offered, offer-expired, needs-confirmation, transferred]
+          enum: [none, reserved, admitted, waiting, offered, offer-expired, needs-confirmation, transferred, standby-waiting, standby-offered, standby-accepted]
         offer:
           type: object
           required: [revision, expiresAtEpochMs]
@@ -10672,6 +10721,21 @@ components:
             revision: { type: integer, minimum: 1 }
             expiresAtEpochMs: { type: integer, format: int64 }
         reconfirmByEpochMs: { type: integer, format: int64 }
+        standbyOpen: { type: boolean }
+        entryByEpochMs: { type: integer, format: int64 }
+        previousSeatRoom: { $ref: '#/components/schemas/GroupRef' }
+        previousStandbyRoom: { $ref: '#/components/schemas/GroupRef' }
+        attendance:
+          type: object
+          additionalProperties: false
+          description: Current host's aggregate attendance for this occurrence.
+          required: [checkedIn, awaitingEntry, offered, waiting, nextDeadlineEpochMs]
+          properties:
+            checkedIn: { type: integer, minimum: 0 }
+            awaitingEntry: { type: integer, minimum: 0 }
+            offered: { type: integer, minimum: 0 }
+            waiting: { type: integer, minimum: 0 }
+            nextDeadlineEpochMs: { type: [integer, 'null'], format: int64 }
         isOrganizer:
           type: boolean
         canReserve:
@@ -10725,6 +10789,9 @@ components:
           description: Listing intent, independent of admission credentials. Unlisted rooms are excluded from discovery and Quick Join; scoped entry still uses normal admission. The setting is returned in metadata.rallarDirectoryListing.
         retention:
           $ref: '#/components/schemas/GroupRetentionIntent'
+        liveStandby:
+          type: boolean
+          description: Allow live standby at lobby opening for this scheduled room.
         guestBooking:
           type: boolean
           description: Enable browser-bound guest reservations for this scheduled room when the application permits guest booking.

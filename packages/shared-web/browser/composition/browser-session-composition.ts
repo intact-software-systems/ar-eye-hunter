@@ -161,7 +161,9 @@ export function createBrowserCrdtComposition(
     const crdt = createRallarCrdtFacade({
         data: input.session.data,
         readDefaults: input.state.readDefaults,
-        readTransport: () => input.messaging.messagesController.crdtTransport
+        readTransport: () => input.messaging.messagesController.crdtTransport,
+        readWsTopicPolicy: input.session.session.readWsTopicPolicy,
+        readMessageMaxPayloadBytes: input.messaging.readMessageMaxPayloadBytes
     });
     return { crdt };
 }

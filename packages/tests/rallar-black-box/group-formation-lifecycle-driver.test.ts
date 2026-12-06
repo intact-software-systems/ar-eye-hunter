@@ -195,7 +195,7 @@ function createAgent(
 }
 
 function lifecycleOperation(
-    command: LiveRtcControlClient.ExecuteInput
+    command: LiveRtcControlClient.RunInput
 ): string | undefined {
     return (
         command.command.kind === 'http.request'
@@ -205,7 +205,7 @@ function lifecycleOperation(
 }
 
 function successfulResult(
-    input: LiveRtcControlClient.ExecuteInput,
+    input: LiveRtcControlClient.RunInput,
     value: LiveRtcJsonRecord
 ): LiveRtcControlClient.Result {
     return {
@@ -237,7 +237,7 @@ function createReconnectControl(
     rtcCapture: ApiJsonValue | undefined
 ): LiveRtcControlPort {
     return {
-        executeOk: async (input) => {
+        runOk: async (input) => {
             if (input.command.kind !== 'rtc.connect') {
                 throw new Error('Replacement capture fixture requires an RTC Connect command.');
             }
@@ -246,7 +246,7 @@ function createReconnectControl(
                 ...(rtcCapture === undefined ? {} : { rtcCapture: normalizeJson(rtcCapture) })
             });
         },
-        executeResult: async () => {
+        runResult: async () => {
             throw new Error('Replacement capture fixture does not provide HTTP results.');
         },
         resultValue: readResultValue,
@@ -290,11 +290,11 @@ function toReplacementFormationReadiness(
 describe('group formation lifecycle driver', () => {
     it.each([true, false])('routes and verifies ALM %s on a reconnect with retained history', async (almDiagnostics) => {
         const control = createReconnectControl(normalizeJson(appliedNativeCapture));
-        const executeOk = control.executeOk;
-        let connectPayload: LiveRtcControlClient.ExecuteInput['command'] | undefined;
-        control.executeOk = async (input) => {
+        const runOk = control.runOk;
+        let connectPayload: LiveRtcControlClient.RunInput['command'] | undefined;
+        control.runOk = async (input) => {
             connectPayload = input.command;
-            const result = await executeOk(input);
+            const result = await runOk(input);
             return { ...result, result: { value: { ...readResultValue(result), almDiagnostics } } };
         };
         const config = { ...replacementCaptureConfig, almDiagnostics };
@@ -308,11 +308,11 @@ describe('group formation lifecycle driver', () => {
     // The driver waited 60 s for a Connect whose own timeout is a 135 s SDK connect and room join.
     it('waits for a Connect result as long as the Connect may take, then the control client\'s poll', async () => {
         const control = createReconnectControl(normalizeJson(appliedNativeCapture));
-        const executeOk = control.executeOk;
-        const connects: LiveRtcControlClient.ExecuteInput[] = [];
-        control.executeOk = async (input) => {
+        const runOk = control.runOk;
+        const connects: LiveRtcControlClient.RunInput[] = [];
+        control.runOk = async (input) => {
             connects.push(input);
-            return await executeOk(input);
+            return await runOk(input);
         };
         const driver = createGroupFormationLifecycleDriver(replacementCaptureConfig);
         await driver.reconnectAndWaitForPeerReadiness({ ...replacementCaptureInput, control });
@@ -326,9 +326,9 @@ describe('group formation lifecycle driver', () => {
 
     it.each(['missing', 'mismatch', 'foreign-command', 'foreign-agent'])('refuses %s ALM application before reconnect readiness', async (failure) => {
         const control = createReconnectControl(normalizeJson(appliedNativeCapture));
-        const executeOk = control.executeOk;
-        control.executeOk = async (input) => {
-            const result = await executeOk(input);
+        const runOk = control.runOk;
+        control.runOk = async (input) => {
+            const result = await runOk(input);
             return {
                 ...result,
                 commandId: failure === 'foreign-command' ? 'earlier-connect' : result.commandId,
@@ -417,9 +417,9 @@ describe('group formation lifecycle driver', () => {
     it('retains the requested mode captured before caller configuration changes during Connect', async () => {
         const selectedConfig = { ...replacementCaptureConfig, rtcCaptureMode: 'native' as RtcSignalingDiagnostics.CaptureMode };
         const control = createReconnectControl(normalizeJson(appliedNativeCapture));
-        const executeOk = control.executeOk;
-        control.executeOk = async (input) => {
-            const result = await executeOk(input);
+        const runOk = control.runOk;
+        control.runOk = async (input) => {
+            const result = await runOk(input);
             selectedConfig.rtcCaptureMode = 'off';
             return result;
         };
@@ -535,7 +535,7 @@ describe('group formation lifecycle driver', () => {
     });
 
     it.each([true, false])('waits for current membership and certifies initial ALM %s for every agent', async (almDiagnostics) => {
-        const commands: LiveRtcControlClient.ExecuteInput[] = [];
+        const commands: LiveRtcControlClient.RunInput[] = [];
         const peerReadinessAgents: string[] = [];
         const canonicalRoomReadinessAgents: string[] = [];
         const topologyStates: Array<'removed' | 'active'> = ['removed', 'active'];
@@ -546,8 +546,8 @@ describe('group formation lifecycle driver', () => {
             ['session-a', 'session-b', 'session-c']
         ];
         const control: LiveRtcControlPort = {
-            executeOk: async (
-                input: LiveRtcControlClient.ExecuteInput
+            runOk: async (
+                input: LiveRtcControlClient.RunInput
             ): Promise<LiveRtcControlClient.Result> => {
                 commands.push(input);
                 if (input.command.kind === 'rtc.connect') {
@@ -574,8 +574,8 @@ describe('group formation lifecycle driver', () => {
                 }
                 return successfulResult(input, {});
             },
-            executeResult: async (
-                input: LiveRtcControlClient.ExecuteInput
+            runResult: async (
+                input: LiveRtcControlClient.RunInput
             ): Promise<LiveRtcControlClient.Result> => {
                 commands.push(input);
                 if (

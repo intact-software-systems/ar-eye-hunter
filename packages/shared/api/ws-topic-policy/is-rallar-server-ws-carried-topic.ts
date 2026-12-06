@@ -1,7 +1,9 @@
-import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { RALLAR_USER_WS_TOPIC_PREFIXES } from '../rallar-validation.ts';
 import { isRallarServerWsGrantedTopic } from './is-rallar-server-ws-granted-topic.ts';
-import type { RallarServerWsTopicDeclarations } from './rallar-server-ws-topic-policy.ts';
+import type {
+    RallarServerWsSelectableMessage,
+    RallarServerWsTopicDeclarations
+} from './rallar-server-ws-topic-policy.ts';
 import { resolveRallarServerWsTopicDeclaration } from './resolve-rallar-server-ws-topic-declaration.ts';
 
 /**
@@ -10,7 +12,7 @@ import { resolveRallarServerWsTopicDeclaration } from './resolve-rallar-server-w
  */
 export function isRallarServerWsCarriedTopic(
     declarations: Pick<RallarServerWsTopicDeclarations, 'topics' | 'allowImplicitUserTopics'>,
-    message: ALMessage
+    message: RallarServerWsSelectableMessage
 ): boolean {
     const topicId = message.route.topicId;
     return resolveRallarServerWsTopicDeclaration(declarations.topics, message) !== undefined ||

@@ -1,6 +1,7 @@
 import { parse } from '@babel/parser';
 
 import { evaluateStaticTruth } from '../../execution/mutation-static-semantics.ts';
+import { asMutationAstNode, decodeMutationAstNode, walkMutationAst } from '../../mutation-ast.ts';
 import { createMutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
 import {
     capabilityExpressionKey,
@@ -8,7 +9,6 @@ import {
     readDirectCapabilityMethod,
     type CapabilityBindingAnalysis
 } from './mutation-boundary-capability-access.ts';
-import { asCapabilityNode as asNode, walkCapabilityAst as walk } from './mutation-boundary-capability-ast.ts';
 import { findFlowSensitiveCapabilityCalls } from './mutation-boundary-capability-flow.ts';
 import { bindCapabilityNode } from './mutation-boundary-capability-provenance.ts';
 import { createCapabilityTypeResolver } from './mutation-boundary-capability-types.ts';
@@ -42,7 +42,7 @@ export function findCapabilityMutationCalls(
     source: string,
     filePath: string
 ): readonly string[] {
-    const program = asNode(
+    const program = decodeMutationAstNode(
         parse(source, {
             sourceType: 'module',
             sourceFilename: filePath,
@@ -68,7 +68,7 @@ export function findCapabilityMutationCalls(
     const visitedStates = new Set<string>();
     while (true) {
         let changed = false;
-        walk(program, (node) => {
+        walkMutationAst(program, (node) => {
             changed = bindCapabilityNode(node, analysis) || changed;
         });
         if (!changed) {
@@ -84,7 +84,7 @@ export function findCapabilityMutationCalls(
     for (
         const call of findFlowSensitiveCapabilityCalls(program, {
             definitionKey: (value) => {
-                const node = asNode(value);
+                const node = asMutationAstNode(value);
                 const owner = analysis.bindings.thisKey(node);
                 const name = readCapabilityPropertyName(
                     node?.key,

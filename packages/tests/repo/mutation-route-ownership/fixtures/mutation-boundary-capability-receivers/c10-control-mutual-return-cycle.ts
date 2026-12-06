@@ -8,10 +8,10 @@ export function ignoreMutualReturnCycle(repository: ClientStateRepository): void
     run();
     void invoke({} as never);
 
-    function first(value: unknown): () => void {
+    function first(value: object): () => void {
         return second({ first: first(value) });
     }
-    function second(value: unknown): () => void {
+    function second(value: object): () => void {
         invoke = repository.readSnapshot;
         return first({ second: second(value) });
     }

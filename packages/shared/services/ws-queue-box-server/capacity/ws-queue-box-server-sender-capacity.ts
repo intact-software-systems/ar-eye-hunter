@@ -40,10 +40,10 @@ export namespace WsQueueBoxServerSenderCapacity {
 }
 
 /**
- * The sender gate, counting only: one state per proven peer id, kept across that peer's connections on this server,
- * in its memory, as an enforcing gate would keep it. A message the decision would refuse spends, charges and holds
- * nothing and is counted under its limit; its caller admits it as before. A sender that holds nothing (an empty
- * ledger, no track the stores still keep, both buckets full) is evicted, at most once a minute, on a later call.
+ * The sender gate: one state per proven peer id, kept across that peer's connections on this server, in its memory. A
+ * message it refuses spends, charges and holds nothing and is counted under its limit; its caller answers it. A sender
+ * that holds nothing (an empty ledger, no track the stores still keep, both buckets full) is evicted, at most once a
+ * minute, on a later call.
  */
 export class WsQueueBoxServerSenderCapacity {
     readonly #limits: WsQueueBoxServerSenderCapacityLimits;
@@ -60,10 +60,7 @@ export class WsQueueBoxServerSenderCapacity {
         this.#isExemptSignal = dependencies.isExemptSignal;
     }
 
-    /**
-     * The decision an enforcing gate would act on. This slice counts it; its caller reads it only to release, at a
-     * refusal, the hold of the frame the message came in, as an enforcing gate would answer that frame at once.
-     */
+    /** The decision its caller acts on: a refusal is answered before the inbound runtime writes anything for it. */
     admitSend(
         send: WsQueueBoxServerSenderCapacity.Send
     ): Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerSendAdmission> {
