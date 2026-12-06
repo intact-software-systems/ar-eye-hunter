@@ -262,7 +262,7 @@ export interface ApiV1CrdtConfiguration {
     readonly documentTypePolicies: readonly RallarCrdtDocumentTypePolicy[];
 }
 
-/** A topic api-v1 installs with `scope: 'room'` and `participation: 'members'`: a send on it names its room. */
+/** A room topic api-v1 installs with `scope: 'room'`: a send on it names its room. */
 export interface ApiV1RoomScopedWsTopicConfiguration {
     readonly topicId: string;
     readonly typeId?: string;
@@ -358,6 +358,7 @@ export interface ApiV1Configuration {
     readonly ice: ApiV1IceConfiguration;
     readonly crdt: ApiV1CrdtConfiguration;
     readonly grantedWsTopics: readonly ApiV1GrantedWsTopicConfiguration[];
+    /** Installed with `participation: 'members'`: a send reaches every live session of the room's active members. */
     readonly roomScopedWsTopics: readonly ApiV1RoomScopedWsTopicConfiguration[];
     readonly blackBox: ApiV1BlackBoxConfiguration;
     readonly observability: ApiV1ObservabilityConfiguration;

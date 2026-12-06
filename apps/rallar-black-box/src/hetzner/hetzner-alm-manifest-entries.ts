@@ -178,7 +178,7 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     // granted topic's cell names a principal, so no hosted manifest has it anyway.
     { scenarioKey: 'live-publication-on-outbox-topic', carriers: livePublicationOnOutboxTopic.carriers },
     { scenarioKey: 'payload-over-declared-topic-limit', carriers: payloadOverDeclaredTopicLimit.carriers },
-    // A hosted API declares no room-scoped topic, so its only evidence is the local full lane's.
+    // A hosted Hetzner API declares no room-scoped topic; its lane evidence is local and the hosted full read's.
     { scenarioKey: 'room-scoped-send-without-room', carriers: roomScopedSendWithoutRoom.carriers },
     // The reply cells' lane evidence is local and the hosted full read's; manifests 18 and 22 stay as recorded.
     { scenarioKey: 'reply-correlated', carriers: replyCorrelated.carriers },
