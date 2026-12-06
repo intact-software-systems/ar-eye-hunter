@@ -35,8 +35,7 @@ describe('a server receipt against a receipt row that holds refusals', () => {
             pending: { ...ROW, refusedPeers: [...ROW.refusedPeers, { peerId: 'c', reason: 'expired' }] },
             firstHopWait: undefined,
             clientRecord: undefined,
-            messageVersion: undefined,
-            trackPositions: undefined
+            messageVersion: undefined
         });
 
         expect(candidate.write?.value).toMatchObject({

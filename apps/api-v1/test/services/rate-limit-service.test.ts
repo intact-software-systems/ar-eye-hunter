@@ -11,7 +11,7 @@ test('readRateLimiter caches a limiter by namespace, key, and policy', async () 
     assert.equal(readRateLimiter(namespace, 'client-1', policy), limiter);
 
     assert.equal(
-        await RateLimiter.tryToExecuteOrDefault(
+        await RateLimiter.tryToRunOrDefault(
             limiter,
             () => Promise.resolve(true),
             false
@@ -19,7 +19,7 @@ test('readRateLimiter caches a limiter by namespace, key, and policy', async () 
         true
     );
     assert.equal(
-        await RateLimiter.tryToExecuteOrDefault(
+        await RateLimiter.tryToRunOrDefault(
             limiter,
             () => Promise.resolve(true),
             false
@@ -27,7 +27,7 @@ test('readRateLimiter caches a limiter by namespace, key, and policy', async () 
         true
     );
     assert.equal(
-        await RateLimiter.tryToExecuteOrDefault(
+        await RateLimiter.tryToRunOrDefault(
             limiter,
             () => Promise.resolve(true),
             false

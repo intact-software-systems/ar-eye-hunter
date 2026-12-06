@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { afterEach, beforeEach, onTestFinished, vi } from 'vitest';
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
@@ -171,6 +172,7 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
     const manager = new WebRtcOverlayMulticastManager({
         creationNow: input.creationNow ?? Temporal.Now.instant,
         quotaNow: input.quotaNow ?? Date.now,
+        timers: createDefaultTimers(),
         connectionService: connection,
         groupCache: groups,
         overlayCache: overlays,

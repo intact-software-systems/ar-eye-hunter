@@ -125,6 +125,12 @@ export interface ALOrdering {
      * asks for it. Present only on a browser origin's WS-leg envelope; the server never forwards it.
      */
     readonly carrierPriorSeq?: number;
+    /**
+     * The origin asks the WS server for the dequeue's audience report of this sequence (`ordering-report`), so the
+     * origin's other carrier learns which recipients the WS leg was sent to. Only beside the origin's word above; the
+     * server never forwards it.
+     */
+    readonly reportAudience?: true;
 }
 
 // -------------------------------------------------------

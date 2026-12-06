@@ -82,6 +82,27 @@ describe('the origin\'s record and carrier prior on a browser origin\'s WS-leg s
         expect(decodeALMessageValue(withOrdering(changes)).left).toMatchObject({ code: 'malformed' });
     });
 
+    it('decodes the origin\'s ask for the dequeue\'s audience report beside its word', () => {
+        const message = withOrdering({ originPriorSeqByRecipient: {}, carrierPriorSeq: 0, reportAudience: true });
+
+        expect(decodeALMessageValue(message).right).toEqual(message);
+    });
+
+    it.each<MalformedOrderingValue>([
+        { label: 'false', value: false },
+        { label: 'a string', value: 'true' },
+        { label: 'null', value: null }
+    ])('refuses a report ask of $label as malformed: the origin asks with true or not at all', ({ value }) => {
+        expect(
+            decodeALMessageValue(withOrdering({ originPriorSeqByRecipient: {}, carrierPriorSeq: 0, reportAudience: value }))
+                .left
+        ).toMatchObject({ code: 'malformed' });
+    });
+
+    it('refuses a report ask without the origin\'s word: only a browser origin\'s WS leg asks', () => {
+        expect(decodeALMessageValue(withOrdering({ reportAudience: true })).left).toMatchObject({ code: 'malformed' });
+    });
+
     it('refuses an origin record past the collection limit before any field decodes', () => {
         const record = Object.fromEntries(
             Array.from({ length: AL_MESSAGE_RESOURCE_LIMITS.collectionEntries + 1 }, (_, index) => [`session-${index}`, 0])

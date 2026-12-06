@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     describe,
     expect,
@@ -336,6 +337,7 @@ function createDefaultSnapshotAdmissionManager(
 ): WebRtcOverlayMulticastManager {
     const manager = new WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
+        timers: createDefaultTimers(),
         creationNow: Temporal.Now.instant,
         connectionService: {
             input: { sessionId: 'self' },

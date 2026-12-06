@@ -39,7 +39,7 @@ export type GroupStateTestMutationResult =
     | GroupMutationReceipt
     | GroupStateWritten;
 
-interface GroupStateTestMutationExecutorDependencies {
+interface GroupStateTestMutationWriterDependencies {
     readonly durableService: GroupStateService;
     readonly runtimeRepository: RuntimeStateGuardedBatchTransactionalRepositoryLike;
     readonly groupStateEventStoreFor: (
@@ -51,14 +51,14 @@ interface GroupStateTestMutationExecutorDependencies {
 
 type GroupStateTestMaintenanceCommand = ReturnType<typeof toExpiryCommand> | ReturnType<typeof toSessionCleanupCommand>;
 
-export class GroupStateTestMutationExecutor {
-    private readonly dependencies: GroupStateTestMutationExecutorDependencies;
+export class GroupStateTestMutationWriter {
+    private readonly dependencies: GroupStateTestMutationWriterDependencies;
 
-    constructor(dependencies: GroupStateTestMutationExecutorDependencies) {
+    constructor(dependencies: GroupStateTestMutationWriterDependencies) {
         this.dependencies = dependencies;
     }
 
-    async executeAuthenticated(
+    async writeAuthenticated(
         descriptor: GroupMutationDescriptor,
         authority: IssuedAuthSession,
         receiptOnly: boolean,
@@ -73,7 +73,7 @@ export class GroupStateTestMutationExecutor {
                 ingressFacts: ingress.facts,
                 attemptCount: attemptCount,
                 laneNowEpochMs: ingress.facts.nowEpochMs,
-                traceId: 'trace-group-state-test-mutation-executor'
+                traceId: 'trace-group-state-test-mutation-writer'
             })
         };
         const read = await this.dependencies.durableService.read(command);
@@ -97,7 +97,7 @@ export class GroupStateTestMutationExecutor {
         return await this.toMutationResult(ingress.command.operation, computed, receiptOnly);
     }
 
-    async executeInternal(
+    async writeInternal(
         command: GroupStateTestMaintenanceCommand,
         authority: GroupMutationFacts['internalAuthority'],
         atEpochMs: number,
@@ -108,7 +108,7 @@ export class GroupStateTestMutationExecutor {
         );
         const { read } = await readGroupMutation({ repository: this.repository(), command, authSessionId: null });
         const facts: GroupMutationFacts = {
-            traceId: 'trace-group-state-test-mutation-executor',
+            traceId: 'trace-group-state-test-mutation-writer',
             nowEpochMs: atEpochMs,
             attemptAtEpochMs: atEpochMs,
             expireAtEpochMs: TEST_OUTBOX_EXPIRE_AT_EPOCH_MS,

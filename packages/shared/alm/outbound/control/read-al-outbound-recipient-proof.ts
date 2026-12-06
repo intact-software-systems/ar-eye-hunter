@@ -31,7 +31,7 @@ export type ALOutboundControlAdmissionResult =
         /** Present exactly when a parked control of other content holds this control's identity. */
         senderNack?: ALControlIdentityConflict['senderNack'];
     }>
-    /** Every issue repeats what the receipt already holds: an honest repeat, refused without a write. */
+    /** Every issue repeats what the receipt or the track already holds: an honest repeat, settled without a write. */
     | Readonly<{ kind: 'duplicate'; reason: string; }>
     /** The store could not persist the control: a claim that carried it retries, an inline caller answers it not handled. */
     | (Readonly<{ kind: 'storage-unavailable'; }> & ALStorageUnavailable);

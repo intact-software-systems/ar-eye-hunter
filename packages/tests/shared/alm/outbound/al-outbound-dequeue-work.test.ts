@@ -9,7 +9,7 @@ import {
 
 import { createRallarALOutboundDequeueTiming, toALOutboundDequeueTimingEvents } from '@shared-server/rallar-system/observability/al-outbound-dequeue-timing.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import { newALReceiptControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALAdmissionClientRecord, decodeALOutboundMessageVersion } from '@shared/alm/al-admission-value-validation.ts';
@@ -573,6 +573,57 @@ describe('AL outbound dequeue work', () => {
             await drainEngine(queueEngine);
             return (await outbox.getItem(queued.key))?.status;
         }).not.toBe(EntityStatus.NEW);
+    });
+
+    it('leaves a gated dequeue row unclaimed by a batch that runs for other work, and claims it once the breaker allows', async () => {
+        // Pins the open breaker's rows being claimed by every batch another row started: the batch reserved the gated
+        // row and released it as not ready, which reads as RETRY here. The lane's own `ack-timeout` row is the other
+        // due work, so a batch has something to run while the breaker is open. The breaker reads the date, so the
+        // date stands still: the breaker stays open through the first batch however long the test takes, and only the
+        // test's own step past its 40 ms lets it allow a claim.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => void vi.useRealTimers());
+        const outbox = createOutboxQueue();
+        const stores = createDefaultOutboundTestStores(outbox);
+        const resilience = createDequeueResilience(2, 40);
+        const runtime = createDefaultOutboundTestRuntime({
+            outbox,
+            stores,
+            dequeue: { types: new Set([DEQUEUE_TYPE]), resilience },
+            planOutgoingMessage: (msg) => ({
+                msg,
+                dropReasonCode: undefined,
+                lane: 'durable',
+                preparedMessages: []
+            }),
+            sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
+        });
+        await runtime.ready();
+        for (let charge = 0; charge < 3; charge += 1) {
+            resilience.failure();
+        }
+        const gated = QueueBoxUtilities.toResourceEntryFromMsg(createDequeuedMessage('gated-beside-work'), DEQUEUE_TYPE, Temporal.Now.instant());
+        await outbox.enqueueIfAbsent(gated);
+        const ownWork = computeALOutboundWorkEntry({
+            namespace: stores.admissionStore.namespace,
+            effectId: 'ack-timeout:settled-elsewhere:1',
+            payload: { kind: 'ack-timeout', msgId: 'settled-elsewhere' },
+            observedAtMs: Date.now(),
+            retryAtMs: Date.now(),
+            expireAtTimestamp: Date.now() + 60_000
+        });
+        await stores.workQueue.enqueueIfAbsent(ownWork);
+
+        await runOutboundWorkTask(runtime);
+
+        expect((await stores.workQueue.getItem(ownWork.key))?.status).not.toBe(EntityStatus.NEW);
+        expect(await outbox.getItem(gated.key)).toMatchObject({ status: EntityStatus.NEW, dequeueAudit: { attempts: 0 } });
+
+        await expect.poll(async () => {
+            vi.setSystemTime(Date.now() + 41);
+            await runOutboundWorkTask(runtime);
+            return (await outbox.getItem(gated.key))?.status;
+        }).toBe(EntityStatus.COMPLETED);
     });
 
     it('reads the authority and supersedence of a full dequeued page in one turn', async () => {
@@ -1628,9 +1679,9 @@ async function readMixedBatchMessageVersion(stores: OutboundTestStores, message:
 /** The server's terminal receipt `msgId` of the message `subjectMsgId`. */
 function createDequeuedReceipt(msgId = 'dequeued-receipt', subjectMsgId = 'subject'): ALMessage {
     return {
-        ...newALReceiptControlMessage(
-            { v: 4, msgId, senderId: 'server', ts: Date.now(), traceId: 'trace-al-outbound-dequeue-work' },
-            {
+        ...newALServerControlMessage({ v: 4, msgId, senderId: 'server', ts: Date.now(), traceId: 'trace-al-outbound-dequeue-work' }, {
+            type: 'receipt',
+            payload: {
                 msgId: subjectMsgId,
                 originPeerId: 'origin',
                 phase: 'complete',
@@ -1640,7 +1691,7 @@ function createDequeuedReceipt(msgId = 'dequeued-receipt', subjectMsgId = 'subje
                 snapshotVersion: 7,
                 observedAtEpochMs: 1000
             }
-        ),
+        }),
         constraints: { expiresAtMs: Date.now() + 30_000 }
     };
 }

@@ -35,7 +35,7 @@ export class RateLimiter {
         return new RateLimiter(new RateLimiterPolicy(timebasedFilterMs, maxNumberToAllow), createdTs);
     }
 
-    static async tryToExecuteOrDefault<T>(
+    static async tryToRunOrDefault<T>(
         rateLimiter: RateLimiter,
         supplier: () => Promise<T>,
         defaultValue: T
@@ -46,7 +46,7 @@ export class RateLimiter {
         return await supplier();
     }
 
-    static async tryToExecuteOrElse<T>(
+    static async tryToRunOrElse<T>(
         rateLimiter: RateLimiter,
         supplier: () => Promise<T>,
         orElse: () => Promise<T>

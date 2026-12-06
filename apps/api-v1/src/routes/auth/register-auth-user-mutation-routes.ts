@@ -56,12 +56,12 @@ async function issueLoginResponse(
 ): Promise<Response> {
     try {
         const clientKey = readRequestClientKey(context.req);
-        return await RateLimiter.tryToExecuteOrDefault<Response>(
+        return await RateLimiter.tryToRunOrDefault<Response>(
             readRateLimiter('auth-login-ip', clientKey, runtime.rateLimits.loginIp),
             async () => {
                 const { requestId, traceId, body } = await readAuthMutationRequest(context);
                 const loginRequest = readLoginRequest(body);
-                return await RateLimiter.tryToExecuteOrDefault<Response>(
+                return await RateLimiter.tryToRunOrDefault<Response>(
                     readRateLimiter(
                         'auth-login-user',
                         `${clientKey}:${loginRequest.username ?? ''}`,
@@ -126,12 +126,12 @@ async function registerUserResponse(
 ): Promise<Response> {
     try {
         const clientKey = readRequestClientKey(context.req);
-        return await RateLimiter.tryToExecuteOrDefault<Response>(
+        return await RateLimiter.tryToRunOrDefault<Response>(
             readRateLimiter('auth-register-ip', clientKey, runtime.rateLimits.registrationIp),
             async () => {
                 const { requestId, traceId, body } = await readAuthMutationRequest(context);
                 const request = readRegisterRequest(body);
-                return await RateLimiter.tryToExecuteOrDefault<Response>(
+                return await RateLimiter.tryToRunOrDefault<Response>(
                     readRateLimiter(
                         'auth-register-user',
                         `${clientKey}:${request.username ?? ''}`,

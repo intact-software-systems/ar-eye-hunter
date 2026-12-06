@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodeALControlMessage, type ALPeerControlMessage } from '@shared/al-contracts/al-control.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
+import {
+    decodeALControlMessage,
+    type ALPeerControlMessage
+} from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
@@ -128,7 +132,7 @@ async function computeArrivals(msg: ALMessage, peer: ReceivingPeer): Promise<rea
 function toControls(bundle: ALInboundCommitBundle): readonly ALPeerControlMessage[] {
     return bundle.durableEffects.flatMap((effect) => {
         const control = effect.payload.kind === 'send-control' ? decodeALControlMessage(effect.payload.msg).right : undefined;
-        return control === undefined || control.type === 'receipt' ? [] : [control];
+        return control === undefined || isALServerControlMessage(control) ? [] : [control];
     });
 }
 

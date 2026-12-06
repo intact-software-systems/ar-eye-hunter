@@ -1628,7 +1628,11 @@ Notes on the rows that need them:
 - **P8.** `InMemoryQueueBox` is a production store for the volatile and checkpoint lanes. Measured
   once: 25 ms for a due probe at 20,000 rows with 2,000 pending. Read on 2026-12-02: the due probe
   filters and sorts the whole map, and `in-memory-queue-work-index.ts` keeps a key order and no due
-  order. Queued as part of item 23: a due-ordered index.
+  order. Queued as part of item 23: a due-ordered index. Built in #1046: the work index keeps each
+  type and status's due order in the immutable ordered tree of `packages/shared/ordered-tree/`,
+  and the whole-map due sort is gone. Measured at 20,000 rows with 2,000 pending: a `due` page
+  0.015 to 0.018 ms where it took 2.5 to 8.0, a claim of 16 rows 0.5 ms where it took 7.4, a claim
+  that takes nothing 0.003 ms where it took 4.8, and a write about a fifth more.
 - **P9.** 339 KiB is the budget of `browser/rallar.ts` on `main`, and 442 KiB that of the
   headless agent (checked after #973 in `packages/shared-web/bundle-budgets.json` and
   `packages/tests/rallar-black-box-headless/headless-bundle-budget.json`). They were 333 and 434
@@ -1667,6 +1671,11 @@ Notes on the rows that need them:
   `main` `f410a9c56` (#1047, #1041, #1048) then carried 345 KiB and 448 KiB itself; merged with it,
   #1035 measures 352,797 bytes (344.528 KiB), 483 bytes under the 345 KiB line, and 458,120 bytes
   (447.383 KiB), 632 bytes under the 448 KiB line.
+  #1046 (item 23) set both lines to the smallest tenth of a KiB above its measure, by the
+  maintainer's ruling of 2026-12-05, "Next tenth above (Recommended)": merged with `main`
+  `7589ec169`, which carried 348.8 KiB and 452.1 KiB, it measures 349.924 KiB for
+  `browser/rallar.ts` and 453.272 KiB for the headless agent, so the lines are 350 KiB and
+  453.3 KiB. The work index and the ordered tree ship in both bundles; no code was trimmed.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -2554,11 +2563,11 @@ Product and receipt behaviour:
 | One timer commit per timeout; the WS server's `not-ready` charged (`backlog`)                 | read; the WS server part not traced       | Limit: Receipts                                                     |
 | No `expired` for a lapsed held row (`backlog`, C4)                                            | traced on 2026-12-04                      | Built in #1057 (browser lanes)                                      |
 | The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Built in #1042                                                      |
-| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Queued: item 23                                                     |
-| A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Queued: item 23                                                     |
-| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Queued: item 23, into the claim-order document                      |
-| The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Queued: item 23                                                     |
-| The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Queued: item 23                                                     |
+| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Sweeps built in #1046; the lease-end index queued: item 8           |
+| A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Built in #1046 for expired rows; spent rows: `backlog`              |
+| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Queued: item 8, into the claim-order document                       |
+| The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Built in #1046                                                      |
+| The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Built in #1046                                                      |
 | Commits fence the sender whatever their message (`backlog`)                                   | read for two commits; three not read      | Queued: item 24                                                     |
 | A stray `nack-retry` after a message ends (`backlog`)                                         | read                                      | Queued: item 24                                                     |
 | An unexplained second `admitted` receipt (`backlog`)                                          | read                                      | Dropped: both sources are intended, and the client ignores a repeat |
@@ -2676,7 +2685,7 @@ triage, with its class now and where it ends:
 | P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                                           |
 | P6  | Decide | Limit: Capacity (the budget's figures)                                                                                         |
 | P7  | Should | Queued: items 5 and 7                                                                                                          |
-| P8  | Should | Queued: item 23                                                                                                                |
+| P8  | Should | Built in #1046; the lease-end index queued: item 8                                                                             |
 | P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                                            |
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                               |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                               |
@@ -3403,15 +3412,38 @@ and added one row to the matrix.
     reserved rows per type; a claim reads past expired and spent rows with no bound; the dequeue
     circuit still claims the rows it has gated; and the timeout sweep is starved under a backlog.
     P8 joins it: the in-memory queue sorts its whole map on each due probe, and a due-ordered index
-    in `in-memory-queue-work-index.ts` replaces the sort. Built now: the IndexedDB sweep past 64
-    rows, the bounded claim read, the circuit, the starved sweep and the in-memory index. After C2's
-    reclaim (item 8): the lease-end index, a schema change on IndexedDB. When it lands, the
-    backlog's three IndexedDB due-order differences move into the queue's claim-order document.
-    The claim read's cost is measured in the first rung (item 7, P7). Unblocked by: nothing; item 8
-    for the lease-end index. Meets: `packages/shared/alm/work/` (`al-work-queue-port.ts`,
-    `read-al-work-ready-at.ts`), the three queue stores under `packages/shared/queuebox/` and
-    `packages/shared-server/queuebox/postgres/`, and the bundle budgets. No database write on an
-    incoming path changes.
+    in `in-memory-queue-work-index.ts` replaces the sort.
+    - **Built in #1046.** (1) IndexedDB: the timeout and finalization sweeps read a type's reserved
+      rows on in pages, so a lapsed or spent lease behind 64 live ones is recovered; memory and
+      PostgreSQL found it already. (2) Memory and IndexedDB: a due claim and a `due` page of NEW or
+      RETRY rows read past at most 256 expired rows of a type and status. The claim removes the
+      rows it read and takes only rows due at or before the earliest row it stopped at; the page
+      names that row's due instant, and the readiness scan takes it as a ready time. PostgreSQL's
+      statements are unchanged: they leave expired rows out, and the eviction deletes them every
+      15 s. (3) Every store: a claim leaves out the work types the open dequeue circuit holds.
+      (4) Every store: a quarter of each claim, at least one row, goes to lapsed leases first, and
+      the share they do not use returns to pending work. (5) Memory: the work index keeps each type
+      and status's due order in the immutable ordered tree of `packages/shared/ordered-tree/`, and
+      the whole-map due sort is gone; the creation-order claim and the fairness claim still filter
+      the map, and no ALM lane makes either.
+    - **Ruled on 2026-12-05.** The bound counts expired rows only: a row whose attempts are spent
+      is read past by a claim without a count on every store, and no writer leaves a pending row
+      spent. A claim at its bound takes the rows due at or before the row it stopped at. The
+      sweep's share is a quarter of the claim, read first. The ordered tree is a shared library.
+    - **The claim read's cost.** Memory, measured at 20,000 rows with 2,000 pending: a claim of 16
+      rows 0.5 ms and a claim that takes nothing 0.003 ms (P8 has the figures before). IndexedDB,
+      not measured: a claim reads the rows it counts and at most 256 expired rows of each type and
+      status. PostgreSQL, not measured: the first rung (item 7, P7).
+    - **Waits for C2's reclaim (item 8).** The lease-end index, a schema change on IndexedDB. Until
+      it lands, a lapsed lease past a page of reserved rows is advertised up to 10 s late on every
+      store, and the backlog's three IndexedDB due-order differences stay there; when it lands
+      they move into the queue's claim-order document.
+
+    Unblocked by: nothing; item 8 for the lease-end index. Meets: `packages/shared/alm/work/`
+    (`al-work-queue-port.ts`, `read-al-work-ready-at.ts`), the three queue stores under
+    `packages/shared/queuebox/` and `packages/shared-server/queuebox/postgres/`,
+    `packages/shared/ordered-tree/`, and the bundle budgets. No database write on an incoming path
+    changes.
 24. **The sender's version fence.** Ruled on 2026-12-02: "Queue it after #1003 (Recommended)".
     Several outbound commits take the sender's version fence although they touch one message's
     rows only. The item fences a commit on its sender only when its decision read a row the

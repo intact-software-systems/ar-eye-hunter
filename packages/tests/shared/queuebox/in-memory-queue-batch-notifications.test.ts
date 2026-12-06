@@ -49,7 +49,7 @@ it.each(['completed', 'expired'] as const)('commits the complete %s cleanup befo
 
     expect(queue.cleanup()).toBe(true);
     expect(committedViews).toEqual([[undefined, undefined]]);
-    expect(await Promise.all(indexedViews)).toEqual([{ entries: [], nextCursor: null }]);
+    expect(await Promise.all(indexedViews)).toEqual([{ entries: [], nextCursor: null, expiredBoundDueTs: null }]);
     for (const entry of entries) {
         expect(queue.peek(toKeyAsString(entry.key))).toMatchObject({ status: EntityStatus.NEW, resource: 'fresh observer-owned work' });
     }

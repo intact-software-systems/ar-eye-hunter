@@ -1,75 +1,86 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS,
+    AL_OUTBOUND_MAX_PENDING_REPORT_SEQS,
     computeALOutboundRoomSentFloorMint,
-    computeALOutboundRoomSentFloorReceipt,
+    computeALOutboundRoomSentFloorReport,
     decodeALOutboundRoomSentFloorRow,
+    toALOutboundLivePendingReportSeqs,
+    toALOutboundRoomSentFloorExpiryMs,
     toALOutboundUnknownAudienceSeq
 } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 
-describe('a stored room-wide sent position', () => {
-    it('decodes the unanswered sequence and the sequences waiting on their receipt', () => {
-        expect(decodeALOutboundRoomSentFloorRow({ unreceiptedSeq: 2, pendingReceiptSeqs: [3, 5] }))
-            .toEqual({ unreceiptedSeq: 2, pendingReceiptSeqs: [3, 5] });
+const NOW_MS = 1_000;
+
+describe('the room-wide sent floor', () => {
+    it('decodes a row of ascending waits, each with its expiry', () => {
+        const row = { pendingReportSeqs: [{ seq: 3, expiresAtMs: 9_000 }, { seq: 5, expiresAtMs: 8_000 }] };
+        expect(decodeALOutboundRoomSentFloorRow(row)).toEqual(row);
     });
 
     it.each([
-        { label: 'a missing waiting list', value: { unreceiptedSeq: 2 } },
-        { label: 'a waiting sequence of 0', value: { unreceiptedSeq: 0, pendingReceiptSeqs: [0] } },
-        { label: 'waiting sequences out of order', value: { unreceiptedSeq: 0, pendingReceiptSeqs: [3, 2] } },
-        { label: 'a repeated waiting sequence', value: { unreceiptedSeq: 0, pendingReceiptSeqs: [2, 2] } },
+        { label: 'a missing waiting list', value: {} },
+        { label: 'a waiting sequence of 0', value: { pendingReportSeqs: [{ seq: 0, expiresAtMs: 1 }] } },
+        { label: 'a wait without its expiry', value: { pendingReportSeqs: [{ seq: 2 }] } },
         {
-            label: 'more waiting sequences than the cap',
-            value: { unreceiptedSeq: 0, pendingReceiptSeqs: toSeqs(1, AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS + 1) }
+            label: 'waiting sequences out of order',
+            value: { pendingReportSeqs: [{ seq: 3, expiresAtMs: 1 }, { seq: 2, expiresAtMs: 1 }] }
         },
-        { label: 'a bare sequence', value: { seq: 3 } },
-        { label: 'an unknown field', value: { unreceiptedSeq: 0, pendingReceiptSeqs: [], recipientPeerId: 'b' } }
-    ])('refuses $label as corrupt', ({ value }) => {
+        {
+            label: 'a repeated waiting sequence',
+            value: { pendingReportSeqs: [{ seq: 2, expiresAtMs: 1 }, { seq: 2, expiresAtMs: 1 }] }
+        },
+        { label: 'more waits than the cap', value: { pendingReportSeqs: toWaits(1, AL_OUTBOUND_MAX_PENDING_REPORT_SEQS + 1) } },
+        { label: 'the old row shape', value: { unreceiptedSeq: 2, pendingReceiptSeqs: [3] } }
+    ])('refuses $label', ({ value }) => {
         expect(() => decodeALOutboundRoomSentFloorRow(value)).toThrow(TypeError);
     });
+
+    it('adds a send to the waits in order, dropping the waits whose message expired', () => {
+        const observed = { pendingReportSeqs: [{ seq: 1, expiresAtMs: NOW_MS }, { seq: 4, expiresAtMs: 9_000 }] };
+        expect(computeALOutboundRoomSentFloorMint(observed, { seq: 2, expiresAtMs: 7_000 }, NOW_MS)).toEqual({
+            pendingReportSeqs: [{ seq: 2, expiresAtMs: 7_000 }, { seq: 4, expiresAtMs: 9_000 }]
+        });
+    });
+
+    it('drops the oldest wait past the cap, which the highest still covers', () => {
+        const full = { pendingReportSeqs: toWaits(1, AL_OUTBOUND_MAX_PENDING_REPORT_SEQS) };
+        const next = computeALOutboundRoomSentFloorMint(
+            full,
+            { seq: AL_OUTBOUND_MAX_PENDING_REPORT_SEQS + 1, expiresAtMs: 9_000 },
+            NOW_MS
+        );
+
+        expect(next.pendingReportSeqs.map(({ seq }) => seq)).toEqual(toSeqs(2, AL_OUTBOUND_MAX_PENDING_REPORT_SEQS + 1));
+        expect(toALOutboundUnknownAudienceSeq(next, NOW_MS)).toBe(AL_OUTBOUND_MAX_PENDING_REPORT_SEQS + 1);
+    });
+
+    it('stops waiting on a sequence its report named, and leaves a floor that never waited on it', () => {
+        const observed = { pendingReportSeqs: [{ seq: 2, expiresAtMs: 9_000 }, { seq: 3, expiresAtMs: 9_000 }] };
+        expect(computeALOutboundRoomSentFloorReport(observed, 3)).toEqual({ pendingReportSeqs: [{ seq: 2, expiresAtMs: 9_000 }] });
+        expect(computeALOutboundRoomSentFloorReport(observed, 4)).toBeUndefined();
+        expect(computeALOutboundRoomSentFloorReport(undefined, 4)).toBeUndefined();
+    });
+
+    it('reads the highest live wait, and none once every wait expired', () => {
+        const row = { pendingReportSeqs: [{ seq: 2, expiresAtMs: 9_000 }, { seq: 5, expiresAtMs: 2_000 }] };
+        expect(toALOutboundUnknownAudienceSeq(undefined, NOW_MS)).toBe(0);
+        expect(toALOutboundUnknownAudienceSeq(row, NOW_MS)).toBe(5);
+        expect(toALOutboundUnknownAudienceSeq(row, 2_000)).toBe(2);
+        expect(toALOutboundLivePendingReportSeqs(row, 9_000)).toEqual([]);
+    });
+
+    it('keeps the row as long as its longest wait', () => {
+        const row = { pendingReportSeqs: [{ seq: 2, expiresAtMs: 9_000 }, { seq: 5, expiresAtMs: 2_000 }] };
+        expect(toALOutboundRoomSentFloorExpiryMs(row, 3_000)).toBe(9_000);
+        expect(toALOutboundRoomSentFloorExpiryMs({ pendingReportSeqs: [] }, 3_000)).toBe(3_000);
+    });
 });
 
-describe('the room-wide sent position a send recording nobody moves', () => {
-    it('waits on the receipt of a receipted send', () => {
-        expect(computeALOutboundRoomSentFloorMint(undefined, 1, true)).toEqual({ unreceiptedSeq: 0, pendingReceiptSeqs: [1] });
-        expect(computeALOutboundRoomSentFloorMint({ unreceiptedSeq: 0, pendingReceiptSeqs: [1] }, 2, true))
-            .toEqual({ unreceiptedSeq: 0, pendingReceiptSeqs: [1, 2] });
-    });
+function toSeqs(first: number, last: number): number[] {
+    return Array.from({ length: last - first + 1 }, (_, index) => first + index);
+}
 
-    it('never resolves a send with no receipt, and stops waiting on the receipts below it', () => {
-        expect(computeALOutboundRoomSentFloorMint({ unreceiptedSeq: 0, pendingReceiptSeqs: [1, 2] }, 3, false))
-            .toEqual({ unreceiptedSeq: 3, pendingReceiptSeqs: [] });
-    });
-
-    it('folds the oldest wait into the unanswered sequence past the cap', () => {
-        const full = { unreceiptedSeq: 0, pendingReceiptSeqs: toSeqs(1, AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS) };
-
-        const next = computeALOutboundRoomSentFloorMint(full, AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS + 1, true);
-
-        expect(next).toEqual({ unreceiptedSeq: 1, pendingReceiptSeqs: toSeqs(2, AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS + 1) });
-        expect(toALOutboundUnknownAudienceSeq(next)).toBe(AL_OUTBOUND_MAX_PENDING_RECEIPT_SEQS + 1);
-    });
-});
-
-describe('the room-wide sent position an admitted receipt answers', () => {
-    it('stops waiting on that sequence only', () => {
-        expect(computeALOutboundRoomSentFloorReceipt({ unreceiptedSeq: 1, pendingReceiptSeqs: [2, 3] }, 3))
-            .toEqual({ unreceiptedSeq: 1, pendingReceiptSeqs: [2] });
-    });
-
-    it('moves nothing for a sequence it does not wait on', () => {
-        expect(computeALOutboundRoomSentFloorReceipt({ unreceiptedSeq: 3, pendingReceiptSeqs: [4] }, 2)).toBeUndefined();
-    });
-
-    it('reads the highest unanswered or waiting sequence, 0 for none', () => {
-        expect(toALOutboundUnknownAudienceSeq(undefined)).toBe(0);
-        expect(toALOutboundUnknownAudienceSeq({ unreceiptedSeq: 4, pendingReceiptSeqs: [] })).toBe(4);
-        expect(toALOutboundUnknownAudienceSeq({ unreceiptedSeq: 1, pendingReceiptSeqs: [2, 5] })).toBe(5);
-    });
-});
-
-/** The sequences `from` to `to`, ascending. */
-function toSeqs(from: number, to: number): readonly number[] {
-    return Array.from({ length: to - from + 1 }, (_, index) => from + index);
+function toWaits(first: number, last: number): { seq: number; expiresAtMs: number; }[] {
+    return toSeqs(first, last).map((seq) => ({ seq, expiresAtMs: 9_000 }));
 }

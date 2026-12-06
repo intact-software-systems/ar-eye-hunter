@@ -102,7 +102,7 @@ async function webSocketTicketResponse(
     try {
         const authSession = await (dependencies.requireTransportSession ?? dependencies.requireApiAuthSession)(context.req);
         const { requestId, traceId } = await readAuthMutationRequest(context);
-        return await RateLimiter.tryToExecuteOrDefault<Response>(
+        return await RateLimiter.tryToRunOrDefault<Response>(
             readRateLimiter('auth-ws-ticket', authSession.sessionId, rateLimit),
             async () => {
                 return toJsonResponse<WebSocketTicketResponse>(

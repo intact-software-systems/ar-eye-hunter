@@ -2,6 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
+import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
@@ -180,6 +181,14 @@ export class ALInboundStoreLane {
 
     async ready(): Promise<ALStorageReadiness.Outcome> {
         return await this.readiness.ready();
+    }
+
+    /** The live position this lane's store holds on one ordering track; undefined for none, or while it cannot read. */
+    async readOrderingSnapshot(trackKey: string, nowMs: number): Promise<ALOrderingTrackSnapshot | undefined> {
+        return await this.readiness.runStoreOperation(
+            async () => await this.input.stores.admissionStore.readOrderingSnapshot(trackKey, nowMs),
+            () => undefined
+        );
     }
 
     /** The lifetime this lane's store gives a message that names no deadline: its own retention value. */
