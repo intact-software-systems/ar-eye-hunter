@@ -64,7 +64,7 @@ describe('isRallarServerWsOversizedPayload', () => {
             .toBe(true);
     });
 
-    it('refuses every payload under a limit that is not a number, as the WS ingress always has', () => {
+    it('refuses every payload under a limit that is not a number', () => {
         const declarations: RallarServerWsTopicDeclarations = {
             ...DECLARATIONS,
             topics: [{ topicId: 'app.broken', participation: 'members', maxPayloadBytes: Number.NaN }]

@@ -462,7 +462,9 @@ export class RallarServerWsRouter {
 
     /**
      * A reserved topic, an unknown one, and a granted topic's publication whose targets name no room `GroupRef` are
-     * refused by topic, before any scope or room authorization, as the page refuses them.
+     * refused by topic, before the scope rule and any room authorization. The page also asks the granted refusal before
+     * the scope rule, but after the payload limit, so an oversized roomless send on a granted topic reads `oversized` at
+     * the page and `unsupported` here.
      */
     private resolveTopicRejection(
         message: ALMessage,

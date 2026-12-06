@@ -7,7 +7,7 @@ import { resolveRallarServerWsTopicDeclaration } from './resolve-rallar-server-w
 /**
  * Whether the payload resource's UTF-8 bytes exceed the limit of the declaration the message meets, else the WS
  * server's own limit on a topic it carries, else none: a topic the server does not carry is a peer-only topic, which
- * its own limit never binds. A limit that is not a number admits nothing, as the WS ingress always answered one.
+ * its own limit never binds. A limit that is not a number admits nothing.
  */
 export function isRallarServerWsOversizedPayload(
     declarations: Pick<RallarServerWsTopicDeclarations, 'topics' | 'allowImplicitUserTopics' | 'maxPayloadBytes'>,
