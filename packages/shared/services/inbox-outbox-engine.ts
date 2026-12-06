@@ -366,10 +366,10 @@ export class InboxOutboxEngine {
         let readinessFailed = false;
         return {
             ...task,
-            executor: (runnable) =>
+            runner: (runnable) =>
                 this.retainTaskCompletion(
                     task.name,
-                    task.executor === undefined ? Promise.resolve().then(runnable) : task.executor(runnable)
+                    task.runner === undefined ? Promise.resolve().then(runnable) : task.runner(runnable)
                 ),
             maxConcurrency: async () => this.isCurrentTask(task, generation) ? await task.maxConcurrency() : 0,
             isWork: async () => {

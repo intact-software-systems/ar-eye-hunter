@@ -605,7 +605,7 @@ describe('engine', () => {
         expect(newRuns).toBe(change === 'replace' ? 1 : 0);
     });
 
-    it('fences a removed task whose executor has not invoked its runnable yet', async () => {
+    it('fences a removed task whose runner has not invoked its runnable yet', async () => {
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
         const scheduled = Promise.withResolvers<void>();
@@ -620,7 +620,7 @@ describe('engine', () => {
             runnable: async () => {
                 runs += 1;
             },
-            executor: async (runnable) => {
+            runner: async (runnable) => {
                 scheduled.resolve();
                 await release.promise;
                 await runnable();
