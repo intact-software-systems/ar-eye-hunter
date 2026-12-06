@@ -759,6 +759,49 @@ describe('arena director pose frames', () => {
         expect(arena.current?.remotePlayers.get('peer-b')?.pose).toEqual(expect.objectContaining(peerPose));
     });
 
+    it('ignores a director pose frame that arrives as an event', async () => {
+        const nowEpochMs = Date.now();
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const frame: ArenaDirectorPoseFrame = {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'director-pose-frame',
+            poses: [createPlayerPoseFixture('peer-b', 5, nowEpochMs)]
+        };
+
+        await act(async () => config?.onEvent?.(directorEnvelope(frame, nowEpochMs)));
+
+        expect(arena.current?.remotePlayers.has('peer-b')).toBe(false);
+    });
+
+    it('ignores a director output other than a pose frame that arrives on the live channel', async () => {
+        const nowEpochMs = Date.now();
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const shotEvent: GameRealtimeMessage = {
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'director-shot-event',
+            shot: {
+                sessionId: 'peer-b',
+                username: 'peer-b',
+                color: '#00ffaa',
+                origin: [0, 2, 0],
+                direction: [0, 0, 1],
+                seq: 1,
+                sentAtEpochMs: nowEpochMs,
+                weaponKind: 'pulse-rifle'
+            }
+        };
+        // The live handler's payload type names the frame alone; the wire can still carry any director output.
+        const wireValue = shotEvent as unknown as ArenaDirectorPoseFrame;
+
+        await act(async () => config?.onLive?.(directorEnvelope(wireValue, nowEpochMs)));
+
+        expect(arena.current?.remoteShots).toEqual([]);
+    });
+
     it('keeps lastSeenEpochMs when the motion lane repeats a held seq', async () => {
         const nowEpochMs = Date.now();
         await arena.render();

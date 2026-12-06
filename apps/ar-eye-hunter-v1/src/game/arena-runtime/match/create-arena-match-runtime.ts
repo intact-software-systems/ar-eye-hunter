@@ -55,12 +55,13 @@ export function createArenaMatchRuntime(
         onInput: (envelope) => acceptArenaMatchInput({ input, generation, acceptedPoses }, envelope),
         onIntent: (envelope) => acceptArenaMatchIntent(input, generation, envelope),
         onEvent: (envelope) => {
-            if (isCurrent()) {
+            if (isCurrent() && envelope.payload.kind !== 'director-pose-frame') {
                 input.acceptDirectorOutput(envelope.payload, isCurrent);
             }
         },
         onLive: (envelope) => {
-            if (isCurrent()) {
+            // The handler's type names the pose frame; the match passes the director's payload on unchecked.
+            if (isCurrent() && envelope.payload.kind === 'director-pose-frame') {
                 input.acceptDirectorOutput(envelope.payload, isCurrent);
             }
         },
