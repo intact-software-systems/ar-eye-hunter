@@ -288,7 +288,7 @@ async function completeEffects(stores: ALInboundRuntimeStores): Promise<string[]
     const port = createTestALInboundWorkPort({ carrier: 'ws', ...stores, nowMs: Date.now });
     const page = await port.readPage({ status: EntityStatus.NEW, maxToRead: 10, cursor: null });
     const deliveries: string[] = [];
-    for (const claim of await port.claim({ maxCount: 10, observedEntries: page.entries })) {
+    for (const claim of await port.claim({ maxCount: 10, observedEntries: page.entries, heldTypes: new Set() })) {
         const effect = decodeALInboundWorkEntry(claim.entry, namespace);
         if (effect.payload.kind === 'dispatch-local') {
             deliveries.push(effect.payload.message.msgId);

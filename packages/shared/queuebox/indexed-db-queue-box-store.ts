@@ -6,6 +6,7 @@ import {
 } from '../persistence/indexed-db-request.ts';
 import type { IndexedDbStoreDefinition } from '../persistence/open-indexed-db.ts';
 import {
+    decodeStoredResourceEntry,
     decodeStoredResourceEntryValue,
     type StoredResourceEntry
 } from './indexed-db-queue-box-entry-codec.ts';
@@ -13,6 +14,7 @@ import { isStoredQueueEntryExpired } from './indexed-db-queue-box-entry.ts';
 import type { ResourceInboxWorkPage } from './queue-box-types.ts';
 import { readCountedIndexedDbEntries, readNextIndexedDbDueEntries } from './read-indexed-db-due-entries.ts';
 import { isResourceInboxTopicSelected } from './resource-inbox/is-resource-inbox-topic-selected.ts';
+import { toResourceEntryDueInstant } from './resource-inbox/resource-inbox-claim-order.ts';
 import { EntityStatus, NEW_AND_RETRY_STATUSES, type ResourceEntryKeyString } from './ResourceEntry.ts';
 
 interface ReadStoredQueueEntriesByTypesAndStatusesInput {
@@ -24,12 +26,31 @@ interface ReadStoredQueueEntriesByTypesAndStatusesInput {
     readonly maxToReadPerCombination: number;
 }
 
+interface ReadStoredQueueLeaseSweepEntriesInput {
+    readonly db: IDBDatabase;
+    readonly storeName: string;
+    readonly typeIds: Iterable<string>;
+    /** Absent permits every topic; a row of another topic is read past and not returned. */
+    readonly allowedTopicIds: ReadonlySet<string> | undefined;
+    readonly maxToCountPerType: number;
+    /** Rows the first step asks for: more than the sweep takes, since most reservations it reads are live. */
+    readonly maxToReadFirst: number;
+    /** Whether the sweep can take the row: one it cannot is returned but read past without counting. */
+    readonly isCounted: (stored: StoredResourceEntry) => boolean;
+}
+
 interface ReadStoredQueueWorkPagesInput {
     readonly db: IDBDatabase;
     readonly storeName: string;
     readonly requests: readonly ResourceInboxWorkPage.Request[];
     /** The store's clock: a `due` page reads past the rows expired at this instant. */
     readonly now: Temporal.Instant;
+}
+
+export interface StoredQueueWorkPage {
+    readonly entries: readonly StoredResourceEntry[];
+    /** `ResourceInboxWorkPage.expiredBoundDueTs`. */
+    readonly expiredBoundDueTs: Temporal.Instant | null;
 }
 
 interface ReadExpiredStoredQueueEntriesInput {
@@ -118,11 +139,11 @@ export function toIndexedDbQueueStoreDefinition(name: string): IndexedDbStoreDef
 /**
  * Every request is answered exactly as a single-page read would, from one readonly transaction, so a
  * readiness scan across statuses and work types costs one round trip over one store snapshot. A `due` page reads
- * past the rows expired at `now`, as a due claim does.
+ * past the rows expired at `now`, as a due claim does, as far as its bound of expired rows.
  */
 export async function readStoredQueueWorkPages(
     { db, storeName, requests, now }: ReadStoredQueueWorkPagesInput
-): Promise<readonly (readonly StoredResourceEntry[])[]> {
+): Promise<readonly StoredQueueWorkPage[]> {
     if (requests.length === 0) {
         return [];
     }
@@ -133,10 +154,10 @@ export async function readStoredQueueWorkPages(
             key: store.index(INDEXED_DB_QUEUE_WORK_INDEX_NAME),
             due: store.index(INDEXED_DB_QUEUE_FAIRNESS_INDEX_NAME)
         };
-        return await Promise.all(requests.map((request) =>
+        return await Promise.all(requests.map(async (request) =>
             request.order === 'key'
-                ? readStoredQueueKeyPage(indexes.key, request)
-                : readStoredQueueDuePage(indexes, request, now)
+                ? { entries: await readStoredQueueKeyPage(indexes.key, request), expiredBoundDueTs: null }
+                : await readStoredQueueDuePage(indexes, request, now)
         ));
     });
 }
@@ -148,17 +169,20 @@ interface StoredQueueWorkIndexes {
 
 /**
  * A `due` page's live rows: every pending row is in the due index; a row of any other status has no next time, so it
- * ties and keeps key order.
+ * ties and keeps key order. Only a page of pending rows keeps the bound of expired rows: no claim removes the expired
+ * rows of another status.
  */
 async function readStoredQueueDuePage(
     indexes: StoredQueueWorkIndexes,
     request: ResourceInboxWorkPage.Request,
     now: Temporal.Instant
-): Promise<StoredResourceEntry[]> {
-    const isLive = (stored: StoredResourceEntry) => !isStoredQueueEntryExpired(stored, now);
+): Promise<StoredQueueWorkPage> {
+    const isExpired = (stored: StoredResourceEntry) => isStoredQueueEntryExpired(stored, now);
+    const isLive = (stored: StoredResourceEntry) => !isExpired(stored);
+    const isPending = NEW_AND_RETRY_STATUSES.has(request.status);
     const read = await readCountedIndexedDbEntries({
         readNext: (after, maxToRead) =>
-            NEW_AND_RETRY_STATUSES.has(request.status)
+            isPending
                 ? readNextIndexedDbDueEntries({
                     index: indexes.due,
                     typeId: request.typeId,
@@ -173,10 +197,17 @@ async function readStoredQueueDuePage(
                     cursor: toKeyPageCursor(request, after)
                 }),
         maxToCount: request.maxToRead,
+        maxToReadFirst: request.maxToRead,
         allowedTopicIds: undefined,
-        isCounted: isLive
+        isCounted: isLive,
+        isBounded: (stored) => isPending && isExpired(stored)
     });
-    return read.filter(isLive);
+    return {
+        entries: read.entries.filter(isLive),
+        expiredBoundDueTs: read.boundEntry === null
+            ? null
+            : toResourceEntryDueInstant(decodeStoredResourceEntry(read.boundEntry))
+    };
 }
 
 async function readStoredQueueKeyPage(
@@ -282,6 +313,42 @@ export async function readStoredQueueEntriesByTypesAndStatuses(
         );
     });
     return pages.flat();
+}
+
+/**
+ * A lease sweep's candidates: each type's reserved rows in key order, from one readonly transaction, read on in pages
+ * until `maxToCountPerType` rows the sweep can take are read or the type's rows end. No index orders a reservation by
+ * its lease end, so the row a sweep can take may sort behind any number it cannot.
+ */
+export async function readStoredQueueLeaseSweepEntries(
+    input: ReadStoredQueueLeaseSweepEntriesInput
+): Promise<readonly StoredResourceEntry[]> {
+    const requests = [...input.typeIds].map((typeId): ResourceInboxWorkPage.Request => ({
+        typeId,
+        status: EntityStatus.RESERVED,
+        maxToRead: input.maxToReadFirst,
+        order: 'key',
+        cursor: null
+    }));
+    if (requests.length === 0 || input.allowedTopicIds?.size === 0) {
+        return [];
+    }
+    const transaction = input.db.transaction(input.storeName, 'readonly');
+    const reads = await readIndexedDbTransaction(transaction, async () => {
+        const index = transaction.objectStore(input.storeName).index(INDEXED_DB_QUEUE_WORK_INDEX_NAME);
+        return await Promise.all(requests.map((request) =>
+            readCountedIndexedDbEntries({
+                readNext: (after, maxToRead) =>
+                    readStoredQueueKeyPage(index, { ...request, maxToRead, cursor: toKeyPageCursor(request, after) }),
+                maxToCount: input.maxToCountPerType,
+                maxToReadFirst: input.maxToReadFirst,
+                allowedTopicIds: input.allowedTopicIds,
+                isCounted: input.isCounted,
+                isBounded: () => false
+            })
+        ));
+    });
+    return reads.flatMap((read) => read.entries);
 }
 
 export async function readExpiredStoredQueueEntries(

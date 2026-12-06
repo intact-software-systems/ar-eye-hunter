@@ -71,7 +71,8 @@ export function createExpediteHarness(pageSize: number): ExpediteHarness {
         pageSize,
         readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
         readNextReadyAtMs: () => readTestALWorkReadyAtMs(queue, AL_TEST_TYPES, NOW_MS),
-        selectReady: async (claimable, size) => toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined })),
+        selectReady: async (claimable, size) =>
+            toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
         claimSuccessor: undefined,
         runClaim: async (claim) => {
             log.push(`run:${claim.entry.key.contextId}`);

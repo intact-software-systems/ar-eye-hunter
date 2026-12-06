@@ -26,7 +26,7 @@ owner seals its platform and application topic inventory before workers start.
 
 | Storage family | Read and decision owners                                                                                                                                                                                                                                                                                                                                                                        | Write, failure and exit owners                                                                                                                                                                                                                       |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Memory         | `in-memory-queue-work-index.ts` owns the ordered key index; `in-memory-queue-entry.ts` owns pure entry eligibility/reservation values.                                                                                                                                                                                                                                                          | `in-memory-queue-box.ts` owns the entry map and atomic indexed mutations. Observation mismatches return the existing guarded-write failure; no separate retry loop is added.                                                                         |
+| Memory         | `in-memory/in-memory-queue-work-index.ts` owns each type and status's key order and due order, kept in the immutable trees of `../ordered-tree/immutable-ordered-tree.ts`; `in-memory/in-memory-queue-due-read.ts` reads a `due` page and a due claim's candidates from that order; `in-memory-queue-entry.ts` owns pure entry eligibility/reservation values.                                  | `in-memory-queue-box.ts` owns the entry map and atomic indexed mutations. Observation mismatches return the existing guarded-write failure; no separate retry loop is added.                                                                         |
 | IndexedDB      | `indexed-db-queue-box-store.ts` reads keys/status pages, skipping unsupported rows; `read-indexed-db-due-entries.ts` traverses the due index: a due claim's rows due now, earliest first, a `due` page, and the fairness scan with its budgets/context exclusions. `indexed-db-queue-box-entry-codec.ts` normalizes stored rows and `indexed-db-queue-box-entry.ts` evaluates time eligibility. | `indexed-db-queue-box.ts` acquires/releases each connection operation. `write-computed-indexed-db-queue-mutations.ts` commits computed CAS mutations in the owning transaction; `indexed-db-queue-write-conflict-error.ts` names a lost observation. |
 | PostgreSQL     | The [server navigation map](../../shared-server/docs/runtime-navigation.md#postgresql-queue-storage) follows SQL entry, reservation, presence and cursor boundaries.                                                                                                                                                                                                                            | AppInbox domain effects, durable result and reservation finalization share the existing server transaction.                                                                                                                                          |
 
@@ -39,9 +39,13 @@ owners do not invent a second scheduler or retry policy.
 
 Expired-row maintenance remains separately owned. A selected observed
 IndexedDB claim may sweep its own expired candidates, but filters unsupported
-observations before that effect. Browser lifecycle supplies the shared
-`IndexedDbConnection`; connection shutdown belongs to that lifecycle, not a
-per-operation queue close method.
+observations before that effect. A due claim on memory or IndexedDB removes
+the expired rows it reads past, and one read passes at most 256 expired rows
+of a type and status: the claim stops there and the next claim reads on, and a
+`due` page stops there and names the instant to read again
+(`resource-inbox/resource-inbox-claim-order.ts`). Browser lifecycle supplies
+the shared `IndexedDbConnection`; connection shutdown belongs to that
+lifecycle, not a per-operation queue close method.
 
 Tests: `packages/tests/shared/queuebox/` covers browser/memory policy and writes;
 `packages/tests/shared-server/queuebox/resource-inbox-topic-selection.test.ts`

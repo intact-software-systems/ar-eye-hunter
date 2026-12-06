@@ -142,7 +142,7 @@ function claimWork(instance: ALReceiptRecordContractInstance, workType: string) 
         nowMs,
         random: Math.random,
         leaseRecovery: createLimitedALWorkLeaseRecovery(CLAIM_LEASE_MS, nowMs())
-    }).claim({ maxCount: 10, observedEntries: undefined });
+    }).claim({ maxCount: 10, observedEntries: undefined, heldTypes: new Set() });
 }
 
 async function waitForWallClockPast(epochMs: number): Promise<void> {
