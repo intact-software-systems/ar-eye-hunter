@@ -9,7 +9,7 @@ import type {
 } from './monitor-action-policy.ts';
 import styles from './MonitorActions.module.css';
 
-type ActionHandler = () => void | Promise<void>;
+type ActionListener = () => void | Promise<void>;
 
 const LABELS: Readonly<Record<MonitorAction, string>> = {
     refresh: 'Refresh',
@@ -52,12 +52,12 @@ export function MonitorActionBand({
     refreshButtonRef?: Ref<HTMLButtonElement>;
     cancelButtonRef?: Ref<HTMLButtonElement>;
     onToggleCancelArm(): void;
-    onRefresh: ActionHandler;
-    onLoadArtifact: ActionHandler;
-    onExportArtifact: ActionHandler;
-    onCancel: ActionHandler;
+    onRefresh: ActionListener;
+    onLoadArtifact: ActionListener;
+    onExportArtifact: ActionListener;
+    onCancel: ActionListener;
 }>) {
-    const handlers: Readonly<Record<MonitorAction, ActionHandler>> = {
+    const listeners: Readonly<Record<MonitorAction, ActionListener>> = {
         refresh: onRefresh,
         'load-artifact': onLoadArtifact,
         'export-artifact': onExportArtifact,
@@ -111,7 +111,7 @@ export function MonitorActionBand({
                             : action === 'cancel'
                             ? cancelButtonRef
                             : undefined}
-                        handler={handlers[action]}
+                        listener={listeners[action]}
                         key={action}
                         policy={policy}
                     />
@@ -145,12 +145,12 @@ export function MonitorActionBand({
 function ActionButton({
     action,
     policy,
-    handler,
+    listener,
     buttonRef
 }: Readonly<{
     action: MonitorAction;
     policy: MonitorActionPolicy;
-    handler: ActionHandler;
+    listener: ActionListener;
     buttonRef?: Ref<HTMLButtonElement>;
 }>) {
     const decision = policy[action];
@@ -161,7 +161,7 @@ function ActionButton({
             data-monitor-action={action}
             data-primary-action={action === 'refresh' || undefined}
             disabled={!decision.enabled}
-            onClick={() => void handler()}
+            onClick={() => void listener()}
             ref={buttonRef}
             type="button"
         >
