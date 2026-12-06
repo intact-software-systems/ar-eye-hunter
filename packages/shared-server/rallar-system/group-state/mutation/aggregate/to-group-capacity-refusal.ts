@@ -2,6 +2,7 @@ import type { Group } from '@shared/api/group-types.ts';
 import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { countGroupPlayers, isGroupSpectator, readGroupSpectatorCapacity } from '@shared/api/group-spectating.ts';
+import { occupiedSessionPlayers } from '../../schedule/reservations/settle-scheduled-seats.ts';
 import { countGroupSessionOccupiedSeats } from '../../schedule/reservations/count-group-session-occupied-seats.ts';
 import type { GroupMutationRead } from '../group-mutation-contracts.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
@@ -15,12 +16,14 @@ export function toGroupCapacityRefusal(next: Group, read: GroupMutationRead, now
         return 'Scheduled rooms require a player capacity of 1 to 64.';
     }
     const snapshot = toPolicySnapshot(read, next, nowEpochMs);
-    const occupiedSeats = lobby ? 0 : schedule === null
+    const occupiedSeats = lobby && !schedule?.liveStandby ? 0 : schedule === null
         ? countGroupPlayers(snapshot)
         : countGroupSessionOccupiedSeats({
             schedule,
             reservations: requireSessionReservations(read),
-            activePlayerPrincipalIds: snapshot.members.filter((member) =>
+            maxPlayers: next.maxMembers ?? undefined,
+            lobbyPolicy: lobby ?? undefined,
+            activePlayerPrincipalIds: lobby ? occupiedSessionPlayers(read,nowEpochMs) : snapshot.members.filter((member) =>
                 member.status === 'active' && !isGroupSpectator(member)
             )
                 .map((member) => member.principalId),

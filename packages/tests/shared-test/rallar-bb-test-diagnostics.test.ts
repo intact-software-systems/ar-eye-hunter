@@ -30,7 +30,7 @@ describe('rallar-bb-test runtime diagnostics', () => {
         expect(runtime.state().events.map((event) => event.topic)).toEqual(['routine-progress', 'delivered', 'observer', 'closed']);
         expect(runtime.state().events[0].payload).toHaveProperty('data', { password: '<redacted>', step: 1 });
         expect(runtime.state().events[1].payload).toHaveProperty('data', { token: '<redacted>', text: 'hello' });
-        const health = await runtime.execute({ kind: 'health' });
+        const health = await runtime.run({ kind: 'health' });
         expect(health.value).toHaveProperty('browserDiagnostics', {
             routineBrowserDiagnostics: 'enabled',
             omittedRoutineBrowserDiagnostics: 0,
@@ -87,8 +87,8 @@ describe('rallar-bb-test runtime diagnostics', () => {
             'rallar.browser.connect.phase_completed',
             'core-control'
         ]);
-        await runtime.execute({ kind: 'configure', config: { browser: { routineBrowserDiagnostics: 'enabled' } } });
-        const health = await runtime.execute({ kind: 'health', commandId: 'applied-policy' });
+        await runtime.run({ kind: 'configure', config: { browser: { routineBrowserDiagnostics: 'enabled' } } });
+        const health = await runtime.run({ kind: 'health', commandId: 'applied-policy' });
         expect(health.ok).toBe(true);
         expect(health.value).toMatchObject({
             browserDiagnostics: { routineBrowserDiagnostics: 'disabled', omittedRoutineBrowserDiagnostics: 1, forwardedBrowserDiagnostics: 13 },
@@ -101,7 +101,7 @@ describe('rallar-bb-test runtime diagnostics', () => {
     it('keeps admission counts for the adapter lifetime through reset and close', async () => {
         const options = { routineBrowserDiagnostics: 'disabled' as const };
         const runtime = createDefaultRallarBlackBoxBrowserTestRuntime(options);
-        const initial = await runtime.execute({ kind: 'health' });
+        const initial = await runtime.run({ kind: 'health' });
         expect(initial.value).toHaveProperty('browserDiagnostics', {
             routineBrowserDiagnostics: 'disabled',
             omittedRoutineBrowserDiagnostics: 0,
@@ -110,11 +110,11 @@ describe('rallar-bb-test runtime diagnostics', () => {
         runtime.receiveRallarBrowserEvent({ kind: 'diagnostic', topic: 'routine-progress', routineBrowserDiagnostic: true });
         runtime.receiveRallarBrowserEvent({ kind: 'diagnostic', topic: 'retained-progress' });
         runtime.receiveRallarBrowserEvent({ kind: 'message', topic: 'message' });
-        await runtime.execute({ kind: 'reset' });
+        await runtime.run({ kind: 'reset' });
         runtime.receiveRallarBrowserEvent({ kind: 'diagnostic', topic: 'routine-progress', routineBrowserDiagnostic: true });
         runtime.receiveRallarBrowserEvent({ kind: 'diagnostic', topic: 'retained-progress' });
-        await runtime.execute({ kind: 'close' });
-        const health = await runtime.execute({ kind: 'health' });
+        await runtime.run({ kind: 'close' });
+        const health = await runtime.run({ kind: 'health' });
 
         expect(health.value).toHaveProperty('browserDiagnostics', {
             routineBrowserDiagnostics: 'disabled',
@@ -123,7 +123,7 @@ describe('rallar-bb-test runtime diagnostics', () => {
         });
         expect(runtime.state().latestStats?.counters.diagnostics).toBe(1);
         const fresh = createDefaultRallarBlackBoxBrowserTestRuntime(options);
-        const freshHealth = await fresh.execute({ kind: 'health' });
+        const freshHealth = await fresh.run({ kind: 'health' });
         expect(freshHealth.value).toHaveProperty('browserDiagnostics', {
             routineBrowserDiagnostics: 'disabled',
             omittedRoutineBrowserDiagnostics: 0,
@@ -192,7 +192,7 @@ describe('rallar-bb-test runtime diagnostics', () => {
             })
         });
 
-        const waitResult = await runtime.execute({
+        const waitResult = await runtime.run({
             kind: 'wait',
             commandId: 'wait-ws-warning',
             match: {
@@ -204,7 +204,7 @@ describe('rallar-bb-test runtime diagnostics', () => {
                 equals: 'rallar.browser.ws.unhandled_message'
             }
         });
-        const assertResult = await runtime.execute({
+        const assertResult = await runtime.run({
             kind: 'assert',
             commandId: 'assert-ws-warning',
             source: 'recentDiagnostics.0.payload.data.pattern',
@@ -254,7 +254,7 @@ describe('rallar-bb-test runtime diagnostics', () => {
     it('names the producer of a simulated runtime command diagnostic', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'rtc.send',
             commandId: 'simulated-send',
             send: { data: { text: 'hello' } }
@@ -357,7 +357,7 @@ describe('rallar-bb-test runtime diagnostics', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.send',
             commandId: 'send-without-peer',
             connection: 'aliceRtc',
@@ -392,7 +392,7 @@ describe('rallar-bb-test runtime diagnostics', () => {
 
     it('emits composite result events with child counts while the command result keeps the nested tree', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             commandId: 'nested-run',
             recipe: {

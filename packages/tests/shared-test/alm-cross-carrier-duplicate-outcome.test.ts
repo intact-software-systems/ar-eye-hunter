@@ -123,7 +123,7 @@ async function runDiagnosticOutcomeCommands(
     const absence = authored.findIndex((command) => command.kind === 'messages.received' && command.absent === true);
     const commands = authored.slice(absence + 1).filter((command) => command.kind !== 'stats');
     expect(commands.length).toBeGreaterThan(0);
-    const result = await recipeRuntime.execute({ kind: 'recipe.run', recipe: { ...scenario.receiver, commands } });
+    const result = await recipeRuntime.run({ kind: 'recipe.run', recipe: { ...scenario.receiver, commands } });
     return result.ok;
 }
 

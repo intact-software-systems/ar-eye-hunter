@@ -68,3 +68,25 @@ it('drops a delayed push after retirement or transfer and retires only the provi
     await deliverScheduledSeatAlert({ ...delivery, available: true });
     expect(devices).toEqual([sibling]);
 });
+
+it('distinguishes the once-per-opening prompt from the subsequent exclusive seat offer', async () => {
+    const invited = { ...before, waitlist: [{ principalId: 'guest', state: 'standby-invited' as const }] };
+    const offered = { ...before, waitlist: [{ principalId: 'guest', state: 'standby-offered' as const, revision: 8, expiresAtEpochMs: 300 }] };
+    const opening = computeScheduledSeatAlertSignals(before, invited, facts);
+    expect(opening).toHaveLength(1);
+    expect(computeScheduledSeatAlertSignals(invited, invited, facts)).toHaveLength(0);
+    expect(computeScheduledSeatAlertSignals(invited, offered, facts)).toHaveLength(1);
+    const sent: number[] = [];
+    const delivery = {
+        alert: { ...signal, opening: true as const, offerRevision: invited.scheduleRevision },
+        seats: invited, now: 180, openingExpiresAt: 240, available: true,
+        retire: async () => {}, send: async (_device: typeof consent.subscription, deadline: number) => {
+            sent.push(deadline);
+            return 'accepted' as const;
+        }
+    };
+    await deliverScheduledSeatAlert(delivery);
+    await deliverScheduledSeatAlert({ ...delivery, seats: offered });
+    await deliverScheduledSeatAlert({ ...delivery, now: 240 });
+    expect(sent).toEqual([240]);
+});

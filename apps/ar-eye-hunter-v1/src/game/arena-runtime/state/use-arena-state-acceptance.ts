@@ -1,11 +1,7 @@
 import { applyArenaRematchCommand, type ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { scheduledSessionHttpApi } from '@shared-web/browser/rooms/sessions/scheduled-session-http-api.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import {
-    groupSessionStartRefusal,
-    readGroupSessionSchedule
-} from '@shared/api/group-sessions/group-session-schedule.ts';
+import { startScheduledGameplay } from '@shared-web/browser/rooms/sessions/start-scheduled-gameplay.ts';
+import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import type {
     Dispatch,
@@ -213,17 +209,10 @@ async function canStartScheduledArenaMatch(
         return false;
     }
     try {
-        const preview = await scheduledSessionHttpApi.read(room.group, session, AbortSignal.timeout(10_000));
-        if (!isCurrentOwner()) {
-            return false;
-        }
-        const refusal = preview === null || !isSameGroupRef(preview.roomRef, room.group) ||
-                !preview.canEnter || preview.participation !== 'admitted'
-            ? 'This scheduled lobby is not available to your account.'
-            : groupSessionStartRefusal({ rallarSessionSchedule: { ...preview.schedule } }, preview.serverNowEpochMs)
-                ?.message;
-        input.setError((error) => isCurrentOwner() ? refusal : error);
-        return refusal === undefined;
+        await startScheduledGameplay({ room: room.group, session, isCurrent: isCurrentOwner });
+        if (!isCurrentOwner()) return false;
+        input.setError(undefined);
+        return true;
     }
     catch (error) {
         input.setError((previous) =>

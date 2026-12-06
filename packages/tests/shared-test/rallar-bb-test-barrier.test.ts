@@ -43,7 +43,7 @@ async function arriveAt(
     runtime: RallarBlackBoxTestRuntime,
     command: RallarBlackBoxTestBarrierCommand
 ): Promise<Readonly<{ result: Promise<RallarBlackBoxTestResult>; }>> {
-    const result = runtime.execute(command);
+    const result = runtime.run(command);
     await vi.waitFor(() => {
         expect(
             runtime.state().events.filter((event) => event.topic === RALLAR_BLACK_BOX_BARRIER_ARRIVED_TOPIC && event.commandId === command.commandId)
@@ -181,7 +181,7 @@ describe('recipe barrier command', () => {
     it('ends cancelled, not timed out, when the recipe is cancelled while it waits', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
         const { result } = await arriveAt(runtime, BARRIER);
-        await runtime.execute({ kind: 'recipe.cancel', commandId: 'cancel-barrier', reason: 'operator stop' });
+        await runtime.run({ kind: 'recipe.cancel', commandId: 'cancel-barrier', reason: 'operator stop' });
 
         expect(await result).toMatchObject({
             status: 'cancelled',
@@ -206,7 +206,7 @@ describe('recipe barrier command', () => {
         runtime.recordEvent(toBarrierResolvedEvent(toResolution({ outcome: 'released', arrivedAgentIds: ['agent-1'] })));
         await first.result;
 
-        expect(await runtime.execute({ ...BARRIER, commandId: 'again' })).toMatchObject({
+        expect(await runtime.run({ ...BARRIER, commandId: 'again' })).toMatchObject({
             ok: false,
             error: { code: 'RALLAR_BLACK_BOX_BARRIER_REUSED' }
         });

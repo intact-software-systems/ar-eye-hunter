@@ -92,7 +92,7 @@ async function readLedgerTail(recipe: RallarBlackBoxTestRecipe, from: string, le
     const end = following.findIndex((command) => command.kind !== 'assert');
     const runtime = createDefaultRallarBlackBoxTestRuntime({ readAlmUsage: async () => ledger });
     const commands = [recipe.commands[start], ...following.slice(0, end === -1 ? following.length : end)];
-    return (await runtime.execute({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
+    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
 }
 
 /**
@@ -112,7 +112,7 @@ async function runAfterDrains(command: RallarBlackBoxTestCommand, promotedCounts
             payload: { data: { kind: 'effect-drain', lane: 'volatile', claimedCount: 1, deferred: [], promoted } }
         });
     }
-    return (await runtime.execute({ ...command, commands: command.commands.map((child) => ({ ...child, timeoutMs: 1 })) })).ok;
+    return (await runtime.run({ ...command, commands: command.commands.map((child) => ({ ...child, timeoutMs: 1 })) })).ok;
 }
 
 describe('fairness conformance scenarios', () => {

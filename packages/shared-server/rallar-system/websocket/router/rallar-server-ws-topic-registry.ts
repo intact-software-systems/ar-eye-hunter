@@ -15,7 +15,7 @@ import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-de
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { WsGrantedTopicSet } from '../room-publication/ws-granted-topic-set.ts';
 import type {
-    RallarServerWsHandler,
+    RallarServerWsListener,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
@@ -26,9 +26,9 @@ import type {
     RallarServerWsTopicMetadata
 } from './rallar-server-ws-router-contracts.ts';
 
-interface RegisteredHandler {
+interface RegisteredListener {
     readonly selector: RallarServerWsSelector;
-    readonly handler: RallarServerWsHandler<JsonWireValue>;
+    readonly listener: RallarServerWsListener<JsonWireValue>;
 }
 
 export interface DispatchRallarServerWsProxyRulesInput {
@@ -43,7 +43,7 @@ export interface DispatchRallarServerWsProxyRulesInput {
 
 export class RallarServerWsTopicRegistry {
     private readonly definitions: RallarServerWsTopicDefinition<JsonWireValue>[] = [];
-    private readonly handlers = new Map<string, RegisteredHandler>();
+    private readonly listeners = new Map<string, RegisteredListener>();
     private readonly proxyRules = new Map<string, RallarServerWsProxyRule<JsonWireValue>>();
     /** The map's rules in order, changed with it, so the declarations read once stay current. */
     private readonly proxyRuleList: RallarServerWsProxyRule<JsonWireValue>[] = [];
@@ -88,15 +88,15 @@ export class RallarServerWsTopicRegistry {
 
     subscribe<T extends RallarServerWsPayload>(
         selector: RallarServerWsSelector,
-        handler: RallarServerWsHandler<T>
+        listener: RallarServerWsListener<T>
     ): () => boolean {
         assertSelector(selector);
-        const id = `handler:${crypto.randomUUID()}`;
-        this.handlers.set(id, {
+        const id = `listener:${crypto.randomUUID()}`;
+        this.listeners.set(id, {
             selector,
-            handler: (message, context) => handler(toTypedMessage(message), context)
+            listener: (message, context) => listener(toTypedMessage(message), context)
         });
-        return () => this.handlers.delete(id);
+        return () => this.listeners.delete(id);
     }
 
     addProxy<T extends RallarServerWsPayload>(rule: RallarServerWsProxyRule<T>): () => boolean {
@@ -153,16 +153,16 @@ export class RallarServerWsTopicRegistry {
             : { participation: 'members' };
     }
 
-    async dispatchHandlers(
+    async notifyListeners(
         message: RallarServerWsMessage<JsonWireValue>,
         context: RallarServerWsMessageContext
     ): Promise<void> {
-        for (const registered of this.handlers.values()) {
+        for (const registered of this.listeners.values()) {
             if (!matchesRallarServerWsSelector(registered.selector, message.raw)) {
                 continue;
             }
             this.requireDeliveryTime(message.raw);
-            await registered.handler(message, context);
+            await registered.listener(message, context);
         }
     }
 

@@ -185,7 +185,7 @@ export namespace LiveRtcControlClient {
         allowedAgentIds: readonly string[];
     }
 
-    export interface ExecuteInput {
+    export interface RunInput {
         runId: string;
         agentId: string;
         commandId: string;
@@ -278,8 +278,8 @@ export class LiveRtcControlClient {
         });
     }
 
-    async executeResult(
-        input: LiveRtcControlClient.ExecuteInput
+    async runResult(
+        input: LiveRtcControlClient.RunInput
     ): Promise<LiveRtcControlClient.Result> {
         await this.#enqueueCommand(input);
 
@@ -312,7 +312,7 @@ export class LiveRtcControlClient {
         return latest;
     }
 
-    async #enqueueCommand(input: LiveRtcControlClient.ExecuteInput): Promise<void> {
+    async #enqueueCommand(input: LiveRtcControlClient.RunInput): Promise<void> {
         const response = await this.#request.post(
             `${this.#baseUrl}/runs/${encodeURIComponent(input.runId)}/agents/${
                 encodeURIComponent(
@@ -335,10 +335,10 @@ export class LiveRtcControlClient {
         });
     }
 
-    async executeOk(
-        input: LiveRtcControlClient.ExecuteInput
+    async runOk(
+        input: LiveRtcControlClient.RunInput
     ): Promise<LiveRtcControlClient.Result> {
-        const result = await this.executeResult(input);
+        const result = await this.runResult(input);
         expect(
             result.ok,
             `Expected command ${input.commandId} for agent ${input.agentId} to succeed: ${JSON.stringify(result)}`
@@ -496,7 +496,7 @@ export class LiveRtcControlClient {
         agentId: string
     ): Promise<readonly [string, LiveRtcMessageFailureAgentHealth]> {
         try {
-            const health = await this.executeResult({
+            const health = await this.runResult({
                 runId: input.runId,
                 agentId,
                 commandId: `health-message-failure-${safeFileName(input.matrixId)}-${safeFileName(input.agentId)}-${
@@ -590,7 +590,7 @@ export class LiveRtcControlClient {
                 `RTC room refresh for ${input.agent.agentId} exceeded the readiness deadline.`
             );
         }
-        const result = await this.executeResult({
+        const result = await this.runResult({
             runId: input.runId,
             agentId: input.agent.agentId,
             commandId: `health-ready-${input.agent.prefix.toLowerCase()}-${input.suffix}-${attempt}`,
@@ -672,7 +672,7 @@ export class LiveRtcControlClient {
         await expect
             .poll(
                 async () => {
-                    const result = await this.executeResult({
+                    const result = await this.runResult({
                         runId: input.runId,
                         agentId: input.agent.agentId,
                         commandId: `health-absent-${input.agent.prefix.toLowerCase()}-${input.suffix}-${attempt++}`,
@@ -857,7 +857,7 @@ export class LiveRtcControlClient {
     async #readAgentDiagnostics(
         input: LiveRtcControlClient.ReadAgentDiagnosticsInput
     ): Promise<LiveRtcAgentDiagnostics> {
-        const result = await this.executeOk({
+        const result = await this.runOk({
             ...input,
             command: { kind: 'health', includeRtcDiagnostics: true }
         });
@@ -955,7 +955,7 @@ export class LiveRtcControlClient {
         agentId: string
     ): Promise<readonly [string, LiveRtcFailureAgentHealth]> {
         try {
-            const health = await this.executeResult({
+            const health = await this.runResult({
                 runId: input.runId,
                 agentId,
                 commandId: `health-nack-failure-${safeFileName(input.commandId)}-${safeFileName(agentId)}`,
@@ -994,7 +994,7 @@ export class LiveRtcControlClient {
  * alone. The command's enqueue request runs before it under the control request timeout.
  */
 export function resolveLiveRtcResultPollTimeoutMs(
-    input: Pick<LiveRtcControlClient.ExecuteInput, 'command' | 'timeoutMs'>
+    input: Pick<LiveRtcControlClient.RunInput, 'command' | 'timeoutMs'>
 ): number {
     return input.timeoutMs ?? computeCommandResultPollTimeoutMs(input.command, LIVE_RTC_CONTROL_RESULT_POLL_TIMEOUT_MS);
 }

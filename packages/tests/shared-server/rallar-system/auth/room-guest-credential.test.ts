@@ -26,3 +26,29 @@ describe('room guest credentials', () => {
         }
     });
 });
+
+it('keeps a booking identity across rooms and binds each transport bearer to its own seat without revealing the booking proof', async () => {
+    const { toBookingGuestCredential } = await import('@shared-server/rallar-system/auth/credentials/room-guest-credential.ts');
+    const { resolveRoomGuestSeat } = await import('@shared-server/http/room-guest-request.ts');
+    const { createGroupSnapshot } = await import('../group-state/snapshot/group-state-snapshot-test-fixtures.ts');
+    const initial = createGroupSnapshot(1, ['player']);
+    const ref = { applicationId: initial.group.applicationId, workspaceId: initial.group.workspaceId, groupId: initial.group.groupId };
+    const other = { ...ref, groupId: 'other' };
+    const [a, b, foreign, replacement] = await Promise.all([
+        toBookingGuestCredential(ref, secret), toBookingGuestCredential(other, secret),
+        toBookingGuestCredential({ ...ref, applicationId: 'different' }, secret), toBookingGuestCredential(ref, 'd5'.repeat(32))
+    ]);
+    expect(a.clientId).toBe(b.clientId);
+    expect(a.clientId).not.toBe(foreign.clientId);
+    expect(a.clientId).not.toBe(replacement.clientId);
+    expect(a.sessionId).not.toBe(b.sessionId);
+    const decoded = await readRoomGuestCredential(a.accessToken);
+    if (!decoded) throw new Error('Booking admission did not produce a valid credential');
+    const token = Buffer.from(a.accessToken.split('.').at(-1)!, 'base64url').toString('utf8');
+    expect(token.includes(secret)).toBe(false);
+    const member = { ...initial.members.find(m => m.role === 'member')!, principalId: a.clientId };
+    const lease = { admittedAtEpochMs: 0, expiresAtEpochMs: 14_400_000 };
+    expect(resolveRoomGuestSeat(decoded, { ...initial, members: [{ ...member, guestLease: { ...lease, bookingSessionId: a.sessionId } }] }, 200)).toBe('room');
+    expect(resolveRoomGuestSeat(decoded, { ...initial, members: [{ ...member, guestLease: { ...lease, bookingSessionId: b.sessionId } }] }, 200)).toBe('expired');
+    expect(resolveRoomGuestSeat(decoded, { ...initial, members: [{ ...member, guestLease: lease }] }, 200)).toBe('expired');
+});

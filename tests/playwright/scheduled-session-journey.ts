@@ -83,34 +83,41 @@ async function observeUnreservedPreviewChange(host: Page, guest: Page, game: 'ar
     await expect(savedPreview).toHaveCount(0);
 }
 
-export async function scheduledSessionPlayJourney(host: Page, guest: Page, game: 'arena' | 'relic'): Promise<void> {
+export async function scheduledSessionPlayJourney(host: Page, guest: Page, game: 'arena' | 'relic', liveStandby = false): Promise<void> {
     await signInRoomPlayer(host, 'alice', game);
     await signInRoomPlayer(guest, 'bob', game);
-    const session = await scheduleThroughControls(host, 90_000);
+    const session = await scheduleThroughControls(host, liveStandby ? 25_000 : 90_000, { liveStandby });
     await followSessionLink(guest, session.link, game);
     const guestPanel = guest.getByRole('region', { name: 'Scheduled sessions', exact: true });
-    await guestPanel.getByRole('button', { name: 'Reserve a seat', exact: true }).click();
-    await expect(guestPanel.getByRole('article', { name: 'Session details' })).toContainText('Your seat is reserved');
+    if (!liveStandby) {
+        await guestPanel.getByRole('button', { name: 'Reserve a seat', exact: true }).click();
+        await expect(guestPanel.getByRole('article', { name: 'Session details' })).toContainText('Your seat is reserved');
+    }
     for (const page of [host, guest]) {
         const panel = page.getByRole('region', { name: 'Scheduled sessions', exact: true });
         await panel.getByRole('button', { name: 'Enter lobby', exact: true }).click();
         await expect(page.getByText(`Entered ${session.groupId}.`, { exact: true })).toBeVisible({ timeout: 30_000 });
     }
     await prepareRoomPlayers(host, guest, game);
-    expect(Date.now()).toBeLessThan(session.startsAtEpochMs);
     const startButton = game === 'arena'
         ? host.getByRole('button', { name: '1m', exact: true })
         : host.locator('.lobby-begin-btn');
-    await startButton.click();
-    await expect(host.getByText('Wait until the scheduled start time before starting gameplay.', { exact: true }))
-        .toBeVisible();
-    // Server time advances naturally: browser-clock mocking would not prove the authority gate.
-    await expect.poll(() => Date.now(), { timeout: 120_000, intervals: [500] }).toBeGreaterThanOrEqual(
-        session.startsAtEpochMs
-    );
-    // Reaching the instant must not start either game automatically.
+    if (!liveStandby) {
+        expect(Date.now()).toBeLessThan(session.startsAtEpochMs);
+        await startButton.click();
+        await expect(host.getByText('Wait until the scheduled start time before starting gameplay.', { exact: true })).toBeVisible();
+    }
+    await expect.poll(() => Date.now(), { timeout: 120_000, intervals: [500] }).toBeGreaterThanOrEqual(session.startsAtEpochMs);
     await expect(startButton).toBeEnabled();
-    await startAndVerifyRoomPlay(host, guest, game);
+    if (liveStandby) {
+        const [sessionStart] = await Promise.all([
+            host.waitForResponse(response => response.request().method() === 'POST' &&
+                new URL(response.url()).pathname.includes('/groups/' + session.groupId + '/session/requests/') &&
+                response.request().postDataJSON()?.action === 'start-session'),
+            startAndVerifyRoomPlay(host, guest, game)
+        ]);
+        expect(sessionStart.ok()).toBe(true);
+    } else await startAndVerifyRoomPlay(host, guest, game);
     if (game === 'arena') {
         const canvas = guest.getByLabel('AR Eye Hunter gameplay canvas');
         await expect(canvas).toHaveAttribute('data-arena-avatar-count', /^[1-9]\d*$/, { timeout: 20_000 });
@@ -129,7 +136,7 @@ export interface ScheduledSessionDestination {
     readonly startsAtEpochMs: number;
 }
 
-export async function scheduleThroughControls(page: Page, delayMs: number, guestBooking = false): Promise<ScheduledSessionDestination> {
+export async function scheduleThroughControls(page: Page, delayMs: number, options: { guestBooking?: boolean; liveStandby?: boolean } = {}): Promise<ScheduledSessionDestination> {
     const panel = page.getByRole('region', { name: 'Scheduled sessions', exact: true });
     await expect(panel).toBeVisible();
     await panel.getByText('Schedule a session', { exact: true }).click();
@@ -137,7 +144,8 @@ export async function scheduleThroughControls(page: Page, delayMs: number, guest
     await panel.getByLabel('Session name', { exact: true }).fill(`Together ${Date.now()}`);
     await panel.getByLabel('Session start', { exact: true }).fill(start.input);
     await panel.getByLabel('Player seats', { exact: true }).fill('2');
-    if (guestBooking) await panel.getByLabel('Allow guest reservations').check();
+    if (options.liveStandby) await panel.getByLabel('Allow live standby', { exact: true }).check();
+    if (options.guestBooking) await panel.getByLabel('Allow guest reservations').check();
     await panel.getByRole('button', { name: 'Create scheduled session', exact: true }).click();
     const link = panel.getByLabel('Session share link', { exact: true });
     await expect(link).toHaveValue(/#rallar-session\?/);
@@ -166,7 +174,7 @@ interface GuestSessionBookingJourneyInput {
 
 export async function guestSessionBookingJourney({ page, guest, browser, game }: GuestSessionBookingJourneyInput): Promise<void> {
     await signInRoomPlayer(page, 'alice', game);
-    const session = await scheduleThroughControls(page, 300_000, true);
+    const session = await scheduleThroughControls(page, 300_000, { guestBooking: true });
     await guest.goto(session.link);
     if (game === 'arena') await openArenaOperations(guest);
     const booking = guest.getByRole('region', { name: 'Guest reservation' });

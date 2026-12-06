@@ -60,10 +60,10 @@ export namespace LiveRtcBrowserRecording {
 }
 
 export class LiveRtcBrowserRecording {
-    readonly #control: Pick<LiveRtcControlClient, 'executeOk'>;
+    readonly #control: Pick<LiveRtcControlClient, 'runOk'>;
     readonly #lifetimes = new Map<string, LiveRtcBrowserRecording.Lifetime>();
 
-    constructor(control: Pick<LiveRtcControlClient, 'executeOk'>) {
+    constructor(control: Pick<LiveRtcControlClient, 'runOk'>) {
         this.#control = control;
     }
 
@@ -77,7 +77,7 @@ export class LiveRtcBrowserRecording {
         const admitted: LiveRtcBrowserRecording.Lifetime[] = [];
         for (const agent of input.agents) {
             const commandId = `browser-recording-admission-${agent.agentId}`;
-            const result = await this.#control.executeOk({
+            const result = await this.#control.runOk({
                 runId: input.runId,
                 agentId: agent.agentId,
                 commandId,

@@ -30,7 +30,7 @@ interface WaitForCommandResultInput {
     readonly timeout: number;
 }
 
-interface ExecuteOkInput {
+interface RunOkInput {
     readonly request: APIRequestContext;
     readonly runId: string;
     readonly agentId: string;
@@ -74,7 +74,7 @@ async function waitForCommandResult(input: WaitForCommandResultInput): Promise<C
     return latest;
 }
 
-export async function executeOk(input: ExecuteOkInput): Promise<ControlResultEnvelope> {
+export async function runOk(input: RunOkInput): Promise<ControlResultEnvelope> {
     const { request, runId, agentId, commandId, command, timeout } = input;
 
     await enqueueControlCommand({ request, runId, agentId, commandId, command });

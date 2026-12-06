@@ -314,7 +314,7 @@ describe('RallarServerWsRouter', () => {
         expect(socket.sent[0].data.payload.typeId).toBe(AL_CONTROL_NACK_TYPE_ID);
     });
 
-    it('dispatches registered handlers and allows default fanout to be disabled', async () => {
+    it('notifies registered listeners and allows default fanout to be disabled', async () => {
         const { router, socket } = createRouter();
         const handledPayloads: JsonWireValue[] = [];
         router.defineTopic({

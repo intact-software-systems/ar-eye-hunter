@@ -362,9 +362,9 @@ describe('live RTC delivery owner', () => {
 
     it('keeps completed A and B facts when C refuses capture admission without synthesizing a C record', async () => {
         const recording = createCapturingLiveRtcControl('native', 'unavailable');
-        const executeOk = recording.executeOk;
-        vi.spyOn(recording, 'executeOk').mockImplementation(async (input) => {
-            const result = await executeOk(input);
+        const runOk = recording.runOk;
+        vi.spyOn(recording, 'runOk').mockImplementation(async (input) => {
+            const result = await runOk(input);
             if (input.command.kind !== 'rtc.connect' || input.agentId !== 'C') {
                 return result;
             }
@@ -415,12 +415,12 @@ describe('live RTC delivery owner', () => {
     it('preserves completed formation capture facts when a later delivery rejects with its original cause', async () => {
         const recording = createCapturingLiveRtcControl('native', 'unavailable');
         const sendFailure = new Error('The RTC delivery had no route.');
-        const executeOk = recording.executeOk;
-        vi.spyOn(recording, 'executeOk').mockImplementation(async (input) => {
+        const runOk = recording.runOk;
+        vi.spyOn(recording, 'runOk').mockImplementation(async (input) => {
             if (input.command.kind === 'rtc.send') {
                 throw sendFailure;
             }
-            return await executeOk(input);
+            return await runOk(input);
         });
         const outcome = await createLiveRtcDeliveryOperations({ ...config, rtcCaptureMode: 'native' }).runAllDeliveryPermutations({
             control: recording,
@@ -791,7 +791,7 @@ describe('live RTC delivery owner', () => {
             suffix: 'initial',
             readinessScope: 'all'
         });
-        await recording.executeOk({
+        await recording.runOk({
             runId: 'replacement-run',
             agentId: recording.agents[2].agentId,
             commandId: 'close-original-c',
@@ -1155,16 +1155,16 @@ describe('live RTC delivery owner', () => {
         const recording = new RecordingLiveRtcControl();
         const senderFailure = new Error('RTC send had no route');
         const receiverFailure = new Error('Receiver B did not observe the message');
-        const originalExecuteOk = recording.executeOk;
+        const originalRunOk = recording.runOk;
         const deliveryMilestones: string[] = [];
         let rejectReceiverB: (() => void) | undefined;
         let resolveReceiverC: (() => void) | undefined;
-        vi.spyOn(recording, 'executeOk').mockImplementation(async (input) => {
+        vi.spyOn(recording, 'runOk').mockImplementation(async (input) => {
             if (input.command.kind === 'rtc.send') {
                 deliveryMilestones.push('send');
                 throw senderFailure;
             }
-            return await originalExecuteOk(input);
+            return await originalRunOk(input);
         });
         vi.spyOn(recording, 'waitForMessage').mockImplementation(
             async (input) => {
@@ -1312,9 +1312,9 @@ function createCapturingLiveRtcControl(
     nativeAvailability: 'enabled' | 'unavailable'
 ): RecordingLiveRtcControl {
     const recording = new RecordingLiveRtcControl();
-    const executeOk = recording.executeOk;
-    recording.executeOk = async (input): Promise<LiveRtcControlClient.Result> => {
-        const result = await executeOk(input);
+    const runOk = recording.runOk;
+    recording.runOk = async (input): Promise<LiveRtcControlClient.Result> => {
+        const result = await runOk(input);
         if (input.command.kind !== 'rtc.connect') {
             return result;
         }

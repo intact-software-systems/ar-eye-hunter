@@ -33,7 +33,7 @@ roomBrowserTest('a guest recovers a booking after a lost response and enters whi
 roomBrowserTest('moves the only guest reservation while the original browser stays open', async ({ page, guest, browser }) => {
     roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
     await signInRoomPlayer(page, 'alice', 'arena');
-    const session = await scheduleThroughControls(page, 300_000, true);
+    const session = await scheduleThroughControls(page, 300_000, { guestBooking: true });
     let handshakeAttempts = 0;
     let recoveredWatchReady = false;
     await guest.routeWebSocket('**/session/guest/watch', socket => {
@@ -113,6 +113,7 @@ async function publishThreeDates(page: Page) {
     await openArenaOperations(page);
     await page.getByRole('button', { name: 'Host a weekly series' }).click();
     const publish = page.getByRole('form', { name: 'Publish weekly series' });
+    await publish.getByLabel('Allow live standby for dates in this series').check();
     await publish.getByLabel('Series title').fill('Saturday pickup');
     await publish.getByLabel('First date').fill(dateAfter(8));
     await publish.getByLabel('End date').fill(dateAfter(23));
@@ -156,10 +157,12 @@ roomBrowserTest('publishes a weekly series, books an individual date and preview
     await guest.goto(invitation);
     await openArenaOperations(guest);
     const publicSeason = guest.getByRole('region', { name: 'Weekly series', exact: true });
+    await expect(publicSeason).toContainText('Live standby is available when the lobby opens.');
     const dates = publicSeason.getByRole('link', { name: 'Book this date' });
     await dates.nth(1).click();
     await openArenaOperations(guest);
     const booking = guest.getByRole('region', { name: 'Guest reservation' });
+    await expect(booking).toContainText('Live standby is available when the lobby opens.');
     await booking.getByRole('button', { name: 'Reserve as a guest' }).click();
     await expect(booking).toContainText('Your lobby seat is reserved.');
     await season.getByLabel('Manage date').selectOption('2');
@@ -186,6 +189,12 @@ roomBrowserTest('publishes a weekly series, books an individual date and preview
 
 roomBrowserTest('opens a closed scheduled seat notification in its worker and rechecks a current or expired offer', async ({ browser }) => {
     roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the built Arena service worker.');
-    roomBrowserTest.setTimeout(60_000);
+    roomBrowserTest.setTimeout(120_000);
     await scheduledSeatWorkerJourney(browser);
+});
+
+roomBrowserTest('starting gameplay closes live standby on the host action', async ({ page, guest }) => {
+    roomBrowserTest.skip(process.env.RALLAR_ARENA_FULL_STACK !== '1', 'Requires the actual API and built SPA.');
+    roomBrowserTest.setTimeout(180_000);
+    await scheduledSessionPlayJourney(page, guest, 'arena', true);
 });

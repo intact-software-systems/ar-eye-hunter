@@ -1710,7 +1710,7 @@ command-schema fields.
 evaluates it and a control-dispatched recipe carrying it would validate green
 while asserting nothing. The `RallarBlackBoxTestRtcSendCommand.expect`
 TypeScript field exists only for the in-process black-box-runner adapter,
-which calls `runtime.execute` directly and records runner-side expectations.
+which calls `runtime.run` directly and records runner-side expectations.
 Distributed delivery expectations belong in `wait` and `assert` commands.
 
 A typed `messages.rtc` send fails its `rtc.send` on a handle that ends `rejected`, `failed`, `expired`, `cancelled`

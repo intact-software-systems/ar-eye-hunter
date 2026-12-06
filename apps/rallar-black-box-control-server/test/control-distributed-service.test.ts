@@ -60,12 +60,12 @@ function createCaptureIntentTestRuntime(options: CreateRallarBlackBoxTestRuntime
         cleanup: options.cleanup,
         readAlmUsage: options.readAlmUsage,
         readCongestionCounters: options.readCongestionCounters,
-        commandExecutor: (command, context) => {
+        commandRunner: (command, context) => {
             if (command.kind === 'rtc.connect') {
                 const capture = resolveRtcCaptureConfiguration({ ...context.rtcCapture, sinkAvailable: false });
                 captureConsumptions.push(capture);
             }
-            return options.commandExecutor?.(command, context);
+            return options.commandRunner?.(command, context);
         }
     });
     Object.defineProperty(runtime, 'rtcCaptureSupport', {
@@ -92,7 +92,7 @@ test('distributed run Off reaches both role invocations but an intent-only execu
         const connections: RallarBlackBoxTestCommandContext[] = [];
         const runtime = createCaptureIntentTestRuntime({
             now: () => 1_000,
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind === 'rtc.connect') {
                     connections.push(context);
                     return { status: 'ok', value: { connected: true } };
@@ -148,7 +148,7 @@ test('distributed run Off reaches both role invocations but an intent-only execu
         const decoded = parseControlServerMessage(JSON.stringify(commands[0]), { runId: 'run-1', agentId });
         assert(decoded.ok);
         expect(decoded.envelope.command.kind).toEqual('recipe.load');
-        const result = await runtime.execute({ ...decoded.envelope.command, commandId: decoded.envelope.commandId });
+        const result = await runtime.run({ ...decoded.envelope.command, commandId: decoded.envelope.commandId });
         expect(result.ok).toEqual(true);
         const received = service.receiveClientEnvelope({
             kind: 'result',
@@ -173,7 +173,7 @@ test('distributed run Off reaches both role invocations but an intent-only execu
         const command = decoded.envelope.command;
         assert(command.kind === 'recipe.run');
         expect(command.recipe).toEqual(manifest.recipes[agentId === 'agent-1' ? 0 : 1].recipe);
-        const result = await runtime.execute({ ...command, commandId: decoded.envelope.commandId });
+        const result = await runtime.run({ ...command, commandId: decoded.envelope.commandId });
         expect(result.ok).toEqual(true);
         assert(isJsonRecordValue(result.value));
         assert(isJsonRecordValue(result.value.invocation));
@@ -246,7 +246,7 @@ for (
             const connections: RallarBlackBoxTestCommandContext[] = [];
             const runtime = createCaptureIntentTestRuntime({
                 now: () => now,
-                commandExecutor: (command, context) => {
+                commandRunner: (command, context) => {
                     if (command.kind === 'rtc.connect') {
                         connections.push(context);
                         return { status: 'ok', value: { connected: true } };
@@ -261,7 +261,7 @@ for (
                 commands: [{ kind: 'rtc.connect' as const, commandId: 'variant-connect' }]
             };
             if (start.referenceOnly) {
-                const loaded = await runtime.execute({ kind: 'recipe.load', commandId: 'admit-reference-body', recipe });
+                const loaded = await runtime.run({ kind: 'recipe.load', commandId: 'admit-reference-body', recipe });
                 expect(loaded.ok).toEqual(true);
                 const loadedBody = decodeJsonValue(runtime.state().loadedRecipe);
                 expect(loadedBody).toEqual(recipe);
@@ -304,7 +304,7 @@ for (
                             expect(command.rtcCaptureMode).toEqual(capture.expected);
                             expect(Object.hasOwn(command, 'rtcCaptureMode')).toEqual(capture.mode !== undefined);
                         }
-                        const result = await runtime.execute({ ...command, commandId: decoded.envelope.commandId });
+                        const result = await runtime.run({ ...command, commandId: decoded.envelope.commandId });
                         expect(result.ok).toEqual(true);
                         if (result.kind === 'recipe.run') {
                             assert(isJsonRecordValue(result.value));
@@ -1228,7 +1228,7 @@ for (const startMode of ['manual', 'auto-after-ready', 'scheduled'] as const) {
                 assert(envelope.agentId);
                 const runtime = runtimes.get(envelope.agentId);
                 assert(runtime);
-                const result = await runtime.execute({ ...envelope.command, commandId: envelope.commandId });
+                const result = await runtime.run({ ...envelope.command, commandId: envelope.commandId });
                 expect(result.ok).toEqual(true);
                 expect(
                     service.receiveClientEnvelope({

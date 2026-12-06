@@ -19,7 +19,7 @@ import {
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 
 import type {
-    RallarServerWsHandler,
+    RallarServerWsListener,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
@@ -76,24 +76,21 @@ export function installRallarCrdtWsTopics(
     definitions.forEach((definition) => ws.defineTopic(definition));
 
     const shouldInstallHandlers = options.onAcceptedEnvelope || options.logRepository || options.mutationIngress;
-    const unsubscribes = shouldInstallHandlers
-        ? definitions.map((definition) =>
+    if (shouldInstallHandlers) {
+        definitions.forEach((definition) =>
             ws.on(
                 {
                     topicId: definition.topicId,
                     typeId: definition.typeId
                 },
-                createAcceptedEnvelopeHandler(options)
+                createAcceptedEnvelopeListener(options)
             )
-        )
-        : [];
+        );
+    }
 
     return {
         topicIds: [RALLAR_CRDT_ROOM_TOPIC_ID, RALLAR_CRDT_APP_TOPIC_ID],
-        definitions,
-        unsubscribeHandlers: () => {
-            unsubscribes.forEach((unsubscribe) => unsubscribe());
-        }
+        definitions
     };
 }
 
@@ -145,9 +142,9 @@ function createRallarCrdtTopicDefinition(
     };
 }
 
-function createAcceptedEnvelopeHandler(
+function createAcceptedEnvelopeListener(
     options: RallarCrdtServerTopicBridgeOptions
-): RallarServerWsHandler<JsonWireValue> {
+): RallarServerWsListener<JsonWireValue> {
     return async (message, context) => {
         const kind = toEnvelopeKind(message.raw.payload.typeId);
         if (!kind) {
@@ -260,7 +257,7 @@ function toAcceptedEnvelope<K extends RallarCrdtServerEnvelopeKind>(
     message: RallarServerWsMessage<RallarServerWsPayload>,
     context: RallarServerWsMessageContext
 ): RallarCrdtAcceptedEnvelopeByKind<K> {
-    // The topic router invokes this handler only after validating the payload for this type ID.
+    // The topic router invokes this listener only after validating the payload for this type ID.
     return {
         kind,
         envelope: message.payload as RallarCrdtEnvelopeByKind[K],

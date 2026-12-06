@@ -97,7 +97,7 @@ describe('ALM durable reload specimens', () => {
             topic: 'typed',
             payload: { data: { msgId: 'another-carrier', payload: { marker: 'delivery-reload', carrier: 'unrelated-carrier' } } }
         });
-        expect((await unrelatedRuntime.execute({ ...receive, timeoutMs: 1 })).ok).toBe(false);
+        expect((await unrelatedRuntime.run({ ...receive, timeoutMs: 1 })).ok).toBe(false);
         const runtime = createDefaultRallarBlackBoxTestRuntime({ sleep: async () => {} });
         writeAlmCellStartEvents(runtime, [receive]);
         runtime.recordEvent({
@@ -106,8 +106,8 @@ describe('ALM durable reload specimens', () => {
             topic: 'typed',
             payload: { data: { msgId: 'escaped-original', payload: { marker: 'delivery-reload', carrier } } }
         });
-        expect((await runtime.execute(absence)).error?.code).toBe('RALLAR_BLACK_BOX_WAIT_ABSENCE_VIOLATED');
-        expect((await runtime.execute(receive)).value).toMatchObject({ event: { payload: { data: { msgId: 'escaped-original' } } } });
+        expect((await runtime.run(absence)).error?.code).toBe('RALLAR_BLACK_BOX_WAIT_ABSENCE_VIOLATED');
+        expect((await runtime.run(receive)).value).toMatchObject({ event: { payload: { data: { msgId: 'escaped-original' } } } });
 
         const evidence = prefix.filter((command) => command.kind === 'messages.observe' || command.kind === 'assert' || command.kind === 'storage.counters');
         for (
@@ -119,35 +119,35 @@ describe('ALM durable reload specimens', () => {
             ]
         ) {
             const invalidRuntime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) =>
+                commandRunner: (command) =>
                     command.kind === 'messages.observe'
                         ? { status: 'ok', value: observation }
                         : command.kind === 'storage.counters'
                         ? { status: 'ok', value: { total: 2, byOwner: { 'al-admission': 1, 'al-work': 1 }, byKind: { write: 1, 'work-read': 1 } } }
                         : undefined
             });
-            const outcome = await invalidRuntime.execute({ kind: 'recipe.run', recipe: { ...sender, commands: evidence } });
+            const outcome = await invalidRuntime.run({ kind: 'recipe.run', recipe: { ...sender, commands: evidence } });
             expect(outcome.ok, JSON.stringify(observation)).toBe(observation.state === 'accepted' && observation.enqueued && !observation.submitted);
         }
         for (const byKind of [{ read: 2 }, { write: 0, 'work-write': 1 }]) {
             const storageRuntime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) =>
+                commandRunner: (command) =>
                     command.kind === 'messages.observe'
                         ? { status: 'ok', value: { state: 'accepted', enqueued: true, submitted: false } }
                         : command.kind === 'storage.counters'
                         ? { status: 'ok', value: { total: 2, byOwner: { 'al-admission': 1, 'al-work': 1 }, byKind } }
                         : undefined
             });
-            expect((await storageRuntime.execute({ kind: 'recipe.run', recipe: { ...sender, commands: evidence } })).ok, JSON.stringify(byKind)).toBe(false);
+            expect((await storageRuntime.run({ kind: 'recipe.run', recipe: { ...sender, commands: evidence } })).ok, JSON.stringify(byKind)).toBe(false);
         }
         const oldHandle = sender.commands.find((command) => command.kind === 'messages.observe' && command.state.includes('unobservable'));
         expect(oldHandle).toMatchObject({ handleId: sends[0].handleId });
         const suffixEvidence = sender.commands.slice(reloadIndex + 1).filter((command) => command.kind === 'messages.observe' || command.kind === 'assert');
         for (const state of ['queued', 'unobservable']) {
             const restoredRuntime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: { state } } : undefined
+                commandRunner: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: { state } } : undefined
             });
-            expect((await restoredRuntime.execute({ kind: 'recipe.run', recipe: { ...sender, commands: suffixEvidence } })).ok).toBe(state === 'unobservable');
+            expect((await restoredRuntime.run({ kind: 'recipe.run', recipe: { ...sender, commands: suffixEvidence } })).ok).toBe(state === 'unobservable');
         }
     });
 });

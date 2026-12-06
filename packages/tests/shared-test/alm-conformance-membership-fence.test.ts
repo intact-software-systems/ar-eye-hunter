@@ -181,7 +181,7 @@ describe('fenced-delivery', () => {
         const recipientB = requireRecipientB(findScenario(toConformanceInput('rtc'), 'fenced-delivery'));
         const run = async (rosterVersion: number) => {
             const runtime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) =>
+                commandRunner: (command) =>
                     command.kind === 'http.request'
                         ? { status: 'ok', value: { status: 200, body: { group: { rosterVersion: 4 } } } }
                         : undefined
@@ -204,7 +204,7 @@ describe('fenced-delivery', () => {
             });
             // A shortened wait: the arrival is already on the log, so only a mismatch spends the budget.
             const tail = [findCommand(recipientB, 'read-roster'), { ...findCommand(recipientB, 'roster-stamp'), timeoutMs: 50 }];
-            return (await runtime.execute({ kind: 'recipe.run', recipe: { ...recipientB, commands: tail } })).ok;
+            return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipientB, commands: tail } })).ok;
         };
 
         expect(await run(4)).toBe(true);
@@ -434,7 +434,7 @@ describe('fenced-rejection', () => {
         const from = sender.commands.findIndex((command) => command.commandId === `${sender.recipeId}-observe-rejected-1`);
         const readTail = async (reason: string) => {
             const runtime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) =>
+                commandRunner: (command) =>
                     command.kind === 'messages.observe'
                         ? {
                             status: 'ok',
@@ -447,7 +447,7 @@ describe('fenced-rejection', () => {
                         : undefined
             });
             const tail = { ...sender, commands: sender.commands.slice(from, -1) };
-            return (await runtime.execute({ kind: 'recipe.run', recipe: tail })).ok;
+            return (await runtime.run({ kind: 'recipe.run', recipe: tail })).ok;
         };
 
         expect(await readTail('membership-fenced')).toBe(true);

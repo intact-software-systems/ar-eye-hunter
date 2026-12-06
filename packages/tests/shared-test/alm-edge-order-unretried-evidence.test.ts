@@ -209,7 +209,7 @@ async function runReceiverEvidence(pace: SendPace, arrivalOrder: readonly number
         setTimeout(() => runtime.receiveRallarBrowserEvent(event), PAGE_OFFSET_MS + atMs);
     }
     const commands = cell.receiver.commands.filter((command) => command.kind === 'wait' || command.kind === 'messages.received');
-    const result = runtime.execute({ kind: 'recipe.run', recipe: { ...cell.receiver, commands } });
+    const result = runtime.run({ kind: 'recipe.run', recipe: { ...cell.receiver, commands } });
     await vi.runAllTimersAsync();
     const { failures } = runtime.state();
     const firstFailedClaim = failures[0]?.commandId?.slice(cell.receiver.recipeId.length + 1) ?? null;

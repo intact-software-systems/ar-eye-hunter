@@ -15,7 +15,7 @@ import {
 } from '@shared/rallar-game/mod.ts';
 import type { JsonWireValue } from '../rallar-system/protocol/json-wire-identity.ts';
 import type {
-    RallarServerWsHandler,
+    RallarServerWsListener,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
@@ -29,7 +29,7 @@ export interface RallarGameAuthorityServerWsFacade {
     defineTopic<T extends RallarServerWsPayload>(definition: RallarServerWsTopicDefinition<T>): void;
     on<T extends RallarServerWsPayload>(
         selector: RallarServerWsSelector,
-        handler: RallarServerWsHandler<T>
+        listener: RallarServerWsListener<T>
     ): () => boolean;
     publish(
         input: RallarServerWsPublishInputDto

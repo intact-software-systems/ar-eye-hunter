@@ -191,7 +191,7 @@ export type RallarServerWsPublishAudienceReader = (
     input: RallarServerWsPublishAudienceInputDto
 ) => Promise<Either<RoomPublicationAdmission.Refusal, RallarServerWsRoomAudience> | undefined>;
 
-export type RallarServerWsHandler<T extends RallarServerWsPayload> = (
+export type RallarServerWsListener<T extends RallarServerWsPayload> = (
     message: RallarServerWsMessage<T>,
     context: RallarServerWsMessageContext
 ) => void | Promise<void>;

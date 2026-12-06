@@ -682,7 +682,7 @@ function createFakeGameAuthorityWebSocket(
         },
         on<T extends RallarServerWsPayload>(
             selector: RallarServerWsSelector,
-            handler: (
+            listener: (
                 message: RallarServerWsMessage<T>,
                 context: RallarServerWsMessageContext
             ) => void | Promise<void>
@@ -690,7 +690,7 @@ function createFakeGameAuthorityWebSocket(
             const subscription: HandlerSubscription = {
                 selector,
                 invoke(message, context) {
-                    return handler(
+                    return listener(
                         { ...message, payload: message.payload as T },
                         context
                     );

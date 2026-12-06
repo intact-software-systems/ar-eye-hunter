@@ -22,7 +22,7 @@ const realAppendFile = realFsPromises.appendFile;
 test('durable receipt requires storage and exact complete results on disk', async () => {
     const identity = { runId: 'durable', agentId: 'agent' };
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const result = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+    const result = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
     const envelope = { kind: 'result' as const, protocolVersion: 1 as const, ...identity, commandId: result.commandId, ok: result.ok, result };
     const missing = new ControlArtifactRecorder({
         timers: createDefaultTimers(),
@@ -57,7 +57,7 @@ test('failed disk writes cannot become receipts after a later successful append'
     const storageDir = await mkdtemp(join(tmpdir(), 'rallar-black-box-'));
     const identity = { runId: 'failed-disk', agentId: 'agent' };
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const result = await runtime.execute({ kind: 'health', commandId: 'never-release' }, identity);
+    const result = await runtime.run({ kind: 'health', commandId: 'never-release' }, identity);
     const envelope = { kind: 'result' as const, protocolVersion: 1 as const, ...identity, commandId: result.commandId, ok: result.ok, result };
     const recorder = new ControlArtifactRecorder({
         timers: createDefaultTimers(),
@@ -91,7 +91,7 @@ test('nested root capture binds every retained child and preserves complete even
         commandSnapshots: { snapshotCommand: () => undefined }
     });
     try {
-        const result = await runtime.execute({ kind: 'loop', commandId: 'loop', count: 3, commands: [{ kind: 'health' }] }, identity);
+        const result = await runtime.run({ kind: 'loop', commandId: 'loop', count: 3, commands: [{ kind: 'health' }] }, identity);
         const envelope = { kind: 'result' as const, protocolVersion: 1 as const, ...identity, commandId: result.commandId, ok: result.ok, result };
         for (const event of runtime.state().events) {
             await recorder.record({ kind: 'event', protocolVersion: 1, ...identity, atEpochMs: event.atEpochMs, payload: event });
@@ -124,13 +124,13 @@ test('receipt selection keeps reused root IDs scoped to the latest reset generat
     });
     try {
         for (let generation = 0; generation < 2; generation += 1) {
-            const result = await runtime.execute({ kind: 'health', commandId: 'same' }, identity);
+            const result = await runtime.run({ kind: 'health', commandId: 'same' }, identity);
             await recorder.record({ kind: 'result', protocolVersion: 1, ...identity, commandId: 'same', ok: result.ok, result });
             const receipts = await recorder.readResultReceipts(identity, ['same']);
             expect(receipts.right?.length).toEqual(1);
             expect(receipts.right?.[0].capture.generation).toEqual(generation);
             expect((await runtime.releaseResults({ ...identity, requestId: `release-${generation}`, receipts: receipts.right! })).status).toEqual('released');
-            await runtime.execute({ kind: 'reset', commandId: `reset-${generation}` }, identity);
+            await runtime.run({ kind: 'reset', commandId: `reset-${generation}` }, identity);
         }
     }
     finally {
@@ -141,7 +141,7 @@ test('receipt selection keeps reused root IDs scoped to the latest reset generat
 test('a 50-agent result above the retention node budget is certified and released end to end', async () => {
     const storageDir = await mkdtemp(join(tmpdir(), 'rallar-black-box-'));
     const identity = { runId: 'fifty-agent', agentId: 'director' };
-    const runtime = createDefaultRallarBlackBoxTestRuntime({ commandExecutor: () => ({ status: 'ok', value: createFiftyAgentDirectorValue() }) });
+    const runtime = createDefaultRallarBlackBoxTestRuntime({ commandRunner: () => ({ status: 'ok', value: createFiftyAgentDirectorValue() }) });
     const recorder = new ControlArtifactRecorder({
         timers: createDefaultTimers(),
         config: DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG,
@@ -149,7 +149,7 @@ test('a 50-agent result above the retention node budget is certified and release
         commandSnapshots: { snapshotCommand: () => undefined }
     });
     try {
-        const result = await runtime.execute({ kind: 'health', commandId: 'director' }, identity);
+        const result = await runtime.run({ kind: 'health', commandId: 'director' }, identity);
         // The fixture must exceed the retention canonicalizer's node budget, or the test proves nothing.
         expect(toRetentionLimitBreach(result)).toEqual('canonicalNodes');
         const recorded = await recorder.record({ kind: 'result', protocolVersion: 1, ...identity, commandId: result.commandId, ok: result.ok, result });
@@ -172,7 +172,7 @@ test('a result beyond its capture budget is persisted in full but never certifie
     const storageDir = await mkdtemp(join(tmpdir(), 'rallar-black-box-'));
     const identity = { runId: 'large', agentId: 'agent' };
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: () => ({ status: 'ok', value: 'x'.repeat(RESULT_CAPTURE_LIMITS.stringCharacters + 1) })
+        commandRunner: () => ({ status: 'ok', value: 'x'.repeat(RESULT_CAPTURE_LIMITS.stringCharacters + 1) })
     });
     const recorder = new ControlArtifactRecorder({
         timers: createDefaultTimers(),
@@ -181,7 +181,7 @@ test('a result beyond its capture budget is persisted in full but never certifie
         commandSnapshots: { snapshotCommand: () => undefined }
     });
     try {
-        const result = await runtime.execute({ kind: 'health', commandId: 'large' }, identity);
+        const result = await runtime.run({ kind: 'health', commandId: 'large' }, identity);
         const recorded = await recorder.record({ kind: 'result', protocolVersion: 1, ...identity, commandId: result.commandId, ok: result.ok, result });
         expect(recorded.left).toEqual(`Result capture exceeded the stringCharacters bound of ${RESULT_CAPTURE_LIMITS.stringCharacters}.`);
         const stored = JSON.parse(await readFile(`${storageDir}/runs/large/results.jsonl`, 'utf8'));
@@ -198,7 +198,7 @@ test('batched capture acknowledges only after flush and rejects release after ov
     const timers = createManualTimers(0);
     const identity = { runId: 'batched-release', agentId: 'agent' };
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const result = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+    const result = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
     const envelope = { kind: 'result' as const, protocolVersion: 1 as const, ...identity, commandId: result.commandId, ok: result.ok, result };
     const recorder = new ControlArtifactRecorder({
         storageDir,
@@ -239,7 +239,7 @@ test('overflow during receipt persistence prevents a successful capture acknowle
     const timers = createManualTimers(0);
     const identity = { runId: 'receipt-race', agentId: 'agent' };
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const result = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+    const result = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
     const recorder = new ControlArtifactRecorder({
         storageDir,
         commandSnapshots: { snapshotCommand: () => undefined },

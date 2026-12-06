@@ -43,7 +43,7 @@ export function computeSessionInterestEffect(mutation: GroupSessionMutation): Ru
         };
     }
     if (
-        !['reserve', 'wait', 'accept-offer', 'reconfirm', 'redeem-transfer'].includes(command.input.action) ||
+        !['reserve', 'wait', 'accept-offer', 'accept-standby', 'confirm-standby', 'reconfirm', 'redeem-transfer'].includes(command.input.action) ||
         (intent?.value.reviewedScheduleRevision === schedule.revision && !intent.value.transferred)
     ) {
         return null;

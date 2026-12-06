@@ -2,9 +2,9 @@ import type { ControlClientIdentity, ControlCommandEnvelope } from '../control-p
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestCommandOutcome,
-    RallarBlackBoxTestExecutionInput,
     RallarBlackBoxTestRecipe,
-    RallarBlackBoxTestRecipeRunCommand
+    RallarBlackBoxTestRecipeRunCommand,
+    RallarBlackBoxTestRunInput
 } from '../rallar-black-box-test-contracts.ts';
 import {
     isSameEventHistoryPolicy,
@@ -126,16 +126,16 @@ export function snapshotAdmittedRecipeCommand(
     );
 }
 
-/** Own finite admission facts before command-ID or executor callbacks can change caller data. */
+/** Own finite admission facts before command-ID or command runner callbacks can change caller data. */
 export interface RecipeExecutionAdmissionSnapshot {
     readonly controlIdentity: ControlClientIdentity | undefined;
-    readonly eventHistorySelection: RallarBlackBoxTestExecutionInput['eventHistorySelection'];
+    readonly eventHistorySelection: RallarBlackBoxTestRunInput['eventHistorySelection'];
     readonly recipeExecution: ControlCommandEnvelope['recipeExecution'];
 }
 
-export function snapshotExecutionInput(
+export function snapshotRunInput(
     controlIdentity: ControlClientIdentity | undefined,
-    input: RallarBlackBoxTestExecutionInput
+    input: RallarBlackBoxTestRunInput
 ): RecipeExecutionAdmissionSnapshot {
     return Object.freeze({
         controlIdentity: controlIdentity && Object.freeze({ ...controlIdentity }),

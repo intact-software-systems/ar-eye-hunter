@@ -50,3 +50,24 @@ describe('scheduled-session read boundary', () => {
         expect(() => decodeGroupSessionPage(value)).toThrow(TypeError);
     });
 });
+
+it('decodes a private live offer and its accepted entry deadline, including after standby closes', () => {
+    const previousSeatRoom = { ...preview.roomRef, groupId: 'other' };
+    const offered = { ...preview, standbyOpen: true, participation: 'standby-offered', previousSeatRoom,
+        offer: { revision: 4, expiresAtEpochMs: 2_000 } };
+    const accepted = { ...preview, standbyOpen: false, participation: 'standby-accepted', entryByEpochMs: 8_000 };
+    expect(decodeGroupSessionPreview(offered)).toEqual(offered);
+    expect(decodeGroupSessionPreview(accepted)).toEqual(accepted);
+    expect(() => decodeGroupSessionPreview({ ...accepted, previousSeatRoom })).toThrow();
+    expect(() => decodeGroupSessionPreview({ ...offered, previousSeatRoom: { ...previousSeatRoom, workspaceId: 'other' } })).toThrow();
+    expect(() => decodeGroupSessionPreview({ ...accepted, entryByEpochMs: undefined })).toThrow();
+});
+
+it('fences live seat acceptance and queue switching to the room the participant reviewed', async () => {
+    const { assertGroupSessionChange } = await import('@shared/api/group-sessions/group-session-schedule.ts');
+    const change = { expectedScheduleRevision: 1, startsAtEpochMs: null };
+    expect(() => assertGroupSessionChange({ ...change, action: 'accept-standby', offerRevision: 2, previousSeatRoom: preview.roomRef })).not.toThrow();
+    expect(() => assertGroupSessionChange({ ...change, action: 'confirm-standby', previousStandbyRoom: preview.roomRef })).not.toThrow();
+    expect(() => assertGroupSessionChange({ ...change, action: 'accept-standby' })).toThrow();
+    expect(() => assertGroupSessionChange({ ...change, action: 'confirm-standby', previousSeatRoom: preview.roomRef })).toThrow();
+});

@@ -27,7 +27,7 @@ import {
     readFullStackConfig
 } from '../full-stack-helpers.ts';
 import { RESTORED_SESSION_LIFETIME_MS } from '../restored-session-lifetime-ms.ts';
-import { executeOk } from './distributed-control.ts';
+import { runOk } from './distributed-control.ts';
 
 type ProviderUnderTest = 'simulated' | 'browser-rallar';
 
@@ -390,7 +390,7 @@ export function scriptedControlResult(
 async function configureAgentForDistributedGroup(input: ConfigureAgentForDistributedGroupInput): Promise<void> {
     const { request, runId, agent, provider, group, suffix } = input;
 
-    await executeOk({
+    await runOk({
         request,
         runId,
         agentId: agent.agentId,
@@ -469,7 +469,7 @@ export async function setupGroupMembership(
             },
             timeoutMs: DISTRIBUTED_GROUP_REQUEST_TIMEOUT_MS
         };
-        const joinResult = await executeOk({
+        const joinResult = await runOk({
             request,
             runId,
             agentId: member.agentId,
@@ -543,7 +543,7 @@ async function createDistributedGroup(
     input: SetupGroupMembershipInput
 ): Promise<void> {
     const command = toGroupCreationCommand(input);
-    const createResult = await executeOk({
+    const createResult = await runOk({
         request,
         runId,
         agentId: input.owner.agentId,

@@ -9,8 +9,8 @@ import { takeAgentDispatchableCommands } from '../../../../apps/rallar-black-box
 import {
     createCaptureApplicationRuntime,
     createCaptureController,
-    executeSerializedControllerCommand,
-    installCaptureApplicationTestEnvironment
+    installCaptureApplicationTestEnvironment,
+    runSerializedControllerCommand
 } from './capture-application-test-runtime.ts';
 
 installCaptureApplicationTestEnvironment();
@@ -98,7 +98,7 @@ describe('recipe result depth admission', () => {
             if (dispatch === undefined) {
                 throw new Error('Boundary recipe was not dispatched.');
             }
-            const { result, envelope } = await executeSerializedControllerCommand(runtime, dispatch);
+            const { result, envelope } = await runSerializedControllerCommand(runtime, dispatch);
             expect(result.ok).toBe(true);
             const overDepthEnvelope = structuredClone(envelope);
             if (overDepthEnvelope.result === undefined) {

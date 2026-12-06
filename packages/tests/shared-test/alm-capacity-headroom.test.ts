@@ -72,7 +72,7 @@ describe('capacity fixture available headroom', () => {
             );
             const firstSend = scenario.sender.commands.findIndex((command) => command.kind === 'messages.send');
             for (const command of scenario.sender.commands.slice(reconnect + 1, firstSend)) {
-                expect((await fixture.runtime.execute(command)).ok).toBe(true);
+                expect((await fixture.runtime.run(command)).ok).toBe(true);
             }
             expect(fixture.now()).toBeGreaterThanOrEqual(33_000);
             const admissions = [1, 2, 3].map((index) =>
@@ -97,7 +97,7 @@ describe('capacity fixture available headroom', () => {
         const firstSend = scenario.sender.commands.findIndex((command) => command.kind === 'messages.send');
         const results = [];
         for (const command of scenario.sender.commands.slice(reconnect + 1, firstSend)) {
-            results.push(await fixture.runtime.execute(command));
+            results.push(await fixture.runtime.run(command));
         }
         expect(results.some((result) => !result.ok)).toBe(true);
         expect(fixture.now()).toBeLessThanOrEqual(62_000);

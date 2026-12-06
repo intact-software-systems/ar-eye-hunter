@@ -333,7 +333,7 @@ test('two real runtimes pass one recipe barrier through the control service', as
     const stop = bridgeBarrierEvents(service, agents);
     try {
         const results = await Promise.all(
-            agents.map(({ agentId, runtime }) => runtime.execute({ kind: 'barrier', commandId: `${agentId}-armed`, barrierId: BARRIER_ID, timeoutMs: 5_000 }))
+            agents.map(({ agentId, runtime }) => runtime.run({ kind: 'barrier', commandId: `${agentId}-armed`, barrierId: BARRIER_ID, timeoutMs: 5_000 }))
         );
 
         expect(results.map((result) => [result.ok, result.value])).toEqual([

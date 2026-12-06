@@ -22,7 +22,7 @@ describe('rallar-bb runtime evidence', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'wait',
             commandId: 'wait-position-now',
             timeoutMs: 100,
@@ -50,7 +50,7 @@ describe('rallar-bb runtime evidence', () => {
 
     it('waits for future runtime events with payload contains matches', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const wait = runtime.execute({
+        const wait = runtime.run({
             kind: 'wait',
             commandId: 'wait-position-future',
             timeoutMs: 200,
@@ -87,7 +87,7 @@ describe('rallar-bb runtime evidence', () => {
     it('fails wait commands when the requested evidence times out', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'wait',
             commandId: 'wait-timeout',
             timeoutMs: 5,
@@ -105,7 +105,7 @@ describe('rallar-bb runtime evidence', () => {
 
     it('cancels pending wait commands when recipe cancellation is requested', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const wait = runtime.execute({
+        const wait = runtime.run({
             kind: 'wait',
             commandId: 'wait-cancelled',
             timeoutMs: 200,
@@ -116,7 +116,7 @@ describe('rallar-bb runtime evidence', () => {
         });
 
         await timers.setTimeout(10);
-        await runtime.execute({
+        await runtime.run({
             kind: 'recipe.cancel',
             commandId: 'cancel-wait',
             reason: 'operator requested stop'
@@ -131,7 +131,7 @@ describe('rallar-bb runtime evidence', () => {
     it('redacts matched wait events in command results', async () => {
         const runtime = createDeterministicRuntime();
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-wait-redaction',
             config: {
@@ -150,7 +150,7 @@ describe('rallar-bb runtime evidence', () => {
                 }
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'wait',
             commandId: 'wait-secure-message',
             match: {
@@ -182,7 +182,7 @@ describe('rallar-bb runtime evidence', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'assert',
             commandId: 'assert-message-count',
             source: 'state.messages.length',
@@ -203,7 +203,7 @@ describe('rallar-bb runtime evidence', () => {
     it('fails assert commands with redacted actual and expected details', async () => {
         const runtime = createDeterministicRuntime();
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-assert-redaction',
             config: {
@@ -222,7 +222,7 @@ describe('rallar-bb runtime evidence', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'assert',
             commandId: 'assert-secret-message',
             source: 'messages.0.payload.data.text',
@@ -247,7 +247,7 @@ describe('rallar-bb runtime evidence', () => {
     it('asserts missing paths with the exists operator', async () => {
         const runtime = createDeterministicRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'assert',
             commandId: 'assert-missing-path',
             source: 'config.rallar.missingToken',
@@ -265,7 +265,7 @@ describe('rallar-bb runtime evidence', () => {
     it('fails non-exists assertions for missing paths', async () => {
         const runtime = createDeterministicRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'assert',
             commandId: 'assert-missing-equals',
             source: 'state.messages.0.payload.data.topic',
@@ -294,21 +294,21 @@ describe('rallar-bb runtime evidence', () => {
                 }
             }
         });
-        const nestedResult = await runtime.execute({
+        const nestedResult = await runtime.run({
             kind: 'assert',
             commandId: 'assert-nested-position',
             source: 'recentMessages.0.payload.data.position.x',
             operator: 'lte',
             expected: 5
         });
-        const lastResult = await runtime.execute({
+        const lastResult = await runtime.run({
             kind: 'assert',
             commandId: 'assert-last-result',
             source: 'lastResult.value.actual',
             operator: 'equals',
             expected: 4
         });
-        const containsResult = await runtime.execute({
+        const containsResult = await runtime.run({
             kind: 'assert',
             commandId: 'assert-tag-contains',
             source: 'messages.0.payload.data.tags',

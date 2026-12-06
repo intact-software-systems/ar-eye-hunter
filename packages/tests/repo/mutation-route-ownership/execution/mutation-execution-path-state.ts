@@ -1,10 +1,6 @@
 import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
+import type { MutationAstNode, MutationAstValue } from '../mutation-ast.ts';
 import { evaluateStaticTruth } from './mutation-static-semantics.ts';
-
-export type MutationExecutionAstNode = {
-    readonly type: string;
-    readonly [key: string]: unknown;
-};
 
 export type ExecutionCompletion =
     | Readonly<{ kind: 'normal'; }>
@@ -32,7 +28,7 @@ export interface MutationExecutionAdapter<State> {
     readonly lexical: (state: State) => MutationBoundaryLexicalValues | undefined;
     readonly nestedFunctions: 'include' | 'skip';
     readonly visit: (
-        node: MutationExecutionAstNode,
+        node: MutationAstNode,
         state: State,
         context: Readonly<{
             branches: readonly ExecutionBranch[];
@@ -41,11 +37,11 @@ export interface MutationExecutionAdapter<State> {
     ) => State;
     readonly bindLoopValue?: (
         state: State,
-        left: unknown,
-        values: readonly (MutationExecutionAstNode | undefined)[],
-        unknown: boolean
+        left: MutationAstValue,
+        values: readonly (MutationAstNode | undefined)[],
+        unresolved: boolean
     ) => State;
-    readonly writeLexical?: (node: MutationExecutionAstNode, state: State) => State;
+    readonly writeLexical?: (node: MutationAstNode, state: State) => State;
     readonly statesEqual?: (left: State, right: State) => boolean;
 }
 
@@ -69,7 +65,7 @@ export function consumesLoopCompletion<State>(
 }
 
 export function visitExecutionPaths<State>(
-    node: MutationExecutionAstNode,
+    node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>
 ): readonly MutationExecutionPath<State>[] {
@@ -83,7 +79,7 @@ export function visitExecutionPaths<State>(
 }
 
 export function writeExecutionLexicalPaths<State>(
-    node: MutationExecutionAstNode,
+    node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>
 ): readonly MutationExecutionPath<State>[] {
@@ -102,7 +98,7 @@ export function writeExecutionLexicalPaths<State>(
 
 export function classifyExecutionLoopTest<State>(
     paths: readonly MutationExecutionPath<State>[],
-    test: unknown,
+    test: MutationAstValue,
     adapter: MutationExecutionAdapter<State>
 ): readonly MutationExecutionPath<State>[] {
     return paths.flatMap((path) => {
@@ -186,13 +182,13 @@ export function restoreExecutionContext<State>(
 
 export function bindExecutionLoopPath<State>(
     path: MutationExecutionPath<State>,
-    left: unknown,
-    values: readonly (MutationExecutionAstNode | undefined)[],
-    unknown: boolean,
+    left: MutationAstValue,
+    values: readonly (MutationAstNode | undefined)[],
+    unresolved: boolean,
     adapter: MutationExecutionAdapter<State>
 ): MutationExecutionPath<State> {
     return adapter.bindLoopValue
-        ? { ...path, state: adapter.bindLoopValue(path.state, left, values, unknown) }
+        ? { ...path, state: adapter.bindLoopValue(path.state, left, values, unresolved) }
         : path;
 }
 

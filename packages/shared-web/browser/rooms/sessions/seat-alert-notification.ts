@@ -11,7 +11,10 @@ export function seatAlertNotification(scope: string, value: ApiJsonValue) {
     if (!url) throw new TypeError('Invalid scheduled seat notification scope.');
     const launch = new URL(url);
     launch.searchParams.set('seatAlert', JSON.stringify(message));
-    return { title: 'Your seat offer is ready', options: { body: 'Open the session to review your seat offer.', tag: message.tag, data: message }, url: launch.href };
+    const opening = message.type === 'rallar-standby-open';
+    const title = opening ? 'Standby is open' : 'Your seat offer is ready';
+    const body = opening ? 'Open the session to confirm you are available.' : 'Open the session to review your seat offer.';
+    return { title, options: { body, tag: message.tag, data: message }, url: launch.href };
 }
 
 
@@ -20,6 +23,6 @@ export function openedSeatOffer(location: URL, room: GroupRef): number | null {
     if (!raw) return null;
     try {
         const message = decodeSeatAlertMessage(JSON.parse(raw));
-        return isSameGroupRef(room, message.room) ? message.offerRevision : null;
+        return message.type === 'rallar-seat-ready' && isSameGroupRef(room, message.room) ? message.offerRevision : null;
     } catch { return null; }
 }

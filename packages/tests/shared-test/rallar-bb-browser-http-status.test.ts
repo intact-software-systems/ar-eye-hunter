@@ -16,7 +16,7 @@ it.each([
         fetch: async () => new Response(JSON.stringify({ code: status === 409 ? 'group-already-exists' : 'response' }), { status })
     });
 
-    const result = await runtime.execute({
+    const result = await runtime.run({
         kind: 'http.request',
         commandId: 'ensure-group',
         request: { url: 'https://api.example.test/groups', method: 'POST' },
@@ -43,14 +43,14 @@ it('sends a body that names an earlier result as that value and fails a body nam
             return new Response(JSON.stringify({ connectionGenerationId: 'generation-1' }), { status: 200 });
         }
     });
-    const read = await runtime.execute({
+    const read = await runtime.run({
         kind: 'http.request',
         commandId: 'read-generation',
         request: { url: 'https://api.example.test/generation', method: 'POST' },
         response: { body: 'json' }
     });
 
-    const release = await runtime.execute({
+    const release = await runtime.run({
         kind: 'http.request',
         commandId: 'release-generation',
         request: {
@@ -60,7 +60,7 @@ it('sends a body that names an earlier result as that value and fails a body nam
         },
         response: { body: 'json' }
     });
-    const unresolved = await runtime.execute({
+    const unresolved = await runtime.run({
         kind: 'http.request',
         commandId: 'release-unknown',
         request: {

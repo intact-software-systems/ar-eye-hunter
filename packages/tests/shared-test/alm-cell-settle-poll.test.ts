@@ -89,7 +89,7 @@ function toFirstAttempt(poll: RallarBlackBoxTestLoopCommand): readonly RallarBla
 async function readAttemptFailures(pair: SettlePair): Promise<readonly string[]> {
     const bodies = new Map<string, GroupFormationView | GroupSnapshot>([[`${GROUP_PATH}/formation`, pair.formation], [GROUP_PATH, pair.group]]);
     return readPollFailures({
-        commandExecutor: (command) => {
+        commandRunner: (command) => {
             if (command.kind !== 'http.request') {
                 return undefined;
             }
@@ -105,18 +105,18 @@ async function readAttemptFailures(pair: SettlePair): Promise<readonly string[]>
 }
 
 interface PollJudgement {
-    readonly commandExecutor: (command: RallarBlackBoxTestCommand) => RallarBlackBoxTestCommandOutcome | undefined;
+    readonly commandRunner: (command: RallarBlackBoxTestCommand) => RallarBlackBoxTestCommandOutcome | undefined;
     /** What the role ran before the poll, whose results the poll's facts may compare with. */
     readonly before: readonly RallarBlackBoxTestCommand[];
     readonly poll: RallarBlackBoxTestLoopCommand;
 }
 
 /** Runs the commands before the poll and its first attempt's reads, then judges each of its facts over the result cache. */
-async function readPollFailures({ commandExecutor, before, poll }: PollJudgement): Promise<readonly string[]> {
-    const runtime = createDefaultRallarBlackBoxTestRuntime({ commandExecutor });
+async function readPollFailures({ commandRunner, before, poll }: PollJudgement): Promise<readonly string[]> {
+    const runtime = createDefaultRallarBlackBoxTestRuntime({ commandRunner });
     const attempt = toFirstAttempt(poll);
     for (const command of [...before, ...attempt.filter((child) => child.kind !== 'assert')]) {
-        expect((await runtime.execute(command)).status, command.commandId).toBe('ok');
+        expect((await runtime.run(command)).status, command.commandId).toBe('ok');
     }
     return attempt.flatMap((command) => {
         if (command.kind !== 'assert') {
@@ -224,7 +224,7 @@ async function readInForceFailures(accepted: Readonly<{ topology: string; identi
     const head: GroupSnapshot = { ...snapshot, group: { ...snapshot.group, acceptedLayoutIdentity: RESHAPED_TREE } };
     const { headRead, poll } = toReshapedHead();
     return readPollFailures({
-        commandExecutor: (command) => {
+        commandRunner: (command) => {
             switch (command.kind) {
                 case 'http.request':
                     return { status: 'ok', value: { status: 200, body: head } };

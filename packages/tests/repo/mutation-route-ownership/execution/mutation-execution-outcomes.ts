@@ -1,13 +1,13 @@
 import {
-    asExecutionNode as asNode,
-    asExecutionNodes as asNodes,
-    EXECUTION_IGNORED_KEYS,
-    isExecutionFunction as isFunction,
-    isExecutionLoop as isLoop,
-    rawExecutionValues as rawValues,
-    readExactExecutionIterable as readExactIterable,
-    readExecutionName as readName
-} from './mutation-execution-ast.ts';
+    asMutationAstNode,
+    asMutationAstNodes,
+    isMutationAstFunction,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstValues,
+    type MutationAstNode,
+    type MutationAstValue
+} from '../mutation-ast.ts';
+import { isExecutionLoop, readExactExecutionIterable, readExecutionName } from './mutation-execution-ast.ts';
 import {
     bindExecutionLoopPath,
     classifyExecutionLoopTest,
@@ -17,18 +17,17 @@ import {
     consumeUnlabeledBreak,
     NORMAL_COMPLETION,
     restoreExecutionContext,
-    visitExecutionPaths as visitPaths,
+    visitExecutionPaths,
     withExecutionBranch,
     writeExecutionLexicalPaths,
     type MutationExecutionAdapter,
-    type MutationExecutionAstNode as AstNode,
     type MutationExecutionPath
 } from './mutation-execution-path-state.ts';
 import { evaluateStaticTruth } from './mutation-static-semantics.ts';
 import { resolveSwitchEntries } from './mutation-switch-semantics.ts';
 
 export function executeMutationPaths<State>(
-    root: AstNode,
+    root: MutationAstNode,
     states: readonly State[],
     adapter: MutationExecutionAdapter<State>
 ): readonly MutationExecutionPath<State>[] {
@@ -38,31 +37,31 @@ export function executeMutationPaths<State>(
         conditional: false,
         state
     }));
-    const rootFunction = isFunction(root) ? root : undefined;
+    const rootFunction = isMutationAstFunction(root) ? root : undefined;
     return executeNode(rootFunction ? rootFunction.body : root, paths, adapter, rootFunction);
 }
 
 function executeNode<State>(
-    value: unknown,
+    value: MutationAstValue,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
-    rootFunction: AstNode | undefined,
+    rootFunction: MutationAstNode | undefined,
     loopLabel?: string
 ): readonly MutationExecutionPath<State>[] {
-    if (!value || typeof value !== 'object') {
-        return paths;
-    }
     if (Array.isArray(value)) {
         return executeSequence(value, paths, adapter, rootFunction);
     }
-    const node = value as AstNode;
-    if (isFunction(node) && node !== rootFunction) {
+    const node = asMutationAstNode(value);
+    if (!node) {
+        return paths;
+    }
+    if (isMutationAstFunction(node) && node !== rootFunction) {
         if (adapter.nestedFunctions === 'skip') {
             return paths;
         }
-        const entered = visitPaths(node, paths, adapter);
+        const entered = visitExecutionPaths(node, paths, adapter);
         executeSequence(
-            [...rawValues(node.params), node.body],
+            [...readMutationAstValues(node.params), node.body],
             entered.map((path) => ({ ...path, completion: NORMAL_COMPLETION })),
             adapter,
             node
@@ -76,12 +75,12 @@ function executeNode<State>(
     }
     if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
         let evaluated = executeNode(node.callee, normal, adapter, rootFunction);
-        evaluated = executeSequence(rawValues(node.arguments), evaluated, adapter, rootFunction);
-        return [...carried, ...visitPaths(node, evaluated, adapter)];
+        evaluated = executeSequence(readMutationAstValues(node.arguments), evaluated, adapter, rootFunction);
+        return [...carried, ...visitExecutionPaths(node, evaluated, adapter)];
     }
-    const entered = visitPaths(node, normal, adapter);
+    const entered = visitExecutionPaths(node, normal, adapter);
     if (node.type === 'BlockStatement' || node.type === 'Program') {
-        return [...carried, ...executeSequence(asNodes(node.body), entered, adapter, rootFunction)];
+        return [...carried, ...executeSequence(asMutationAstNodes(node.body), entered, adapter, rootFunction)];
     }
     if (node.type === 'IfStatement' || node.type === 'ConditionalExpression') {
         return [...carried, ...executeConditional(node, entered, adapter, rootFunction)];
@@ -92,8 +91,8 @@ function executeNode<State>(
     if (node.type === 'SwitchStatement') {
         return [...carried, ...executeSwitch(node, entered, adapter, rootFunction)];
     }
-    const loopNode = asNode(node);
-    if (isLoop(loopNode)) {
+    const loopNode = asMutationAstNode(node);
+    if (isExecutionLoop(loopNode)) {
         return [...carried, ...executeLoop(loopNode, entered, adapter, rootFunction, loopLabel)];
     }
     if (node.type === 'LabeledStatement') {
@@ -106,7 +105,7 @@ function executeNode<State>(
         const kind = node.type === 'BreakStatement' ? 'break' : 'continue';
         return [
             ...carried,
-            ...completeExecutionPaths(entered, { kind, label: readName(node.label) })
+            ...completeExecutionPaths(entered, { kind, label: readExecutionName(node.label) })
         ];
     }
     if (node.type === 'ReturnStatement' || node.type === 'ThrowStatement') {
@@ -116,7 +115,7 @@ function executeNode<State>(
     }
     let current = entered;
     for (const [key, child] of Object.entries(node)) {
-        if (!EXECUTION_IGNORED_KEYS.has(key)) {
+        if (!MUTATION_AST_METADATA_KEYS.has(key)) {
             current = coalesceExecutionPaths(
                 executeNode(child, current, adapter, rootFunction),
                 adapter
@@ -127,10 +126,10 @@ function executeNode<State>(
 }
 
 function executeSequence<State>(
-    values: readonly unknown[],
+    values: readonly MutationAstValue[],
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
-    rootFunction: AstNode | undefined
+    rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
     let current = paths;
     for (const value of values) {
@@ -143,10 +142,10 @@ function executeSequence<State>(
 }
 
 function executeConditional<State>(
-    node: AstNode,
+    node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
-    rootFunction: AstNode | undefined
+    rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
     const tested = executeNode(node.test, paths, adapter, rootFunction);
     return tested.flatMap((path) => {
@@ -160,7 +159,7 @@ function executeConditional<State>(
                 path
             );
         }
-        const hasAlternate = !!asNode(node.alternate);
+        const hasAlternate = !!asMutationAstNode(node.alternate);
         const consequent = executeNode(
             node.consequent,
             [withExecutionBranch(path, node, 0, hasAlternate ? 2 : 1, !hasAlternate)],
@@ -180,10 +179,10 @@ function executeConditional<State>(
 }
 
 function executeLogical<State>(
-    node: AstNode,
+    node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
-    rootFunction: AstNode | undefined
+    rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
     const left = coalesceExecutionPaths(
         executeNode(node.left, paths, adapter, rootFunction),
@@ -218,17 +217,17 @@ function executeLogical<State>(
 }
 
 function executeSwitch<State>(
-    node: AstNode,
+    node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
-    rootFunction: AstNode | undefined
+    rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
     const discriminants = executeNode(node.discriminant, paths, adapter, rootFunction);
     return discriminants.flatMap((path) => {
         if (path.completion.kind !== 'normal') {
             return [path];
         }
-        const cases = asNodes(node.cases);
+        const cases = asMutationAstNodes(node.cases);
         const entries = resolveSwitchEntries(node.discriminant, cases, adapter.lexical(path.state));
         const alternative = entries.entryIndices.length > 1 || entries.noMatchPossible;
         const tested = alternative
@@ -248,7 +247,7 @@ function executeSwitch<State>(
                         entries.noMatchPossible
                     )
                     : testedPath;
-                const statements = cases.slice(entryIndex).flatMap((switchCase) => asNodes(switchCase.consequent));
+                const statements = cases.slice(entryIndex).flatMap((switchCase) => asMutationAstNodes(switchCase.consequent));
                 return executeSequence(statements, [entryPath], adapter, rootFunction);
             });
             const noMatch = entries.noMatchPossible ? [testedPath] : [];
@@ -261,19 +260,19 @@ function executeSwitch<State>(
 }
 
 function executeLabeled<State>(
-    node: AstNode,
+    node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
-    rootFunction: AstNode | undefined
+    rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
-    const label = readName(node.label);
-    const body = asNode(node.body);
+    const label = readExecutionName(node.label);
+    const body = asMutationAstNode(node.body);
     const outcomes = executeNode(
         body,
         paths,
         adapter,
         rootFunction,
-        isLoop(body) ? label : undefined
+        isExecutionLoop(body) ? label : undefined
     );
     return outcomes.map((path) =>
         path.completion.kind === 'break' && path.completion.label === label
@@ -283,13 +282,13 @@ function executeLabeled<State>(
 }
 
 function executeTry<State>(
-    node: AstNode,
+    node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
-    rootFunction: AstNode | undefined
+    rootFunction: MutationAstNode | undefined
 ): readonly MutationExecutionPath<State>[] {
     const attempted = executeNode(node.block, paths, adapter, rootFunction);
-    const handler = asNode(node.handler);
+    const handler = asMutationAstNode(node.handler);
     const caught = attempted.flatMap((path) =>
         path.completion.kind === 'throw' && handler
             ? executeNode(
@@ -300,7 +299,7 @@ function executeTry<State>(
             )
             : [path]
     );
-    const finalizer = asNode(node.finalizer);
+    const finalizer = asMutationAstNode(node.finalizer);
     if (!finalizer) {
         return caught;
     }
@@ -321,10 +320,10 @@ function executeTry<State>(
 }
 
 function executeLoop<State>(
-    node: AstNode,
+    node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
-    rootFunction: AstNode | undefined,
+    rootFunction: MutationAstNode | undefined,
     label: string | undefined
 ): readonly MutationExecutionPath<State>[] {
     if (node.type === 'ForOfStatement' || node.type === 'ForInStatement') {
@@ -370,10 +369,10 @@ function executeLoop<State>(
 }
 
 function executeCollectionLoop<State>(
-    node: AstNode,
+    node: MutationAstNode,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
-    rootFunction: AstNode | undefined,
+    rootFunction: MutationAstNode | undefined,
     label: string | undefined
 ): readonly MutationExecutionPath<State>[] {
     const evaluated = executeNode(node.right, paths, adapter, rootFunction);
@@ -382,7 +381,7 @@ function executeCollectionLoop<State>(
             return [path];
         }
         const elements = node.type === 'ForOfStatement'
-            ? readExactIterable(node.right, adapter.lexical(path.state), new Set())
+            ? readExactExecutionIterable(node.right, adapter.lexical(path.state), new Set())
             : undefined;
         if (!elements) {
             const bodyPath = withExecutionBranch(

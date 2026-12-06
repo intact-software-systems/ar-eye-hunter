@@ -49,7 +49,7 @@ import {
 import { toRallarServerWsClientDeliveryPeerIds } from './rallar-server-ws-publication-audience.ts';
 import type {
     RallarServerWsBroadcastOptions,
-    RallarServerWsHandler,
+    RallarServerWsListener,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
@@ -226,9 +226,9 @@ export class RallarServerWsRouter {
 
     on<T extends RallarServerWsPayload>(
         selector: RallarServerWsSelector,
-        handler: RallarServerWsHandler<T>
+        listener: RallarServerWsListener<T>
     ): () => boolean {
-        return this.registry.subscribe(selector, handler);
+        return this.registry.subscribe(selector, listener);
     }
 
     proxy<T extends RallarServerWsPayload>(rule: RallarServerWsProxyRule<T>): () => boolean {
@@ -267,7 +267,7 @@ export class RallarServerWsRouter {
             return;
         }
         const { ingress, message: serverMessage, context, audience, senderPrincipalId } = admitted.right!;
-        await this.registry.dispatchHandlers(serverMessage, context);
+        await this.registry.notifyListeners(serverMessage, context);
         const topicFanout = resolveRallarServerWsTopicFanout(ingress.definition, this.defaultFanout);
         const suppressDefaultFanout = await this.registry.dispatchProxyRules({
             message: serverMessage,

@@ -1451,7 +1451,7 @@ describe('alm-conformance recipe family', () => {
                 : { expected: ['r', 'b'], confirmed: ['r', 'b'], unconfirmed: [] };
             const readTail = async (state: string) => {
                 const runtime = createDefaultRallarBlackBoxTestRuntime({
-                    commandExecutor: (command) =>
+                    commandRunner: (command) =>
                         command.kind === 'messages.receipts'
                             ? {
                                 status: 'ok',
@@ -1468,7 +1468,7 @@ describe('alm-conformance recipe family', () => {
                             : undefined
                 });
                 const tail = { ...sender, commands: sender.commands.slice(receiptsAt, -1) };
-                return (await runtime.execute({ kind: 'recipe.run', recipe: tail })).ok;
+                return (await runtime.run({ kind: 'recipe.run', recipe: tail })).ok;
             };
 
             expect(await readTail(ending)).toBe(true);

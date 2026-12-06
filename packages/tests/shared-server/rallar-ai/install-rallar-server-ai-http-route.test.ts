@@ -1,6 +1,6 @@
 import {
     installRallarServerAiHttpRoute,
-    type RallarServerAiHttpHandler,
+    type RallarServerAiHttpResponder,
     type RallarServerAiHttpRouter
 } from '@shared-server/rallar-ai/install-rallar-server-ai-http-route.ts';
 import { createRallarAiMockProvider } from '@shared/rallar-ai/mod.ts';
@@ -97,27 +97,27 @@ describe('Rallar server AI HTTP route', () => {
 interface HttpRegistration {
     readonly router: RallarServerAiHttpRouter;
     readonly path: string | undefined;
-    invoke(request: Parameters<RallarServerAiHttpHandler>[0]): ReturnType<RallarServerAiHttpHandler>;
+    invoke(request: Parameters<RallarServerAiHttpResponder>[0]): ReturnType<RallarServerAiHttpResponder>;
 }
 
 function createHttpRegistration(): HttpRegistration {
     let path: string | undefined;
-    let handler: RallarServerAiHttpHandler | undefined;
+    let responder: RallarServerAiHttpResponder | undefined;
     return {
         router: {
-            post: (registeredPath, registeredHandler) => {
+            post: (registeredPath, registeredResponder) => {
                 path = registeredPath;
-                handler = registeredHandler;
+                responder = registeredResponder;
             }
         },
         get path() {
             return path;
         },
         invoke: async (request) => {
-            if (handler === undefined) {
-                throw new Error('RallarAI HTTP handler is not installed.');
+            if (responder === undefined) {
+                throw new Error('RallarAI HTTP responder is not installed.');
             }
-            return await handler(request);
+            return await responder(request);
         }
     };
 }

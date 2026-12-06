@@ -107,7 +107,7 @@ describe('the adapter running a send that observes the refusal of its call', () 
             })
         });
 
-        const result = await runtime.execute(WITNESSED_SEND);
+        const result = await runtime.run(WITNESSED_SEND);
 
         expect(result).toMatchObject({ ok: true, value: stated });
         expect(asked).toMatchObject([{ handleId: 'send-to-server', toPeer: 'server', observe: 'call-refused' }]);
@@ -134,7 +134,7 @@ describe('the adapter running a send that observes the refusal of its call', () 
             rallarRuntime: createRefusingPage(async () => answered)
         });
 
-        const result = await runtime.execute(WITNESSED_SEND);
+        const result = await runtime.run(WITNESSED_SEND);
 
         expect(result).toMatchObject({
             ok: false,

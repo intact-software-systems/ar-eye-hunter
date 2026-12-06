@@ -20,7 +20,8 @@ import type { GroupMutationDescriptor } from './group-state-service-contracts.ts
 import type {
     GroupMutationCommand,
     GroupPublicationGrantOperation,
-    GroupTopicSubscriptionOperation
+    GroupTopicSubscriptionOperation,
+    GroupUpdateCommand
 } from './mutation/group-mutation-contracts.ts';
 
 export interface GroupMutationIdentity {
@@ -55,13 +56,15 @@ export function toAggregateMutationCommand(
                     ...toGroupMutationActorInput(descriptor.request),
                     action: descriptor.request.action,
                     ...(descriptor.request.action === 'enable-seat-alerts' && { subscription: descriptor.request.subscription }),
-                    ...(descriptor.request.action === 'accept-offer' && { offerRevision: descriptor.request.offerRevision }),
+                    ...((descriptor.request.action === 'accept-offer' || descriptor.request.action === 'accept-standby') && { offerRevision: descriptor.request.offerRevision }),
+                    ...(descriptor.request.previousSeatRoom && { previousSeatRoom: descriptor.request.previousSeatRoom }),
+                    ...(descriptor.request.previousStandbyRoom && { previousStandbyRoom: descriptor.request.previousStandbyRoom }),
                     expectedScheduleRevision: descriptor.request.expectedScheduleRevision,
                     startsAtEpochMs: descriptor.request.startsAtEpochMs
                 }
             };
         case 'updateGroup':
-            return toUpdateCommand(descriptor, randomId);
+            return toUpdateCommand(descriptor, toGroupMutationIdentity(descriptor.request.requestId, randomId));
         case 'appointDirector':
             return toDirectorCommand(descriptor, randomId);
         case 'rotateGroupJoinCode':
@@ -156,6 +159,7 @@ function toCreateGroupMetadata(request: CreateGroupRequest): Group['metadata'] {
             [GROUP_SESSION_SCHEDULE_METADATA_KEY]: {
                 revision: 1,
                 startsAtEpochMs: request.scheduledStartAtEpochMs,
+                ...(request.liveStandby && { liveStandby: true }),
                 ...(request.guestBooking && { guestBooking: true }),
                 cancelledAtEpochMs: null
             }
@@ -163,15 +167,15 @@ function toCreateGroupMetadata(request: CreateGroupRequest): Group['metadata'] {
     };
 }
 
-function toUpdateCommand(
-    descriptor: Extract<GroupMutationDescriptor, { operation: 'updateGroup'; }>,
-    randomId: () => string
-): GroupMutationCommand {
+export function toUpdateCommand(
+    descriptor: Pick<Extract<GroupMutationDescriptor, { operation: 'updateGroup'; }>, 'scope' | 'groupId' | 'request'>,
+    identity: GroupMutationIdentity
+): GroupUpdateCommand {
     const request = descriptor.request;
     return {
         operation: 'updateGroup',
         aggregateRef: { ...descriptor.scope, groupId: descriptor.groupId },
-        ...toGroupMutationIdentity(request.requestId, randomId),
+        ...identity,
         input: {
             slug: request.slug ?? null,
             displayName: request.displayName ?? null,
