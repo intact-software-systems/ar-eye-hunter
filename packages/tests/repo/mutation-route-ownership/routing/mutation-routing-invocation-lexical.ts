@@ -94,7 +94,7 @@ function resolveCallableReferences(
         return [];
     }
     const resolved = lexical.resolveIdentifier(node);
-    if (resolved.unknown || resolved.values.length === 0) {
+    if (resolved.unresolved || resolved.values.length === 0) {
         return [];
     }
     return resolved.values.flatMap((candidate) => resolveCallableReferences(candidate, expected, lexical, new Set(resolving).add(key)));
@@ -121,7 +121,7 @@ function invocationLexical(
         }
         overrides.set(lexical.bindings.identifierKey(parameter), {
             values: [...new Set(values)],
-            unknown: slot?.unknown === true || values.length === 0
+            unresolved: slot?.unknown === true || values.length === 0
         });
     }
     return withRoutingLexicalOverrides(lexical, overrides);
@@ -173,7 +173,7 @@ function resolveArgumentSequence(
             return [unknownArgumentSlot()];
         }
         const alternatives = resolved.values.map((candidate) => resolveArgumentSequence(candidate, lexical, new Set(resolving).add(key)));
-        return mergeSlotSequences(alternatives, resolved.unknown);
+        return mergeSlotSequences(alternatives, resolved.unresolved);
     }
     if (node.type === 'ConditionalExpression') {
         const truth = evaluateStaticTruth(node.test, lexical);

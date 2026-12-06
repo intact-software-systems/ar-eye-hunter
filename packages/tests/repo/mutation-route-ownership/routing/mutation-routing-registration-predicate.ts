@@ -35,7 +35,7 @@ export function filterRegistrationTypes(
         return UNKNOWN_REGISTRATION_TYPES;
     }
     const filtered = new Set<string>();
-    let unknown = collection.kind === 'unknown';
+    let unresolved = collection.kind === 'unknown';
     for (const type of collection.types) {
         const result = evaluateBoolean(
             predicate.body,
@@ -44,13 +44,13 @@ export function filterRegistrationTypes(
             evaluateCollection
         );
         if (result === undefined) {
-            unknown = true;
+            unresolved = true;
         }
         else if (result) {
             filtered.add(type);
         }
     }
-    return unknown ? unknownRegistrationTypes(filtered) : knownRegistrationTypes(filtered);
+    return unresolved ? unknownRegistrationTypes(filtered) : knownRegistrationTypes(filtered);
 }
 
 export function mapRegistrationTypes(
@@ -63,7 +63,7 @@ export function mapRegistrationTypes(
         return UNKNOWN_REGISTRATION_TYPES;
     }
     const mapped = new Set<string>();
-    let unknown = collection.kind === 'unknown';
+    let unresolved = collection.kind === 'unknown';
     for (const type of collection.types) {
         const result = evaluateMappedValue(
             mapper.body,
@@ -72,7 +72,7 @@ export function mapRegistrationTypes(
             evaluateCollection
         );
         if (result.kind === 'unknown') {
-            unknown = true;
+            unresolved = true;
         }
         else {
             for (const mappedType of result.types) {
@@ -80,7 +80,7 @@ export function mapRegistrationTypes(
             }
         }
     }
-    return unknown ? unknownRegistrationTypes(mapped) : knownRegistrationTypes(mapped);
+    return unresolved ? unknownRegistrationTypes(mapped) : knownRegistrationTypes(mapped);
 }
 
 interface RegistrationCallback {

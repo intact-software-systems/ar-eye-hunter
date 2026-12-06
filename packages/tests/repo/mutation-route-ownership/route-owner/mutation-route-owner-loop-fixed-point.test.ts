@@ -212,7 +212,7 @@ describe('Mutation route owner loop fixed-point contracts', () => {
         const exactTrue: AstNode = { type: 'BooleanLiteral', value: true };
         const left = withMutationBoundaryLexicalOverrides(
             lexical,
-            new Map([['binding:test', { values: [exactTrue, exactTrue], unknown: false }]])
+            new Map([['binding:test', { values: [exactTrue, exactTrue], unresolved: false }]])
         );
         const right = withMutationBoundaryLexicalOverrides(
             lexical,
@@ -224,7 +224,7 @@ describe('Mutation route owner loop fixed-point contracts', () => {
                             { type: 'BooleanLiteral', value: true },
                             { type: 'BooleanLiteral', value: false }
                         ],
-                        unknown: false
+                        unresolved: false
                     }
                 ]
             ])

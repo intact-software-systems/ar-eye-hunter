@@ -37,7 +37,7 @@ export function evaluateLexicalIdentifier(
     resolving.add(key);
     try {
         const resolved = context.lexical.resolveIdentifier(node);
-        if (resolved.values.length === 1 && !resolved.unknown) {
+        if (resolved.values.length === 1 && !resolved.unresolved) {
             return context.evaluate(
                 resolved.values[0],
                 context.program,
@@ -78,7 +78,7 @@ export function evaluateLexicalMember(
         return UNKNOWN_REGISTRATION_TYPES;
     }
     const resolved = context.lexical.resolveIdentifier(object);
-    if (resolved.unknown || resolved.values.length !== 1) {
+    if (resolved.unresolved || resolved.values.length !== 1) {
         return UNKNOWN_REGISTRATION_TYPES;
     }
     const initializer = unwrap(resolved.values[0]);
@@ -148,7 +148,7 @@ export function isProvenGlobalBuiltin(
         }
         const resolved = lexical.resolveIdentifier(node);
         return (
-            !resolved.unknown &&
+            !resolved.unresolved &&
             resolved.values.length > 0 &&
             resolved.values.every((candidate) =>
                 isProvenGlobalBuiltin(

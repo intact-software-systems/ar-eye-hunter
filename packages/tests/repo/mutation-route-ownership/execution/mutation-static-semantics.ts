@@ -11,7 +11,7 @@ export interface StaticValueResolution {
 
 export interface StaticPropertyKeyResolution {
     readonly names: ReadonlySet<string>;
-    readonly unknown: boolean;
+    readonly unresolved: boolean;
 }
 
 export function resolveStaticValues(
@@ -42,7 +42,7 @@ export function resolveStaticValues(
         const values = resolved.values.map((candidate) => resolveStaticValues(candidate, lexical, new Set(resolving).add(key)));
         return mergeResolutions(
             values,
-            resolved.unknown ? unknownResolution() : undefined
+            resolved.unresolved ? unknownResolution() : undefined
         );
     }
     if (node.type === 'ConditionalExpression') {
@@ -130,7 +130,7 @@ export function resolveStaticPropertyKeys(
     );
     return {
         names,
-        unknown: resolved.unknownFalsy || resolved.unknownTruthy ||
+        unresolved: resolved.unknownFalsy || resolved.unknownTruthy ||
             names.size !== resolved.values.size
     };
 }

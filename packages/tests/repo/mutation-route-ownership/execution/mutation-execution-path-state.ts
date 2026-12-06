@@ -43,7 +43,7 @@ export interface MutationExecutionAdapter<State> {
         state: State,
         left: unknown,
         values: readonly (MutationExecutionAstNode | undefined)[],
-        unknown: boolean
+        unresolved: boolean
     ) => State;
     readonly writeLexical?: (node: MutationExecutionAstNode, state: State) => State;
     readonly statesEqual?: (left: State, right: State) => boolean;
@@ -188,11 +188,11 @@ export function bindExecutionLoopPath<State>(
     path: MutationExecutionPath<State>,
     left: unknown,
     values: readonly (MutationExecutionAstNode | undefined)[],
-    unknown: boolean,
+    unresolved: boolean,
     adapter: MutationExecutionAdapter<State>
 ): MutationExecutionPath<State> {
     return adapter.bindLoopValue
-        ? { ...path, state: adapter.bindLoopValue(path.state, left, values, unknown) }
+        ? { ...path, state: adapter.bindLoopValue(path.state, left, values, unresolved) }
         : path;
 }
 

@@ -163,7 +163,7 @@ function resolveArgumentSequence(
             );
             return mergeArgumentSequences(
                 alternatives,
-                resolved.unknown
+                resolved.unresolved
             );
         }
     }

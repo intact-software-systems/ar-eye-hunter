@@ -90,7 +90,7 @@ function resolveMap(
             return null;
         }
         const resolved = lexical.resolveIdentifier(node);
-        if (resolved.unknown || resolved.values.length !== 1) {
+        if (resolved.unresolved || resolved.values.length !== 1) {
             return undefined;
         }
         return resolveMap(
@@ -148,7 +148,7 @@ function resolveEntryAlternatives(
             return null;
         }
         const resolved = lexical.resolveIdentifier(node);
-        return !resolved.unknown && resolved.values.length === 1
+        return !resolved.unresolved && resolved.values.length === 1
             ? resolveEntryAlternatives(
                 resolved.values[0],
                 lexical,

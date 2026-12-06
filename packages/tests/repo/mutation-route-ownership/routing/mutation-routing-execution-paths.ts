@@ -88,7 +88,7 @@ function withLoopValue<Value>(
     path: RoutingExecutionPath<Value>,
     left: unknown,
     values: readonly ({ readonly type: string; readonly [key: string]: unknown; } | undefined)[],
-    unknown: boolean
+    unresolved: boolean
 ): RoutingExecutionPath<Value> {
     const identifier = readLoopIdentifier(left);
     if (!identifier) {
@@ -96,7 +96,7 @@ function withLoopValue<Value>(
     }
     const overrides = new Map<string, LexicalValueResolution>([[
         path.lexical.bindings.identifierKey(identifier),
-        { values: values.filter((value): value is AstNode => value !== undefined), unknown }
+        { values: values.filter((value): value is AstNode => value !== undefined), unresolved }
     ]]);
     return {
         ...path,

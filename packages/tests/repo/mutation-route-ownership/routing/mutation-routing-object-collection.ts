@@ -105,16 +105,16 @@ function mergeTypes(
     collections: readonly RegistrationTypeCollection[]
 ): RegistrationTypeCollection {
     const types = new Set<string>();
-    let unknown = false;
+    let unresolved = false;
     for (const collection of collections) {
         if (collection.kind === 'unknown') {
-            unknown = true;
+            unresolved = true;
         }
         for (const type of collection.types) {
             types.add(type);
         }
     }
-    return unknown ? unknownRegistrationTypes(types) : knownRegistrationTypes(types);
+    return unresolved ? unknownRegistrationTypes(types) : knownRegistrationTypes(types);
 }
 
 function unwrap(value: AstNode | undefined): AstNode | undefined {

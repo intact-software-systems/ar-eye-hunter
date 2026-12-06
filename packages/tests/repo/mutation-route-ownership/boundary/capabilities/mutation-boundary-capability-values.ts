@@ -56,7 +56,7 @@ export function createCapabilityValueResolver(
                     : types.resolveImportedCallable(imported.source, imported.imported);
             }
             const resolved = lexical.resolveIdentifier(node);
-            return resolved.unknown ? undefined : mergeShapes(resolved.values.map(resolve));
+            return resolved.unresolved ? undefined : mergeShapes(resolved.values.map(resolve));
         }
         if (isFunction(node)) {
             const annotation = types.resolveType(node.returnType);
@@ -221,14 +221,14 @@ function mergeShapes(
 function readMemberKeys(
     member: AstNode,
     lexical: MutationBoundaryLexicalValues
-): { readonly names: ReadonlySet<string>; readonly unknown: boolean; } {
+): { readonly names: ReadonlySet<string>; readonly unresolved: boolean; } {
     const property = asNode(member.property);
     if (!property) {
-        return { names: new Set(), unknown: true };
+        return { names: new Set(), unresolved: true };
     }
     if (member.computed !== true) {
         const name = readName(property);
-        return { names: new Set(name ? [name] : []), unknown: !name };
+        return { names: new Set(name ? [name] : []), unresolved: !name };
     }
     return resolveStaticPropertyKeys(property, lexical);
 }
@@ -238,19 +238,19 @@ function readExactMemberName(
     lexical: MutationBoundaryLexicalValues
 ): string {
     const keys = readMemberKeys(member, lexical);
-    return keys.names.size === 1 && !keys.unknown ? [...keys.names][0] : '';
+    return keys.names.size === 1 && !keys.unresolved ? [...keys.names][0] : '';
 }
 
 function mergeMemberShapes(
-    keys: { readonly names: ReadonlySet<string>; readonly unknown: boolean; },
+    keys: { readonly names: ReadonlySet<string>; readonly unresolved: boolean; },
     read: (name: string) => CapabilityTypeShape | undefined,
     unknownMembers?: ReadonlyMap<string, CapabilityTypeShape>
 ): CapabilityTypeShape | undefined {
     const shapes = [...keys.names].map(read);
-    if (keys.unknown && unknownMembers) {
+    if (keys.unresolved && unknownMembers) {
         shapes.push(...unknownMembers.values());
     }
-    if (keys.unknown) {
+    if (keys.unresolved) {
         shapes.push(undefined);
     }
     return mergeShapes(shapes);

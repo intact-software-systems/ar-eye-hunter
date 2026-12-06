@@ -18,7 +18,7 @@ export function readExactExecutionIterable(
         return undefined;
     }
     const resolved = lexical.resolveIdentifier(node);
-    return !resolved.unknown && resolved.values.length === 1
+    return !resolved.unresolved && resolved.values.length === 1
         ? readExactExecutionIterable(
             resolved.values[0],
             lexical,

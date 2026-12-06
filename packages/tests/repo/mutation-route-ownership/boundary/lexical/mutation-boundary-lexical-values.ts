@@ -16,7 +16,7 @@ export interface LexicalImportBinding {
 
 export interface LexicalValueResolution {
     readonly values: readonly AstNode[];
-    readonly unknown: boolean;
+    readonly unresolved: boolean;
 }
 
 export interface MutationBoundaryLexicalValues {
@@ -122,28 +122,28 @@ export function createMutationBoundaryLexicalValues(
         resolveIdentifier: (value, position) => {
             const node = asNode(value);
             if (node?.type !== 'Identifier') {
-                return { values: [], unknown: true };
+                return { values: [], unresolved: true };
             }
             const entries = writes.get(bindings.identifierKey(node)) ?? [];
             const at = position ?? positionOf(node);
             let current: readonly AstNode[] = [];
-            let unknown = true;
+            let unresolved = true;
             for (const entry of entries) {
                 if (entry.position > at) {
                     break;
                 }
                 if (!entry.conditional) {
                     current = entry.value ? [entry.value] : [];
-                    unknown = !entry.value;
+                    unresolved = !entry.value;
                 }
                 else {
                     current = deduplicate(
                         entry.value ? [...current, entry.value] : current
                     );
-                    unknown = true;
+                    unresolved = true;
                 }
             }
-            return { values: current, unknown };
+            return { values: current, unresolved };
         },
         importBinding: (value) => {
             const node = asNode(value);
@@ -202,7 +202,7 @@ export function withExecutedMutationBoundaryLexicalWrite(
         lexical,
         new Map([[
             key,
-            { values: exact && value ? [value] : [], unknown: !exact || !value }
+            { values: exact && value ? [value] : [], unresolved: !exact || !value }
         ]])
     );
 }
@@ -236,7 +236,7 @@ function lexicalResolutionsEqual(
     right: LexicalValueResolution,
     lexical: MutationBoundaryLexicalValues
 ): boolean {
-    if (left.unknown !== right.unknown || left.values.length !== right.values.length) {
+    if (left.unresolved !== right.unresolved || left.values.length !== right.values.length) {
         return false;
     }
     const unmatched = [...right.values];
