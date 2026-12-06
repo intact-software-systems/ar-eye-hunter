@@ -11,6 +11,7 @@ import { computeRuntimeStateGuardedBatchWrite } from '@shared-server/runtime-sta
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { writeRuntimeStateConditionalBatch } from '@shared-server/runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import { toALInboundPendingAdmissionId } from '@shared/alm/inbound/al-inbound-pending-admission.ts';
@@ -22,6 +23,10 @@ import { AppTopics } from '@shared/api/api-config.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import {
+    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    type WsQueueBoxServerCapacityLimits
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
@@ -279,7 +284,7 @@ test('real runtime counts a socket frame in the capacity counts its admin read r
         await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, frame);
 
         const counts = fixture.runtime.almCapacityCounts.getCounts();
-        assert.equal(counts.enforced, false);
+        assert.equal('enforced' in counts, false);
         assert.equal(counts.peaks.framesInFlight, 1);
         assert.equal(counts.peaks.bytesInFlight, frame.length);
         assert.equal(counts.held.connections, 1);
@@ -330,6 +335,39 @@ function messages(native: TestWebSocket, topic: string): ALMessage[] {
     return native.sent.map((value) => JSON.parse(value) as ALMessage).filter((message) => message.route.topicId === topic);
 }
 
+test('real runtime judges by the configured capacity figures and reports them in its admin read', async () => {
+    const wsCapacityLimits: WsQueueBoxServerCapacityLimits = {
+        ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+        sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 1, burst: 1 } }
+    };
+    const fixture = await createFixture(wsCapacityLimits);
+    try {
+        const alice = await connectAccount(fixture.runtime, 'alice', fixture.releases);
+        const toFrame = (msgId: string) =>
+            JSON.stringify({
+                id: { v: 4, msgId, senderId: alice.session.sessionId, ts: Date.now(), traceId: 'composition-capacity' },
+                route: { topicId: 'composition.capacity', resourceId: 'resource', contextId: 'context' },
+                payload: { typeId: 'message.v1', contentType: 'application/json', resource: '{}' }
+            });
+
+        await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, toFrame('admitted'));
+        await fixture.runtime.wsQBoxServerService.socket.dispatchConnectionMessage(alice.connection, toFrame('refused'));
+
+        const counts = fixture.runtime.almCapacityCounts.getCounts();
+        assert.deepEqual(counts.limits, wsCapacityLimits);
+        assert.equal(counts.refused.sendRate, 1);
+        assert.deepEqual(counts.refusalNacks, { sent: 1, withheld: 0, unaddressed: 0 });
+        const nacks = alice.native.sent
+            .map((value) => JSON.parse(value) as ALMessage)
+            .filter((message) => message.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
+            .map((message) => JSON.parse(message.payload.resource) as { readonly msgId: string; readonly reason: string; });
+        assert.deepEqual(nacks.map(({ msgId, reason }) => ({ msgId, reason })), [{ msgId: 'refused', reason: 'overloaded' }]);
+    }
+    finally {
+        await fixture.stop();
+    }
+});
+
 interface ApiRuntimeFixture {
     readonly runtime: ApiV1Runtime;
     readonly input: CreateApiV1RuntimeInput;
@@ -340,11 +378,11 @@ interface ApiRuntimeFixture {
     readonly stop: () => Promise<void>;
 }
 
-async function createFixture(): Promise<ApiRuntimeFixture> {
+async function createFixture(wsCapacityLimits = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS): Promise<ApiRuntimeFixture> {
     const database = await createApiV1TestPGliteDatabaseLifecycle();
     const backgroundTasks = createApiV1BackgroundTaskLifecycle({ runtimeStateExpiry: createRuntimeStateExpiryLifecycle() });
     const notifications = new NotificationPort();
-    const input = createInput(database.database, backgroundTasks, notifications);
+    const input = { ...createInput(database.database, backgroundTasks, notifications), wsCapacityLimits };
     const runtime = createApiV1Runtime(input);
     const releases: (() => void)[] = [];
     const parties = createApiV1PartyServices({
@@ -522,6 +560,7 @@ function createInput(
         rttRefinementGateConfig: { minIntervalMs: 0, vivaldiDeltaThresholdMs: 0 },
         crdtPolicies: [{ documentType: '*', rollout: 'disabled' }],
         grantedTopics: new WsGrantedTopicSet(),
+        wsCapacityLimits: WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
         resilience: { inbox: createApiV1TestQueueResilience(), outbox: createApiV1TestQueueResilience(), appOutbox: createApiV1TestQueueResilience() }
     };
 }

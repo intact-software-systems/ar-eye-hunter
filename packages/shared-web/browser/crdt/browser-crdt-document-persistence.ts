@@ -40,6 +40,13 @@ export namespace BrowserCrdtDocumentPersistence {
         now: () => number;
     }>;
 
+    /** Why one update is listed as failed; the persistence stamps the time it lists it. */
+    export interface UpdateFailure<TPayload extends RallarCrdtOperationBatch> {
+        readonly update: RallarCrdtUpdateEnvelope<TPayload>;
+        readonly retryable: boolean;
+        readonly reason: string;
+    }
+
     export type Health = Readonly<{
         lastSnapshotAtEpochMs?: number;
         replayDurationMs: number;
@@ -162,9 +169,20 @@ export class BrowserCrdtDocumentPersistence<TValue, TPayload extends RallarCrdtO
         await this.localStore?.flush();
     }
 
+    /**
+     * Lists an update as failed. An entry listed `retryable: false` is final: a later failure of the same update
+     * leaves it as it is.
+     */
     public async rememberFailedUpdate(
-        failed: RallarCrdtFailedPendingUpdate<TPayload>
+        failure: BrowserCrdtDocumentPersistence.UpdateFailure<TPayload>
     ): Promise<void> {
+        if (this.options.failed.get(failure.update.updateId)?.retryable === false) {
+            return;
+        }
+        const failed: RallarCrdtFailedPendingUpdate<TPayload> = {
+            ...failure,
+            failedAtEpochMs: this.options.now()
+        };
         this.options.failed.set(failed.update.updateId, failed);
         await this.localStore?.writeFailedPendingUpdate(failed);
     }

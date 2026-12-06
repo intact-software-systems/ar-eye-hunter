@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decodeBlackBoxRallarCrdtOpenInput } from '../../shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts';
+import { decodeBlackBoxRallarCrdtOpenInput } from '../../shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts';
 import type {
     RallarBlackBoxBrowserRallarConnectionConfig,
     RallarBlackBoxBrowserRallarRuntime

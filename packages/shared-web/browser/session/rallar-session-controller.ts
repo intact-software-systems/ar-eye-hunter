@@ -32,6 +32,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { GroupPresencePublicationKey } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
@@ -67,6 +68,8 @@ export interface RallarSessionController {
     disconnect(): Promise<void>;
     readMiddleware(): ApiMiddleware | undefined;
     requireMiddleware(): ApiMiddleware;
+    /** The topic policy the page read at its last connect, kept through a disconnect and a logout; none before one. */
+    readWsTopicPolicy(): RallarServerWsTopicPolicy | undefined;
     requireSession(): AuthSession;
     /**
      * The public half of the session's key, which room entry registers on the presence row; `null` for a keyless page.
@@ -133,6 +136,7 @@ export function createRallarSessionController(
         disconnect: () => authLifecycle.disconnect(),
         readMiddleware: () => options.connectionRuntime.readMiddleware(),
         requireMiddleware: () => options.connectionRuntime.requireMiddleware(),
+        readWsTopicPolicy: () => options.transportRuntime.readWsTopicPolicy(),
         requireSession: () => authLifecycle.requireSession(),
         readPublicationKey: async () =>
             toGroupPresencePublicationKey(await publicationCrypto.read(authLifecycle.requireSession().sessionId)),

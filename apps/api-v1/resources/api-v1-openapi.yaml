@@ -7061,19 +7061,38 @@ components:
     AdminOperationsAlmCapacityCounts:
       type: object
       description: >-
-        What the WS server's capacity gates would have refused, and the most they saw held, in this process's memory
-        since it started. The gates count and refuse nothing: every frame and message gets the answer it got before
-        them. A decision that would refuse spends no token, holds nothing in flight and charges no ledger, exactly as an
-        enforcing gate's would, so each count is what enforcement would refuse if the client offered nothing again.
-      required: [enforced, limits, wouldRefuse, peaks, longestKeys, held]
+        What the WS server's capacity gates refused, what became of the NACK each refusal is answered with, and the most
+        the gates saw held, in this process's memory since it started. A refused frame or message is stored, delivered
+        and receipted nowhere, spends no token, holds nothing in flight and charges no ledger, so a client that offers it
+        again is judged afresh and counted again.
+      required: [limits, refused, refusalNacks, peaks, longestKeys, held]
       properties:
-        enforced:
-          type: boolean
-          description: Whether a limit refuses what it judges; `false` while the gates only count.
         limits:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityLimits'
-        wouldRefuse:
+        refused:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityRefusals'
+        refusalNacks:
+          type: object
+          description: >-
+            What became of the one `overloaded` NACK each refusal is answered with. The NACK is written to a socket this
+            process holds and nowhere else; the three sum to the refusals.
+          required: [sent, withheld, unaddressed]
+          properties:
+            sent:
+              type: integer
+              minimum: 0
+              description: Written to a socket of the refused sender.
+            withheld:
+              type: integer
+              minimum: 0
+              description: Held back by the connection's refusal NACK budget, `limits.connection.refusalNackRate`.
+            unaddressed:
+              type: integer
+              minimum: 0
+              description: >-
+                Not sendable: a control, an undecodable frame, a frame claiming another sender, a closed connection, a
+                sender with no open socket in this process, or a NACK the control limits refuse to build. None of
+                these spends a token of the connection's budget.
         peaks:
           $ref: '#/components/schemas/AdminOperationsAlmCapacityPeaks'
         longestKeys:
@@ -7105,7 +7124,7 @@ components:
           description: >-
             What one socket may send, judged on each frame's raw size once the socket has parsed and decoded it, before
             any authority reads it.
-          required: [frameRate, frameBytes, framesInFlight, bytesInFlight]
+          required: [frameRate, frameBytes, framesInFlight, bytesInFlight, refusalNackRate]
           properties:
             frameRate:
               $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
@@ -7119,6 +7138,8 @@ components:
               type: integer
               minimum: 1
               description: The bytes of those frames, a text frame measured in UTF-16 code units.
+            refusalNackRate:
+              $ref: '#/components/schemas/AdminOperationsAlmCapacityRate'
         sender:
           type: object
           description: >-
@@ -7172,10 +7193,10 @@ components:
     AdminOperationsAlmCapacityRefusals:
       type: object
       description: >-
-        The decisions that would have refused, one per decision, under the first limit it fails. The connection gate
-        judges each frame by its raw size. The sender gate judges each decoded message before its admission writes it,
-        authorized or retained while its application authorization is still pending, and judges no control and no
-        message whose frame the connection gate would refuse, as enforcement would have answered that frame already.
+        The refusals answered, one per refused frame or message, under the first limit it fails. The connection gate
+        judges each frame by its raw size, before any authority reads it. The sender gate judges each decoded message
+        before its admission writes it, authorized or retained while its application authorization is still pending,
+        and judges no control and no message whose frame the connection gate refused.
       required:
         - frameRate
         - frameBytes
@@ -7224,7 +7245,7 @@ components:
         tracks:
           type: integer
           minimum: 0
-          description: Data messages that would open an ordering track past the sender's limit.
+          description: Data messages opening an ordering track past the sender's limit.
         deadlineHorizon:
           type: integer
           minimum: 0
@@ -7238,7 +7259,7 @@ components:
       type: object
       description: >-
         The highest each gate held for one connection or one sender, over all of them, read after each admitted spend.
-        A decision that would refuse holds nothing, so it raises no peak.
+        A refusal holds nothing, so it raises no peak.
       required: [framesInFlight, bytesInFlight, liveMessages, liveBytes, tracks, deepestDraws, farthestDeadlineAheadMs]
       properties:
         framesInFlight:
@@ -7287,7 +7308,7 @@ components:
           description: >-
             The farthest deadline ahead of the admission's clock the sender gate admitted, which the horizons judge; a
             message that names none is given its store's retention. A deadline past the horizon is counted in
-            `wouldRefuse.deadlineHorizon` instead.
+            `refused.deadlineHorizon` instead.
           required: [data, signal]
           properties:
             data:
@@ -7303,7 +7324,7 @@ components:
       type: object
       description: >-
         The longest of each sender-chosen key, in characters, on a message that is no control and reached the sender
-        gate, whether or not it would be refused.
+        gate, whether or not it is refused.
       required: [messageId, orderingKey, semanticKey, supersedenceKey, replacesMessageId]
       properties:
         messageId:

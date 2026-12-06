@@ -90,6 +90,8 @@ export class BrowserRallarCrdtFacade implements RallarCrdtFacade {
             data: this.#options.data,
             dbName: openOptions.dbName ?? DEFAULT_RALLAR_CRDT_DB_NAME,
             readTransport: this.#options.readTransport,
+            readWsTopicPolicy: this.#options.readWsTopicPolicy,
+            readMessageMaxPayloadBytes: this.#options.readMessageMaxPayloadBytes,
             now: this.#now
         });
 

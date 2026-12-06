@@ -32,7 +32,7 @@ interface CountedSend {
     readonly nowEpochMs?: number;
 }
 
-describe('the WS server sender gate, counting only', () => {
+describe('the WS server sender gate', () => {
     it('counts the 41st data send of one instant once as send-rate and spends nothing for it', () => {
         const { gate, counts } = createGate();
 
@@ -40,12 +40,12 @@ describe('the WS server sender gate, counting only', () => {
 
         expect(decisions.filter((decision) => decision.left !== undefined).map((decision) => decision.left?.limit))
             .toEqual(['send-rate']);
-        expect(counts.getCounts().wouldRefuse).toMatchObject({ sendRate: 1, sendBytes: 0, liveMessages: 0, tracks: 0 });
+        expect(counts.getCounts().refused).toMatchObject({ sendRate: 1, sendBytes: 0, liveMessages: 0, tracks: 0 });
         expect(counts.getCounts().peaks).toMatchObject({ liveMessages: 40, deepestDraws: { sendRate: 40 } });
         expect(admit(gate, { message: toSend({ msgId: 'm-41' }) }).left?.limit).toBe('send-rate');
         expect(counts.getCounts().peaks.liveMessages).toBe(40);
         expect(admit(gate, { message: toSend({ msgId: 'm-42' }), nowEpochMs: T0 + 50 }).right?.kind).toBe('data');
-        expect(counts.getCounts().wouldRefuse.sendRate).toBe(2);
+        expect(counts.getCounts().refused.sendRate).toBe(2);
     });
 
     it('keeps one state per proven peer id across that peer\'s connections, and none for a claimed sender id', () => {
@@ -96,7 +96,7 @@ describe('the WS server sender gate, counting only', () => {
             supersedenceKey: 14,
             replacesMessageId: 15
         });
-        expect(counts.getCounts().wouldRefuse).toMatchObject({ idLength: 1, deadlineHorizon: 0, sendRate: 0 });
+        expect(counts.getCounts().refused).toMatchObject({ idLength: 1, deadlineHorizon: 0, sendRate: 0 });
         expect(counts.getCounts().peaks.liveMessages).toBe(1);
     });
 
@@ -105,7 +105,7 @@ describe('the WS server sender gate, counting only', () => {
 
         admit(gate, { message: toSend({ deadlineAtMs: T0 + THIRTY_MINUTES_MS + 30_001 }) });
 
-        expect(counts.getCounts().wouldRefuse.deadlineHorizon).toBe(1);
+        expect(counts.getCounts().refused.deadlineHorizon).toBe(1);
         expect(counts.getCounts().peaks).toMatchObject({ liveMessages: 0, deepestDraws: { sendRate: 0, sendBytes: 0 } });
     });
 
@@ -135,7 +135,7 @@ describe('the WS server sender gate, counting only', () => {
 
         ['a', 'b', 'c'].forEach((msgId) => admit(gate, { message: toSend({ msgId }) }));
 
-        expect(counts.getCounts().wouldRefuse).toMatchObject({ liveMessages: 1, sendRate: 0 });
+        expect(counts.getCounts().refused).toMatchObject({ liveMessages: 1, sendRate: 0 });
         expect(counts.getCounts().peaks).toMatchObject({ liveMessages: 2, deepestDraws: { sendRate: 2 } });
     });
 

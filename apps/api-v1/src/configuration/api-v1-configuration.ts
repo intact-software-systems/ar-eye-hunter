@@ -9,6 +9,7 @@ import type { GuestEventPolicy, TemporaryRoomPolicy } from '@shared/api/room-gue
 import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
+import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 
 export interface ApiV1ConfigurationProfile {
     readonly name: 'dev' | 'prod' | 'prod-hardened' | 'prod-in-memory';
@@ -360,6 +361,8 @@ export interface ApiV1Configuration {
     readonly grantedWsTopics: readonly ApiV1GrantedWsTopicConfiguration[];
     /** Installed with `participation: 'members'`: a send reaches every live session of the room's active members. */
     readonly roomScopedWsTopics: readonly ApiV1RoomScopedWsTopicConfiguration[];
+    /** The WS server's capacity figures, the ruled defaults under what the configuration names; restart-only. */
+    readonly wsCapacityLimits: WsQueueBoxServerCapacityLimits;
     readonly blackBox: ApiV1BlackBoxConfiguration;
     readonly observability: ApiV1ObservabilityConfiguration;
 }

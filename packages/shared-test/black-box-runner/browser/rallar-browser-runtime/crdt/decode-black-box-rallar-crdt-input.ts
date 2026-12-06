@@ -23,12 +23,12 @@ import type {
     BlackBoxRallarCrdtUndoRedoInput,
     BlackBoxRallarCrdtWaitCondition,
     BlackBoxRallarCrdtWaitInput
-} from './black-box-rallar-operation-contracts.ts';
+} from '../black-box-rallar-operation-contracts.ts';
 import {
     decodeBlackBoxCommandRoomRef,
     isBlackBoxCommandRecord
-} from './decode-black-box-rallar-command-input.ts';
-import { decodeBlackBoxRallarConfigFields } from './decode-black-box-rallar-connection-config.ts';
+} from '../decode-black-box-rallar-command-input.ts';
+import { decodeBlackBoxRallarConfigFields } from '../decode-black-box-rallar-connection-config.ts';
 
 function commandRecord(value: unknown): Record<string, unknown> {
     if (!isBlackBoxCommandRecord(value)) {

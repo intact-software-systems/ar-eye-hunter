@@ -11,7 +11,7 @@ import {
     loadRuntime,
     resetFacade,
     topics
-} from './browser-rallar-runtime-test-harness.ts';
+} from '../browser-rallar-runtime-test-harness.ts';
 import { CrdtDocumentTestDouble } from './crdt-document-test-double.ts';
 
 beforeEach(() => {

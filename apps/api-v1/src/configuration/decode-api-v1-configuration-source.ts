@@ -80,6 +80,7 @@ const DEFAULT_TOP_LEVEL_KEYS = new Set([
     'crdt',
     'grantedWsTopics',
     'roomScopedWsTopics',
+    'wsCapacityLimits',
     'blackBox',
     'observability'
 ]);
@@ -287,6 +288,7 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'crdt.documentTypePolicies': 'RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON',
     grantedWsTopics: 'RALLAR_GRANTED_WS_TOPICS_JSON',
     roomScopedWsTopics: 'RALLAR_ROOM_SCOPED_WS_TOPICS_JSON',
+    wsCapacityLimits: 'RALLAR_WS_CAPACITY_LIMITS_JSON',
     'blackBox.operatorToken.allowedClientIds': 'RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS',
     'blackBox.operatorToken.ttlMs': 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS',
     'blackBox.pgliteEvidence.directory': 'RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR',

@@ -1,3 +1,5 @@
+import type { ALMessage } from '../../al-contracts/al-contract.ts';
+
 /** What the WS server does with an admitted message's copy: deliver it live, store it in the outbox, or neither. */
 export type RallarServerWsFanout = 'live-only' | 'outbox' | 'none';
 
@@ -14,6 +16,12 @@ export type RallarServerWsTopicScope = 'app' | 'room' | 'world';
 export interface RallarServerWsSelector {
     readonly topicId?: string;
     readonly typeId?: string;
+}
+
+/** What a selector meets of a message: its route's topic id and its payload's type id. */
+export interface RallarServerWsSelectableMessage {
+    readonly route: Pick<ALMessage['route'], 'topicId'>;
+    readonly payload: Pick<ALMessage['payload'], 'typeId'>;
 }
 
 /**

@@ -3,8 +3,11 @@ import type { RallarCrdtClockSummary } from './crdt-types.ts';
 export type RallarCrdtLamportClock = Readonly<{
     replicaId: string;
     read(): number;
-    tick(observedLamport?: number): number;
+    /** The clock as the replica's next local update states it, leaving the clock unchanged. */
+    computeNextTick(): RallarCrdtClockSummary;
     observe(lamport: number): number;
+    /** Observes the Lamport value of the replica's own update, which the replica's own entry remembers too. */
+    observeOwn(lamport: number): number;
     snapshot(): RallarCrdtClockSummary;
 }>;
 
@@ -26,34 +29,38 @@ export function createRallarCrdtLamportClock(
         [replicaId]: initialLamport
     };
 
-    const remember = (id: string, lamport: number): void => {
-        replicaClocks[id] = Math.max(replicaClocks[id] ?? 0, lamport);
+    const observe = (lamport: number): number => {
+        if (!Number.isInteger(lamport) || lamport < 0) {
+            throw new Error(
+                'Observed Lamport value must be a non-negative integer.'
+            );
+        }
+
+        current = Math.max(current, lamport);
+        return current;
     };
+    const snapshot = (): RallarCrdtClockSummary => ({
+        maxLamport: current,
+        replicaClocks: Object.fromEntries(
+            Object.entries(replicaClocks).sort(([left], [right]) => left.localeCompare(right))
+        )
+    });
 
     return {
         replicaId,
         read: () => current,
-        tick: (observedLamport = current): number => {
-            current = Math.max(current, observedLamport) + 1;
-            remember(replicaId, current);
-            return current;
+        computeNextTick: (): RallarCrdtClockSummary => {
+            const next = current + 1;
+            const summary = snapshot();
+            return { maxLamport: next, replicaClocks: { ...summary.replicaClocks, [replicaId]: next } };
         },
-        observe: (lamport: number): number => {
-            if (!Number.isInteger(lamport) || lamport < 0) {
-                throw new Error(
-                    'Observed Lamport value must be a non-negative integer.'
-                );
-            }
-
-            current = Math.max(current, lamport);
-            return current;
+        observe,
+        observeOwn: (lamport: number): number => {
+            const observed = observe(lamport);
+            replicaClocks[replicaId] = Math.max(replicaClocks[replicaId] ?? 0, lamport);
+            return observed;
         },
-        snapshot: (): RallarCrdtClockSummary => ({
-            maxLamport: current,
-            replicaClocks: Object.fromEntries(
-                Object.entries(replicaClocks).sort(([left], [right]) => left.localeCompare(right))
-            )
-        })
+        snapshot
     };
 }
 

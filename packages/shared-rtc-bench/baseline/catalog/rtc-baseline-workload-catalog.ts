@@ -407,7 +407,7 @@ const fullStackSourcePaths = [
     'packages/shared-web/browser/connection/browser-rtc-capture-intent.ts',
     'apps/rallar-black-box-control-server/src/control-artifact-recorder.ts',
     'apps/rallar-black-box-control-server/src/control-artifacts.ts',
-    'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-crdt-controller.ts',
+    'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-controller.ts',
     'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-diagnostics.ts',
     'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts',
     'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-policy.ts',

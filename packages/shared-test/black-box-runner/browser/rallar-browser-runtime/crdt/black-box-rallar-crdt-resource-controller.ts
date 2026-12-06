@@ -1,6 +1,6 @@
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 
-import type { BlackBoxRallarGenerationPort } from './ports.ts';
+import type { BlackBoxRallarGenerationPort } from '../ports.ts';
 
 export namespace BlackBoxRallarCrdtResourceController {
     export interface Lease {
