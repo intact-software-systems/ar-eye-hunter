@@ -58,9 +58,9 @@ describe('Rallar skill app and example integrity', () => {
             .soft({
                 verticalMessageTargets: verticalSlice.includes('message.raw.targets'),
                 verticalMessageGroupRefCheck: verticalSlice.includes('isSameGroupRef'),
-                verticalMessageCallbackValidations: verticalSlice.match(/isMessageForRoom\(roomRef, message\)/g)?.length === 2,
-                scaffoldingRealtimePayloadRoomRef: scaffolding.includes('roomRef: GroupRef'),
-                scaffoldingRealtimeGroupRefCheck: scaffolding.includes('message.data.roomRef'),
+                verticalMessageCallbackValidations: verticalSlice.match(/isMessageForRoom\(roomRef, message\)/g)?.length === 3,
+                scaffoldingLiveChannelPurpose: scaffolding.includes('purpose: \'live\''),
+                scaffoldingLivePublication: scaffolding.includes('publication: {'),
                 messageExampleTargets: messageExample.includes('message.raw.targets'),
                 messageExampleGroupRefCheck: messageExample.includes('isSameGroupRef'),
                 realtimeExamplePayloadRoomRef: realtimeExample.includes('message.data.roomRef'),
@@ -71,8 +71,8 @@ describe('Rallar skill app and example integrity', () => {
                 verticalMessageTargets: true,
                 verticalMessageGroupRefCheck: true,
                 verticalMessageCallbackValidations: true,
-                scaffoldingRealtimePayloadRoomRef: true,
-                scaffoldingRealtimeGroupRefCheck: true,
+                scaffoldingLiveChannelPurpose: true,
+                scaffoldingLivePublication: true,
                 messageExampleTargets: true,
                 messageExampleGroupRefCheck: true,
                 realtimeExamplePayloadRoomRef: true,
@@ -82,20 +82,20 @@ describe('Rallar skill app and example integrity', () => {
         expect
             .soft({
                 readyHandle: scaffolding.includes('const readyHandle = await ready.send'),
-                poseResult: scaffolding.includes('const poseResult = await poses.send'),
+                livePoseHandle: scaffolding.includes('const poseHandle = await poses.send'),
                 readyHandleWait: scaffolding.includes('readyHandle.wait({'),
                 admittedStatesHelper: scaffolding.includes('isALDeliveryAdmitted'),
-                degradedRealtimeResult: scaffolding.includes('poseResult.status !== \'sent\''),
+                degradedLivePose: scaffolding.includes('poseOutcome.lifecycle.state === \'rejected\''),
                 messageExampleWait: messageExample.includes('sendHandle.wait({ until: AL_DELIVERY_ADMITTED_STATES'),
                 messageExampleOutcome: messageExample.includes('sendOutcome.lifecycle'),
                 realtimeExampleResult: realtimeExample.includes('sendResult.status !== \'sent\'')
             })
             .toEqual({
                 readyHandle: true,
-                poseResult: true,
+                livePoseHandle: true,
                 readyHandleWait: true,
                 admittedStatesHelper: true,
-                degradedRealtimeResult: true,
+                degradedLivePose: true,
                 messageExampleWait: true,
                 messageExampleOutcome: true,
                 realtimeExampleResult: true
@@ -120,21 +120,15 @@ describe('Rallar skill app and example integrity', () => {
         expect
             .soft({
                 oneAppStartOptions: initialBoot.match(/const appStartOptions/g)?.length === 1,
-                posesLaneConfig: initialBoot.includes('const posesLaneConfig'),
-                posesLaneId: initialBoot.includes('id: \'poses\''),
                 defaultRealtimeLane: initialBoot.includes('DEFAULT_REALTIME_DATA_CHANNEL_LANE'),
-                laneBearingStartOptions: initialBoot.includes(
-                    'dataChannelLanes: [DEFAULT_REALTIME_DATA_CHANNEL_LANE, posesLaneConfig]'
-                ),
+                defaultLaneOnly: initialBoot.includes('dataChannelLanes: [DEFAULT_REALTIME_DATA_CHANNEL_LANE]'),
                 setupStartOptions: initialBoot.includes('start: appStartOptions'),
                 postLoginStartOptions: initialBoot.includes('rallar.start(appStartOptions)')
             })
             .toEqual({
                 oneAppStartOptions: true,
-                posesLaneConfig: true,
-                posesLaneId: true,
                 defaultRealtimeLane: true,
-                laneBearingStartOptions: true,
+                defaultLaneOnly: true,
                 setupStartOptions: true,
                 postLoginStartOptions: true
             });

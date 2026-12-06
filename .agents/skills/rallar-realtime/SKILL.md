@@ -113,7 +113,12 @@ rg -n "GroupRef|groupRef|groupId|roomId|createAndSwitch|createAndJoin|joinRoom|w
   the previous membership.
 - Use `rooms.waitForPresence(...)` and RTC `expect` options when a flow needs a
   bounded number or exact set of active sessions/peers.
-- Prefer `rallar.realtime.room<T>(...)` for app/game room traffic before wiring `rtc.waitForRoomLane`, `readyPeerIds`, and `realtime.sendJson` manually.
+- Prefer `rallar.messages.room<T>(...)` for app/game room traffic: `purpose: 'live'` (with a
+  `publication` policy) for replaceable low-latency values, and `command`/`notification` for
+  traffic that must arrive. Prefer `rallar.realtime.room<T>(...)` only for raw-bytes lanes or
+  custom per-peer targeting, not as a live-channel substitute with a hand-rolled WS fallback (see
+  `examples/room-live-channel/README.md`). When you do use it, prefer it over wiring
+  `rtc.waitForRoomLane`, `readyPeerIds`, and `realtime.sendJson` manually.
 - Prefer `rallar.messages.room<T>(...)` when important room-scoped messages need typed RTC/WS fallback behavior.
 - Choose `order: 'edge'` on a room channel when one sender page's send order
   matters to page receivers (moves, commands, a director's events); both ends
