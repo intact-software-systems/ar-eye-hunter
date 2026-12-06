@@ -10,7 +10,6 @@ import {
 } from '@shared/transport-faults/to-transport-fault-acted-counts.ts';
 import type { ScriptedTransportFault } from '@shared/transport-faults/transport-fault-port.ts';
 
-import { BlackBoxRallarCrdtController } from '../black-box-rallar-crdt-controller.ts';
 import {
     BlackBoxRallarRuntimeDiagnostics,
     createBlackBoxRallarConsoleDiagnostics,
@@ -38,6 +37,7 @@ import type {
 } from '../black-box-rallar-runtime-contract.ts';
 import type { BlackBoxRallarRuntimeInstallationTarget } from '../black-box-rallar-runtime.ts';
 import type { BlackBoxBrowserRallarRuntimeDependency } from '../browser-rallar-runtime-composition.ts';
+import { BlackBoxRallarCrdtController } from '../crdt/black-box-rallar-crdt-controller.ts';
 import { decodeBlackBoxCommandNumber, requireBlackBoxRallarInput } from '../decode-black-box-rallar-command-input.ts';
 import { BlackBoxRallarDirectorController } from '../director-controller.ts';
 import { BlackBoxRallarFormationController } from '../formation/formation-controller.ts';

@@ -1,10 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 
-import { toBrowserRtcOverlayALRuntimeStoreId } from '@shared-web/browser/al-runtime/browser-al-runtime-identity.ts';
-import {
-    createBrowserALVolatileOutboundRuntimeStores,
-    resolveBrowserRtcOverlayALOutboundRuntimeStores
-} from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
+import { resolveBrowserRtcOverlayALOutboundRuntimeStores } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import {
     AL_RTC_OVERLAY_CAPABILITIES,
     toALCarrierQosInputProvider
@@ -20,7 +16,8 @@ import type { ALInboundRuntimeDiagnosticsSink } from '@shared/alm/inbound/al-inb
 import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALCheckpointOutboundRuntimeStores,
-    ALOutboundRuntimeDiagnosticsSink
+    ALOutboundRuntimeDiagnosticsSink,
+    ALVolatileOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
@@ -30,7 +27,6 @@ import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
 } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
-import type { ALVolatileSessionBudget } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type {
     ClientInfo,
@@ -47,6 +43,7 @@ import * as groupStateSnapshotsRepository from '@shared/repository/group-state-s
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import {
@@ -78,7 +75,8 @@ export interface InitialiseRtcOverlayMulticastManagerInput {
     /** The server's bound on how long a replaced room layout stays routable, read once at connect. */
     readonly replacedLayoutOverlapMs: number;
     readonly qosProvider: ALQosInputProvider;
-    readonly volatileBudget: ALVolatileSessionBudget;
+    /** The connect's volatile pair of the RTC overlay, over the session's one memory backend. */
+    readonly volatileStores: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
     /** The session's ordered-track ledger, the same one the WS client charges. */
     readonly orderedTrackRate: ALOrderedTrackRate;
     /** The connect's checkpoint pair of the RTC overlay, which its `local-checkpoint` admissions go to. */
@@ -108,6 +106,7 @@ export function initialiseRtcOverlayMulticastManager(
     const stores = resolveBrowserRtcOverlayALOutboundRuntimeStores(webRtcConnectionService.input.sessionId);
     const webRtcOverlayMulticastManager = new WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
+        timers: createDefaultTimers(),
         creationNow: input.creationNow ?? Temporal.Now.instant,
         connectionService: webRtcConnectionService,
         groupCache: groupStateSnapshotsRepository.readableGroupStateSnapshotCache(),
@@ -123,11 +122,7 @@ export function initialiseRtcOverlayMulticastManager(
             decodePrepared: decodeALOutboundTransportMessage,
             queueEngine: qboxEngine,
             stores,
-            volatileStores: createBrowserALVolatileOutboundRuntimeStores(
-                toBrowserRtcOverlayALRuntimeStoreId(webRtcConnectionService.input.sessionId),
-                input.volatileBudget,
-                { nowMs: input.nowEpochMs, workNowMs: input.workNowEpochMs }
-            ),
+            volatileStores: input.volatileStores,
             checkpointStores: input.checkpointStores,
             durableWorkOwnership: input.durableWorkOwnership,
             orderedTrackRate: input.orderedTrackRate

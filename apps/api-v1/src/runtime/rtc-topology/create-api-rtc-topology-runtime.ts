@@ -16,8 +16,8 @@ import {
     type RtcTopologyReplayDiagnosticsSink
 } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-diagnostics.ts';
 import {
-    RtcTopologyReplayEntryHandlerService
-} from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.ts';
+    RtcTopologyReplayEntryStepService
+} from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.ts';
 import type {
     RtcTopologyDeliveryRuntime
 } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-runtime.ts';
@@ -202,7 +202,7 @@ function startTopologyDelivery(
 
 function attachTopologyReplay(resources: ApiRtcReplayResources, sender: WsQueueBoxServerService): void {
     resources.replay.attach({
-        entryHandler: new RtcTopologyReplayEntryHandlerService({
+        entryStep: new RtcTopologyReplayEntryStepService({
             publications: resources.publicationRepository,
             outbox: sender.outbox,
             snapshots: resources.topologySnapshots,

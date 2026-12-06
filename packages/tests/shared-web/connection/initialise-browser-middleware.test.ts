@@ -25,6 +25,7 @@ import {
     type BrowserTransportDependencies
 } from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
+import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { createBrowserRtcCapture } from '@shared-web/browser/rtc/create-browser-rtc-capture.ts';
 import * as rtcEngine from '@shared-web/browser/rtc/initialise-browser-rtc-runtime.ts';
@@ -182,6 +183,45 @@ describe('server clock startup gate', () => {
 
         await expect(initialiseMiddleware(SESSION, 'rtc', { ...OPTIONS, signal: controller.signal })).rejects.toBe(failure);
         expect(heartbeatStopped).toBe(true);
+    });
+
+    // Pins the join from the connect's diagnostics ports to its server clock: a renewal that fails while the connect
+    // still waits for its transports reaches the port the caller supplied.
+    it('hands each failed renewal of the connection clock to the supplied serverClockDiagnostics port', async () => {
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
+        const finished = new Error('Renewal observed');
+        const failures: BrowserServerClockSession.RenewalFailure[] = [];
+        onTestFinished(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        });
+        let timeReads = 0;
+        vi.stubGlobal('fetch', async () =>
+            ++timeReads === 1
+                ? Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now() })
+                : new Response('', { status: 503 }));
+        vi.spyOn(connectionHttp, 'readApiConfig').mockResolvedValue({
+            serverPeerId: 'server',
+            apiBaseUrl: 'http://test',
+            wsBaseUrl: 'ws://test',
+            endpoints: { createWs: '/ws' },
+            rtcReplacedLayoutOverlapMs: 15_000,
+            wsTopicPolicy: NO_DECLARATIONS
+        });
+        vi.spyOn(websocketFactory, 'createBrowserWebSocketQueueBox').mockImplementation(async () => {
+            // The first renewal is due at half the 30 s maximum age.
+            await vi.advanceTimersByTimeAsync(15_100);
+            throw finished;
+        });
+        const options = {
+            ...OPTIONS,
+            diagnosticsPorts: toRallarDiagnosticsPorts({ serverClockDiagnostics: (failure) => failures.push(failure) })
+        };
+
+        await expect(initialiseMiddleware(SESSION, 'rtc', options)).rejects.toBe(finished);
+
+        expect(failures).toEqual([expect.objectContaining({ code: 'http', roundTripMs: undefined })]);
+        expect(failures[0]!.remainingAgeMs).toBeGreaterThan(14_000);
     });
 
     it('refuses an unavailable server clock before starting transports', async () => {
@@ -413,10 +453,14 @@ describe('the one volatile bound a browser session hands its carriers (D74)', ()
 
         const { budget, qosProvider } = input.volatileBound;
         expect(input.inboundVolatileStores.budget).toBe(budget);
-        expect(ws.volatileBudget).toBe(budget);
+        expect(ws.outboundVolatileStores).toBe(input.outboundVolatileStores.wsClient);
+        expect(ws.outboundVolatileStores.budget).toBe(budget);
         expect(ws.inboundVolatileStores).toBe(input.inboundVolatileStores);
         expect(ws.qosProvider).toBe(qosProvider);
-        expect(rtc.volatileBudget).toBe(budget);
+        expect(rtc.volatileStores).toBe(input.outboundVolatileStores.rtcOverlay);
+        expect(rtc.volatileStores.budget).toBe(budget);
+        // Both carriers' volatile pairs are built here, over the connect's one memory backend (ruling 10).
+        expect(rtc.volatileStores.workQueue).toBe(ws.outboundVolatileStores.workQueue);
         expect(rtc.qosProvider).toBe(qosProvider);
         // The carriers stand in with a ledger of their own, which the session's must replace.
         expect(toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware).volatileBudget).toBe(budget);

@@ -31,16 +31,16 @@ export interface ApiV1StateSnapshotRouteRuntime {
     }>;
     readonly appClientInboxService: Pick<
         ApiV1Runtime['appClientInboxService'],
-        'processAuthenticatedEntryUntilCompletion'
+        'writeAuthenticatedEntryUntilCompletion'
     >;
     readonly groupStateInboxService: Pick<
         ApiV1Runtime['groupStateInboxService'],
-        | 'processAuthenticatedGroupEntryUntilCompletion'
-        | 'processGuestBookingUntilCompletion'
-        | 'processTemporaryGroupCreationUntilCompletion'
-        | 'processGuestAdmissionUntilCompletion'
-        | 'processQuickJoinUntilCompletion'
-        | 'processGroupMoveUntilCompletion'
+        | 'writeAuthenticatedGroupEntryUntilCompletion'
+        | 'writeGuestBookingUntilCompletion'
+        | 'writeTemporaryGroupCreationUntilCompletion'
+        | 'writeGuestAdmissionUntilCompletion'
+        | 'writeQuickJoinUntilCompletion'
+        | 'writeGroupMoveUntilCompletion'
     >;
     readonly clientStateService: Pick<
         ApiV1Runtime['clientStateService'],
@@ -114,12 +114,12 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
                 requireApiAuthSession: (request) =>
                     operations.requireApiAuthSession(request, runtime.authSessionRepository),
                 hydrateStateSyncSnapshotCaches,
-                processClientAppInbox: async (
+                writeClientAppInbox: async (
                     enqueue: AppInboxEnqueueInput,
                     authority: IssuedAuthSession
                 ): Promise<Either<AppInboxFailure, ClientStateWritten>> =>
                     await runtime.appClientInboxService
-                        .processAuthenticatedEntryUntilCompletion(enqueue, authority),
+                        .writeAuthenticatedEntryUntilCompletion(enqueue, authority),
                 readClientSnapshot: (ref, options) => runtime.clientRestSnapshotReadSelector.read(ref, options)
             }),
         group: (app: Hono) =>
@@ -135,8 +135,8 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
                 requireApiAuthSession: (request) =>
                     operations.requireApiAuthSession(request, runtime.authSessionRepository),
                 groupAdmissionQuota,
-                processGroupMove: (input, authority) =>
-                    runtime.groupStateInboxService.processGroupMoveUntilCompletion(input, authority),
+                writeGroupMove: (input, authority) =>
+                    runtime.groupStateInboxService.writeGroupMoveUntilCompletion(input, authority),
                 listGroupMoves: (scope, principalId) =>
                     runtime.groupStateService.move.listForPrincipal(scope, principalId),
                 guestTransferWindowMsByApplication: policy.guestTransferWindowMsByApplication,
@@ -144,12 +144,12 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
                 guestEventPolicies: policy.guestEventPolicies,
                 createGuestEvent: operations.createGuestEvent,
                 temporaryRoomPolicies: policy.temporaryRoomPolicies,
-                processGuestBooking: input => runtime.groupStateInboxService.processGuestBookingUntilCompletion(input),
-                processTemporaryRoomCreation: input => runtime.groupStateInboxService.processTemporaryGroupCreationUntilCompletion(input),
-                processGuestAdmission: input => runtime.groupStateInboxService.processGuestAdmissionUntilCompletion(input),
-                processQuickJoin: (input, authority) =>
-                    runtime.groupStateInboxService.processQuickJoinUntilCompletion(input, authority),
-                processGroupAppInbox: (authority, enqueue) => processGroupMutation(runtime, authority, enqueue),
+                writeGuestBooking: input => runtime.groupStateInboxService.writeGuestBookingUntilCompletion(input),
+                writeTemporaryRoomCreation: input => runtime.groupStateInboxService.writeTemporaryGroupCreationUntilCompletion(input),
+                writeGuestAdmission: input => runtime.groupStateInboxService.writeGuestAdmissionUntilCompletion(input),
+                writeQuickJoin: (input, authority) =>
+                    runtime.groupStateInboxService.writeQuickJoinUntilCompletion(input, authority),
+                writeGroupAppInbox: (authority, enqueue) => writeGroupAppInbox(runtime, authority, enqueue),
                 hydrateStateSyncSnapshotCaches,
                 findStateSyncGroupSnapshot: (ref) => findGroupStateSnapshotByRef(ref),
                 readGroupSnapshot: (ref, options) => runtime.groupRestSnapshotReadSelector.read(ref, options)
@@ -160,12 +160,12 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
     };
 }
 
-async function processGroupMutation(
+async function writeGroupAppInbox(
     runtime: ApiV1StateSnapshotRouteRuntime,
     authority: GroupStateRouteAuthSession,
     enqueue: AuthenticatedGroupMutationEnqueue
 ): Promise<GroupStateInboxDurableResult> {
-    const result = await runtime.groupStateInboxService.processAuthenticatedGroupEntryUntilCompletion(
+    const result = await runtime.groupStateInboxService.writeAuthenticatedGroupEntryUntilCompletion(
         enqueue,
         authority
     );

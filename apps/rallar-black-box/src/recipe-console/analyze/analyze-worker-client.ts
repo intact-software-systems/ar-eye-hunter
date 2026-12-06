@@ -43,7 +43,7 @@ export function createAnalyzeWorkerClient(
     const watchdogMs = input.watchdogMs ?? 30_000;
     const exports = createAnalyzeExportBlobRetention();
     let candidate: WorkerOwner | undefined;
-    let accepted: WorkerOwner | undefined;
+    let accepted: WorkerOwner | undefined = undefined;
     let operationGeneration = 0;
     let disposed = false;
 
@@ -116,7 +116,7 @@ export function createAnalyzeWorkerClient(
     function attachWorker(worker: AnalyzeWorkerPort, generation: number): WorkerOwner {
         const owner = {} as WorkerOwner;
         const messageListener: EventListener = (event) => {
-            void handleMessage(owner, (event as MessageEvent<AnalyzeWorkerResponse>).data);
+            void receiveMessage(owner, (event as MessageEvent<AnalyzeWorkerResponse>).data);
         };
         const errorListener: EventListener = () => unavailable(owner, 'error');
         const messageErrorListener: EventListener = () => unavailable(owner, 'messageerror');
@@ -133,7 +133,7 @@ export function createAnalyzeWorkerClient(
         return owner;
     }
 
-    async function handleMessage(
+    async function receiveMessage(
         owner: WorkerOwner,
         message: AnalyzeWorkerResponse
     ): Promise<void> {
@@ -187,7 +187,7 @@ export function createAnalyzeWorkerClient(
         if (owner !== accepted || message.modelGeneration !== owner.modelGeneration) {
             return;
         }
-        rpc.handleResponse(message);
+        rpc.receiveResponse(message);
     }
 
     function complete(owner: WorkerOwner, message: CompleteResponse): void {

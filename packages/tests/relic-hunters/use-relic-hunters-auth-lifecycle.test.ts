@@ -200,7 +200,7 @@ describe('useRelicHunters auth lifecycle', () => {
             groupSnapshots: [snapshot],
             currentRoom: snapshot,
             currentRoomRef: snapshot.group,
-            clientSnapshots: [],
+            clientViews: [],
             sessionId: session.sessionId
         });
         mockRallar.start.mockImplementation(async () => {
@@ -231,7 +231,7 @@ describe('useRelicHunters auth lifecycle', () => {
             groupSnapshots: [snapshot],
             currentRoom: snapshot,
             currentRoomRef: snapshot.group,
-            clientSnapshots: [],
+            clientViews: [],
             sessionId: session.sessionId
         });
         mockRallar.start.mockImplementation(async () => {
@@ -812,7 +812,7 @@ function relicRoomFixture(roomId: string): RelicRoomFixture {
             groupSnapshots: [snapshot],
             currentRoom: snapshot,
             currentRoomRef: roomRef,
-            clientSnapshots: [],
+            clientViews: [],
             sessionId: session.sessionId
         })
     };

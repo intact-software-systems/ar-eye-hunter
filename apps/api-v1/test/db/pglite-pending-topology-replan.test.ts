@@ -63,7 +63,7 @@ test('the pending replan read reports nothing once the parked successor has comp
         const repository = createPSqlResourceInboxRepository(sql, () => new Date());
         const { reserved, parked } = await writeSuccessorBehindReservedHead(sql, repository);
         await finishReservation(sql, reserved);
-        const successor = (await repository.reservations.startProcessingEntity(parked.successorWrite.entry)).right;
+        const successor = (await repository.reservations.reserveEntry(parked.successorWrite.entry)).right;
         assert.ok(successor);
         await finishReservation(sql, successor);
 
@@ -78,7 +78,7 @@ test('the pending replan read reports a commanded reconfigure queued behind a se
         const reconfigure = await createReconfigureMutation(sql);
         const head = computePendingRevisionWork(null);
         assert.equal(await sql.begin((transaction) => writeCoalescedAppOutboxWork(transaction, head)), 'written');
-        const reserved = (await repository.reservations.startProcessingEntity(head.entryWrite.entry)).right;
+        const reserved = (await repository.reservations.reserveEntry(head.entryWrite.entry)).right;
         assert.ok(reserved);
         await finishReservation(sql, reserved);
 
@@ -138,7 +138,7 @@ async function writeSuccessorBehindReservedHead(
 ): Promise<{ head: ComputedCoalescedAppOutboxWork; reserved: ResourceEntry; parked: ComputedCoalescedAppOutboxWork; }> {
     const head = computePendingRevisionWork(null);
     assert.equal(await sql.begin((transaction) => writeCoalescedAppOutboxWork(transaction, head)), 'written');
-    const reserved = (await repository.reservations.startProcessingEntity(head.entryWrite.entry)).right;
+    const reserved = (await repository.reservations.reserveEntry(head.entryWrite.entry)).right;
     assert.ok(reserved);
     const parked = computePendingRevisionWork(reserved);
     assert.equal(parked.operation, 'write-successor');

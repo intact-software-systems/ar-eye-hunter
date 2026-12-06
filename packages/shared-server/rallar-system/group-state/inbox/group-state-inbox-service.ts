@@ -1,5 +1,3 @@
-import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/reservations/guest-booking-command.ts';
-import { toGroupGuestSeatExpiryCommand, type GroupGuestSeatDeadline } from '../schedule/group-guest-seat-deadline.ts';
 import { newALTraceId } from '@shared/al-contracts/trace/al-trace-id.ts';
 import type { QuickJoinGroupResult } from '@shared/api/mutation/group-quick-join.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
@@ -7,6 +5,8 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
+import { toGroupGuestSeatExpiryCommand, type GroupGuestSeatDeadline } from '../schedule/group-guest-seat-deadline.ts';
+import { toGuestBookingCommand, type GuestBookingCommand } from '../schedule/reservations/guest-booking-command.ts';
 
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import {
@@ -37,17 +37,27 @@ import type { RallarTimingSink } from '../../observability/timing.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import { GroupMutationAuthorizationError } from '../group-mutation-authority.ts';
-import type { AuthorizedGroupMutation, GroupStateService, GroupStateWritten } from '../group-state-service-contracts.ts';
-import type { GroupMutationCommand } from '../mutation/group-mutation-contracts.ts';
-import { toTemporaryGroupCreationCommand, type TemporaryGroupCreation } from '../mutation/membership/temporary-group-creation.ts';
-import { toGroupGuestAdmissionCommand, type GroupGuestAdmission } from '../mutation/membership/group-guest-admission.ts';
+import type {
+    AuthorizedGroupMutation,
+    GroupStateService,
+    GroupStateWritten
+} from '../group-state-service-contracts.ts';
 import type { GroupMoveDeadline } from '../move/group-move-deadline.ts';
 import {
     registerGroupMoveInbox,
     submitGroupMove,
-    toGroupMoveExpiryEnqueue,
+    toGroupMoveDeadlineEnqueue,
     type GroupMoveInboxRequest
 } from '../move/group-move-inbox.ts';
+import type { GroupMutationCommand } from '../mutation/group-mutation-contracts.ts';
+import {
+    toGroupGuestAdmissionCommand,
+    type GroupGuestAdmission
+} from '../mutation/membership/group-guest-admission.ts';
+import {
+    toTemporaryGroupCreationCommand,
+    type TemporaryGroupCreation
+} from '../mutation/membership/temporary-group-creation.ts';
 import {
     toGroupSessionCleanupEnqueue,
     writeGroupSessionCleanup
@@ -217,13 +227,17 @@ export class GroupStateInboxService {
 
     async enqueueSessionSeatSettlement({ command, atEpochMs, traceId }: GroupSystemCommandSubmission): Promise<void> {
         const ingress = await this.groupStateService.captureSessionSeatDeadlineMutationIngress(command, atEpochMs);
-        await this.queueEntryWriter.enqueue({ ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_SESSION_SEATS_SETTLE, ingress), traceId });
+        await this.queueEntryWriter.enqueue({
+            ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_SESSION_SEATS_SETTLE, ingress),
+            traceId
+        });
     }
 
     async enqueueTimelineSettlement({ command, atEpochMs, traceId }: GroupSystemCommandSubmission): Promise<void> {
         const ingress = await this.groupStateService.captureTimelineDeadlineMutationIngress(command, atEpochMs);
         await this.queueEntryWriter.enqueue({
-            ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_TIMELINE_SETTLE, ingress), traceId
+            ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_TIMELINE_SETTLE, ingress),
+            traceId
         });
     }
 
@@ -249,7 +263,7 @@ export class GroupStateInboxService {
      * The route's request is authorized and its ingress facts are captured at enqueue; the reservation stores the
      * winner's facts, so every attempt and replay of the queued command reuses them.
      */
-    async processAuthenticatedGroupEntryUntilCompletion(
+    async writeAuthenticatedGroupEntryUntilCompletion(
         enqueue: AuthenticatedGroupMutationEnqueue,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, GroupStateInboxDurableResult>> {
@@ -287,23 +301,26 @@ export class GroupStateInboxService {
         );
     }
 
-    async processGuestAdmissionUntilCompletion(
+    async writeGuestAdmissionUntilCompletion(
         input: GroupGuestAdmission & Readonly<{ traceId: string; }>
     ): Promise<Either<AppInboxFailure, GroupStateWritten>> {
-        return await this.processGuestCommand(toGroupGuestAdmissionCommand(input), input.traceId);
+        return await this.writeGuestCommandUntilCompletion(toGroupGuestAdmissionCommand(input), input.traceId);
     }
 
-    async processGuestBookingUntilCompletion(input: GuestBookingCommand & { readonly traceId: string }) {
-        return await this.processGuestCommand(toGuestBookingCommand(input), input.traceId);
+    async writeGuestBookingUntilCompletion(input: GuestBookingCommand & { readonly traceId: string; }) {
+        return await this.writeGuestCommandUntilCompletion(toGuestBookingCommand(input), input.traceId);
     }
 
-    async processTemporaryGroupCreationUntilCompletion(
-        input: TemporaryGroupCreation & Readonly<{ traceId: string }>
+    async writeTemporaryGroupCreationUntilCompletion(
+        input: TemporaryGroupCreation & Readonly<{ traceId: string; }>
     ): Promise<Either<AppInboxFailure, GroupStateWritten>> {
-        return await this.processGuestCommand(toTemporaryGroupCreationCommand(input), input.traceId);
+        return await this.writeGuestCommandUntilCompletion(toTemporaryGroupCreationCommand(input), input.traceId);
     }
 
-    private async processGuestCommand(command: GroupMutationCommand, traceId: string): Promise<Either<AppInboxFailure, GroupStateWritten>> {
+    private async writeGuestCommandUntilCompletion(
+        command: GroupMutationCommand,
+        traceId: string
+    ): Promise<Either<AppInboxFailure, GroupStateWritten>> {
         const ingress = await this.groupStateService.captureGuestMembershipMutationIngress(command, this.nowEpochMs());
         const received = {
             ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_GUEST_ADMIT, ingress),
@@ -318,15 +335,21 @@ export class GroupStateInboxService {
     }
 
     async enqueueGuestSeatExpiry(deadline: GroupGuestSeatDeadline, traceId: string): Promise<void> {
-        const ingress = await this.groupStateService.captureGuestMembershipMutationIngress(toGroupGuestSeatExpiryCommand(deadline), this.nowEpochMs());
-        await this.queueEntryWriter.enqueue({ ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_GUEST_EXPIRE, ingress), traceId });
+        const ingress = await this.groupStateService.captureGuestMembershipMutationIngress(
+            toGroupGuestSeatExpiryCommand(deadline),
+            this.nowEpochMs()
+        );
+        await this.queueEntryWriter.enqueue({
+            ...toGroupSystemCommandEnqueue(AppInboxType.GROUP_GUEST_EXPIRE, ingress),
+            traceId
+        });
     }
 
-    async enqueueGroupMoveExpiry(command: GroupMoveDeadline, traceId: string): Promise<ResourceEntry> {
-        return await this.queueEntryWriter.enqueue({ ...toGroupMoveExpiryEnqueue(command, this.serviceId), traceId });
+    async enqueueGroupMoveDeadline(command: GroupMoveDeadline, traceId: string): Promise<ResourceEntry> {
+        return await this.queueEntryWriter.enqueue({ ...toGroupMoveDeadlineEnqueue(command, this.serviceId), traceId });
     }
 
-    async processGroupMoveUntilCompletion(input: GroupMoveInboxRequest, authority: IssuedAuthSession) {
+    async writeGroupMoveUntilCompletion(input: GroupMoveInboxRequest, authority: IssuedAuthSession) {
         return await submitGroupMove({
             input,
             authority,
@@ -335,7 +358,7 @@ export class GroupStateInboxService {
         });
     }
 
-    async processQuickJoinUntilCompletion(
+    async writeQuickJoinUntilCompletion(
         input: GroupQuickJoinInput,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, QuickJoinGroupResult>> {
@@ -363,7 +386,7 @@ export class GroupStateInboxService {
         }, (value) => decodeQuickJoinGroupResult(value, command));
     }
 
-    private async processQuickJoin(
+    private async writeQueuedQuickJoin(
         command: GroupQuickJoinCommand,
         context: AppInboxMessageContext<QuickJoinGroupResult>
     ): Promise<QuickJoinGroupResult> {
@@ -449,14 +472,14 @@ export class GroupStateInboxService {
             type: AppInboxType.GROUP_QUICK_JOIN,
             decodeCommand: decodeGroupQuickJoinCommand,
             encodeResult: (result: QuickJoinGroupResult) => encodeAppInboxResult(result, 'Quick Join result'),
-            handle: async (command, context) => await this.processQuickJoin(command, context)
+            writeQueuedCommand: async (command, context) => await this.writeQueuedQuickJoin(command, context)
         });
         this.registerGroupMutationHandlers();
         this.handlers.registerHandler({
             type: AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP,
             decodeCommand: decodeGroupPresenceSessionCleanupAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Group cleanup AppInbox result'),
-            handle: async (payload, context) =>
+            writeQueuedCommand: async (payload, context) =>
                 await writeGroupSessionCleanup({
                     facts: payload,
                     attemptCount: context.entry.dequeueAudit.attempts,
@@ -475,7 +498,7 @@ export class GroupStateInboxService {
             _command: JsonWireValue,
             context: AppInboxMessageContext<GroupStateInboxDurableResult>
         ) => {
-            const result = await this.groupStateInboxHandler.processGroupStateMutation(context);
+            const result = await this.groupStateInboxHandler.writeQueuedGroupStateMutation(context);
             if ('status' in result && (result.status === 'created' || result.status === 'ok')) {
                 await this.groupStateService.observeSnapshot(result.result.snapshot);
             }
@@ -490,7 +513,7 @@ export class GroupStateInboxService {
                 type,
                 decodeCommand: (value) => decodeGroupStateAppInboxCommand(type, value),
                 encodeResult: encodeGroupStateResult,
-                handle: writeGroupStateMutation
+                writeQueuedCommand: writeGroupStateMutation
             });
         }
     }

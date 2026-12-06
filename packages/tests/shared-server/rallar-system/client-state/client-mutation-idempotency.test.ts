@@ -21,9 +21,9 @@ import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/
 import {
     CLIENT_STATE_TEST_SCOPE,
     createAutoAuthorizingClientStateService,
-    processAppInbox,
     requireRightSnapshot,
-    requireRightWritten
+    requireRightWritten,
+    writeAppInbox
 } from './app-client-inbox-mutation-test-harness.ts';
 import {
     emptyRead,
@@ -91,7 +91,7 @@ describe('client mutation AppInbox idempotency', () => {
     it('replays stored idempotent mutation results without direct publication', async () => {
         const { reader, service } = createAppInboxIdempotencyHarness();
 
-        const first = await processAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
+        const first = await writeAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             resourceId: 'upsert-client-alice-first',
             contextId: `${CLIENT_STATE_TEST_SCOPE.applicationId}:${CLIENT_STATE_TEST_SCOPE.workspaceId}:alice`,
@@ -108,7 +108,7 @@ describe('client mutation AppInbox idempotency', () => {
             }
         });
 
-        const replay = await processAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
+        const replay = await writeAppInbox<ClientPrincipalUpsertAppInboxPayload>(service, reader, {
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             resourceId: 'upsert-client-alice-replay',
             contextId: `${CLIENT_STATE_TEST_SCOPE.applicationId}:${CLIENT_STATE_TEST_SCOPE.workspaceId}:alice`,
@@ -268,7 +268,8 @@ describe('client mutation idempotency convergence', () => {
             expect(idempotent?.commandHash).toMatch(/^sha256:[0-9a-f]{64}$/);
             expect(idempotent?.receipt.commandHash).toBe(idempotent?.commandHash);
             const records = await outboxFor(runtime, ['same-request']);
-            expect(records).toHaveLength(2);
+            // The first writer's event alone: the principal has no live session and no co-member.
+            expect(records).toHaveLength(1);
             expect(idempotent?.receipt.outboxIds).toEqual(records.map((record) => record.key.resourceId));
 
             const conflictRuntime = new AggregateBarrierRepository();
@@ -297,7 +298,7 @@ describe('client mutation idempotency convergence', () => {
             const rejectedIndex = results.findIndex((result) => result.status === 'rejected');
             await expect(rejectedIndex === 0 ? firstConflictAttempt() : secondConflictAttempt())
                 .rejects.toBeInstanceOf(ClientMutationIdempotencyConflictError);
-            expect(await outboxFor(conflictRuntime, ['different-content'])).toHaveLength(2);
+            expect(await outboxFor(conflictRuntime, ['different-content'])).toHaveLength(1);
         }
     );
 });

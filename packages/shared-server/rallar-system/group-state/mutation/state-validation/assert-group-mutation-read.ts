@@ -1,16 +1,18 @@
-import { encodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
-import { authSessionKey } from '../../../auth/persistence/auth-storage-keys.ts';
-import { decodePersistedAuthSession } from '../../../auth/persistence/persisted-auth-session.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { authSessionKey } from '../../../auth/persistence/auth-storage-keys.ts';
+import { decodePersistedAuthSession } from '../../../auth/persistence/persisted-auth-session.ts';
+import { encodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
 import { canonicalStoredGroupSessionIntent } from '../../schedule/group-session-intent-storage.ts';
 import { groupSessionIntentPrincipal } from '../read/group-mutation-read-scope.ts';
 
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import {
     assertExactKeys,
     assertRequiredKeys,
     requireJsonSafe
 } from '../../group-state-validation-primitives.ts';
+import { decodeStoredGroupMoveClaim } from '../../move/group-move-codec.ts';
 import { groupStateGroupStorageKey } from '../../persistence/aggregate/group-aggregate-storage-keys.ts';
 import { assertGroupRefIdentity } from '../../persistence/group-state-persistence-contracts.ts';
 import { groupStateIdempotencyStorageKey } from '../../persistence/idempotency/group-idempotency-storage-key.ts';
@@ -28,6 +30,7 @@ import { validateGroupExpiredStateAuthority } from '../../presence/group-expired
 import { canonicalStoredGroupSessionReservations } from '../../schedule/reservations/group-session-reservation-storage.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 import { groupMutationIdempotencyKey } from '../group-mutation-idempotency-key.ts';
+import { readsTargetMoveClaim } from '../presence/compute-group-presence-move-departure.ts';
 import { readsGroupSessionReservations } from '../read/group-mutation-read-scope.ts';
 import { resolveGroupMutationReadIdentities } from '../read/resolve-group-mutation-read-identities.ts';
 import { assertGroupMutationAuthorityReads } from './assert-group-mutation-authority-reads.ts';
@@ -64,6 +67,7 @@ const GROUP_MUTATION_READ_KEYS = [
     'targetTopicSubscription',
     'targetClientSessions',
     'targetPrincipalSubscriptions',
+    'targetMoveClaim',
     'lifecyclePolicy',
     'activeMemberPrincipalIds',
     'activeMembers',
@@ -118,6 +122,7 @@ export function assertGroupMutationRead(
         targetSessionId: identities.targetSessionId,
         targetPrincipalId: identities.targetPrincipalId
     });
+    assertTargetMoveClaimRead(read, command);
     validateGroupExpiredStateAuthority({
         ref,
         targetSessionId: identities.targetSessionId,
@@ -185,6 +190,24 @@ function assertTargetPresenceRead({
     validatePresenceSession(read.targetPresence.value, ref, 'Stored target presence');
 }
 
+function assertTargetMoveClaimRead(read: GroupMutationRead, command: GroupMutationCommand): void {
+    const claim = read.targetMoveClaim;
+    if (claim === null) {
+        return;
+    }
+    if (!readsTargetMoveClaim(command, read)) {
+        throw new TypeError('A move claim was read outside its presence scope');
+    }
+    const scope = command.aggregateRef;
+    if (
+        claim.principalId !== read.targetPresence?.value.principalId ||
+        !jsonEquals(decodeStoredGroupMoveClaim(claim), claim) ||
+        claim.source.applicationId !== scope.applicationId || claim.source.workspaceId !== scope.workspaceId
+    ) {
+        throw new TypeError('Stored move claim differs from the target presence account');
+    }
+}
+
 function assertSummaryAndIdempotencyReads(
     read: GroupMutationRead,
     command: GroupMutationCommand,
@@ -231,7 +254,10 @@ function assertSessionReservationRead(read: GroupMutationRead, command: GroupMut
         'Stored session reservations',
         groupStateGroupStorageKey(command.aggregateRef)
     );
-    canonicalStoredGroupSessionReservations({ entry: stored.entry, value: encodeJsonWireValue(stored.value) }, command.aggregateRef);
+    canonicalStoredGroupSessionReservations(
+        { entry: stored.entry, value: encodeJsonWireValue(stored.value) },
+        command.aggregateRef
+    );
     if (stored.value.scheduleRevision !== schedule.revision) {
         throw new TypeError('Session reservation state differs from the current schedule revision');
     }

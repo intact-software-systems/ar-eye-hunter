@@ -11,7 +11,7 @@ export class CompactApiAdminCrdt {
         this.mutations = mutations;
     }
 
-    async execute(
+    async run(
         request: AdminOperationMutationRequest<JsonWireValue>
     ): Promise<CrdtAdminCompactResult> {
         const result = await this.mutations.writeCrdtAdminMutation({

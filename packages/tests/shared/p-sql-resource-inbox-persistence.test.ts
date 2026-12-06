@@ -162,7 +162,7 @@ describe('PostgreSQL resource inbox persistence', () => {
             const repo = createPSqlResourceInboxRepository(transaction, () => new Date());
             const entry = (await repo.entries.findByKey(key))!;
             await new Promise((resolve) => setTimeout(resolve, 25));
-            const result = await repo.reservations.startProcessingEntity(entry, 2);
+            const result = await repo.reservations.reserveEntry(entry, 2);
             const persisted = (await repo.entries.findByKey(key))!;
             const expectedStart = Temporal.PlainDateTime.from(clock!.started_at).toZonedDateTime('UTC').toInstant();
             expect(result.right?.dequeueAudit.startTs).toEqual(expectedStart);
@@ -944,7 +944,7 @@ describe('PostgreSQL resource inbox persistence', () => {
         ).toBeNull();
     });
 
-    it('filters expired rows from reads and startProcessingEntity', async () => {
+    it('filters expired rows from reads and reserveEntry', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
 
@@ -965,12 +965,12 @@ describe('PostgreSQL resource inbox persistence', () => {
 
         expect(await repo.entries.findByKey(active.key)).not.toBeNull();
         expect(await repo.entries.findByKey(expired.key)).toBeNull();
-        expect((await repo.reservations.startProcessingEntity(expired)).left).toEqual({
+        expect((await repo.reservations.reserveEntry(expired)).left).toEqual({
             kind: 'expired-or-missing',
             key: expired.key
         });
 
-        const reserved = await repo.reservations.startProcessingEntity(active);
+        const reserved = await repo.reservations.reserveEntry(active);
 
         expect(reserved.right?.status).toBe(EntityStatus.RESERVED);
         expect(reserved.right?.dequeueAudit.attempts).toBe(1);

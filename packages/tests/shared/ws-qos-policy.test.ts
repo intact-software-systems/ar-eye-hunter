@@ -3,6 +3,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { toALPublicationProofSigningInput } from '@shared/al-contracts/publication-proof/al-publication-proof.ts';
 import {
     createDefaultInMemoryALInboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
@@ -909,7 +910,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         const socket = createFakeWsSocket();
         const volatileStores = createVolatileALOutboundRuntimeStores(
             { decodePrepared: decodeALOutboundTransportMessage },
-            undefined
+            createVolatileALOutboundMemory({}, undefined)
         );
         const service = createOutboundRuntimeWithWorkTask(() =>
             shared.createDefaultWsQueueBoxClientService({
@@ -951,7 +952,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         const socket = createFakeWsSocket();
         const volatileStores = createVolatileALOutboundRuntimeStores(
             { decodePrepared: decodeALOutboundTransportMessage },
-            undefined
+            createVolatileALOutboundMemory({}, undefined)
         );
         const service = createOutboundRuntimeWithWorkTask(() =>
             shared.createDefaultWsQueueBoxClientService({

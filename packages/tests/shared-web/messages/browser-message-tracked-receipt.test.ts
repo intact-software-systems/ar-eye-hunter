@@ -27,7 +27,7 @@ import {
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     newALNackControlMessage,
-    newALReceiptControlMessage,
+    newALServerControlMessage,
     type ALNackReason,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
@@ -39,10 +39,12 @@ import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbou
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
+import { drainUntil } from '../../shared/advance-until.ts';
 import {
     acknowledgeAtOrigin,
     createOriginSnapshot,
@@ -271,7 +273,8 @@ describe('the receipt an RTC send tracks reaches its handle (R-S3a-4)', () => {
             }
         }));
 
-        await vi.advanceTimersByTimeAsync(0);
+        // The admission signs the room send with real WebCrypto, which fake time does not run.
+        await drainUntil(() => handle.lifecycle().evidence.admittedAtMs !== undefined);
 
         expect(handle.lifecycle().evidence.admittedAtMs).toBeDefined();
         expect(handle.lifecycle()).toMatchObject({ receiptAlgo: 'hop' });
@@ -696,9 +699,15 @@ function createServerNack(msgId: string, reason: ALNackReason, nowMs: () => numb
 }
 
 function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
-    return newALReceiptControlMessage(
-        { v: 4, msgId: `receipt-${input.phase}-${input.msgId}`, senderId: SERVER_PEER_ID, ts: input.nowMs(), traceId: 'trace-browser-message-tracked-receipt' },
-        {
+    return newALServerControlMessage({
+        v: 4,
+        msgId: `receipt-${input.phase}-${input.msgId}`,
+        senderId: SERVER_PEER_ID,
+        ts: input.nowMs(),
+        traceId: 'trace-browser-message-tracked-receipt'
+    }, {
+        type: 'receipt',
+        payload: {
             msgId: input.msgId,
             originPeerId: SESSION_ID,
             expectedRecipientPeerIds: input.expectedRecipientPeerIds,
@@ -708,7 +717,7 @@ function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
             phase: input.phase,
             observedAtEpochMs: input.nowMs()
         }
-    );
+    });
 }
 
 function toRoute(resourceId: string): ALMessage['route'] {
@@ -754,6 +763,7 @@ async function createWsClient(
 
 function createRegistry(): BrowserRallarDeliveryRegistry {
     const registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         ...BROWSER_DELIVERY_RETENTION,
         cancel: () => {}

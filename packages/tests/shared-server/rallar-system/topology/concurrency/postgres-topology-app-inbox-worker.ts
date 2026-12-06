@@ -15,7 +15,7 @@ import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persis
 
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { type AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
-import type { GroupTopologyConfigMutationExecution } from '@shared-server/rallar-system/topology/config/mutation/to-topology-config-mutation-result.ts';
+import type { GroupTopologyConfigMutationResult } from '@shared-server/rallar-system/topology/config/mutation/to-topology-config-mutation-result.ts';
 
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import {
@@ -147,7 +147,7 @@ async function writeTopologyAppInboxCommand(
     runtime: PostgresAppInboxWorkerRuntime,
     input: WorkerInput,
     authority: IssuedAuthSession
-): Promise<Either<AppInboxFailure, GroupTopologyConfigMutationExecution>> {
+): Promise<Either<AppInboxFailure, GroupTopologyConfigMutationResult>> {
     const principalId = input.request.updatedByPrincipalId;
     const data = toTopologyAppInboxCommand({
         actor: { principalId, sessionId: authority.sessionId },
@@ -165,7 +165,7 @@ async function writeTopologyAppInboxCommand(
     });
     runtime.armBarrier();
     const result = await runtime.runUntilCompletion(() =>
-        runtime.topology.processAuthenticatedEntryUntilCompletionResult(
+        runtime.topology.writeAuthenticatedEntryUntilCompletionResult(
             {
                 traceId: 'trace-test-fixture',
                 type: input.command === 'put-config'
@@ -212,7 +212,7 @@ async function readRequestAttemptCount(sql: PSqlSql, requestId: string): Promise
 
 function toWorkerOutput(
     requestId: string,
-    result: Either<AppInboxFailure, GroupTopologyConfigMutationExecution>,
+    result: Either<AppInboxFailure, GroupTopologyConfigMutationResult>,
     attemptCount: number
 ): WorkerOutput {
     return result.fold<WorkerOutput>(
@@ -225,13 +225,13 @@ function toWorkerOutput(
             receipt: null,
             failure
         }),
-        (execution) => ({
+        (mutationResult) => ({
             requestId,
             status: 'applied',
-            attemptCount: execution.receipt.attemptCount,
-            acceptedVersion: execution.receipt.acceptedVersion,
-            outboxIds: execution.receipt.outboxIds,
-            receipt: execution.receipt,
+            attemptCount: mutationResult.receipt.attemptCount,
+            acceptedVersion: mutationResult.receipt.acceptedVersion,
+            outboxIds: mutationResult.receipt.outboxIds,
+            receipt: mutationResult.receipt,
             failure: null
         })
     );

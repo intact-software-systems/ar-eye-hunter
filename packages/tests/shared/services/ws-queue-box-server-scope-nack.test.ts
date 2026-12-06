@@ -13,10 +13,12 @@ const OTHER_WORKSPACE = { applicationId: 'app', workspaceId: 'other' };
 
 describe('WS ingress scope refusal', () => {
     it('answers a room message outside its connection scope with the authorizer NACK', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'session-1', () => ({
-            scope: OTHER_WORKSPACE,
-            expiresAtEpochMs: Date.now() + 60_000
-        }));
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            readAuthenticatedConnectionScope: () => ({
+                scope: OTHER_WORKSPACE,
+                expiresAtEpochMs: Date.now() + 60_000
+            })
+        });
         fixture.service.authorizeInboundMessagesWith({
             sendNacks: true,
             authorize: async () => ({ authorized: true })
@@ -73,10 +75,12 @@ describe('WS ingress scope refusal', () => {
     });
 
     it('refuses a room in another scope before the room authorizer can read it', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'session-1', () => ({
-            scope: OTHER_WORKSPACE,
-            expiresAtEpochMs: Date.now() + 60_000
-        }));
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            readAuthenticatedConnectionScope: () => ({
+                scope: OTHER_WORKSPACE,
+                expiresAtEpochMs: Date.now() + 60_000
+            })
+        });
         const authorized: string[] = [];
         fixture.service.authorizeInboundMessagesWith({
             sendNacks: true,
@@ -107,10 +111,12 @@ describe('WS ingress scope refusal', () => {
     });
 
     it('stays silent when the wrapped authorizer sends no NACKs', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'session-1', () => ({
-            scope: OTHER_WORKSPACE,
-            expiresAtEpochMs: Date.now() + 60_000
-        }));
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            readAuthenticatedConnectionScope: () => ({
+                scope: OTHER_WORKSPACE,
+                expiresAtEpochMs: Date.now() + 60_000
+            })
+        });
         fixture.service.authorizeInboundMessagesWith({
             sendNacks: false,
             authorize: async () => ({ authorized: true })
@@ -125,10 +131,12 @@ describe('WS ingress scope refusal', () => {
     });
 
     it('answers an expired connection scope with the NACK', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'session-1', () => ({
-            scope: { applicationId: 'app', workspaceId: 'workspace' },
-            expiresAtEpochMs: 0
-        }));
+        const fixture = await createServerIngressFixture(undefined, 'session-1', {
+            readAuthenticatedConnectionScope: () => ({
+                scope: { applicationId: 'app', workspaceId: 'workspace' },
+                expiresAtEpochMs: 0
+            })
+        });
         fixture.service.authorizeInboundMessagesWith({
             sendNacks: true,
             authorize: async () => ({ authorized: true })

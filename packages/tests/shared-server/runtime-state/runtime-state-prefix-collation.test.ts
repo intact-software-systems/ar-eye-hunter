@@ -56,7 +56,7 @@ describe('Postgres runtime-state prefix collation', () => {
         const captured = captureQueries();
         const reader = new PSqlAdminStateReader(captured.sql, { nowEpochMs: () => 1_000 });
 
-        await reader.execute({
+        await reader.run({
             adminSession: {
                 clientId: 'admin',
                 username: 'admin',

@@ -2,6 +2,7 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type {
     ALAckPayload,
     ALNackPayload,
+    ALOrderingReportPayload,
     ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/al-policy.ts';
@@ -40,7 +41,10 @@ import {
     decodeALOutboundCanonicalMessage,
     toALOutboundIdentityKey
 } from '../al-outbound-canonical-message.ts';
-import { readALOutboundCanonicalMessage } from '../al-outbound-canonical-storage.ts';
+import {
+    readALOutboundCanonicalMessage,
+    readALOutboundReferenceExpiredInStore
+} from '../al-outbound-canonical-storage.ts';
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 import { toALOutboundWorkKey } from '../al-outbound-work-entry.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
@@ -51,6 +55,7 @@ import {
     type ALOrderingIndexedSequence,
     type ALOrderingStoredPredecessors
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
+import { toALOrderingReportReachedPeerIds } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
 import { toALOutboundAttemptSendEffectIds } from '../to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
 import {
@@ -66,11 +71,11 @@ import type {
     ALOutboundDequeueAdmissionFacts,
     ALOutboundMessageReadDto,
     ALOutboundMessageVersion,
+    ALOutboundOrderingHead,
     ALOutboundOutgoingReadInput,
     ALOutboundPlanner,
-    ALOutboundReceiptAdmissionReadInput,
-    ALOutboundReceiptTrackPositions,
     ALOutboundRepairReadDto,
+    ALOutboundReportTrackPositions,
     ALOutboundSendAttemptIdentity,
     ALOutboundSupersedenceReadState
 } from './al-outbound-admission-store.ts';
@@ -85,11 +90,13 @@ import {
 import type { ALOutboundCapturedPolicyTimingInvocation } from './al-outbound-captured-policy-timing.ts';
 import {
     decodeALOutboundOrderingMessageKey,
+    decodeALOutboundSentPositionRecipient,
     toALOutboundOrderingHeadKey,
     toALOutboundOrderingMessageKey,
     toALOutboundOrderingTrackPrefix,
     toALOutboundRoomSentFloorKey,
-    toALOutboundSentPositionKey
+    toALOutboundSentPositionKey,
+    toALOutboundSentPositionTrackPrefix
 } from './al-outbound-ordering-track-keys.ts';
 import { resolveALOutboundScopeAuthority } from './al-outbound-scope-authority.ts';
 import { computeALOrderingPriorSeqRecord } from './compute-al-ordering-prior-seq-record.ts';
@@ -100,9 +107,25 @@ import {
 } from './decode-al-outbound-track-position-row.ts';
 import {
     decodeALOutboundRoomSentFloorRow,
+    toALOutboundLivePendingReportSeqs,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
-import { computeALOutboundSequenceMint } from './sequencing/compute-al-outbound-sequence-mint.ts';
+import {
+    computeALOutboundSequenceMint,
+    toALOutboundReportedOrderingHead
+} from './sequencing/compute-al-outbound-sequence-mint.ts';
+import { isALOutboundSequencedRoomSend } from './sequencing/to-al-outbound-minting-plan.ts';
+import {
+    AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT,
+    isALOutboundCarrierSendAwaited,
+    isALOutboundSequenceSkippingHead,
+    resolveALOutboundCarrierPriorSeq,
+    resolveALOutboundSentPriorSeqs,
+    toALOutboundCarrierSendState,
+    toALOutboundOriginOrdering,
+    type ALOutboundCarrierPriorWalk,
+    type ALOutboundCarrierSendState
+} from './sequencing/to-al-outbound-origin-ordering.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
 export type ALOutboundControlHistoryKind = 'acks' | 'nacks' | 'repairs';
@@ -119,6 +142,21 @@ export function hasALOutboundSenderSharedRead<TPrepared>(
     return toALOrderingTrackKey(read.msg) !== undefined || read.supersedence.key !== undefined;
 }
 
+/**
+ * A send's deadline, the message's own or its stored row's whichever is earlier, has passed at `atMs`, or the store's
+ * own expiry already removed the message's canonical facts at it while this instance's clock reads it live.
+ */
+export function isALOutboundReadExpired<TPrepared>(
+    read: Pick<ALOutboundMessageReadDto<TPrepared>, 'msg' | 'storedMessage' | 'expiredInStore'>,
+    atMs: number
+): boolean {
+    const expiresAtMs = Math.min(
+        resolveALMessageExpireAtMs(read.msg) ?? Infinity,
+        read.storedMessage?.reference.expiresAtMs ?? Infinity
+    );
+    return read.expiredInStore || expiresAtMs <= atMs;
+}
+
 export interface CreateALOutboundAdmissionReadsInput {
     readonly nowMs: () => number;
     readonly namespace: string;
@@ -129,6 +167,10 @@ export interface CreateALOutboundAdmissionReadsInput {
      * record is one any recipient may hold, so this pair's records never state a recipient behind it.
      */
     readonly sharesOrderingHead: boolean;
+    /** Where each supersedence key's latest message lives: this pair's namespace, or the one its session's pairs share. */
+    readonly supersedenceNamespace: string;
+    /** The session's recording carrier pair beside this WS leg, whose positions it states as the origin's record. */
+    readonly recordingCarrierNamespace: string | undefined;
     readonly canonicalScope: string;
     readonly backend: ALAdmissionWorkBackend;
     readonly supersedenceTrackTtlMs: number;
@@ -195,6 +237,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
     private readonly namespace: string;
     private readonly orderingHeadNamespace: string;
     private readonly sharesOrderingHead: boolean;
+    private readonly supersedenceNamespace: string;
+    private readonly recordingCarrierNamespace: string | undefined;
     private readonly canonicalScope: string;
     private readonly backend: ALAdmissionWorkBackend;
     private readonly supersedenceTrackTtlMs: number;
@@ -204,6 +248,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
         this.namespace = input.namespace;
         this.orderingHeadNamespace = input.orderingHeadNamespace;
         this.sharesOrderingHead = input.sharesOrderingHead;
+        this.supersedenceNamespace = input.supersedenceNamespace;
+        this.recordingCarrierNamespace = input.recordingCarrierNamespace;
         this.canonicalScope = input.canonicalScope;
         this.backend = input.backend;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
@@ -231,9 +277,15 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.readRepairAttempt(session, msg.id.msgId),
             this.readRepairs(session, msg.id.msgId)
         ]);
-        const { entry: canonicalEntry, message: canonical, creationExpiry } = await readALOutboundCanonicalMessage({
+        const {
+            entry: canonicalEntry,
+            message: canonical,
+            creationExpiry,
+            expiredInStore
+        } = await readALOutboundCanonicalMessage({
             nowMs: this.nowMs,
             queue: { getItem: (key) => this.readQueueItem(session, key) },
+            workQueue: this.backend.workQueue,
             scope: this.canonicalScope,
             message: msg,
             stored,
@@ -245,7 +297,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
             stored === undefined
         );
         const recording = toALOutboundSentPositionRecording(input, stored);
-        const { plan, sentPositions } = await this.readSentPositionRecord(session, minted.plan, recording);
+        const recorded = await this.readSentPositionRecord(session, minted.plan, recording);
+        const plan = await this.readOriginOrdering(session, recorded.plan, { recording, head: minted.orderingHead });
+        const { sentPositions } = recorded;
         const fences = await this.readAdmissionFences({ session, outgoing: input, plan, nowMs });
         // Only a plan that waits on its first hop reads the wait, so no other send pays the round trip.
         const firstHopWait = plan.firstHopTracking === undefined
@@ -258,13 +312,16 @@ export class ALOutboundAdmissionReads<TPrepared> {
             canonicalScope: this.canonicalScope,
             canonicalEntry,
             creationExpiry: creationExpiry ?? stored?.creationExpiry ?? captureALOutboundCreationExpiry(msg),
+            expiredInStore,
             originalMsg: msg,
             msg: plan.msg,
             nowMs,
             clientRecord,
             messageVersion,
             plan,
-            orderingHead: minted.orderingHead,
+            orderingHead: this.recordingCarrierNamespace === undefined
+                ? minted.orderingHead
+                : toALOutboundReportedOrderingHead(minted.orderingHead, plan.msg),
             sentPositions,
             sentSnapshot: stored && canonical ? this.toLiveSentSnapshot(stored, canonical, this.nowMs()) : undefined,
             ...control,
@@ -310,8 +367,9 @@ export class ALOutboundAdmissionReads<TPrepared> {
         if (msg && plan) {
             requireALOutboundPlannedMessage(msg, plan.msg);
         }
-        const [control, firstHopWait] = await Promise.all([
+        const [control, nacks, firstHopWait] = await Promise.all([
             this.readControlTracking(session, msgId, senderId),
+            this.readNacks(session, msgId),
             this.readFirstHopWait(session, msgId)
         ]);
         return {
@@ -323,6 +381,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             storedMessage: stored,
             sentSnapshot,
             ...control,
+            nacks,
             firstHopWait,
             plan
         };
@@ -409,8 +468,14 @@ export class ALOutboundAdmissionReads<TPrepared> {
         timing?.markIdentityReadStart();
         const identity = await this.readQueueItem(session, identityKey);
         timing?.markIdentityReadEnd();
-        // R = D: the awaited getter may already have evicted the identity fact at expiry; the dispatch expires the row.
-        if (stored.reference.expiresAtMs > this.nowMs()) {
+        // R = D: the awaited getter may already have evicted the identity fact at expiry, on this clock or on the
+        // store's. Either way the stored policy answers: the dispatch judges the deadline on this instance's clock,
+        // expiring the row once it is reached there and until then sending the copy the row itself holds.
+        if (
+            stored.reference.expiresAtMs > this.nowMs() &&
+            !(identity === undefined &&
+                await readALOutboundReferenceExpiredInStore(this.backend.workQueue, stored.reference))
+        ) {
             const canonical = decodeALOutboundCanonicalMessage(stored.reference, entry, identity);
             if (!jsonEquals(canonical, message)) {
                 throw new ALAdmissionCorruptionError(
@@ -455,13 +520,22 @@ export class ALOutboundAdmissionReads<TPrepared> {
         session: ALAdmissionReadSession,
         trackKey: string
     ): Promise<readonly ALOrderingIndexedSequence[]> {
+        return await this.listTrackSequences(session, this.namespace, trackKey);
+    }
+
+    /** One namespace's live index rows of a track, ascending. */
+    private async listTrackSequences(
+        session: ALAdmissionReadSession,
+        namespace: string,
+        trackKey: string
+    ): Promise<readonly ALOrderingIndexedSequence[]> {
         this.readOperationCount += 1;
         const rows = await session.list(
-            toALOutboundOrderingTrackPrefix(this.namespace, trackKey),
+            toALOutboundOrderingTrackPrefix(namespace, trackKey),
             decodeALAdmissionString
         );
         return rows.map(({ key, value }) => {
-            const position = decodeALOutboundOrderingMessageKey(this.namespace, key);
+            const position = decodeALOutboundOrderingMessageKey(namespace, key);
             if (position?.trackKey !== trackKey) {
                 throw new ALAdmissionCorruptionError(
                     key,
@@ -617,6 +691,11 @@ export class ALOutboundAdmissionReads<TPrepared> {
         );
     }
 
+    /**
+     * A key's latest message lives where the session's carrier pairs share it, so a send one carrier pair hands over and
+     * a later one another pair admits on the same key supersede each other on either leg; a replacement row stays the
+     * pair's.
+     */
     async readSupersedenceState(
         session: ALAdmissionReadSession,
         input: ALOutboundSupersedenceReadInput
@@ -628,7 +707,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const [latest, replacement, replacesReplacement] = await Promise.all([
             this.readValue(
                 session,
-                toALSupersedenceLatestKey(this.namespace, senderId, key),
+                toALSupersedenceLatestKey(this.supersedenceNamespace, senderId, key),
                 (value) => decodeALAdmissionSupersedenceValue(value, 'latest')
             ),
             this.readReplacementSupersedence(session, senderId, msgId),
@@ -679,7 +758,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
             trackKey,
             head,
             roomFloor,
-            sharesHead: this.sharesOrderingHead
+            sharesHead: this.sharesOrderingHead,
+            nowMs: this.nowMs()
         });
     }
 
@@ -717,6 +797,143 @@ export class ALOutboundAdmissionReads<TPrepared> {
     }
 
     /**
+     * A WS leg beside the recording carrier states the origin's word to the server at its first admission of the
+     * session's keyed room send (`toALOutboundOriginOrdering`): a fresh send reads that carrier's positions on the
+     * track, a handed-over envelope carries them in its record, and both read which carrier each sequence of the track
+     * went over, what this pair's copy of a sequence a recipient was last sent stated for it, and which of this pair's
+     * lower sequences the server may still be waiting for. The carrier's positions are fenced by its head, a sequence
+     * it mints after this read conflicting this pair's mint; this pair's own sequences by the sender version, which
+     * every admission of a track moves, and so does a receipt's. A lower send's end is not fenced: a send never
+     * becomes servable again nor unconfirmed, so a stale read only names a send the server no longer needs. A send
+     * whose sequence skips sequences no carrier admitted states nothing (`isALOutboundSequenceSkippingHead`).
+     */
+    private async readOriginOrdering(
+        session: ALAdmissionReadSession,
+        plan: ALOutboundDispatchPlan<TPrepared>,
+        mint: {
+            readonly recording: ALOutboundSentPositionRecording;
+            readonly head: ALOutboundOrderingHead | undefined;
+        }
+    ): Promise<ALOutboundDispatchPlan<TPrepared>> {
+        const namespace = this.recordingCarrierNamespace;
+        const trackKey = toALOrderingTrackKey(plan.msg);
+        const seq = plan.msg.ordering?.seq;
+        if (
+            namespace === undefined || !mint.recording.stampsCopy || plan.dropReasonCode !== undefined ||
+            !isALOutboundSequencedRoomSend(plan.msg) || trackKey === undefined || seq === undefined ||
+            isALOutboundSequenceSkippingHead(mint.head)
+        ) {
+            return plan;
+        }
+        const [recordedPositions, carrierSequences, recordingSequences] = await Promise.all([
+            plan.msg.ordering?.priorSeqByRecipient === undefined
+                ? this.listTrackPositions(session, namespace, trackKey)
+                : {},
+            this.listOrderingMessages(session, trackKey),
+            this.listTrackSequences(session, namespace, trackKey)
+        ]);
+        const sentPriorSeqs = resolveALOutboundSentPriorSeqs(plan.msg, recordedPositions);
+        const [carrierOriginRecords, carrierPriorWalk] = await Promise.all([
+            this.readCarrierOriginRecords(session, carrierSequences, Object.values(sentPriorSeqs)),
+            this.readCarrierPriorWalk(session, carrierSequences.filter((indexed) => indexed.seq < seq))
+        ]);
+        const ordering = toALOutboundOriginOrdering({
+            msg: plan.msg,
+            seq,
+            sentPriorSeqs,
+            recordingSeqs: recordingSequences.map((indexed) => indexed.seq),
+            carrierSeqs: carrierSequences.map((indexed) => indexed.seq),
+            carrierOriginRecords,
+            carrierPriorWalk
+        });
+        return { ...plan, msg: { ...plan.msg, ordering } };
+    }
+
+    /**
+     * The state of this pair's listed sequences, read from the highest down to the first the server may still be
+     * waiting for and at most `AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT` of them; the sequences below are not read. A
+     * send's receipt row is read only when its sent row is servable and tracks a receipt, so an unreceipted send costs
+     * its sent row alone.
+     */
+    private async readCarrierPriorWalk(
+        session: ALAdmissionReadSession,
+        carrierSequences: readonly ALOrderingIndexedSequence[]
+    ): Promise<ALOutboundCarrierPriorWalk> {
+        const states: ALOutboundCarrierSendState[] = [];
+        const walked = carrierSequences.toReversed().slice(0, AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT);
+        for (const { seq, msgId } of walked) {
+            const stored = await this.readStoredMessage(session, msgId);
+            const receipt = stored === undefined || stored.ended || stored.policy.ackTracking === null
+                ? undefined
+                : await this.readReceiptState(session, { originPeerId: stored.reference.senderId, msgId });
+            const state = toALOutboundCarrierSendState(seq, stored, receipt);
+            states.push(state);
+            if (isALOutboundCarrierSendAwaited(state)) {
+                break;
+            }
+        }
+        return {
+            sends: states,
+            capped: carrierSequences.length > AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT &&
+                !states.some(isALOutboundCarrierSendAwaited)
+        };
+    }
+
+    /**
+     * The carrier prior a WS-leg copy states when it is sent, again or for the first time: the highest of this pair's
+     * sends at or below the one its admission named that the server may still be waiting for. The sends between that
+     * one and the copy were not awaited at the admission, and a send never becomes awaited again, so the walk starts
+     * there; a copy that named none names none, and a copy no WS leg stamped states nothing. Read only: the stored
+     * copy keeps the value of its admission.
+     */
+    async readCarrierPriorSeqAtSend(session: ALAdmissionReadSession, message: ALMessage): Promise<number | undefined> {
+        const stated = message.ordering?.carrierPriorSeq;
+        const trackKey = toALOrderingTrackKey(message);
+        if (this.recordingCarrierNamespace === undefined || !stated || trackKey === undefined) {
+            return stated;
+        }
+        const sequences = await this.listOrderingMessages(session, trackKey);
+        const walk = await this.readCarrierPriorWalk(session, sequences.filter((indexed) => indexed.seq <= stated));
+        return resolveALOutboundCarrierPriorSeq(walk);
+    }
+
+    /** The origin record this pair's copy of each named sequence stated; a copy no longer held states none. */
+    private async readCarrierOriginRecords(
+        session: ALAdmissionReadSession,
+        carrierSequences: readonly ALOrderingIndexedSequence[],
+        seqs: readonly number[]
+    ): Promise<Readonly<Record<number, Readonly<Record<string, number>>>>> {
+        const named = carrierSequences.filter((indexed) => seqs.includes(indexed.seq));
+        const sent = await Promise.all(named.map((indexed) => this.readSentMessage(session, indexed.msgId)));
+        return Object.fromEntries(
+            named.flatMap((indexed, index) => {
+                const record = sent[index]?.msg.ordering?.originPriorSeqByRecipient;
+                return record === undefined ? [] : [[indexed.seq, record]];
+            })
+        );
+    }
+
+    /** Every recipient's sent-position row of one track in one namespace; a key that names no recipient is corrupt. */
+    private async listTrackPositions(
+        session: ALAdmissionReadSession,
+        namespace: string,
+        trackKey: string
+    ): Promise<Readonly<Record<string, number>>> {
+        this.readOperationCount += 1;
+        const rows = await session.list(
+            toALOutboundSentPositionTrackPrefix(namespace, trackKey),
+            decodeALOutboundTrackPositionRow
+        );
+        return Object.fromEntries(rows.map(({ key, value }) => {
+            const recipientPeerId = decodeALOutboundSentPositionRecipient(namespace, trackKey, key);
+            if (recipientPeerId === undefined) {
+                throw new ALAdmissionCorruptionError(key, new TypeError('Sent-position key names no recipient'));
+            }
+            return [recipientPeerId, value.seq];
+        }));
+    }
+
+    /**
      * Each recipient's last sequence sent on the track, `0` for one never sent it: one indexed read per recipient. On a
      * shared head, a recipient is also read at the last sequence another carrier's receipt named it in, and no lower
      * than any sequence of the track's room-wide sent position no receipt has named the audience of.
@@ -733,25 +950,30 @@ export class ALOutboundAdmissionReads<TPrepared> {
                 ? this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds)
                 : []
         ]);
-        return toALOutboundSentPositionPriors({ recipientPeerIds, positions, sharedPositions, roomFloor });
+        return toALOutboundSentPositionPriors({
+            recipientPeerIds,
+            positions,
+            sharedPositions,
+            roomFloor,
+            nowMs: this.nowMs()
+        });
     }
 
     /**
-     * The shared-head rows an `admitted` receipt moves: each recipient it names, as last named on the receipted
-     * message's track, and that track's room-wide sent position. Another phase names no routed audience, and a pair
-     * that shares no head has no other carrier to tell.
+     * The shared-head rows an ordering report moves: each recipient it says the server sent the sequence, as last named
+     * on the reported message's track, and that track's room-wide sent position. A report that names a sequence its
+     * message does not hold moves nothing, and a pair that shares no head has no other carrier to tell.
      */
-    async readReceiptTrackPositions(
+    async readReportTrackPositions(
         session: ALAdmissionReadSession,
-        receipt: ALOutboundReceiptAdmissionReadInput,
+        report: ALOrderingReportPayload,
         stored: ALStoredOutboundMessage | undefined
-    ): Promise<ALOutboundReceiptTrackPositions | undefined> {
+    ): Promise<ALOutboundReportTrackPositions | undefined> {
         const trackKey = stored?.orderingTrackKey ?? null;
-        const seq = stored?.orderingSeq ?? null;
-        if (!this.sharesOrderingHead || receipt.phase !== 'admitted' || trackKey === null || seq === null) {
+        if (!this.sharesOrderingHead || trackKey === null || stored?.orderingSeq !== report.seq) {
             return undefined;
         }
-        const recipientPeerIds = receipt.expectedRecipientPeerIds;
+        const recipientPeerIds = toALOrderingReportReachedPeerIds(report);
         const [roomFloor, positions] = await Promise.all([
             this.readRoomSentFloor(session, trackKey),
             this.readTrackPositions(session, this.orderingHeadNamespace, trackKey, recipientPeerIds)
@@ -759,7 +981,16 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const priorSeqByRecipient = Object.fromEntries(
             recipientPeerIds.map((recipientPeerId, index) => [recipientPeerId, positions[index]?.seq ?? 0])
         );
-        return { positions: { trackKey, seq, priorSeqByRecipient }, roomFloor };
+        return { positions: { trackKey, seq: report.seq, priorSeqByRecipient }, roomFloor };
+    }
+
+    /** The track's sequences whose ordering report is pending and whose message has not expired, ascending. */
+    async readPendingReportSeqs(session: ALAdmissionReadSession, trackKey: string): Promise<readonly number[]> {
+        if (!this.sharesOrderingHead) {
+            return [];
+        }
+        const floor = await this.readRoomSentFloor(session, trackKey);
+        return toALOutboundLivePendingReportSeqs(floor, this.nowMs()).map((pending) => pending.seq);
     }
 
     private async readRoomSentFloor(
@@ -791,18 +1022,17 @@ export class ALOutboundAdmissionReads<TPrepared> {
         );
     }
 
-    /** Without a known origin there is no receipt row to address; the rest is keyed by the message alone. */
+    /** Without a known origin there is no receipt row to address; the ACKs are keyed by the message alone. */
     private async readControlTracking(
         session: ALAdmissionReadSession,
         msgId: string,
         originPeerId: string | undefined
-    ): Promise<Pick<ALOutboundRepairReadDto<never>, 'pendingAck' | 'acks' | 'nacks'>> {
-        const [pendingAck, acks, nacks] = await Promise.all([
+    ): Promise<Pick<ALOutboundRepairReadDto<never>, 'pendingAck' | 'acks'>> {
+        const [pendingAck, acks] = await Promise.all([
             originPeerId === undefined ? undefined : this.readPendingAck(session, { originPeerId, msgId }),
-            this.readAcks(session, msgId),
-            this.readNacks(session, msgId)
+            this.readAcks(session, msgId)
         ]);
-        return { pendingAck, acks, nacks };
+        return { pendingAck, acks };
     }
 
     /** The repair attempts each requester has spent on the message: only a dispatch charges them. */
@@ -920,7 +1150,12 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.readQueueItem(session, stored.reference.key),
             this.readQueueItem(session, toALOutboundIdentityKey(stored.reference.key))
         ]);
-        if (stored.reference.expiresAtMs <= this.nowMs()) {
+        // R = D: an awaited getter may already have evicted a fact at expiry, on this clock or on the store's.
+        if (
+            stored.reference.expiresAtMs <= this.nowMs() ||
+            ((canonical === undefined || identity === undefined) &&
+                await readALOutboundReferenceExpiredInStore(this.backend.workQueue, stored.reference))
+        ) {
             return undefined;
         }
         const msg = decodeALOutboundCanonicalMessage(stored.reference, canonical, identity);

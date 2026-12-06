@@ -28,7 +28,7 @@ export function registerScheduledDeviceRetirement(appInbox: RallarServerAppInbox
             }
             return result;
         },
-        handle: async (alert, context) => {
+        writeQueuedCommand: async (alert, context) => {
             const current = await groups.findSessionReservationsEntry(alert.lobby);
             const previous = current?.value.alerts ?? [];
             const alerts = previous.filter((device) =>

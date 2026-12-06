@@ -9,6 +9,7 @@ import { decodeALAdmissionString } from '@shared/alm/al-admission-value-validati
 import {
     createCheckpointALOutboundRuntimeStores,
     createVolatileALInboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -156,7 +157,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
             .toBe(NOW_MS + 60_000);
 
         // Claiming moves the row to RESERVED, which the scan still reads: it now answers at the lease end.
-        expect(await port.claim({ maxCount: AL_OUTBOUND_WORK_PAGE_SIZE, observedEntries: undefined })).toHaveLength(1);
+        expect(await port.claim({ maxCount: AL_OUTBOUND_WORK_PAGE_SIZE, observedEntries: undefined, heldTypes: new Set() })).toHaveLength(1);
         expect(await readALOutboundWorkReadyAt(port, NOW_MS, NO_DEFERRAL)).toBe(NOW_MS + AL_OUTBOUND_WORK_LEASE_MS);
     });
 
@@ -175,7 +176,8 @@ describe('outbound work owner IndexedDB scan volume', () => {
             pageSize: AL_OUTBOUND_WORK_PAGE_SIZE,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: (probed) => readALOutboundWorkReadyAt(probed, nowMs, NO_DEFERRAL),
-            selectReady: async (claimed, size) => toTestALWorkReadySelection(await claimed.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (claimed, size) =>
+                toTestALWorkReadySelection(await claimed.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
@@ -209,7 +211,8 @@ describe('outbound work owner IndexedDB scan volume', () => {
             pageSize: AL_OUTBOUND_WORK_PAGE_SIZE,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: (probed) => readALOutboundWorkReadyAt(probed, NOW_MS, NO_DEFERRAL),
-            selectReady: async (claimable, size) => toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (claimable, size) =>
+                toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => {
                 claimed.push(claim.entry.key.contextId);
@@ -233,7 +236,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
 });
 
 describe('outbound default send IndexedDB volume', () => {
-    it('sends one durable message in 11 al-admission and 9 al-work operations', async () => {
+    it('sends one durable message in 10 al-admission and 9 al-work operations', async () => {
         const observer = createCountingIndexedDbOperationObserver();
         // The lane clock stands still, so the send's batch finds the sweep windows the bootstrap spent still closed.
         const laneNowMs = Date.now();
@@ -257,8 +260,9 @@ describe('outbound default send IndexedDB volume', () => {
         // These figures protect the default send's admission and work I/O budget.
         expect(
             counts.byOwner['al-admission'],
-            'one default send spends 11 al-admission operations: its decision read reads its message version too'
-        ).toBe(11);
+            'one default send spends 10 al-admission operations: its decision read reads its message version too, and ' +
+                'no NACK history'
+        ).toBe(10);
         expect(
             counts.byOwner['al-work'],
             'one default send spends 9 al-work operations: its decision read holds the effect row ' +
@@ -279,7 +283,7 @@ describe('outbound volatile send IndexedDB volume', () => {
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'outbound-volatile-send' }),
             volatileStores: createVolatileALOutboundRuntimeStores({
                 decodePrepared: decodeOutboundTestPayload
-            }, budget),
+            }, createVolatileALOutboundMemory({}, budget)),
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
@@ -381,7 +385,7 @@ describe('an idle durable outbound owner beside a volatile send', () => {
         const sent: string[] = [];
         const runtime = createDefaultOutboundTestRuntime({
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'outbound-cold-durable-owner' }),
-            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, undefined),
+            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, undefined)),
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
@@ -421,7 +425,7 @@ describe('an idle durable outbound owner beside a volatile send', () => {
         const sent: string[] = [];
         const runtime = createDefaultOutboundTestRuntime({
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'outbound-idle-durable-owner' }),
-            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, undefined),
+            volatileStores: createVolatileALOutboundRuntimeStores({ decodePrepared: decodeOutboundTestPayload }, createVolatileALOutboundMemory({}, undefined)),
             planOutgoingMessage: (msg) => ({
                 msg,
                 dropReasonCode: undefined,
@@ -602,7 +606,7 @@ async function readCompletedBatchReleaseOperations(claimCount: number): Promise<
         readNextReadyAtMs: (probed) => readALOutboundWorkReadyAt(probed, NOW_MS, NO_DEFERRAL),
         selectReady: async (claimable, size) =>
             toTestALWorkReadySelection(
-                await claimable.claim({ maxCount: size, observedEntries: undefined })
+                await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })
             ),
         claimSuccessor: undefined,
         runClaim: async () => ({ status: 'completed' }),

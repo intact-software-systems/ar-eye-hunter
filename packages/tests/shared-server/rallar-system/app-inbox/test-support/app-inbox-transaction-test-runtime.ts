@@ -199,7 +199,7 @@ class AtomicAppInboxService {
             type,
             decodeCommand: (value) => value,
             encodeResult: (result) => decodeJsonWireValue(result, 'Test AppInbox result'),
-            handle: handler
+            writeQueuedCommand: handler
         });
     }
 
@@ -785,7 +785,7 @@ export function toRecovery(
 ): ResourceInboxRetryExhaustionRecovery {
     return {
         entry,
-        processingAttempts: 20,
+        maxAttempts: 20,
         reservationAttempt,
         lane: Reservator.FINALIZATION,
         classification: 'retryable',
@@ -801,13 +801,13 @@ export function toRecovery(
 export function toExhaustion(entry: ResourceEntry): ResourceInboxRetryExhaustion {
     return {
         entry,
-        processingAttempts: 20,
+        maxAttempts: 20,
         reservationAttempt: 20,
         lane: Reservator.NEW,
         classification: 'retryable',
         exhausted: true,
         failure: {
-            source: 'processing',
+            source: 'compute',
             error: Object.assign(new Error('retryable conflict'), {
                 code: 'runtime-state-write-conflict'
             })

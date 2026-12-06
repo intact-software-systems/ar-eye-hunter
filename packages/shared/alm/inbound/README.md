@@ -1019,10 +1019,26 @@ below `seq`, within the repair window (`p` at most 256). It then treats the copy
 copy and asks the gap `1` to `p` through the gap NACK, renewal and release path above. The record speaks only for the
 copy's frozen audience, so a copy whose audience does not name the recipient enters as it always did: the WS server,
 ordering hop of every track, is never in an RTC copy's frozen audience, so the RTC admission's message a client hands
-over to it after admission enters there. A copy of a client's own WS send carries no frozen audience (the server keeps
-the audience it freezes at ingress beside the message, not in it), and neither does a unicast copy, so a WS client
-enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its frozen multicast verbatim, so a WS
-client that audience names takes the rule on the server's copy, with the server's own record for it. Any
+over to it after admission enters there, unless the client states a carrier prior on it. A browser origin's WS-leg copy
+that states `carrierPriorSeq` above `0` owes the WS server the start instead: the server opens the track at `0`,
+buffers the copy and asks for that one WS send alone, since the sequences between went over RTC, or over WS where the
+server's receipt already answered for them or the origin can no longer write them again
+([`toALOrderingTrackStartSeq`](./admission/is-al-ordering-track-start-owed.ts) starts the held start range there),
+under the same plan and eviction rules and the same bounded hold; the WS send it waits for follows its own carrier
+prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
+alone, so a copy sent again to answer the gap NACK names the WS send still outstanding then, not the one its admission
+named. That reaches the server only where it reads the arriving copy: a server that already parks the message as a
+pending admission keeps the first copy's `carrierPriorSeq` in that row
+([`al-inbound-message-admission.ts`](./al-inbound-message-admission.ts), `retainPending`), takes a re-sent copy that
+differs from it by the origin's word alone as the same message, and replays the parked copy. A copy that follows no
+WS send the server may still be waiting for states `0`, and a server that lost the track
+(a restart, another instance) enters at it; one that names a send takes one gap round per lower WS send the origin can
+still write and has no confirmation of (an `ack: 'none'` send stays named while it is servable), within the bounded
+hold. A copy of a client's own WS send carries no
+frozen audience (the server keeps the audience it freezes at ingress beside the message, not in it), and neither does a
+unicast copy, so a WS client enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its
+frozen multicast verbatim, so a WS client that audience names takes the rule on the server's copy, with the server's
+own record for it. Any
 other recipient with no snapshot enters a recorded track at its copy (`entered`); one whose position `L` the copy's
 prior meets, with the sequence past `L + 1`, delivers it `omitted`; a
 prior ahead of `L` is a gap that ends at the prior; a prior behind `L`, `0` on a held track, or a copy without a
@@ -1057,9 +1073,10 @@ every admission in the store whose track has no live snapshot, and the eviction 
 it enters at its next copy, as before, since its earlier frames were delivered. A snapshot that expired needs no row:
 the receiver's TTL outlasts the sender's head, so the sender restarts such a track at `seq` `1` with prior `0`, which
 enters. A late joiner's first copy enters too wherever its record names it with prior `0`, the authority having sent
-it nothing on the track; under `rtc-with-ws-fallback` that does not always hold, since the record raises a recipient
-never sent the track to the room's WS-leg floor (outbound README, "Sent positions"), so a genuine late joiner can read
-a prior above `0`, ask a range the RTC origin cannot serve, and enter only when its bounded hold ends.
+it nothing on the track. Under `rtc-with-ws-fallback` that holds once the WS server's ordering reports of the track's
+earlier WS-leg sends have landed, since a late joiner is outside every earlier audience; an RTC send waits up to 1 s
+for a pending report, and only past that bound does the record raise the joiner to the room's WS-leg floor (outbound
+README, "Sent positions"), so it asks a range the RTC origin cannot serve and enters when its bounded hold ends.
 
 **Bounded hold.** A track opened at `0` that has delivered nothing (its position still `0`) waits for its start at
 most until its renewal schedule ends. The admission that opens it arms the start range's timer (`1` to `p`,
@@ -1107,12 +1124,18 @@ keeps the mid-track behaviour: the fourth request goes out and the track waits.
 
 **Limits:** a fresh recipient whose copy's prior is above 256 enters past the lost frames; a start the origin cannot
 serve (its retention ended, it left, or the path repairs nothing) holds the later copies until the bounded hold ends
-and is then lost, and under `rtc-with-ws-fallback` a genuine late joiner whose prior the WS-leg floor raised waits the
-same bound before it enters; a recipient that forgot a track it delivered (one pushed off the evicted list by 256 later
+and is then lost, and under `rtc-with-ws-fallback` a genuine late joiner whose prior the WS-leg floor raised (a report
+still pending past the RTC send's 1 s wait) waits the same bound before it enters; a recipient that forgot a track it delivered (one pushed off the evicted list by 256 later
 evictions, a storage reset or a new connect that keeps the peer id) asks for its start again: the frames the origin
 still retains are delivered once more (at least once, past the 60 s dedup window), and older ones end the hold; a
 live-only hand-over copy carries no record and is dropped silently (`ordering-rejected`, no NACK), and over plain `ws`
-it is dropped `stale` with no NACK and stays unconfirmed in the origin's receipt.
+it is dropped `stale` with no NACK and stays unconfirmed in the origin's receipt. A browser origin's WS-leg copy that
+asks for its ordering report and reaches the WS server after the server's position passed it (its bounded hold ended
+first) is answered instead (ruling 8): the server, which will never forward it, sends the origin live, and writes
+nothing, a terminal `complete` receipt naming the ingress audience outside, for a receipted copy, and an ordering report
+naming every recipient dropped, as RTC's `before-entry` NACK records the recipient outside
+([`toWsQueueBoxServerStaleCopyAnswer`](../../services/ws-queue-box-server/ordering-report/to-ws-queue-box-server-stale-copy-answer.ts)).
+A lost answer heals itself: the origin sends the copy again and it is answered again.
 
 **Buffered releases and the snapshot cap.** The message that closes a gap writes one release row per sequence it makes
 releasable, and each release is eligible only once its predecessor is delivered, so a page holds one claimable release
@@ -1143,9 +1166,10 @@ reported as the batch's failure and hands nothing on; the completed claim stays 
 still run. On PostgreSQL an ordered completion with nothing waiting costs one statement more, the slot read, and a
 hand-on spends 10 statements on its row against the rotation's 6 (the slot read, the row read, and a second read of the
 message and its owner row, since the handed-on delivery reads its own surface again), where the rotation also spends
-three reads a batch (its page, the rows out of attempts, the lease-timeout read). A 64-message buffer drains in 5
-batches of 16, 16, 16, 16 and 1 claims: the first delivers the gap-filling message and hands on 15 releases, each of
-the next three hands on 15, and the last runs one. Measured before this rule, when the first batch ran the gap-filling
+two reads a batch (its page, the rows out of attempts), and the lease-timeout read when its page observed a
+reservation. A 64-message buffer drains in 5 batches of 16, 16, 16, 16 and 1 claims: the first delivers the gap-filling
+message and hands on 15 releases, each of the next three hands on 15, and the last runs one. Measured before this
+rule, when the first batch ran the gap-filling
 message alone and only a release was handed on, the same buffer drained in 5 batches where one release per engine round
 took 65: 0.4 s against 7.5 s in memory, and 0.7 s against 13.5 s on IndexedDB with 84 % fewer IndexedDB operations; a
 255-message buffer drained in 17 batches (2.1 s in memory, 33.5 s before), well inside the 30 s default message

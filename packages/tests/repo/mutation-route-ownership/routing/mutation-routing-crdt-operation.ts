@@ -112,12 +112,12 @@ function hasExactRouteOperation(
             ) &&
             hasExactNestedOperationCall({
                 root: input.handler,
-                callName: 'processCrdtAdminMutation',
+                callName: 'writeCrdtAdminRouteMutation',
                 expectedOperationValues: ['member:route.operation']
             }) &&
             hasNamedOwnerOperationCall({
                 program: input.source,
-                ownerName: 'processCrdtAdminMutation',
+                ownerName: 'writeCrdtAdminRouteMutation',
                 callName: 'writeCrdtAdminMutation',
                 expectedOperationValues: ['member:input.operation']
             })
@@ -136,7 +136,7 @@ function hasExactGeneralAdminRouteOperation(
     }
     return hasNamedOwnerOperationCall({
         program: input.enqueueSource,
-        ownerName: 'execute',
+        ownerName: 'run',
         callName: 'writeCrdtAdminMutation',
         expectedOperationValues: [`literal:${operation}`]
     });
@@ -669,7 +669,7 @@ function hasSingleLiveMemberCall(
 ): boolean {
     return readLiveFunctionFacts(root).calls.filter((call) => {
         const path = readMemberPath(decodeAstNode(call.callee));
-        return path.endsWith(`.${ownerName}.execute`);
+        return path.endsWith(`.${ownerName}.run`);
     }).length === 1;
 }
 

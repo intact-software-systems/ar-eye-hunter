@@ -311,6 +311,6 @@ describe('toRoomSendArtifact', () => {
 
 function toCapacityCounts(): WsQueueBoxServerCapacityCountsDto {
     const counts = createDefaultWsQueueBoxServerCapacityCounts();
-    counts.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
+    counts.recordRefusal({ code: 'capacity', limit: 'send-rate', message: 'send-rate' });
     return counts.getCounts();
 }

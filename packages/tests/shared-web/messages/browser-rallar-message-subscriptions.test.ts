@@ -192,6 +192,7 @@ function createSubscriptionsFixture(): SubscriptionsFixture {
         isAttached: () => true
     };
     const registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

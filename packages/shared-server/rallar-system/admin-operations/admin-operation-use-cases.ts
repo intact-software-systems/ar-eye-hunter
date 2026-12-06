@@ -25,7 +25,7 @@ import type { ExportAdminCrdtDebug } from './export-admin-crdt-debug.ts';
 import type { VerifyAdminCrdtIntegrity } from './verify-admin-crdt-integrity.ts';
 
 export interface AdminOperationUseCase<TInput, TResponse> {
-    execute(input: TInput): Promise<TResponse>;
+    run(input: TInput): Promise<TResponse>;
 }
 
 export interface AdminOperationUseCases {

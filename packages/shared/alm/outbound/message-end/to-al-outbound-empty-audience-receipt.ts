@@ -20,7 +20,8 @@ export function toALOutboundEmptyAudienceReceipt(msg: ALMessage): ALOutboundSett
             mode: 'receiver',
             expectedPeerIds: [],
             ackedPeerIds: [],
-            outsideAudiencePeerIds: []
+            outsideAudiencePeerIds: [],
+            refusedPeers: []
         },
         hops: { nextHopPeerIds: [], completedHopPeerIds: [] },
         complete: true,

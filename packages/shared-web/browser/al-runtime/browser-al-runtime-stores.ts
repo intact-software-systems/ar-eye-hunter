@@ -4,6 +4,7 @@ import {
     createDefaultIndexedDbALInboundRuntimeStores,
     createDefaultIndexedDbALOutboundRuntimeStores,
     createVolatileALInboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import {
@@ -115,7 +116,10 @@ function toBrowserRuntimeStoreScopes(
             {
                 id: toBrowserWsClientALRuntimeStoreId(sessionId),
                 checkpointId: toBrowserWsClientALCheckpointRuntimeStoreId(sessionId),
-                orderingHeadNamespace: toBrowserSessionALOrderingHeadNamespace(sessionId)
+                orderingHeadNamespace: toBrowserSessionALOrderingHeadNamespace(sessionId),
+                recordingCarrierNamespace: toBrowserALStoreNamespace(
+                    toBrowserRtcOverlayALRuntimeStoreId(sessionId)
+                )
             },
             options,
             reporting
@@ -124,7 +128,8 @@ function toBrowserRuntimeStoreScopes(
             {
                 id: toBrowserRtcOverlayALRuntimeStoreId(sessionId),
                 checkpointId: toBrowserRtcOverlayALCheckpointRuntimeStoreId(sessionId),
-                orderingHeadNamespace: toBrowserSessionALOrderingHeadNamespace(sessionId)
+                orderingHeadNamespace: toBrowserSessionALOrderingHeadNamespace(sessionId),
+                recordingCarrierNamespace: undefined
             },
             options,
             reporting
@@ -137,6 +142,8 @@ interface BrowserOutboundStoreIds {
     readonly checkpointId: ALRuntimeStoreId<ALOutboundTransportMessage>;
     /** The session's ordering heads, which both carriers' durable pairs share; the checkpoint pairs mint nothing. */
     readonly orderingHeadNamespace: string;
+    /** The RTC pair's store namespace, whose sent positions the WS pair states to the server; none for the RTC pair. */
+    readonly recordingCarrierNamespace: string | undefined;
 }
 
 /** An outbound carrier's durable pair and its checkpoint pair, each under its own store id and health. */
@@ -147,7 +154,8 @@ function toBrowserOutboundStoreScope(
 ): ALRuntimeStoreScope<ALOutboundTransportMessage> {
     const outboundOptions = {
         ...createBrowserStoreOptions(ids.id, options, reporting.storage),
-        orderingHeadNamespace: ids.orderingHeadNamespace
+        orderingHeadNamespace: ids.orderingHeadNamespace,
+        recordingCarrierNamespace: ids.recordingCarrierNamespace
     };
     const checkpointOptions = createBrowserStoreOptions(ids.checkpointId, options, reporting.checkpointStorage);
     return {
@@ -182,7 +190,12 @@ export function createBrowserALInboundRuntimeStores(
     name: string,
     options: BrowserALRuntimeOptions
 ): ALInboundRuntimeStores {
-    return createDefaultIndexedDbALInboundRuntimeStores({ ...options, namespace: `browser:${name}` });
+    return createDefaultIndexedDbALInboundRuntimeStores({ ...options, namespace: toBrowserALStoreNamespace(name) });
+}
+
+/** The store namespace of a browser inbound or outbound pair named `name`. */
+function toBrowserALStoreNamespace(name: string): string {
+    return `browser:${name}`;
 }
 
 /** Always IndexedDB: without it the pair fails at open, and the connect's availability reads `missing`. */
@@ -192,21 +205,42 @@ export function createBrowserALOutboundRuntimeStores(
 ): ALOutboundRuntimeStores<ALOutboundTransportMessage> {
     return createDefaultIndexedDbALOutboundRuntimeStores({
         ...options,
-        namespace: `browser:${name}`,
+        namespace: toBrowserALStoreNamespace(name),
         decodePrepared: decodeALOutboundTransportMessage
     });
 }
 
-/** Always memory, whatever the browser supports: the pair a carrier routes volatile admissions to. */
-export function createBrowserALVolatileOutboundRuntimeStores(
-    name: string,
+/** One connect's volatile outbound pairs, one per carrier, over the session's one memory backend. */
+export interface BrowserALVolatileOutboundStores {
+    readonly wsClient: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
+    readonly rtcOverlay: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
+}
+
+/**
+ * Always memory, whatever the browser supports: the pairs the carriers route volatile admissions to. Built once per
+ * connect, at its composition root, over one memory backend (ruling 10): a supersedence key's latest row lives under the
+ * session's ordering-head namespace and is one row for both carriers, as it is in the durable pairs' database, so a
+ * send handed over to WS reads superseded there when a later one on its key stayed on RTC. They share no head: the
+ * volatile lane mints no sequence, so no pair reads a floor or a shared position the other would write.
+ */
+export function createBrowserALVolatileOutboundStores(
+    sessionId: string,
     budget: ALVolatileSessionBudget,
     clocks: BrowserVolatileStoreClocks
-): ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage> {
-    return createVolatileALOutboundRuntimeStores(
-        { namespace: `browser:${name}:volatile`, decodePrepared: decodeALOutboundTransportMessage, ...clocks },
-        budget
-    );
+): BrowserALVolatileOutboundStores {
+    const memory = createVolatileALOutboundMemory(clocks, budget);
+    const supersedenceNamespace = toBrowserSessionALOrderingHeadNamespace(sessionId);
+    const createCarrierStores = (storeId: string) =>
+        createVolatileALOutboundRuntimeStores({
+            ...clocks,
+            namespace: `${toBrowserALStoreNamespace(storeId)}:volatile`,
+            supersedenceNamespace,
+            decodePrepared: decodeALOutboundTransportMessage
+        }, memory);
+    return {
+        wsClient: createCarrierStores(toBrowserWsClientALRuntimeStoreId(sessionId)),
+        rtcOverlay: createCarrierStores(toBrowserRtcOverlayALRuntimeStoreId(sessionId))
+    };
 }
 
 export interface BrowserVolatileStoreClocks {

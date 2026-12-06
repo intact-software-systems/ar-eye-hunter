@@ -1,6 +1,6 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
+import { decodeALControlMessage } from '@shared/al-contracts/al-control.ts';
 
 /** Unscoped acknowledgments derive their authority from the room message they answer. */
 export class RoomGuestDeliveryControls {
@@ -16,9 +16,11 @@ export class RoomGuestDeliveryControls {
 
     permits(frame: ALMessage, direction: 'inbound' | 'outbound'): boolean {
         const control = decodeALControlMessage(frame).right;
-        if (!control) return false;
+        if (!control) {
+            return false;
+        }
         const own = this.sessionId;
-        if (control.type === 'receipt') {
+        if (control.type === 'receipt' || control.type === 'ordering-report') {
             return direction === 'outbound' && frame.id.senderId === this.serverPeerId &&
                 control.payload.originPeerId === own && this.submittedOrigins.has(control.payload.msgId);
         }
@@ -36,11 +38,16 @@ export class RoomGuestDeliveryControls {
 
     /** Unscoped delivery controls must refer to a message that crossed this room socket. */
     remember(direction: 'inbound' | 'outbound', frame: ALMessage): void {
-        if (isALControlTypeId(frame.payload.typeId) || !frame.delivery ||
-            (frame.delivery.reliability === 'best-effort' && frame.delivery.ack === 'none')) return;
+        if (
+            isALControlTypeId(frame.payload.typeId) || !frame.delivery ||
+            (frame.delivery.reliability === 'best-effort' && frame.delivery.ack === 'none')
+        ) {
+            return;
+        }
         const origins = direction === 'inbound' ? this.submittedOrigins : this.deliveredOrigins;
         origins.set(frame.id.msgId, frame.id.senderId);
-        if (origins.size > 1024) origins.delete(origins.keys().next().value!);
+        if (origins.size > 1024) {
+            origins.delete(origins.keys().next().value!);
+        }
     }
-
 }

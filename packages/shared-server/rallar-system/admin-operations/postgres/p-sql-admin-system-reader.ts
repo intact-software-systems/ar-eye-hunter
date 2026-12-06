@@ -39,7 +39,7 @@ export class PSqlAdminSystemReader {
         this.options = options;
     }
 
-    async execute(_input: AdminOperationReadRequest): Promise<AdminOperationsSystemResponse> {
+    async run(_input: AdminOperationReadRequest): Promise<AdminOperationsSystemResponse> {
         const [
             runtimeRows,
             runtimeExpiredRows,

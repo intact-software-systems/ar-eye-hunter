@@ -28,7 +28,7 @@ describe('ReadAdminRealtime', () => {
         receiptLosses.recordAbandonedEndedReceipt();
         receiptLosses.recordAbandonedEndedReceipt();
         const capacityCounts = createDefaultWsQueueBoxServerCapacityCounts();
-        capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
+        capacityCounts.recordRefusal({ code: 'capacity', limit: 'send-rate', message: 'send-rate' });
         const parkLosses = new ALInboundParkLosses();
         parkLosses.recordLostPark();
         parkLosses.recordLostPark();
@@ -61,7 +61,7 @@ describe('ReadAdminRealtime', () => {
             readAlmDeliveredMarkers: () => Promise.resolve(259)
         });
 
-        const realtime = await readRealtime.execute({ adminSession: createAdminSession() });
+        const realtime = await readRealtime.run({ adminSession: createAdminSession() });
 
         expect(realtime.caches).toEqual({ groupAudienceSnapshots: 7, groupAudienceMemberships: 9, processLocal: true });
         expect(realtime.almReceipts).toEqual({
@@ -76,7 +76,8 @@ describe('ReadAdminRealtime', () => {
             processLocal: true
         });
         expect(realtime.almCapacity).toEqual({ counts: capacityCounts.getCounts(), processLocal: true });
-        expect(realtime.almCapacity.counts).toMatchObject({ enforced: false, wouldRefuse: { sendRate: 1 } });
+        expect(realtime.almCapacity.counts).toMatchObject({ refused: { sendRate: 1 } });
+        expect(realtime.almCapacity.counts).not.toHaveProperty('enforced');
         expect(realtime.almInbound).toEqual({
             losses: { lostParks: 2, droppedIdentityConflictNacks: 1 },
             processLocal: true

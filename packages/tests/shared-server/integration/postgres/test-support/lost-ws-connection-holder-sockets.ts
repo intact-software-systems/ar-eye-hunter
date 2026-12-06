@@ -111,5 +111,5 @@ function toPresenceConnect(
         expiresAtEpochMs: connectedAtEpochMs + PRESENCE_LEASE_MS,
         requestId: run.requestIdFor(`${groupId}-presence-${socket.generationId}`)
     });
-    return async () => await instance.runtime.group.processAuthenticatedGroupEntryUntilCompletion(command.enqueue, socket.authSession);
+    return async () => await instance.runtime.group.writeAuthenticatedGroupEntryUntilCompletion(command.enqueue, socket.authSession);
 }

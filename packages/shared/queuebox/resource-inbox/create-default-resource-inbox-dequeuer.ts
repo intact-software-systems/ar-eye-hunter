@@ -61,12 +61,12 @@ export class NonRetryableException extends Error {
 
 export interface ResourceInboxRetryExhaustion {
     readonly entry: ResourceEntry;
-    readonly processingAttempts: number;
+    readonly maxAttempts: number;
     readonly reservationAttempt: number;
     readonly lane: Reservator;
     readonly classification: 'retryable';
     readonly exhausted: true;
-    readonly failure: Readonly<{ source: 'processing'; error: Error; }>;
+    readonly failure: Readonly<{ source: 'compute'; error: Error; }>;
     readonly queueAgeMs: number;
     readonly dueAgeMs: number;
     readonly exhaustedAtEpochMs: number;
@@ -74,7 +74,7 @@ export interface ResourceInboxRetryExhaustion {
 
 export interface ResourceInboxRetryExhaustionRecovery {
     readonly entry: ResourceEntry;
-    readonly processingAttempts: number;
+    readonly maxAttempts: number;
     readonly reservationAttempt: number;
     readonly lane: typeof Reservator.FINALIZATION;
     readonly classification: 'retryable';
@@ -363,7 +363,7 @@ async function reserveResourceInboxTimeouts(
     claim: ResourceInboxRecoveryClaim
 ): Promise<Map<Resource.Key, ResourceInboxAttempt>> {
     const { types, maxToReserve, excludedContextIds } = claim;
-    const entries = await RateLimiter.tryToExecuteOrDefault(
+    const entries = await RateLimiter.tryToRunOrDefault(
         dependencies.resilience.checkReserveTimeouts.lockEntryRateLimiter,
         () =>
             dependencies.repository.reserveTimeoutEntries({
@@ -431,12 +431,12 @@ async function reserveResourceInboxFinalizations(
     maxToReserve: number
 ): Promise<Map<Resource.Key, ResourceInboxAttempt>> {
     const selectedAtEpochMs = dependencies.nowEpochMs();
-    const selections = await RateLimiter.tryToExecuteOrDefault(
+    const selections = await RateLimiter.tryToRunOrDefault(
         dependencies.resilience.checkFinalization.lockEntryRateLimiter,
         () =>
             dependencies.repository.reserveRetryExhaustionFinalizations(types, {
                 allowedTopicIds: dependencies.options.allowedTopicIds,
-                processingAttempts: dependencies.resilience.retryPolicy.maxAttempts,
+                maxAttempts: dependencies.resilience.retryPolicy.maxAttempts,
                 maxToReserve,
                 staleAfterMs: ResourceInboxResilience.FINALIZATION_STALE_AFTER_MS
             }),
@@ -603,7 +603,7 @@ async function finalizeResourceInboxFailure(
     const exhaustion = toRetryExhaustion({
         failure,
         lane: failure.value.telemetry.selectedLane,
-        processingAttempts: dependencies.resilience.retryPolicy.maxAttempts,
+        maxAttempts: dependencies.resilience.retryPolicy.maxAttempts,
         exhaustedAtEpochMs: dependencies.nowEpochMs()
     });
     const finalized = await dependencies.options.onRetryExhausted!(exhaustion);
@@ -711,12 +711,12 @@ function toHandlerEntryFailure(
 interface RetryExhaustionInput {
     readonly failure: DequeueController.Failure<Resource.Key, ResourceInboxAttempt>;
     readonly lane: Reservator;
-    readonly processingAttempts: number;
+    readonly maxAttempts: number;
     readonly exhaustedAtEpochMs: number;
 }
 
 function toRetryExhaustion(input: RetryExhaustionInput): ResourceInboxRetryExhaustion {
-    const { failure, lane, processingAttempts, exhaustedAtEpochMs } = input;
+    const { failure, lane, maxAttempts, exhaustedAtEpochMs } = input;
     const createdAtEpochMs = Number(
         failure.value.entry.audit.createdTs.toZonedDateTime('UTC').epochMilliseconds
     );
@@ -725,12 +725,12 @@ function toRetryExhaustion(input: RetryExhaustionInput): ResourceInboxRetryExhau
         : Number(failure.value.entry.dequeueAudit.startTs?.epochMilliseconds ?? exhaustedAtEpochMs);
     return {
         entry: failure.value.entry,
-        processingAttempts,
+        maxAttempts,
         reservationAttempt: failure.value.entry.dequeueAudit.attempts,
         lane,
         classification: 'retryable',
         exhausted: true,
-        failure: { source: 'processing', error: failure.exception },
+        failure: { source: 'compute', error: failure.exception },
         queueAgeMs: Math.max(0, exhaustedAtEpochMs - createdAtEpochMs),
         dueAgeMs: Math.max(0, exhaustedAtEpochMs - dueAtEpochMs),
         exhaustedAtEpochMs
@@ -739,7 +739,7 @@ function toRetryExhaustion(input: RetryExhaustionInput): ResourceInboxRetryExhau
 
 function toRetryExhaustionRecovery(
     attempt: ResourceInboxAttempt,
-    processingAttempts: number,
+    maxAttempts: number,
     finalizedAtEpochMs: number
 ): ResourceInboxRetryExhaustionRecovery {
     const { entry, telemetry } = attempt;
@@ -748,7 +748,7 @@ function toRetryExhaustionRecovery(
     }
     return {
         entry,
-        processingAttempts,
+        maxAttempts,
         reservationAttempt: entry.dequeueAudit.attempts,
         lane: Reservator.FINALIZATION,
         classification: 'retryable',

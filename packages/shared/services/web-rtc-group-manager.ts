@@ -1,8 +1,5 @@
 import type { PeerId } from '../api/api-config.ts';
-import {
-    readActiveClientSessionIds,
-    type AnyGroupPresence
-} from '../api/group-client-views.ts';
+import type { AnyGroupPresence } from '../api/group-client-views.ts';
 import type { GroupRef } from '../api/group-types.ts';
 import { toError } from '../resilience/to-error.ts';
 import {
@@ -170,9 +167,6 @@ export class WebRtcGroupManager {
     state(): WebRtcGroupManagerState {
         const peerOwners = this.ledger.peerOwners();
         const desiredPeerIds = Array.from(peerOwners.keys());
-        const onlinePeerIdSet = this.onlinePeerIds();
-        const onlinePeerIds = Array.from(onlinePeerIdSet);
-        const onlineDesiredPeerIds = desiredPeerIds.filter((peerId) => onlinePeerIdSet.has(peerId));
         const groupPresentDesiredPeerIds = this.ledger.readPeerOwnership().dialAllowedPeerIds;
         const connectablePeerIds = desiredPeerIds.filter((peerId) => groupPresentDesiredPeerIds.has(peerId));
         const peerIdsWithNoReconnectableLanes = this.rtcQBox
@@ -181,8 +175,6 @@ export class WebRtcGroupManager {
         return {
             groupIds: this.ledger.groupIds(),
             desiredPeerIds,
-            onlinePeerIds,
-            onlineDesiredPeerIds,
             connectablePeerIds,
             peerIdsWithNoReconnectableLanes,
             peerOwners
@@ -381,31 +373,9 @@ export class WebRtcGroupManager {
         }
     }
 
-    notifyClientPresenceChanged(): Promise<void> {
-        return this.reconcileAllGroups();
-    }
-
     async notifyOverlayTopologyChanged(): Promise<void> {
         this.ledger.invalidatePeerOwners();
         await Promise.all([this.reconcileAllGroups(), this.options.onOverlayAdopted()]);
-    }
-
-    private onlinePeerIds(): Set<PeerId> {
-        const onlinePeerIds = new Set<PeerId>();
-
-        for (const clientKey of this.ledger.clientCache.keys()) {
-            const client = this.ledger.clientCache.read(clientKey) ??
-                this.ledger.clientCache.peek(clientKey);
-            if (!client) {
-                continue;
-            }
-
-            for (const sessionId of readActiveClientSessionIds(client)) {
-                onlinePeerIds.add(sessionId);
-            }
-        }
-
-        return onlinePeerIds;
     }
 
     private rttReportingCandidatePeerIds(degreeLimit: number): readonly PeerId[] {

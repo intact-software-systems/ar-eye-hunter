@@ -8,6 +8,7 @@ import type {
 } from '@shared-web/browser/websocket/browser-websocket-inbox.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     afterEach,
     beforeEach,
@@ -169,6 +170,7 @@ interface ReplyInboxFixture {
 
 function createReplyInboxFixture(): ReplyInboxFixture {
     const registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,
@@ -191,7 +193,8 @@ function createReplyInboxFixture(): ReplyInboxFixture {
     };
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const sendReply = vi.fn<RallarMessageReplySender>(
-        async () => await Promise.resolve(registry.open({ message: toRequestMessage('sent-reply', 'requester-1'), carrier: 'ws', readDeadlineEpochMs: Date.now }))
+        async () =>
+            await Promise.resolve(registry.open({ message: toRequestMessage('sent-reply', 'requester-1'), carrier: 'ws', readDeadlineEpochMs: Date.now }))
     );
     const inbox = new BrowserMessageReplyInbox({
         wsInbox,

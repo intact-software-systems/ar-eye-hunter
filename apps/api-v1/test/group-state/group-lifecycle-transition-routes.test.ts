@@ -16,7 +16,7 @@ test('eight lifecycle routes normalize authority and preserve command identity',
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
     const snapshot = createGroupStateRouteSnapshot('room-1');
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
     });
     const commands = [
         { route: 'plan', type: 'GROUP_PLAN', request: {} },
@@ -58,7 +58,7 @@ test('eight lifecycle routes normalize authority and preserve command identity',
 
 test('connect refuses missing and malformed layout identities before enqueue', async () => {
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: () => Promise.reject(new Error('must not enqueue'))
+        writeGroupAppInbox: () => Promise.reject(new Error('must not enqueue'))
     });
     for (
         const request of [
@@ -80,7 +80,7 @@ test('connect refuses missing and malformed layout identities before enqueue', a
 
 test('retired lifecycle URLs cannot enter authority', async () => {
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: () => Promise.reject(new Error('must not enqueue'))
+        writeGroupAppInbox: () => Promise.reject(new Error('must not enqueue'))
     });
     for (const route of ['establish', 'reopen']) {
         const response = await postGroupStateMutation(runtime.app, `${API_BASE}/room-1/lifecycle/${route}`, {});
@@ -91,7 +91,7 @@ test('retired lifecycle URLs cannot enter authority', async () => {
 test('reconfigure rejects caller epoch fields before enqueue without erasing them', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: captureGroupStateRouteWrite(enqueued, createGroupStateRouteSnapshot('room-1'))
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, createGroupStateRouteSnapshot('room-1'))
     });
     for (const expectedFormationEpoch of [null, 0, 42, 'invalid']) {
         const response = await postGroupStateMutation(runtime.app, `${API_BASE}/room-1/lifecycle/reconfigure`, {
@@ -107,7 +107,7 @@ test('reconfigure rejects caller epoch fields before enqueue without erasing the
 test('reconfigure preserves omission and null landing with authenticated identity', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: captureGroupStateRouteWrite(enqueued, createGroupStateRouteSnapshot('room-1'))
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, createGroupStateRouteSnapshot('room-1'))
     });
     for (const request of [{}, { landing: null }]) {
         const response = await postGroupStateMutation(runtime.app, `${API_BASE}/room-1/lifecycle/reconfigure`, {
@@ -127,7 +127,7 @@ test('reconfigure preserves omission and null landing with authenticated identit
 
 test('group lifecycle transition routes reject malformed actor fields', async () => {
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: () => Promise.reject(new Error('must not enqueue'))
+        writeGroupAppInbox: () => Promise.reject(new Error('must not enqueue'))
     });
     const response = await postGroupStateMutation(
         runtime.app,

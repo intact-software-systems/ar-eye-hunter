@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 
@@ -226,10 +226,20 @@ describe('pull-request release workflow', () => {
         ].map(readSource);
         const source = sources.join('\n');
 
-        expect(source).not.toMatch(/merge_group|pull_request_target|source approval/iu);
+        expect(source).not.toMatch(/merge_group|source approval/iu);
         expect(source).not.toMatch(/GOVERNANCE_APP|APP_PRIVATE_KEY|governance:decide/iu);
         expect(source).not.toMatch(/gh\s+pr\s+(?:comment|edit)|git\s+(?:add|commit|push)/iu);
         expect(source).not.toMatch(/plans\/|governance\/decisions|pr-human-review/iu);
+    });
+
+    it('starts no workflow from pull_request_target', () => {
+        // Such a run writes the base branch's cache scope, which every later run of main restores.
+        const workflowFiles = readdirSync(path.join(repoRoot, '.github/workflows')).filter((file) => /\.ya?ml$/u.test(file));
+
+        expect(workflowFiles.length).toBeGreaterThan(0);
+        for (const file of workflowFiles) {
+            expect(readSource(`.github/workflows/${file}`), file).not.toMatch(/pull_request_target/u);
+        }
     });
 });
 

@@ -136,7 +136,7 @@ test('PGlite admin state scopes recent events while system totals stay global', 
 
         const stateReader = new PSqlAdminStateReader(sql, { nowEpochMs: () => nowEpochMs });
         for (const { workspaceId } of WORKSPACE_CASES) {
-            const state = await stateReader.execute({
+            const state = await stateReader.run({
                 adminSession: createAdminSession(),
                 scope: { applicationId, workspaceId }
             });
@@ -145,7 +145,7 @@ test('PGlite admin state scopes recent events while system totals stay global', 
 
         const system = await new PSqlAdminSystemReader(sql, {
             nowEpochMs: () => nowEpochMs
-        }).execute({
+        }).run({
             adminSession: createAdminSession(),
             scope: { applicationId, workspaceId: '_' }
         });
@@ -249,7 +249,7 @@ test('PGlite scoped admin state starts events before facts and shares activity c
             recentEventWindowMs
         });
 
-        const statePromise = reader.execute({
+        const statePromise = reader.run({
             adminSession: createAdminSession(),
             scope: { applicationId, workspaceId: '_' }
         });
@@ -306,7 +306,7 @@ test('PGlite global admin state preserves independent query and response clocks'
             recentEventWindowMs
         });
 
-        const statePromise = reader.execute({ adminSession: createAdminSession() });
+        const statePromise = reader.run({ adminSession: createAdminSession() });
         const launchEvidence = delayed.readLaunchEvidence();
         const clockCallsBeforeRelease = clockCalls;
         delayed.releaseRuntimeFacts();
@@ -463,7 +463,7 @@ async function readGlobalAdminState(sql: PGliteSql) {
     const reader = new PSqlAdminStateReader(sql, {
         nowEpochMs: () => 1_700_000_000_000
     });
-    return await reader.execute({ adminSession: createAdminSession() });
+    return await reader.run({ adminSession: createAdminSession() });
 }
 
 function createAdminSession() {

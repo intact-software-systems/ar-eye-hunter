@@ -16,6 +16,7 @@ import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-s
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { FakeBroadcastChannel } from '../data/rallar-data-test-runtime.ts';
@@ -142,6 +143,7 @@ interface RelayTab {
 /** One tab of a session: its own registry and connect epoch, joined to the others only by the session channel. */
 function createTab(sessionId: string): RelayTab {
     const registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: () => 0,
         ...BROWSER_DELIVERY_RETENTION,
         cancel: () => {}

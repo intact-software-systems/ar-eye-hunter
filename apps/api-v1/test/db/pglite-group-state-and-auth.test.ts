@@ -286,7 +286,7 @@ test(
                 now: Date.now
             });
             outboxReader.onOutboxMessageDo(AppOutboxType.GROUP_PRESENCE_SUMMARY, {
-                onMessage: async (message, entry) => await summaryWork.processReservedEntry(message, entry)
+                onMessage: async (message, entry) => await summaryWork.writeReservedEntry(message, entry)
             }, [GROUP_PRESENCE_SUMMARY_TOPIC]);
             outboxReader.onOutboxMessageDo(
                 AppOutboxType.RTC_TOPOLOGY_RECOMPUTE,
@@ -294,7 +294,7 @@ test(
                 [RTC_TOPOLOGY_OUTBOX_TOPIC]
             );
 
-            const pending = appGroup.processAuthenticatedGroupEntryUntilCompletion({
+            const pending = appGroup.writeAuthenticatedGroupEntryUntilCompletion({
                 type: AppInboxType.GROUP_CREATE,
                 traceId: 'trace-group-auth-fixture',
                 resourceId: 'pglite-app-group-create',
@@ -329,7 +329,7 @@ test(
 
             for (const joiningAuthority of joiningAuthorities) {
                 const resourceId = `pglite-app-group-${joiningAuthority.clientId}-join`;
-                const join = appGroup.processAuthenticatedGroupEntryUntilCompletion({
+                const join = appGroup.writeAuthenticatedGroupEntryUntilCompletion({
                     type: AppInboxType.GROUP_JOIN,
                     traceId: 'trace-group-auth-fixture',
                     resourceId,
@@ -353,7 +353,7 @@ test(
                 assert.equal((await join).left, undefined);
             }
 
-            const duplicateJoin = appGroup.processAuthenticatedGroupEntryUntilCompletion({
+            const duplicateJoin = appGroup.writeAuthenticatedGroupEntryUntilCompletion({
                 type: AppInboxType.GROUP_JOIN,
                 traceId: 'trace-group-auth-fixture',
                 resourceId: 'pglite-app-group-owner-rejoin',
@@ -525,7 +525,7 @@ test(
                     }
                 }
             );
-            const pending = appGroup.processAuthenticatedGroupEntryUntilCompletion({
+            const pending = appGroup.writeAuthenticatedGroupEntryUntilCompletion({
                 type: AppInboxType.GROUP_CREATE,
                 traceId: 'trace-group-auth-fixture',
                 resourceId: 'pglite-summary-fence-create',
@@ -603,7 +603,7 @@ test(
 
             await assert.rejects(
                 () =>
-                    work.processReservedEntry(message, {
+                    work.writeReservedEntry(message, {
                         ...reserved,
                         dequeueAudit: { ...reserved.dequeueAudit, attempts: 2 }
                     }),

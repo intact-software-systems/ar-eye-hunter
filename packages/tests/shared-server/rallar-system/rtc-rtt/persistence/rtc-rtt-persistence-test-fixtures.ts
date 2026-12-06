@@ -19,7 +19,7 @@ export interface TestRtcRttLifecycleFacts {
     readonly purgeAfterEpochMs: number;
 }
 
-export type TestExecuteRtcRttMutationInput = Readonly<{
+export type TestWriteRtcRttMutationInput = Readonly<{
     repository: RtcRttRepository;
     runtime: FakeRuntimeStateRepository;
     command: RtcRttMutationCommand;
@@ -28,14 +28,14 @@ export type TestExecuteRtcRttMutationInput = Readonly<{
     attemptCount: number;
 }>;
 
-export interface TestExecuteRtcRttMutationResult {
+export interface TestWriteRtcRttMutationResult {
     readonly computed: RtcRttMutationComputed;
     readonly updated: boolean;
 }
 
-export async function executeRtcRttMutation(
-    input: TestExecuteRtcRttMutationInput
-): Promise<TestExecuteRtcRttMutationResult> {
+export async function writeTestRtcRttMutation(
+    input: TestWriteRtcRttMutationInput
+): Promise<TestWriteRtcRttMutationResult> {
     const request = {
         rtt: input.command.rtt,
         alSenderId: input.command.alSenderId
@@ -386,7 +386,7 @@ export const rttWriteCandidateCorruptions: readonly Readonly<{
 ];
 
 async function commitRtcRttFixtureMutation(
-    input: TestExecuteRtcRttMutationInput,
+    input: TestWriteRtcRttMutationInput,
     computed: Extract<RtcRttMutationComputed, { outcome: 'write'; }>
 ): Promise<void> {
     await input.runtime.begin(async () => {

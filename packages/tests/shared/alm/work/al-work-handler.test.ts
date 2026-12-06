@@ -71,7 +71,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => claim.entry.key.contextId === 'w-2' ? { status: 'retry' } : { status: 'completed' },
             diagnostics: undefined
@@ -98,7 +98,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => {
                 switch (claim.entry.key.contextId) {
@@ -144,7 +144,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => {
                 switch (claim.entry.key.contextId) {
@@ -187,7 +187,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => {
                 await claimGate;
@@ -225,7 +225,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: (event) => diagnosticsEvents.push(event)
@@ -371,7 +371,7 @@ describe('ALWorkHandler', () => {
             workTypes: AL_TEST_TYPES,
             retainIfAbsent: async (entry) => entry,
             readPage: async () => ({ entries: [], nextCursor: null }),
-            readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false })),
+            readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false, expiredBoundDueTsByType: new Map() })),
             claim: async ({ maxCount }) => pending.splice(0, maxCount),
             claimObserved: async () => [],
             finalizeExhausted: async () => [],
@@ -397,7 +397,7 @@ describe('ALWorkHandler', () => {
                 dueAtMs = undefined;
                 return next;
             },
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
@@ -452,7 +452,7 @@ describe('ALWorkHandler', () => {
                 probedReadyAtMs = undefined;
                 return next;
             },
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
@@ -495,7 +495,7 @@ describe('ALWorkHandler', () => {
             workTypes: AL_TEST_TYPES,
             retainIfAbsent: async (entry) => entry,
             readPage: async () => ({ entries: [], nextCursor: null }),
-            readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false })),
+            readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false, expiredBoundDueTsByType: new Map() })),
             claim: async ({ maxCount }) => {
                 claimCallCount += 1;
                 return pending.splice(0, maxCount);
@@ -520,7 +520,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => {
                 if (claim.entry.key.contextId === 'first') {
@@ -569,7 +569,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => {
                 switch (claim.entry.key.contextId) {
@@ -608,7 +608,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => {
                 claimEntered.resolve();
@@ -643,7 +643,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => {
                 log.push(`run:${claim.entry.key.contextId}`);
@@ -681,7 +681,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => {
                 claimEntered.resolve();
@@ -734,7 +734,7 @@ describe('ALWorkHandler', () => {
                     if (failure === 'selection') {
                         throw new Error('selection storage unavailable');
                     }
-                    return toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined }));
+                    return toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() }));
                 },
                 claimSuccessor: undefined,
                 runClaim: async () => ({ status: 'completed' }),
@@ -859,7 +859,8 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: () => readTestALWorkReadyAtMs(queue, AL_TEST_TYPES, nowMs),
-            selectReady: async (claimed, size) => toTestALWorkReadySelection(await claimed.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (claimed, size) =>
+                toTestALWorkReadySelection(await claimed.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => {
                 attemptCount += 1;
@@ -1002,7 +1003,7 @@ describe('ALWorkHandler', () => {
                 probeCount += 1;
                 return pending.length > 0 ? 10_000 : undefined;
             },
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
@@ -1057,7 +1058,7 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => nextReadyAtMs,
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => claim.entry.key.contextId === 'retried-row' ? { status: 'retry' } : { status: 'completed' },
             diagnostics: (event) => collectProbe(probes, event)
@@ -1125,7 +1126,7 @@ describe('ALWorkHandler', () => {
                 probeCount += 1;
                 return undefined;
             },
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => ({ status: 'retained', settled }),
             diagnostics: (event) => collectProbe(probes, event)
@@ -1175,7 +1176,8 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: () => readTestALWorkReadyAtMs(queue, AL_TEST_TYPES, nowMs),
-            selectReady: async (claimable, size) => toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (claimable, size) =>
+                toTestALWorkReadySelection(await claimable.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async (claim) => {
                 claimed.push(claim.entry.key.contextId);
@@ -1265,7 +1267,7 @@ describe('ALWorkHandler', () => {
                 probeCount += 1;
                 return pending.length > 0 ? 10_500 : undefined;
             },
-            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (p, size) => toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
@@ -1357,7 +1359,7 @@ describe('ALWorkHandler', () => {
             if (shouldCorrupt) {
                 throw new ALAdmissionCorruptionError('committed-path', new TypeError('bad admission state'));
             }
-            return toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined }));
+            return toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() }));
         };
         const handler = new ALWorkHandler({
             timers: createManualTimers(0),
@@ -1458,7 +1460,8 @@ describe('ALWorkHandler', () => {
             pageSize: 16,
             readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
             readNextReadyAtMs: async () => undefined,
-            selectReady: async (port, size) => toTestALWorkReadySelection(await port.claim({ maxCount: size, observedEntries: undefined })),
+            selectReady: async (port, size) =>
+                toTestALWorkReadySelection(await port.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
             claimSuccessor: undefined,
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined,

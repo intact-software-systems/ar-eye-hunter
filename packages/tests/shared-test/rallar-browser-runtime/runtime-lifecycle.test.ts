@@ -13,7 +13,7 @@ import {
     topics
 } from './browser-rallar-runtime-test-harness.ts';
 import { createDeferred } from './browser-runtime-lifecycle-test-fixture.ts';
-import { CrdtDocumentTestDouble } from './crdt-document-test-double.ts';
+import { CrdtDocumentTestDouble } from './crdt/crdt-document-test-double.ts';
 
 beforeEach(() => {
     resetFacade();

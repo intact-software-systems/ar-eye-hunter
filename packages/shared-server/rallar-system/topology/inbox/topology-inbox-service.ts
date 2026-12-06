@@ -114,51 +114,51 @@ export class TopologyInboxService {
         });
         const encodeTopologyResult = (result: TopologyAppInboxResult) =>
             encodeAppInboxResult(result, 'Topology AppInbox result');
-        const processTopologyMutation = async (
+        const writeQueuedTopologyMutation = async (
             _command: TopologyAppInboxCommand,
             context: AppInboxMessageContext<TopologyAppInboxResult>
-        ) => await this.handler.processMutation(context, dependencies.mutationOwners);
+        ) => await this.handler.writeQueuedMutation(context, dependencies.mutationOwners);
         handlers.registerHandler({
             type: AppInboxType.TOPOLOGY_CONFIG_PUT,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: processTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.registerHandler({
             type: AppInboxType.TOPOLOGY_CONFIG_DELETE,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: processTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.registerHandler({
             type: AppInboxType.TOPOLOGY_OVERRIDE_PUT,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: processTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.registerHandler({
             type: AppInboxType.TOPOLOGY_OVERRIDE_DELETE,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: processTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.registerHandler({
             type: AppInboxType.TOPOLOGY_RECONFIGURE,
             decodeCommand: decodeDurableTopologyAppInboxCommand,
             encodeResult: encodeTopologyResult,
-            handle: processTopologyMutation
+            writeQueuedCommand: writeQueuedTopologyMutation
         });
         handlers.assertRegistrationComplete(TOPOLOGY_CONFIG_INBOX_TYPES);
     }
 
-    async processAuthenticatedEntryUntilCompletion(
+    async writeAuthenticatedEntryUntilCompletion(
         enqueue: AppInboxEnqueueInput,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, TopologyAppInboxResult>> {
-        return await this.processAuthenticatedEntryUntilCompletionResult(enqueue, authority);
+        return await this.writeAuthenticatedEntryUntilCompletionResult(enqueue, authority);
     }
 
-    async processAuthenticatedEntryUntilCompletionResult(
+    async writeAuthenticatedEntryUntilCompletionResult(
         enqueue: AppInboxEnqueueInput,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, TopologyAppInboxResult>> {
@@ -171,7 +171,7 @@ export class TopologyInboxService {
         );
     }
 
-    async processAuthenticatedHttpEntryUntilCompletionResult(
+    async writeAuthenticatedHttpEntryUntilCompletionResult(
         reservation: TopologyInboxService.HttpCommandReservation,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, TopologyAppInboxResult>> {

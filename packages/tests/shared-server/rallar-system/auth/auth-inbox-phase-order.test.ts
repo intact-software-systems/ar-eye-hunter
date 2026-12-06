@@ -28,7 +28,7 @@ import type { AuthMutationValidationIssue } from '@shared-server/rallar-system/a
 
 import { decodeAppInboxEnqueue } from '@shared-server/rallar-system/app-inbox/app-inbox-command-decoding.ts';
 import type {
-    AppInboxExecutionMetadata,
+    AppInboxAttemptMetadata,
     AppInboxMessageContext
 } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { encodeAppInboxResult } from '@shared-server/rallar-system/app-inbox/app-inbox-registration-codecs.ts';
@@ -99,7 +99,7 @@ describe('auth inbox mutation phase order', () => {
             }
         });
 
-        await expect(handler.processAuthMutation(intent, createContext(intent))).resolves.toBe(result);
+        await expect(handler.writeQueuedAuthMutation(intent, createContext(intent))).resolves.toBe(result);
         expect(actions).toEqual([
             'clock',
             'facts',
@@ -158,7 +158,7 @@ describe('auth inbox mutation phase order', () => {
         });
 
         await expect(
-            handler.processAuthMutation(createIssueSessionIntent(), createContext(createIssueSessionIntent()))
+            handler.writeQueuedAuthMutation(createIssueSessionIntent(), createContext(createIssueSessionIntent()))
         ).rejects.toBe(rejection);
         expect(actions).toEqual([
             'clock',
@@ -190,7 +190,7 @@ describe('auth inbox routing rejection', () => {
         expect(() => decodeAuthMutationIntent({})).toThrow(
             'Auth mutation intent version is invalid'
         );
-        await expect(handler.processAuthMutation(intent, context)).rejects.toThrow(
+        await expect(handler.writeQueuedAuthMutation(intent, context)).rejects.toThrow(
             'Auth AppInbox command identity differs from queue key'
         );
         expect(actions).toEqual([]);
@@ -283,13 +283,13 @@ class RecordingTransactionWriter implements AppInboxMutationTransactionWriter {
         this.transaction = transaction;
     }
 
-    readCompletionFacts(context: AppInboxExecutionMetadata): AppInboxCompletionFacts {
+    readCompletionFacts(context: AppInboxAttemptMetadata): AppInboxCompletionFacts {
         this.actions.push('completion');
         return { entry: context.entry, completedAtEpochMs: context.message.id.ts, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS };
     }
 
     async writeComputedMutation<Result>(
-        _context: AppInboxExecutionMetadata,
+        _context: AppInboxAttemptMetadata,
         computed: AppInboxCompletionComputed<Result>,
         write: (transaction: PSqlSql) => Promise<void>
     ): Promise<Result> {

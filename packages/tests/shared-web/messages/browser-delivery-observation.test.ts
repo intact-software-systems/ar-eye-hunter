@@ -3,6 +3,7 @@ import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/brow
 import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
@@ -32,6 +33,7 @@ describe('browser session delivery observation', () => {
             expectedRecipientPeerIds: ['current-hop'],
             confirmedRecipientPeerIds: ['current-hop'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true,
             traceId: 'trace-browser-delivery-observation'
@@ -115,6 +117,7 @@ interface DeliveryObservationFixture {
 
 function createObservation(): DeliveryObservationFixture {
     const registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

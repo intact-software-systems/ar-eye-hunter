@@ -53,6 +53,8 @@ import {
 } from './decode-al-outbound-track-position-row.ts';
 import {
     decodeALOutboundRoomSentFloorRow,
+    toALOutboundRoomSentFloorExpiryMs,
+    toALOutboundRoomSentFloorFencedRows,
     type ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
 
@@ -162,7 +164,7 @@ export type ALOutboundAdmissionMutation =
 
 /**
  * Where a recipient's sent position lives: the pair's own namespace, which its recording admissions write, or the one
- * its session's pairs share with their heads, which the WS leg's admitted receipts write.
+ * its session's pairs share with their heads, which the WS leg's ordering reports write.
  */
 export type ALOutboundSentPositionNamespace = 'pair' | 'ordering-head';
 
@@ -194,6 +196,8 @@ export interface CreateALOutboundAdmissionMutationsInput {
     readonly namespace: string;
     /** Where the sender's ordering-track heads live: this pair's namespace, or the one its session's pairs share. */
     readonly orderingHeadNamespace: string;
+    /** Where each supersedence key's latest message lives: this pair's namespace, or the one its session's pairs share. */
+    readonly supersedenceNamespace: string;
     readonly canonicalScope: string;
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     readonly supersedenceTrackTtlMs: number;
@@ -237,7 +241,14 @@ function toALOutboundOrderingHeadMutations(
         { kind: 'set-ordering-head', trackKey, seq, observedSeq: head.observedSeq, expireAtTimestamp },
         ...(head.roomSentFloor === undefined
             ? []
-            : [{ kind: 'set-room-sent-floor', trackKey, expireAtTimestamp, ...head.roomSentFloor } as const])
+            : [
+                {
+                    kind: 'set-room-sent-floor',
+                    trackKey,
+                    expireAtTimestamp: toALOutboundRoomSentFloorExpiryMs(head.roomSentFloor.value, expireAtTimestamp),
+                    ...head.roomSentFloor
+                } as const
+            ])
     ];
 }
 
@@ -271,6 +282,7 @@ export class ALOutboundAdmissionMutations {
     };
     private readonly namespace: string;
     private readonly orderingHeadNamespace: string;
+    private readonly supersedenceNamespace: string;
     private readonly canonicalScope: string;
     private readonly retention: NormalizedALRuntimeStoreRetentionConfig;
     private readonly supersedenceTrackTtlMs: number;
@@ -279,6 +291,7 @@ export class ALOutboundAdmissionMutations {
     constructor(input: CreateALOutboundAdmissionMutationsInput) {
         this.namespace = input.namespace;
         this.orderingHeadNamespace = input.orderingHeadNamespace;
+        this.supersedenceNamespace = input.supersedenceNamespace;
         this.canonicalScope = input.canonicalScope;
         this.retention = input.retention;
         this.supersedenceTrackTtlMs = input.supersedenceTrackTtlMs;
@@ -435,7 +448,7 @@ export class ALOutboundAdmissionMutations {
      * The track's head and each recipient's sent position share the receivers' track retention, the repository TTL,
      * so a durable pair continues a track across a reload or a quiet hour for as long as a receiver keeps its position.
      * The sender-version fence serializes this pair's writers, so a position is a plain set, in the shared namespace
-     * too: only the WS leg's receipts write there. The head and the room-wide sent position are shared with the other
+     * too: only the WS leg's ordering reports write there, each over the floor it changes or with the sender fence. The head and the room-wide sent position are shared with the other
      * carrier pair of the session, so each is written only over the row the admission read.
      */
     private computeTrackPositionWrite(
@@ -612,7 +625,11 @@ export class ALOutboundAdmissionMutations {
         switch (mutation.kind) {
             case 'set-supersedence-latest':
                 return {
-                    key: toALSupersedenceLatestKey(this.namespace, mutation.senderId, mutation.supersedenceKey),
+                    key: toALSupersedenceLatestKey(
+                        this.supersedenceNamespace,
+                        mutation.senderId,
+                        mutation.supersedenceKey
+                    ),
                     value: mutation.value,
                     expireAtTimestamp: mutation.value.updatedAtMs + this.supersedenceTrackTtlMs,
                     guard: { kind: 'supersedence-latest', expected: mutation.expected }
@@ -631,13 +648,15 @@ export class ALOutboundAdmissionMutations {
 /**
  * A bundle writes the rows of its own message, which that message's version fences, and rows its sender's other
  * messages share -- a track's head, sent positions and room floor, a supersedence key's rows -- only with its sender
- * fence. A row of another message, or a shared row without the sender fence, would be written unfenced.
+ * fence, or, for an ordering report, over the room floor it changes. A row of another message, or a shared row outside
+ * both, would be written unfenced.
  */
 export function assertALOutboundBundleRows(
     bundle: Pick<ALOutboundCommitBundle<never>, 'message' | 'fencesSender' | 'mutations'>
 ): void {
+    const isFloorFenced = toALOutboundRoomSentFloorFencedRows(bundle.mutations);
     const unfenced = bundle.mutations.find((mutation) =>
-        !isALOutboundRowFenced(toALOutboundMutationRow(mutation), bundle)
+        !isALOutboundRowFenced(toALOutboundMutationRow(mutation), bundle) && !isFloorFenced(mutation)
     );
     if (unfenced !== undefined) {
         throw new TypeError(

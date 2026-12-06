@@ -25,7 +25,7 @@ import {
     loadRuntime,
     resetFacade
 } from './browser-rallar-runtime-test-harness.ts';
-import { CrdtDocumentTestDouble } from './crdt-document-test-double.ts';
+import { CrdtDocumentTestDouble } from './crdt/crdt-document-test-double.ts';
 import { requireMessageSendHandle } from './require-message-send-handle.ts';
 
 const CONNECTION = {
@@ -363,6 +363,7 @@ it('retains delivery results, retry outcomes and receipts with ALM recording Off
         expectedRecipientPeerIds: ['peer-1'],
         confirmedRecipientPeerIds: ['peer-1'],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: true,
         traceId: 'trace-alm-recording'

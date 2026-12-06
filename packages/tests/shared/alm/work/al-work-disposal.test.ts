@@ -50,7 +50,7 @@ it('awaited disposal joins the mandatory release of a directly committed batch',
         readNextReadyAtMs: async () => undefined,
         selectReady: async (claimed, size) =>
             toTestALWorkReadySelection(
-                await claimed.claim({ maxCount: size, observedEntries: undefined })
+                await claimed.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })
             ),
         claimSuccessor: undefined,
         runClaim: async () => ({ status: 'completed' }),
@@ -117,7 +117,8 @@ it('awaited disposal joins retained settlement and its release after the batch h
         pageSize: 16,
         readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
         readNextReadyAtMs: async () => undefined,
-        selectReady: async (claimed, size) => toTestALWorkReadySelection(await claimed.claim({ maxCount: size, observedEntries: undefined })),
+        selectReady: async (claimed, size) =>
+            toTestALWorkReadySelection(await claimed.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
         claimSuccessor: undefined,
         runClaim: async () => ({ status: 'retained', settled: settlement.promise }),
         diagnostics: undefined

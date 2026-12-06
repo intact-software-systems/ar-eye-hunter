@@ -331,7 +331,7 @@ describe('IndexedDB AL runtime stores', () => {
 
         const port = createTestALInboundWorkPort({ carrier: 'ws', ...stores, nowMs: Date.now });
         const page = await port.readPage({ status: EntityStatus.NEW, maxToRead: 10, cursor: null });
-        const claimed = (await port.claim({ maxCount: 10, observedEntries: page.entries }))
+        const claimed = (await port.claim({ maxCount: 10, observedEntries: page.entries, heldTypes: new Set() }))
             .map((claim) => decodeALInboundWorkEntry(claim.entry, stores.admissionStore.namespace));
         const delivery = claimed.find((effect) => effect.payload.kind === 'dispatch-local');
 
@@ -584,7 +584,7 @@ describe('IndexedDB AL runtime stores', () => {
         });
         expect(beforeExpiry.sentSnapshot).toBeDefined();
         expect(beforeExpiry.repairAttempt?.attemptsByRequester).toEqual({ 'peer-1': 1 });
-        expect(beforeExpiry.nacks).toHaveLength(1);
+        expect((await admissionStore.readRepairMessage(msg.id.msgId, planner)).nacks).toHaveLength(1);
 
         await vi.advanceTimersByTimeAsync(21);
 
@@ -597,7 +597,7 @@ describe('IndexedDB AL runtime stores', () => {
         });
         expect(afterExpiry.sentSnapshot).toBeDefined();
         expect(afterExpiry.repairAttempt).toBeUndefined();
-        expect(afterExpiry.nacks).toEqual([]);
+        expect((await admissionStore.readRepairMessage(msg.id.msgId, planner)).nacks).toEqual([]);
     });
 
     it('retransmits cached ordered outbound messages after restart', async () => {

@@ -13,8 +13,8 @@ import { readMatrixTopicSubscription, writeMatrixClientSession } from './inbox/g
 import {
     createAuthorityHarness,
     createRoom,
-    processAuthenticated,
     SCOPE,
+    writeAuthenticated,
     type AuthorityHarness
 } from './inbox/group-state-inbox-test-runtime.ts';
 
@@ -53,13 +53,13 @@ describe('group mutation ingress capture', () => {
         expect(ingress.queueResourceId).toMatch(/^g-/);
     });
 
-    it('grantGroupPublication and revokeGroupPublication run end to end through processAuthenticated', async () => {
+    it('grantGroupPublication and revokeGroupPublication run end to end through writeAuthenticated', async () => {
         const harness = await createAuthorityHarness(['owner', 'bob']);
         await createRoom(harness, 'publication-room', 'Publication room');
         await joinPublicationRoom(harness, 'bob');
 
-        const granted = await processPublicationCommand({ harness, type: AppInboxType.GROUP_PUBLICATION_GRANT, principalId: 'bob', permissions: PUBLISH_ONLY });
-        const revoked = await processPublicationCommand({
+        const granted = await writePublicationCommand({ harness, type: AppInboxType.GROUP_PUBLICATION_GRANT, principalId: 'bob', permissions: PUBLISH_ONLY });
+        const revoked = await writePublicationCommand({
             harness,
             type: AppInboxType.GROUP_PUBLICATION_REVOKE,
             principalId: 'bob',
@@ -76,11 +76,11 @@ describe('group mutation ingress capture', () => {
             ]);
     });
 
-    it('subscribeGroupTopic and unsubscribeGroupTopic run end to end through processAuthenticated', async () => {
+    it('subscribeGroupTopic and unsubscribeGroupTopic run end to end through writeAuthenticated', async () => {
         const harness = await createAuthorityHarness(['owner', 'bob']);
         await createRoom(harness, 'publication-room', 'Publication room');
         await joinPublicationRoom(harness, 'bob');
-        await processPublicationCommand({
+        await writePublicationCommand({
             harness,
             type: AppInboxType.GROUP_PUBLICATION_GRANT,
             principalId: 'bob',
@@ -88,9 +88,9 @@ describe('group mutation ingress capture', () => {
         });
         await writeMatrixClientSession(harness, 'bob', 'bob-ws-generation-1');
 
-        const subscribed = await processSubscriptionCommand(harness, AppInboxType.GROUP_TOPIC_SUBSCRIBE, 'bob-session');
+        const subscribed = await writeSubscriptionCommand(harness, AppInboxType.GROUP_TOPIC_SUBSCRIBE, 'bob-session');
         const row = await readMatrixTopicSubscription({ harness, groupId: 'publication-room', sessionId: 'bob-session', topicId: 'room.feed' });
-        const unsubscribed = await processSubscriptionCommand(harness, AppInboxType.GROUP_TOPIC_UNSUBSCRIBE, 'bob-session');
+        const unsubscribed = await writeSubscriptionCommand(harness, AppInboxType.GROUP_TOPIC_UNSUBSCRIBE, 'bob-session');
 
         expect(subscribed.right).toMatchObject({ outcome: 'applied', eventId: null, subscriptionOutcome: 'subscribed' });
         expect(row).toMatchObject({ principalId: 'bob', connectionGenerationId: 'bob-ws-generation-1' });
@@ -105,7 +105,7 @@ describe('group mutation ingress capture', () => {
         const harness = await createAuthorityHarness(['owner', 'bob', 'carol']);
         await createRoom(harness, 'publication-room', 'Publication room');
         await joinPublicationRoom(harness, 'bob');
-        await processPublicationCommand({
+        await writePublicationCommand({
             harness,
             type: AppInboxType.GROUP_PUBLICATION_GRANT,
             principalId: 'bob',
@@ -132,7 +132,7 @@ async function expectSessionRefused(
     type: typeof AppInboxType.GROUP_TOPIC_SUBSCRIBE | typeof AppInboxType.GROUP_TOPIC_UNSUBSCRIBE,
     sessionId: string
 ): Promise<void> {
-    const refusal = await processSubscriptionCommand(harness, type, sessionId).then(
+    const refusal = await writeSubscriptionCommand(harness, type, sessionId).then(
         (result) => result.left,
         (error: Error) => error
     );
@@ -144,7 +144,7 @@ const PUBLICATION_ROOM_CONTEXT = `${SCOPE.applicationId}:${SCOPE.workspaceId}:pu
 async function joinPublicationRoom(harness: AuthorityHarness, principalId: string) {
     const member = harness.sessions[principalId];
     const requestId = `publication-join-${principalId}`;
-    return await processAuthenticated({
+    return await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: member,
@@ -163,19 +163,19 @@ async function joinPublicationRoom(harness: AuthorityHarness, principalId: strin
     });
 }
 
-interface ProcessPublicationCommandInput {
+interface WritePublicationCommandInput {
     readonly harness: AuthorityHarness;
     readonly type: typeof AppInboxType.GROUP_PUBLICATION_GRANT | typeof AppInboxType.GROUP_PUBLICATION_REVOKE;
     readonly principalId: string;
     readonly permissions: Readonly<{ publish: boolean; subscribe: boolean; }>;
 }
 
-async function processPublicationCommand(
-    { harness, type, principalId, permissions }: ProcessPublicationCommandInput
+async function writePublicationCommand(
+    { harness, type, principalId, permissions }: WritePublicationCommandInput
 ) {
     const owner = harness.sessions.owner;
     const requestId = `${type}-${principalId}`;
-    return await processAuthenticated({
+    return await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: owner,
@@ -201,14 +201,14 @@ async function processPublicationCommand(
     });
 }
 
-async function processSubscriptionCommand(
+async function writeSubscriptionCommand(
     harness: AuthorityHarness,
     type: typeof AppInboxType.GROUP_TOPIC_SUBSCRIBE | typeof AppInboxType.GROUP_TOPIC_UNSUBSCRIBE,
     sessionId: string
 ) {
     const bob = harness.sessions.bob;
     const requestId = `${type}-bob-feed-${sessionId}`;
-    return await processAuthenticated({
+    return await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: bob,

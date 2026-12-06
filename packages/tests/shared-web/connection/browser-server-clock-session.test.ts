@@ -7,6 +7,8 @@ import {
     readBrowserServerExpiryEpochMs
 } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
 import { BrowserServerClock } from '@shared-web/browser/connection/server-clock/browser-server-clock.ts';
+import { Either } from '@shared/resilience/Either.ts';
+import type { RemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 
 import { createManualTimers, type ManualTimers } from '../../shared/resilience/manual-timers.ts';
 
@@ -62,6 +64,7 @@ describe('browser server clock connection lifetime', () => {
                 clock,
                 timers: createManualTimers(0),
                 page: { document: undefined, window: undefined },
+                renewalDiagnostics: () => {},
                 renewClock: () => clock.refresh(),
                 refreshIntervalMs: 20_000,
                 ...policy
@@ -86,6 +89,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 20_000,
             ...productionRetryPolicy
@@ -133,6 +137,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 1_000,
             ...retryPolicy
@@ -166,6 +171,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 1_000,
             ...retryPolicy
@@ -193,6 +199,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 50,
             ...retryPolicy
@@ -226,6 +233,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
             refreshIntervalMs: 20_000,
             ...productionRetryPolicy,
             renewClock: () =>
@@ -261,6 +269,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 50,
             ...retryPolicy
@@ -288,6 +297,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 50,
             ...retryPolicy
@@ -331,15 +341,17 @@ describe('browser server clock connection lifetime', () => {
                 clock,
                 timers,
                 page: { document: undefined, window: undefined },
+                renewalDiagnostics: () => {},
                 renewClock: () => clock.refresh(),
-                refreshIntervalMs: 20_000,
+                refreshIntervalMs: 15_000,
                 ...productionRetryPolicy
             });
             await session.start();
             await timers.advanceTo(35_000);
             expect(session.signal.aborted).toBe(expired);
             if (!expired) {
-                expect(requests).toBe(5);
+                // The acquisition, three slow renewals from 15 s, the fast fourth, and the next renewal 15 s after it.
+                expect(requests).toBe(6);
                 expect(session.readWindow().right).toBeDefined();
             }
             else {
@@ -348,6 +360,137 @@ describe('browser server clock connection lifetime', () => {
             await session.close();
         }
     );
+
+    it('states each failed renewal with its code, its measured round trip and the age left', async () => {
+        const timers = createManualTimers(0);
+        const clock = new BrowserServerClock(clockConfig, {
+            nowMonotonicMs: timers.nowMs,
+            fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + timers.nowMs() })
+        });
+        const fail = (code: BrowserServerClock.Failure['code']) => async () =>
+            Either.ofLeft<BrowserServerClock.Failure, RemoteClockWindow>({ code, cause: new Error(code) });
+        const slowSample: BrowserServerClock.Sample = async (_signal, nowMonotonicMs) =>
+            Either.ofRight({
+                remoteEpochMs: 10_000 + nowMonotonicMs(),
+                requestStartedAtMonotonicMs: nowMonotonicMs() - 60,
+                responseReceivedAtMonotonicMs: nowMonotonicMs()
+            });
+        const renewals = [fail('timeout'), fail('network'), fail('http'), fail('invalid-response'), () => clock.refresh(slowSample)];
+        const failures: BrowserServerClockSession.RenewalFailure[] = [];
+        const session = new BrowserServerClockSession({
+            clock,
+            timers,
+            page: { document: undefined, window: undefined },
+            renewalDiagnostics: (failure) => failures.push(failure),
+            renewClock: () => renewals.shift()?.() ?? clock.refresh(),
+            refreshIntervalMs: 20,
+            retryBackoff: { baseMs: 30, maxMs: 30 },
+            acquisitionAttempts: 1
+        });
+        await session.start();
+
+        await timers.advanceTo(200);
+
+        expect(failures).toEqual([
+            { code: 'timeout', remainingAgeMs: 180 },
+            { code: 'network', remainingAgeMs: 150 },
+            { code: 'http', remainingAgeMs: 120 },
+            { code: 'invalid-response', remainingAgeMs: 90 },
+            { code: 'invalid-observation', roundTripMs: 60, remainingAgeMs: 60 }
+        ]);
+        expect(session.signal.aborted).toBe(false);
+        await session.close();
+    });
+
+    it('states the renewal that found its observation expired with no age left', async () => {
+        const timers = createManualTimers(0);
+        const clock = new BrowserServerClock(clockConfig, {
+            nowMonotonicMs: timers.nowMs,
+            fetch: async () =>
+                timers.nowMs() === 0
+                    ? Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 })
+                    : new Response('', { status: 503 })
+        });
+        const failures: BrowserServerClockSession.RenewalFailure[] = [];
+        const session = new BrowserServerClockSession({
+            clock,
+            timers,
+            page: { document: undefined, window: undefined },
+            renewalDiagnostics: (failure) => failures.push(failure),
+            renewClock: () => clock.refresh(),
+            refreshIntervalMs: 150,
+            retryBackoff: { baseMs: 60, maxMs: 60 },
+            acquisitionAttempts: 1
+        });
+        await session.start();
+
+        await timers.advanceTo(300);
+
+        expect(failures).toEqual([
+            { code: 'http', remainingAgeMs: 50 },
+            { code: 'http', remainingAgeMs: 0 }
+        ]);
+        expect((session.signal.reason as Error).message).toBe('Remote clock observation has expired.');
+    });
+
+    // A renewal cut off because the lifetime ended is no renewal failure: hiding the page is not a slow clock.
+    it('states nothing for a renewal in flight when the lifetime ends', async () => {
+        const timers = createManualTimers(0);
+        const clock = new BrowserServerClock(clockConfig, {
+            nowMonotonicMs: timers.nowMs,
+            fetch: async () => Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 + timers.nowMs() })
+        });
+        const renewal = Promise.withResolvers<Either<BrowserServerClock.Failure, RemoteClockWindow>>();
+        const failures: BrowserServerClockSession.RenewalFailure[] = [];
+        const session = new BrowserServerClockSession({
+            clock,
+            timers,
+            page: { document: undefined, window: undefined },
+            renewalDiagnostics: (failure) => failures.push(failure),
+            renewClock: () => renewal.promise,
+            refreshIntervalMs: 50,
+            ...retryPolicy
+        });
+        await session.start();
+        const renewing = timers.advance(50);
+
+        await session.close(new Error('Browser page suspension invalidated its server clock.'));
+        renewal.resolve(Either.ofLeft({ code: 'closed', cause: new Error('Server clock is closed.') }));
+        await renewing;
+
+        expect(failures).toEqual([]);
+    });
+
+    // An application's own sink is public input: the diagnostic follows the expiry decision, so a throwing sink
+    // cannot keep an expired clock alive.
+    it('still ends the lifetime at expiry when the renewal sink throws', async () => {
+        const timers = createManualTimers(0);
+        const clock = new BrowserServerClock(clockConfig, {
+            nowMonotonicMs: timers.nowMs,
+            fetch: async () =>
+                timers.nowMs() === 0
+                    ? Response.json({ serverPeerId: 'server', serverNowEpochMs: 10_000 })
+                    : new Response('', { status: 503 })
+        });
+        const session = new BrowserServerClockSession({
+            clock,
+            timers,
+            page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {
+                throw new Error('Application sink failed.');
+            },
+            renewClock: () => clock.refresh(),
+            refreshIntervalMs: 150,
+            retryBackoff: { baseMs: 60, maxMs: 60 },
+            acquisitionAttempts: 1
+        });
+        await session.start();
+
+        await timers.advanceTo(400);
+
+        expect((session.signal.reason as Error | undefined)?.message).toBe('Remote clock observation has expired.');
+        expect(timers.pendingCount()).toBe(0);
+    });
 
     it.each(['visibilitychange', 'freeze', 'pagehide'])('ends the clock lifetime on %s', async (event) => {
         const timers = createManualTimers(0);
@@ -361,6 +504,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document, window },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 50,
             ...retryPolicy
@@ -391,6 +535,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 50,
             ...retryPolicy
@@ -420,6 +565,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 50,
             ...retryPolicy
@@ -444,6 +590,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 50,
             ...retryPolicy
@@ -469,6 +616,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 50,
             ...retryPolicy
@@ -491,6 +639,7 @@ describe('browser server clock connection lifetime', () => {
             clock,
             timers,
             page: { document: undefined, window: undefined },
+            renewalDiagnostics: () => {},
             renewClock: () => clock.refresh(),
             refreshIntervalMs: 50,
             ...retryPolicy

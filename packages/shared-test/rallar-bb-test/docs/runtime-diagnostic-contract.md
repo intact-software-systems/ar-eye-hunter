@@ -104,6 +104,27 @@ says why the connection ended: `rallar-disconnect` for the session's own disconn
 reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
 like). A page that leaves its room with no command and no auth end therefore names the clock as the cause.
 
+## Server Clock Renewal Diagnostics
+
+The connection's server clock renews its observation at half its 30 s maximum age and retries a failed renewal on a
+500 ms, 1 s, then 2 s backoff until the observation expires. The browser's
+`RallarDiagnosticsPorts.serverClockDiagnostics` port receives one record per failed renewal attempt, after the session
+has decided whether the clock's observation still holds (and, when it has expired, ended the connection), and the
+harness's bridge publishes it as a `warning` on `rallar.browser.server_clock.renewal_failed`. The event's `data` is the
+record:
+
+- `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample outside the
+  500 ms round-trip bound) or `discontinuity` (the observation expired or no longer overlaps)
+- `roundTripMs`: the measured round trip, present only when the sample answered with an observation the clock then
+  refused; a timeout, a network or HTTP failure and a closed clock measure none
+- `remainingAgeMs`: the validity the held observation had left when the attempt failed; zero once the clock holds no
+  valid observation (expired, or dropped by a fault); the disconnect's reason names which
+
+The renewals that failed before a `server-clock-ended: Remote clock observation has expired.` disconnect are recorded
+before it; the attempt that found the expiry is recorded right after it. An expiry with no record means no renewal
+attempt completed: the renewal timer never ran, or its last attempt was still in flight when another read found the
+expiry. A throwing sink cannot keep an expired clock from ending the connection.
+
 ## RTC Lifecycle Diagnostics
 
 `rallar.browser.rtc.lifecycle` carries one RTC lifecycle event per emission. Its
@@ -438,7 +459,7 @@ every session the page opens. The event's `data` is the event itself:
 - `kind`: `commit-phases`, `effect-drain-started`, `effect-drain`, `readiness-probe`, `control-admission`,
   `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
   `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`, `message-end-stored`,
-  `publication-staging` or `publication-opportunity` (the last two are described under
+  `held-send-expired`, `publication-staging` or `publication-opportunity` (the last two are described under
   **Publication stage diagnostics** below). `track-index-end` is the WS server's: the
   index end of a tracked row that ended unrecorded answered other than `deleted`. It
   carries `msgId`, `trackKey`, `seq` and `outcome` — `absent`, `other-message`,
@@ -459,9 +480,21 @@ every session the page opens. The event's `data` is the event itself:
   `runAdmissionUnlessEnding` skipped never stored it); a run that conflicts states
   nothing. "The durable lane" is the lane the runtime composes as durable, IndexedDB in
   the browser; a runtime composed without stores gets a memory-backed durable lane, which
-  states the event for an end that does not outlive the runtime
+  states the event for an end that does not outlive the runtime. `held-send-expired` is a
+  browser lane's statement that a send it released held (`not-ready`) or for a retry reached the
+  message deadline: before the lane claimed it again, so the lane stated it `expired` from memory
+  (an expired row is never claimed), or during the attempt of its next claim, which stated it
+  `expired` itself or its admission answered the `expired` verdict, or during an attempt whose claim
+  found the row past the deadline and ended it before decoding it, after which the lane stated it
+  `expired` from memory. It is written once per message, except that a copy the lane never held,
+  released after the statement, writes it a second time. It carries `lane`, `msgId`, `effectKind`
+  (`send-prepared`, `admit-message` or `dequeue-message`) and `deadlineAtMs`, then the trace pair,
+  and no payload. A message the page cancelled or handed over states none, and the WS server's lane
+  never states it. The lane knows only its own page's cancel and hand-over, so a message superseded,
+  cancelled from another tab, or completed by its receipt while a copy was still held can be stated
+  too
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored` and the two
+  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
   below, and `control-admission` is a verdict, not a phase. On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
@@ -476,7 +509,7 @@ every session the page opens. The event's `data` is the event itself:
   with any `run`),
   `relay-forward-not-enqueued`,
   `receipt-confirmation`,
-  `congestion`, `rtc-ack-submission` and `track-index-end`. `publication-staging` is the one
+  `congestion`, `rtc-ack-submission`, `track-index-end` and `held-send-expired`. `publication-staging` is the one
   message-scoped kind without the pair: it carries the value's `traceId` before
   `atMs` and no `corrId`, and `publication-opportunity` names no message.
   `traceId` is the message's envelope

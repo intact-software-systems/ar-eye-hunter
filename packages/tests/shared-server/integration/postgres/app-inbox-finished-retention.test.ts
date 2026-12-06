@@ -317,7 +317,7 @@ interface PrincipalUpsert {
 async function upsertPrincipal(harness: RetentionHarness, upsert: PrincipalUpsert) {
     const { authority, principalId, requestId } = upsert;
     const result = await harness.short.runUntilCompletion(() =>
-        harness.short.client.processAuthenticatedEntryUntilCompletion(
+        harness.short.client.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: 'trace-test-fixture',
                 type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
@@ -494,7 +494,7 @@ async function deleteTicks(sql: PSqlSql, atEpochMs: number): Promise<void> {
 
 /** What `/queues` reports for finished AppInbox facts. */
 async function readFinishedFactCount(sql: PSqlSql): Promise<number> {
-    const queues = await new PSqlAdminQueueReader(sql, { nowEpochMs: Date.now }).execute({
+    const queues = await new PSqlAdminQueueReader(sql, { nowEpochMs: Date.now }).run({
         adminSession: {
             clientId: 'admin',
             sessionId: 'admin-session',

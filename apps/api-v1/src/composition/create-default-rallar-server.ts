@@ -205,6 +205,7 @@ function createDefaultRallarServerWsOptions(
             mode: input.configuration.database.pubSub,
             notification: input.databaseLifecycle.notification,
             nowEpochMs,
+            deliveryDiagnostics: runtime.groupFormationMetrics.wsDelivery,
             clientStates: runtime.clientStateService
         }),
         ...input.ws
@@ -249,6 +250,7 @@ function createConfiguredApiV1Runtime(
         }),
         ...toConfiguredApiV1RuntimePolicies(configuration),
         grantedTopics,
+        wsCapacityLimits: configuration.wsCapacityLimits,
         resilience: createApiV1MiddlewareResilience(
             configuration.topology.queueResilience,
             configuration.appInbox.retry

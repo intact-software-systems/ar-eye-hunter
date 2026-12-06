@@ -11,7 +11,7 @@ import { isALReceiptModeOwnWord } from '../../delivery/is-al-receipt-mode-own-wo
 export function isALOutboundImpliedNotSubscribedAck(
     mode: ALAckAlgo,
     ack: ALAckPayload,
-    owedRecipientPeerIds: readonly string[]
+    unsettledRecipientPeerIds: readonly string[]
 ): boolean {
-    return isALReceiptModeOwnWord(mode, ack) && isALImpliedNotSubscribedNack(ack, owedRecipientPeerIds);
+    return isALReceiptModeOwnWord(mode, ack) && isALImpliedNotSubscribedNack(ack, unsettledRecipientPeerIds);
 }

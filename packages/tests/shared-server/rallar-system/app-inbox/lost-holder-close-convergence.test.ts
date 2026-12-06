@@ -18,8 +18,8 @@ import type { Either } from '@shared/resilience/Either.ts';
 
 import {
     delayEntry,
+    dequeueNext,
     groupPresenceFacts,
-    processNext,
     queuedTypes,
     releaseEntry,
     waitForQueuedType
@@ -70,8 +70,8 @@ describe('A lost server\'s closes converge with each other and with clean closes
         const [firstEntry, secondEntry] = await Promise.all(
             survivors.map(async (survivor) => await enqueueSurvivorClose(survivor, lost))
         );
-        await processNext(harness.reader);
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
+        await dequeueNext(harness.reader);
 
         expect(secondEntry).toEqual(firstEntry);
         expect(await readStatuses(harness, AppInboxType.GROUP_PRESENCE_SESSION_CLEANUP)).toEqual([EntityStatus.COMPLETED]);
@@ -111,13 +111,13 @@ describe('A lost server\'s closes converge with each other and with clean closes
             for (const entry of secondEntries) {
                 await delayEntry(harness.queue, entry);
             }
-            await processReady(harness, secondEntries.length);
+            await dequeueReady(harness, secondEntries.length);
             const afterFirst = await readCloseState(harness, rooms);
             for (const entry of secondEntries) {
                 await releaseEntry(harness.queue, entry);
             }
             runtimeWrites.length = 0;
-            await processReady(harness, secondEntries.length);
+            await dequeueReady(harness, secondEntries.length);
 
             // No session, presence, idempotency or guard row: the second close writes nothing at all.
             expect(runtimeWrites).toEqual([]);
@@ -150,7 +150,7 @@ describe('A lost server\'s closes converge with each other and with clean closes
             const facts = closeFacts(harness.authSession, `client-login-${login.replaceAll(' ', '-')}`, 115);
             const ref = { ...SCOPE, principalId: harness.authSession.clientId };
             await harness.startAuthorisedWsConnect({ ...facts, holderId: HOLDER_B });
-            await processNext(harness.reader);
+            await dequeueNext(harness.reader);
             if (login === 'was logged out') {
                 await harness.revokeAuthSession();
             }
@@ -191,7 +191,7 @@ describe('A lost server\'s closes converge with each other and with clean closes
                 reason: 'server-lost'
             };
             await harness.startAuthorisedWsConnect({ ...g1, holderId: HOLDER_B });
-            await processNext(harness.reader);
+            await dequeueNext(harness.reader);
             await connectGroupPresence({
                 harness,
                 groupId: 'reconnect-room',
@@ -203,7 +203,7 @@ describe('A lost server\'s closes converge with each other and with clean closes
                 await runServerLostClose(harness, lostG1);
             }
             await harness.startAuthorisedWsConnect({ ...g2, holderId: HOLDER_C });
-            await processNext(harness.reader);
+            await dequeueNext(harness.reader);
             if (closeRuns === 'before-g2-presence') {
                 await runServerLostClose(harness, lostG1);
             }
@@ -251,7 +251,7 @@ async function connectThroughHolder(
     rooms: readonly string[]
 ): Promise<void> {
     await harness.startAuthorisedWsConnect({ ...facts, holderId: HOLDER_B });
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
     for (const groupId of rooms) {
         await createRoom(harness, groupId);
         await connectGroupPresence({
@@ -282,18 +282,18 @@ async function enqueueStoredClose(
     return (await harness.queue.readEntries()).filter((entry) => !storedKeys.has(JSON.stringify(entry.key)));
 }
 
-async function processReady(harness: AppInboxWsCloseHarness, count: number): Promise<void> {
+async function dequeueReady(harness: AppInboxWsCloseHarness, count: number): Promise<void> {
     for (let index = 0; index < count; index += 1) {
-        await processNext(harness.reader);
+        await dequeueNext(harness.reader);
     }
 }
 
 /** A lost server's close, enqueued as a survivor enqueues it: the cleanup is stored and run before the disconnect. */
 async function runServerLostClose(harness: AppInboxWsCloseHarness, facts: AuthorisedWsCloseFacts): Promise<void> {
     await enqueueGroupClose(harness.group, facts);
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
     await enqueueClientClose(harness.client, facts);
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
 }
 
 /** The rows a close ends and the guards it writes, as every later reader of the session reads them. */
@@ -343,7 +343,7 @@ async function heartbeatClientSession(
     const principalId = harness.authSession.clientId;
     const sessionId = harness.authSession.sessionId;
     const requestId = `heartbeat-${facts.generationId}`;
-    const pending = harness.client.processAuthenticatedEntryUntilCompletion({
+    const pending = harness.client.writeAuthenticatedEntryUntilCompletion({
         traceId: 'trace-test-fixture',
         type: AppInboxType.CLIENT_SESSION_HEARTBEAT,
         topicId: AppInboxType.CLIENT_SESSION_HEARTBEAT,
@@ -371,7 +371,7 @@ async function heartbeatClientSession(
         }
     }, harness.authSession);
     await waitForQueuedType(harness.queue, AppInboxType.CLIENT_SESSION_HEARTBEAT);
-    await processNext(harness.reader);
+    await dequeueNext(harness.reader);
     return await pending;
 }
 

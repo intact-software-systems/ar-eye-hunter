@@ -14,7 +14,7 @@ import type {
     ALOutboundRepairRequest,
     ALOutboundSettlementEmitter
 } from './al-outbound-message-runtime.ts';
-import { toALOutboundOwedPeerIds, toALOutboundRefusedPeerIds } from './control/to-al-outbound-receipt-classes.ts';
+import { toALOutboundReceiptClasses } from './control/to-al-outbound-receipt-classes.ts';
 import { isALOutboundOwnHopPeer } from './is-al-outbound-own-hop-peer.ts';
 import { toALOutboundReadCommitFences } from './message-end/to-al-outbound-message-end-bundle.ts';
 import {
@@ -265,7 +265,8 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         if (!pending || !msg || !plan || isALOutboundReceiptComplete(pending) || pending.maxAttempts <= 0) {
             return;
         }
-        const owedPeerIds = toALOutboundOwedPeerIds(pending, read.nacks);
+        const classes = toALOutboundReceiptClasses(pending);
+        const owedPeerIds = classes.unconfirmedPeerIds;
         if (
             !this.dependencies.planRepairMessage && isRoomScopedALMessage(msg) &&
             !isOwnHopRetry(plan, this.dependencies.hopPeerIds, owedPeerIds)
@@ -283,7 +284,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
                 admittedConnectionGenerationIds: plan.admittedConnectionGenerationIds,
                 referenceKey: read.storedMessage?.reference.key,
                 failedPeerIds: owedPeerIds,
-                refusedPeerIds: toALOutboundRefusedPeerIds(pending, read.nacks),
+                refusedPeerIds: classes.refusedPeerIds,
                 completedHopPeerIds: toALOutboundCompletedHopPeerIds(read.acks),
                 repair: { enabled: true, algo: 'retransmit', maxAttempts: pending.maxAttempts }
             })

@@ -282,15 +282,6 @@ const fixedB04 = [
         ]
     ],
     [
-        'group-manager-state',
-        'packages/shared-rtc-bench/workloads/group-coordination/webrtc-group-manager-state-bench.ts',
-        [
-            ['clients', '--rtc-clients', 'nonnegative-integer', 5000],
-            ['desired', '--rtc-desired', 'nonnegative-integer', 1000],
-            ['lookups', '--rtc-lookups', 'nonnegative-integer', 20]
-        ]
-    ],
-    [
         'group-manager-peer-owners',
         'packages/shared-rtc-bench/workloads/group-coordination/' +
         'webrtc-group-manager-peer-owners-bench.ts',
@@ -416,7 +407,7 @@ const fullStackSourcePaths = [
     'packages/shared-web/browser/connection/browser-rtc-capture-intent.ts',
     'apps/rallar-black-box-control-server/src/control-artifact-recorder.ts',
     'apps/rallar-black-box-control-server/src/control-artifacts.ts',
-    'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-crdt-controller.ts',
+    'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-controller.ts',
     'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-diagnostics.ts',
     'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts',
     'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-policy.ts',

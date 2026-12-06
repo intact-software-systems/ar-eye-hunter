@@ -80,7 +80,7 @@ export function registerTemporaryRoomRoutes(app: Hono, dependencies: GroupStateR
             const prepared = await prepareGuestCreation(context, dependencies, 'temporary-room');
             if (prepared instanceof Response) return prepared;
             const { creation, credential } = prepared;
-            const result = await dependencies.processTemporaryRoomCreation({ ...creation, traceId: readApiRequestTraceId(context) });
+            const result = await dependencies.writeTemporaryRoomCreation({ ...creation, traceId: readApiRequestTraceId(context) });
             result.foldLeft(failure => { throw toApiMutationRouteFailure(failure); });
             return context.json({ room: creation.roomRef, access: await readAdmittedGuestAccess(dependencies, creation.roomRef, credential) });
         } catch (error) {

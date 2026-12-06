@@ -273,7 +273,9 @@ and it has no status list.
   and the room limit cannot newly refuse one: the room limit since the audience
   freezes once, the keyless freeze since a sent row is signed and a signed row
   is not judged (#1047); no concrete trigger was found for the other five
-  `unsupported` producers.
+  `unsupported` producers. Ruled a stated limit on 2026-12-04, "Keep as a stated
+  limit (Recommended)" (plan item 26 (c)); `docs/rallar-alm-limits.md` states it
+  under "Delivery and repeats". No step is planned.
 - A held send frozen before it was held whose room arrives between its
   admission's plan and its sign is signed unjudged (#1047, D585): the admission
   plans before its store read and reuses that plan
@@ -1104,14 +1106,21 @@ and it has no status list.
   none for an ended message, and `message-ended` is an admission reason, not an
   outcome. Open decision: an attempt outcome for an ended message, or a
   `message-ended` diagnostic at the guard.
-- No path states `expired` for a held send's lapsed row: the row is never
-  claimed past its expiry, so the lane states nothing, and a handle reads
-  `expired` only because the browser registry applies the deadline when it is
-  read (D693). No step ruled; for the maintainer.
+- A held send's lapsed row is stated `expired` by the lane that released it held
+  or for a retry, from memory, in a browser, once per message, apart from a copy
+  the lane never held that is released after the statement (#1057, D693).
+  Still not stated: a row that lapses while no lane of a running page watches it
+  (the page closed; it turned hidden or froze, or its API was unreachable for
+  about 30 s, which disposes its lanes; or its lane never claimed the row), a
+  hold past the lane's bound of 1,024 work rows, and any row of the WS server's
+  lane. For these, and for a sent message that is never answered, a handle reads
+  `expired` only when it is read.
 - The handle's deadline and the store's can differ: the registry takes it only
   from `constraints.expiresAtMs`, the store the earlier of that and
   `qos.expiry`, so a caller's earlier `qos.expiry` is honoured by the store and
-  not by the handle, which reads `submitted` until the TTL (D693). It predates
+  not by the handle, which reads `submitted` until the TTL (D693). A send a
+  browser lane holds to the store's earlier deadline now settles `expired` there
+  (#1057); any other send still reads `submitted` until the TTL. It predates
   the slice; part D widens it to every held first frame, bounded by the TTL.
   Next step: the registry takes its deadline from `resolveALMessageExpireAtMs`
   (`al-policy.ts`).
@@ -1146,21 +1155,17 @@ and it has no status list.
   them by key, and with more than a page of reserved rows a lease that has
   ended can be advertised up to one lease (10 s) late (D673). Pinned as
   today's behaviour in
-  `packages/tests/shared/alm/outbound-work-readiness-reserved.test.ts`. "Up
-  to one lease late" holds only while the timeout sweep reaches the row: on
-  IndexedDB the sweep reads at most 64 reserved rows per type in key order
-  (`INDEXED_DB_QUEUE_PROBE_MAX_TO_READ`, `indexed-db-queue-box.ts`), so a
-  lease that ended behind 64 live leases is not recovered by it either until
-  rows ahead of it settle; memory and PostgreSQL find it.
-- A claim reads past expired rows and rows whose attempts are spent, and a
-  `due` page past expired rows, with no bound on how many (D671). On
-  IndexedDB a claim deletes the expired rows it reads past (one write it
-  already owes), so only the readiness probe walks them again, until the
-  cleanup that runs at most once per 60 s window and deletes at most 256
-  expired rows per pass; memory and PostgreSQL claims filter them without
-  deleting. Spent rows are walked again by every claim and probe on every
-  store. A cost, not a correctness gap; a bounded sweep or a page budget
-  would close it.
+  `packages/tests/shared/alm/outbound-work-readiness-reserved.test.ts`. The
+  timeout sweep reaches the row on every store, so "up to one lease late"
+  holds on each. The lease-end index waits for C2's reclaim (item 8 of the
+  ALM 1.0 plan).
+- A claim reads past rows whose attempts are spent with no bound on how
+  many, on every store (D671), and every claim walks them again; a `due` page
+  returns them. No writer leaves a pending row spent, so the bound on expired
+  rows (256 of a type and status in memory and IndexedDB) does not count
+  them. A cost, not a correctness gap. PostgreSQL keeps no such bound on expired rows:
+  its statements leave them out and the eviction deletes them every 15 s; what
+  its claim read costs behind many of them is not measured.
 - Three IndexedDB limits of the due order (D671), each a difference from
   memory and PostgreSQL: the fairness pass selects an undated RETRY row at its
   creation instant where the other stores exclude it (pinned in
@@ -1172,31 +1177,6 @@ and it has no status list.
   clock is not read until the clock reaches it, though the rule calls it due
   at once, and only a writer whose clock runs ahead of the store's produces
   one.
-- While the dequeue circuit is open the outbound lane still claims gated
-  dequeue rows when a batch runs for other due work, and releases each as
-  not ready until the breaker's backoff (`al-outbound-dequeued-admission.ts`);
-  the readiness scan keeps every type's page whole so these rows never hide
-  the owner's due work (D671). Same as before D671. Skipping gated types in
-  the claim while the circuit is open would end the churn: a lane decision.
-- When every batch claims a full page of pending rows, the timeout sweep
-  that recovers a crashed lease gets no room (`claimALWork` gives it
-  `maxCount` less the pending claimed, `al-work-queue-port.ts`), so a crashed
-  lease is recovered late for as long as a backlog of pending work lasts. The
-  port's design is unchanged by D671, but claims fill more often now that due
-  work is no longer hidden. Option: a guaranteed share of each claim for the
-  sweep; a port decision.
-- The memory queue (`InMemoryQueueBox`) filters its whole map and sorts it for
-  every `due` page and claim (`in-memory-queue-box.ts`). It is a production
-  store: ALM's volatile and checkpoint lanes (`al-runtime-stores.ts`) and
-  the default in-memory ALM runtime resources
-  (`create-default-al-inbound-runtime-resources.ts`,
-  `create-default-al-outbound-runtime-resources.ts`). Measured in the final
-  review: 2 000 rows with 200 pending, a `due` probe 1.3 ms against 0.01 ms
-  for the key probe before D671, a claim taking nothing 1.1 ms against 0.7
-  ms; 20 000 rows with 2 000 pending, 25 ms against 0.004 ms and 28 ms
-  against 8 ms. Option: a due-ordered read in
-  `in-memory-queue-work-index.ts`, its own change (the store file sits at 108
-  of 110 cognitive load).
 - `okRallarValidation` (`packages/shared/api/rallar-validation.ts`) is still
   exported, and re-exported by `packages/shared/mod.ts`, but nothing outside
   its file calls it since item 26 deleted its one outside caller,
@@ -1356,7 +1336,6 @@ and it has no status list.
   - The OpenAPI schema has no `uniqueItems` or `maxItems` on `wantedReasons` and `heldReshapeReasons`.
   - Bounds raised after a period's wake-up has run leave a later hold of that period without a row until the next
     work.
-  - `processRtcTopologyWork` (`create-rtc-topology-work-handler.ts`) is about 55 lines, past the 40-line limit.
   - A room that empties while its gate is closed keeps its empty layout's kind until the gate opens, and that hold
     counts as any other. Whether a layout of no or one member should pass the gate is not decided.
   - `packages/shared/encoding` imports `packages/shared/api/exact-object-decoding.ts` at runtime (the GroupRef
@@ -1510,3 +1489,13 @@ and it has no status list.
   cell's failure. The late event shows as a wait that passes on an
   earlier cell's event: a wait's history opens at its cell's first event, and
   every event after it is a candidate, tagged or not.
+- Topology replay discovery (`discoverPublishers` and `initializeConsumer` in
+  `p-sql-rtc-topology-replay-repository.ts`) creates a cursor on every lapsed,
+  empty stream, and the next maintenance run on any server releases it
+  (`releaseSafePublisherCursors`), so each kept dead stream costs every live
+  consumer a cursor insert per discovery and a delete per run for about a day.
+  Skipping those streams in discovery narrows two registered timer-driven
+  writes; what would justify it is a measured cost of that cursor churn. It
+  would not remove the need for the capture's `released` answer, since a
+  publisher can still lapse, be released or be retired between a discovery and
+  its capture.

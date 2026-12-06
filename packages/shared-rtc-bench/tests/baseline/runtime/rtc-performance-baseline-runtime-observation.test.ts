@@ -502,7 +502,7 @@ describe('RTC baseline Bun runtime observation binding', () => {
                 'tests/playwright/rallar-black-box/live-rtc-recorder-rows.ts',
                 'tests/playwright/rallar-black-box/live-rtc-control-diagnostic-projections.ts',
                 'packages/shared/webrtc/rtc-capture-configuration.ts',
-                'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-crdt-controller.ts',
+                'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-controller.ts',
                 'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-diagnostics.ts',
                 'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts',
                 'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-policy.ts',

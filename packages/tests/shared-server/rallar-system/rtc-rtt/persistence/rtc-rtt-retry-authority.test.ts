@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import {
     createRttGroupSnapshot,
-    executeRtcRttMutation,
+    writeTestRtcRttMutation,
     type TestRtcRttLifecycleFacts
 } from './rtc-rtt-persistence-test-fixtures.ts';
 
@@ -69,9 +69,9 @@ describe('RTC RTT retry authority', () => {
             readFacts
         };
 
-        await expect(executeRtcRttMutation({ ...input, attemptCount: 1 }))
+        await expect(writeTestRtcRttMutation({ ...input, attemptCount: 1 }))
             .rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
-        const result = await executeRtcRttMutation({ ...input, attemptCount: 2 });
+        const result = await writeTestRtcRttMutation({ ...input, attemptCount: 2 });
 
         expect(result).toMatchObject({
             updated: true,
@@ -156,9 +156,9 @@ describe('RTC RTT retry authority', () => {
             })
         };
 
-        await expect(executeRtcRttMutation({ ...input, attemptCount: 1 }))
+        await expect(writeTestRtcRttMutation({ ...input, attemptCount: 1 }))
             .rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
-        const result = await executeRtcRttMutation({ ...input, attemptCount: 2 });
+        const result = await writeTestRtcRttMutation({ ...input, attemptCount: 2 });
 
         expect(result).toMatchObject({
             updated: false,

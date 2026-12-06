@@ -1,8 +1,8 @@
 import { parseRtcCaptureMode, resolveRtcCaptureConfiguration } from '@shared/webrtc/rtc-capture-configuration.ts';
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
+import { resolveBlackBoxRallarCrdtTransport } from '../../black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts';
 import { isRallarMessagePayload } from '../../black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-command-input.ts';
-import { resolveBlackBoxRallarCrdtTransport } from '../../black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts';
 import { isRallarSignalingWebSocketMessage } from '../browser/browser-command-values.ts';
 import type {
     RallarBlackBoxDistributedRunRecipeSelection

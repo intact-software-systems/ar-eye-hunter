@@ -9,8 +9,8 @@ includes its one task in the engine), track order, inbound authority and deliver
 the inbound runtime, and the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts),
 which takes each decoded frame from the authority's decision to the inbound runtime
 and records the socket decision for an attached receipt observer; its two capacity
-gates count what they would refuse and refuse nothing ("Capacity gates: counting
-only", below).
+gates refuse a frame or message past a limit, and the sender is answered with at
+most one `overloaded` NACK ("Capacity gates", below).
 It builds no ACK relay: every instance counts in the receipt record they share.
 The track order holds no diagnostics sink: a recipient the server sends nothing
 is an ACK the aggregation counts in the record, for every origin.
@@ -252,28 +252,81 @@ record README's "The terminal receipt: two steps" states the invariant, its
 limits, its test and the measured cost of the second step. A row the ended work
 delivers again counts its loss again.
 
-## Capacity gates: counting only
+## Capacity gates
 
 The `capacity/` subfolder holds the limits contract, its validator and the two
-gates' pure decisions, and the third slice of the WS server caps wires them in:
-every limit counts what it would refuse, and nothing is refused. Every frame and
-message gets exactly the answer it got before the gates. The maintainer ruled
-that the figures are "enforced only after a counting-only slice", that the
-limiter state lives "in memory on the server holding the socket", that the
-limits are contract and the figures configuration, and that a sender is one
+gates' pure decisions, and the [socket ingress](./ingress/ws-queue-box-server-socket-ingress.ts)
+acts on them: a frame or message past a limit is refused. Nothing is stored,
+delivered or receipted for it, the ingress's caller reads
+`Either.ofLeft({ code: 'capacity', message })` (the refusal's message states the
+limit's figures; the refusal itself carries only its code, its `limit` and that
+message), and the sender is answered with at most one NACK, reason `overloaded`. The maintainer ruled that the figures are
+"enforced only after a counting-only slice" (#994 counted, and refused nothing),
+that the limiter state lives "in memory on the server holding the socket", that
+the limits are contract and the figures configuration, and that a sender is one
 session, the connection's proven peer id, with the same figures for all.
 
-The gates are shadow gates: their state behaves exactly as an enforcing gate's
-would. A decision that would refuse spends no bucket token, holds nothing in
-flight, charges no ledger entry and holds no track; it increments a count for
-the one limit it names (the first it fails) and the frame or message then
-proceeds unchanged. So each count is what enforcement would refuse if the client
-offered nothing again; a client that retries a refused send would be counted
-again under enforcement, and a slice that enforces changes only what happens on
-a refusal. The gates also judge in enforcement's order: a message whose frame the
-connection gate would refuse reaches no sender gate, since enforcement would have
-answered the frame already, and a message the sender gate would refuse releases
-its frame's hold in flight at once, since enforcement would answer it there.
+A refusal spends no bucket token, holds nothing in flight, charges no ledger
+entry and holds no track; it increments `refused` for the one limit it names
+(the first it fails). So a later copy of the same message id is judged afresh,
+and is counted again if it is refused again. The gates judge in this order:
+
+- **The connection gate** judges the frame before the inbound authority reads
+  anything. A frame it refuses reaches no authority read, no sender gate and no
+  store. Nothing has proved its sender yet, so it is answered with a NACK only
+  when it decoded to a data message whose claimed sender is the peer the
+  connection resolves to (`resolvePeerIdForConnection(connection.id, message)`
+  equals `message.id.senderId`). A control, an undecodable frame or a frame that
+  claims another sender is refused with no NACK.
+- **The inbound authority** then decides the message as before: its refusals
+  (`unauthorized`, `unsupported` and the rest) come before the sender gate.
+- **The sender gate** judges a data message before the inbound runtime writes
+  it, on the authorized path and on the retain path. A message it refuses
+  releases its frame's hold in flight at once; the inbound runtime neither
+  admits nor retains it, and the receipt aggregation writes no `admitted`
+  receipt. On the retain path no `not-yet-in-sync` advisory NACK is sent, since
+  that NACK ends a receipted sender's wait and nothing was retained: the sender
+  reads the `overloaded` NACK instead. A control is not judged by the sender
+  gate. The service's public `acceptIncomingMessage` takes no frame, so it meets
+  no connection gate, and its sender gate answers as on the socket path.
+
+Every limit is answered `overloaded`, including the three no retry can cure: a
+deadline past the horizon (`deadline-horizon`), a key over the id rule
+(`id-length`), and a cost above a bucket's burst. No retry-after travels on the
+wire: `ALNackPayload` has no such field. A WS origin reads `overloaded` as a NACK
+that does not end its send (`mayALOutboundControlEndSend` is false for it), so a
+receipted send keeps its first-hop wait and writes the same message id again at
+the wait's deadline (2 s, then up to three resends 2 s apart), and a receipted
+send no retry can cure ends `receipt-exhausted` after its three resends. An unreceipted
+send is not retried by the transport: an ordered one is recovered by the gap
+NACK its next sequence draws, and an unordered one is lost, the NACK its only
+trace (pinned in
+`packages/tests/shared/services/ws-queue-box-client-own-hop-retry.test.ts`,
+"commits the server's overloaded NACK on a receipted room send…").
+
+**The NACK.** [`WsQueueBoxServerCapacityNack`](./ingress/ws-queue-box-server-capacity-nack.ts)
+owns it. Its envelope comes from
+[`toWsQueueBoxServerSenderNack`](./ingress/to-ws-queue-box-server-sender-nack.ts), which
+the inbound authority's advisory NACK uses too: an `al.control.nack` naming the
+refused message's `msgId`, with `proof: null`, the server as `fromPeerId` and
+`logicalRecipientPeerId`, and the sender as `toPeerId` and `originPeerId`. The
+owner writes it with `liveDelivery.sendToResolvedPeer`, the synchronous write to
+a socket this server holds, and with nothing else: it holds no outbound runtime,
+no control delivery and no store, so it writes no row, no `WS_OUTBOX` row and
+nothing outside AppInbox. A sender with no open socket on this server is not
+answered, and neither is a connection that is no longer open, whose budget state
+is not started again. Each connection generation has a budget of refusal NACKs,
+`connection.refusalNackRate` (10 a second, burst 10), a third bucket in the
+connection gate's state, dropped with that state on close and on `dispose`. A
+refusal past the budget is still a refusal, answered with no NACK. A token is
+spent only for a NACK written: one the control limits refuse to build (an id
+long enough to fill the payload), or one no socket of the sender's here takes,
+spends nothing. A sender with two sockets here gets the NACK on both, under the
+one budget of the connection generation its refused message came in. On the direct
+path, which no frame started, the first refusal NACK starts the connection's
+state. A NACK the server writes is not a frame the connection gate judges.
+
+Where each gate sits, and the state it keeps:
 
 - **The connection gate**
   ([`WsQueueBoxServerConnectionCapacity`](./capacity/ws-queue-box-server-connection-capacity.ts))
@@ -282,9 +335,9 @@ its frame's hold in flight at once, since enforcement would answer it there.
   event's `data`) once the socket has parsed it and the callback has decoded the
   message, whether or not it decoded, before any authority reads it. One state
   per connection, keyed by its generation, since a replaced connection keeps its
-  id: the frame-rate and frame-bytes buckets and the frames and bytes in flight.
-  An admitted frame is held in flight until `acceptIncomingMessage` has
-  resolved for it; Bun fires message events without awaiting, so many frames of
+  id: the frame-rate and frame-bytes buckets, the frames and bytes in flight,
+  and the refusal NACK budget. An admitted frame is held in flight until `acceptIncomingMessage` has
+  resolved for it, or until the sender gate refuses its message; Bun fires message events without awaiting, so many frames of
   one connection can be in flight together. The state leaves when its socket closes, through an `onClose`
   callback the service registers under its name and removes on `dispose`, which
   also drops both gates' states. A frame over 128 KiB is still dropped silently
@@ -335,28 +388,50 @@ as `capacityCounts`. The counts are built over the limits and refuse to
 construct when `validateWsQueueBoxServerCapacityLimits` answers any issue, so no
 server starts on such figures. `createDefaultWsQueueBoxServerCapacityCounts`
 builds them over `WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS`, and
-`createDefaultWsQueueBoxServerService` uses it when none is given; API-v1 builds
-them at its composition root, and its admin realtime read reports them as
-`almCapacity.counts`, process-local, in the process's memory since it started.
-Nothing resets them. They hold:
+`createDefaultWsQueueBoxServerService` uses it when none is given.
 
-- `enforced: false` and the configured `limits`, so the read explains itself.
-- `wouldRefuse`: one per refused decision, under `frameRate`, `frameBytes`,
+API-v1 builds the counts at its composition root over its configured figures:
+the top-level configuration key `wsCapacityLimits`, or the environment override
+`RALLAR_WS_CAPACITY_LIMITS_JSON`, which replaces the whole configured value.
+Either is a sparse object
+`{ connection?: {…}, sender?: {…} }` with exact keys at both levels and each
+rate given whole as `{ perSecond, burst }`;
+[`decodeApiV1WsCapacityLimits`](../../../../apps/api-v1/src/configuration/decode-api-v1-ws-capacity-limits.ts)
+merges it over `WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` and then validates
+the result, so an unknown key, a half-given rate or a figure the validator
+refuses fails configuration decoding and the process does not start. The
+figures are read at start: a change takes a restart. No replica share applies:
+the state is in memory on the server holding the socket, and a socket is on one
+server. There is no count-only mode; to stop refusing, raise the figures and
+restart, or revert.
+
+The admin realtime read reports the counts as `almCapacity.counts`,
+process-local, in the process's memory since it started. Nothing resets them.
+They hold:
+
+- the configured `limits`, so the read explains itself.
+- `refused`: one per refusal answered, under `frameRate`, `frameBytes`,
   `framesInFlight`, `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`,
   `liveBytes`, `tracks`, `deadlineHorizon` or `idLength`.
+- `refusalNacks`: what became of each refusal's one NACK, so the three sum to
+  the `refused` total. `sent`: written to a socket of the refused sender.
+  `withheld`: held back by the connection's refusal NACK budget. `unaddressed`:
+  not sendable (a control, an undecodable frame, a foreign claimed sender, a
+  closed connection, no open socket of the sender here, or a NACK envelope the
+  control limits refuse).
 - `peaks`: the highest seen over all connections and senders, read after each
   admitted spend: frames and bytes in flight, live messages and bytes, tracks;
   each bucket's deepest draw (tokens spent below its burst); and the farthest
   deadline ahead of the admission's clock the sender gate admitted, for a data
   message and for an exempt signal. A deadline past its horizon raises no peak:
-  it is counted under `deadlineHorizon`.
+  it is refused under `deadlineHorizon`.
 - `longestKeys`: the longest message id, ordering key, semantic key,
   supersedence key and replaced message id, in characters, on every message
-  that is no control and reached the sender gate, whether or not it would be
+  that is no control and reached the sender gate, whether or not it is
   refused.
 - `held`: the connection and sender states held now.
 
-The gates write nothing to any database.
+The gates and the refusal NACK write nothing to any database.
 
 ### The sizes a frame meets
 
@@ -364,7 +439,7 @@ The maintainer ruled "Keep dropping it silently, as today (Recommended)" for an
 oversized frame, and on 2026-11-30, asked whether that stands at the size `main`
 enforces, "Stands; trace the sizes (Recommended)". A frame a client builds meets
 four size limits on the server. Limits 1 and 2 come before the connection gate,
-limit 3 is acted on after the connection gate counted the frame, and limit 4
+limit 3 is acted on after the connection gate judged the frame, and limit 4
 between the connection gate and the sender gate:
 
 1. **Bun's transport, 16 MiB.** The API sets no `maxPayloadLength`, so Bun's
@@ -379,11 +454,12 @@ between the connection gate and the sender gate:
    callback names no `onRejected`. This is the drop the ruling keeps. A guest
    socket applies the same limit earlier, in its own gate.
 
-   The connection gate then judges, counts and holds every frame that passed
-   limits 1 and 2, including one the decoder refuses.
+   The connection gate then judges every frame that passed limits 1 and 2,
+   including one the decoder refuses, and holds each it admits.
 3. **The AL decoder, 64 KiB of payload and 128 KiB of envelope.** The callback
    decodes the frame before the connection gate judges it, but the ingress acts
-   on a refusal only after the gate counted the frame. `decodeALMessageValue`
+   on a refusal only after the gate judged the frame; a frame the gate refuses
+   is answered as its refusal, with no NACK. `decodeALMessageValue`
    refuses a payload whose `payload.resource` is over 65,536 UTF-8 bytes, and an
    envelope whose compact JSON, counted in UTF-8 bytes after the parse, is over
    131,072. On the socket path the raw frame already carries a payload's
@@ -464,7 +540,7 @@ that have that shape:
   `RallarServerWsRouter.route`
   (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts`):
   the authority read at dispatch (`readAuthorizedIngress`), the application's
-  handlers (`dispatchHandlers`), its proxy rules (`dispatchProxyRules`, which can
+  listeners (`notifyListeners`), its proxy rules (`dispatchProxyRules`, which can
   publish elsewhere and suppress the default fan-out), and the topic's fan-out
   choice (`resolveRallarServerWsTopicFanout`). The admission's transaction holds
   none of those, so it cannot write that row.

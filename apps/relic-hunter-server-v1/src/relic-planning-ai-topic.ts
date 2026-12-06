@@ -79,13 +79,13 @@ function toRelicRoomAiWebSocketPort(input: InstallRelicPlanningAiTopicInput): Ra
                     await input.canRequestPlanning(context.senderId, context.roomId) &&
                     await definition.authorize(message, context)
             }),
-        on: (selector, handler) =>
+        on: (selector, listener) =>
             port.on(selector, async (message, context) => {
                 if (
                     isRelicRoomContext(context) && context.roomId &&
                     await input.canRequestPlanning(context.senderId, context.roomId)
                 ) {
-                    await handler(message, context);
+                    await listener(message, context);
                 }
             }),
         publish: async (publication) => {

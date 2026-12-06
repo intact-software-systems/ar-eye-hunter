@@ -44,7 +44,7 @@ it('rejects a dead correct type after an HTTP handler is given the wrong handoff
             `const request = withActor(requestBody, authSession);
         const deadCorrectType = (): void => {
           void AppInboxType.CLIENT_PRINCIPAL_UPSERT;
-          void deps.processClientAppInbox;
+          void deps.writeClientAppInbox;
         };
         void deadCorrectType;`
         );
@@ -74,12 +74,12 @@ function deadWsHandoff(enqueueMutation: (...args: never[]) => unknown): void {
 it('rejects a lifecycle type dispatched to the wrong owner with a dead correct call', () => {
     const item = requireEntry(AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT, 'WS_LIFECYCLE');
     const source = readFileSync(item.dispatchSourcePath, 'utf8');
-    const live = 'await this.handler.processAuthorisedWsDisconnect(input, context)';
-    const mutated = source.replace(live, 'await this.handler.processAuthorisedWsConnect(input, context)') +
+    const live = 'await this.handler.writeQueuedAuthorisedWsDisconnect(input, context)';
+    const mutated = source.replace(live, 'await this.handler.writeQueuedAuthorisedWsConnect(input, context)') +
         `
 class DeadLifecycleOwner {
-  process(): void { void this.handler.processAuthorisedWsDisconnect; }
-  private readonly handler = { processAuthorisedWsDisconnect(): void {} };
+  write(): void { void this.handler.writeQueuedAuthorisedWsDisconnect; }
+  private readonly handler = { writeQueuedAuthorisedWsDisconnect(): void {} };
 }
 `;
     expect(source).toContain(live);
@@ -96,12 +96,12 @@ it('rejects a cross-file admin handoff with the wrong type and dead correct evid
     }
     const source = readFileSync(item.enqueueSourcePath, 'utf8');
     const mutated = source.replace(
-        'processAuthenticatedHttpEntryUntilCompletionResult(',
-        'processAuthenticatedEntryUntilCompletionResult('
+        'writeAuthenticatedHttpEntryUntilCompletionResult(',
+        'writeAuthenticatedEntryUntilCompletionResult('
     ) +
         '\nfunction deadAdminType(): void { ' +
         'void AppInboxType.TOPOLOGY_RECONFIGURE; ' +
-        'void processAuthenticatedHttpEntryUntilCompletionResult; }\n';
+        'void writeAuthenticatedHttpEntryUntilCompletionResult; }\n';
     expect(mutated).not.toBe(source);
 
     expect(validateWithOverride(item.enqueueSourcePath, mutated)).toEqual(
@@ -125,10 +125,10 @@ it('rejects a cross-file auth handoff with the wrong discriminator', () => {
 it('rejects a cross-file auth handoff rerouted away from its owner', () => {
     const item = requireEntry(AppInboxType.AUTH_USER_REGISTER, 'HTTP');
     const source = readFileSync(item.dispatchSourcePath, 'utf8');
-    const dispatch = 'await this.authInboxHandler.processAuthMutation(command, context)';
+    const dispatch = 'await this.authInboxHandler.writeQueuedAuthMutation(command, context)';
     expect(source).toContain(dispatch);
     const wrongOwner = source.replace(dispatch, 'await Promise.resolve(command)') +
-        '\nclass DeadAuthOwner { process(): void { void this.authInboxHandler.processAuthMutation; } private readonly authInboxHandler = { processAuthMutation(): void {} }; }\n';
+        '\nclass DeadAuthOwner { write(): void { void this.authInboxHandler.writeQueuedAuthMutation; } private readonly authInboxHandler = { writeQueuedAuthMutation(): void {} }; }\n';
 
     expect(validateWithOverride(item.dispatchSourcePath, wrongOwner)).toEqual(
         expect.arrayContaining([expect.stringContaining('owner dispatch is not connected')])

@@ -33,6 +33,11 @@ export interface DefaultALOutboundRuntimeResourceInput<TPrepared> {
     readonly queueEngine?: InboxOutboxEngine;
     /** The browser's per-connect session claim; absent, the runtime owns its durable work. */
     readonly durableWorkOwnership?: ALDurableWorkOwnership;
+    /**
+     * Whether another process claims the durable pair's rows too. Absent, none does: a browser's durable work is
+     * drained by one runtime of its session and a memory pair belongs to its runtime. The WS server says `true`.
+     */
+    readonly sharesDurableWork?: boolean;
 }
 
 const DEQUEUE_CIRCUIT_OPEN_MS = 10_000;
@@ -86,6 +91,7 @@ export function createDefaultALOutboundRuntimeResources<TPrepared>(
         random: input.random ?? Math.random,
         queueEngine: input.queueEngine ?? new InboxOutboxEngine(),
         ownsQueueEngine: input.queueEngine === undefined,
-        durableWorkOwnership: input.durableWorkOwnership ?? ALWAYS_OWNED_AL_DURABLE_WORK
+        durableWorkOwnership: input.durableWorkOwnership ?? ALWAYS_OWNED_AL_DURABLE_WORK,
+        sharesDurableWork: input.sharesDurableWork ?? false
     };
 }

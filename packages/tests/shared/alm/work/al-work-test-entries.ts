@@ -99,7 +99,7 @@ export function fakePort(input: FakeALWorkPortInput): ALWorkQueuePort {
         workTypes: new Set(['AL_TEST']),
         retainIfAbsent: async (entry) => entry,
         readPage: async () => ({ entries: [], nextCursor: null }),
-        readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false })),
+        readPages: async (inputs) => inputs.map(() => ({ entries: [], hasMoreEntries: false, expiredBoundDueTsByType: new Map() })),
         claim: async ({ maxCount }) => pending.splice(0, maxCount),
         claimObserved: async () => [],
         finalizeExhausted: async () => {

@@ -8,7 +8,7 @@ import {
 
 import {
     AppInboxType,
-    type AppInboxExecutionMetadata
+    type AppInboxAttemptMetadata
 } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import {
     assertAuthorisedWsConnectOperation,
@@ -91,7 +91,7 @@ describe('client mutation result validation', () => {
     });
 
     it('rejects altered outbox values, page membership, and receipt identities', () => {
-        const command = principalCommand();
+        const command = connectCommand();
         const read = emptyRead(command);
         const computed = requireWrite(computeClientMutation({ command, read }));
         const [first, ...remaining] = computed.outbox;
@@ -239,7 +239,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read,
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -247,14 +247,16 @@ describe('client mutation operation validation', () => {
             throw new Error('Expected completed mutation');
         }
         const mutation = computed.mutation;
+        // With no live session the event is the only row; an unordered unicast copy of it must not pass beside it.
+        expect(mutation.outbox).toHaveLength(1);
         const first = mutation.outbox[0]!;
-        const message = decodePersistedALMessage(first.write.entry.resource);
+        const { ordering: _ordering, ...message } = decodePersistedALMessage(first.write.entry.resource);
         const unexpectedMessage = { ...message, targets: { mode: 'unicast', toPeerId: 'late-session' } } as const;
         const unexpectedUnicast = {
             write: computeAppOutboxInsert({ ...first.write.entry, resource: JSON.stringify(unexpectedMessage) }),
             message: unexpectedMessage
         };
-        const forgedMutation = { ...mutation, outbox: [unexpectedUnicast, ...mutation.outbox.slice(1)] };
+        const forgedMutation = { ...mutation, outbox: [...mutation.outbox, unexpectedUnicast] };
         expect(() =>
             assertClientMutationOperation({
                 ...input,
@@ -272,7 +274,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: emptyRead(command),
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -314,7 +316,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: { ...readAfterWrite(command, connected), idempotency: entryValue(connected.idempotency, 0) },
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -327,7 +329,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: emptyRead(command),
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -351,7 +353,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: emptyRead(command),
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -374,7 +376,7 @@ describe('client mutation operation validation', () => {
         const input = {
             command,
             read: emptyRead(command),
-            completionFacts: { entry: createExecutionMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
+            completionFacts: { entry: createAttemptMetadata().entry, completedAtEpochMs: 8_000, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS },
             lifecycle: undefined
         };
         const computed = computeClientMutationOperation(input);
@@ -394,7 +396,7 @@ describe('client mutation operation validation', () => {
         const connectedCommand = connectCommand();
         const connected = requireWrite(computeClientMutation({ command: connectedCommand, read: emptyRead(connectedCommand) }));
         const command = expiryCommand();
-        const context = createExecutionMetadata();
+        const context = createAttemptMetadata();
         const input = {
             context,
             pageInput: { atEpochMs: 8_000, afterKey: null },
@@ -426,7 +428,7 @@ describe('client mutation operation validation', () => {
     });
 });
 
-function createExecutionMetadata(): AppInboxExecutionMetadata {
+function createAttemptMetadata(): AppInboxAttemptMetadata {
     const entry: ResourceEntry = {
         key: { topicId: 'app-inbox.client-state', resourceId: 'operation-test', contextId: 'client-state' },
         resource: '{}',

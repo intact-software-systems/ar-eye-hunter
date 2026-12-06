@@ -36,6 +36,25 @@
       ]
     },
     {
+      "id": "alm-outbound-admission/pending-ack-refused-list",
+      "store": "alm-outbound-admission",
+      "state": "approved",
+      "openConditions": [],
+      "writes": [
+        {
+          "owner": "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.writePendingAckChange",
+          "callers": [
+            "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.applyControlAdmission"
+          ],
+          "selfCalls": [],
+          "portCalls": {
+            "remove": 1,
+            "set": 1
+          }
+        }
+      ]
+    },
+    {
       "id": "alm-receipt-record/confirmation-row",
       "store": "alm-receipt-record",
       "state": "approved",
@@ -573,6 +592,10 @@
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
     },
+    "rowFamilies packages/shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts#toALOutboundSentPositionTrackPrefix": {
+      "class": "transport-direct",
+      "stores": ["alm-outbound-admission"]
+    },
     "rowFamilies packages/shared/alm/outbound/al-outbound-canonical-message.ts#toALOutboundCanonicalKey": {
       "class": "transport-direct",
       "stores": ["alm-outbound-admission"]
@@ -727,7 +750,7 @@
     "transactionOpeners packages/shared-server/queuebox/postgres/p-sql-resource-inbox-entry-repository.ts#PSqlResourceInboxEntryRepository.writeMaterializedIfAbsentOrReplaceExpired": {
       "class": "queue-machinery"
     },
-    "transactionOpeners packages/shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts#AdminPrunePageWorker.processReservedEntry": {
+    "transactionOpeners packages/shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts#AdminPrunePageWorker.writeReservedEntry": {
       "class": "downstream-work"
     },
     "transactionOpeners packages/shared-server/rallar-system/app-inbox/app-inbox-retry-finalization.ts#finalizeAppInboxRetry": {

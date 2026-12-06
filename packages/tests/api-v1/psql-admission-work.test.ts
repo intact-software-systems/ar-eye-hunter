@@ -320,7 +320,7 @@ describe('PostgreSQL outbound admission', () => {
 
         const stores = { admissionStore: store, workQueue: backend.workQueue };
         const port = createTestALOutboundWorkPort({ ...stores, nowMs: Date.now });
-        const claimed = await port.claim({ maxCount: 1, observedEntries: undefined });
+        const claimed = await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() });
 
         expect(claimed).toHaveLength(1);
         expect((await store.readWorkSnapshot(claimed[0]!.entry, undefined)).effectId).toBe(effectId);
@@ -371,6 +371,7 @@ describe('PostgreSQL outbound admission', () => {
                         expectedPeerIds: ['peer-1'],
                         ackedPeerIds: [],
                         outsideAudiencePeerIds: [],
+                        refusedPeers: [],
                         timeoutMs: 2_000,
                         maxAttempts: 3,
                         attempts: 0,

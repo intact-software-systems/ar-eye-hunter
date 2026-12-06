@@ -621,7 +621,7 @@ export class WebRtcConnectionService {
         if (entry) {
             this.observeSignalRoute('reuse-selected', message, undefined);
             try {
-                await entry.peer.connection.handleSignal(message);
+                await entry.peer.connection.receiveSignal(message);
                 this.observeSignalRoute('reuse-returned', message, undefined);
             }
             catch (caught) {
@@ -819,7 +819,7 @@ export class WebRtcConnectionService {
                     startedSetup: false
                 });
             }
-            await ensured.peer.connection.handleSignal(signal);
+            await ensured.peer.connection.receiveSignal(signal);
             return Either.ofRight(ensured);
         }
         catch (caught) {
@@ -1148,7 +1148,7 @@ export class WebRtcConnectionService {
             isComplete: (watchedPeer) =>
                 this.peerEntryByPeerId.get(watchedPeer.peerId)?.peer !== watchedPeer ||
                 this.isPeerEstablished(watchedPeer),
-            onTimeout: (watchedPeer, event) => this.handlePeerEstablishmentTimeout(watchedPeer, event),
+            onTimeout: (watchedPeer, event) => this.expirePeerEstablishment(watchedPeer, event),
             onError: (error) => {
                 console.error(
                     'Error handling RTC peer establishment timeout',
@@ -1186,7 +1186,7 @@ export class WebRtcConnectionService {
         }
     }
 
-    private handlePeerEstablishmentTimeout(
+    private expirePeerEstablishment(
         peer: WebRtcConnectionService.Peer,
         timeoutEvent: AsyncCommandTimeoutEvent<PeerId>
     ): void {

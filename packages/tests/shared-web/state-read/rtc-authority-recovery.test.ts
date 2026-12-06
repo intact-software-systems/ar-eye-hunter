@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     afterEach,
     beforeEach,
@@ -27,6 +28,7 @@ import { browserDeliveryComposition } from '@shared-web/browser/composition/brow
 import * as browserMiddleware from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { createRallarFacade } from '@shared-web/browser/rallar.ts';
+import { configureClientCoMemberViewRepository } from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import { acceptAuthoritativeGroupStateSnapshot } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
 import { readStateGroupSnapshot } from '@shared-web/browser/state-read/point-read.ts';
 import { RtcGroupSnapshotRefresh } from '@shared-web/browser/state-read/rtc-group-snapshot-refresh.ts';
@@ -432,8 +434,7 @@ describe('the roster fence at an RTC receiver', () => {
             expect.objectContaining({
                 msgId: message.id.msgId,
                 cause: 'hop-refused',
-                hopPeerId: 'receiver',
-                nackReason: 'membership-fenced'
+                refusals: [{ peerId: 'receiver', reason: 'membership-fenced' }]
             })
         ]);
     });
@@ -1013,6 +1014,8 @@ function assembleLeaseObservation(snapshot: GroupSnapshot, lastHeartbeatAtEpochM
 async function refreshNormalRoom(): Promise<void> {
     const clients = configureClientStateSnapshotRepository({ ttlMs: 60_000 });
     onTestFinished(() => clients.dispose());
+    const coMembers = configureClientCoMemberViewRepository({ ttlMs: 60_000 });
+    onTestFinished(() => coMembers.dispose());
     configureOverlayRepositories({ plannedOverlays: { ttlMs: 60_000 }, acceptedOverlays: { ttlMs: 60_000 }, nowEpochMs: Date.now });
     const context = createDefaultApiMiddlewareTestDouble({
         session: { clientId: 'sender', sessionId: 'sender', username: 'sender', expiresAtEpochMs: 300_000 },
@@ -1127,6 +1130,7 @@ class NativeAuthorityEndpoint {
         this.overlays.set(toScopedOverlayId(room), createOverlay(input.peerId));
         this.multicast = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: this.connection.service,
             groupCache: input.groups,

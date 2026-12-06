@@ -10,6 +10,7 @@ interface ReceiptLists {
     readonly confirmedRecipientPeerIds: readonly string[];
     readonly unconfirmedRecipientPeerIds: readonly string[];
     readonly expectedRecipientPeerIds: readonly string[];
+    readonly refusedRecipientPeerIds: readonly string[];
     readonly outsideAudienceRecipientPeerIds: readonly string[];
 }
 
@@ -120,6 +121,7 @@ const BOTH_CONFIRMED_LISTS = {
     expectedRecipientPeerIds: ['receiver-session', 'recipient-b-session'],
     confirmedRecipientPeerIds: ['recipient-b-session', 'receiver-session'],
     unconfirmedRecipientPeerIds: [],
+    refusedRecipientPeerIds: [],
     outsideAudienceRecipientPeerIds: []
 };
 
@@ -134,6 +136,7 @@ const WS_TIMED_OUT = {
     expectedRecipientPeerIds: ['recipient-b-session', 'receiver-session'],
     confirmedRecipientPeerIds: ['receiver-session'],
     unconfirmedRecipientPeerIds: ['recipient-b-session'],
+    refusedRecipientPeerIds: [],
     outsideAudienceRecipientPeerIds: []
 };
 
@@ -164,6 +167,7 @@ describe('ALM receipt role identity', () => {
             expectedRecipientPeerIds: ['receiver-session', 'recipient-b-session'],
             confirmedRecipientPeerIds: ['recipient-b-session', 'receiver-session'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: []
         })).toEqual([]);
     });
@@ -223,6 +227,7 @@ describe('ALM receipt role identity', () => {
             expectedRecipientPeerIds: ['receiver-session', 'recipient-b-session'],
             confirmedRecipientPeerIds: ['receiver-session'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: ['recipient-b-session']
         };
 

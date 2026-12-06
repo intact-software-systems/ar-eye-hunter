@@ -3,7 +3,11 @@ import { resolveALMessageExpireAtMs, type ALQosEffectivePolicy } from '@shared/a
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
+import type {
+    WsDeliveryDiagnosticsEvent,
+    WsDeliveryDiagnosticsSink,
+    WsServerLiveSendResult
+} from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import {
     encodeLiveWsNotice,
@@ -54,6 +58,9 @@ export async function publishRallarServerLiveWsNotice(
         if (!audience) {
             return failedLivePublication(input, 'The live WS publication has no authorized audience.');
         }
+        if (isRoomAudienceWithNoRecipient(audience, input.message.id.senderId)) {
+            recordDeliveryDiagnostics(publication.deliveryDiagnostics, { kind: 'room-publication-no-recipient' });
+        }
         const expiresAtMs = resolveALMessageExpireAtMs(input.message, effective) ?? Number.MAX_SAFE_INTEGER;
         if (expiresAtMs <= input.nowEpochMs) {
             return {
@@ -74,9 +81,22 @@ export async function publishRallarServerLiveWsNotice(
             return failedLivePublication(input, notice.left);
         }
         const parts = toEncodedLiveWsNotices(notice.right!);
-        return parts.left === undefined
-            ? await publishLocalFirstOrLiveWsNotice({ input, publication, notice: notice.right!, parts: parts.right! })
-            : failedLivePublication(input, parts.left);
+        if (parts.left !== undefined) {
+            return failedLivePublication(input, parts.left);
+        }
+        const published = await publishLocalFirstOrLiveWsNotice({
+            input,
+            publication,
+            notice: notice.right!,
+            parts: parts.right!
+        });
+        // A live publication is the WS leg's one send, so the ingress instance, which holds the origin's socket, reports it.
+        input.service.sendOrderingReport(
+            input.message,
+            'recipientSessionIds' in audience ? audience.recipientSessionIds : undefined,
+            []
+        );
+        return published;
     }
     catch (error) {
         return failedLivePublication(input, toError(error).message);
@@ -99,6 +119,24 @@ async function publishLocalFirstOrLiveWsNotice(encoded: EncodedLiveWsPublication
     return published.result.status === 'cluster-published'
         ? writeLocalCopyAfterPublication(encoded, published)
         : published;
+}
+
+/** A room audience that names only its sender's own session reaches nobody else, as one that names none does. */
+function isRoomAudienceWithNoRecipient(audience: LiveWsAudience, senderId: string): boolean {
+    return (audience.mode === 'room' || audience.mode === 'generation-room') &&
+        audience.recipientSessionIds.every((sessionId) => sessionId === senderId);
+}
+
+function recordDeliveryDiagnostics(
+    deliveryDiagnostics: WsDeliveryDiagnosticsSink | undefined,
+    event: WsDeliveryDiagnosticsEvent
+): void {
+    try {
+        deliveryDiagnostics?.(event);
+    }
+    catch {
+        // A sink that throws must never change the publication.
+    }
 }
 
 /** Writes a published notice to the recipients here; a local failure is a diagnostic on the published result. */

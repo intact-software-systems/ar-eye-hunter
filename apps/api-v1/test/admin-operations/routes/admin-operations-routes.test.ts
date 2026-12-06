@@ -116,7 +116,7 @@ test(
         const app = createApp({
             operations: {
                 state: {
-                    execute: (input: AdminOperationReadRequest) => {
+                    run: (input: AdminOperationReadRequest) => {
                         calls.push(input);
                         return Promise.resolve({
                             generatedAtEpochMs: NOW_EPOCH_MS,
@@ -164,7 +164,7 @@ test('admin operations metrics reset forwards request body and admin session', a
     const app = createApp({
         operations: {
             metricsReset: {
-                execute: (input: AdminOperationWriteRequest<{ readonly requestId?: string; }>) => {
+                run: (input: AdminOperationWriteRequest<{ readonly requestId?: string; }>) => {
                     calls.push(input);
                     return Promise.resolve({
                         generatedAtEpochMs: NOW_EPOCH_MS,
@@ -303,7 +303,7 @@ test(
             publish: true
         };
 
-        const first = await recording.topologyRecompute.execute({
+        const first = await recording.topologyRecompute.run({
             adminSession: ADMIN_SESSION,
             requestId: 'admin-topology-request-0001',
             traceId: 'trace-admin-fixture',
@@ -315,7 +315,7 @@ test(
             issuedAtEpochMs: ADMIN_SESSION.issuedAtEpochMs + 1
         };
         await assert.doesNotReject(() =>
-            recording.topologyRecompute.execute({
+            recording.topologyRecompute.run({
                 adminSession: renewed,
                 requestId: 'admin-topology-request-0001',
                 traceId: 'trace-admin-fixture',
@@ -328,7 +328,7 @@ test(
             username: 'other-admin',
             sessionId: 'other-admin-session'
         };
-        const isolated = await recording.topologyRecompute.execute({
+        const isolated = await recording.topologyRecompute.run({
             adminSession: other,
             requestId: 'admin-topology-request-0001',
             traceId: 'trace-admin-fixture',
@@ -385,7 +385,7 @@ test('admin CRDT routes preserve compact lifecycle and erase operations', async 
 interface CreateRecordingOperationsInput {
     readonly pruneExpired?: PruneApiAdminExpiredData.Options['appAdminInbox']['pruneExpired'];
     readonly topology?: RecomputeApiAdminTopology.Options['topologyInbox'][
-        'processAuthenticatedHttpEntryUntilCompletionResult'
+        'writeAuthenticatedHttpEntryUntilCompletionResult'
     ];
     readonly now?: () => number;
 }
@@ -419,7 +419,7 @@ function createRecordingOperations(
     return {
         topologyRecompute: new RecomputeApiAdminTopology({
             topologyInbox: {
-                processAuthenticatedHttpEntryUntilCompletionResult: input.topology ??
+                writeAuthenticatedHttpEntryUntilCompletionResult: input.topology ??
                     (() => Promise.reject(new Error('Unexpected topology recompute')))
             },
             nowEpochMs: input.now ?? (() => NOW_EPOCH_MS)
@@ -498,7 +498,7 @@ function createOperations(
     const unusedOperation = () => Promise.reject(new Error('Admin operation is unused'));
     return {
         overview: {
-            execute: () =>
+            run: () =>
                 Promise.resolve({
                     generatedAtEpochMs: NOW_EPOCH_MS,
                     serverId: 'test-server',
@@ -506,19 +506,19 @@ function createOperations(
                     health: { status: 'ok' }
                 })
         },
-        queues: { execute: unusedOperation },
-        realtime: { execute: unusedOperation },
-        state: { execute: unusedOperation },
-        crdt: { execute: unusedOperation },
-        system: { execute: unusedOperation },
-        metricsReset: { execute: unusedOperation },
-        topologyRecompute: { execute: unusedOperation },
-        prune: { execute: unusedOperation },
-        crdtIntegrity: { execute: unusedOperation },
-        crdtDebugExport: { execute: unusedOperation },
-        crdtCompact: { execute: unusedOperation },
-        crdtLifecycle: { execute: unusedOperation },
-        crdtErase: { execute: unusedOperation },
+        queues: { run: unusedOperation },
+        realtime: { run: unusedOperation },
+        state: { run: unusedOperation },
+        crdt: { run: unusedOperation },
+        system: { run: unusedOperation },
+        metricsReset: { run: unusedOperation },
+        topologyRecompute: { run: unusedOperation },
+        prune: { run: unusedOperation },
+        crdtIntegrity: { run: unusedOperation },
+        crdtDebugExport: { run: unusedOperation },
+        crdtCompact: { run: unusedOperation },
+        crdtLifecycle: { run: unusedOperation },
+        crdtErase: { run: unusedOperation },
         ...overrides
     };
 }

@@ -7,9 +7,10 @@ import {
     AL_RECEIPT_DEADLINE_GRACE_MS,
     newALAckControlMessage
 } from '@shared/al-contracts/al-control.ts';
-import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
 import {
@@ -108,6 +109,7 @@ describe('WS client receipt tracking for a receiver room send', () => {
             expectedRecipientPeerIds: ['b', 'c'],
             confirmedRecipientPeerIds: ['b'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: ['c'],
             complete: true
         });
@@ -383,6 +385,7 @@ describe('WS client receipt admission edges', () => {
             vi.useFakeTimers({ toFake: ['Date'] });
             vi.setSystemTime(1_000_000);
             const registry = new BrowserRallarDeliveryRegistry({
+                timers: createDefaultTimers(),
                 nowMs: () => Date.now(),
                 retainTerminalMs: 60_000,
                 maxEntries: 512,
@@ -453,9 +456,7 @@ describe('WS client receipt admission edges', () => {
         await fixture.service.acceptIncomingMessage(receiptMessage('admitted', []));
         const before = await fixture.outboundStores.admissionStore.readReceiptAdmission({
             originPeerId: 'self',
-            msgId: 'room-message-1',
-            phase: 'complete',
-            expectedRecipientPeerIds: []
+            msgId: 'room-message-1'
         });
         expect(before.clientRecord?.version).toBeGreaterThan(0);
         vi.setSystemTime(1_000_100);
@@ -493,6 +494,7 @@ describe('WS client receipt admission edges', () => {
                 expectedRecipientPeerIds: ['b', 'c'],
                 confirmedRecipientPeerIds: confirmed,
                 unconfirmedRecipientPeerIds: unconfirmed,
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete
             },
@@ -547,7 +549,7 @@ describe('WS client receipt admission edges', () => {
         // A send on a track, so its sender holds a version the receipt's read reports.
         await fixture.service.enqueueOutboxIfAbsent(toSequencedRoomMessage());
         const store = fixture.outboundStores.admissionStore;
-        const before = await store.readReceiptAdmission({ originPeerId: 'self', msgId: 'room-message-1', phase: 'complete', expectedRecipientPeerIds: [] });
+        const before = await store.readReceiptAdmission({ originPeerId: 'self', msgId: 'room-message-1' });
         const commitBundle = store.commitBundle.bind(store);
         const commit = vi.spyOn(store, 'commitBundle').mockImplementationOnce(async (bundle) => {
             const concurrent = roomMessage();
@@ -559,7 +561,7 @@ describe('WS client receipt admission edges', () => {
             return await commitBundle(bundle);
         });
         await fixture.service.acceptIncomingMessage(receiptMessage('admitted', []));
-        const after = await store.readReceiptAdmission({ originPeerId: 'self', msgId: 'room-message-1', phase: 'complete', expectedRecipientPeerIds: [] });
+        const after = await store.readReceiptAdmission({ originPeerId: 'self', msgId: 'room-message-1' });
         // A send on another track moves the sender version between the receipt's read and its write. The receipt reads no
         // row the sender's other messages share, so it fences its own message alone and commits at its first attempt; a
         // receipt that fenced the sender version would conflict here.
@@ -828,7 +830,7 @@ async function sendVolatileRoomMessage(): Promise<VolatileRoomSend> {
         serverPeerId: 'server',
         outboundVolatileStores: createVolatileALOutboundRuntimeStores(
             { decodePrepared: decodeALOutboundTransportMessage },
-            undefined
+            createVolatileALOutboundMemory({}, undefined)
         )
     });
     const message: ALMessage = { ...roomMessage(), qos: { durability: { algo: 'volatile' } } };

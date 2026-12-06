@@ -15,8 +15,8 @@ export const PUBLICATION_WORKLOAD_GAME_FRAME_BYTES = {
         playerPose: { payloadBytes: 1_524 },
         /** `player-pose-intent` to the director: raw lane `motion`, 20 Hz a player while a director is fresh. */
         playerPoseIntent: { payloadBytes: 1_528 },
-        /** `director-player-state`: ALM `room.ar-eye-hunter.director.event.v1` over RTC then WS, one per accepted pose intent. */
-        directorPlayerState: { payloadBytes: 1_867, envelopeBytes: 3_058 },
+        /** `director-pose-frame` of six players: ALM `room.ar-eye-hunter.director.live.v1` over RTC then WS, one per 100 ms. */
+        directorPoseFrame: { payloadBytes: 7_137, envelopeBytes: 9_005 },
         /** The shot a client resolved, as its intent: ALM `room.ar-eye-hunter.director.intent.v1` over RTC then WS, per shot. */
         shotIntent: { payloadBytes: 1_103, envelopeBytes: 2_211 },
         /** `player-hit-intent`: ALM `room.ar-eye-hunter.director.intent.v1` over RTC then WS, per predicted player hit. */

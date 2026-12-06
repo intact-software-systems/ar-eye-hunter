@@ -42,8 +42,8 @@ describe('Postgres RTC topology replay consumer', () => {
                 const replay = new RtcTopologyReplayService({
                     consumerStreamId: streamC,
                     repository: new PSqlRtcTopologyReplayRepository(sqlC),
-                    entryHandler: {
-                        handle: async (entry) => {
+                    entryStep: {
+                        replay: async (entry) => {
                             handled.push(entry);
                             return { status: 'delivered' };
                         }
@@ -186,6 +186,7 @@ function controlledPollScheduler(): RtcTopologyReplayServiceScheduler & {
 } {
     let poll: () => void = () => undefined;
     return {
+        nowMs: () => performance.now(),
         repeat: (task, intervalMs) => {
             if (intervalMs !== RTC_TOPOLOGY_REPLAY_ANTI_ENTROPY_INTERVAL_MS) {
                 throw new Error(`Unexpected replay interval ${intervalMs}`);

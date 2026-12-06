@@ -60,6 +60,7 @@ test('a live signalling notice reaches the live subscriber of another server and
         mode: 'postgres',
         notification,
         nowEpochMs: () => 100,
+        deliveryDiagnostics: () => {},
         clientStates: { readCurrentSnapshot: async () => undefined }
     });
     assert.ok(publication);

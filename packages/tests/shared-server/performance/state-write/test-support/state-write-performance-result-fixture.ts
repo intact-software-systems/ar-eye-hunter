@@ -142,8 +142,9 @@ export function binding(command: StateWriteFixtureCommand, operationId: string):
         commandHash: `sha256:${'a'.repeat(64)}`,
         outcome: 'applied',
         attemptCount: 1,
+        // A session-less benchmark principal: each profile and instance write carries its event alone.
         outboxIds: command.kind === 'profile-instance'
-            ? effectIds(command).slice(operationId === 'profile' ? 0 : 2, operationId === 'profile' ? 2 : 4)
+            ? effectIds(command).slice(operationId === 'profile' ? 0 : 1, operationId === 'profile' ? 1 : 2)
             : effectIds(command),
         aggregateRef,
         stateRevision: command.kind === 'profile-instance' ? 1 : null,

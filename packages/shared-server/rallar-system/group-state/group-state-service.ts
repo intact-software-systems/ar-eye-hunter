@@ -1,6 +1,5 @@
 import { readStandbyLobbySeats } from './schedule/standby/read-standby-lobby-seats.ts';
 import { readStandbySwitch } from './schedule/standby/read-standby-switch.ts';
-import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
 import { PartyRepository } from '../parties/persistence/party-repository.ts';
@@ -26,6 +25,7 @@ import {
     type GroupStateServiceDependencies
 } from './group-state-service-contracts.ts';
 import { createTimedGroupStateService } from './group-state-service-timing.ts';
+import type { StoredGroupMoveClaim } from './move/group-move-codec.ts';
 import { GroupMoveRepository } from './move/group-move-repository.ts';
 import { GroupMoveService } from './move/group-move-service.ts';
 import { assertGroupMutationAuthority } from './mutation/command-validation/assert-group-mutation-authority.ts';
@@ -40,6 +40,7 @@ import type {
 import { assertGroupGuestPermission } from './mutation/membership/assert-group-guest-permission.ts';
 import { readGroupGuestTransportRows } from './mutation/membership/group-guest-transport-lifecycle.ts';
 import { computeGroupMutation } from './mutation/orchestration/compute-group-mutation.ts';
+import { readsTargetMoveClaim } from './mutation/presence/compute-group-presence-move-departure.ts';
 import { readsAcceptedLayoutRow, readsPlannedLayoutRow } from './mutation/read/group-mutation-read-scope.ts';
 import { readGroupMutation, readGroupMutationWithSnapshot } from './mutation/read/read-group-mutation.ts';
 import { validateGroupMutation } from './mutation/state-validation/validate-group-mutation.ts';
@@ -58,6 +59,7 @@ import { verifyPausedGroupAdmission } from './retention/verify-paused-group-admi
 import { isGroupSessionViewAudienceCommand } from './schedule/compute-group-session-view-publication.ts';
 import { GroupSessionDirectory } from './schedule/group-session-directory.ts';
 import { readGroupSessionViewAudience } from './schedule/read-group-session-view-audience.ts';
+import { scheduledSeatIngress } from './schedule/scheduled-seat-ingress.ts';
 
 export class GroupMutationIdempotencyConflictError extends Error {
     readonly status = 409;
@@ -84,9 +86,11 @@ export function createGroupStateRuntime(
     const randomId = dependencies.randomId ?? (() => crypto.randomUUID());
     const repository = new GroupStateRepository(runtime, dependencies.groupStateEventStore);
     const authSessions = new AuthSessionPersistence(runtime);
+    const moves = new GroupMoveRepository(runtime, now);
     const owners: GroupStateRuntimeOwners = {
         dependencies,
         repository,
+        moves,
         authSessions,
         authorityDependencies: createAuthorityDependencies({ dependencies, authSessions, now, randomId }),
         captureInternalMutationIngress: createInternalMutationIngressCapture(dependencies)
@@ -102,7 +106,7 @@ export function createGroupStateRuntime(
         sessionDirectory: new GroupSessionDirectory({ repository, now }),
         move: new GroupMoveService({
             groups: repository,
-            moves: new GroupMoveRepository(runtime, now),
+            moves,
             parties: new PartyRepository(runtime, now),
             authSessions,
             mutations: {
@@ -145,6 +149,7 @@ type InternalMutationIngressCapture = (
 interface GroupStateRuntimeOwners {
     readonly dependencies: GroupStateServiceDependencies;
     readonly repository: GroupStateRepository;
+    readonly moves: GroupMoveRepository;
     /** The live-session rows the batch read selects live in the same store, so one persistence reads both. */
     readonly authSessions: AuthSessionPersistence;
     readonly authorityDependencies: GroupMutationAuthorityDependencies;
@@ -446,18 +451,30 @@ async function readGroupMutationFences(
     // row's revision, so a replan landing after this read conflicts
     // instead of committing against a stale plan. The accepted row
     // is read only by the commands that can promote and by a drain.
-    const [plannedLayoutRow, acceptedLayoutRow] = await Promise.all([
+    const [plannedLayoutRow, acceptedLayoutRow, targetMoveClaim] = await Promise.all([
         readsPlannedLayoutRow(command) ? dependencies.readPlannedLayoutRow(command.aggregateRef) : null,
-        readsAcceptedLayoutRow(command) ? dependencies.readAcceptedLayoutRow(command.aggregateRef) : null
+        readsAcceptedLayoutRow(command) ? dependencies.readAcceptedLayoutRow(command.aggregateRef) : null,
+        readTargetMoveClaim(owners.moves, command, initialRead)
     ]);
     return {
         ...initialRead,
         ...(standbyLobbySeats && { standbyLobbySeats }),
         ...(standbySwitch && { standbySwitch }),
+        targetMoveClaim,
         connectTriggerLatch,
         sessionViewAudience,
         guestTransportRows,
         plannedLayoutRow,
         acceptedLayoutRow
     };
+}
+
+/** One primary-key read, and only when the command can end the target's live generation. */
+async function readTargetMoveClaim(
+    moves: GroupMoveRepository,
+    command: GroupMutationCommand,
+    read: GroupMutationRead
+): Promise<StoredGroupMoveClaim | null> {
+    const live = readsTargetMoveClaim(command, read) ? read.targetPresence?.value ?? null : null;
+    return live === null ? null : await moves.findParticipantClaim(command.aggregateRef, live.principalId);
 }

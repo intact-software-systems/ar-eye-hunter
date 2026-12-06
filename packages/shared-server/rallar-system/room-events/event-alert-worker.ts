@@ -44,7 +44,7 @@ export class EventAlertWorker {
                 if (!jsonEquals(result, command)) throw new TypeError('Device retirement acknowledgement changed.');
                 return result;
             },
-            handle: (alert, context) => this.retireDevice(alert, context)
+            writeQueuedCommand: (alert, context) => this.retireDevice(alert, context)
         });
     }
 

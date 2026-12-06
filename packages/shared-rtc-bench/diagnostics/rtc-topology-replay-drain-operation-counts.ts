@@ -5,7 +5,7 @@ import type {
     RtcTopologyReplayConsumerInput,
     RtcTopologyReplayCursorCasInput,
     RtcTopologyReplayCursorSnapshot,
-    RtcTopologyReplayEntryHandlingResult,
+    RtcTopologyReplayEntryResult,
     RtcTopologyReplayPageInput,
     RtcTopologyReplayPageResult,
     RtcTopologyReplayPort
@@ -68,7 +68,7 @@ export async function runRtcTopologyReplayDrainOperationWorkloads(): Promise<Rtc
 
 interface WorkloadInput {
     readonly entryCount: number;
-    readonly outcome: RtcTopologyReplayEntryHandlingResult['status'];
+    readonly outcome: RtcTopologyReplayEntryResult['status'];
     readonly gap?: boolean;
 }
 
@@ -80,8 +80,8 @@ async function runWorkload(input: WorkloadInput): Promise<RtcTopologyReplayDrain
         consumerStreamId: STREAM_ID,
         repository,
         scheduler,
-        entryHandler: {
-            handle: async () => {
+        entryStep: {
+            replay: async () => {
                 operations.handledEntries += 1;
                 return { status: input.outcome };
             }
@@ -99,7 +99,7 @@ async function runWorkload(input: WorkloadInput): Promise<RtcTopologyReplayDrain
             throw error;
         }
     });
-    return executeRtcTopologyReplayServiceLifecycle(service, async () => {
+    return runRtcTopologyReplayServiceLifecycle(service, async () => {
         resetCounts(operations);
         if (input.gap) {
             repository.installGap();
@@ -114,19 +114,19 @@ async function runWorkload(input: WorkloadInput): Promise<RtcTopologyReplayDrain
     });
 }
 
-export async function executeRtcTopologyReplayServiceLifecycle<Result>(
+export async function runRtcTopologyReplayServiceLifecycle<Result>(
     service: Pick<RtcTopologyReplayService, 'start' | 'stop'>,
-    execute: () => Promise<Result>
+    run: () => Promise<Result>
 ): Promise<Result> {
-    let executionFailed = false;
-    let executionFailure = new Error('RTC topology replay workload failed before cleanup');
+    let failedBeforeCleanup = false;
+    let failureBeforeCleanup = new Error('RTC topology replay workload failed before cleanup');
     try {
         await service.start();
-        return await execute();
+        return await run();
     }
     catch (error) {
-        executionFailed = true;
-        executionFailure = error instanceof Error ? error : new Error(String(error));
+        failedBeforeCleanup = true;
+        failureBeforeCleanup = error instanceof Error ? error : new Error(String(error));
         throw error;
     }
     finally {
@@ -134,9 +134,9 @@ export async function executeRtcTopologyReplayServiceLifecycle<Result>(
             await service.stop();
         }
         catch (cleanupFailure) {
-            if (executionFailed) {
+            if (failedBeforeCleanup) {
                 throw new AggregateError(
-                    [executionFailure, cleanupFailure],
+                    [failureBeforeCleanup, cleanupFailure],
                     'RTC topology replay workload execution and cleanup failed'
                 );
             }
@@ -266,6 +266,7 @@ function operationCountingScheduler(
     operations: MutableOperationCounts
 ): RtcTopologyReplayServiceScheduler {
     return {
+        nowMs: () => performance.now(),
         repeat: () => () => undefined,
         yield: () => {
             operations.yieldedTurns += 1;

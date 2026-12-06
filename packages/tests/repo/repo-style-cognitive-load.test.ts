@@ -94,7 +94,7 @@ describe('cognitive metric rules', () => {
             'wide-surface.ts': valueExportSource(12)
         });
 
-        const result = executeChecker(fixtureRoot, '--cognitive-metrics');
+        const result = spawnChecker(fixtureRoot, '--cognitive-metrics');
 
         expect(result.status, result.stderr).toBe(0);
         expect(result.stdout).toContain('[file.cognitive-load]');
@@ -232,13 +232,13 @@ function createFixture(files: Readonly<Record<string, string>>): string {
 }
 
 function runChecker(fixtureRoot: string, ...extraArgs: string[]): string {
-    const result = executeChecker(fixtureRoot, ...extraArgs);
+    const result = spawnChecker(fixtureRoot, ...extraArgs);
 
     expect(result.status, result.stderr).toBe(0);
     return `${result.stdout}${result.stderr}`;
 }
 
-function executeChecker(fixtureRoot: string, ...extraArgs: string[]) {
+function spawnChecker(fixtureRoot: string, ...extraArgs: string[]) {
     return spawnSync(process.execPath, [checkerPath, '--root', fixtureRoot, ...extraArgs], {
         cwd: repoRoot,
         encoding: 'utf8'

@@ -186,9 +186,9 @@ export function toInstant(timestamp: string | Date): Temporal.Instant {
     );
 }
 
-/** Immutable replay requires a processing lifecycle; retained AL facts also occupy full storage rows. */
+/** Immutable replay requires a valid status lifecycle; retained AL facts also occupy full storage rows. */
 export function isValidResourceInboxLifecycle(row: ResourceInboxRow): boolean {
-    return hasValidResourceInboxFields(row) && hasValidResourceInboxProcessingState(row);
+    return hasValidResourceInboxFields(row) && hasValidResourceInboxStatusLifecycle(row);
 }
 
 export function hasMatchingImmutableResourceInboxContent(
@@ -222,7 +222,7 @@ function hasValidResourceInboxFullRowLifecycle(row: ResourceInboxRow): boolean {
                 ? Boolean(row.start_ts) === Boolean(row.end_ts)
                 : row.start_ts !== null && row.end_ts !== null;
         default:
-            return hasValidResourceInboxProcessingState(row);
+            return hasValidResourceInboxStatusLifecycle(row);
     }
 }
 
@@ -252,7 +252,7 @@ function hasValidResourceInboxFields(row: ResourceInboxRow): boolean {
     return row.end_ts === null || row.start_ts !== null;
 }
 
-function hasValidResourceInboxProcessingState(row: ResourceInboxRow): boolean {
+function hasValidResourceInboxStatusLifecycle(row: ResourceInboxRow): boolean {
     const attempts = Number(row.ri_attempts);
     const hasStart = row.start_ts !== null;
     const hasEnd = row.end_ts !== null;

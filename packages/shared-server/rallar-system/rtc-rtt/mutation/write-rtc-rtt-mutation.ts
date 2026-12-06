@@ -13,7 +13,7 @@ export interface WriteRtcRttMutationInput {
 
 export async function writeRtcRttMutation(input: WriteRtcRttMutationInput): Promise<'accepted'> {
     for (const write of input.computed.runtimeWrites) {
-        requireExpectedRevision(write, await executeRuntimeWrite(input.transaction, write));
+        requireExpectedRevision(write, await writeRtcRttRuntimeState(input.transaction, write));
     }
     for (const outboxWrite of input.computed.outboxWrites) {
         await input.outboxWriter.write(input.transaction, outboxWrite);
@@ -21,7 +21,7 @@ export async function writeRtcRttMutation(input: WriteRtcRttMutationInput): Prom
     return 'accepted';
 }
 
-async function executeRuntimeWrite(
+async function writeRtcRttRuntimeState(
     transaction: PSqlSql,
     write: RtcRttRuntimeWrite
 ): Promise<number | null> {

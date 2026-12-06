@@ -94,7 +94,10 @@ export const AL_PUBLICATION_PROOF_FIELD_CLASSES = {
         orderingKey: 'signed',
         epoch: 'signed',
         seq: 'signed',
-        priorSeqByRecipient: 'signed-when-present'
+        priorSeqByRecipient: 'signed-when-present',
+        originPriorSeqByRecipient: 'excluded',
+        carrierPriorSeq: 'excluded',
+        reportAudience: 'excluded'
     } as const satisfies Record<keyof ALOrdering, SignedFieldClass>,
     delivery: {
         ownership: 'signed',

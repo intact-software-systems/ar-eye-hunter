@@ -14,7 +14,7 @@ import {
 
 const MAX_TRANSACTION_ATTEMPTS = 1_000;
 
-interface WorkloadExecution {
+interface WorkloadRun {
     readonly latenciesMs: readonly number[];
     readonly transactionRetries: number;
 }
@@ -25,7 +25,7 @@ interface BuildResultInput {
     readonly streams: readonly string[];
     readonly operationCount: number;
     readonly startedAt: number;
-    readonly execution: WorkloadExecution;
+    readonly run: WorkloadRun;
     readonly expectedRows: number;
 }
 
@@ -64,7 +64,7 @@ async function runAppendWorkload(
     const applicationId = `delivery-bench-${name}-${crypto.randomUUID()}`;
     const startedAt = performance.now();
     try {
-        const execution = await executeConcurrently(
+        const run = await runOperationsConcurrently(
             RTC_TOPOLOGY_DELIVERY_LOG_BENCHMARK_POLICY.appendCount,
             async (index) => {
                 const streamId = streams[index % streams.length]!;
@@ -81,7 +81,7 @@ async function runAppendWorkload(
             streams,
             operationCount: RTC_TOPOLOGY_DELIVERY_LOG_BENCHMARK_POLICY.appendCount,
             startedAt,
-            execution,
+            run,
             expectedRows: RTC_TOPOLOGY_DELIVERY_LOG_BENCHMARK_POLICY.appendCount
         });
     }
@@ -138,7 +138,7 @@ async function runDuplicatePublicationRace(database: BenchmarkSql): Promise<Work
             streams,
             operationCount: RTC_TOPOLOGY_DELIVERY_LOG_BENCHMARK_POLICY.duplicateRaceCount,
             startedAt,
-            execution: { latenciesMs, transactionRetries },
+            run: { latenciesMs, transactionRetries },
             expectedRows: RTC_TOPOLOGY_DELIVERY_LOG_BENCHMARK_POLICY.duplicateRaceCount
         });
     }
@@ -155,7 +155,7 @@ async function runRollbackWorkload(database: BenchmarkSql): Promise<WorkloadResu
     const applicationId = `delivery-bench-${name}-${crypto.randomUUID()}`;
     const startedAt = performance.now();
     try {
-        const execution = await executeConcurrently(
+        const run = await runOperationsConcurrently(
             RTC_TOPOLOGY_DELIVERY_LOG_BENCHMARK_POLICY.rollbackCount,
             async (index) => {
                 const operationStartedAt = performance.now();
@@ -187,7 +187,7 @@ async function runRollbackWorkload(database: BenchmarkSql): Promise<WorkloadResu
             streams,
             operationCount: RTC_TOPOLOGY_DELIVERY_LOG_BENCHMARK_POLICY.rollbackCount,
             startedAt,
-            execution,
+            run,
             expectedRows: 0
         });
     }
@@ -212,16 +212,16 @@ async function buildResult(input: BuildResultInput): Promise<WorkloadResult> {
         operationCount: input.operationCount,
         durationMs,
         throughputPerSecond: input.operationCount / (durationMs / 1_000),
-        latencyMs: summarizeRtcTopologyDeliveryLatencies(input.execution.latenciesMs),
-        transactionRetries: input.execution.transactionRetries,
+        latencyMs: summarizeRtcTopologyDeliveryLatencies(input.run.latenciesMs),
+        transactionRetries: input.run.transactionRetries,
         verification
     };
 }
 
-async function executeConcurrently(
+async function runOperationsConcurrently(
     operationCount: number,
     operation: (index: number) => Promise<Readonly<{ latencyMs: number; retries: number; }>>
-): Promise<WorkloadExecution> {
+): Promise<WorkloadRun> {
     let nextIndex = 0;
     const results = await Promise.all(
         Array.from({ length: RTC_TOPOLOGY_DELIVERY_LOG_BENCHMARK_POLICY.concurrency }, async () => {

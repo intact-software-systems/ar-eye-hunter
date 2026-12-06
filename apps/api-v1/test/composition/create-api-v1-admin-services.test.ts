@@ -34,7 +34,7 @@ test('admin services read current websocket status after construction', async ()
         new ConnectionContext({ id: 'connection-open', socket: createSocket(WebSocket.OPEN) })
     );
 
-    const realtime = await services.operations.realtime.execute({
+    const realtime = await services.operations.realtime.run({
         adminSession: ADMIN_SESSION
     });
     const support = await services.support.explainClient({
@@ -86,7 +86,7 @@ test(
         );
 
         assert.throws(
-            () => services.operations.realtime.execute({ adminSession: ADMIN_SESSION }),
+            () => services.operations.realtime.run({ adminSession: ADMIN_SESSION }),
             (error) => error === failure
         );
         await assert.rejects(
@@ -145,7 +145,7 @@ function createInput(
             writeCrdtAdminMutation: () => Promise.reject(new Error('mutation not used'))
         },
         topologyInboxService: {
-            processAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
+            writeAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
         }
     };
 }

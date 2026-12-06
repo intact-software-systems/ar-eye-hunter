@@ -3,6 +3,7 @@ import { toCanonicalGroupRef, type GroupRef } from '../api/group-types.ts';
 import type { SignatureProof } from '../signature/signature-proof.ts';
 import type { ALQosPolicyRequest } from './al-policy.ts';
 import { toALPrincipalBroadcastTargets } from './read-al-principal-broadcast-target.ts';
+import { toALPayloadResource } from './to-al-payload-resource.ts';
 import { newALTraceId } from './trace/al-trace-id.ts';
 
 // -------------------------------------------------------
@@ -111,6 +112,26 @@ export interface ALOrdering {
      * frozen-audience room multicast an authority recorded; absent when no authority recorded this copy.
      */
     readonly priorSeqByRecipient?: Readonly<Record<string, number>>;
+    /**
+     * Recipient -> the last sequence below `seq` the origin sent it on the track over RTC, which the WS server cannot
+     * know of; for a WS-carried sequence the server's own position speaks. Unfiltered: a recipient it does not list is
+     * one the origin says nothing about, not one last sent `seq - 1`. Present only on a browser origin's WS-leg
+     * envelope, as its word to the WS server, which never forwards it.
+     */
+    readonly originPriorSeqByRecipient?: Readonly<Record<string, number>>;
+    /**
+     * The highest sequence of the track below this one that the origin admitted over WS and the server may still be
+     * waiting for, `0` for none: the WS server orders only that carrier's sequences. A WS sequence the server's receipt
+     * answered for, or one the origin can no longer write again, is not named, so a server that lost the track never
+     * asks for it. Present only on a browser origin's WS-leg envelope; the server never forwards it.
+     */
+    readonly carrierPriorSeq?: number;
+    /**
+     * The origin asks the WS server for the dequeue's audience report of this sequence (`ordering-report`), so the
+     * origin's other carrier learns which recipients the WS leg was sent to. Only beside the origin's word above; the
+     * server never forwards it.
+     */
+    readonly reportAudience?: true;
 }
 
 // -------------------------------------------------------
@@ -286,7 +307,7 @@ export function newALUntargetedMessage<T>(
         payload: {
             typeId,
             contentType: 'application/json',
-            resource: JSON.stringify(resource)
+            resource: toALPayloadResource(resource)
         },
         audit: {
             createdBy: senderId,

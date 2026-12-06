@@ -49,7 +49,7 @@ it.each(['completed', 'expired'] as const)('commits the complete %s cleanup befo
 
     expect(queue.cleanup()).toBe(true);
     expect(committedViews).toEqual([[undefined, undefined]]);
-    expect(await Promise.all(indexedViews)).toEqual([{ entries: [], nextCursor: null }]);
+    expect(await Promise.all(indexedViews)).toEqual([{ entries: [], nextCursor: null, expiredBoundDueTs: null }]);
     for (const entry of entries) {
         expect(queue.peek(toKeyAsString(entry.key))).toMatchObject({ status: EntityStatus.NEW, resource: 'fresh observer-owned work' });
     }
@@ -89,7 +89,7 @@ it.each(['overdue', 'exhausted'] as const)('commits the complete %s reservation 
         ? await queue.reserveOverdueRetryEntries(new Set(['checkpoint.work']), 9_000, 2)
         : await queue.reserveRetryExhaustionFinalizations(new Set(['checkpoint.work']), {
             maxToReserve: 2,
-            processingAttempts: 20,
+            maxAttempts: 20,
             staleAfterMs: 1_000
         });
     const attempts = selection === 'overdue' ? 2 : 21;

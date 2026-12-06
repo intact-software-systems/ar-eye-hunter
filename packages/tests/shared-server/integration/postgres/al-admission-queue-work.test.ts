@@ -290,7 +290,7 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
             .toEqual(new Map());
         expect(
             await other.workQueue.reserveRetryExhaustionFinalizations(types, {
-                processingAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 1,
                 staleAfterMs: 0
             })
@@ -420,7 +420,7 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
         const observed = await backend.workQueue.getItem(entry.key);
         const observedUnrelated = await backend.workQueue.getItem(unrelated.key);
         const finalized = await other.workQueue.reserveRetryExhaustionFinalizations(new Set([entry.typeId]), {
-            processingAttempts: 20,
+            maxAttempts: 20,
             maxToReserve: 2,
             staleAfterMs: 10_000
         });
@@ -582,7 +582,7 @@ function createOutboundWork(stores: ALOutboundRuntimeStores<ALOutboundTransportM
     return {
         port,
         claim: async (maxCount: number) => {
-            const claims = await port.claim({ maxCount, observedEntries: undefined });
+            const claims = await port.claim({ maxCount, observedEntries: undefined, heldTypes: new Set() });
             return await Promise.all(claims.map(async (claim) => ({
                 claim,
                 work: await stores.admissionStore.readWorkSnapshot(claim.entry, undefined)

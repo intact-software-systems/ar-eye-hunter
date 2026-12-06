@@ -15,7 +15,7 @@ export class PruneApiAdminExpiredData {
         this.options = options;
     }
 
-    async execute(input: AdminOperationMutationRequest<AdminPruneExpiredRequest>) {
+    async run(input: AdminOperationMutationRequest<AdminPruneExpiredRequest>) {
         const result = await this.options.appAdminInbox.pruneExpired(input);
         if (result.right !== undefined) {
             return result.right;

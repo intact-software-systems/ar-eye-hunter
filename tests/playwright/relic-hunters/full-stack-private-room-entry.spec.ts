@@ -10,6 +10,7 @@ import {
     renewRoomAfterDelayedCallbacks
 } from '../delayed-room-heartbeat.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
+import { joinRelicHuntersWithKeeper } from '../room-player-journey.ts';
 import { roomRotationReturnJourney, roomSharingCacheRecoveryJourney } from '../room-sharing-recovery-journey.ts';
 import { readSceneCanvasMetrics } from './relic-scene-observations.ts';
 
@@ -667,9 +668,7 @@ async function registerPrivateHunter(page: Page, role: string): Promise<string> 
 async function playPrivateExpedition(host: Page, guest: Page): Promise<void> {
     await expect(guest.getByRole('button', { name: /Join as/ })).toBeVisible();
     await expect(guest.locator('.lobby-party-row')).toHaveCount(0);
-    await host.getByRole('button', { name: /Join as/ }).click();
-    await guest.getByRole('button', { name: /Join as/ }).click();
-    await expect(host.locator('.lobby-party-row')).toHaveCount(2);
+    await joinRelicHuntersWithKeeper(host, guest);
     await expect(guest.locator('.lobby-party-row')).toHaveCount(2);
     await host.locator('.lobby-begin-btn').click();
     for (const hunter of [host, guest]) {

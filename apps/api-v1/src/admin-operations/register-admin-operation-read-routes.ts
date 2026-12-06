@@ -61,7 +61,7 @@ export function registerAdminOperationReadRoutes(
             withAdminRead(
                 context,
                 dependencies,
-                (adminSession) => dependencies.operations.overview.execute({ adminSession })
+                (adminSession) => dependencies.operations.overview.run({ adminSession })
             )
     );
     app.get(
@@ -70,7 +70,7 @@ export function registerAdminOperationReadRoutes(
             withAdminRead(
                 context,
                 dependencies,
-                (adminSession) => dependencies.operations.queues.execute({ adminSession })
+                (adminSession) => dependencies.operations.queues.run({ adminSession })
             )
     );
     app.get(
@@ -79,7 +79,7 @@ export function registerAdminOperationReadRoutes(
             withAdminRead(
                 context,
                 dependencies,
-                (adminSession) => dependencies.operations.realtime.execute({ adminSession })
+                (adminSession) => dependencies.operations.realtime.run({ adminSession })
             )
     );
     app.get(
@@ -88,14 +88,14 @@ export function registerAdminOperationReadRoutes(
             withAdminRead(
                 context,
                 dependencies,
-                (adminSession) => dependencies.operations.state.execute({ adminSession })
+                (adminSession) => dependencies.operations.state.run({ adminSession })
             )
     );
     app.get(
         '/api/admin/operations/state/apps/:applicationId/workspaces/:workspaceId',
         (context) =>
             withAdminRead(context, dependencies, (adminSession) =>
-                dependencies.operations.state.execute({
+                dependencies.operations.state.run({
                     adminSession,
                     scope: readStateScope(context)
                 }))
@@ -106,14 +106,14 @@ export function registerAdminOperationReadRoutes(
             withAdminRead(
                 context,
                 dependencies,
-                (adminSession) => dependencies.operations.crdt.execute({ adminSession })
+                (adminSession) => dependencies.operations.crdt.run({ adminSession })
             )
     );
     app.get(
         '/api/admin/operations/crdt/apps/:applicationId/workspaces/:workspaceId',
         (context) =>
             withAdminRead(context, dependencies, (adminSession) =>
-                dependencies.operations.crdt.execute({
+                dependencies.operations.crdt.run({
                     adminSession,
                     scope: readStateScope(context)
                 }))
@@ -124,7 +124,7 @@ export function registerAdminOperationReadRoutes(
             withAdminRead(
                 context,
                 dependencies,
-                (adminSession) => dependencies.operations.system.execute({ adminSession })
+                (adminSession) => dependencies.operations.system.run({ adminSession })
             )
     );
     app.post(
@@ -134,7 +134,7 @@ export function registerAdminOperationReadRoutes(
                 context,
                 dependencies,
                 (adminSession, request) =>
-                    dependencies.operations.metricsReset.execute({
+                    dependencies.operations.metricsReset.run({
                         adminSession,
                         request: readMetricsResetRequest(request),
                         traceId: readApiRequestTraceId(context)
@@ -148,7 +148,7 @@ export function registerAdminOperationReadRoutes(
                 context,
                 dependencies,
                 (adminSession, request) =>
-                    dependencies.operations.crdtIntegrity.execute({
+                    dependencies.operations.crdtIntegrity.run({
                         adminSession,
                         traceId: readApiRequestTraceId(context),
                         request: {
@@ -169,7 +169,7 @@ export function registerAdminOperationReadRoutes(
                 context,
                 dependencies,
                 (adminSession, request) =>
-                    dependencies.operations.crdtDebugExport.execute({
+                    dependencies.operations.crdtDebugExport.run({
                         adminSession,
                         traceId: readApiRequestTraceId(context),
                         request: decodeCrdtDebugExportRequest(
@@ -186,11 +186,11 @@ export function registerAdminOperationReadRoutes(
 async function withAdminRead<TResult>(
     context: Context,
     dependencies: AdminOperationReadRouteDependencies,
-    execute: (session: AuthSession) => Promise<TResult>
+    run: (session: AuthSession) => Promise<TResult>
 ): Promise<Response> {
     try {
         const adminSession = await requireAdminSession(context, dependencies);
-        return context.json(await execute(adminSession));
+        return context.json(await run(adminSession));
     }
     catch (error) {
         return toAdminReadErrorResponse(
@@ -203,12 +203,12 @@ async function withAdminRead<TResult>(
 async function withAdminReadJson<TResult>(
     context: Context,
     dependencies: AdminOperationReadRouteDependencies,
-    execute: (session: AuthSession, request: JsonWireValue) => Promise<TResult>
+    run: (session: AuthSession, request: JsonWireValue) => Promise<TResult>
 ): Promise<Response> {
     return await withAdminRead(
         context,
         dependencies,
-        async (adminSession) => await execute(adminSession, await readOptionalJsonBody(context))
+        async (adminSession) => await run(adminSession, await readOptionalJsonBody(context))
     );
 }
 

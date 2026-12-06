@@ -45,7 +45,7 @@ export function registerGuestBookingRoutes(app: Hono, dependencies: GroupStateRo
             requireGuestBookingApplication(dependencies, roomRef.applicationId);
             const body = await readGroupStateRouteRequest<ApiJsonObject & { requestId?: string }>(context);
             const { credential, command } = await readGuestBookingMutation(roomRef, body, dependencies);
-            const receipt = await dependencies.processGuestBooking({ ...command, traceId: readApiRequestTraceId(context) });
+            const receipt = await dependencies.writeGuestBooking({ ...command, traceId: readApiRequestTraceId(context) });
             receipt.foldLeft(failure => { throw toApiMutationRouteFailure(failure); });
             if (command.action !== 'claim') return context.json({ accepted: true });
             return context.json(await readAdmittedGuestAccess(dependencies, roomRef, credential));

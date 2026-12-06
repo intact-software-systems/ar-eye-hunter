@@ -11,7 +11,7 @@ import type { GroupTopicSubscription } from '@shared/api/group-publication/group
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { decodeApiMutationFailure } from '@shared/api/mutation/api-mutation-failure.ts';
 
-import type { ProcessGroupAppInbox } from '../../src/group-state/group-state-route-contracts.ts';
+import type { WriteGroupAppInbox } from '../../src/group-state/group-state-route-contracts.ts';
 import { toGroupStateResponse } from '../../src/group-state/to-group-state-response.ts';
 import {
     captureGroupStateRouteWrite,
@@ -29,7 +29,7 @@ const ALICE_ACTOR = { actorPrincipalId: 'alice', actorSessionId: 'alice-session'
 
 function createCapturingRuntime(enqueued: AuthenticatedGroupMutationEnqueue[]) {
     return createGroupStateRouteTestRuntime({
-        processGroupAppInbox: captureGroupStateRouteWrite(enqueued, createGroupStateRouteSnapshot('room-1'))
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, createGroupStateRouteSnapshot('room-1'))
     });
 }
 
@@ -232,8 +232,8 @@ test('the response is { outcome } from the receipt', async () => {
     ] as const;
 
     for (const [action, outcome] of outcomes) {
-        const processGroupAppInbox: ProcessGroupAppInbox = () => Promise.resolve(createSubscriptionReceipt(outcome));
-        const runtime = createGroupStateRouteTestRuntime({ processGroupAppInbox });
+        const writeGroupAppInbox: WriteGroupAppInbox = () => Promise.resolve(createSubscriptionReceipt(outcome));
+        const runtime = createGroupStateRouteTestRuntime({ writeGroupAppInbox });
         const response = await postGroupStateMutation(runtime.app, `${SESSION_BASE}/${action}`, {
             topicId: 'room.feed',
             connectionGenerationId: 'ws-generation-1',

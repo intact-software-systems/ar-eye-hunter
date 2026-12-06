@@ -814,7 +814,7 @@ export const reviewedBrowserDispositions = Object.freeze([
     // touched-file semantic review still applies within every listed owner.
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-crdt-controller.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-controller.ts',
         rule: 'boundary.unknown',
         symbol: undefined
     }),
@@ -975,157 +975,157 @@ export const reviewedBrowserDispositions = Object.freeze([
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'commandRecord'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'optionalString'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'optionalNumber'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'optionalBoolean'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'stringList'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'numberList'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'isCrdtJsonValue'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'optionalJsonValue'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'transport'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'scope'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'registration'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'connection'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'operationKind'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'pathKind'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'pathSchema'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'validation'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'encryptionKey'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'encryption'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'decodeBlackBoxRallarCrdtHandle'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'decodeBlackBoxRallarCrdtOpenInput'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'decodeBlackBoxRallarCrdtApplyInput'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'decodeBlackBoxRallarCrdtUndoRedoInput'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'syncOptions'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'decodeBlackBoxRallarCrdtSyncInput'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'waitCondition'
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'decodeBlackBoxRallarCrdtWaitInput'
     }),
@@ -1149,14 +1149,14 @@ export const reviewedBrowserDispositions = Object.freeze([
     // global thresholds or authorize a refactor-or-register tier exception.
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-crdt-controller.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-controller.ts',
         rule: 'file.cognitive-load',
         symbol: undefined,
         maximumMagnitude: 117
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'file.cognitive-load',
         symbol: undefined,
         maximumMagnitude: 89

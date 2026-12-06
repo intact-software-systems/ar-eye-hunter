@@ -12,8 +12,7 @@ import { resolveWsQueueBoxServerMessageDeadline } from './resolve-ws-queue-box-s
 import { validateWsQueueBoxServerMessageKeys } from './validate-ws-queue-box-server-message-keys.ts';
 import {
     computeWsQueueBoxServerRateRefusal,
-    toWsQueueBoxServerHorizonRefusal,
-    type WsQueueBoxServerCapacityHorizonRefusal,
+    WS_QUEUE_BOX_SERVER_HORIZON_REFUSAL,
     type WsQueueBoxServerCapacityRefusal,
     type WsQueueBoxServerSenderCapacityLimits
 } from './ws-queue-box-server-capacity-limits.ts';
@@ -70,22 +69,11 @@ export function computeWsQueueBoxServerSendAdmission(
     }
     const exempt = input.isExemptSignal(message) && message.ordering === undefined;
     const deadlineAtMs = resolveWsQueueBoxServerMessageDeadline(input);
-    const horizonRefusal = computeHorizonRefusal(
-        deadlineAtMs,
-        input.nowEpochMs + (exempt ? limits.signalHorizonMs : limits.dataHorizonMs)
-    );
-    if (horizonRefusal !== undefined) {
-        return Either.ofLeft(horizonRefusal);
+    // A deadline past the date range resolves to `Infinity`, so it is refused here before anything dates it.
+    if (deadlineAtMs > input.nowEpochMs + (exempt ? limits.signalHorizonMs : limits.dataHorizonMs)) {
+        return Either.ofLeft(WS_QUEUE_BOX_SERVER_HORIZON_REFUSAL);
     }
     return exempt ? Either.ofRight({ kind: 'exempt-signal', deadlineAtMs }) : computeDataAdmission(input, deadlineAtMs);
-}
-
-/** A deadline past the date range resolves to `Infinity`, so it is refused here before anything dates it. */
-function computeHorizonRefusal(
-    deadlineAtMs: number,
-    horizonAtMs: number
-): WsQueueBoxServerCapacityHorizonRefusal | undefined {
-    return deadlineAtMs <= horizonAtMs ? undefined : toWsQueueBoxServerHorizonRefusal(horizonAtMs);
 }
 
 function computeDataAdmission(

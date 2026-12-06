@@ -6,7 +6,7 @@ describe('RateLimiter', () => {
         vi.useRealTimers();
     });
 
-    it('enforces rate limiting and returns defaults when execution is blocked', async () => {
+    it('enforces rate limiting and returns defaults when a run is blocked', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
 
@@ -17,18 +17,18 @@ describe('RateLimiter', () => {
         expect(limiter.allow()).toBe(false);
 
         await expect(
-            RateLimiter.tryToExecuteOrDefault(limiter, async () => 5, 9)
+            RateLimiter.tryToRunOrDefault(limiter, async () => 5, 9)
         ).resolves.toBe(9);
 
         vi.setSystemTime(new Date('2026-01-01T00:00:00.150Z'));
 
         expect(limiter.allow()).toBe(true);
         await expect(
-            RateLimiter.tryToExecuteOrDefault(limiter, async () => 7, 9)
+            RateLimiter.tryToRunOrDefault(limiter, async () => 7, 9)
         ).resolves.toBe(7);
     });
 
-    it('executes the fallback supplier when rate limiting blocks execution', async () => {
+    it('runs the fallback supplier when rate limiting blocks a run', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
 
@@ -44,10 +44,10 @@ describe('RateLimiter', () => {
         };
 
         await expect(
-            RateLimiter.tryToExecuteOrElse(limiter, supplier, fallback)
+            RateLimiter.tryToRunOrElse(limiter, supplier, fallback)
         ).resolves.toBe('allowed');
         await expect(
-            RateLimiter.tryToExecuteOrElse(limiter, supplier, fallback)
+            RateLimiter.tryToRunOrElse(limiter, supplier, fallback)
         ).resolves.toBe('blocked');
 
         expect(ran).toEqual(['supplier', 'fallback']);

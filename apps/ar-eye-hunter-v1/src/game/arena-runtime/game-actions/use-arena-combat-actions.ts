@@ -16,7 +16,7 @@ import { colorForId } from '../../color.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { ArenaConnection } from '../arena-connection-contracts.ts';
 import { isCurrentArenaSpectator } from '../arena-participation.ts';
-import type { ArenaPeerShotMessage } from '../messages/use-arena-peer-message-handlers.ts';
+import type { ArenaPeerShotMessage } from '../messages/use-arena-peer-message-acceptance.ts';
 
 interface ArenaCombatActionsInput {
     readonly nowMs: () => number;

@@ -8,6 +8,7 @@ import { BrowserPublicationStages } from '@shared-web/browser/messages/publicati
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { newALBroadcastMessage, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createDefaultApiMiddlewareTestDouble } from '../../api-middleware-test-double.ts';
 import { toQueuedMessageAdmission } from '../browser-message-sender-fixture.ts';
@@ -59,6 +60,7 @@ function createGrantedDispatchFixture(): GrantedDispatchFixture {
         }
     });
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 100,
         maxEntries: 8,

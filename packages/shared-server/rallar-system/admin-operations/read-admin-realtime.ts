@@ -24,7 +24,7 @@ export namespace ReadAdminRealtime {
         readonly readAlmReceipts: () => AdminOperationsAlmReceiptDiagnostics;
         /** The receipts the WS server's receipt aggregation lost in this process. */
         readonly readAlmReceiptLosses: () => AdminOperationsAlmReceiptLosses;
-        /** What the WS server's capacity gates counted in this process; they refuse nothing. */
+        /** What the WS server's capacity gates refused in this process, and what became of each refusal's NACK. */
         readonly readAlmCapacity: () => WsQueueBoxServerCapacityCountsDto;
         /** The pending admissions the WS server's inbound runtime lost in this process. */
         readonly readAlmInboundLosses: () => AdminOperationsAlmInboundLosses;
@@ -47,7 +47,7 @@ export class ReadAdminRealtime {
     }
 
     /** Reads the process-local metrics at once, so a failing one throws before the store's marker count is read. */
-    execute(input: AdminOperationReadRequest): Promise<AdminOperationsRealtimeResponse> {
+    run(input: AdminOperationReadRequest): Promise<AdminOperationsRealtimeResponse> {
         const processLocal = {
             ...createAdminOperationBaseResponse({
                 nowEpochMs: this.options.nowEpochMs,

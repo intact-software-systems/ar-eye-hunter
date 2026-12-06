@@ -10,7 +10,7 @@ import {
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALAckControlMessage, newALReceiptControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALAckControlMessage, newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import {
@@ -29,6 +29,7 @@ import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-out
 import type { ALOutboundClaimRun } from '@shared/alm/outbound/lane/settle-al-outbound-claim.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
@@ -73,6 +74,7 @@ it.each(
         });
         const message = createTrackedMessage();
         const registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: clock,
             retainTerminalMs: 60_000,
             maxEntries: 10,
@@ -217,6 +219,7 @@ it.each(
         const message = createTrackedMessage();
         const held = { ...createTrackedMessage(), id: { ...message.id, msgId: 'held' } };
         const registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: clock,
             retainTerminalMs: 60_000,
             maxEntries: 10,
@@ -269,7 +272,7 @@ it.each(
         // claim, where it loses its commits and parks, and replays it before the claim queued behind.
         const parked = path === 'peer ACK'
             ? runtime.acceptControlMessage(toDeliveredAck(message, nowMs), 'peer')
-            : runtime.acceptReceipt(toCompleteServerReceipt(message, nowMs));
+            : runtime.acceptServerControl(toCompleteServerReceipt(message, nowMs));
         gates.get('first')!();
         expect(await parked).toEqual({ kind: 'pending-control' });
         expect(handle.lifecycle().state).toBe('transport-accepted');
@@ -341,9 +344,9 @@ function isReplay(claim: ALOutboundClaimRun): boolean {
 }
 
 function toCompleteServerReceipt(message: ALMessage, nowMs: number): ALMessage {
-    return newALReceiptControlMessage(
-        { v: 4, msgId: 'receipt', senderId: 'server', ts: nowMs, traceId: 'trace-outbound-ack-conflict-replay' },
-        {
+    return newALServerControlMessage({ v: 4, msgId: 'receipt', senderId: 'server', ts: nowMs, traceId: 'trace-outbound-ack-conflict-replay' }, {
+        type: 'receipt',
+        payload: {
             msgId: message.id.msgId,
             originPeerId: 'sender',
             expectedRecipientPeerIds: ['receiver'],
@@ -353,7 +356,7 @@ function toCompleteServerReceipt(message: ALMessage, nowMs: number): ALMessage {
             phase: 'complete',
             observedAtEpochMs: nowMs
         }
-    );
+    });
 }
 
 function toDeliveredAck(message: ALMessage, nowMs: number): ALMessage {

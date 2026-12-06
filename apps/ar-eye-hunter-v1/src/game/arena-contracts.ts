@@ -1,6 +1,5 @@
 import type {
     ArenaEvent,
-    ArenaSnapshot,
     EyeAttackAccepted,
     GAME_PROTOCOL,
     MatchEndedAccepted,
@@ -69,26 +68,11 @@ export interface RtcLaneStatus {
     readonly notReadyPeers: number;
 }
 
-export interface ArenaFxEvent {
-    readonly id: string;
-    readonly kind: 'tracer' | 'impact' | 'shockwave' | 'dash';
-    readonly origin?: Vec3Tuple;
-    readonly direction?: Vec3Tuple;
-    readonly position?: Vec3Tuple;
-    readonly color: string;
-    readonly sentAtEpochMs: number;
-}
-
 export type GameRealtimeMessage =
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
         kind: 'player-pose';
         pose: PlayerPose;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
-        kind: 'player-shot';
-        shot: ShotIntent;
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
@@ -159,8 +143,8 @@ export type GameRealtimeMessage =
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
-        kind: 'director-player-state';
-        pose: PlayerPose;
+        kind: 'director-pose-frame';
+        poses: readonly PlayerPose[];
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
@@ -171,45 +155,14 @@ export type GameRealtimeMessage =
         protocol: typeof GAME_PROTOCOL;
         kind: 'arena-event';
         event: ArenaEvent;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
-        kind: 'director-arena-snapshot';
-        snapshot: ArenaSnapshot;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
-        kind: 'ai-director-proposal';
-        proposal: AiDirectorProposal;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
-        kind: 'fx-event';
-        event: ArenaFxEvent;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
-        kind: 'director-heartbeat';
-        sessionId: string;
-        sentAtEpochMs: number;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
-        kind: 'director-state-snapshot';
-        players: readonly PlayerPose[];
-        sentAtEpochMs: number;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
-        kind: 'director-sync-request';
-        sessionId: string;
-        sentAtEpochMs: number;
     }>;
 
 export type ArenaMatchLifecycleMessage = Extract<
     GameRealtimeMessage,
     Readonly<{ kind: 'director-match-started' | 'director-match-ended'; }>
 >;
+
+export type ArenaDirectorPoseFrame = Extract<GameRealtimeMessage, Readonly<{ kind: 'director-pose-frame'; }>>;
 
 export interface RemotePlayer {
     readonly pose: PlayerPose;

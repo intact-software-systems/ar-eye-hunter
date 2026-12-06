@@ -13,12 +13,30 @@ export function toALOutboundSentPositionKey(namespace: string, trackKey: string,
     return `${namespace}:sent-position:${JSON.stringify([trackKey, recipientPeerId])}`;
 }
 
+/** The start every `sent-position` key of one track shares and no key of another track does. */
+export function toALOutboundSentPositionTrackPrefix(namespace: string, trackKey: string): string {
+    return `${namespace}:sent-position:${JSON.stringify([trackKey]).slice(0, -1)},`;
+}
+
+/** The recipient a `sent-position` key of one track names; undefined for a key of another track or family. */
+export function decodeALOutboundSentPositionRecipient(
+    namespace: string,
+    trackKey: string,
+    key: string
+): string | undefined {
+    const prefix = toALOutboundSentPositionTrackPrefix(namespace, trackKey);
+    const recipientPeerId = key.startsWith(prefix) ? decodeJsonString(key.slice(prefix.length, -1)) : undefined;
+    return recipientPeerId !== undefined && toALOutboundSentPositionKey(namespace, trackKey, recipientPeerId) === key
+        ? recipientPeerId
+        : undefined;
+}
+
 /**
  * The sequences carriers of the session sent one track to an audience they did not record (a WS leg hands its
- * audience to the server) and no receipt has named yet; written beside the shared head under its own guard.
+ * audience to the server) whose ordering report has not landed; written beside the shared head under its own guard.
  */
 export function toALOutboundRoomSentFloorKey(namespace: string, trackKey: string): string {
-    return `${namespace}:room-sent-floor:${trackKey}`;
+    return `${namespace}:pending-report-floor:${trackKey}`;
 }
 
 /** The message the outbound admitted at one sequence of one track. */
@@ -49,6 +67,19 @@ export function decodeALOutboundOrderingMessageKey(
     return position !== undefined && toALOutboundOrderingMessageKey(namespace, position.trackKey, position.seq) === key
         ? position
         : undefined;
+}
+
+function decodeJsonString(text: string): string | undefined {
+    try {
+        return decodeString(JSON.parse(text));
+    }
+    catch {
+        return undefined;
+    }
+}
+
+function decodeString(value: unknown): string | undefined {
+    return typeof value === 'string' ? value : undefined;
 }
 
 function toOrderingMessagePosition(tupleText: string): ALOutboundOrderingPosition | undefined {

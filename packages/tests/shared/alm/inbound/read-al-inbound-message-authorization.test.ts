@@ -8,7 +8,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
     newALAckControlMessage,
     newALNackControlMessage,
-    newALReceiptControlMessage
+    newALServerControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { readALInboundMessageAuthorization, toALInboundReceiver } from '@shared/alm/inbound/read-al-inbound-message-authorization.ts';
@@ -202,23 +202,44 @@ describe('inbound control addressing', () => {
 
     it.each(
         [
-            { kind: 'ws-client', peerId: 'server', authenticatedScope: { applicationId: 'app', workspaceId: 'workspace' } },
-            { kind: 'rtc-peer', peerId: 'server' }
+            ['receipt', 'ws-client'],
+            ['receipt', 'rtc-peer'],
+            ['ordering-report', 'ws-client'],
+            ['ordering-report', 'rtc-peer']
         ] as const
-    )('refuses a receipt from a $kind source as a typed rejection', async (source) => {
-        const authorization = await readALInboundMessageAuthorization(createServerReceipt(), source, toALInboundReceiver('origin', undefined, undefined));
+    )('refuses a %s from a %s source as a typed rejection', async (type, kind) => {
+        const source: ALInboundMessageRuntime.Source = kind === 'ws-client' ? toWsClientSource('server') : { kind, peerId: 'server' };
 
-        expect(authorization.left).toEqual({ code: 'unauthorized', message: 'AL receipt control comes only from the trusted server' });
+        const authorization = await readALInboundMessageAuthorization(createServerControl(type), source, toALInboundReceiver('origin', undefined, undefined));
+
+        expect(authorization.left).toEqual({ code: 'unauthorized', message: `AL ${type} control comes only from the trusted server` });
     });
 
-    it('accepts a receipt addressed to this origin from the trusted server', async () => {
+    it.each(['receipt', 'ordering-report'] as const)('accepts a %s addressed to this origin from the trusted server', async (type) => {
+        const control = createServerControl(type);
+
+        const authorization = await readALInboundMessageAuthorization(control, { kind: 'trusted-server' }, toALInboundReceiver('origin', undefined, undefined));
+
+        expect(authorization.right).toBe(control);
+    });
+
+    // #1005 leaves a room send's origin to its proof, so an RTC relay may pass a room send under another sender. A
+    // server control dressed as a frozen room send is still no room member's to relay: it is refused, never admitted.
+    it.each(['receipt', 'ordering-report'] as const)('refuses a %s an RTC relay passes as a frozen room send', async (type) => {
+        const room = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
+        const control: ALMessage = {
+            ...createServerControl(type),
+            targets: { mode: 'multicast', groupRef: room, recipientPeerIds: ['origin'], snapshotVersion: 3 }
+        };
+
         const authorization = await readALInboundMessageAuthorization(
-            createServerReceipt(),
-            { kind: 'trusted-server' },
+            control,
+            { kind: 'rtc-peer', peerId: 'relay' },
             toALInboundReceiver('origin', undefined, undefined)
         );
 
-        expect(authorization.left).toBeUndefined();
+        expect(authorization.right).toBeUndefined();
+        expect(authorization.left?.code).toBe('malformed');
     });
 });
 
@@ -338,10 +359,25 @@ function createGapNack(fromPeerId: string): ALMessage {
     );
 }
 
-function createServerReceipt(): ALMessage {
-    return newALReceiptControlMessage(
-        { v: 4, msgId: 'receipt-1', senderId: 'server', ts: 1, traceId: 'trace-read-al-inbound-message-authorization' },
-        {
+function createServerControl(type: 'receipt' | 'ordering-report'): ALMessage {
+    const id = { v: 4, msgId: `${type}-1`, senderId: 'server', ts: 1, traceId: 'trace-read-al-inbound-message-authorization' } as const;
+    if (type === 'ordering-report') {
+        return newALServerControlMessage(id, {
+            type,
+            payload: {
+                msgId: 'message-1',
+                originPeerId: 'origin',
+                orderingKey: 'game-1',
+                seq: 2,
+                audiencePeerIds: ['recipient', 'left-out'],
+                droppedPeerIds: ['left-out'],
+                observedAtEpochMs: 1
+            }
+        });
+    }
+    return newALServerControlMessage(id, {
+        type,
+        payload: {
             msgId: 'message-1',
             originPeerId: 'origin',
             expectedRecipientPeerIds: ['recipient'],
@@ -351,5 +387,5 @@ function createServerReceipt(): ALMessage {
             phase: 'admitted',
             observedAtEpochMs: 1
         }
-    );
+    });
 }

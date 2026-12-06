@@ -110,10 +110,14 @@ export function decodeGroupMoveParty(value: unknown): GroupMoveParty {
 
 export function moveIdentifier(value: unknown): string {
     requireString(value, 'Group move identifier or credential');
-    if (value.length > 256) {
+    if (!isGroupMoveIdentifier(value)) {
         throw new TypeError('Group move identifier or credential exceeds 256 characters');
     }
     return value;
+}
+
+export function isGroupMoveIdentifier(value: string): boolean {
+    return value.length <= 256;
 }
 
 function decodeParticipant(value: unknown): GroupMoveParticipant {

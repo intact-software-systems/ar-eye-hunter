@@ -3,23 +3,19 @@ import type { ALMessageRejection } from '../../../al-contracts/al-message-persis
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../al-runtime-state-stores.ts';
 import { computeALReceiptRetentionExpiryMs } from '../../delivery/compute-al-receipt-retention-expiry-ms.ts';
-import {
-    toALOutboundSentPositionMutations,
-    type ALOutboundAdmissionMutation
-} from '../admission/al-outbound-admission-mutations.ts';
+import type { ALOutboundAdmissionMutation } from '../admission/al-outbound-admission-mutations.ts';
 import type {
     ALOutboundMessageVersion,
-    ALOutboundReceiptTrackPositions,
     ALOutboundVersionedClientRecord
 } from '../admission/al-outbound-admission-store.ts';
 import type { ALStoredOutboundMessage } from '../admission/al-outbound-admission-validation.ts';
-import { computeALOutboundRoomSentFloorReceipt } from '../admission/sequencing/al-outbound-room-sent-floor.ts';
 import type { ALOutboundSettlementFact } from '../al-outbound-message-runtime.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import {
     isALOutboundReceiptComplete,
     toALOutboundAcknowledgementFact
 } from '../transition-al-outbound-pending-ack.ts';
+import { toALOutboundStandingRefusals } from './to-al-outbound-receipt-classes.ts';
 
 /** What one origin holds about the message a receipt names, read in one session. */
 export interface ALOutboundReceiptAdmissionSurface {
@@ -29,11 +25,6 @@ export interface ALOutboundReceiptAdmissionSurface {
     readonly firstHopWait: ALOutboundFirstHopWaitSnapshot | undefined;
     readonly clientRecord: ALOutboundVersionedClientRecord | undefined;
     readonly messageVersion: ALOutboundMessageVersion | undefined;
-    /**
-     * Read only for an `admitted` receipt, the one phase carrying the audience the server routed, of a sequenced
-     * message at a pair whose session's pairs share its heads; undefined otherwise.
-     */
-    readonly trackPositions: ALOutboundReceiptTrackPositions | undefined;
 }
 
 export interface ALOutboundReceiptAdmissionRead extends ALOutboundReceiptAdmissionSurface {
@@ -60,7 +51,10 @@ export interface ALOutboundReceiptAdmissionCandidate {
  * A receipt answers against the row an earlier receipt left, or, when none has, against the message
  * the origin sent: a terminal receipt may overtake its `admitted` one. It replaces the expected set with
  * the server's frozen audience and adds the recipients it confirmed, and those it records outside the
- * audience, to those already counted.
+ * audience, to those already counted. A server's receipt carries no refused list: the row keeps the refusals it
+ * holds of recipients still expected and unconfirmed, which only the WS server's own row has, from its sessions'
+ * NACKs. A WS client's row refuses nobody, so on `ws` an origin's `refusedRecipientPeerIds` is always empty, and a
+ * session's refusal reaches it only as `timed-out` at the message deadline.
  */
 export function computeALOutboundReceiptAdmission(
     read: ALOutboundReceiptAdmissionRead
@@ -72,15 +66,16 @@ export function computeALOutboundReceiptAdmission(
     const expected = read.receipt.expectedRecipientPeerIds;
     const acked = new Set([...current.ackedPeerIds, ...read.receipt.confirmedRecipientPeerIds]);
     const outside = new Set([...current.outsideAudiencePeerIds, ...read.receipt.outsideAudienceRecipientPeerIds]);
+    const peers = {
+        expectedPeerIds: expected,
+        ackedPeerIds: expected.filter((peerId) => acked.has(peerId)),
+        outsideAudiencePeerIds: expected.filter((peerId) => outside.has(peerId)),
+        refusedPeers: current.refusedPeers
+    };
     return {
         read,
         write: {
-            value: {
-                ...current,
-                expectedPeerIds: expected,
-                ackedPeerIds: expected.filter((peerId) => acked.has(peerId)),
-                outsideAudiencePeerIds: expected.filter((peerId) => outside.has(peerId))
-            },
+            value: { ...current, ...peers, refusedPeers: toALOutboundStandingRefusals(peers) },
             expireAtTimestamp: computeALReceiptRetentionExpiryMs(current.deadlineAtMs)
         }
     };
@@ -123,31 +118,6 @@ export function toALOutboundReceiptMutation(
         snapshot: write.value,
         expireAtTimestamp: write.expireAtTimestamp
     };
-}
-
-/**
- * The shared-head rows the receipt's commit writes beside its receipt row: each recipient the server sent the
- * sequence, moved to it as a recording admission moves its own and never back, and a room-wide sent position that
- * waited on this receipt no longer waiting, so the other carrier pair reads those recipients at their rows. A receipt
- * speaks only for its own sequence, so a floor that does not wait on it is left as it is.
- */
-export function toALOutboundReceiptTrackMutations(
-    track: ALOutboundReceiptTrackPositions | undefined,
-    write: ALOutboundReceiptWrite
-): readonly ALOutboundAdmissionMutation[] {
-    if (track === undefined) {
-        return [];
-    }
-    const { trackKey, seq } = track.positions;
-    const observed = track.roomFloor;
-    const value = observed === undefined ? undefined : computeALOutboundRoomSentFloorReceipt(observed, seq);
-    const expireAtTimestamp = write.value.deadlineAtMs;
-    return [
-        ...toALOutboundSentPositionMutations(track.positions, expireAtTimestamp, 'ordering-head'),
-        ...(value === undefined
-            ? []
-            : [{ kind: 'set-room-sent-floor', trackKey, observed, value, expireAtTimestamp } as const])
-    ];
 }
 
 /** A `timed-out` aggregate, or a receipt that confirms every recipient, is the message's terminal settlement. */
@@ -196,6 +166,7 @@ function toTrackedReceipt(read: ALOutboundReceiptAdmissionRead): ALOutboundPendi
         expectedPeerIds: [],
         ackedPeerIds: [],
         outsideAudiencePeerIds: [],
+        refusedPeers: [],
         timeoutMs: tracking.timeoutMs,
         maxAttempts: tracking.maxAttempts,
         attempts: 0,

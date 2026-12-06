@@ -20,7 +20,7 @@ export async function writeTopologyConfigMutation(
     input: WriteTopologyConfigMutationInput
 ): Promise<GroupTopologyConfigMutationReceipt> {
     for (const write of input.computed.runtimeWrites) {
-        await executeTopologyConfigRuntimeWrite(input.transaction, write);
+        await writeTopologyConfigRuntimeState(input.transaction, write);
     }
     if (input.computed.outcome === 'write') {
         await input.outboxWriter.write(input.transaction, input.computed.outboxWrite);
@@ -28,7 +28,7 @@ export async function writeTopologyConfigMutation(
     return input.computed.receipt;
 }
 
-async function executeTopologyConfigRuntimeWrite(
+async function writeTopologyConfigRuntimeState(
     transaction: PSqlSql,
     write: TopologyConfigRuntimeWrite
 ): Promise<void> {

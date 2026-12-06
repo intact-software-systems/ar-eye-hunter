@@ -9,6 +9,7 @@ import {
 
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
 import {
     newALAckControlMessage,
     newALNackControlMessage,
@@ -140,6 +141,7 @@ describe('outbound control version candidate', () => {
                 expectedPeerIds: ['peer-1'],
                 ackedPeerIds: [],
                 outsideAudiencePeerIds: [],
+                refusedPeers: [],
                 timeoutMs: 2_000,
                 maxAttempts: 3,
                 attempts: 3,
@@ -317,7 +319,7 @@ function freezeValues<T>(value: T): T {
 
 function parsePeerControl(control: ALMessage): ALPeerControlMessage {
     const parsed = parseALControlMessage(control);
-    if (parsed === undefined || parsed.type === 'receipt') {
+    if (parsed === undefined || isALServerControlMessage(parsed)) {
         throw new Error('Expected a peer control message');
     }
     return parsed;

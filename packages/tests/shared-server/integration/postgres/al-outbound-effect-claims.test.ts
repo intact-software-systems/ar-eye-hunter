@@ -56,7 +56,7 @@ describe('Postgres AL outbound effect claims', () => {
                 }],
                 endedTimeoutEffectIds: []
             });
-            const input = { maxCount: 1, observedEntries: undefined };
+            const input = { maxCount: 1, observedEntries: undefined, heldTypes: new Set<string>() };
             const results = await Promise.allSettled([first.port.claim(input), second.port.claim(input)]);
             const claimed = results.flatMap((result) => {
                 if (result.status === 'rejected') {

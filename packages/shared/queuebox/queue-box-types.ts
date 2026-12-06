@@ -28,11 +28,11 @@ export namespace ResourceInboxWorkPage {
 
     /**
      * `key` pages a type and status in the store's own order, resumed by cursor. `due` reads the type and status's
-     * earliest live rows in due order, due yet or not, and answers `nextCursor: null`; a `due` request that carries a
-     * cursor is a programmer error and is refused. Where a row without a next time falls among dated rows is the
-     * store's own (`resource-inbox-claim-order.ts`): IndexedDB places a pending one at its creation instant
-     * (`compareResourceEntriesByDue`). A status whose rows carry no next time, such as RESERVED, reads in the store's
-     * own order.
+     * earliest live rows in due order, due yet or not, as far as its bound of expired rows (`expiredBoundDueTs`), and
+     * answers `nextCursor: null`; a `due` request that carries a cursor is a programmer error and is refused. Where a
+     * row without a next time falls among dated rows is the store's own (`resource-inbox-claim-order.ts`): IndexedDB
+     * places a pending one at its creation instant (`compareResourceEntriesByDue`). A status whose rows carry no next
+     * time, such as RESERVED, reads in the store's own order.
      */
     export type Order = 'key' | 'due';
 
@@ -54,6 +54,15 @@ export interface ResourceInboxWorkPage {
     readonly entries: readonly ResourceEntry[];
     /** A full page may require one final empty read to discover the end. */
     readonly nextCursor: ResourceInboxWorkPage.Cursor | null;
+    /**
+     * Set when a `due` page of NEW or RETRY rows stopped at its bound of expired rows
+     * (`resource-inbox-claim-order.ts`) before it was full: the due instant of the row it stopped at. The page shows
+     * no row behind it, none of which is due earlier, and a claim removes the expired rows in the way once they are
+     * due, so a reader takes the instant as the earliest time the type and status may hold work the page did not
+     * show, and reads again then. Null when the page did not stop there: always on a `key` page, on a page of
+     * another status and on PostgreSQL.
+     */
+    readonly expiredBoundDueTs: Temporal.Instant | null;
 }
 
 export interface ResourceInboxReservationOptions {
@@ -80,7 +89,7 @@ export type ResourceInboxFairnessReservationInput =
 export interface ResourceInboxFinalizationReservationOptions {
     /** Absent permits every topic; an empty set permits none. */
     readonly allowedTopicIds?: ReadonlySet<string>;
-    readonly processingAttempts: number;
+    readonly maxAttempts: number;
     readonly maxToReserve: number;
     readonly staleAfterMs: number;
 }
@@ -308,8 +317,8 @@ export function toSaturatedResourceInboxFairnessScanBudget(
 export function toResourceInboxFinalizationReservationOptions(
     input: ResourceInboxFinalizationReservationOptions
 ): ResourceInboxFinalizationReservationOptions {
-    if (!Number.isSafeInteger(input.processingAttempts) || input.processingAttempts < 1) {
-        throw new Error('processingAttempts must be a positive safe integer');
+    if (!Number.isSafeInteger(input.maxAttempts) || input.maxAttempts < 1) {
+        throw new Error('maxAttempts must be a positive safe integer');
     }
     if (!Number.isSafeInteger(input.maxToReserve) || input.maxToReserve < 0) {
         throw new Error('maxToReserve must be a non-negative safe integer');
@@ -472,4 +481,11 @@ export interface QueueBoxResourceEntryRepository
      * the price of one contract.
      */
     readWorkPages(requests: readonly ResourceInboxWorkPage.Request[]): Promise<readonly ResourceInboxWorkPage[]>;
+
+    /**
+     * Whether the clock this queue's own expiry removes rows on has reached `expiryTs`, so a row expiring then may be
+     * gone while the caller's clock still reads it live. SQL answers from the database's clock, the one its expiry
+     * sweep deletes on, in one autocommit statement; the other stores answer from the clock they evict on.
+     */
+    readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean>;
 }

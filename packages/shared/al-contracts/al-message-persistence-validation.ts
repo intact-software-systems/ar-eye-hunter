@@ -23,8 +23,9 @@ import {
 } from './al-message-resource-limits.ts';
 import { decodeALTraceId } from './trace/al-trace-id.ts';
 
+/** `capacity`: the WS server's capacity gates refused it, and its sender reads an `overloaded` NACK. */
 export interface ALMessageRejection {
-    readonly code: 'malformed' | 'oversized' | 'unauthorized' | 'unsupported';
+    readonly code: 'malformed' | 'oversized' | 'unauthorized' | 'unsupported' | 'capacity';
     readonly message: string;
 }
 
@@ -190,13 +191,22 @@ function assertRoutingSections(message: PersistedALRecord): void {
 function assertDeliverySections(message: PersistedALRecord): void {
     if (message.ordering !== undefined) {
         const section = requirePersistedALRecord(message.ordering, 'ordering');
-        requirePersistedALFields(section, ['orderingKey', 'epoch', 'seq', 'priorSeqByRecipient'], []);
+        requirePersistedALFields(section, [
+            'orderingKey',
+            'epoch',
+            'seq',
+            'priorSeqByRecipient',
+            'originPriorSeqByRecipient',
+            'carrierPriorSeq',
+            'reportAudience'
+        ], []);
         requireOptionalPersistedALNonEmptyString(section.orderingKey, 'ordering key');
         requireOptionalPersistedALSafeInteger(section.epoch, 0, 'ordering epoch');
         requireOptionalPersistedALSafeInteger(section.seq, 0, 'ordering sequence');
         if (section.priorSeqByRecipient !== undefined) {
             assertPriorSeqRecord(section.priorSeqByRecipient);
         }
+        assertOriginOrderingFields(section);
     }
     if (message.delivery !== undefined) {
         assertPersistedALDelivery(message.delivery);
@@ -212,6 +222,39 @@ function assertPriorSeqRecord(value: PersistedALValue): void {
     for (const recipientPeerId of Object.keys(record)) {
         requirePersistedALNonEmptyString(recipientPeerId, 'ordering prior sequence recipient');
         requirePersistedALSafeInteger(record[recipientPeerId], 0, 'ordering prior sequence');
+    }
+}
+
+/**
+ * The origin's word to the WS server: its record and carrier prior, stated together, each naming sequences below the
+ * copy's own, so neither stands without it; and its ask for the dequeue's audience report, which stands only beside
+ * them.
+ */
+function assertOriginOrderingFields(section: PersistedALRecord): void {
+    const { seq, originPriorSeqByRecipient, carrierPriorSeq, reportAudience } = section;
+    if (reportAudience !== undefined && reportAudience !== true) {
+        throw new TypeError('Persisted AL origin ordering asks for its audience report with true or not at all');
+    }
+    if (originPriorSeqByRecipient === undefined && carrierPriorSeq === undefined) {
+        if (reportAudience !== undefined) {
+            throw new TypeError('Persisted AL origin ordering asks for its audience report only beside its word');
+        }
+        return;
+    }
+    if (originPriorSeqByRecipient === undefined || carrierPriorSeq === undefined) {
+        throw new TypeError('Persisted AL origin ordering states its record and carrier prior together');
+    }
+    requirePersistedALSafeInteger(seq, 0, 'ordering sequence');
+    assertPriorSeqRecord(originPriorSeqByRecipient);
+    requirePriorSeqsBelow(Object.values(requirePersistedALRecord(originPriorSeqByRecipient, 'origin record')), seq);
+    requirePersistedALSafeInteger(carrierPriorSeq, 0, 'carrier prior sequence');
+    requirePriorSeqsBelow([carrierPriorSeq], seq);
+}
+
+/** Called on values already checked as safe integers. */
+function requirePriorSeqsBelow(priorSeqs: readonly PersistedALValue[], seq: PersistedALValue): void {
+    if (priorSeqs.some((priorSeq) => typeof priorSeq !== 'number' || typeof seq !== 'number' || priorSeq >= seq)) {
+        throw new TypeError('Persisted AL origin prior sequence is not below its copy sequence');
     }
 }
 

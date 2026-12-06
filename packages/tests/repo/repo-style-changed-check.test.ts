@@ -432,7 +432,7 @@ describe('changed repository style checker', () => {
         writeFixture(fixture, 'apps/example/BadTwo.ts', '');
         commitAll(fixture, 'add another invalid filename');
 
-        const result = executeChecker(fixture, 'HEAD^', 'HEAD');
+        const result = spawnChecker(fixture, 'HEAD^', 'HEAD');
 
         expect(result.status).toBe(1);
         expect(result.stdout).toContain('layout.filename-style');
@@ -448,7 +448,7 @@ describe('changed repository style checker', () => {
         writeFixture(fixture, 'apps/example/feature-21.ts', '');
         commitAll(fixture, 'increase directory density');
 
-        const result = executeChecker(fixture, 'HEAD^', 'HEAD');
+        const result = spawnChecker(fixture, 'HEAD^', 'HEAD');
 
         expect(result.status).toBe(1);
         expect(result.stdout).toContain('layout.directory-density');
@@ -466,7 +466,7 @@ describe('changed repository style checker', () => {
         runGit(fixture, ['mv', 'apps/example/alpha-4.ts', 'apps/example/beta-4.ts']);
         commitAll(fixture, 'move one file between feature prefixes');
 
-        const result = executeChecker(fixture, 'HEAD^', 'HEAD');
+        const result = spawnChecker(fixture, 'HEAD^', 'HEAD');
 
         expect(result.status, result.stdout).toBe(1);
         expect(result.stdout).toContain('layout.feature-prefix-cluster');
@@ -518,7 +518,7 @@ describe('changed repository style checker', () => {
         });
         commitAll(fixture, 'base');
 
-        const result = executeChecker(fixture, 'missing-base');
+        const result = spawnChecker(fixture, 'missing-base');
 
         expect(result.status).toBe(2);
         expect(`${result.stdout}${result.stderr}`).toContain('Could not resolve base reference');
@@ -532,7 +532,7 @@ describe('changed repository style checker', () => {
         writeFixture(fixture, 'apps/example/feature.ts', wideInputSource(0));
         commitAll(fixture, 'introduce finding');
 
-        const result = executeChecker(fixture, 'HEAD^', 'HEAD');
+        const result = spawnChecker(fixture, 'HEAD^', 'HEAD');
 
         expect(result.status).toBe(1);
         expect(result.stdout).toContain('has 4 parameters');
@@ -547,7 +547,7 @@ describe('changed repository style checker', () => {
         commitAll(fixture, 'introduce finding');
         writeFixture(fixture, 'apps/example/feature.ts', 'export const dirtyValue = true;\n');
 
-        const result = executeChecker(fixture, 'HEAD^', 'HEAD');
+        const result = spawnChecker(fixture, 'HEAD^', 'HEAD');
 
         expect(result.status).toBe(1);
         expect(result.stdout).toContain('has 4 parameters');
@@ -561,7 +561,7 @@ describe('changed repository style checker', () => {
         writeFixture(fixture, 'plans/large-plan.md', `${'unknown guidance\n'.repeat(500)}`);
         commitAll(fixture, 'add documentation');
 
-        const result = executeChecker(fixture, 'HEAD^', 'HEAD');
+        const result = spawnChecker(fixture, 'HEAD^', 'HEAD');
 
         expect(result.status).toBe(0);
         expect(result.stdout).toContain('PASS: no new repository style findings');
@@ -598,10 +598,10 @@ function commitAll(fixtureRoot: string, message: string): void {
 }
 
 function runChangedChecker(fixtureRoot: string) {
-    return executeChecker(fixtureRoot, 'HEAD');
+    return spawnChecker(fixtureRoot, 'HEAD');
 }
 
-function executeChecker(fixtureRoot: string, ...args: string[]) {
+function spawnChecker(fixtureRoot: string, ...args: string[]) {
     return spawnSync(process.execPath, [checkerPath, ...args], {
         cwd: fixtureRoot,
         encoding: 'utf8'
@@ -666,11 +666,11 @@ function concreteNavigationRegistrationSource(): string {
     return [
         'type Handler = () => void;',
         'interface AppInboxHandlerRegistry {',
-        '  registerHandler(input: { readonly type: string; readonly handle: Handler }): void;',
+        '  registerHandler(input: { readonly type: string; readonly writeQueuedCommand: Handler }): void;',
         '}',
         'declare const registry: AppInboxHandlerRegistry;',
         'function handleGroupUpdate(): void {}',
-        'registry.registerHandler({ type: \'GROUP_UPDATE\', handle: handleGroupUpdate });'
+        'registry.registerHandler({ type: \'GROUP_UPDATE\', writeQueuedCommand: handleGroupUpdate });'
     ].join('\n');
 }
 
@@ -678,12 +678,12 @@ function indirectNavigationRegistrationSource(): string {
     return [
         'type Handler = () => void;',
         'interface AppInboxHandlerRegistry {',
-        '  registerHandler(input: { readonly type: string; readonly handle: Handler }): void;',
+        '  registerHandler(input: { readonly type: string; readonly writeQueuedCommand: Handler }): void;',
         '}',
         'declare const registry: AppInboxHandlerRegistry;',
         'function handleGroupUpdate(): void {}',
         'for (const type of [\'GROUP_UPDATE\']) {',
-        '  registry.registerHandler({ type, handle: handleGroupUpdate });',
+        '  registry.registerHandler({ type, writeQueuedCommand: handleGroupUpdate });',
         '}'
     ].join('\n');
 }
@@ -694,7 +694,7 @@ function interfacePivotRegistrationSource(): string {
         'interface MutationResult { readonly value: string; }',
         'type Handler = (input: MutationInput) => Promise<MutationResult>;',
         'interface AppInboxHandlerRegistry {',
-        '  registerHandler(input: { readonly type: string; readonly handle: Handler }): void;',
+        '  registerHandler(input: { readonly type: string; readonly writeQueuedCommand: Handler }): void;',
         '}',
         'interface GroupMutationService {',
         '  compute(input: MutationInput): Promise<MutationResult>;',
@@ -708,7 +708,7 @@ function interfacePivotRegistrationSource(): string {
         'async function handleGroupUpdate(input: MutationInput): Promise<MutationResult> {',
         '  return service.compute(input);',
         '}',
-        'registry.registerHandler({ type: \'GROUP_UPDATE\', handle: handleGroupUpdate });'
+        'registry.registerHandler({ type: \'GROUP_UPDATE\', writeQueuedCommand: handleGroupUpdate });'
     ].join('\n');
 }
 

@@ -36,7 +36,7 @@ export function registerGroupSessionRoutes(app: Hono, dependencies: GroupStateRo
                 groupRef: { ...scope, groupId },
                 principalId: authSession.clientId
             });
-            await dependencies.processGroupAppInbox(
+            await dependencies.writeGroupAppInbox(
                 authSession,
                 toGroupStateCommand({
                     operation: 'change-group-session',

@@ -37,7 +37,7 @@ class CapturedRtcSignaling implements QRtcSignalingSender {
         if (message.signalType === 'IceCandidate') {
             const peer = this.peers.get(message.toId);
             if (peer) {
-                await peer.handleSignal(message);
+                await peer.receiveSignal(message);
             }
             return;
         }
@@ -110,7 +110,7 @@ class NativeRtcPair {
     async readAnswer(signal: AbortSignal): Promise<Extract<QRtcSignal, { signalType: 'Answer'; }>> {
         const offer = await this.signaling.readDescription('Offer', signal);
         signal.throwIfAborted();
-        await this.right.handleSignal(offer);
+        await this.right.receiveSignal(offer);
         signal.throwIfAborted();
         return await this.signaling.readDescription('Answer', signal);
     }
@@ -202,13 +202,13 @@ async function observeAnswerCorrelation(
     const currentAnswer = await current.readAnswer(signal);
     const currentOffer = await current.signaling.readDescription('Offer', signal);
     if (oldAnswer) {
-        await current.left.handleSignal(oldAnswer);
+        await current.left.receiveSignal(oldAnswer);
         signal.throwIfAborted();
     }
     const signalingAfterOldAnswer = current.left.status.pc?.signalingState;
     const oldDescriptionSelected = oldAnswer !== undefined &&
         current.left.status.pc?.remoteDescription?.type === 'answer';
-    await current.left.handleSignal(currentAnswer);
+    await current.left.receiveSignal(currentAnswer);
     signal.throwIfAborted();
     const signalingAfterCurrentAnswer = current.left.status.pc?.signalingState;
     await current.writePayload(signal);

@@ -61,7 +61,7 @@ export class ViewWatchService {
             materialize: (command) => command,
             encodeResult: (result) => ({ ...result }),
             decodeResult: decodeViewWatchResult,
-            handle: (command, context) => this.changeWatch(command, context)
+            writeQueuedCommand: (command, context) => this.changeWatch(command, context)
         });
     }
 

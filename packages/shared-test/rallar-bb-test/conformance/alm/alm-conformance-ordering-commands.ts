@@ -1,4 +1,7 @@
 import { AL_CONTROL_NACK_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
+import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
+
+import type { BlackBoxRallarRecipientPeer } from '../../../black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
 
 import type { RallarBlackBoxTestCommand } from '../../rallar-black-box-test-contracts.ts';
 
@@ -23,8 +26,14 @@ export interface AlmConformanceOrderedSendOptions {
     readonly orderingKey?: string;
     /** Absent, the browser's default lifetime. */
     readonly ttlMs?: number;
+    /** Absent, the send stays volatile. */
+    readonly durability?: Exclude<ALDurabilityAlgo, 'volatile'>;
+    /** Absent, at least once; a best-effort send is the one a congested carrier refuses at admission (D185). */
+    readonly reliability?: 'best-effort';
     /** Absent, the send's lifetime bounds its command, or the non-expiring send budget when it states none. */
     readonly commandTimeoutMs?: number;
+    /** The room's lane roles the send skips; absent, it addresses the whole room. */
+    readonly exceptPeers?: readonly BlackBoxRallarRecipientPeer[];
 }
 
 /** One at-least-once send on the scenario's ordering key, admitted; the sequence names the send and its payload. */
@@ -33,20 +42,26 @@ export function toOrderedSendCommands(
     seq: number,
     options?: AlmConformanceOrderedSendOptions
 ): readonly RallarBlackBoxTestCommand[] {
-    return [
-        toSendCommand({
-            ...sender,
-            index: seq,
-            payload: { marker: sender.scenarioId, seq },
-            delivery: {
-                reliability: 'at-least-once',
-                orderingKey: toOrderingKey(sender),
-                seq,
-                ...options
-            }
-        }),
-        ...toAdmissionCommands({ ...sender, index: seq })
-    ];
+    return [toOrderedSendCommand(sender, seq, options), ...toAdmissionCommands({ ...sender, index: seq })];
+}
+
+/** The send of {@link toOrderedSendCommands} alone, for a cell whose next step must follow it at once. */
+export function toOrderedSendCommand(
+    sender: AlmConformanceStepInput,
+    seq: number,
+    options?: AlmConformanceOrderedSendOptions
+): RallarBlackBoxTestCommand {
+    return toSendCommand({
+        ...sender,
+        index: seq,
+        payload: { marker: sender.scenarioId, seq },
+        delivery: {
+            reliability: 'at-least-once',
+            orderingKey: toOrderingKey(sender),
+            seq,
+            ...options
+        }
+    });
 }
 
 /**

@@ -42,10 +42,10 @@ const TOPOLOGY_MUTATION_CASES = [
 ] as const;
 
 test('topology mutations expose only path-owned request identities', async () => {
-    const calls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const calls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const app = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             calls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -217,11 +217,11 @@ test('topology writes require group manager or platform admin auth', async () =>
     );
     assert.equal(memberDenied.status, 403);
 
-    const ownerCalls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const ownerCalls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const ownerApp = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             ownerCalls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -244,12 +244,12 @@ test('topology writes require group manager or platform admin auth', async () =>
         config: toCanonicalGroupTopologyConfigPatch({ topologyKind: 'tree' })
     });
 
-    const adminCalls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const adminCalls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const adminApp = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('platform-admin', 'admin-session'),
         adminClientIds: ['platform-admin'],
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             adminCalls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -275,13 +275,13 @@ test('topology writes require group manager or platform admin auth', async () =>
 
 test('all topology mutation routes submit complete AppInbox commands', async () => {
     const appInboxCommands: Array<{
-        authority: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[0];
-        enqueue: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1];
+        authority: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[0];
+        enqueue: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1];
     }> = [];
     const app = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: (authority, enqueue) => {
+        writeTopologyAppInbox: (authority, enqueue) => {
             appInboxCommands.push({ authority, enqueue });
             return createTopologyAppInboxResult(enqueue);
         }
@@ -369,7 +369,7 @@ test('topology AppInbox reservations preserve scoped target components', async (
         const app = createRouteApp({
             group: createGroupSnapshot(ref.groupId, ['owner'], ref),
             session: createIssuedSession('owner', 'owner-session'),
-            processTopologyAppInbox: (_authority, reservation) => {
+            writeTopologyAppInbox: (_authority, reservation) => {
                 contexts.push({
                     callerId: reservation.callerId,
                     groupRef: reservation.groupRef
@@ -406,11 +406,11 @@ test('topology AppInbox reservations preserve scoped target components', async (
 test(
     'topology mutations return after commit while explicit reconfigure forwards options',
     async () => {
-        const calls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+        const calls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
         const app = createRouteApp({
             group: createGroupSnapshot('room-1', ['owner']),
             session: createIssuedSession('owner', 'owner-session'),
-            processTopologyAppInbox: (_authority, reservation) => {
+            writeTopologyAppInbox: (_authority, reservation) => {
                 calls.push(reservation);
                 return createTopologyAppInboxResult(reservation);
             }
@@ -479,11 +479,11 @@ test(
 );
 
 test('all noncanonical topology mutation paths return 404 without enqueue', async () => {
-    const calls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const calls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const app = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             calls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -512,11 +512,11 @@ test('all noncanonical topology mutation paths return 404 without enqueue', asyn
 });
 
 test('all topology mutation routes reject header and body request identities', async () => {
-    const calls: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1][] = [];
+    const calls: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1][] = [];
     const app = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: (_authority, reservation) => {
+        writeTopologyAppInbox: (_authority, reservation) => {
             calls.push(reservation);
             return createTopologyAppInboxResult(reservation);
         }
@@ -584,7 +584,7 @@ test('graph topology routes map missing groups and validation errors', async () 
     const invalidApp = createRouteApp({
         group: createGroupSnapshot('room-1', ['owner']),
         session: createIssuedSession('owner', 'owner-session'),
-        processTopologyAppInbox: () => {
+        writeTopologyAppInbox: () => {
             throw Object.assign(new Error('invalid config'), {
                 status: 422,
                 issues: [{
@@ -625,7 +625,7 @@ interface RouteAppOptions {
     readonly readPendingPresenceSummaryWorkCount?: graphTopologyRoutes.GraphTopologyRouteDependencies['readPendingPresenceSummaryWorkCount'];
     readonly readLifecyclePolicy?: graphTopologyRoutes.GraphTopologyRouteDependencies['readLifecyclePolicy'];
     readonly topologyPlanning?: Partial<graphTopologyRoutes.GraphTopologyRouteDependencies['topologyPlanning']>;
-    readonly processTopologyAppInbox?: graphTopologyRoutes.ProcessTopologyAppInbox;
+    readonly writeTopologyAppInbox?: graphTopologyRoutes.WriteTopologyAppInbox;
     readonly onCurrentGroupRead?: () => void;
     readonly strictReadAuthorization?: boolean;
     readonly reshapeGates?: graphTopologyRoutes.GraphTopologyRouteDependencies['reshapeGates'];
@@ -662,7 +662,7 @@ function createRouteApp(options: RouteAppOptions): Hono {
         readPlannedLayoutFingerprint: options.readPlannedLayoutFingerprint ?? (() => Promise.resolve(null)),
         readPendingPresenceSummaryWorkCount: options.readPendingPresenceSummaryWorkCount ?? (() => Promise.resolve(0)),
         reshapeGates: options.reshapeGates ?? { readTopologyReshapeGate: () => Promise.resolve(null) },
-        processTopologyAppInbox: options.processTopologyAppInbox ??
+        writeTopologyAppInbox: options.writeTopologyAppInbox ??
             ((_authority, reservation) => createTopologyAppInboxResult(reservation)),
         now: () => 123_456
     });
@@ -744,8 +744,8 @@ function createTopologyConfigView() {
 }
 
 async function createTopologyAppInboxResult(
-    reservation: Parameters<graphTopologyRoutes.ProcessTopologyAppInbox>[1]
-): ReturnType<graphTopologyRoutes.ProcessTopologyAppInbox> {
+    reservation: Parameters<graphTopologyRoutes.WriteTopologyAppInbox>[1]
+): ReturnType<graphTopologyRoutes.WriteTopologyAppInbox> {
     const command = await reservation.materialize();
     if (command.operation === 'reconfigureTopology') {
         return {

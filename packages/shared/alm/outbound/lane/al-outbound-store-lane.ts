@@ -1,10 +1,11 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import { AL_CONTROL_RECEIPT_TYPE_ID } from '../../../al-contracts/al-control-type-ids.ts';
+import { isALServerControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { Unsubscribe } from '../../../cache/RepositoryInterfaces.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
-import type { ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
+import { toKeyAsString, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
+import { toError } from '../../../resilience/to-error.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
 import type { ALCheckpointPort } from '../../checkpoint/al-checkpoint.ts';
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
@@ -17,6 +18,7 @@ import type { ALWorkObservationDeferral } from '../../work/al-work-handler.ts';
 import {
     AL_WORK_READINESS_MEMORY_MS,
     ALWorkHandler,
+    toALWorkFailureOutcome,
     type ALWorkAttemptResult,
     type ALWorkBatchDiagnostics,
     type ALWorkDiagnostics,
@@ -53,6 +55,7 @@ import {
     AL_OUTBOUND_WORK_LEASE_MS,
     AL_OUTBOUND_WORK_PAGE_SIZE,
     readALOutboundWorkReadyAt,
+    resolveALOutboundHeldWorkTypes,
     toALOutboundDequeueWork,
     toALOutboundWorkKey,
     toALOutboundWorkType,
@@ -69,8 +72,15 @@ import { ALOutboundReceiptAdmission } from '../control/al-outbound-receipt-admis
 import type { ALOutboundControlAdmissionResult } from '../control/read-al-outbound-recipient-proof.ts';
 import { ALOutboundFirstHopWait } from '../first-hop/al-outbound-first-hop-wait.ts';
 import { ALOutboundLaneMessageEnd } from '../message-end/al-outbound-lane-message-end.ts';
+import { ALOutboundOrderingReportAdmission } from '../server-control/al-outbound-ordering-report-admission.ts';
+import { ALOutboundServerControlAdmission } from '../server-control/al-outbound-server-control-admission.ts';
 import type { ALOutboundCanonicalHandoff } from './al-outbound-canonical-handoff.ts';
 import { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
+import {
+    toALOutboundExpiredFact,
+    toALOutboundHeldSend,
+    type ALOutboundHeldSendDeadlines
+} from './al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
 import type { ALOutboundEndedReason, ALOutboundSendControls } from './al-outbound-send-controls.ts';
 import { computeALOutboundSettledCommittedRows } from './compute-al-outbound-settled-committed-rows.ts';
@@ -80,6 +90,7 @@ import {
     createALOutboundClaimEvidence,
     createALOutboundClaimObservation,
     recordALOutboundClaimTerminalReason,
+    recordALOutboundClaimWork,
     settleALOutboundClaim,
     type ALOutboundClaimAttemptSettlement,
     type ALOutboundClaimObservation,
@@ -108,6 +119,8 @@ export namespace ALOutboundStoreLane {
         readonly settlements: ALOutboundSettlementEmitter;
         /** Where a stored message end is stated; undefined for a memory pair, whose end does not outlive the page. */
         readonly storedEndDiagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
+        /** The watch of the sends this lane released held; undefined for a lane whose rows another process claims too. */
+        readonly heldSendDeadlines: ALOutboundHeldSendDeadlines | undefined;
     }
 }
 
@@ -123,7 +136,7 @@ export class ALOutboundStoreLane<TPrepared> {
     private readonly dispatchAdmission: ALOutboundDispatchAdmission<TPrepared>;
     private readonly repairAdmission: ALOutboundRepairAdmission<TPrepared>;
     private readonly firstHopWait: ALOutboundFirstHopWait<TPrepared>;
-    private readonly receiptAdmission: ALOutboundReceiptAdmission<TPrepared>;
+    private readonly serverControlAdmission: ALOutboundServerControlAdmission;
     private readonly repairRetransmission: ALOutboundRepairRetransmission<TPrepared>;
     private readonly work: ALWorkHandler;
     /** The sweep limiter pair this lane's work port spends and its readiness scan peeks. */
@@ -149,7 +162,7 @@ export class ALOutboundStoreLane<TPrepared> {
         this.dispatchAdmission = admissions.dispatchAdmission;
         this.repairAdmission = admissions.repairAdmission;
         this.firstHopWait = admissions.firstHopWait;
-        this.receiptAdmission = admissions.receiptAdmission;
+        this.serverControlAdmission = admissions.serverControlAdmission;
         this.repairRetransmission = admissions.repairRetransmission;
         const workType = toALOutboundWorkType(stores.admissionStore.namespace);
         this.work = this.createWorkHandler(workPort, workType);
@@ -199,6 +212,7 @@ export class ALOutboundStoreLane<TPrepared> {
 
     async dispose(): Promise<void> {
         this.disposed = true;
+        this.input.heldSendDeadlines?.dispose();
         const workDisposed = this.work.dispose();
         this.dispatchAdmission.dispose();
         this.removeStorageResetListener?.();
@@ -321,8 +335,9 @@ export class ALOutboundStoreLane<TPrepared> {
         return await this.work.runInTurn(() => this.admitControlMessage(msg, source));
     }
 
-    async acceptReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
-        return await this.work.runInTurn(() => this.admitReceipt(control));
+    /** A receipt or an ordering report of the trusted server; it writes rows, never work unless its commit keeps losing. */
+    async acceptServerControl(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+        return await this.work.runInTurn(() => this.admitServerControl(control));
     }
 
     private async admitControlMessage(
@@ -343,9 +358,9 @@ export class ALOutboundStoreLane<TPrepared> {
         return admitted;
     }
 
-    private async admitReceipt(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
+    private async admitServerControl(control: ALMessage): Promise<ALOutboundControlAdmissionResult> {
         const admitted = await this.readiness.runStoreOperation(
-            () => this.receiptAdmission.admit(control),
+            () => this.serverControlAdmission.admit(control),
             (unavailable): ALOutboundControlAdmissionResult => ({ kind: 'storage-unavailable', ...unavailable })
         );
         if (admitted.kind === 'pending-control') {
@@ -401,7 +416,11 @@ export class ALOutboundStoreLane<TPrepared> {
         this.evictWhenDue();
         this.claimRuns = [];
         const startedAtMs = this.input.runtime.workClock.nowMs();
-        const claims = await port.claim({ maxCount: pageSize, observedEntries: undefined });
+        const claims = await port.claim({
+            maxCount: pageSize,
+            observedEntries: undefined,
+            heldTypes: resolveALOutboundHeldWorkTypes(this.getDequeueDeferral(startedAtMs))
+        });
         const claimDurationMs = Math.max(0, this.input.runtime.workClock.nowMs() - startedAtMs);
         if (this.input.runtime.dequeueTiming !== undefined) {
             recordALOutboundDequeueTiming(this.input.runtime.dequeueTiming, {
@@ -443,7 +462,7 @@ export class ALOutboundStoreLane<TPrepared> {
         };
     }
 
-    /** An open dequeue circuit must not advertise its rows, or every batch claims and releases them. */
+    /** An open dequeue circuit advertises none of its rows, and a claim leaves them out, until it allows. */
     private getDequeueDeferral(nowMs: number): ALOutboundDequeueDeferral {
         const { resilience } = this.input.runtime.dequeue;
         return {
@@ -471,7 +490,7 @@ export class ALOutboundStoreLane<TPrepared> {
                 return { status: 'completed' };
             }
             observed.evidence = this.createClaimEvidence(work, batchStartedAtMs, deferObservation);
-            observed.work = { effectId: work.effectId, payloadKind: work.payload.kind };
+            recordALOutboundClaimWork(observed, work);
             if (commitsALOutboundWorkOutsideLane(work.payload.kind)) {
                 this.work.claimCommitted();
             }
@@ -511,16 +530,34 @@ export class ALOutboundStoreLane<TPrepared> {
         });
     }
 
+    /**
+     * A watched row stays watched through its claim's attempt; a row released held or for a retry is watched anew,
+     * including one whose attempt threw, which the work handler releases as a retry.
+     */
     private async settleOutboundClaim(settlement: ALOutboundClaimAttemptSettlement): Promise<ALWorkAttemptResult> {
-        const settled = await settleALOutboundClaim({
-            ...settlement,
-            claimRun: this.work.getClaimRun(settlement.claim.entry.key),
-            capture: this.input.runtime.receiptWorkCapture,
-            readNowMs: () => this.input.runtime.workClock.nowMs(),
-            timed: this.input.runtime.diagnostics !== undefined
-        });
-        this.claimRuns.push(...settled.runs);
-        return settled.outcome;
+        const { heldSendDeadlines } = this.input;
+        const workKey = toKeyAsString(settlement.claim.entry.key);
+        heldSendDeadlines?.startAttempt(workKey);
+        try {
+            const settled = await settleALOutboundClaim({
+                ...settlement,
+                claimRun: this.work.getClaimRun(settlement.claim.entry.key),
+                capture: this.input.runtime.receiptWorkCapture,
+                readNowMs: () => this.input.runtime.workClock.nowMs(),
+                timed: this.input.runtime.diagnostics !== undefined
+            });
+            this.claimRuns.push(...settled.runs);
+            heldSendDeadlines?.settleAttempt(workKey, settlement.observed.heldSend, settled.outcome);
+            return settled.outcome;
+        }
+        catch (error) {
+            heldSendDeadlines?.settleAttempt(
+                workKey,
+                settlement.observed.heldSend,
+                toALWorkFailureOutcome(toError(error))
+            );
+            throw error;
+        }
     }
 
     /** A deadline crossed during the read is expiry, not a defect: the work is dropped, not rejected. */
@@ -609,8 +646,8 @@ export class ALOutboundStoreLane<TPrepared> {
         payload: Extract<ALOutboundDurableEffect<TPrepared>, { kind: 'admit-control'; }>
     ): Promise<ALWorkAttemptResult> {
         const claimRun = this.work.getClaimRun(effect.entry.key);
-        return payload.msg.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID
-            ? await this.receiptAdmission.replay(payload, claimRun)
+        return isALServerControlTypeId(payload.msg.payload.typeId)
+            ? await this.serverControlAdmission.replay(payload, claimRun)
             : await this.repairAdmission.replayControlAdmission(payload, claimRun);
     }
 
@@ -676,23 +713,13 @@ export class ALOutboundStoreLane<TPrepared> {
         }
     }
 
-    /**
-     * Message admission and transmission work may state message expiry: `send-prepared`,
-     * `admit-message` and foreign dequeue rows carry the message's original deadline. Receipt and
-     * repair work do not themselves state message expiry, including `ack-timeout` work retained
-     * until that same deadline so unspent retries survive downtime.
-     */
     private emitWorkExpiry(effect: ALOutboundEffectSnapshot<TPrepared>): void {
-        const id = effect.canonicalMessage?.id;
-        if (id === undefined || !statesMessageDeadline(effect.payload.kind)) {
-            return;
+        const heldSend = toALOutboundHeldSend(effect);
+        if (heldSend !== undefined) {
+            this.input.settlements(
+                toALOutboundExpiredFact(heldSend, 'Outbound work reached the message deadline before its attempt ran.')
+            );
         }
-        this.input.settlements({
-            kind: 'expired',
-            msgId: id.msgId,
-            traceId: id.traceId,
-            detail: 'Outbound work reached the message deadline before its attempt ran.'
-        });
     }
 
     /**
@@ -757,7 +784,7 @@ interface ALOutboundLaneAdmissions<TPrepared> {
     readonly dispatchAdmission: ALOutboundDispatchAdmission<TPrepared>;
     readonly repairAdmission: ALOutboundRepairAdmission<TPrepared>;
     readonly firstHopWait: ALOutboundFirstHopWait<TPrepared>;
-    readonly receiptAdmission: ALOutboundReceiptAdmission<TPrepared>;
+    readonly serverControlAdmission: ALOutboundServerControlAdmission;
     readonly repairRetransmission: ALOutboundRepairRetransmission<TPrepared>;
 }
 
@@ -809,7 +836,15 @@ function createALOutboundLaneAdmissions<TPrepared>(
         dispatchAdmission,
         repairAdmission: createALOutboundLaneRepairAdmission(input, controlAdmission, settlements),
         firstHopWait: createALOutboundLaneFirstHopWait(input, dispatchAdmission, settlements),
-        receiptAdmission: createALOutboundLaneReceiptAdmission(input, controlAdmission, settlements),
+        serverControlAdmission: new ALOutboundServerControlAdmission({
+            receipts: createALOutboundLaneReceiptAdmission(input, controlAdmission, settlements),
+            orderingReports: new ALOutboundOrderingReportAdmission({
+                admissionStore: stores.admissionStore,
+                clock: runtime.clock,
+                diagnostics: runtime.diagnostics,
+                pendingControls: controlAdmission
+            })
+        }),
         repairRetransmission: new ALOutboundRepairRetransmission({
             admissionStore: stores.admissionStore,
             dispatchAdmission,
@@ -878,11 +913,6 @@ function createALOutboundLaneReceiptAdmission<TPrepared>(
  */
 function commitsALOutboundWorkOutsideLane<TPrepared>(kind: ALOutboundDurableEffect<TPrepared>['kind']): boolean {
     return kind !== 'send-prepared' && kind !== 'dequeue-message';
-}
-
-/** The message admission and transmission kinds that may state message expiry. */
-function statesMessageDeadline<TPrepared>(kind: ALOutboundDurableEffect<TPrepared>['kind']): boolean {
-    return kind === 'send-prepared' || kind === 'admit-message' || kind === 'dequeue-message';
 }
 
 /** The message a durable effect names to the page's ended-message guard, read from the field its kind carries it in. */

@@ -49,7 +49,12 @@ are grouped by the owner that makes each runtime decision:
    (`stale-director` as `no-director`). Without a `readSnapshot`, `sent` means
    only that `onSyncRequest` ran. That snapshot comes from the relay's
    `readSnapshot`, so it is sent only while the director's session holds a
-   non-spectator role in the room.
+   non-spectator role in the room. A `requestSync` made while the match knows
+   no fresh director returns `no-director` and is held: the match sends the
+   latest held request on the next director status that shows a fresh
+   director, without waiting for a peer. A member that reloads more than one
+   heartbeat TTL after the appointment meets this case, because its director
+   looks stale until the first heartbeat reaches its relay.
 2. `match/rallar-game-match-status-runtime.ts` owns lifecycle flags, director
    freshness recovery, egress state, and status observers.
 3. Director-owned input is handled locally or relayed by
@@ -64,6 +69,20 @@ are grouped by the owner that makes each runtime decision:
 5. `match/rallar-game-diagnostics-runtime.ts` reads the completed status,
    election, appointment, readiness, and transport owners to assemble the
    public diagnostics value.
+
+## Live channel
+
+A match that declares `livePublication` opens a `live` room channel of type `<topicId>.live.v1` on
+each start (`match/rallar-game-live-channel-runtime.ts`). It carries the director's high-rate
+latest values, such as a frame of every player's pose, beside the events that must each arrive.
+
+- Only the fresh local director publishes: `match.publishLive(value)` stamps a `live` envelope with
+  the director epoch and stages it on the channel's one stream. The publication policy paces the
+  stream; a newer value replaces one still staged, so `sent` means staged, not delivered, and names
+  no transport. A match without `livePublication` answers `skipped`.
+- A receiving page hands a value to `onLive` only when it targets the match's room, its carrier's
+  sender is the envelope's, and it passes the fresh-director, epoch and sequence checks events and
+  snapshots pass. The newest value wins: one no newer than a value already handed over is dropped.
 
 ## Spectator authorization
 

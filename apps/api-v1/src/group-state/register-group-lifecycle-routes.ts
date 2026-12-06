@@ -32,7 +32,7 @@ function registerPlanGroupRoute(app: Hono, dependencies: GroupStateRouteDependen
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
-                written: await dependencies.processGroupAppInbox(
+                written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'plan-group-layout',
@@ -58,7 +58,7 @@ function registerConnectGroupRoute(app: Hono, dependencies: GroupStateRouteDepen
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
-                written: await dependencies.processGroupAppInbox(
+                written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'connect-group',
@@ -84,7 +84,7 @@ function registerActivateGroupRoute(app: Hono, dependencies: GroupStateRouteDepe
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
-                written: await dependencies.processGroupAppInbox(
+                written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'activate-group',
@@ -110,7 +110,7 @@ function registerReconfigureGroupRoute(app: Hono, dependencies: GroupStateRouteD
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
-                written: await dependencies.processGroupAppInbox(
+                written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'reconfigure-group',
@@ -136,7 +136,7 @@ function registerPauseGroupRoute(app: Hono, dependencies: GroupStateRouteDepende
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
-                written: await dependencies.processGroupAppInbox(
+                written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'pause-group-transport',
@@ -162,7 +162,7 @@ function registerResumeGroupRoute(app: Hono, dependencies: GroupStateRouteDepend
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
-                written: await dependencies.processGroupAppInbox(
+                written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'resume-group-transport',
@@ -188,7 +188,7 @@ function registerResetGroupRoute(app: Hono, dependencies: GroupStateRouteDepende
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
-                written: await dependencies.processGroupAppInbox(
+                written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'reset-group-formation',
@@ -214,7 +214,7 @@ function registerStartGroupRoute(app: Hono, dependencies: GroupStateRouteDepende
             const authSession = await dependencies.requireApiAuthSession(context.req);
             const written = toGroupStateResponse({
                 kind: 'mutation',
-                written: await dependencies.processGroupAppInbox(
+                written: await dependencies.writeGroupAppInbox(
                     authSession,
                     toGroupStateCommand({
                         operation: 'start-group-formation',

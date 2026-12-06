@@ -444,7 +444,7 @@ describe('direct resource outbox writes', () => {
 
     it('resolves logical websocket recipients only while consuming committed work', async () => {
         const producer = await createGroupDeltaProducer();
-        await producer.worker.processReservedEntry(producer.message, producer.entry);
+        await producer.worker.writeReservedEntry(producer.message, producer.entry);
         const entry = await readCommittedGroupDelta(producer);
         const proofReader = new WsOutboxProvenanceReader({ repository: producer.repository, nowMs: Date.now, readPrincipalSessionIds: async () => [] });
         const outbox = new InMemoryQueueBox();
@@ -489,7 +489,7 @@ describe('direct resource outbox writes', () => {
 
     it('treats no current websocket recipient as a post-commit delivery outcome', async () => {
         const producer = await createGroupDeltaProducer();
-        await producer.worker.processReservedEntry(producer.message, producer.entry);
+        await producer.worker.writeReservedEntry(producer.message, producer.entry);
         const entry = await readCommittedGroupDelta(producer);
         const proofReader = new WsOutboxProvenanceReader({ repository: producer.repository, nowMs: Date.now, readPrincipalSessionIds: async () => [] });
         const outbox = new InMemoryQueueBox();

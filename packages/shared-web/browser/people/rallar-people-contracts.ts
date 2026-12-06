@@ -6,23 +6,21 @@ import type {
     RallarStateListener,
     RallarUnsubscribe
 } from '@shared-web/browser/rallar-shared-contracts.ts';
-import type { ClientEvent, ClientEventType, ClientSnapshot } from '@shared/api/client-types.ts';
+import type { ClientEvent, ClientEventType } from '@shared/api/client-types.ts';
 import type { StateEventCursor, StateEventPage } from '@shared/api/state-event-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
+/** The caller and its co-members, each with the co-member view's facts only. */
 export type RallarPerson = Readonly<{
     principalId: string;
     username: string;
     displayName?: string;
     isOnline: boolean;
-    activeSessionCount: number;
-    activeSessionIds: readonly string[];
-    snapshot: ClientSnapshot;
+    lastSeenAtEpochMs: number | null;
 }>;
 
 export type RallarPeopleState = Readonly<{
     people: readonly RallarPerson[];
-    clients: readonly ClientSnapshot[];
 }>;
 
 export type RallarPeopleEventOptions = Readonly<{

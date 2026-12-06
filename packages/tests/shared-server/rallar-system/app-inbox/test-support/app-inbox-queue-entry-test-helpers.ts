@@ -26,7 +26,7 @@ export function groupPresenceFacts(
     };
 }
 
-export async function processNext(reader: InboxQueueReader): Promise<void> {
+export async function dequeueNext(reader: InboxQueueReader): Promise<void> {
     await reader.dequeueInbox(
         InboxQueueReader.INBOX_DEQUEUE_TYPES,
         createAppInboxTestResilience()

@@ -1,7 +1,7 @@
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
-import type { AppInboxExecutionMetadata, AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
+import type { AppInboxAttemptMetadata, AppInboxMessageContext } from '../../app-inbox/app-inbox-contracts.ts';
 import type { AppInboxMutationTransactionWriter } from '../../app-inbox/handler/app-inbox-transaction-writer.ts';
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
 import {
@@ -84,12 +84,12 @@ interface MissingSessionDisconnectAttemptInput extends ComputeMissingSessionDisc
 }
 
 interface WriteClientMutationOperationInput {
-    readonly context: AppInboxExecutionMetadata;
+    readonly context: AppInboxAttemptMetadata;
     readonly computed: Extract<ClientMutationOperationComputed, { outcome: 'completed'; }>;
 }
 
 interface WriteExpiredSessionsOperationInput {
-    readonly context: AppInboxExecutionMetadata;
+    readonly context: AppInboxAttemptMetadata;
     readonly computed: Extract<ExpiredSessionsOperationComputed, { outcome: 'completed'; }>;
 }
 
@@ -120,7 +120,7 @@ export class ClientStateInboxHandler {
         this.dependencies = dependencies;
     }
 
-    async processCommand(
+    async writeQueuedCommand(
         context: AppInboxMessageContext<ClientStateWritten>,
         input: ClientMutationCommandInput
     ): Promise<ClientStateWritten> {
@@ -141,7 +141,7 @@ export class ClientStateInboxHandler {
         return result;
     }
 
-    async processAuthorisedWsConnect(
+    async writeQueuedAuthorisedWsConnect(
         ticketConnect: ClientAuthorisedWsTicketConnectAppInboxPayload,
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>
     ): Promise<AuthorisedWsClientMutationResult> {
@@ -214,7 +214,7 @@ export class ClientStateInboxHandler {
         }
     }
 
-    async processAuthorisedWsDisconnect(
+    async writeQueuedAuthorisedWsDisconnect(
         input: ClientAuthorisedWsSessionDisconnectAppInboxPayload,
         context: AppInboxMessageContext<AuthorisedWsClientMutationResult>
     ): Promise<AuthorisedWsClientMutationResult> {
@@ -252,7 +252,7 @@ export class ClientStateInboxHandler {
         return result;
     }
 
-    async processExpiredSessionCommands(
+    async writeQueuedExpiredSessionCommands(
         context: AppInboxMessageContext<readonly ClientStateWritten[]>,
         input: ClientExpiredSessionPageInput
     ): Promise<readonly ClientStateWritten[]> {
@@ -285,7 +285,7 @@ export class ClientStateInboxHandler {
     }
 
     private async readExpiredSessionMutations(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         candidates: readonly ClientSessionExpiryCandidate[]
     ): Promise<ClientExpiredSessionMutationRead[]> {
         const reads: ClientExpiredSessionMutationRead[] = [];
@@ -482,7 +482,7 @@ export class ClientStateInboxHandler {
     }
 
     private toCommand(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         input: ClientMutationCommandInput
     ): ClientMutationCommand {
         return toClientMutationCommand(
@@ -493,7 +493,7 @@ export class ClientStateInboxHandler {
     }
 
     private toAuthorisedWsConnectCommand(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         connection: ClientAuthorisedWsSessionConnectAppInboxPayload
     ): ClientMutationCommand {
         const requestId = toAuthorisedWsRequestId('connect', connection);
@@ -530,7 +530,7 @@ export class ClientStateInboxHandler {
     }
 
     private toAuthorisedWsDisconnectCommand(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         input: ClientAuthorisedWsSessionDisconnectAppInboxPayload
     ): ClientMutationCommand {
         const connection = input.connection;
@@ -576,7 +576,7 @@ function throwClientMutationIdempotencyConflict(
 }
 
 function toClientMutationPersistedFacts(
-    context: AppInboxExecutionMetadata,
+    context: AppInboxAttemptMetadata,
     commandId: string,
     dependencies: Pick<
         ClientStateInboxHandler.Input,

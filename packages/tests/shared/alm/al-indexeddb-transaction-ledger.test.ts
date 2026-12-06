@@ -77,15 +77,15 @@ describe('outbound warm send IndexedDB transaction ledger', () => {
                 'in one session; the decision read, the fence snapshot and the commit each read the message ' +
                 'version, and the commit writes it; the send reads no row its sender\'s other messages share, so ' +
                 'only the decision reads the sender version, and the fence snapshot and the commit neither read ' +
-                'nor write it' + table
-        ).toBe(38);
+                'nor write it; the decision read reads no NACK history' + table
+        ).toBe(37);
         expect(total.droppedRequests, 'every request ran on a transaction the ledger recorded' + table)
             .toBe(0);
         expect(
             total.byOwner['al-admission'],
-            '8 decision reads, the supersedence and receipt reads (one session, one op per key) and the ' +
-                'commit' + table
-        ).toBe(11);
+            '7 decision reads (no NACK history), the supersedence and receipt reads (one session, one op per key) ' +
+                'and the commit' + table
+        ).toBe(10);
         expect(
             total.byOwner['al-work'],
             '3 decision work reads, the reservation and the release; ' + LANE_CLOCK_REASON + '; ' +
@@ -114,7 +114,7 @@ describe('inbound warm admit-and-deliver IndexedDB transaction ledger', () => {
         vi.restoreAllMocks();
     });
 
-    it('admits and delivers the fourth message, whose commit takes a plain head read, in 11 transactions', async () => {
+    it('admits and delivers the fourth message, whose commit takes a plain head read, in 10 transactions', async () => {
         const ledger = await readWarmInboundDeliveryLedger(3);
         const chain = computeIndexedDbLedgerTotals(ledger, ['chain']);
         const total = computeIndexedDbLedgerTotals(ledger, ['chain', 'after-send']);
@@ -123,15 +123,15 @@ describe('inbound warm admit-and-deliver IndexedDB transaction ledger', () => {
         expect(
             chain.transactions,
             'admission to dispatch: the decision read, the fence snapshot and the commit; the ' +
-                'commit\'s batch: exhaustion sweep, head page read, readiness read, claim read, claim ' +
-                'write and lease-recovery read' + table
-        ).toBe(9);
+                'commit\'s batch: exhaustion sweep, head page read, readiness read, claim read and claim ' +
+                'write; the page shows no reservation, so the claim makes no lease-recovery read' + table
+        ).toBe(8);
         expect(
             total.transactions,
-            'the chain\'s 9, then the release read and write' + table
-        ).toBe(11);
-        expect(total.requests, 'every get, getAll and put those 11 transactions issue' + table)
-            .toBe(34);
+            'the chain\'s 8, then the release read and write' + table
+        ).toBe(10);
+        expect(total.requests, 'every get, getAll and put those 10 transactions issue' + table)
+            .toBe(33);
         expect(total.droppedRequests, 'every request ran on a transaction the ledger recorded' + table)
             .toBe(0);
         expect(
@@ -140,16 +140,16 @@ describe('inbound warm admit-and-deliver IndexedDB transaction ledger', () => {
         ).toBe(8);
         expect(
             total.byOwner['al-work'],
-            '2 empty probes, the page read, the reservation and the release' + table
-        ).toBe(5);
+            'the exhaustion sweep\'s empty probe, the page read, the reservation and the release' + table
+        ).toBe(4);
         expect(
             total.temporalParses,
-            'the head page read, the claim read and the lease-recovery read decode the work row before ' +
-                'dispatch (12), and the release read after it (4); ' + WORK_ROW_PARSES + table
-        ).toEqual({ instant: 8, plainTime: 4, plainDateTime: 4 });
+            'the head page read and the claim read decode the work row before dispatch (8), and the ' +
+                'release read after it (4); ' + WORK_ROW_PARSES + table
+        ).toEqual({ instant: 6, plainTime: 3, plainDateTime: 3 });
     });
 
-    it('admits and delivers the second message, whose head read waits one rotation batch, in 13 transactions', async () => {
+    it('admits and delivers the second message, whose head read waits one rotation batch, in 12 transactions', async () => {
         const ledger = await readWarmInboundDeliveryLedger(1);
         const chain = computeIndexedDbLedgerTotals(ledger, ['chain']);
         const total = computeIndexedDbLedgerTotals(ledger, ['chain', 'after-send']);
@@ -160,17 +160,17 @@ describe('inbound warm admit-and-deliver IndexedDB transaction ledger', () => {
             'a head read ran since the last rotation read, so the commit\'s head read waits one ' +
                 'batch: the decision read, the fence snapshot and the commit; that rotation batch\'s ' +
                 'exhaustion sweep and page read; then the head batch\'s exhaustion sweep, head page ' +
-                'read, readiness read, claim read, claim write and lease-recovery read' + table
-        ).toBe(11);
+                'read, readiness read, claim read and claim write' + table
+        ).toBe(10);
         expect(
             total.transactions,
-            'the chain\'s 11, then the release read and write' + table
-        ).toBe(13);
+            'the chain\'s 10, then the release read and write' + table
+        ).toBe(12);
         expect(
             total.requests,
-            'every get, getAll and put those 13 transactions issue: the rotation batch adds its 2 getAll' +
+            'every get, getAll and put those 12 transactions issue: the rotation batch adds its 2 getAll' +
                 table
-        ).toBe(36);
+        ).toBe(35);
         expect(total.droppedRequests, 'every request ran on a transaction the ledger recorded' + table)
             .toBe(0);
         expect(
@@ -180,14 +180,14 @@ describe('inbound warm admit-and-deliver IndexedDB transaction ledger', () => {
         ).toBe(8);
         expect(
             total.byOwner['al-work'],
-            '2 empty probes, the page read, the reservation and the release, plus the rotation ' +
-                'batch\'s empty probe and page read' + table
-        ).toBe(7);
+            'the exhaustion sweep\'s empty probe, the page read, the reservation and the release, plus ' +
+                'the rotation batch\'s empty probe and page read' + table
+        ).toBe(6);
         expect(
             total.temporalParses,
-            'the rotation batch\'s page read decodes no row, so the same 16 as the fourth message: ' +
+            'the rotation batch\'s page read decodes no row, so the same 12 as the fourth message: ' +
                 WORK_ROW_PARSES + table
-        ).toEqual({ instant: 8, plainTime: 4, plainDateTime: 4 });
+        ).toEqual({ instant: 6, plainTime: 3, plainDateTime: 3 });
     });
 });
 

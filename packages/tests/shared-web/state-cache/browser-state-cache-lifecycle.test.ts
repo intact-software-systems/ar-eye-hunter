@@ -1,4 +1,8 @@
-import { browserStateCacheLifecycle } from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
+import {
+    browserStateCacheLifecycle,
+    type StateCacheChange
+} from '@shared-web/browser/state-cache/browser-state-cache-lifecycle.ts';
+import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import { adoptGroupSnapshotsFromHeartbeat } from '@shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts';
 import { createPagedSnapshotReceiver } from './browser-state-cache-lifecycle-fixtures.ts';
 // dprint-ignore
@@ -9,6 +13,7 @@ import {
 } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics, type ClientInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+import { toClientCoMemberView } from '@shared/api/client-types.ts';
 import { toGroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
@@ -106,7 +111,7 @@ describe('browser state cache lifecycle scope filtering', () => {
         ).toEqual(['room-a']);
     });
 
-    it('hydrates only snapshots in an explicit custom state scope', async () => {
+    it('hydrates only snapshots in an explicit custom state scope, a co-member as its view', async () => {
         const manager = createWebRtcGroupManager();
         const clientData: ClientInfo = {
             clientId: 'alice',
@@ -156,14 +161,96 @@ describe('browser state cache lifecycle scope filtering', () => {
             }
         });
 
-        expect(
-            clientStateSnapshotsRepository.getAllClientStateSnapshots()
-                .map((snapshot) => snapshot.principal.principalId)
-        ).toEqual(['bob']);
+        expect(clientStateSnapshotsRepository.getAllClientStateSnapshots()).toEqual([]);
+        expect(clientCoMemberViewsRepository.getAllClientCoMemberViews()).toEqual([
+            toClientCoMemberView(customScopeClient)
+        ]);
         expect(
             groupStateSnapshotsRepository.getAllGroupStateSnapshots()
                 .map((snapshot) => snapshot.group.groupId)
         ).toEqual(['room-b']);
+    });
+
+    it('adopts a co-member view page into the view cache and never into the snapshot cache', async () => {
+        const manager = createWebRtcGroupManager();
+        const clientData: ClientInfo = { clientId: 'alice', sessionId: 'session-a', isOnline: true };
+        let onInboxMessage: ((message: ALMessage) => Promise<void>) | undefined;
+        const webSocketQueueBox = {
+            onAllInboxMessagesDo: vi.fn((callback: { onMessage: (message: ALMessage) => Promise<void>; }) => {
+                onInboxMessage = createPagedSnapshotReceiver(callback.onMessage);
+            })
+        };
+        const listener = vi.fn();
+        const unsubscribe = browserStateCacheLifecycle.onChange(listener);
+        const view = toClientCoMemberView(createClientSnapshot({
+            principalId: 'bob',
+            sessionId: 'session-b',
+            applicationId: DEFAULT_STATE_APPLICATION_ID,
+            workspaceId: DEFAULT_STATE_WORKSPACE_ID,
+            snapshotVersion: 3
+        }));
+        browserStateCacheLifecycle.initialise({
+            groupStateDiagnostics: passThroughGroupStateDiagnostics,
+            inbox: webSocketQueueBox,
+            webRtcGroupManager: manager,
+            clientData
+        });
+
+        await onInboxMessage?.(newALBroadcastMessage({
+            createdAtEpochMs: Date.now(),
+            senderId: 'server-1',
+            route: newALEventRoute(AppTopics.clientStateCoMemberView, 'bob', 'bob'),
+            scope: 'all',
+            typeId: AppTopics.clientStateCoMemberView,
+            resource: view
+        }));
+
+        expect(clientCoMemberViewsRepository.getAllClientCoMemberViews()).toEqual([view]);
+        expect(clientStateSnapshotsRepository.getAllClientStateSnapshots()).toEqual([]);
+        expect(listener).toHaveBeenCalledWith({ clients: [view], groups: [] });
+        unsubscribe();
+    });
+
+    it('publishes a changed own snapshot or co-member view only once every RTC group is reconciled', async () => {
+        let releaseReconcile: () => void = () => undefined;
+        const manager = {
+            ...createWebRtcGroupManager(),
+            ensureAllGroupsConnected: () =>
+                new Promise<void>((resolve) => {
+                    releaseReconcile = resolve;
+                })
+        };
+        const published: StateCacheChange[] = [];
+        const unsubscribe = browserStateCacheLifecycle.onChange((change) => {
+            published.push(change);
+        });
+        browserStateCacheLifecycle.initialise({
+            groupStateDiagnostics: passThroughGroupStateDiagnostics,
+            inbox: { onAllInboxMessagesDo: () => undefined },
+            webRtcGroupManager: manager,
+            clientData: { clientId: 'alice', sessionId: 'session-a', isOnline: true }
+        });
+        const scope = { applicationId: DEFAULT_STATE_APPLICATION_ID, workspaceId: DEFAULT_STATE_WORKSPACE_ID };
+        const own = createClientSnapshot({ principalId: 'alice', sessionId: 'session-a', ...scope, snapshotVersion: 1 });
+        const coMemberView = toClientCoMemberView(
+            createClientSnapshot({ principalId: 'bob', sessionId: 'session-b', ...scope, snapshotVersion: 1 })
+        );
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+        clientStateSnapshotsRepository.setClientStateSnapshots([own]);
+        await settle();
+        expect(published).toEqual([]);
+        releaseReconcile();
+        await clientStateSnapshotsRepository.waitForClientStateSnapshotChangesIdle();
+        expect(published).toEqual([{ clients: [toClientCoMemberView(own)], groups: [] }]);
+
+        clientCoMemberViewsRepository.setClientCoMemberViews([coMemberView]);
+        await settle();
+        expect(published).toHaveLength(1);
+        releaseReconcile();
+        await clientCoMemberViewsRepository.waitForClientCoMemberViewChangesIdle();
+        expect(published.at(-1)).toEqual({ clients: [coMemberView], groups: [] });
+        unsubscribe();
     });
 
     it('recovers incomparable group tuples through a durable reread before RTC recomputation', async () => {

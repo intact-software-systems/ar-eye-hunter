@@ -42,7 +42,7 @@ describe('owned RTC signaling observations', () => {
             await apply(description);
         });
         let settled = false;
-        const caller = peer.handleSignal(answer('offer-1')).then(() => {
+        const caller = peer.receiveSignal(answer('offer-1')).then(() => {
             settled = true;
         });
         await started.promise;
@@ -72,9 +72,9 @@ describe('owned RTC signaling observations', () => {
             started.resolve();
             return application.promise;
         });
-        const applying = peer.handleSignal(answer('offer-1'));
+        const applying = peer.receiveSignal(answer('offer-1'));
         await started.promise;
-        const queued = peer.handleSignal(answer('offer-1'));
+        const queued = peer.receiveSignal(answer('offer-1'));
         peer.reset();
         peer.connect();
         await Promise.all([applying, queued]);
@@ -105,7 +105,7 @@ describe('owned RTC signaling observations', () => {
             await release.promise;
             await apply(description);
         });
-        const caller = peer.handleSignal(answer('offer-1'));
+        const caller = peer.receiveSignal(answer('offer-1'));
         await started.promise;
         peer.reset();
         peer.connect();
@@ -140,7 +140,7 @@ describe('owned RTC signaling observations', () => {
             }
         });
         await fixture.native.onnegotiationneeded?.call(fixture.native, new Event('negotiationneeded'));
-        await peer.handleSignal(answer('offer-1'));
+        await peer.receiveSignal(answer('offer-1'));
         expect(fixture.native.receivedDescriptions).toEqual([{ type: 'answer', sdp: 'private-answer' }]);
         expect(events.filter((event) => isRelease(event, 'application-returned'))).toHaveLength(1);
         expect(events.filter((event) => isRelease(event, 'lifetime-retired'))).toHaveLength(0);
@@ -152,21 +152,21 @@ describe('owned RTC signaling observations', () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
         const { peer, native } = createObservedPeer((event) => events.push(event), () => 12, true);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
-        await peer.handleSignal(answer('stale-offer'));
+        await peer.receiveSignal(answer('stale-offer'));
         expect(native.receivedDescriptions).toEqual([]);
         expect(native.signalingState).toBe('have-local-offer');
         expect(events).toContainEqual(
             expect.objectContaining({ disposition: 'answer-ineligible', currentPeerConnection: true, offerMatches: false, signalingState: 'have-local-offer' })
         );
         expect(JSON.stringify(events)).not.toContain('outstandingOfferId');
-        await peer.handleSignal(answer('offer-1'));
+        await peer.receiveSignal(answer('offer-1'));
         expect(native.receivedDescriptions).toHaveLength(1);
     });
 
     it('distinguishes queued ICE and ignored collision from native application success', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
         const { peer, native } = createObservedPeer((event) => events.push(event), () => 10, false);
-        await peer.handleSignal({
+        await peer.receiveSignal({
             signalType: 'IceCandidate',
             connectionGeneration: 1,
             payload: { description: null, candidate: { candidate: 'private-ice' } }
@@ -174,7 +174,7 @@ describe('owned RTC signaling observations', () => {
         expect(native.receivedCandidates).toEqual([]);
         expect(events).toContainEqual(expect.objectContaining({ disposition: 'ice-queued', signalType: 'IceCandidate' }));
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
-        await peer.handleSignal({
+        await peer.receiveSignal({
             signalType: 'Offer',
             offerId: 'remote',
             connectionGeneration: 1,
@@ -201,7 +201,7 @@ describe('owned RTC signaling observations', () => {
             const original = new Error('original-native-failure');
             vi.spyOn(console, 'error').mockImplementation(() => {});
             vi.spyOn(native, 'setRemoteDescription').mockRejectedValueOnce(original);
-            await expect(peer.handleSignal(answer('offer-1'))).rejects.toBe(original);
+            await expect(peer.receiveSignal(answer('offer-1'))).rejects.toBe(original);
             expect(peer.readDiagnostics().inboundSignalingErrorCount).toBe(1);
         }
     });
@@ -311,7 +311,7 @@ describe('owned RTC signaling observations', () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
         const { peer } = createObservedPeer((event) => events.push(event), () => 0, true);
         peer.reset();
-        await peer.handleSignal(answer('offer'));
+        await peer.receiveSignal(answer('offer'));
         expect(peer.status.pc).toBeUndefined();
         expect(events).toContainEqual(
             expect.objectContaining({ disposition: 'no-native-peer', capturedPeerConnection: false, currentPeerConnection: undefined })
@@ -324,13 +324,13 @@ describe('owned RTC signaling observations', () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
         const { peer, native } = createObservedPeer((event) => events.push(event), () => 7, true);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
-        await peer.handleSignal({
+        await peer.receiveSignal({
             signalType: 'Offer',
             offerId: 'remote',
             connectionGeneration: 1,
             payload: { description: { type: 'offer', sdp: 'private-offer' }, candidate: null }
         });
-        await peer.handleSignal({
+        await peer.receiveSignal({
             signalType: 'IceCandidate',
             connectionGeneration: 1,
             payload: { description: null, candidate: { candidate: 'private-ice' } }
@@ -363,7 +363,7 @@ describe('owned RTC signaling observations', () => {
             }
         });
         peer.connect();
-        await peer.handleSignal({
+        await peer.receiveSignal({
             signalType: 'Offer',
             offerId: 'remote',
             connectionGeneration: 1,
@@ -372,7 +372,7 @@ describe('owned RTC signaling observations', () => {
         expect(runtime.createdConnections[0].receivedDescriptions).toHaveLength(1);
         const events: RtcSignalingDiagnostics.Event[] = [];
         const enabled = createObservedPeer((event) => events.push(event), () => Number.NaN, true);
-        await enabled.peer.handleSignal({
+        await enabled.peer.receiveSignal({
             signalType: 'Offer',
             offerId: 'remote',
             connectionGeneration: 1,

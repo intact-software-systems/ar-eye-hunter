@@ -42,6 +42,7 @@ const OPEN_RECEIPT: ALOutboundPendingAckSnapshot = {
     expectedPeerIds: ['peer-1'],
     ackedPeerIds: [],
     outsideAudiencePeerIds: [],
+    refusedPeers: [],
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 1,

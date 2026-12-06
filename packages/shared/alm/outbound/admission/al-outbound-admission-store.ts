@@ -2,6 +2,7 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type {
     ALAckPayload,
     ALNackPayload,
+    ALOrderingReportPayload,
     ALReceiptPayload,
     ALRepairPayload
 } from '../../../al-contracts/al-control.ts';
@@ -62,6 +63,7 @@ import type {
 } from '../lane/compute-al-outbound-group-sent-positions.ts';
 import { readALOutboundMessageEnd } from '../message-end/read-al-outbound-message-end.ts';
 import type { ALOutboundMessageEndRead } from '../message-end/to-al-outbound-message-end-bundle.ts';
+import type { ALOutboundOrderingReportAdmissionSurface } from '../server-control/compute-al-outbound-ordering-report-admission.ts';
 import {
     ALOutboundAdmissionEffectStore,
     type ALOutboundEffectCandidate,
@@ -99,9 +101,23 @@ export interface CreateALOutboundAdmissionStoreInput<TPrepared> {
     /**
      * Where the heads of the sender's ordering tracks live when several carrier pairs of one session share them over
      * one store, so one track takes each sequence once whichever carrier mints it, and where the track's room-wide sent
-     * position lives beside each head. Absent, the pair's own namespace: no other pair sequences its sender's tracks.
+     * position lives beside each head, as does each supersedence key's latest message, so a later send on either
+     * carrier supersedes one the other holds. Absent, the pair's own namespace: no other pair shares its sender's
+     * sends.
      */
     readonly orderingHeadNamespace?: string;
+    /**
+     * Where each supersedence key's latest message lives when the session's carrier pairs share it but no ordering
+     * head: the volatile pairs, which mint no sequence, so no other pair reads a floor or a shared position of theirs.
+     * Absent, beside the heads (`orderingHeadNamespace`, or the pair's own namespace).
+     */
+    readonly supersedenceNamespace?: string;
+    /**
+     * The admission namespace of the session's carrier pair that records its frozen audiences' sent positions (the RTC
+     * origin), when this pair is the WS leg beside it: a first admission of the session's own keyed room send states
+     * that pair's positions to the server as the origin's record. Absent where no such pair shares the session's heads.
+     */
+    readonly recordingCarrierNamespace?: string;
     readonly backend: ALAdmissionWorkBackend;
     readonly supersedenceTrackTtlMs: number;
     readonly retention: NormalizedALRuntimeStoreRetentionConfig;
@@ -236,9 +252,10 @@ export interface ALOutboundOrderingHead {
     readonly seq: number;
     readonly observedSeq: number | undefined;
     /**
-     * The session's carriers share the head and this admission records none of its recipients: the commit also adds
-     * `seq` to the track's room-wide sent position, so a carrier that records never states a recipient behind it
-     * until a receipt names who it reached. Undefined for an admission that moves no floor.
+     * The session's carriers share the head and this admission records none of its recipients but asks for the
+     * ordering report: the commit also adds `seq` to the track's room-wide sent position, so a carrier that records
+     * never states a recipient behind it until the report names whom it reached. Undefined for an admission that
+     * moves no floor.
      */
     readonly roomSentFloor: ALOutboundRoomSentFloorChange | undefined;
 }
@@ -250,17 +267,15 @@ export interface ALOutboundSentPositions {
     readonly priorSeqByRecipient: Readonly<Record<string, number>>;
 }
 
-/** What the origin reads for a receipt: the message and origin it names, and the audience the server routed. */
-export type ALOutboundReceiptAdmissionReadInput = Pick<
-    ALReceiptPayload,
-    'msgId' | 'originPeerId' | 'phase' | 'expectedRecipientPeerIds'
->;
+/** What the origin reads for a receipt: the message and origin it names. */
+export type ALOutboundReceiptAdmissionReadInput = Pick<ALReceiptPayload, 'msgId' | 'originPeerId'>;
 
 /**
- * The shared-head rows an `admitted` receipt answers: each recipient it names in the namespace the session's pairs
- * share, as last sent on the receipted message's track, and that track's room-wide sent position.
+ * The shared-head rows an ordering report answers: each recipient it says the server sent the sequence, in the
+ * namespace the session's pairs share, as last sent on the reported message's track, and that track's room-wide sent
+ * position.
  */
-export interface ALOutboundReceiptTrackPositions {
+export interface ALOutboundReportTrackPositions {
     readonly positions: ALOutboundSentPositions;
     readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
 }
@@ -271,6 +286,8 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly canonicalScope: string;
     readonly canonicalEntry: ResourceEntry | undefined;
     readonly creationExpiry: string;
+    /** The store's own expiry already removed the message's canonical facts at its deadline: the send is expired. */
+    readonly expiredInStore: boolean;
     readonly originalMsg: ALMessage;
     readonly msg: ALMessage;
     readonly nowMs: number;
@@ -292,7 +309,6 @@ export interface ALOutboundMessageReadDto<TPrepared> {
      */
     readonly repairAttemptCommitted: boolean;
     readonly acks: readonly ALAckPayload[];
-    readonly nacks: readonly ALNackPayload[];
     readonly repairs: readonly ALRepairPayload[];
     readonly supersedence: ALOutboundSupersedenceReadState;
     readonly supersedenceAcceptance?: ALSupersedenceAcceptance;
@@ -310,6 +326,7 @@ export interface ALOutboundRepairReadDto<TPrepared> {
     readonly pendingAck?: ALOutboundPendingAckSnapshot;
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
     readonly acks: readonly ALAckPayload[];
+    /** The message's NACK history; read only by the black-box RTC diagnostic (`readBlackBoxRtcMessageNacks`). */
     readonly nacks: readonly ALNackPayload[];
     readonly plan?: ALOutboundDispatchPlan<TPrepared>;
 }
@@ -549,6 +566,14 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
         receipt: ALOutboundReceiptAdmissionReadInput
     ) => Promise<ALOutboundReceiptAdmissionSurface>;
 
+    /** The track's sequences whose ordering report is pending and live, ascending; none at a pair with its own head. */
+    readonly readPendingReportSeqs: (trackKey: string) => Promise<readonly number[]>;
+
+    /** The reported message, its origin's version fence and the shared-head rows the report moves, in one session. */
+    readonly readOrderingReportAdmission: (
+        report: ALOrderingReportPayload
+    ) => Promise<ALOutboundOrderingReportAdmissionSurface>;
+
     /**
      * Decodes one claimed work row of this scope, including the canonical message its payload
      * references: the canonical row the lane's own commit handed over while it is live, else read.
@@ -636,11 +661,14 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
             decodePrepared: input.decodePrepared
         });
         const orderingHeadNamespace = input.orderingHeadNamespace ?? input.namespace;
+        const supersedenceNamespace = input.supersedenceNamespace ?? orderingHeadNamespace;
         this.reads = new ALOutboundAdmissionReads({
             nowMs: input.nowMs,
             namespace: input.namespace,
             orderingHeadNamespace,
             sharesOrderingHead: input.orderingHeadNamespace !== undefined,
+            supersedenceNamespace,
+            recordingCarrierNamespace: input.recordingCarrierNamespace,
             canonicalScope: input.canonicalScope,
             backend: input.backend,
             supersedenceTrackTtlMs: input.supersedenceTrackTtlMs
@@ -648,6 +676,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         this.mutations = new ALOutboundAdmissionMutations({
             namespace: input.namespace,
             orderingHeadNamespace,
+            supersedenceNamespace,
             canonicalScope: input.canonicalScope,
             retention: input.retention,
             supersedenceTrackTtlMs: input.supersedenceTrackTtlMs,
@@ -837,8 +866,29 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 pending: await this.reads.readReceiptState(session, receipt),
                 firstHopWait: await this.reads.readFirstHopWait(session, receipt.msgId),
                 clientRecord,
+                messageVersion
+            };
+        });
+    }
+
+    async readPendingReportSeqs(trackKey: string): Promise<readonly number[]> {
+        return await this.backend.readWithin((session) => this.reads.readPendingReportSeqs(session, trackKey));
+    }
+
+    async readOrderingReportAdmission(
+        report: ALOrderingReportPayload
+    ): Promise<ALOutboundOrderingReportAdmissionSurface> {
+        return await this.backend.readWithin(async (session) => {
+            const [clientRecord, messageVersion, stored] = await Promise.all([
+                this.reads.readClientRecord(session, report.originPeerId),
+                this.reads.readMessageVersion(session, report),
+                this.reads.readStoredMessage(session, report.msgId)
+            ]);
+            return {
+                stored,
+                clientRecord,
                 messageVersion,
-                trackPositions: await this.reads.readReceiptTrackPositions(session, receipt, stored)
+                trackPositions: await this.reads.readReportTrackPositions(session, report, stored)
             };
         });
     }
@@ -957,6 +1007,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         const captured = bundle.mutations.find((mutation) => mutation.kind === 'set-sent-message')?.creationExpiry;
         return await readALOutboundCanonicalWrites({
             queue: { getItem: (key) => session.readWork(key) },
+            workQueue: this.backend.workQueue,
             scope: this.canonicalScope,
             entry: bundle.canonicalEntry,
             claimed: bundle.claimedCanonical,

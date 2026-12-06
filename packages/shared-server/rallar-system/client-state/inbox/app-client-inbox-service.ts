@@ -153,7 +153,7 @@ export class AppClientInboxService {
         this.handlers.assertRegistrationComplete(CLIENT_STATE_INBOX_REGISTRATION_TYPES);
     }
 
-    public async processAuthenticatedEntryUntilCompletion(
+    public async writeAuthenticatedEntryUntilCompletion(
         enqueue: AppInboxEnqueueInput,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, ClientStateWritten>> {
@@ -221,8 +221,8 @@ export class AppClientInboxService {
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             decodeCommand: decodeClientPrincipalUpsertAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Client principal AppInbox result'),
-            handle: async (principal, context) =>
-                await this.handler.processCommand(
+            writeQueuedCommand: async (principal, context) =>
+                await this.handler.writeQueuedCommand(
                     context,
                     toUpsertClientPrincipalMutationInput({
                         scope: principal.scope,
@@ -239,8 +239,8 @@ export class AppClientInboxService {
             type: AppInboxType.CLIENT_INSTANCE_UPSERT,
             decodeCommand: decodeClientInstanceUpsertAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Client instance AppInbox result'),
-            handle: async (instance, context) =>
-                await this.handler.processCommand(
+            writeQueuedCommand: async (instance, context) =>
+                await this.handler.writeQueuedCommand(
                     context,
                     toUpsertClientInstanceMutationInput({
                         scope: instance.scope,
@@ -258,8 +258,8 @@ export class AppClientInboxService {
             type: AppInboxType.CLIENT_SESSION_CONNECT,
             decodeCommand: decodeClientSessionConnectAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Client connect AppInbox result'),
-            handle: async (session, context) =>
-                await this.handler.processCommand(
+            writeQueuedCommand: async (session, context) =>
+                await this.handler.writeQueuedCommand(
                     context,
                     toConnectClientSessionMutationInput({
                         operation: 'connectSession',
@@ -280,8 +280,8 @@ export class AppClientInboxService {
             type: AppInboxType.CLIENT_SESSION_HEARTBEAT,
             decodeCommand: decodeClientSessionHeartbeatAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Client heartbeat AppInbox result'),
-            handle: async (session, context) =>
-                await this.handler.processCommand(
+            writeQueuedCommand: async (session, context) =>
+                await this.handler.writeQueuedCommand(
                     context,
                     toHeartbeatClientSessionMutationInput({
                         scope: session.scope,
@@ -300,8 +300,8 @@ export class AppClientInboxService {
             type: AppInboxType.CLIENT_SESSION_DISCONNECT,
             decodeCommand: decodeClientSessionDisconnectAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Client disconnect AppInbox result'),
-            handle: async (session, context) =>
-                await this.handler.processCommand(
+            writeQueuedCommand: async (session, context) =>
+                await this.handler.writeQueuedCommand(
                     context,
                     toDisconnectClientSessionMutationInput({
                         operation: 'disconnectSession',
@@ -321,7 +321,8 @@ export class AppClientInboxService {
             type: AppInboxType.CLIENT_AUTHORISED_WS_CONNECT,
             decodeCommand: decodeClientAuthorisedWsTicketConnectAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Authorised WebSocket connect AppInbox result'),
-            handle: async (session, context) => await this.handler.processAuthorisedWsConnect(session, context)
+            writeQueuedCommand: async (session, context) =>
+                await this.handler.writeQueuedAuthorisedWsConnect(session, context)
         });
     }
 
@@ -330,7 +331,8 @@ export class AppClientInboxService {
             type: AppInboxType.CLIENT_AUTHORISED_WS_DISCONNECT,
             decodeCommand: decodeClientAuthorisedWsSessionDisconnectAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Authorised WebSocket disconnect AppInbox result'),
-            handle: async (input, context) => await this.handler.processAuthorisedWsDisconnect(input, context)
+            writeQueuedCommand: async (input, context) =>
+                await this.handler.writeQueuedAuthorisedWsDisconnect(input, context)
         });
     }
 
@@ -339,7 +341,8 @@ export class AppClientInboxService {
             type: AppInboxType.CLIENT_EXPIRED_SESSIONS,
             decodeCommand: decodeClientExpiredSessionsAppInboxPayload,
             encodeResult: (result) => encodeAppInboxResult(result, 'Client expiry AppInbox result'),
-            handle: async (input, context) => await this.handler.processExpiredSessionCommands(context, input)
+            writeQueuedCommand: async (input, context) =>
+                await this.handler.writeQueuedExpiredSessionCommands(context, input)
         });
     }
 

@@ -12,7 +12,7 @@ import {
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     newALAckControlMessage,
-    newALReceiptControlMessage,
+    newALServerControlMessage,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -21,6 +21,7 @@ import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backe
 import {
     createDefaultIndexedDbALOutboundRuntimeStores,
     createDefaultInMemoryALOutboundRuntimeStores,
+    createVolatileALOutboundMemory,
     createVolatileALOutboundRuntimeStores
 } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
@@ -94,8 +95,8 @@ import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-
 
 /**
  * How long after its lease end an outbound lane recovers a crashed lease or an exhausted row at worst, a
- * backlog larger than one sweep included: a sweep that comes back with room to spare closes its window for
- * one lease, while a sweep that fills its room keeps it open, so a backlog drains on consecutive
+ * backlog larger than one sweep included: a sweep that comes back with fewer rows than it read for closes its
+ * window for one lease, while a sweep that fills its read keeps it open, so a backlog drains on consecutive
  * batches once the window reopens. Then the remembered readiness answer ages and the idle engine waits
  * at most one jittered idle pass.
  */
@@ -121,12 +122,16 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly settlements?: ALDeliverySettlementSink;
     readonly nowMs?: () => number;
     readonly workNowMs?: () => number;
+    /** Whether another process drains the durable pair too, as on the WS server; absent, this runtime alone does. */
+    readonly sharesDurableWork?: boolean;
     readonly planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['planOutgoingMessage'];
     readonly planRepairMessage?: ALOutboundMessageRuntime.Dependencies<TPrepared>['planRepairMessage'];
     /** The hops the composition sends every frame through; absent, as for every carrier but the WS client. */
     readonly hopPeerIds?: ALOutboundMessageRuntime.Dependencies<TPrepared>['hopPeerIds'];
     readonly afterDequeueAdmission?: ALOutboundMessageRuntime.Dependencies<TPrepared>['afterDequeueAdmission'];
     readonly readDequeueAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readDequeueAuthority'];
+    /** The authority a dequeued row's admission reads first; absent, no dequeued row waits for one. */
+    readonly readDequeuedAdmissionAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readDequeuedAdmissionAuthority'];
     readonly dequeueTiming?: ALOutboundMessageRuntime.Dependencies<TPrepared>['dequeueTiming'];
     /** The signer of a first admission's frame; absent, as for every carrier but RTC, the frame is committed as read. */
     readonly signAdmittedMessage?: ALOutboundMessageRuntime.Dependencies<TPrepared>['signAdmittedMessage'];
@@ -237,7 +242,8 @@ export function createOutboundTestRuntimeFor<TPrepared>(
                 checkpointStores: options.checkpointStores,
                 orderedTrackRate: options.orderedTrackRate,
                 nowMs: options.nowMs ?? Date.now,
-                workNowMs: options.workNowMs
+                workNowMs: options.workNowMs,
+                sharesDurableWork: options.sharesDurableWork
             }),
             decodePreparedMessage: options.decodePreparedMessage,
             dequeue: options.dequeue ?? createOutboundTestDequeueDependencies(options.planOutgoingMessage).dequeue,
@@ -253,6 +259,7 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             hopPeerIds: options.hopPeerIds,
             afterDequeueAdmission: options.afterDequeueAdmission,
             readDequeueAuthority: options.readDequeueAuthority,
+            readDequeuedAdmissionAuthority: options.readDequeuedAdmissionAuthority,
             dequeueTiming: options.dequeueTiming,
             signAdmittedMessage: options.signAdmittedMessage,
             readPendingAdmissionAuthority: options.readPendingAdmissionAuthority,
@@ -372,7 +379,7 @@ export async function claimOutboundTestWork<TPrepared>(
     maxCount: number
 ): Promise<readonly ALOutboundEffectSnapshot<TPrepared>[]> {
     const port = createOutboundWorkPort(stores.workQueue, stores.admissionStore.namespace);
-    const claims = await port.claim({ maxCount, observedEntries: undefined });
+    const claims = await port.claim({ maxCount, observedEntries: undefined, heldTypes: new Set() });
     return await Promise.all(claims.map((claim) => stores.admissionStore.readWorkSnapshot(claim.entry, undefined)));
 }
 
@@ -403,7 +410,10 @@ export interface OutboundTestStores extends ALOutboundRuntimeStores<OutboundTest
 
 /** The memory pair a runtime routes its volatile admissions to. */
 export function createVolatileOutboundTestStores(nowMs = Date.now): ALVolatileOutboundRuntimeStores<OutboundTestPayload> {
-    return createVolatileALOutboundRuntimeStores({ nowMs, workNowMs: nowMs, decodePrepared: decodeOutboundTestPayload }, undefined);
+    return createVolatileALOutboundRuntimeStores(
+        { nowMs, workNowMs: nowMs, decodePrepared: decodeOutboundTestPayload },
+        createVolatileALOutboundMemory({ nowMs, workNowMs: nowMs }, undefined)
+    );
 }
 
 export function createDefaultOutboundTestStores(outbox?: InMemoryQueueBox): OutboundTestStores {
@@ -430,18 +440,27 @@ export interface SharedHeadCarrierStores {
     readonly headNamespace: string;
 }
 
-/** Each carrier pair in its own namespace, as the browser composition keys them, minting on the session's one head. */
+/**
+ * Each carrier pair in its own namespace, as the browser composition keys them, minting on the session's one head; the
+ * WS pair reads the RTC pair's sent positions.
+ */
 export function createSharedHeadCarrierStores(sessionId: string, backend: ALAdmissionWorkBackend): SharedHeadCarrierStores {
     const headNamespace = `browser:session-${sessionId}-ordering`;
-    const createCarrierStores = (carrier: string) =>
+    const rtcNamespace = `browser:rtc-overlay:${sessionId}`;
+    const createCarrierStores = (namespace: string, recordingCarrierNamespace: string | undefined) =>
         createDefaultInMemoryALOutboundRuntimeStores({
             outboundBackend: backend,
-            namespace: `browser:${carrier}:${sessionId}`,
+            namespace,
             canonicalScope: `browser-session:${sessionId}`,
             orderingHeadNamespace: headNamespace,
+            recordingCarrierNamespace,
             decodePrepared: decodeALOutboundTransportMessage
         });
-    return { ws: createCarrierStores('ws-client'), rtc: createCarrierStores('rtc-overlay'), headNamespace };
+    return {
+        ws: createCarrierStores(`browser:ws-client:${sessionId}`, rtcNamespace),
+        rtc: createCarrierStores(rtcNamespace, undefined),
+        headNamespace
+    };
 }
 
 /** Where a WS client pair keeps its rows: a memory backend, or the session's IndexedDB database. */
@@ -492,8 +511,14 @@ export function createWsClientSender(input: WsClientSenderInput): ALOutboundMess
     });
 }
 
-/** A carrier runtime's planner as the WS client plans: its dispatch plan, then the minting plan at a first admission. */
-export function createWsClientMintingPlanner(sessionId: string): ALOutboundPlanner<ALOutboundTransportMessage> {
+/**
+ * A carrier runtime's planner as the WS client plans: its dispatch plan, then the minting plan at a first admission. A
+ * msgId in `handedOver` is planned at stage `hand-over`, as `enqueueHandedOverIfAbsent` marks it.
+ */
+export function createWsClientMintingPlanner(
+    sessionId: string,
+    handedOver: ReadonlySet<string> = new Set()
+): ALOutboundPlanner<ALOutboundTransportMessage> {
     const qosProvider = toALCarrierQosInputProvider(AL_WS_CLIENT_CAPABILITIES, undefined);
     return (msg, authority) =>
         toALOutboundMintingPlan(
@@ -505,7 +530,7 @@ export function createWsClientMintingPlanner(sessionId: string): ALOutboundPlann
                 backpressured: false,
                 qosProvider
             }),
-            authority === undefined ? 'admission' : 'replan',
+            authority !== undefined ? 'replan' : handedOver.has(msg.id.msgId) ? 'hand-over' : 'admission',
             sessionId
         );
 }
@@ -534,9 +559,9 @@ export function createFirstServerReceipt(input: Omit<CreateServerReceiptInput, '
 /** The WS server's receipt to the origin of `message` under a stated control id, naming the audience it routed and whom it counted. */
 export function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
     const { message, phase, expectedRecipientPeerIds, answer } = input;
-    return newALReceiptControlMessage(
-        { v: 4, msgId: answer.controlMsgId, senderId: 'server', ts: Date.now(), traceId: 'trace-server-receipt' },
-        {
+    return newALServerControlMessage({ v: 4, msgId: answer.controlMsgId, senderId: 'server', ts: Date.now(), traceId: 'trace-server-receipt' }, {
+        type: 'receipt',
+        payload: {
             msgId: message.id.msgId,
             originPeerId: message.id.senderId,
             expectedRecipientPeerIds,
@@ -546,7 +571,27 @@ export function createServerReceipt(input: CreateServerReceiptInput): ALMessage 
             phase,
             observedAtEpochMs: Date.now()
         }
-    );
+    });
+}
+
+/** The WS server's ordering report of a WS-leg send: whom it routed the sequence to, and whom its dequeue dropped. */
+export function createServerOrderingReport(
+    message: ALMessage,
+    audiencePeerIds: readonly string[],
+    droppedPeerIds: readonly string[] = []
+): ALMessage {
+    return newALServerControlMessage({ v: 4, msgId: `report-${message.id.msgId}`, senderId: 'server', ts: Date.now(), traceId: 'trace-server-report' }, {
+        type: 'ordering-report',
+        payload: {
+            msgId: message.id.msgId,
+            originPeerId: message.id.senderId,
+            orderingKey: message.ordering!.orderingKey!,
+            seq: message.ordering!.seq!,
+            audiencePeerIds,
+            droppedPeerIds,
+            observedAtEpochMs: Date.now()
+        }
+    });
 }
 
 /** Holds claims until the supplied real fixture owners have completed all work they started. */

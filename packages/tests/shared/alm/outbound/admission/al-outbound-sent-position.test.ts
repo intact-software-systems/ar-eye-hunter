@@ -41,6 +41,7 @@ function createMutations(durability: ALStoreDurability): ALOutboundAdmissionMuta
     return new ALOutboundAdmissionMutations({
         namespace: NAMESPACE,
         orderingHeadNamespace: NAMESPACE,
+        supersedenceNamespace: NAMESPACE,
         canonicalScope: 'scope',
         retention: normalizeALRuntimeStoreRetention(),
         supersedenceTrackTtlMs: 60_000,
@@ -55,7 +56,7 @@ describe('the sent-position row key', () => {
     });
 
     it('names the track\'s room-wide floor apart from its head and its recipients\' positions', () => {
-        expect(toALOutboundRoomSentFloorKey(NAMESPACE, TRACK_KEY)).toBe(`outbound:room-sent-floor:${TRACK_KEY}`);
+        expect(toALOutboundRoomSentFloorKey(NAMESPACE, TRACK_KEY)).toBe(`outbound:pending-report-floor:${TRACK_KEY}`);
         expect(toALOutboundRoomSentFloorKey(NAMESPACE, TRACK_KEY)).not.toBe(toALOutboundOrderingHeadKey(NAMESPACE, TRACK_KEY));
     });
 
@@ -172,6 +173,7 @@ describe('the sent-position mutations of one admission', () => {
         const mutations = new ALOutboundAdmissionMutations({
             namespace: NAMESPACE,
             orderingHeadNamespace: SESSION_HEADS,
+            supersedenceNamespace: SESSION_HEADS,
             canonicalScope: 'scope',
             retention: normalizeALRuntimeStoreRetention(),
             supersedenceTrackTtlMs: 60_000,
@@ -190,8 +192,8 @@ describe('the sent-position mutations of one admission', () => {
         );
         const msg = { ...sent, ordering: { ...sent.ordering, seq: 5 } };
         const trackKey = toALOrderingTrackKey(msg)!;
-        const observed = { unreceiptedSeq: 0, pendingReceiptSeqs: [4] };
-        const value = { unreceiptedSeq: 0, pendingReceiptSeqs: [4, 5] };
+        const observed = { pendingReportSeqs: [{ seq: 4, expiresAtMs: NOW_MS + 1_000 }] };
+        const value = { pendingReportSeqs: [{ seq: 4, expiresAtMs: NOW_MS + 1_000 }, { seq: 5, expiresAtMs: NOW_MS + 1_000 }] };
         const head = { trackKey, seq: 5, observedSeq: 4, roomSentFloor: { observed, value } };
 
         const writes = mutations.computeStateWrites(
@@ -215,17 +217,18 @@ describe('the sent-position mutations of one admission', () => {
         expect(writes[2]?.expireAtTimestamp).toBe(writes[1]?.expireAtTimestamp);
     });
 
-    it('sets a receipted recipient\'s position in the namespace the session\'s pairs share, and the floor under its guard', () => {
+    it('sets a reported recipient\'s position in the namespace the session\'s pairs share, and the floor under its guard', () => {
         const mutations = new ALOutboundAdmissionMutations({
             namespace: NAMESPACE,
             orderingHeadNamespace: SESSION_HEADS,
+            supersedenceNamespace: SESSION_HEADS,
             canonicalScope: 'scope',
             retention: normalizeALRuntimeStoreRetention(),
             supersedenceTrackTtlMs: 60_000,
             durability: 'durable'
         });
-        const observed = { unreceiptedSeq: 0, pendingReceiptSeqs: [5, 6] };
-        const value = { unreceiptedSeq: 0, pendingReceiptSeqs: [6] };
+        const observed = { pendingReportSeqs: [{ seq: 5, expiresAtMs: NOW_MS + 1_000 }, { seq: 6, expiresAtMs: NOW_MS + 1_000 }] };
+        const value = { pendingReportSeqs: [{ seq: 6, expiresAtMs: NOW_MS + 1_000 }] };
 
         const writes = mutations.computeStateWrites([
             ...toALOutboundSentPositionMutations(POSITIONS, NOW_MS + 1_000, 'ordering-head').slice(0, 1),

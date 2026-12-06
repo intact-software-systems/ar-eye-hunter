@@ -359,20 +359,20 @@ function createInboxRuntime(): Pick<ApiV1RouteInstallerRuntime, 'appClientInboxS
         appClientInboxService: {
             writeAuthorisedWsClientConnect: rejectUnusedOperation,
             enqueueAuthorisedWsClientDisconnect: rejectUnusedOperation,
-            processAuthenticatedEntryUntilCompletion: rejectUnusedOperation
+            writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation
         },
         groupStateInboxService: {
-            processAuthenticatedGroupEntryUntilCompletion: rejectUnusedOperation,
-            processGuestBookingUntilCompletion: rejectUnusedOperation,
-            processTemporaryGroupCreationUntilCompletion: rejectUnusedOperation,
-            processGuestAdmissionUntilCompletion: rejectUnusedOperation,
-            processQuickJoinUntilCompletion: rejectUnusedOperation,
-            processGroupMoveUntilCompletion: rejectUnusedOperation
+            writeAuthenticatedGroupEntryUntilCompletion: rejectUnusedOperation,
+            writeGuestBookingUntilCompletion: rejectUnusedOperation,
+            writeTemporaryGroupCreationUntilCompletion: rejectUnusedOperation,
+            writeGuestAdmissionUntilCompletion: rejectUnusedOperation,
+            writeQuickJoinUntilCompletion: rejectUnusedOperation,
+            writeGroupMoveUntilCompletion: rejectUnusedOperation
         },
         topologyInboxService: {
-            processAuthenticatedEntryUntilCompletion: rejectUnusedOperation,
-            processAuthenticatedEntryUntilCompletionResult: rejectUnusedOperation,
-            processAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
+            writeAuthenticatedEntryUntilCompletion: rejectUnusedOperation,
+            writeAuthenticatedEntryUntilCompletionResult: rejectUnusedOperation,
+            writeAuthenticatedHttpEntryUntilCompletionResult: rejectUnusedOperation
         }
     };
 }
@@ -400,20 +400,20 @@ function createAdmin(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
         topologyWork: { read: rejectUnusedOperation },
         topologyPlans: { read: rejectUnusedOperation },
         operations: {
-            overview: { execute: rejectUnusedOperation },
-            queues: { execute: rejectUnusedOperation },
-            realtime: { execute: rejectUnusedOperation },
-            state: { execute: rejectUnusedOperation },
-            crdt: { execute: rejectUnusedOperation },
-            system: { execute: rejectUnusedOperation },
-            metricsReset: { execute: rejectUnusedOperation },
-            topologyRecompute: { execute: rejectUnusedOperation },
-            prune: { execute: rejectUnusedOperation },
-            crdtIntegrity: { execute: rejectUnusedOperation },
-            crdtDebugExport: { execute: rejectUnusedOperation },
-            crdtCompact: { execute: rejectUnusedOperation },
-            crdtLifecycle: { execute: rejectUnusedOperation },
-            crdtErase: { execute: rejectUnusedOperation }
+            overview: { run: rejectUnusedOperation },
+            queues: { run: rejectUnusedOperation },
+            realtime: { run: rejectUnusedOperation },
+            state: { run: rejectUnusedOperation },
+            crdt: { run: rejectUnusedOperation },
+            system: { run: rejectUnusedOperation },
+            metricsReset: { run: rejectUnusedOperation },
+            topologyRecompute: { run: rejectUnusedOperation },
+            prune: { run: rejectUnusedOperation },
+            crdtIntegrity: { run: rejectUnusedOperation },
+            crdtDebugExport: { run: rejectUnusedOperation },
+            crdtCompact: { run: rejectUnusedOperation },
+            crdtLifecycle: { run: rejectUnusedOperation },
+            crdtErase: { run: rejectUnusedOperation }
         },
         support: {
             explainClient: rejectUnusedOperation,
