@@ -401,8 +401,9 @@ between the connection gate and the sender gate:
    topic cap below it refuses here, such as the CRDT update topic's 16 KiB. A
    server may set the router's own limit lower with its `maxPayloadBytes`
    option; the router states that limit and each topic's cap in
-   `wsTopicPolicy`, and Rallar Web refuses a send over either at the origin, on
-   every carrier, as `oversized`.
+   `wsTopicPolicy`. Rallar Web refuses, at the origin, on every carrier, as
+   `oversized`, a send over its topic's declared cap, or over the router's limit
+   on a carried topic that declares none.
 
 None of these is configurable without a code change, and the sender gate judges
 only a message that passed limits 1 to 4. Rallar Web refuses a payload over

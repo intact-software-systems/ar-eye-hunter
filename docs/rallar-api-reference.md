@@ -1832,9 +1832,11 @@ handed to the other carrier:
   `unauthorized` before its room authorizer. Two roomless sends never reach
   this check: the page refuses at the call a world send on a `room.` topic
   (`$.topicId`, `world-on-room-topic`) and a room or principal send that
-  resolves no room (`missing-room`, `missing-room-ref`), while a client that
-  sends either anyway gets `malformed` (NACK `no-route`) from the WS service
-  before the router;
+  resolves no room (`missing-room`, `missing-room-ref`). A client that sends
+  either anyway meets the WS service before the router: a world send on a
+  `room.` topic, or a principal send that names no room, gets `malformed` (NACK
+  `no-route`); a room broadcast that names no `GroupRef` does not decode, and
+  the service drops it with no answer;
 - a WS leg on a topic the server does not carry (implicit topics off and no
   declaration, or a type a granted topic's declarations do not name):
   `unsupported`. An RTC leg carries such a topic: it is a peer-only topic, and
