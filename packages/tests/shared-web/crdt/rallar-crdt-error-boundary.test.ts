@@ -7,8 +7,14 @@ import {
     vi
 } from 'vitest';
 
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
+import { createRallarCrdtFacade } from '@shared-web/browser/rallar-crdt.ts';
+import { createRallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import { createRallarFacade } from '@shared-web/browser/rallar.ts';
+import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { rallarCrdtBatch } from '@shared/crdt/mod.ts';
+
+import { createOversizedRefusingCrdtTransport, UNCONNECTED_PAGE_LIMITS } from './rallar-crdt-test-runtime.ts';
 
 interface AuthoredTitle {
     readonly title: string;
@@ -61,13 +67,61 @@ describe('Rallar CRDT public caught-error boundaries', () => {
             if (cause instanceof Error) {
                 expect(caught).toBe(cause);
             }
+            // The call rejected, yet the edit is applied: pending, and listed failed as retryable.
             expect(document.failedPendingUpdates()).toEqual([
                 expect.objectContaining({
                     reason: 'application metric failed',
+                    retryable: true,
                     update: expect.objectContaining({ payload: batch })
                 })
             ]);
+            expect(document.pendingUpdates()).toEqual([expect.objectContaining({ payload: batch })]);
             expect(document.read()).toEqual({ title: 'applied title' });
+        }
+        finally {
+            await document.close();
+        }
+    });
+
+    it('keeps a send refused as oversized listed failed for good when the local application then fails', async () => {
+        const refusal = 'The payload is over its topic\'s declared limit.';
+        const roomRef = { applicationId: 'rallar-test', workspaceId: 'main', groupId: 'room-1' };
+        const document = await createRallarCrdtFacade({
+            ...UNCONNECTED_PAGE_LIMITS,
+            data: createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: (scope) => String(scope) }),
+            readTransport: () => createOversizedRefusingCrdtTransport(refusal)
+        }).open<AuthoredTitle>('refusal-then-application-error', {
+            applicationId: roomRef.applicationId,
+            workspaceId: roomRef.workspaceId,
+            documentId: roomRef.groupId,
+            scope: { kind: 'room', roomRef },
+            transport: 'ws',
+            persist: false,
+            tabSync: false,
+            metrics: {
+                record: (event) => {
+                    if (event.name === 'crdt.local.apply.ms') {
+                        throw new Error('application metric failed');
+                    }
+                }
+            }
+        });
+        try {
+            const batch = rallarCrdtBatch([
+                { kind: 'register.set', path: ['title'], policy: 'lww', value: 'refused title' }
+            ]);
+
+            await expect(document.applyLocal(batch)).rejects.toThrow('application metric failed');
+
+            expect(document.failedPendingUpdates()).toEqual([
+                {
+                    update: expect.objectContaining({ payload: batch }),
+                    failedAtEpochMs: expect.any(Number),
+                    retryable: false,
+                    reason: refusal
+                }
+            ]);
+            expect(document.pendingUpdates()).toEqual([expect.objectContaining({ payload: batch })]);
         }
         finally {
             await document.close();
@@ -171,7 +225,7 @@ describe('Rallar CRDT public caught-error boundaries', () => {
             const payload = rallarCrdtBatch([
                 { kind: 'register.set', path: ['title'], policy: 'lww', value: 'updated' }
             ]);
-            await expect(document.applyLocal(payload)).resolves.toMatchObject({ payload });
+            await expect(document.applyLocal(payload)).resolves.toMatchObject({ right: { payload } });
             expect(document.read()).toEqual({ title: 'updated' });
             expect(document.failedPendingUpdates()).toEqual([]);
             expect(observed).toEqual(['initial', 'updated']);
@@ -198,7 +252,7 @@ describe('Rallar CRDT public caught-error boundaries', () => {
             const batch = rallarCrdtBatch([
                 { kind: 'register.set', path: ['title'], policy: 'lww', value: 'ordinary title' }
             ]);
-            const update = await document.applyLocal(batch);
+            const update = requireRallarCrdtUpdate(await document.applyLocal(batch));
 
             expect(update.payload).toEqual(batch);
             expect(document.read()).toEqual({ title: 'ordinary title' });

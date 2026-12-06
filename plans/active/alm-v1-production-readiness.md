@@ -5652,14 +5652,116 @@ caller learns that the edit did not propagate, a CRDT change in its own slice, #
 first with the limit stated; "Refuse, state it as a limit"; "Raise CRDT update to 64 KiB"; "Bind
 the WS leg only". Answer, word for word as relayed: "Refuse, and CRDT tells the app
 (Recommended)". The follow-up starts with a design note put to the maintainer, since it changes
-what the public CRDT surface returns or reports; until it lands the application learns of a
-refused update only from the document's sync error in diagnostics, and a test in #1034 pins that.
+what the public CRDT surface returns or reports; until it landed (#1044) the application learned
+of a refused update only from the document's sync error in diagnostics, which a test in #1034
+pinned.
 
-Not decided, two questions #1034 leaves: whether the router's own payload limit, which covers a
-topic that declares none, is advertised and bound as a declared one is (the ruling's words are "a
-declared topic's"; no composition sets that limit, so it equals the page's own 64 KiB today); and
-what a send that names no room on a topic declared `scope: 'room'` gets before it leaves the page
-(today the server answers `unauthorized` after the send, over WS only).
+**Decided under the maintainer's overnight instruction of 2026-12-03, to be confirmed: how CRDT
+states a refused update.** The design note (#1044) put four questions; the maintainer was away,
+and the instruction ("When there are questions, choose the recommended approach for me and
+continue. When there are approvals of design, accept them for me and continue") took the
+recommended option of each.
+
+1. **How the caller of a mutation method learns of the refusal.** Options: (A) the eleven mutation
+   methods (`applyLocal` and the ten that call it) return
+   `Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`, `Left` being
+   `{ kind: 'refused', reason: 'oversized', update }` (Recommended); (B) the return type stays and
+   the refused update is listed in `failedPendingUpdates()` with `retryable: false`; (C) the
+   return value grows to `{ update, propagation }`; (D) CRDT refuses before the edit is applied,
+   which needs the engine to build an update without applying it and CRDT to read the topic policy.
+   Taken: A. Cost if wrong: eleven public return types change back, and with them the diagnostics
+   editor, the guide, the API reference and the quickstart; no game calls these methods.
+2. **What becomes of the refused update.** Options: (A) it leaves the pending set and is listed in
+   `failedPendingUpdates()` with `retryable: false`, as a server-rejected append already is; (B) it
+   stays pending and is listed as failed too; (C) it is dropped and the edit taken back, which the
+   engine cannot do. First taken: A, on a cost that was misstated. The review of the built slice
+   found it: the refused update stays a head of the local document, so the page's next update names
+   it as a parent, and a peer that applies that next update is blocked on the refused one until it
+   receives it. A sync response answers from the pending set only, so under A the peer never
+   receives it and every later edit from that page stays blocked at every peer. Under #1034 the
+   peer did receive it, in a sync response under the sync type's 64 KiB. Taken instead, on
+   2026-12-04 under the same instruction: B, which changes nothing in how an update travels
+   relative to #1034 and adds only the telling. Cost if wrong: the refused update stays in
+   `pendingUpdates()` for good, each `sync()` resends it, is refused again and ends `deferred`, and
+   `pendingUpdateCount` never returns to zero for that document; changing to A is one call and
+   brings the blocked edits back.
+3. **Which refusals are stated this way.** Options: (A) `oversized` only, the refusal the ruling is
+   about and one no retry changes (Recommended); (B) every refusal the page gives at the origin,
+   `unsupported` and `no-publish-grant` as well, of which the second can pass later. Taken: A.
+   Cost if wrong: an update refused at the origin for another reason stays pending and is stated
+   only by `health()`, as before; widening is one predicate.
+4. **Whether the list of failed updates is the application's to clear.** Options: (A) leave it as
+   it is: nothing removes a failed update today, for any kind of failure (Recommended); (B) add
+   `discardFailedUpdate(updateId)` in the same slice. Taken: A. Cost if wrong:
+   `failedPendingUpdateCount` never falls and the local store keeps the refused update; a discard
+   method is an addition, not a change.
+
+Built in #1044. What the application sees: a mutation method answers `Left`
+`{ kind: 'refused', reason: 'oversized', update }`; the edit is in the local document and, with tab
+sync on, in that browser's other tabs; the update stays pending, is listed in
+`failedPendingUpdates()` with `retryable: false`, and is counted by
+`health().failedPendingUpdateCount`; a peer receives it only inside a sync response it asked this
+page for; an update made while no carrier was up answers `Right`, and a later `sync()` that the
+page refuses lists it failed in the same way.
+Superseded by the refuse-before-applying ruling of 2026-12-05 below: `Left` now means the edit was
+not applied, and this bookkeeping stays only for an update applied before the page knew the limit.
+
+Confirmed by the maintainer on 2026-12-05, each asked on its own with every option, answers word
+for word: question 1, "Either with typed Left (Recommended)"; question 2, "Stays pending, listed
+failed (Recommended)" (against "Leaves pending, listed failed" and "Leaves pending, served on
+request"); question 3, "Oversized only (Recommended)"; question 4, "Leave as is (Recommended)".
+
+Ruled on 2026-12-05, the fork a refused update leaves. The question: a refused oversized update
+stays in the local document, the server never stores it, and the page's later updates name it as a
+parent, so that page is forked from the stored history, on `main` too. Options put: refuse before
+the edit is applied, in #1044; land #1044 as built and refuse before applying in the next slice;
+raise the update limit to 64 KiB; state the fork as a limit. Answer, word for word: "Refuse before
+applying, in #1044 (Recommended)". What it means: CRDT measures the update before the engine
+applies it; over the limit the edit never enters the document, and `Left` means "not applied". The
+bookkeeping of question 2 stays for an update that was applied before the page knew the limit. Built
+in #1044.
+
+Ruled on 2026-12-05, where the helper that unwraps a mutation's answer lives. Options put: move the
+black-box runtime's other four CRDT files into its `crdt/` folder now; leave the one-file folder;
+raise the runtime folder's reviewed cap to 22. Answer, word for word: "Move the CRDT files in now
+(Recommended)". Built in #1044.
+
+Ruled on 2026-12-05, the two questions #1034 left. The router's own payload limit, which covers a
+topic that declares none and equals the page's own 64 KiB today: options "Advertise and bind it"
+and "Leave it, state it as a limit"; answer, word for word: "Advertise and bind it (Recommended)".
+A send that names no room on a topic declared `scope: 'room'`, which today gets `unauthorized` from
+the server after the send over WS and nothing over RTC: options "Advertise scope, refuse at origin"
+and "Leave it, state it as a limit"; answer, word for word: "Advertise scope, refuse at origin
+(Recommended)". Both extend the advertised topic policy; one pull request after #1044, not started.
+
+Ruled on 2026-12-05, when this is built. The account's weekly usage limit stopped building on
+2026-12-04 and resets on 2026-12-09. Options put: record now and build after the reset; build now;
+record and merge `main` only. Answer, word for word: "Record now, build after the reset
+(Recommended)". #1044 stays draft until then. Asked again on 2026-12-05, once, before the reset:
+build now with subagents, or merge `main` only and build after the reset; answer, word for word:
+"Build now (Recommended)".
+
+Ruled on 2026-12-05, three points of refusing before applying, each asked alone with every option.
+Decided from the code, not asked: CRDT reads the update topic's limit from the topic policy the page
+read at its last connect, the one the dispatch binds, and measures with the same shared rule
+(`resolveRallarServerWsMaxPayloadBytes`, which the dispatch's `isRallarServerWsOversizedPayload`
+reads too); a constant in the page would copy the server's default, which
+`maxUpdateBytes` can change. What `Left` carries when nothing was applied: options "Sizes, no
+update", "Keep the update field" (an envelope that was never applied, stored or sent) and "Bare
+refusal"; answer, word for word: "Sizes, no update (Recommended)", so `Left` is
+`{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`. An edit made before the
+page has read any topic policy cannot be measured and is applied: options "Right, listed failed"
+(a later send the page refuses lists it in `failedPendingUpdates()` with `retryable: false`, so
+`Left` always means "not applied" and question 2's bookkeeping stays for this case only), "Measure
+against a default" and "Second Left kind"; answer, word for word: "Right, listed failed
+(Recommended)". The page's own payload limit (`messages.maxPayloadBytes`, 64 KiB by default):
+options "Check the smaller" (measure against the smaller of the declared limit and the page's own,
+with the same `Left`) and "Declared limit only"; answer, word for word: "Check the smaller
+(Recommended)".
+
+Built in #1044, with one addition from the final review: the page keeps the topic policy it read at
+its last connect through a disconnect and a logout, until its next connect reads it again, so an
+edit made while disconnected is still measured against the declared limit.
 
 ### R10, 2026-12-02: decisions taken overnight, and questions A, B and C; all ruled on 2026-12-03
 

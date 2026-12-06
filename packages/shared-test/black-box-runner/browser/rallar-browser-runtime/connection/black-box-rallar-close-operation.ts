@@ -1,7 +1,6 @@
 import { setBrowserStateReadDiagnosticsSink } from '@shared-web/browser/state-read/diagnostics.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import type { BlackBoxRallarCrdtController } from '../black-box-rallar-crdt-controller.ts';
 import type {
     BlackBoxRallarConsoleDiagnostics,
     BlackBoxRallarRuntimeDiagnostics
@@ -21,6 +20,7 @@ import {
     type BlackBoxRallarSerializedError
 } from '../black-box-rallar-serialized-error.ts';
 import type { BlackBoxBrowserRallarRuntimeDependency } from '../browser-rallar-runtime-composition.ts';
+import type { BlackBoxRallarCrdtController } from '../crdt/black-box-rallar-crdt-controller.ts';
 import type { BlackBoxRallarDirectorController } from '../director-controller.ts';
 import type { BlackBoxRallarLifecycleCloseContext } from '../lifecycle-controller.ts';
 import type { BlackBoxRallarAuthentication } from './black-box-rallar-authentication.ts';

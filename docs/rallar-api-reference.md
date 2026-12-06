@@ -1836,12 +1836,10 @@ declares none: the server answers those after the send, as before.
 A declared limit binds a peer-to-peer send that no server would have carried.
 The CRDT topics declare one (16 KiB for an update, 64 KiB for a sync frame), so
 a CRDT update over 16 KiB, which peers used to receive over RTC while the
-server refused it, is now refused at the origin on both carriers and stays
-pending on the page that made it. `applyLocal` returns the update as before,
-and the application learns of it only from the document's `health()`
-(`lastLiveSendStatus: 'failed'`, the refusal in `lastSyncError`), until CRDT
-states the refusal to its caller (ruled 2026-12-03, not built). A peer that
-asks for a sync still receives the update inside a sync response.
+server refused it, is now refused at the origin on both carriers. CRDT refuses
+such an edit before it is applied: the mutation method answers `Left`, and the
+edit is not applied. An update applied before the page knew the limit stays
+pending and is listed failed (see [A refused update](#a-refused-update)).
 
 **Limits:** the policy is the one the page read at its last connect.
 Declarations change only when the server is deployed; a page that stays
@@ -3291,11 +3289,21 @@ snapshot's `group`.
 
 - `read()` returns the merged value.
 - `subscribe(listener)` receives merged snapshots.
-- `applyLocal(batch)` applies and persists a local operation batch.
+- `applyLocal(batch)` applies and persists a local operation batch. It and the
+  ten mutation methods below answer
+  `Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`
+  (`Either` from `@shared/resilience/Either.ts`): `Right` is the update
+  envelope of an applied edit, `Left` is [a refused update](#a-refused-update),
+  whose edit was not applied.
 - `pendingUpdates()` returns locally produced updates not yet durably accepted.
 - `failedPendingUpdates()` returns recorded failures, each with
   `failedAtEpochMs`, `retryable` and `reason`: a local persist or send failure
-  in `applyLocal` (recorded `retryable: true`) or a rejected durable append.
+  in `applyLocal` (recorded `retryable: true`, and the update stays pending), a
+  rejected durable append (the server's `retryable`), or an applied update
+  whose send the page refused as oversized (`retryable: false`, and the update
+  stays pending).
+  Nothing removes an entry, and no later failure of the same update replaces
+  an entry listed `retryable: false`.
 - `dependencyBlockedUpdates()` returns updates waiting for missing parents or
   observed IDs.
 - `sequenceInsert(input, options?)`, `sequenceMove(input, options?)`, and
@@ -3318,8 +3326,109 @@ snapshot's `group`.
 - `health()` reports pending counts, live transport counters, last server append
   sequence, last durable ACK time, and corrupt local artifact count.
 - `ref` is the document's `RallarCrdtDocumentRef`.
-- `close()` flushes, stops tab and live sync, and releases the document.
+- `close()` flushes, stops tab and live sync, and releases the document. An
+  edit not yet applied when `close()` starts rejects and is not applied.
 - `destroy()` removes the document's local persistence and releases it.
+
+### A refused update
+
+The eleven mutation methods (`applyLocal`, `sequenceInsert`, `sequenceMove`,
+`sequenceDelete`, `counterAdd`, `counterIncrement`, `counterDecrement`,
+`numberMin`, `numberMax`, `undoOperationGroup`, `redoOperationGroup`) answer
+an `Either`.
+
+```ts
+const result = await doc.applyLocal(batch);
+result.fold(
+    (refusal) => showTooLarge(refusal.payloadBytes, refusal.maxPayloadBytes),
+    (update) => trackPending(update.updateId)
+);
+```
+
+- `Right` is the update envelope. The edit is applied and the update is
+  pending. This is also the answer when the send was deferred or a carrier
+  failed it for a reason that can pass (no carrier, a timeout, a carrier's
+  outbox that could not store it): a later `sync()` sends the update again.
+- `Left` is `RallarCrdtUpdateRefusal`:
+  `{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`.
+  The edit was not applied.
+- The call rejects when the edit cannot be built, encrypted or applied (an
+  invalid payload, an encryption failure, a closed document); nothing of the
+  edit is kept. It also rejects when the document's own local store, the
+  broadcast to other tabs, or a `metrics` sink fails after the edit was
+  applied. The edit is then applied: the update is pending and is listed in
+  `failedPendingUpdates()` with `retryable: true` and the failure's text,
+  unless a refused send already listed it with `retryable: false`, and a later
+  `sync()` sends it. Do not make the edit again; that applies it a second time
+  as a new update.
+
+Before an edit enters the document, the page builds its update without
+applying it and measures it as its message dispatch counts a send: the UTF-8
+bytes of the serialized update envelope, after encryption where the document
+is encrypted. `maxPayloadBytes` is the smaller of the update topic's declared
+`maxPayloadBytes` in the topic policy the page read at its last connect (16 KiB
+by default), which the page keeps through a disconnect and a logout until its
+next connect reads the policy again, and the page's own message payload limit
+(`messages.maxPayloadBytes`, 64 KiB by default). `payloadBytes` is over it.
+Two mutations started without awaiting each other are built, measured and
+applied in call order, so the second names the first as a parent when both
+are applied.
+
+After a `Left`, the document is as it was before the call:
+
+- `read()` and the snapshot listeners do not show the edit, and no other tab
+  receives it.
+- Nothing is pending, listed in `failedPendingUpdates()`, or written to the
+  local store, and `health()` is unchanged.
+- Nothing is sent to a carrier, so no peer and no server sees it.
+- `operationGroupUpdateIds()` does not list it, and the next edit does not name
+  it as a parent.
+
+What the application can do is keep each edit under the limit, for example by
+splitting a large value across several edits.
+
+Before the page has read any topic policy, it knows only its own limit, so it
+measures an edit against that limit alone. An edit within it
+is applied and answers `Right`, even when it is over the update topic's
+declared limit. The same holds when the declared limit falls at a reconnect.
+The page refuses such an update when it sends it, and CRDT states that
+refusal as follows:
+
+- The update stays in `pendingUpdates()`, in memory and in the local store, and
+  is listed in `failedPendingUpdates()` with `retryable: false`, the time, and
+  the refusal's text as `reason`. `health().failedPendingUpdateCount` counts
+  it, and `pendingUpdateCount` and `updateLogLag` keep counting it. It is still
+  pending and still listed after the document is closed and opened again.
+  Nothing removes it from either list; there is no discard method.
+- The server never stores it: no carrier took it, so no append response names
+  it.
+- A peer receives it only inside a sync response that it asked this page for.
+  A sync frame carries up to 64 KiB, where an update frame carries 16 KiB. A
+  peer sends a sync request when it opens the document and when its
+  application calls `sync()`, and this page must be up to answer it.
+- Later updates from this page name it as a parent. A peer that has not
+  received it holds each of them as dependency-blocked and applies none until
+  it has.
+- `sync()` sends it again and the page refuses it again. The listed entry is
+  left as it is. A `sync()` that sent nothing else ends `deferred`, and its
+  `reason` is the first reason a carrier gave during that sync, taking the
+  updates in `pendingUpdates()` order and each update's carriers in strategy
+  order. When the refused update is the only one pending and its first carrier
+  refused it, that is the refusal's text.
+- `health()` reads `lastLiveSendStatus: 'failed'` until the next send replaces
+  it, and the refusal's text in `lastSyncError`. A later `applyLocal` that a
+  carrier admits does not clear `lastSyncError`; a `sync()` that does not end
+  `failed`, or an HTTP catch-up, does.
+
+The application learns of such a refusal from `failedPendingUpdates()` and
+`health()`: the mutation answered `Right`, and `RallarCrdtSyncResult` has no
+field for it.
+
+Not covered: a refusal for another reason (`unsupported`, `no-publish-grant`)
+leaves the update pending, stated only by `health()`; and a refusal the server
+sends after the send, which only a page holding an older topic policy than its
+server meets, is not seen by CRDT, which stops waiting once a carrier admits
+the send.
 
 ### Hardening Options
 
@@ -3355,7 +3464,10 @@ requests no catch-up; state a strategy to sync. WS is the safest choice. RTC can
 accelerate active peers but does not replace the durable server append log. An
 update leaves `pendingUpdates()` only when a durable append response names it:
 `accepted` or `duplicate` clears it; `rejected` moves it to
-`failedPendingUpdates()` with the server's `reason` and `retryable` flag. `sync()` requests durable WS catch-up
+`failedPendingUpdates()` with the server's `reason` and `retryable` flag.
+An applied update whose send the page refused as oversized
+([a refused update](#a-refused-update)) stays pending: the server never sees
+it, so no append response names it. `sync()` requests durable WS catch-up
 when the selected strategy includes WS, then keeps peer catch-up as a
 development/live-repair fallback. The shared `rallar` facade configures no HTTP
 catch-up. Pass `durableCatchUp` per document, or build a facade with

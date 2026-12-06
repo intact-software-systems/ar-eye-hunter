@@ -1,3 +1,4 @@
+import { requireRallarCrdtUpdate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/require-rallar-crdt-update.ts';
 import type { RallarBlackBoxTestState } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { CRDT_EDITOR_TRANSPORTS, crdtEditorOperationGroupId, type CrdtEditorTransport } from '../../../crdt-editor.ts';
@@ -167,11 +168,13 @@ export function CrdtEditorView({
                     onClick={() =>
                         void runEditorAction('undo', async (document) => ({
                             action: 'undo',
-                            update: await document.undoOperationGroup({
-                                targetOperationGroupId: lastOperationGroupId ?? '',
-                                operations: lastBatch?.operations ?? [],
-                                operationGroupId: crdtEditorOperationGroupId('undo')
-                            })
+                            update: requireRallarCrdtUpdate(
+                                await document.undoOperationGroup({
+                                    targetOperationGroupId: lastOperationGroupId ?? '',
+                                    operations: lastBatch?.operations ?? [],
+                                    operationGroupId: crdtEditorOperationGroupId('undo')
+                                })
+                            )
                         }))}
                 >
                     Undo
@@ -182,11 +185,13 @@ export function CrdtEditorView({
                     onClick={() =>
                         void runEditorAction('redo', async (document) => ({
                             action: 'redo',
-                            update: await document.redoOperationGroup({
-                                targetOperationGroupId: lastOperationGroupId ?? '',
-                                operations: lastBatch?.operations ?? [],
-                                operationGroupId: crdtEditorOperationGroupId('redo')
-                            })
+                            update: requireRallarCrdtUpdate(
+                                await document.redoOperationGroup({
+                                    targetOperationGroupId: lastOperationGroupId ?? '',
+                                    operations: lastBatch?.operations ?? [],
+                                    operationGroupId: crdtEditorOperationGroupId('redo')
+                                })
+                            )
                         }))}
                 >
                     Redo

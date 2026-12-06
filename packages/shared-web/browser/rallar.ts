@@ -33,7 +33,8 @@ export type {
     RallarCrdtFacadeDefaults,
     RallarCrdtOpenOptions,
     RallarCrdtOpenScope,
-    RallarCrdtSnapshotListener
+    RallarCrdtSnapshotListener,
+    RallarCrdtUpdateRefusal
 } from '@shared-web/browser/rallar-crdt.ts';
 
 export type {

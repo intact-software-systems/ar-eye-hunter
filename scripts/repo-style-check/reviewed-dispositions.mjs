@@ -1046,13 +1046,13 @@ export const reviewedDispositions = Object.freeze([
     // and parseCrdtTransport normalize to one finite transport before execution.
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: undefined
     }),
     Object.freeze({
         path:
-            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts',
+            'packages/shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts',
         rule: 'boundary.unknown',
         symbol: 'parseCrdtTransport'
     }),

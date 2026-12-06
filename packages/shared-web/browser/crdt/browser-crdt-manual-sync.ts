@@ -3,6 +3,7 @@ import type { BrowserCrdtLiveDiagnostics } from '@shared-web/browser/crdt/browse
 import { sortBrowserCrdtUpdates } from '@shared-web/browser/crdt/browser-crdt-runtime-values.ts';
 import {
     sendRallarCrdtLiveUpdate,
+    type RallarCrdtLiveSendOutcome,
     type RallarCrdtMessageTransport
 } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import type {
@@ -27,6 +28,11 @@ export namespace BrowserCrdtManualSync {
         requestLiveCatchUp(
             reason: string,
             strategy: RallarCrdtTransportStrategy
+        ): Promise<void>;
+        /** Called once after each resend of a pending update, with that send's outcome. */
+        settleUpdateSend(
+            update: RallarCrdtUpdateEnvelope<TPayload>,
+            outcome: RallarCrdtLiveSendOutcome
         ): Promise<void>;
     }>;
 }
@@ -130,6 +136,7 @@ export class BrowserCrdtManualSync<TValue, TPayload extends RallarCrdtOperationB
             failedCount += outcome.failedCount;
             deferredReason ??= outcome.reason;
             this.options.diagnostics.rememberSendOutcome(outcome);
+            await this.options.settleUpdateSend(update, outcome);
         }
         return { sentUpdateCount, failedCount, deferredReason };
     }

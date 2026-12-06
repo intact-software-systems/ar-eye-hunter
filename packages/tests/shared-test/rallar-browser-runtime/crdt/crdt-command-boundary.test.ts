@@ -6,8 +6,8 @@ import {
     vi
 } from 'vitest';
 
-import { BlackBoxRallarCrdtResourceController } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-crdt-resource-controller.ts';
-import { decodeBlackBoxRallarCrdtOpenInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts';
+import { BlackBoxRallarCrdtResourceController } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/black-box-rallar-crdt-resource-controller.ts';
+import { decodeBlackBoxRallarCrdtOpenInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts';
 import {
     createRallarCrdtDocument,
     rallarCrdtAddCounterOperation,
@@ -15,11 +15,13 @@ import {
     type RallarCrdtDocumentRef,
     type RallarCrdtValidationOptions
 } from '@shared/crdt/mod.ts';
+import { applyLocalCrdtEdit } from '../../../shared/crdt/apply-local-crdt-edit.ts';
 import {
+    events,
     facade,
     loadRuntime,
     resetFacade
-} from './browser-rallar-runtime-test-harness.ts';
+} from '../browser-rallar-runtime-test-harness.ts';
 import { CrdtDocumentTestDouble } from './crdt-document-test-double.ts';
 
 beforeEach(resetFacade);
@@ -38,7 +40,7 @@ it.each([undefined, {}, { maxOperationCount: 10 }])(
     (validation) => {
         const decoded = decodeBlackBoxRallarCrdtOpenInput({ name: 'counter', validation });
         const source = createRallarCrdtDocument({ ref: counterRef, schemaVersion: 2, replicaId: 'source' });
-        const update = source.applyLocal(rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
+        const update = applyLocalCrdtEdit(source, rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
         const snapshot = source.snapshot();
         const direct = createRallarCrdtDocument({ ref: counterRef, replicaId: 'direct', validation });
         const boundary = createRallarCrdtDocument({
@@ -54,7 +56,7 @@ it.each([undefined, {}, { maxOperationCount: 10 }])(
         expect(boundary.read()).toEqual({});
 
         const matching = createRallarCrdtDocument({ ref: counterRef, replicaId: 'matching' });
-        const matchingUpdate = matching.applyLocal(rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
+        const matchingUpdate = applyLocalCrdtEdit(matching, rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
         expect(boundary.apply(matchingUpdate).status).toBe('applied');
         expect(boundary.read()).toEqual({ count: 1 });
     }
@@ -63,7 +65,7 @@ it.each([undefined, {}, { maxOperationCount: 10 }])(
 it('preserves the configured core operation version when validation omits its allowlist', () => {
     const decoded = decodeBlackBoxRallarCrdtOpenInput({ name: 'counter', validation: { maxOperationCount: 10 } });
     const source = createRallarCrdtDocument({ ref: counterRef, operationVersion: 2, replicaId: 'source' });
-    const update = source.applyLocal(rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
+    const update = applyLocalCrdtEdit(source, rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
     const direct = createRallarCrdtDocument({
         ref: counterRef,
         operationVersion: 2,
@@ -88,7 +90,7 @@ it('preserves an explicit schema allowlist that expands the core default', () =>
         validation: { allowedSchemaVersions: [1, 2] }
     });
     const source = createRallarCrdtDocument({ ref: counterRef, schemaVersion: 2, replicaId: 'source' });
-    const update = source.applyLocal(rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
+    const update = applyLocalCrdtEdit(source, rallarCrdtBatch([rallarCrdtAddCounterOperation(['count'], 1)]));
     const boundary = createRallarCrdtDocument({ ref: counterRef, replicaId: 'boundary', validation: decoded.validation });
 
     expect(boundary.apply(update).status).toBe('applied');
@@ -162,6 +164,36 @@ it('rejects malformed CRDT operations before invoking a document', async () => {
     })).rejects.toThrow('valid operations');
     expect(document.records.applications).toEqual([]);
     expect(document.read()).toEqual({ title: 'unchanged' });
+});
+
+it.each(
+    [
+        { command: 'apply', topic: 'rallar.browser.crdt.apply_failed' },
+        { command: 'undo', topic: 'rallar.browser.crdt.undo_failed' },
+        { command: 'redo', topic: 'rallar.browser.crdt.redo_failed' }
+    ] as const
+)('fails a CRDT $command command whose edit the page refused as oversized, leaving the document unchanged', async ({ command, topic }) => {
+    const document = new CrdtDocumentTestDouble({
+        documentId: 'refused-update',
+        initialValue: { title: 'unchanged' },
+        refusesUpdates: true
+    });
+    facade.behavior.crdtOpen.mockResolvedValueOnce(document);
+    const runtime = await loadRuntime();
+    await runtime.crdt.open({ handle: 'doc', name: 'refused-update' });
+    const operations = [{ kind: 'register.set', path: ['title'], policy: 'lww', value: 'too large' }];
+    const input = command === 'apply'
+        ? { handle: 'doc', batch: { kind: 'batch', operations } }
+        : { handle: 'doc', targetOperationGroupId: 'group', operations };
+
+    await expect(runtime.crdt[command](input)).rejects.toThrow(
+        'CRDT edit was refused as oversized: its update is 17408 bytes, over the 16384-byte limit. The edit was not applied.'
+    );
+    expect(document.read()).toEqual({ title: 'unchanged' });
+    expect(events).toContainEqual(expect.objectContaining({
+        topic,
+        error: expect.objectContaining({ message: expect.stringContaining('was refused as oversized') })
+    }));
 });
 
 it.each([

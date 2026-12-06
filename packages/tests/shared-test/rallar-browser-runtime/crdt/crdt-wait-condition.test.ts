@@ -1,5 +1,5 @@
 import type { BlackBoxRallarCrdtWaitCondition } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/black-box-rallar-operation-contracts.ts';
-import { matchesBlackBoxRallarCrdtWaitCondition } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/matches-black-box-rallar-crdt-wait-condition.ts';
+import { matchesBlackBoxRallarCrdtWaitCondition } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/matches-black-box-rallar-crdt-wait-condition.ts';
 import type { RallarCrdtJsonValue } from '@shared/crdt/mod.ts';
 import {
     expect,

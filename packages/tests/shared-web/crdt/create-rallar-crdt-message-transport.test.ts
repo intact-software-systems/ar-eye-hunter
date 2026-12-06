@@ -2,6 +2,7 @@ import type { RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browse
 import { createRallarCrdtMessageTransport } from '@shared-web/browser/crdt/create-rallar-crdt-message-transport.ts';
 import type { RallarMessage, RallarMessageHandler } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarMessagesOperations } from '@shared-web/browser/messages/rallar-message-operations.ts';
+import type { ALDeliveryFailure } from '@shared/alm/delivery/al-delivery-failure.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMessageDelivery, type MessageDeliveryFixture } from '../messages/test-message-delivery.ts';
@@ -99,20 +100,30 @@ describe('built-in CRDT message admission', () => {
             trackedReceiptAlgo: delivery.handle.lifecycle().receiptAlgo,
             traceId: 'trace-create-rallar-crdt-message-transport'
         });
-        expect(await sending).toEqual({ transport: carrier, status: 'sent', reason: undefined });
+        expect(await sending).toEqual({ transport: carrier, status: 'sent', reason: undefined, failure: undefined });
     });
 
-    it.each<ALDeliveryAdmissionVerdict>([
-        { kind: 'refused', reason: 'unauthorized', detail: 'Access denied' },
-        { kind: 'failed', detail: 'Storage failed' },
-        { kind: 'superseded', detail: 'Replaced' }
-    ])('reports $kind as failed with its reason', async (verdict) => {
-        const delivery = createMessageDelivery('ws', verdict);
-        expect(await createTransport(delivery).ws!.send(sendInput)).toEqual({
-            transport: 'ws',
-            status: 'failed',
-            reason: 'detail' in verdict ? verdict.detail : undefined
-        });
+    it.each<{ verdict: ALDeliveryAdmissionVerdict; reason: string; failure: ALDeliveryFailure | undefined; }>([
+        {
+            verdict: { kind: 'refused', reason: 'unauthorized', detail: 'Access denied' },
+            reason: 'Access denied',
+            failure: { kind: 'refused', reason: 'unauthorized' }
+        },
+        {
+            verdict: { kind: 'refused', reason: 'oversized', detail: 'Over the declared limit' },
+            reason: 'Over the declared limit',
+            failure: { kind: 'refused', reason: 'oversized' }
+        },
+        { verdict: { kind: 'failed', detail: 'Storage failed' }, reason: 'Storage failed', failure: { kind: 'admission-failed' } },
+        { verdict: { kind: 'superseded', detail: 'Replaced' }, reason: 'Replaced', failure: undefined }
+    ])('reports $verdict.kind as failed with its reason and the typed failure it ended on', async ({ verdict, reason, failure }) => {
+        for (const carrier of ['ws', 'rtc'] as const) {
+            const delivery = createMessageDelivery(carrier, verdict);
+            const result = await createTransport(delivery)[carrier]!.send(sendInput);
+
+            expect(result).toEqual({ transport: carrier, status: 'failed', reason, failure });
+            expect(result.failure).toEqual(failure);
+        }
     });
 
     it('bounds a missing admission without marking the message failed', async () => {

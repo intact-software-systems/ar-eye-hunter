@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { RallarServerWsTopicDeclarations } from './rallar-server-ws-topic-policy.ts';
-import { resolveRallarServerWsTopicDeclaration } from './resolve-rallar-server-ws-topic-declaration.ts';
+import { resolveRallarServerWsMaxPayloadBytes } from './resolve-rallar-server-ws-max-payload-bytes.ts';
 
 /**
  * Whether the payload resource's UTF-8 bytes exceed the limit of the declaration the message meets, else the given
@@ -13,7 +13,6 @@ export function isRallarServerWsOversizedPayload(
     message: ALMessage,
     undeclaredMaxPayloadBytes: number
 ): boolean {
-    const maxPayloadBytes = resolveRallarServerWsTopicDeclaration(topics, message)?.maxPayloadBytes ??
-        undeclaredMaxPayloadBytes;
+    const maxPayloadBytes = resolveRallarServerWsMaxPayloadBytes(topics, message, undeclaredMaxPayloadBytes);
     return !(computeUtf8ByteLength(message.payload.resource) <= maxPayloadBytes);
 }
