@@ -5039,7 +5039,7 @@ moved or changed test.
       "owner": "Rallar shared maintainers",
       "summary": "After each pass the publication stage hands the session engine the earliest next opportunity of its lanes, and clears its readiness once every lane is idle, so an idle stage costs the engine no pacing work (D470).",
       "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#wakes the engine at the earliest next opportunity and not at all once every lane is idle",
-      "coverageRelation": "The test stages on a 100 ms and a 300 ms lane on a real engine driven by executeOnce, runs the passes at the start, at +100 and at +300, and reads the readiness the stage handed the engine after each pass: +100, then +300, then none.",
+      "coverageRelation": "The test stages on a 100 ms and a 300 ms lane on a real engine driven by runOnce, runs the passes at the start, at +100 and at +300, and reads the readiness the stage handed the engine after each pass: +100, then +300, then none.",
       "interactionRequirement": {
         "interactionKind": "order",
         "ownedPort": "InboxOutboxEngine wakeAt(taskId, readyAtMs) for the al-outbound-publication-stage task",

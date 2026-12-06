@@ -61,7 +61,7 @@ describe('persisted public unicast scope replay', () => {
             );
         }
         else {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(() => fixture.bridge.published.length).toBe(1);
         }
 

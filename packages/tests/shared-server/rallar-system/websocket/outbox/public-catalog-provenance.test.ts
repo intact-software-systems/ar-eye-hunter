@@ -55,7 +55,7 @@ it.each(['local', 'remote'] as const)('delivers public catalog changes only to a
         }
     });
     await fixture.stores.workQueue.enqueue(entry);
-    await fixture.engine.executeOnce();
+    await fixture.engine.runOnce();
     await expect.poll(() => published.length).toBe(1);
     if (placement === 'remote') {
         fixture.connectReaders();

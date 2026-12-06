@@ -167,7 +167,7 @@ describe('the marker pass after a committed admission', () => {
         await admitAtNextMs(fixture, opening);
 
         await expect.poll(async () => {
-            await fixture.inbound.queueEngine.executeOnce();
+            await fixture.inbound.queueEngine.runOnce();
             return (await fixture.inbound.stores.admissionStore.readOrderedDelivery(toALOrderingTrackKey(opening)!, 2))
                 .completedThrough;
         }, { timeout: DELIVERY_TIMEOUT_MS }).toBe(1);
@@ -262,7 +262,7 @@ async function admitAtNextMs(fixture: MarkerCapFixture, message: ALMessage): Pro
 
 async function deliverAll(fixture: MarkerCapFixture, count: number): Promise<void> {
     await expect.poll(async () => {
-        await fixture.inbound.queueEngine.executeOnce();
+        await fixture.inbound.queueEngine.runOnce();
         return fixture.inbound.delivered.length;
     }, { timeout: DELIVERY_TIMEOUT_MS }).toBe(count);
 }

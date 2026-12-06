@@ -150,12 +150,12 @@ interface OutboundTestRuntimeInputFor<TPrepared> extends OutboundTestRuntimeInpu
 /** Wakes a caller-supplied engine and runs one pass, forcing a registered task's due work now. */
 export async function drainEngine(engine: InboxOutboxEngine): Promise<void> {
     engine.wake();
-    await engine.executeOnce();
+    await engine.runOnce();
 }
 
 /**
  * Spies on a caller-supplied, not-yet-constructed engine and returns a function that invokes the
- * outbound runtime's own registered task exactly once. `InboxOutboxEngine.executeOnce` instead loops a task's `runnable` while its
+ * outbound runtime's own registered task exactly once. `InboxOutboxEngine.runOnce` instead loops a task's `runnable` while its
  * own `isWork()` stays true, which can drive extra attempts a single-attempt assertion does not
  * expect; call this before constructing the runtime so the `includeTask` registration is observed.
  */

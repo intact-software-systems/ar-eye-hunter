@@ -101,7 +101,7 @@ it('terminalizes a malformed reservation without starving independent timeout re
     vi.setSystemTime(Number(sibling.dequeueAudit.startTs!.epochMilliseconds) + 10_001);
 
     await expect.poll(async () => {
-        await engine.executeOnce();
+        await engine.runOnce();
         return [await queue.getItem(broken.key), await queue.getItem(sibling.key)];
     }, { timeout: 1_000 }).toMatchObject([
         { status: EntityStatus.NON_RETRYABLE, dequeueAudit: { attempts: 1 } },
@@ -167,7 +167,7 @@ it('retries durable local delivery after restart with a single admission work ow
     onTestFinished(() => restarted.dispose());
     await restarted.ready();
     await expect.poll(async () => {
-        await engine.executeOnce();
+        await engine.runOnce();
         return resources.workQueue.getItem(owner.key);
     }).toMatchObject({ status: EntityStatus.COMPLETED, resource: owner.resource, dequeueAudit: { attempts: 2 } });
     expect(attempts).toEqual([incoming.id.msgId, incoming.id.msgId]);
@@ -232,7 +232,7 @@ it.each(['completed', 'retry', 'non-retryable'] as const)(
         onTestFinished(() => resumed.dispose());
         await resumed.ready();
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return resources.workQueue.getItem(owner.key);
         }).toMatchObject({
             status: outcome === 'non-retryable' ? EntityStatus.NON_RETRYABLE : EntityStatus.COMPLETED,
@@ -375,7 +375,7 @@ it('retains predecessor completion through the longest admitted deadline across 
     onTestFinished(() => resumed.dispose());
     await resumed.ready();
     await expect.poll(async () => {
-        await engine.executeOnce();
+        await engine.runOnce();
         return delivered;
     }).toEqual(['message-1', 'message-2']);
     expect(await store.readOrderedDelivery(toALOrderingTrackKey(createOrderedMessage(2))!, 3)).toEqual({
@@ -441,7 +441,7 @@ it.each(['before-delivery', 'during-delivery'] as const)('does not reconstruct l
     available = true;
 
     await expect.poll(async () => {
-        await engine.executeOnce();
+        await engine.runOnce();
         return controls.map((control) => decodeALControlMessage(control).right);
     }).toContainEqual(expect.objectContaining({ type: 'nack', payload: expect.objectContaining({ reason: 'resync-required' }) }));
     expect(delivered).toEqual(loss === 'during-delivery' ? ['message-1'] : []);
@@ -616,7 +616,7 @@ it.each(['FAILED', 'NON_RETRYABLE', 'expired', 'missing', 'malformed'] as const)
         vi.setSystemTime(Date.now() + 10_001);
         if (failure === 'malformed') {
             await expect.poll(async () => {
-                await engine.executeOnce();
+                await engine.runOnce();
                 return (await backend.workQueue.getItem(predecessor.key))?.status;
             }).toBe(EntityStatus.NON_RETRYABLE);
         }
@@ -625,14 +625,14 @@ it.each(['FAILED', 'NON_RETRYABLE', 'expired', 'missing', 'malformed'] as const)
         const independent = { ...createOrderedMessage(3), ordering: undefined };
         await runtime.admitIncomingMessage(independent, { kind: 'rtc-peer', peerId: 'sender' });
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return controls.map((control) => decodeALControlMessage(control).right);
         }).toContainEqual(expect.objectContaining({
             type: 'nack',
             payload: expect.objectContaining({ msgId: 'message-2', reason: 'resync-required', missingRanges: [] })
         }));
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return [...delivered];
         }).toEqual(['message-3']);
     }
@@ -702,7 +702,7 @@ it('keeps waiting ordered work unclaimed and drains all 256 messages after resta
         .toBe('admitted');
 
     for (let cycle = 0; cycle < 30; cycle++) {
-        await first.engine.executeOnce();
+        await first.engine.runOnce();
     }
     expect(delivered).toEqual([]);
     const work = await backend.workQueue.getAllKeys();
@@ -723,7 +723,7 @@ it('keeps waiting ordered work unclaimed and drains all 256 messages after resta
     const restarted = createRuntime();
     await restarted.runtime.ready();
     await expect.poll(async () => {
-        await restarted.engine.executeOnce();
+        await restarted.engine.runOnce();
         return [...delivered];
     }, { timeout: 30_000, interval: 5 }).toEqual(Array.from({ length: 256 }, (_, index) => index + 1));
     await expect.poll(async () => {

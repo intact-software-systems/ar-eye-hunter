@@ -138,7 +138,7 @@ export class Command<T> {
                 }
 
                 try {
-                    const value = await this.executeOnce(
+                    const value = await this.runOnce(
                         signal,
                         timeoutMs,
                         errorOnNull
@@ -196,7 +196,7 @@ export class Command<T> {
         }
     }
 
-    private async executeOnce(
+    private async runOnce(
         parentSignal: AbortSignal | undefined,
         timeoutMs: number | undefined,
         errorOnNull: boolean

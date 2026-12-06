@@ -839,7 +839,7 @@ describe('failed browser startup owns acquired transport completion', () => {
                     return false;
                 }
             });
-            void input.queueEngine.executeOnce();
+            void input.queueEngine.runOnce();
             return original(input);
         });
         vi.spyOn(JsonWebSocketClient.prototype, 'connect').mockImplementation(async () => {
@@ -915,7 +915,7 @@ describe('failed browser startup owns acquired transport completion', () => {
                         return false;
                     }
                 });
-                void input.qboxEngine.executeOnce();
+                void input.qboxEngine.runOnce();
                 await entered.promise;
                 return service;
             });

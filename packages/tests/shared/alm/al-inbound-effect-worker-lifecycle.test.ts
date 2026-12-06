@@ -284,7 +284,7 @@ describe('inbound durable effect worker lifecycle', () => {
         });
         vi.setSystemTime(nowMs + 60_000);
         for (let cycle = 0; cycle < 6; cycle += 1) {
-            await resources.queueEngine.executeOnce();
+            await resources.queueEngine.runOnce();
         }
         expect(await resources.workQueue.getItem(work.entry.key)).toMatchObject({
             status: EntityStatus.NON_RETRYABLE,
@@ -349,11 +349,11 @@ describe('inbound durable effect worker lifecycle', () => {
         });
         await runtime.admitIncomingMessage(valid, INBOUND_TEST_SOURCE);
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return resources.workQueue.getItem(work.entry.key);
         }).toMatchObject({ status: EntityStatus.NON_RETRYABLE, dequeueAudit: { attempts: 1, nextTs: undefined } });
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return delivered;
         }).toEqual(['valid-source']);
     });
@@ -1160,7 +1160,7 @@ describe('inbound durable effect worker lifecycle', () => {
             wake();
             admissionWoke.resolve();
         });
-        const advertised = engine.executeOnce();
+        const advertised = engine.runOnce();
         void advertised.catch(() => {});
         onTestFinished(async () => {
             const stopped = runtime.dispose();
@@ -1197,14 +1197,14 @@ describe('inbound durable effect worker lifecycle', () => {
         resumeRead.resolve();
         await Promise.all([advertised, admission]);
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return delivered;
         }).toEqual([message.id.msgId]);
         expect(maximumReads).toBe(1);
 
         // An external writer does not call this runtime's admission wakeup.
         for (let cycle = 0; cycle < 6; cycle += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         const external = newALUnicastMessage({
             createdAtEpochMs: Date.now(),
@@ -1238,7 +1238,7 @@ describe('inbound durable effect worker lifecycle', () => {
             })]
         });
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return delivered;
         }).toEqual([message.id.msgId, external.id.msgId]);
         expect(maximumReads).toBe(1);
@@ -1283,7 +1283,7 @@ describe('inbound durable effect worker lifecycle', () => {
 
             await runtime.dispose();
             vi.setSystemTime(Date.now() + 30_000);
-            await resources.queueEngine.executeOnce();
+            await resources.queueEngine.runOnce();
             await runtime.ready();
             await runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE);
 
@@ -1393,7 +1393,7 @@ describe('inbound durable effect worker lifecycle', () => {
         resumeOperation.resolve();
         await ready;
         await disposing;
-        await resources.queueEngine.executeOnce();
+        await resources.queueEngine.runOnce();
         expect(deliveredMessageIds).toEqual([]);
         expect(await resources.workQueue.getItem(work.entry.key)).toMatchObject({
             status: stage === 'exhaustion-read' ? EntityStatus.NEW : EntityStatus.RETRY,

@@ -84,13 +84,13 @@ describe('RTC admitted-message consumption', () => {
 
                 fixture.observed.snapshot = createCurrentSnapshot();
                 fixture.observed.overloaded = false;
-                await fixture.engine.executeOnce();
+                await fixture.engine.runOnce();
                 await expect.poll(async () => {
-                    await fixture.engine.executeOnce();
+                    await fixture.engine.runOnce();
                     return fixture.delivered;
                 }).toEqual([message.id.msgId]);
                 await expect.poll(async () => {
-                    await fixture.engine.executeOnce();
+                    await fixture.engine.runOnce();
                     return fixture.forwarded;
                 }).toEqual([message.id.msgId]);
                 expect(fixture.forwarded).toEqual([message.id.msgId]);
@@ -116,20 +116,20 @@ describe('RTC admitted-message consumption', () => {
             fixture.observed.snapshot = { ...createCurrentSnapshot(), group: { ...createCurrentSnapshot().group, snapshotVersion: 4 } };
             await fixture.runtime.admitIncomingMessage(first, { kind: 'rtc-peer', peerId: 'sender' });
             await expect.poll(async () => {
-                await fixture.engine.executeOnce();
+                await fixture.engine.runOnce();
                 return fixture.delivered;
             }).toEqual([first.id.msgId]);
             expect(await fixture.stores.admissionStore.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() })).toBeDefined();
             expect(acknowledgedIds(fixture.controls)).not.toContain(second.id.msgId);
 
             fixture.observed.snapshot = createCurrentSnapshot();
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(async () => {
-                await fixture.engine.executeOnce();
+                await fixture.engine.runOnce();
                 return fixture.delivered;
             }).toEqual([first.id.msgId, second.id.msgId]);
             await expect.poll(async () => {
-                await fixture.engine.executeOnce();
+                await fixture.engine.runOnce();
                 return acknowledgedIds(fixture.controls);
             }).toContain(second.id.msgId);
             expect(await fixture.stores.admissionStore.readBufferedRelease({ trackKey, seq: 2, nowMs: Date.now() })).toBeUndefined();
@@ -156,9 +156,9 @@ describe('RTC admitted-message consumption', () => {
             fixture.observed.snapshot = createCurrentSnapshot();
             await fixture.runtime.admitIncomingMessage(second, { kind: 'rtc-peer', peerId: 'sender' });
             expect(fixture.delivered).not.toContain(second.id.msgId);
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             await expect.poll(async () => {
-                await fixture.engine.executeOnce();
+                await fixture.engine.runOnce();
                 return fixture.delivered;
             }).toEqual([first.id.msgId, second.id.msgId]);
         }
@@ -185,7 +185,7 @@ describe('RTC admitted-message consumption', () => {
         try {
             await resumed.runtime.admitIncomingMessage(second, { kind: 'rtc-peer', peerId: 'sender' });
             await expect.poll(async () => {
-                await resumed.engine.executeOnce();
+                await resumed.engine.runOnce();
                 return resumed.delivered;
             }).toEqual([first.id.msgId, second.id.msgId]);
         }
@@ -202,7 +202,7 @@ describe('RTC admitted-message consumption', () => {
             await fixture.runtime.admitIncomingMessage(second, { kind: 'rtc-peer', peerId: 'upstream-relay' });
             await fixture.runtime.admitIncomingMessage(first, { kind: 'rtc-peer', peerId: 'upstream-relay' });
             await expect.poll(async () => {
-                await fixture.engine.executeOnce();
+                await fixture.engine.runOnce();
                 return fixture.controls.map(parseALControlMessage).filter((control) =>
                     control?.type === 'ack' && control.payload.ackedMsgId === second.id.msgId && control.payload.status === 'delivered'
                 );
@@ -250,7 +250,7 @@ describe('RTC admitted-message consumption', () => {
             expect(disposed).toBe(true);
             expect(vi.getTimerCount()).toBe(0);
             fixture.observed.snapshot = createCurrentSnapshot();
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             expect(fixture.delivered).toEqual([]);
         }
         finally {
@@ -283,7 +283,7 @@ describe('RTC admitted-message consumption', () => {
 
             expect(fixture.delivered).toEqual([]);
             await expect.poll(async () => {
-                await fixture.engine.executeOnce();
+                await fixture.engine.runOnce();
                 return fixture.controls.map(parseALControlMessage);
             }).toContainEqual({
                 type: 'nack',
@@ -318,7 +318,7 @@ describe('RTC admitted-message consumption', () => {
             expect(fixture.delivered).toEqual([]);
             fixture.observed.snapshot = createCurrentSnapshot();
             await expect.poll(async () => {
-                await fixture.engine.executeOnce();
+                await fixture.engine.runOnce();
                 return fixture.delivered;
             }).toEqual([first.id.msgId, second.id.msgId]);
         }

@@ -375,7 +375,7 @@ function toSenderAck(tracked: ALMessage): ALMessage {
 /** Enough engine rounds for the rotation to run at least one batch: it batches every other idle round. */
 async function runInboundRounds(fixture: InboundTestRuntime): Promise<void> {
     for (let round = 0; round < 4; round += 1) {
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }

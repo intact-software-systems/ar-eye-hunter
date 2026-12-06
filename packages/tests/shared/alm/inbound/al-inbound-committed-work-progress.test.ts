@@ -104,7 +104,7 @@ it('takes a row committed during a rotation batch in the follow-up batch that ba
         )
     ).toBe('committed');
     for (let round = 0; round < 8 && !heldEntered; round += 1) {
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
     expect(heldEntered).toBe(true);

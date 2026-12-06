@@ -184,7 +184,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         fixture.clock.nowMs += AL_RECEIPT_RECORD_WINDOW_MS;
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase);
         }).toEqual(['admitted', 'timed-out']);
     });
@@ -261,7 +261,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         await expect.poll(() => readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase)).toEqual(['admitted']);
 
         fixture.clock.nowMs += ROOM_MESSAGE_LIFETIME_MS;
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         await expect.poll(() => readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase)).toEqual([
             'admitted',
@@ -270,7 +270,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         expect((await readReceiptRows(fixture)).filter((receipt) => receipt.phase === 'timed-out')).toEqual([
             expect.objectContaining({ expectedRecipientPeerIds: ['b', 'c'], confirmedRecipientPeerIds: ['b'] })
         ]);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(readSentReceipts(fixture.sockets.a)).toHaveLength(2);
     });
 
@@ -291,7 +291,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         // The row is dispatched one second past the grace counted from the observed complete, as for an origin away that long.
         fixture.clock.nowMs += AL_RECEIPT_DEADLINE_GRACE_MS + 1_000;
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase);
         }).toEqual(['admitted', 'complete']);
     });
@@ -358,7 +358,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         await fixture.service.acceptIncomingMessage(receiverAck(fixture, 'c'), 'c');
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentReceipts(fixture.remoteOrigin!).map((receipt) => receipt.phase);
         }).toEqual(['admitted', 'complete']);
         expect(readSentReceipts(fixture.sockets.a)).toEqual([]);
@@ -381,7 +381,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         // Past the ack timeout a server still expecting b and c would send them the message again.
         fixture.clock.nowMs += ROOM_MESSAGE_ACK_TIMEOUT_MS + 1_000;
         for (let pass = 0; pass < 12; pass += 1) {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
         }
         expect(readRoomMessageCopies(fixture.sockets.b)).toBe(1);
         expect(readRoomMessageCopies(fixture.sockets.c)).toBe(1);
@@ -432,7 +432,7 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
         await fixture.service.acceptIncomingMessage(receiverAck(fixture, 'c'), 'c');
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return fixture.settlements.filter((settlement) => settlement.kind === 'acknowledgement' && settlement.complete);
         }).toEqual([expect.objectContaining({ msgId: 'room-message-1', confirmedRecipientPeerIds: ['b', 'c'] })]);
         // The terminal receipt's three inline attempts conflicted, so it was retained as work; its replay committed.
@@ -1059,10 +1059,10 @@ function createAggregation(
     return { aggregation, engine, enqueued, live, ownerControls, clock, recordStores, record, observations };
 }
 
-/** Drives the record's worker as its own tests do: `executeOnce` starts a batch it does not wait for. */
+/** Drives the record's worker as its own tests do: `runOnce` starts a batch it does not wait for. */
 async function runWorker(fixture: AggregationFixture): Promise<void> {
     for (let round = 0; round < 4; round += 1) {
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }

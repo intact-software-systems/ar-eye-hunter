@@ -64,7 +64,7 @@ describe('auth logout exact-session cluster delivery', () => {
             });
         }
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe('COMPLETED');
         expect(await fixture.stores.admissionStore.hasSentMessageAdmission(decodePersistedALMessage(entry.resource).id.msgId)).toBe(true);
         expect(fixture.target.sent).toHaveLength(replace ? 0 : 1);
@@ -78,7 +78,7 @@ describe('auth logout exact-session cluster delivery', () => {
             sessionInvalidation: { sessionId: fixture.session.sessionId }
         });
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.bridge.published.length).toBe(1);
         await fixture.remoteBridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'A', entry, droppedSessionIds: undefined }));
         expect(fixture.target.sent).toHaveLength(1);
@@ -93,7 +93,7 @@ describe('auth logout exact-session cluster delivery', () => {
         const fixture = await createFixture();
         const entry = await fixture.logout();
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.bridge.published.length).toBe(1);
         const replacement = new TestWebSocket('ws://replacement');
         replacement.open();
@@ -116,7 +116,7 @@ describe('auth logout exact-session cluster delivery', () => {
         });
         expect([...fixture.auth.database.outboxEntries.values()]).toHaveLength(1);
         await fixture.stores.workQueue.enqueue(entry);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.bridge.published.length).toBe(1);
         await fixture.repository.deleteByKey(WS_OUTBOX_PROVENANCE_NAMESPACE, toWsOutboxProvenanceKey(entry.key));
         await fixture.remoteBridge.subscriber?.(toPubSubMessage({ channel: 'events', publisherId: 'A', entry, droppedSessionIds: undefined }));
@@ -180,7 +180,7 @@ describe('auth logout exact-session cluster delivery', () => {
             expect(forged.resource).not.toBe(entry.resource);
         }
         await fixture.stores.workQueue.enqueue(forged);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe('NON_RETRYABLE');
         expect(fixture.bridge.published).toEqual([]);
         expect(fixture.target.sent).toEqual([]);

@@ -110,12 +110,12 @@ describe('ALOutboundMessageRuntime', () => {
         expect(await peekOutboundWorkReadyAt(stores.workQueue, admissionStore.namespace)).toBe(nowMs + 25);
         nowMs += 24;
         vi.setSystemTime(nowMs);
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
         await vi.advanceTimersByTimeAsync(0);
         expect(sent).toEqual(['injected-retry']);
         nowMs += 1;
         vi.setSystemTime(nowMs);
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
         await vi.advanceTimersByTimeAsync(0);
         expect(sent).toEqual(['injected-retry', 'injected-retry']);
         expect(await peekOutboundWorkReadyAt(stores.workQueue, admissionStore.namespace)).toBeUndefined();

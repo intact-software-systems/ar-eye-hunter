@@ -141,7 +141,7 @@ describe('multicast QoS integration', () => {
             const restarted = new shared.WebRtcOverlayMulticastManager(dependencies);
             onTestFinished(() => restarted.dispose());
             await vi.waitFor(async () => {
-                await engine.executeOnce();
+                await engine.runOnce();
                 expect(await peekOutboundWorkReadyAt(resources.workQueue, store.namespace)).toBeUndefined();
             });
             expect(connectionService.sendByPeerId.get('peer-2') ?? []).toHaveLength(authority === 'current' ? 1 : 0);

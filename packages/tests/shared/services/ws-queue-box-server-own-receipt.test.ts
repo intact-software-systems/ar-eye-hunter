@@ -193,7 +193,7 @@ describe('the receipt of a server publication is counted in the receipt record',
         const delta = createDelta(clock);
         await server.service.enqueueOutboxIfAbsent(delta, audience(['a', 'b']));
         try {
-            const dequeued = server.engine.executeOnce();
+            const dequeued = server.engine.runOnce();
             await hold.arrived;
             await server.service.acceptIncomingMessage(sessionAck(delta, 'a', 'delivered'), 'a');
             await server.service.acceptIncomingMessage(sessionAck(delta, 'b', 'delivered'), 'b');
@@ -218,7 +218,7 @@ describe('the receipt of a server publication is counted in the receipt record',
         const delta = createDelta(clock);
         await server.service.enqueueOutboxIfAbsent(delta, audience(['a', 'b']));
         try {
-            const dequeued = server.engine.executeOnce();
+            const dequeued = server.engine.runOnce();
             await hold.arrived;
             await server.service.acceptIncomingMessage(sessionAck(delta, 'c', 'delivered'), 'c');
 
@@ -242,7 +242,7 @@ describe('the receipt of a server publication is counted in the receipt record',
         const delta = createDelta(clock);
         await server.service.enqueueOutboxIfAbsent(delta, audience(['a', 'b', 'c']));
         await expect.poll(async () => {
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
             return copiesOf(server.sockets, delta);
         }).toEqual([1, 1, 0]);
         expect(await readConfirmations(server, delta)).toEqual([]);
@@ -269,7 +269,7 @@ describe('the receipt of a server publication is counted in the receipt record',
         const notification = serverNotification('snapshot-hop', 'hop', NOTIFICATION_TTL_MS);
         await server.service.enqueueOutboxIfAbsent(notification, audience(['a', 'b']));
         await expect.poll(async () => {
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
             return copiesOf(server.sockets, notification);
         }).toEqual([1, 1]);
 
@@ -293,7 +293,7 @@ describe('the receipt of a server publication is counted in the receipt record',
         expect((await cluster.record.read(toOwnReceiptRef(delta))).left).toEqual({ kind: 'head-absent' });
         await expect.poll(async () => {
             clock.nowMs += 5;
-            await cluster.instance.engine.executeOnce();
+            await cluster.instance.engine.runOnce();
             return (await cluster.record.read(toOwnReceiptRef(delta))).right?.head.phase;
         }).toBe('open');
         expect((await readOutboxRow(cluster.outbox))?.dequeueAudit.attempts).toBe(2);
@@ -307,7 +307,7 @@ describe('the receipt of a server publication is counted in the receipt record',
 
         await expect.poll(async () => {
             clock.nowMs += 5;
-            await cluster.instance.engine.executeOnce();
+            await cluster.instance.engine.runOnce();
             return copiesOf(cluster.sockets, delta);
         }).toEqual([2, 2]);
     });
@@ -336,13 +336,13 @@ describe('the receipt of a server publication is counted in the receipt record',
         const firstDequeueAtMs = clock.nowMs;
 
         await expect.poll(async () => {
-            await cluster.instance.engine.executeOnce();
+            await cluster.instance.engine.runOnce();
             return failing.armed;
         }).toBe(false);
         expect((await cluster.record.read(toOwnReceiptRef(delta))).right?.head.opening.deadlineAtMs).toBe(firstDequeueAtMs + HEAD_LIFETIME_MS);
         await expect.poll(async () => {
             clock.nowMs += 5;
-            await cluster.instance.engine.executeOnce();
+            await cluster.instance.engine.runOnce();
             return copiesOf(cluster.sockets, delta);
         }).toEqual([1, 1]);
 
@@ -489,7 +489,7 @@ describe('the receipt of a server publication is counted in the receipt record',
         const notification = serverNotification('snapshot-crowd', 'receiver', NOTIFICATION_TTL_MS);
         await server.service.enqueueOutboxIfAbsent(notification, audience(undefined));
         await expect.poll(async () => {
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
             return (await server.store.readPendingAck(toOwnReceiptRef(notification)))?.expectedPeerIds.length;
         }).toBe(sessions.length);
 
@@ -584,7 +584,7 @@ async function publishDelta(server: OwnReceiptServer, clock: ReceiptClock, sessi
     const delta = createDelta(clock);
     expect((await server.service.enqueueOutboxIfAbsent(delta, audience(sessions))).verdict.kind).toBe('admitted');
     await expect.poll(async () => {
-        await server.engine.executeOnce();
+        await server.engine.runOnce();
         return sessions.map((sessionId) => countCopies(getSessionSocket(server, sessionId), delta.id.msgId));
     }).toEqual(sessions.map(() => 1));
     return delta;
@@ -707,7 +707,7 @@ async function publishThroughFailedHook(clock: ReceiptClock): Promise<FailedHook
     await cluster.instance.service.enqueueOutboxIfAbsent(delta, audience(['a', 'b']));
     failing.armed = true;
     await expect.poll(async () => {
-        await cluster.instance.engine.executeOnce();
+        await cluster.instance.engine.runOnce();
         return copiesOf(cluster.sockets, delta);
     }).toEqual([1, 1]);
     return { cluster, delta, failing };
@@ -716,7 +716,7 @@ async function publishThroughFailedHook(clock: ReceiptClock): Promise<FailedHook
 /** Runs the engine until no work row of the server or of its record is in flight or due by the clock. */
 async function settleDueWork(server: OwnReceiptServer, clock: ReceiptClock): Promise<void> {
     await expect.poll(async () => {
-        await server.engine.executeOnce();
+        await server.engine.runOnce();
         const rows = await Promise.all(
             [server.outbox, server.recordBackend.workQueue].map(async (queue) => await Promise.all((await queue.getAllKeys()).map((key) => queue.getItem(key))))
         );
@@ -734,7 +734,7 @@ function toRowEndedPoll(server: OwnReceiptServer, clock: ReceiptClock, message: 
         msgId: message.id.msgId,
         advance: async () => {
             clock.nowMs += 5;
-            await server.engine.executeOnce();
+            await server.engine.runOnce();
         },
         timeoutMs: MEMORY_POLL_TIMEOUT_MS
     };

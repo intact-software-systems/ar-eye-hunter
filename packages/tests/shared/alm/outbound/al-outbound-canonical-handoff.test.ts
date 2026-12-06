@@ -277,7 +277,7 @@ describe('the committed canonical message handed to dispatch', () => {
         // claim finds nothing handed over and reads the canonical pair.
         expect((await runtime.enqueueIfAbsent(message)).verdict).toEqual({ kind: 'pending' });
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return sent;
         }).toEqual([message]);
     });

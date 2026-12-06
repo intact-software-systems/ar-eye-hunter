@@ -702,7 +702,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
         expect(callbackCount).toBe(0);
         const keys = await stores.workQueue.getAllKeys();
         expect(keys).toHaveLength(1);
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(await stores.workQueue.getItem(keys[0])).toMatchObject({
             status: shared.EntityStatus.NEW,
             dequeueAudit: { attempts: 0 }
@@ -711,7 +711,7 @@ describe('WsQueueBoxClientService QoS runtime', () => {
 
         overloaded = false;
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return callbackCount;
         }).toBe(1);
 
