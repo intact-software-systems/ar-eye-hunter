@@ -95,7 +95,7 @@ export function findDirectorMessages(text: string, topicId: string): DirectorMes
     if (!text.includes(topicId)) {
         return [];
     }
-    const kinds = ['event', 'snapshot', 'heartbeat', 'intent'] as const;
+    const kinds = ['event', 'snapshot', 'heartbeat', 'intent', 'live'] as const;
     return findAlmMessages(text).flatMap(({ msgId, typeId }) => {
         const kind = kinds.find((name) => typeId === `${topicId}.${name}.v1`);
         return kind === undefined ? [] : [{ msgId, kind }];

@@ -85,7 +85,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => ({ status: 'accepted' })
+            decideCommand: async () => ({ status: 'accepted' })
         });
 
         expect(fake.definitions).toMatchObject([
@@ -121,9 +121,9 @@ describe('Rallar Game Authority server installer', () => {
         ).toBe(false);
     });
 
-    it('rejects invalid command envelopes before app handlers run', async () => {
+    it('rejects invalid command envelopes before decideCommand runs', async () => {
         const fake = createFakeServerRallar();
-        let commandHandled = false;
+        let commandDecided = false;
         installRallarGameAuthorityServer<Command, Snapshot, Event>({
             rallar: fake.rallar,
             protocol: 'test.authority.v1',
@@ -131,8 +131,8 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => {
-                commandHandled = true;
+            decideCommand: async () => {
+                commandDecided = true;
                 return { status: 'accepted' as const };
             }
         });
@@ -146,7 +146,7 @@ describe('Rallar Game Authority server installer', () => {
             }
         );
 
-        expect(commandHandled).toBe(false);
+        expect(commandDecided).toBe(false);
         expect(fake.published).toHaveLength(0);
     });
 
@@ -155,7 +155,7 @@ describe('Rallar Game Authority server installer', () => {
         ['different room', { roomId: 'room-1', roomRef: { ...roomRef, groupId: 'room-2' } }]
     ])('rejects command work when authorized room scope is %s', async (_, roomContext) => {
         const fake = createFakeServerRallar(roomContext);
-        const handledCommands: Command[] = [];
+        const decidedCommands: Command[] = [];
         installRallarGameAuthorityServer<Command, Snapshot, Event>({
             rallar: fake.rallar,
             protocol: 'test.authority.v1',
@@ -163,8 +163,8 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async ({ command }) => {
-                handledCommands.push(command);
+            decideCommand: async ({ command }) => {
+                decidedCommands.push(command);
                 return { status: 'accepted', snapshot: { tick: 1 } };
             }
         });
@@ -175,7 +175,7 @@ describe('Rallar Game Authority server installer', () => {
             envelope({ kind: 'command', senderId: 'peer-a', payload: { action: 'move' }, seq: 1 })
         );
 
-        expect(handledCommands).toEqual([]);
+        expect(decidedCommands).toEqual([]);
         expect(fake.published).toEqual([]);
     });
 
@@ -192,7 +192,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => ({ status: 'accepted' }),
+            decideCommand: async () => ({ status: 'accepted' }),
             readSnapshot: async ({ roomId }) => {
                 snapshotReads.push(roomId);
                 return { tick: 2 };
@@ -209,9 +209,9 @@ describe('Rallar Game Authority server installer', () => {
         expect(fake.published).toEqual([]);
     });
 
-    it('passes the decoded command to the game handler', async () => {
+    it('passes the decoded command to decideCommand', async () => {
         const fake = createFakeServerRallar();
-        const handledCommands: Command[] = [];
+        const decidedCommands: Command[] = [];
         installRallarGameAuthorityServer<Command, Snapshot, Event>({
             rallar: fake.rallar,
             protocol: 'test.authority.v1',
@@ -219,8 +219,8 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async ({ command }) => {
-                handledCommands.push(command);
+            decideCommand: async ({ command }) => {
+                decidedCommands.push(command);
                 return { status: 'accepted' as const };
             }
         });
@@ -231,12 +231,12 @@ describe('Rallar Game Authority server installer', () => {
             envelope({ kind: 'command', senderId: 'peer-a', payload: { action: ' MOVE ' }, seq: 1 })
         );
 
-        expect(handledCommands).toEqual([{ action: 'move' }]);
+        expect(decidedCommands).toEqual([{ action: 'move' }]);
     });
 
     it('does not consume command sequence authority for malformed payloads', async () => {
         const fake = createFakeServerRallar();
-        const handledCommands: Command[] = [];
+        const decidedCommands: Command[] = [];
         installRallarGameAuthorityServer<Command, Snapshot, Event>({
             rallar: fake.rallar,
             protocol: 'test.authority.v1',
@@ -244,8 +244,8 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async ({ command }) => {
-                handledCommands.push(command);
+            decideCommand: async ({ command }) => {
+                decidedCommands.push(command);
                 return { status: 'accepted' as const };
             }
         });
@@ -261,12 +261,12 @@ describe('Rallar Game Authority server installer', () => {
             envelope({ kind: 'command', senderId: 'peer-a', payload: { action: 'move' }, seq: 1 })
         );
 
-        expect(handledCommands).toEqual([{ action: 'move' }]);
+        expect(decidedCommands).toEqual([{ action: 'move' }]);
     });
 
-    it('calls app command handler and publishes snapshots and events for accepted commands', async () => {
+    it('calls decideCommand and publishes snapshots and events for accepted commands', async () => {
         const fake = createFakeServerRallar();
-        const handleCommand = vi.fn(async () => ({
+        const decideCommand = vi.fn(async () => ({
             status: 'accepted' as const,
             snapshot: { tick: 7 },
             events: [{ kind: 'cash-picked' }, { kind: 'score-changed' }]
@@ -278,7 +278,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand
+            decideCommand
         });
 
         await fake.emit(
@@ -287,7 +287,7 @@ describe('Rallar Game Authority server installer', () => {
             envelope({ kind: 'command', senderId: 'peer-a', payload: { action: 'move' }, seq: 1 })
         );
 
-        expect(handleCommand).toHaveBeenCalledWith(
+        expect(decideCommand).toHaveBeenCalledWith(
             expect.objectContaining({
                 command: { action: 'move' },
                 roomId: 'room-1',
@@ -315,7 +315,7 @@ describe('Rallar Game Authority server installer', () => {
             groupRef: roomRef
         });
         expect(server.status()).toMatchObject({
-            handledCommandCount: 1,
+            decidedCommandCount: 1,
             rejectedCommandCount: 0,
             publishedSnapshotCount: 1,
             publishedEventCount: 2
@@ -331,7 +331,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => ({
+            decideCommand: async () => ({
                 status: 'rejected',
                 reason: 'illegal-command'
             })
@@ -364,7 +364,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => ({ status: 'accepted' }),
+            decideCommand: async () => ({ status: 'accepted' }),
             readSnapshot
         });
 
@@ -401,7 +401,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => ({ status: 'accepted' })
+            decideCommand: async () => ({ status: 'accepted' })
         });
 
         await server.publishSnapshot({
@@ -431,7 +431,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => ({ status: 'accepted' })
+            decideCommand: async () => ({ status: 'accepted' })
         });
 
         const snapshotResult = await server.publishSnapshot({
@@ -483,7 +483,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => ({ status: 'accepted' })
+            decideCommand: async () => ({ status: 'accepted' })
         });
         vi.spyOn(fake.ws, 'publish').mockImplementation(async ({ message, fanout }) => ({
             fanout: fanout ?? 'live-only',
@@ -523,7 +523,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => ({ status: 'accepted' })
+            decideCommand: async () => ({ status: 'accepted' })
         });
 
         await server.publishEvent({
@@ -553,7 +553,7 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs: () => 7_350,
-            handleCommand: async () => ({ status: 'accepted' })
+            decideCommand: async () => ({ status: 'accepted' })
         });
 
         await server.publishEvent({
@@ -565,9 +565,9 @@ describe('Rallar Game Authority server installer', () => {
         expect(parseEnvelope(fake.published[0].message).sentAtEpochMs).toBe(7_350);
     });
 
-    it('unsubscribes handlers and prevents later command handling on stop', async () => {
+    it('unsubscribes handlers and decides no later command on stop', async () => {
         const fake = createFakeServerRallar();
-        let commandHandled = false;
+        let commandDecided = false;
         const server = installRallarGameAuthorityServer<Command, Snapshot, Event>({
             rallar: fake.rallar,
             protocol: 'test.authority.v1',
@@ -575,8 +575,8 @@ describe('Rallar Game Authority server installer', () => {
             authority,
             decodeCommand,
             nowEpochMs,
-            handleCommand: async () => {
-                commandHandled = true;
+            decideCommand: async () => {
+                commandDecided = true;
                 return { status: 'accepted' as const };
             }
         });
@@ -588,7 +588,7 @@ describe('Rallar Game Authority server installer', () => {
             envelope({ kind: 'command', senderId: 'peer-a', payload: { action: 'late' }, seq: 1 })
         );
 
-        expect(commandHandled).toBe(false);
+        expect(commandDecided).toBe(false);
         expect(fake.handlers).toHaveLength(0);
         expect(server.status().stopped).toBe(true);
     });

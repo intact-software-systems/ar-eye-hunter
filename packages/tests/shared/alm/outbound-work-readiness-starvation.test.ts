@@ -87,7 +87,7 @@ describe.each(WORK_STORES)('outbound work behind pending receipts on the %s stor
         const port = createWorkPort(createStore());
         const due = await retainTimersAndOneDueSend(port, timers);
 
-        const claims = await port.claim({ maxCount: AL_OUTBOUND_WORK_PAGE_SIZE, observedEntries: undefined });
+        const claims = await port.claim({ maxCount: AL_OUTBOUND_WORK_PAGE_SIZE, observedEntries: undefined, heldTypes: new Set() });
 
         expect(claims.map((claim) => claim.entry.key)).toEqual([due.key]);
     });

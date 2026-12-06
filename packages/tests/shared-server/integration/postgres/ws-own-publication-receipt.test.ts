@@ -183,7 +183,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rec
     // in one transaction and reads the view's confirmations, and the record worker's batch makes one claim, which
     // finds the deadline row not yet due and reserves nothing. That batch is the worker's first: nothing on the
     // record's client precedes it, and a fresh worker holds both lease-sweep allowances, so the batch also runs the
-    // finalization sweep before its claim and the timeout sweep after it, each in its own transaction. In the steady
+    // finalization sweep and then, first in its claim, the timeout sweep, each in its own transaction. In the steady
     // state a receipted dequeue costs 11 round trips; the sweeps' "at most once per lease" that keeps it there is
     // pinned with a controlled clock in `al-work-queue-port.test.ts` ("sweeps for timed-out leases on its first
     // claim, then at most once per lease of its own clock", "finalizes exhausted reservations on its first batch,
@@ -223,8 +223,8 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rec
             { verb: 'insert', transaction: 1 }, // the deadline work row
             { verb: 'select', transaction: null }, // the view's confirmations
             { verb: 'select', transaction: 2 }, // the worker's first batch: the finalization sweep
-            { verb: 'with', transaction: 3 }, // its claim, which finds the deadline row not yet due
-            { verb: 'select', transaction: 4 } // the timeout sweep
+            { verb: 'select', transaction: 3 }, // the timeout sweep, which reads first in the claim
+            { verb: 'with', transaction: 4 } // the pending claim, which finds the deadline row not yet due
         ]);
     }, CASE_TIMEOUT_MS);
 

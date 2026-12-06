@@ -81,7 +81,7 @@ export interface RallarGameAuthorityServerConfig<TCommand, TSnapshot, TEvent> {
     readonly commandResultFanout?: RallarServerWsFanout;
     readonly decodeCommand: (value: JsonWireValue) => TCommand;
     readonly nowEpochMs: () => number;
-    handleCommand(
+    decideCommand(
         input: RallarGameAuthorityServerCommandInput<TCommand>
     ):
         | RallarGameAuthorityServerCommandOutcome<TSnapshot, TEvent>
@@ -96,7 +96,7 @@ export interface RallarGameAuthorityServerStatus {
     readonly topicId: string;
     readonly authority: RallarGameAuthorityRef;
     readonly stopped: boolean;
-    readonly handledCommandCount: number;
+    readonly decidedCommandCount: number;
     readonly rejectedCommandCount: number;
     readonly syncRequestCount: number;
     readonly publishedSnapshotCount: number;
@@ -181,7 +181,7 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
     private readonly sequenceTracker = createRallarGameAuthoritySequenceTracker();
     private readonly unsubscribes: Array<() => boolean> = [];
     private stopped = false;
-    private handledCommandCount = 0;
+    private decidedCommandCount = 0;
     private rejectedCommandCount = 0;
     private syncRequestCount = 0;
     private publishedSnapshotCount = 0;
@@ -222,13 +222,13 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
         this.unsubscribes.push(
             this.config.rallar.ws.on<RallarGameAuthorityEnvelope<JsonWireValue>>(
                 { topicId: this.config.topicId, typeId: this.typeIds.command },
-                (message, context) => this.handleCommandMessage(message, context)
+                (message, context) => this.receiveCommandMessage(message, context)
             )
         );
         this.unsubscribes.push(
             this.config.rallar.ws.on<RallarGameAuthorityEnvelope<JsonWireValue>>(
                 { topicId: this.config.topicId, typeId: this.typeIds.syncRequest },
-                (message, context) => this.handleSyncRequestMessage(message, context)
+                (message, context) => this.answerSyncRequestMessage(message, context)
             )
         );
 
@@ -245,7 +245,7 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
             topicId: this.config.topicId,
             authority: this.authorityRef,
             stopped: this.stopped,
-            handledCommandCount: this.handledCommandCount,
+            decidedCommandCount: this.decidedCommandCount,
             rejectedCommandCount: this.rejectedCommandCount,
             syncRequestCount: this.syncRequestCount,
             publishedSnapshotCount: this.publishedSnapshotCount,
@@ -253,7 +253,7 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
         };
     }
 
-    private async handleCommandMessage(
+    private async receiveCommandMessage(
         message: RallarServerWsMessage<RallarGameAuthorityEnvelope<JsonWireValue>>,
         context: RallarServerWsMessageContext
     ): Promise<void> {
@@ -269,8 +269,8 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
             return;
         }
 
-        this.handledCommandCount += 1;
-        const outcome = await this.config.handleCommand({
+        this.decidedCommandCount += 1;
+        const outcome = await this.config.decideCommand({
             command: decodedCommand.command,
             envelope: message.payload,
             roomId: message.payload.roomId,
@@ -311,7 +311,7 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
         }
     }
 
-    private async handleSyncRequestMessage(
+    private async answerSyncRequestMessage(
         message: RallarServerWsMessage<RallarGameAuthorityEnvelope<JsonWireValue>>,
         context: RallarServerWsMessageContext
     ): Promise<void> {

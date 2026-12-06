@@ -5,6 +5,7 @@ import type { RallarGameMatchConfig } from '../match/rallar-game-match-contracts
 import type { RallarGameMatchStatus } from '../match/rallar-game-match-status.ts';
 import type { RallarGameLaneIds } from './lanes.ts';
 import type { RallarGamePresenceSendOptions } from './rallar-game-presence-send-options.ts';
+import { RALLAR_GAME_STOPPED_SEND_RESULT } from './rallar-game-send-refusals.ts';
 import type { RallarGameSendResult } from './rallar-game-send-result.ts';
 import { toRallarGameRoomRealtimeSendResult } from './to-rallar-game-realtime-send-result.ts';
 
@@ -50,7 +51,7 @@ export class RallarGamePresenceEgressRuntime<TInput, TIntent, TSnapshot, TEvent,
         options: RallarGamePresenceSendOptions = {}
     ): Promise<RallarGameSendResult> {
         if (this.input.isStopped()) {
-            return { status: 'stopped', reason: 'Rallar Game match is stopped.' };
+            return RALLAR_GAME_STOPPED_SEND_RESULT;
         }
 
         const room = this.input.readRoomTarget();

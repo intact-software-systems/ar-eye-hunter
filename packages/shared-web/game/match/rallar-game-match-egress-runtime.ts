@@ -3,6 +3,10 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarGameFreshDirectorStatus } from '../director/rallar-game-fresh-director-status.ts';
 import type { RallarGameEnvelope, RallarGameEnvelopeKind } from '../envelopes.ts';
 import type { RallarGameLaneIds } from '../transport/lanes.ts';
+import {
+    RALLAR_GAME_NO_DIRECTOR_SEND_RESULT,
+    RALLAR_GAME_STOPPED_SEND_RESULT
+} from '../transport/rallar-game-send-refusals.ts';
 import type { RallarGameSendResult } from '../transport/rallar-game-send-result.ts';
 import {
     toRallarGameRealtimeSendResult,
@@ -157,12 +161,12 @@ export class RallarGameMatchEgressRuntime<TInput, TIntent, TSnapshot, TEvent, TP
 
     async sendInput(input: TInput): Promise<RallarGameSendResult> {
         if (this.input.isStopped()) {
-            return stoppedResult();
+            return RALLAR_GAME_STOPPED_SEND_RESULT;
         }
 
         const director = this.input.readFreshDirectorStatus();
         if (!director) {
-            return noDirectorResult();
+            return RALLAR_GAME_NO_DIRECTOR_SEND_RESULT;
         }
 
         const envelope = this.input.createEnvelope('input', input, {
@@ -189,12 +193,12 @@ export class RallarGameMatchEgressRuntime<TInput, TIntent, TSnapshot, TEvent, TP
         options: RallarGameSnapshotPublishOptions = {}
     ): Promise<RallarGameSendResult> {
         if (this.input.isStopped()) {
-            return stoppedResult();
+            return RALLAR_GAME_STOPPED_SEND_RESULT;
         }
 
         const director = this.input.readFreshDirectorStatus();
         if (!director) {
-            return noDirectorResult();
+            return RALLAR_GAME_NO_DIRECTOR_SEND_RESULT;
         }
         if (!director.isDirector) {
             return {
@@ -301,14 +305,6 @@ export function toRallarGameReliableEgressState(status: string): RallarGameEgres
         default:
             return 'warming';
     }
-}
-
-function stoppedResult(): RallarGameSendResult {
-    return { status: 'stopped', reason: 'Rallar Game match is stopped.' };
-}
-
-function noDirectorResult(): RallarGameSendResult {
-    return { status: 'no-director', reason: 'No fresh director is available.' };
 }
 
 function emptyPeerReadiness(

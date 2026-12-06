@@ -23,7 +23,7 @@ export function AppTabs({
             target?.focus({ preventScroll: true });
         }
     }, [activeTab]);
-    const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, tab: AppTabId): void => {
+    const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, tab: AppTabId): void => {
         const targetTab = event.key === 'ArrowRight'
             ? nextAppTab(tab, 1, activeMode)
             : event.key === 'ArrowLeft'
@@ -58,7 +58,7 @@ export function AppTabs({
                         className={activeTab === tab.id ? 'selected' : ''}
                         tabIndex={activeTab === tab.id ? 0 : -1}
                         onClick={() => onSelect(tab.id)}
-                        onKeyDown={(event) => handleKeyDown(event, tab.id)}
+                        onKeyDown={(event) => onTabKeyDown(event, tab.id)}
                     >
                         {tab.label}
                     </button>

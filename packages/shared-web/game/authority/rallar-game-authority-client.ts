@@ -5,9 +5,7 @@ import type {
     RallarSubscriptionScope,
     RallarUnsubscribe
 } from '@shared-web/browser/rallar.ts';
-import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_DELIVERY_ADMITTED_STATES, isALDeliveryAdmitted } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import {
@@ -26,6 +24,7 @@ import {
     type RallarGameAuthorityTypeIds
 } from '@shared/rallar-game/mod.ts';
 import { readRallarGameSessionRole } from '../match/rallar-game-participation.ts';
+import { isRallarGameRoomTarget } from '../transport/is-rallar-game-room-target.ts';
 import type {
     RallarGameAuthorityClientConfig,
     RallarGameAuthorityClientHandle,
@@ -360,7 +359,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
     private async acceptCommandResultMessage(
         message: RallarMessage<RallarGameAuthorityEnvelope<RallarGameAuthorityCommandResult>>
     ): Promise<void> {
-        if (!this.acceptRoomTarget(message.raw)) {
+        if (!isRallarGameRoomTarget(message.raw, this.readRoomTarget().roomRef)) {
             return;
         }
 
@@ -384,7 +383,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
     private async acceptWsSnapshotMessage(
         message: RallarMessage<RallarGameAuthorityEnvelope<TSnapshot>>
     ): Promise<void> {
-        if (!this.acceptRoomTarget(message.raw)) {
+        if (!isRallarGameRoomTarget(message.raw, this.readRoomTarget().roomRef)) {
             return;
         }
 
@@ -404,7 +403,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
     private async acceptEventMessage(
         message: RallarMessage<RallarGameAuthorityEnvelope<TEvent>>
     ): Promise<void> {
-        if (!this.acceptRoomTarget(message.raw)) {
+        if (!isRallarGameRoomTarget(message.raw, this.readRoomTarget().roomRef)) {
             return;
         }
 
@@ -424,7 +423,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
     private async acceptRtcSnapshotMessage(
         message: RallarMessage<RallarGameAuthorityEnvelope<TSnapshot>>
     ): Promise<void> {
-        if (!this.acceptRoomTarget(message.raw)) {
+        if (!isRallarGameRoomTarget(message.raw, this.readRoomTarget().roomRef)) {
             return;
         }
 
@@ -440,7 +439,8 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
         }
         if (
             !await acceptRepair(message.payload, message) || this.stopped ||
-            !this.acceptRoomTarget(message.raw) || !this.isPlayerSession(message.senderId)
+            !isRallarGameRoomTarget(message.raw, this.readRoomTarget().roomRef) ||
+            !this.isPlayerSession(message.senderId)
         ) {
             return;
         }
@@ -453,7 +453,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
     private async acceptPresenceMessage(
         message: RallarMessage<RallarGameAuthorityEnvelope<TPresence>>
     ): Promise<void> {
-        if (!this.acceptRoomTarget(message.raw)) {
+        if (!isRallarGameRoomTarget(message.raw, this.readRoomTarget().roomRef)) {
             return;
         }
 
@@ -475,12 +475,6 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
     private isPlayerSession(sessionId: string): boolean {
         const role = readRallarGameSessionRole(this.config.rallar.rooms.state(), sessionId, this.readRoomTarget());
         return role !== undefined && role !== 'spectator';
-    }
-
-    private acceptRoomTarget(message: ALMessage): boolean {
-        const target = readALTargetGroupRef(message);
-        const room = this.readRoomTarget();
-        return target !== undefined && room.roomRef !== undefined && isSameGroupRef(target, room.roomRef);
     }
 
     private acceptEnvelope<T>(

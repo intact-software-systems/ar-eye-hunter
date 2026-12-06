@@ -78,7 +78,7 @@ function render() {
     return change.disabled ? undefined : face.action;
 }
 
-async function perform(action: () => Promise<void>) {
+async function runAction(action: () => Promise<void>) {
     if (busy) {
         return;
     }
@@ -101,7 +101,7 @@ entry.onsubmit = (event) => {
     event.preventDefault();
     const create = (event.submitter as HTMLButtonElement).value === 'create';
     const fields = new FormData(entry);
-    void perform(async () => {
+    void runAction(async () => {
         if (!rallar.session()) {
             await rallar.auth.login({
                 username: String(fields.get('username')),
@@ -145,7 +145,7 @@ switchCourt.onclick = () => {
 };
 appoint.onclick = () => {
     if (room) {
-        void perform(async () => {
+        void runAction(async () => {
             await rallar.director.appoint(room!);
         });
     }
@@ -172,7 +172,7 @@ function updatePeriod(action: 'start' | 'pause' | 'resume' | 'halftime') {
         retry = { command, id: crypto.randomUUID() };
     }
     const request = retry;
-    void perform(async () => {
+    void runAction(async () => {
         if (command.operation === 'advance-phase') {
             const { operation: _operation, ...advance } = command;
             await rallar.rooms.advanceTimeline(target, advance, request.id);

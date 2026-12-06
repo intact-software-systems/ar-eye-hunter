@@ -1166,9 +1166,10 @@ reported as the batch's failure and hands nothing on; the completed claim stays 
 still run. On PostgreSQL an ordered completion with nothing waiting costs one statement more, the slot read, and a
 hand-on spends 10 statements on its row against the rotation's 6 (the slot read, the row read, and a second read of the
 message and its owner row, since the handed-on delivery reads its own surface again), where the rotation also spends
-three reads a batch (its page, the rows out of attempts, the lease-timeout read). A 64-message buffer drains in 5
-batches of 16, 16, 16, 16 and 1 claims: the first delivers the gap-filling message and hands on 15 releases, each of
-the next three hands on 15, and the last runs one. Measured before this rule, when the first batch ran the gap-filling
+two reads a batch (its page, the rows out of attempts), and the lease-timeout read when its page observed a
+reservation. A 64-message buffer drains in 5 batches of 16, 16, 16, 16 and 1 claims: the first delivers the gap-filling
+message and hands on 15 releases, each of the next three hands on 15, and the last runs one. Measured before this
+rule, when the first batch ran the gap-filling
 message alone and only a release was handed on, the same buffer drained in 5 batches where one release per engine round
 took 65: 0.4 s against 7.5 s in memory, and 0.7 s against 13.5 s on IndexedDB with 84 % fewer IndexedDB operations; a
 255-message buffer drained in 17 batches (2.1 s in memory, 33.5 s before), well inside the 30 s default message

@@ -69,7 +69,7 @@ export function useMonitorOperations(
         }
     }, [input.policy.cancel.enabled, input.state.activeOperation?.action]);
 
-    const perform = useCallback(async (
+    const runAction = useCallback(async (
         action: MonitorOperationAuthority['action'],
         operation: (
             signal: AbortSignal,
@@ -152,7 +152,7 @@ export function useMonitorOperations(
         if (!input.policy['load-artifact'].enabled || !input.run) {
             return;
         }
-        await perform('load-artifact', async (signal, authority) => {
+        await runAction('load-artifact', async (signal, authority) => {
             const artifact = await requiredExecution(input.connection)
                 .exportRunArtifact({
                     distributedRunId: input.run!.distributedRunId,
@@ -177,14 +177,14 @@ export function useMonitorOperations(
         input.policy,
         input.run,
         input.setState,
-        perform
+        runAction
     ]);
 
     const exportArtifact = useCallback(async (): Promise<void> => {
         if (!input.policy['export-artifact'].enabled || !input.run) {
             return;
         }
-        await perform('export-artifact', async (signal, authority) => {
+        await runAction('export-artifact', async (signal, authority) => {
             const artifact = await requiredExecution(input.connection)
                 .exportRunArtifact({
                     distributedRunId: input.run!.distributedRunId,
@@ -208,13 +208,13 @@ export function useMonitorOperations(
                 )
             );
         });
-    }, [input.connection, input.policy, input.run, input.setState, perform]);
+    }, [input.connection, input.policy, input.run, input.setState, runAction]);
 
     const confirmCancel = useCallback(async (): Promise<void> => {
         if (!input.policy.cancel.enabled || !input.run) {
             return;
         }
-        const succeeded = await perform('cancel', async (signal, authority) => {
+        const succeeded = await runAction('cancel', async (signal, authority) => {
             const run = await requiredExecution(input.connection).cancelRun({
                 distributedRunId: input.run!.distributedRunId,
                 reason: 'Cancelled by Recipe Console Monitor operator.',
@@ -238,7 +238,7 @@ export function useMonitorOperations(
         if (succeeded) {
             setCancelOpen(false);
         }
-    }, [input.connection, input.policy.cancel.enabled, input.run, input.setState, perform]);
+    }, [input.connection, input.policy.cancel.enabled, input.run, input.setState, runAction]);
 
     return {
         cancelOpen,

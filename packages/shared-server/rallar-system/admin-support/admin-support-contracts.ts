@@ -62,18 +62,18 @@ export interface AdminSupportTopologyQuery {
     readonly readTopologyView: (groupRef: GroupRef) => Promise<GroupTopologyManagementView>;
 }
 
-export interface AdminSupportExecutionDependencies {
+export interface AdminSupportNarrativeDependencies {
     readonly now: () => number;
     readonly serverId?: string;
     readonly timing?: RallarTimingSink;
 }
 
-export interface ClientAdminSupportDependencies extends AdminSupportExecutionDependencies {
+export interface ClientAdminSupportDependencies extends AdminSupportNarrativeDependencies {
     readonly clientStateService?: AdminSupportClientStateService;
     readonly wsStatus?: () => RallarServerWsStatus;
 }
 
-export interface GroupAdminSupportDependencies extends AdminSupportExecutionDependencies {
+export interface GroupAdminSupportDependencies extends AdminSupportNarrativeDependencies {
     readonly groupStateService?: AdminSupportGroupStateService;
     readonly topologyQuery?: AdminSupportTopologyQuery;
     /**
@@ -85,11 +85,11 @@ export interface GroupAdminSupportDependencies extends AdminSupportExecutionDepe
     readonly readLifecyclePolicy?: (groupRef: GroupRef) => Promise<GroupLifecyclePolicyRead>;
 }
 
-export interface CrdtAdminSupportDependencies extends AdminSupportExecutionDependencies {
+export interface CrdtAdminSupportDependencies extends AdminSupportNarrativeDependencies {
     readonly crdtAdminRepository?: Partial<RallarCrdtAdminReadRepository>;
 }
 
-export interface QueueAdminSupportDependencies extends AdminSupportExecutionDependencies {
+export interface QueueAdminSupportDependencies extends AdminSupportNarrativeDependencies {
     readonly reader: AdminSupportReader;
 }
 

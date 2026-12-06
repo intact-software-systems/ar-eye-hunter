@@ -2,7 +2,7 @@ import { ADMIN_PRUNE_EXPIRED_CATEGORIES, type AdminPruneExpiredCategory } from '
 import type { Key } from '@shared/queuebox/ResourceEntry.ts';
 
 import { toStrictAppInboxQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
-import { AppInboxType, type AppInboxExecutionMetadata } from '../../app-inbox/app-inbox-contracts.ts';
+import { AppInboxType, type AppInboxAttemptMetadata } from '../../app-inbox/app-inbox-contracts.ts';
 import { AppInboxIdempotencyConflictError } from '../../app-inbox/app-inbox-contracts.ts';
 import { computeMutationCommandDigest } from '../../protocol/json-wire-identity.ts';
 import type { AdminPruneAppData, AdminPruneCommand } from './admin-prune-command-codec.ts';
@@ -122,7 +122,7 @@ export function assertAdminPruneStoredIdentity(
 
 export function assertAdminPruneQueueIdentity(
     command: AdminPruneCommand,
-    context: AppInboxExecutionMetadata
+    context: AppInboxAttemptMetadata
 ): void {
     const strictContextId = toStrictAppInboxQueueKey({
         topicId: ADMIN_APP_INBOX_TOPIC,

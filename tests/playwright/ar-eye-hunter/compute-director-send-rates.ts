@@ -5,7 +5,7 @@
  * the application: a frame the receiver's edge order drops as late, or its duplicate filter drops, counts as received.
  */
 
-export type DirectorMessageKind = 'event' | 'snapshot' | 'heartbeat' | 'intent';
+export type DirectorMessageKind = 'event' | 'snapshot' | 'heartbeat' | 'intent' | 'live';
 export type DirectorFigureKind = Exclude<DirectorMessageKind, 'intent'>;
 export type FrameCarrier = 'ws' | 'rtc';
 export type FrameDirection = 'sent' | 'received';
@@ -79,7 +79,7 @@ export interface DirectorSendRatesCapture {
     readonly freshness: readonly DirectorFreshnessSample[];
 }
 
-/** The director's distinct ids of one kind that left it inside the window. */
+/** The director's distinct ids of one kind, or of every figure kind together, that left it inside the window. */
 export interface DirectorOfferFigures {
     /** Left on either carrier. */
     readonly offered: number;
@@ -113,6 +113,7 @@ export interface ReceiverFigures {
     readonly event: ReceivedKindFigures;
     readonly snapshot: ReceivedKindFigures;
     readonly heartbeat: ReceivedKindFigures;
+    readonly live: ReceivedKindFigures;
     /** The longest wait between first arrivals of heartbeats inside the window, its edges included. */
     readonly longestHeartbeatGapMs: number;
     readonly freshness: {
@@ -155,7 +156,14 @@ export interface ServerCapacityFigures {
 
 export interface DirectorSendRatesFigures {
     readonly windowSeconds: number;
+    /** `event` holds shots, hits, pickups and lifecycle; `live` the pose frames. */
     readonly director: Readonly<Record<DirectorFigureKind, DirectorOfferFigures>>;
+    /**
+     * The director topic's messages of every figure kind together (event, snapshot, heartbeat, live), one per message
+     * as captured, by the carrier that took them. Not every send the RTC limiter counts: the limiter takes one token per
+     * hand-off batch, and sends outside the director topic are not here.
+     */
+    readonly directorOwnSends: DirectorOfferFigures;
     readonly overloadedNacks: {
         readonly total: number;
         readonly series: readonly number[];
@@ -165,7 +173,7 @@ export interface DirectorSendRatesFigures {
     readonly receivers: readonly ReceiverFigures[];
     readonly poseIntents: readonly PoseIntentFigures[];
     readonly directorBytesPerSecond: {
-        /** Frames carrying a director event, snapshot or heartbeat. */
+        /** Frames carrying a director event, snapshot, heartbeat or live frame. */
         readonly directorMessages: CarrierBytesPerSecond;
         /** Every frame the director's page sent. */
         readonly allFrames: CarrierBytesPerSecond;
@@ -174,17 +182,18 @@ export interface DirectorSendRatesFigures {
     readonly server: ServerCapacityFigures | undefined;
 }
 
-const FIGURE_KINDS: readonly DirectorFigureKind[] = ['event', 'snapshot', 'heartbeat'];
+const FIGURE_KINDS: readonly DirectorFigureKind[] = ['event', 'snapshot', 'heartbeat', 'live'];
 
 export function computeDirectorSendRates(capture: DirectorSendRatesCapture): DirectorSendRatesFigures {
     const offers = Object.fromEntries(
-        FIGURE_KINDS.map((kind) => [kind, computeFirstOffers(capture, kind)])
+        FIGURE_KINDS.map((kind) => [kind, computeFirstOffers(capture, [kind])])
     ) as Record<DirectorFigureKind, ReadonlyMap<string, number>>;
     return {
         windowSeconds: computeWindowSeconds(capture),
         director: Object.fromEntries(
-            FIGURE_KINDS.map((kind) => [kind, computeOfferFigures(capture, kind, offers[kind])])
+            FIGURE_KINDS.map((kind) => [kind, computeOfferFigures(capture, [kind], offers[kind])])
         ) as Record<DirectorFigureKind, DirectorOfferFigures>,
+        directorOwnSends: computeOfferFigures(capture, FIGURE_KINDS, computeFirstOffers(capture, FIGURE_KINDS)),
         overloadedNacks: computeNackFigures(capture, offers),
         receivers: computeReceiverPages(capture).map((pageIndex) => computeReceiverFigures(capture, pageIndex, offers)),
         poseIntents: Array.from(
@@ -212,17 +221,25 @@ function computeEmptySeries(capture: DirectorSendRatesCapture): number[] {
     return Array.from({ length: computeWindowSeconds(capture) }, () => 0);
 }
 
-function resolveDirectorSends(capture: DirectorSendRatesCapture, kind: DirectorFigureKind): DirectorFrameRecord[] {
+function resolveDirectorSends(
+    capture: DirectorSendRatesCapture,
+    kinds: readonly DirectorFigureKind[]
+): DirectorFrameRecord[] {
+    const sentKinds: readonly DirectorMessageKind[] = kinds;
     return capture.frames.filter((record) =>
-        record.pageIndex === capture.directorPageIndex && record.direction === 'sent' && record.kind === kind &&
+        record.pageIndex === capture.directorPageIndex && record.direction === 'sent' &&
+        sentKinds.includes(record.kind) &&
         isInWindow(capture, record.atEpochMs)
     );
 }
 
 /** Each offered id and the time it first left the director. */
-function computeFirstOffers(capture: DirectorSendRatesCapture, kind: DirectorFigureKind): ReadonlyMap<string, number> {
+function computeFirstOffers(
+    capture: DirectorSendRatesCapture,
+    kinds: readonly DirectorFigureKind[]
+): ReadonlyMap<string, number> {
     const offers = new Map<string, number>();
-    for (const record of resolveDirectorSends(capture, kind)) {
+    for (const record of resolveDirectorSends(capture, kinds)) {
         offers.set(record.msgId, Math.min(offers.get(record.msgId) ?? Infinity, record.atEpochMs));
     }
     return offers;
@@ -230,10 +247,10 @@ function computeFirstOffers(capture: DirectorSendRatesCapture, kind: DirectorFig
 
 function computeOfferFigures(
     capture: DirectorSendRatesCapture,
-    kind: DirectorFigureKind,
+    kinds: readonly DirectorFigureKind[],
     offers: ReadonlyMap<string, number>
 ): DirectorOfferFigures {
-    const sends = resolveDirectorSends(capture, kind);
+    const sends = resolveDirectorSends(capture, kinds);
     const onCarrier = (carrier: FrameCarrier) =>
         new Map(sends.filter((record) => record.carrier === carrier).map((record) => [record.msgId, record.atEpochMs]));
     const rtc = onCarrier('rtc');
@@ -273,11 +290,9 @@ function computeNackFigures(
     return {
         total: nacks.length,
         series: computeSeries(capture, nacks.map((nack) => nack.atEpochMs)),
-        refusedOffers: {
-            event: [...offers.event.keys()].filter((msgId) => refused.has(msgId)).length,
-            snapshot: [...offers.snapshot.keys()].filter((msgId) => refused.has(msgId)).length,
-            heartbeat: [...offers.heartbeat.keys()].filter((msgId) => refused.has(msgId)).length
-        }
+        refusedOffers: Object.fromEntries(
+            FIGURE_KINDS.map((kind) => [kind, [...offers[kind].keys()].filter((msgId) => refused.has(msgId)).length])
+        ) as Record<DirectorFigureKind, number>
     };
 }
 
@@ -300,6 +315,7 @@ function computeReceiverFigures(
         event: computeReceivedKind(capture, pageIndex, 'event', offers.event),
         snapshot: computeReceivedKind(capture, pageIndex, 'snapshot', offers.snapshot),
         heartbeat: computeReceivedKind(capture, pageIndex, 'heartbeat', offers.heartbeat),
+        live: computeReceivedKind(capture, pageIndex, 'live', offers.live),
         longestHeartbeatGapMs: computeLongestHeartbeatGap(capture, pageIndex),
         freshness: {
             samples: samples.length,
@@ -379,7 +395,7 @@ function computePoseIntentFigures(capture: DirectorSendRatesCapture, pageIndex: 
 
 function computeDirectorBytes(capture: DirectorSendRatesCapture): DirectorSendRatesFigures['directorBytesPerSecond'] {
     const seconds = computeWindowSeconds(capture);
-    const messages = FIGURE_KINDS.flatMap((kind) => resolveDirectorSends(capture, kind));
+    const messages = resolveDirectorSends(capture, FIGURE_KINDS);
     const lanes = resolveLaneSeconds(capture, capture.directorPageIndex);
     const messageBytes = (carrier: FrameCarrier) =>
         sum(messages.filter((record) => record.carrier === carrier).map((record) => record.frameBytes)) / seconds;

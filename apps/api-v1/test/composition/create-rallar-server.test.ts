@@ -61,7 +61,7 @@ test('required server assembly retains the room-scoped game authority surface', 
         authority: { kind: 'server', id: 'api-v1-test-authority', epoch: 1 },
         decodeCommand: decodeTestGameCommand,
         nowEpochMs: () => 1_000,
-        handleCommand: () => ({ status: 'accepted' }),
+        decideCommand: () => ({ status: 'accepted' }),
         readSnapshot: () => ({ tick: 0 })
     });
 
@@ -79,7 +79,7 @@ test('required server assembly retains the room-scoped game authority surface', 
                 topicId: 'game.test-game.authority',
                 decodeCommand: decodeTestGameCommand,
                 nowEpochMs: () => 1_000,
-                handleCommand: () => ({ status: 'accepted' })
+                decideCommand: () => ({ status: 'accepted' })
             }),
         /Rallar user WS topic must start with app\. or room\./
     );

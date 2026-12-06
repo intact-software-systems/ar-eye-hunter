@@ -6,7 +6,7 @@ import type {
 
 import type * as mutationContracts from './group-topology-config-mutation-contracts.ts';
 
-export interface GroupTopologyConfigMutationExecution {
+export interface GroupTopologyConfigMutationResult {
     readonly receipt: GroupTopologyConfigMutationReceipt;
     readonly config?: StoredGroupTopologyConfig;
     readonly override?: StoredGroupTopologyOverride;
@@ -14,7 +14,7 @@ export interface GroupTopologyConfigMutationExecution {
 
 export function toTopologyConfigMutationResult(
     computed: Exclude<mutationContracts.GroupTopologyConfigMutationComputed, { outcome: 'idempotency-conflict'; }>
-): GroupTopologyConfigMutationExecution {
+): GroupTopologyConfigMutationResult {
     if (computed.result.kind === 'config') {
         return { receipt: computed.receipt, config: computed.result.config };
     }

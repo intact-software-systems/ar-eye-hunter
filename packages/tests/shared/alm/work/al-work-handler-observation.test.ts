@@ -68,7 +68,8 @@ function observedHandler(input: ObservationCase): ObservedHandlerFixture {
         pageSize: 1,
         readinessMemoryMs: 0,
         readNextReadyAtMs: async () => undefined,
-        selectReady: async (selected, size) => toTestALWorkReadySelection(await selected.claim({ maxCount: size, observedEntries: undefined })),
+        selectReady: async (selected, size) =>
+            toTestALWorkReadySelection(await selected.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
         claimSuccessor: undefined,
         batchObservations: input.enabled ? input.constructorThrows ? FailedObservationBatch : ALWorkBatchObservations : undefined,
         runClaim: async (_claim, _batchTime, defer) => {

@@ -14,6 +14,10 @@ import type {
     RallarGameTypeIds
 } from '../match/rallar-game-match-contracts.ts';
 import { readRallarGameSessionRole } from '../match/rallar-game-participation.ts';
+import {
+    RALLAR_GAME_NO_DIRECTOR_SEND_RESULT,
+    RALLAR_GAME_STOPPED_SEND_RESULT
+} from '../transport/rallar-game-send-refusals.ts';
 import type { RallarGameSendResult } from '../transport/rallar-game-send-result.ts';
 import type { RallarGameFreshDirectorStatus } from './rallar-game-fresh-director-status.ts';
 
@@ -48,7 +52,7 @@ export namespace RallarGameDirectorRelayRuntime {
             kind: RallarGameEnvelopeKind,
             handler: RallarGameEnvelopeHandler<T> | undefined
         ): Promise<void>;
-        handleEnvelope<T>(input: EnvelopeInput<T>): Promise<void>;
+        routeRelayEnvelope<T>(input: EnvelopeInput<T>): Promise<void>;
         syncRequested(atEpochMs: number): void;
     }
 }
@@ -85,12 +89,12 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
     /** The director's own intent is routed here and claims nothing: only the WS server arbitrates a claim. */
     async sendIntent(intent: TIntent, claim?: RallarDirectorRelayClaim): Promise<RallarGameSendResult> {
         if (this.input.isStopped()) {
-            return stoppedResult();
+            return RALLAR_GAME_STOPPED_SEND_RESULT;
         }
 
         const director = this.input.readFreshDirectorStatus();
         if (!director) {
-            return noDirectorResult();
+            return RALLAR_GAME_NO_DIRECTOR_SEND_RESULT;
         }
 
         const envelope = this.input.createEnvelope('intent', intent, {
@@ -106,12 +110,12 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
 
     async publishEvent(event: TEvent, options?: RallarDirectorOutputOptions): Promise<RallarGameSendResult> {
         if (this.input.isStopped()) {
-            return stoppedResult();
+            return RALLAR_GAME_STOPPED_SEND_RESULT;
         }
 
         const director = this.input.readFreshDirectorStatus();
         if (!director) {
-            return noDirectorResult();
+            return RALLAR_GAME_NO_DIRECTOR_SEND_RESULT;
         }
         if (!director.isDirector) {
             return {
@@ -132,7 +136,7 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
 
     async requestSync(payload?: object): Promise<RallarGameSendResult> {
         if (this.input.isStopped()) {
-            return stoppedResult();
+            return RALLAR_GAME_STOPPED_SEND_RESULT;
         }
 
         const syncPayload = payload ?? {};
@@ -231,13 +235,13 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
             snapshotIntervalMs: config.autoSnapshotIntervalMs,
             readSnapshot: config.readSnapshot ? () => this.readSnapshot() : undefined,
             onIntent: async (message) =>
-                await this.input.handleEnvelope({
+                await this.input.routeRelayEnvelope({
                     message,
                     kind: 'intent',
                     handler: config.onIntent
                 }),
             onOutput: async (message) =>
-                await this.input.handleEnvelope({
+                await this.input.routeRelayEnvelope({
                     message,
                     kind: 'event',
                     handler: config.onEvent,
@@ -245,14 +249,14 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
                 }),
             onOutputGap: (gap) => this.startSyncOnGap(gap),
             onSnapshot: async (message) =>
-                await this.input.handleEnvelope({
+                await this.input.routeRelayEnvelope({
                     message,
                     kind: 'snapshot',
                     handler: config.onSnapshot,
                     requireFreshDirectorSender: true
                 }),
             onSyncRequest: async (message) =>
-                await this.input.handleEnvelope({
+                await this.input.routeRelayEnvelope({
                     message: message as RallarDirectorRelayMessage<RallarGameEnvelope<object>>,
                     kind: 'sync-request',
                     handler: config.onSyncRequest
@@ -307,17 +311,9 @@ function toRelaySendResult(relay: RallarDirectorRelaySendResult): RallarGameSend
     };
 }
 
-function stoppedResult(): RallarGameSendResult {
-    return { status: 'stopped', reason: 'Rallar Game match is stopped.' };
-}
-
 function heldSyncResult(): RallarGameSendResult {
     return {
         status: 'no-director',
         reason: 'No fresh director is available; the sync request is sent when one is.'
     };
-}
-
-function noDirectorResult(): RallarGameSendResult {
-    return { status: 'no-director', reason: 'No fresh director is available.' };
 }

@@ -21,7 +21,7 @@ type RpcRequest = Extract<AnalyzeWorkerRequest, { type: 'search' | 'window' | 's
 
 export type AnalyzeWorkerRpcRuntime = Readonly<{
     reset(queryGeneration?: number): void;
-    handle(request: RpcRequest): Promise<void>;
+    receiveRequest(request: RpcRequest): Promise<void>;
 }>;
 
 export function createAnalyzeWorkerRpcRuntime(
@@ -48,7 +48,7 @@ export function createAnalyzeWorkerRpcRuntime(
         tuneGeneration = -1;
     }
 
-    async function handle(request: RpcRequest): Promise<void> {
+    async function receiveRequest(request: RpcRequest): Promise<void> {
         if (request.type === 'search') {
             await search(request);
         }
@@ -195,5 +195,5 @@ export function createAnalyzeWorkerRpcRuntime(
         });
     }
 
-    return { reset, handle };
+    return { reset, receiveRequest };
 }

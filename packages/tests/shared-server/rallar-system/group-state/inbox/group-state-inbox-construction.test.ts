@@ -7,7 +7,7 @@ import {
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type {
-    AppInboxExecutionMetadata,
+    AppInboxAttemptMetadata,
     AppInboxMessageContext
 } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type {
@@ -39,9 +39,9 @@ import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../app-inbox/test-suppo
 import { createTestAuthSession } from '../group-state-test-runtime.ts';
 
 type ExpectedTransactionWriter = {
-    readCompletionFacts(context: AppInboxExecutionMetadata): AppInboxCompletionFacts;
+    readCompletionFacts(context: AppInboxAttemptMetadata): AppInboxCompletionFacts;
     writeComputedMutation<Result>(
-        context: AppInboxExecutionMetadata,
+        context: AppInboxAttemptMetadata,
         computed: AppInboxCompletionComputed<Result>,
         write: (transaction: PSqlSql) => Promise<void>
     ): Promise<Result>;

@@ -113,7 +113,7 @@ installRallarGameAuthorityServer<CashChaseCommand, CashChaseSnapshot, CashChaseE
     topicId: 'room.cash-chase.authority',
     decodeCommand: cashChaseService.decodeCommand,
     nowEpochMs: Date.now,
-    handleCommand: cashChaseService.handleCommand,
+    decideCommand: cashChaseService.decideCommand,
     readSnapshot: cashChaseService.readSnapshot
 });
 
