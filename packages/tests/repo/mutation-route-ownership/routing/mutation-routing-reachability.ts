@@ -3,8 +3,10 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    findMutationAstFunctions,
     findMutationAstNodes,
     isMutationAstFunction,
+    readMutationAstFunctionName,
     readMutationAstMemberName,
     readMutationAstName,
     type MutationAstNode
@@ -109,7 +111,7 @@ function hasAuthCommandDiscriminator(
     if (!expected) {
         return true;
     }
-    const publicHandoffs = findFunctionLikes(typeOwnerSource, item.enqueueMarker);
+    const publicHandoffs = findMutationAstFunctions(typeOwnerSource, item.enqueueMarker);
     return (
         publicHandoffs.length === 0 ||
         publicHandoffs.some((method) =>
@@ -185,7 +187,7 @@ function findRegisteredHandlers({
     const handlerName = handlerFactory?.type === 'CallExpression'
         ? readCallName(asMutationAstNode(handlerFactory.callee))
         : readCallName(handlerFactory);
-    const handlers = handlerName ? findFunctionLikes(program, handlerName) : [];
+    const handlers = handlerName ? findMutationAstFunctions(program, handlerName) : [];
     return handlers.filter((handler) => hasReachableAstNode(program, handler, (node) => matchesMarker(node, item.registrationMarker)));
 }
 
@@ -199,7 +201,7 @@ function findMaintenanceHandlers({
         const enqueue = options && readObjectCallback(options, 'enqueue');
         return enqueue ? [enqueue] : [];
     }
-    const named = findFunctionLikes(program, item.registrationMarker);
+    const named = findMutationAstFunctions(program, item.registrationMarker);
     if (named.length > 0) {
         return named;
     }
@@ -245,7 +247,7 @@ function findReachableHandoff({
         if (!bridgeIsReachable) {
             continue;
         }
-        for (const target of findFunctionLikes(enqueueSource, bridgeName)) {
+        for (const target of findMutationAstFunctions(enqueueSource, bridgeName)) {
             if (
                 hasReachableAstNode(enqueueSource, target, (node) => hasHandoffCall(node, item.enqueueMarker, matchesMarker))
             ) {
@@ -340,7 +342,7 @@ function hasOwnerDispatch({
         if (!handler || (!exactType && !loopType)) {
             return false;
         }
-        const roots = handler.type === 'Identifier' ? findFunctionLikes(program, readMutationAstName(handler)) : [handler];
+        const roots = handler.type === 'Identifier' ? findMutationAstFunctions(program, readMutationAstName(handler)) : [handler];
         return roots.some((root) =>
             hasReachableAstNode(program, root, (node) => {
                 const path = readMemberPath(asMutationAstNode(node.callee));
@@ -367,65 +369,10 @@ function hasHandoffCall(
 }
 
 function findFunctionLikeNames(program: MutationAstNode): ReadonlySet<string> {
-    const names = findMutationAstNodes(program, (node) => functionLikeName(node) !== '')
-        .map(functionLikeName)
+    const names = findMutationAstNodes(program, (node) => readMutationAstFunctionName(node) !== '')
+        .map(readMutationAstFunctionName)
         .filter(Boolean);
     return new Set(names);
-}
-
-function functionLikeName(node: MutationAstNode): string {
-    if (node.type === 'FunctionDeclaration') {
-        return readMutationAstName(node.id);
-    }
-    if (
-        node.type === 'ClassMethod' ||
-        node.type === 'ClassPrivateMethod' ||
-        node.type === 'ObjectMethod'
-    ) {
-        return readMutationAstName(node.key);
-    }
-    if (node.type !== 'VariableDeclarator' && node.type !== 'ObjectProperty') {
-        return '';
-    }
-    const value = asMutationAstNode(node.type === 'VariableDeclarator' ? node.init : node.value);
-    return value && (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression')
-        ? readMutationAstName(node.type === 'VariableDeclarator' ? node.id : node.key)
-        : '';
-}
-
-function findFunctionLikes(
-    program: MutationAstNode,
-    name: string
-): readonly MutationAstNode[] {
-    return findMutationAstNodes(program, (node) => {
-        if (node.type === 'FunctionDeclaration') {
-            return readMutationAstName(node.id) === name;
-        }
-        if (
-            node.type === 'ClassMethod' ||
-            node.type === 'ClassPrivateMethod' ||
-            node.type === 'ObjectMethod'
-        ) {
-            return readMutationAstName(node.key) === name;
-        }
-        if (node.type !== 'VariableDeclarator' && node.type !== 'ObjectProperty') {
-            return false;
-        }
-        const value = asMutationAstNode(node.type === 'VariableDeclarator' ? node.init : node.value);
-        return (
-            readMutationAstName(node.type === 'VariableDeclarator' ? node.id : node.key) === name &&
-            !!value &&
-            (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression')
-        );
-    }).map((node) => {
-        if (node.type === 'VariableDeclarator') {
-            return asMutationAstNode(node.init)!;
-        }
-        if (node.type === 'ObjectProperty') {
-            return asMutationAstNode(node.value)!;
-        }
-        return node;
-    });
 }
 
 function readObjectCallback(

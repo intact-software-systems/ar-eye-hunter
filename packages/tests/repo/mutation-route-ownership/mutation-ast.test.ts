@@ -7,8 +7,10 @@ import {
     asTypedMutationAstNode,
     asTypedMutationAstNodes,
     decodeMutationAstNode,
+    findMutationAstFunctions,
     findMutationAstNodes,
     isMutationAstFunction,
+    readMutationAstFunctionName,
     readMutationAstMemberName,
     readMutationAstName,
     readMutationAstNumber,
@@ -194,6 +196,38 @@ describe('Mutation AST expressions', () => {
         ]);
         expect(isMutationAstFunction(readExpression('call(target);'))).toBe(false);
         expect(isMutationAstFunction(undefined)).toBe(false);
+    });
+
+    it('reads the name a function is declared under and nothing for any other node', () => {
+        const program = decodeMutationAstNode(
+            parse(
+                'function first() {} const second = () => 1; const third = { fourth: function () {}, fifth() {} }; class Sixth { seventh() {} } const value = 1;',
+                { sourceType: 'module' }
+            ).program
+        );
+        const names = findMutationAstNodes(program, (node) => readMutationAstFunctionName(node) !== '').map(
+            readMutationAstFunctionName
+        );
+
+        expect(names).toEqual(['first', 'second', 'fourth', 'fifth', 'seventh']);
+    });
+
+    it('finds the functions declared under a name, as the function nodes themselves', () => {
+        const program = decodeMutationAstNode(
+            parse(
+                'function save() {} { const save = () => 1; } const owner = { save: function () {}, save() {} }; class Owner { save() {} } const saveValue = 1; const other = { save: 1 };',
+                { sourceType: 'module' }
+            ).program
+        );
+
+        expect(findMutationAstFunctions(program, 'save').map((node) => node.type)).toEqual([
+            'FunctionDeclaration',
+            'ArrowFunctionExpression',
+            'FunctionExpression',
+            'ObjectMethod',
+            'ClassMethod'
+        ]);
+        expect(findMutationAstFunctions(program, '')).toEqual([]);
     });
 
     it('reads a node source position and sorts a node without one last', () => {

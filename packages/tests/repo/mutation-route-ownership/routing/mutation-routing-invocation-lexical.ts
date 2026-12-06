@@ -16,6 +16,7 @@ import { evaluateStaticTruth, readExactStaticString, resolveStaticValues } from 
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    isMutationAstFunction,
     readMutationAstName,
     readMutationAstSlots,
     unwrapMutationAstExpression,
@@ -248,7 +249,7 @@ function readCallFamily(
 function findCallableOwner(program: MutationAstNode, callable: MutationAstNode): MutationAstNode {
     let owner = program;
     walkMutationAst(program, (node) => {
-        if (node !== callable && isFunction(node) && containsNode(node, callable)) {
+        if (node !== callable && isMutationAstFunction(node) && containsNode(node, callable)) {
             owner = node;
         }
     });
@@ -279,12 +280,4 @@ function isLocalFunction(node: MutationAstNode): boolean {
     return ['ArrowFunctionExpression', 'FunctionDeclaration', 'FunctionExpression'].includes(
         node.type
     );
-}
-
-function isFunction(node: MutationAstNode): boolean {
-    return isLocalFunction(node) || [
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
 }

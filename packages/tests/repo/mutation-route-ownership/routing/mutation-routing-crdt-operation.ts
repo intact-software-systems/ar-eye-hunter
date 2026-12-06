@@ -3,6 +3,7 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import {
     asTypedMutationAstNode,
     asTypedMutationAstNodes,
+    findMutationAstFunctions,
     findMutationAstNodes,
     isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
@@ -153,7 +154,7 @@ function hasExactGeneralAdminRouteOperation(
 }
 
 function hasNamedOwnerOperationCall(input: NamedOwnerOperationCallInput): boolean {
-    const owners = findFunctionLikes(input.program, input.ownerName);
+    const owners = findMutationAstFunctions(input.program, input.ownerName);
     const owner = owners[0];
     return (
         owners.length === 1 &&
@@ -170,7 +171,7 @@ function hasExactAdminMutationSubmission(
     program: MutationAstNode,
     operation: string
 ): boolean {
-    const owners = findFunctionLikes(program, 'writeCrdtAdminMutation');
+    const owners = findMutationAstFunctions(program, 'writeCrdtAdminMutation');
     if (owners.length !== 1) {
         return false;
     }
@@ -216,7 +217,7 @@ function traceCrdtAdminCommandReservation(
     }
     const reservationInputs = asTypedMutationAstNodes(reservationCall.arguments);
     const reservationInput = reservationInputs[0];
-    const builders = findFunctionLikes(program, 'createCrdtAdminCommandReservation');
+    const builders = findMutationAstFunctions(program, 'createCrdtAdminCommandReservation');
     const builder = builders[0];
     if (
         reservationInputs.length !== 1 ||
@@ -510,7 +511,7 @@ function readWrittenBinding(write: MutationAstNode): string {
 }
 
 function hasExactCommandOperation(program: MutationAstNode, operation: string): boolean {
-    const owners = findFunctionLikes(program, 'createCrdtAdminCommand');
+    const owners = findMutationAstFunctions(program, 'createCrdtAdminCommand');
     if (owners.length !== 1) {
         return false;
     }
@@ -532,7 +533,7 @@ function hasExactAppInboxType(
     operation: string,
     type: AppInboxType
 ): boolean {
-    const owners = findFunctionLikes(program, 'toCrdtAppInboxType');
+    const owners = findMutationAstFunctions(program, 'toCrdtAppInboxType');
     if (owners.length !== 1) {
         return false;
     }
@@ -845,43 +846,6 @@ function visitLiveExpressionChildren(
             }
         }
     }
-}
-
-function findFunctionLikes(
-    program: MutationAstNode,
-    name: string
-): readonly MutationAstNode[] {
-    return findMutationAstNodes(program, (node) => functionLikeName(node) === name).flatMap((node) => {
-        if (node.type === 'VariableDeclarator') {
-            const initializer = asTypedMutationAstNode(node.init);
-            return initializer ? [initializer] : [];
-        }
-        if (node.type === 'ObjectProperty') {
-            const value = asTypedMutationAstNode(node.value);
-            return value ? [value] : [];
-        }
-        return [node];
-    });
-}
-
-function functionLikeName(node: MutationAstNode): string {
-    if (node.type === 'FunctionDeclaration') {
-        return readMutationAstName(asTypedMutationAstNode(node.id));
-    }
-    if (
-        node.type === 'ClassMethod' ||
-        node.type === 'ClassPrivateMethod' ||
-        node.type === 'ObjectMethod'
-    ) {
-        return readMutationAstName(asTypedMutationAstNode(node.key));
-    }
-    if (node.type !== 'VariableDeclarator' && node.type !== 'ObjectProperty') {
-        return '';
-    }
-    const value = asTypedMutationAstNode(node.type === 'VariableDeclarator' ? node.init : node.value);
-    return value && (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression')
-        ? readMutationAstName(asTypedMutationAstNode(node.type === 'VariableDeclarator' ? node.id : node.key))
-        : '';
 }
 
 function isCallNamed(node: MutationAstNode, name: string): boolean {

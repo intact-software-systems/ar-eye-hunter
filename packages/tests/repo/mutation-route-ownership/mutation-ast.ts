@@ -101,6 +101,25 @@ export function isMutationAstFunction(node: MutationAstNode | undefined): boolea
     return node !== undefined && MUTATION_AST_FUNCTION_TYPES.has(node.type);
 }
 
+export function readMutationAstFunctionName(node: MutationAstNode): string {
+    if (node.type === 'FunctionDeclaration') {
+        return readMutationAstName(node.id);
+    }
+    if (node.type === 'ClassMethod' || node.type === 'ClassPrivateMethod' || node.type === 'ObjectMethod') {
+        return readMutationAstName(node.key);
+    }
+    return readAssignedMutationAstFunction(node)
+        ? readMutationAstName(node.type === 'VariableDeclarator' ? node.id : node.key)
+        : '';
+}
+
+export function findMutationAstFunctions(value: MutationAstValue, name: string): readonly MutationAstNode[] {
+    if (!name) {
+        return [];
+    }
+    return findMutationAstNodes(value, (node) => readMutationAstFunctionName(node) === name).map((node) => readAssignedMutationAstFunction(node) ?? node);
+}
+
 export function walkMutationAst(value: MutationAstValue, visit: (node: MutationAstNode) => void): void {
     if (Array.isArray(value)) {
         for (const item of value) {
@@ -133,6 +152,15 @@ export function findMutationAstNodes(
         }
     });
     return found;
+}
+
+function readAssignedMutationAstFunction(node: MutationAstNode): MutationAstNode | undefined {
+    const value = node.type === 'VariableDeclarator'
+        ? asMutationAstNode(node.init)
+        : node.type === 'ObjectProperty'
+        ? asMutationAstNode(node.value)
+        : undefined;
+    return value?.type === 'ArrowFunctionExpression' || value?.type === 'FunctionExpression' ? value : undefined;
 }
 
 function isPresentMutationAstNode(node: MutationAstNode | undefined): node is MutationAstNode {
