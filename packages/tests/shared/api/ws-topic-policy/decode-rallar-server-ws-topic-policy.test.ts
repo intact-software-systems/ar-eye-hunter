@@ -80,6 +80,8 @@ describe('decodeRallarServerWsTopicPolicy', () => {
             withTopic({ topicId: 'app.a', participation: 'members', fanout: 'none', maxPayloadBytes: '1024' })
         ],
         ['a topic with a null payload limit', withTopic({ topicId: 'app.a', participation: 'members', fanout: 'none', maxPayloadBytes: null })],
+        ['a topic with a negative payload limit', withTopic({ topicId: 'app.a', participation: 'members', fanout: 'none', maxPayloadBytes: -1 })],
+        ['a topic with a NaN payload limit', withTopic({ topicId: 'app.a', participation: 'members', fanout: 'none', maxPayloadBytes: Number.NaN })],
         ['a route that is not an object', withRoute(true)],
         ['a route without a selector', withRoute({ suppressDefaultFanout: false })],
         ['a route with an empty selector', withRoute({ from: {}, suppressDefaultFanout: false })],

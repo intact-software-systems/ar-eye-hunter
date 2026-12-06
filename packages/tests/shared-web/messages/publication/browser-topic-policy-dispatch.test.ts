@@ -299,7 +299,10 @@ describe('the send-time decision: the page asks the advertised topic policy befo
             const fixture = createTopicPolicyDispatchFixture({ policy: ROUTER_LIMIT_POLICY, permissions: undefined });
             const message = withResource(toRoomSend(fixture, 'room.live-feed'), OVER_ROUTER_LIMIT);
 
+            const readRefusalDetails = watchRefusalDetails(fixture);
+
             expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('oversized'));
+            expect(readRefusalDetails()).toEqual(['The payload is over the WS server\'s own limit.']);
             expect(fixture.admitted).toEqual([]);
         });
 

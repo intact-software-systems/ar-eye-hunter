@@ -23,7 +23,7 @@ export function decodeRallarServerWsTopicPolicy(value: ApiJsonValue): Either<str
     const proxyRoutes = decodeEach(value.proxyRoutes, decodeProxyRoute);
     if (topics === undefined) {
         return Either.ofLeft(
-            'The WS topic policy states a topic without a topic id, a participation or a fanout, or with a non-number limit.'
+            'The WS topic policy states a topic without a topic id, a participation or a fanout, or with an invalid payload limit.'
         );
     }
     if (proxyRoutes === undefined) {
@@ -47,7 +47,7 @@ function decodeTopic(value: ApiJsonValue): RallarServerWsTopicPolicy.Topic | und
     const selector = decodeSelector(value);
     return isApiJsonObject(value) && !!selector?.topicId &&
             isOneOf(RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS, value.participation) && isFanout(value.fanout) &&
-            (value.maxPayloadBytes === undefined || typeof value.maxPayloadBytes === 'number')
+            (value.maxPayloadBytes === undefined || isRallarServerWsPayloadLimit(value.maxPayloadBytes))
         ? {
             ...selector,
             topicId: selector.topicId,

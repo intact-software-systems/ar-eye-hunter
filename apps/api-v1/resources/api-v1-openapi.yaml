@@ -8319,6 +8319,7 @@ components:
           $ref: '#/components/schemas/WsTopicFanout'
         maxPayloadBytes:
           type: number
+          minimum: 0
           description: >-
             The payload resource's UTF-8 byte limit the declaration names, binding every carrier: a client refuses at
             the origin a larger send on WS and on RTC alike. Absent: the declaration names none, and the policy's own

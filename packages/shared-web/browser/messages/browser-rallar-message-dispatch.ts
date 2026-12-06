@@ -409,7 +409,8 @@ export class BrowserRallarMessageDispatch {
         if (!carried && delivery.carrier === 'ws') {
             return toUnsupported('The WS server carries no such topic.');
         }
-        const payloadLimitRefusal = resolvePayloadLimitRefusal(policy, message);
+        const declaration = resolveRallarServerWsTopicDeclaration(policy.topics, message);
+        const payloadLimitRefusal = resolvePayloadLimitRefusal(policy, declaration, message);
         if (payloadLimitRefusal !== undefined) {
             return payloadLimitRefusal;
         }
@@ -433,16 +434,16 @@ export class BrowserRallarMessageDispatch {
 /** An oversized payload's refusal names the limit it is over: its topic's declared one, else the WS server's own. */
 function resolvePayloadLimitRefusal(
     policy: RallarServerWsTopicPolicy,
+    declaration: RallarServerWsTopicPolicy.Topic | undefined,
     message: ALMessage
 ): ALDeliveryAdmissionVerdict | undefined {
     if (!isRallarServerWsOversizedPayload(policy, message)) {
         return undefined;
     }
-    const declared = resolveRallarServerWsTopicDeclaration(policy.topics, message)?.maxPayloadBytes !== undefined;
     return {
         kind: 'refused',
         reason: 'oversized',
-        detail: declared
+        detail: declaration?.maxPayloadBytes !== undefined
             ? 'The payload is over its topic\'s declared limit.'
             : 'The payload is over the WS server\'s own limit.'
     };
