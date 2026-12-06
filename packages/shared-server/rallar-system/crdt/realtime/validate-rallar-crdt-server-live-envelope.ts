@@ -1,3 +1,4 @@
+import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import { RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES } from './rallar-crdt-server-contracts.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
@@ -26,7 +27,7 @@ import {
 export interface ValidateRallarCrdtServerLiveEnvelopeInput {
     readonly kind: RallarCrdtServerEnvelopeKind;
     readonly topicScope: RallarCrdtServerTopicScope;
-    readonly value: unknown;
+    readonly value: JsonWireValue | undefined;
     readonly context: RallarCrdtServerLiveValidationContext;
     readonly options?: RallarCrdtServerTopicBridgeOptions;
 }
@@ -46,37 +47,19 @@ export function validateRallarCrdtServerLiveEnvelope(
         });
     }
 
+    // Each kind's successful wire validation proves the presence and shape of the document reference.
     if (base.valid) {
-        const document = input.value && typeof input.value === 'object'
-            ? readEnvelopeDocument(input.value)
-            : undefined;
-        if (!document) {
-            issues.push({
-                path: '$.document',
-                code: 'missing-document-ref',
-                message: 'CRDT live envelope must contain a document ref.'
-            });
-        }
-        else {
-            if (input.kind === 'update' && options.policies?.length) {
-                const limit = selectRallarCrdtDocumentTypePolicy(document, options.policies)?.quota?.maxUpdateBytes ??
-                    options.maxUpdateBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES;
-                if (byteLengthOfRallarCrdtJson(input.value) > limit) {
-                    issues.push({ path: '$', code: 'update-too-large', message: 'Update exceeds the document transport limit.' });
-                }
+        const document = (input.value as { document: RallarCrdtDocumentRef }).document;
+        if (input.kind === 'update' && options.policies?.length) {
+            const limit = selectRallarCrdtDocumentTypePolicy(document, options.policies)?.quota?.maxUpdateBytes ??
+                options.maxUpdateBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES;
+            if (byteLengthOfRallarCrdtJson(input.value) > limit) {
+                issues.push({ path: '$', code: 'update-too-large', message: 'Update exceeds the document transport limit.' });
             }
-            issues.push(
-                ...validateLiveDocumentScope({
-                    document,
-                    topicScope: input.topicScope,
-                    context: input.context,
-                    options
-                })
-            );
         }
+        issues.push(...validateLiveDocumentScope({ document, topicScope: input.topicScope, context: input.context, options }));
     }
-
-    issues.push(...validateKnownBinaryJsonShapes(input.value));
+    if (input.value && typeof input.value === 'object') validateKnownBinaryJsonShapesAt(input.value, '$', issues);
 
     return {
         valid: issues.length === 0,
@@ -185,7 +168,7 @@ function validateRoomDocumentScope(
 
 function validateEnvelopeByKind(
     kind: RallarCrdtServerEnvelopeKind,
-    value: unknown,
+    value: JsonWireValue | undefined,
     options: RallarCrdtValidationOptions
 ): RallarCrdtValidationResult {
     switch (kind) {
@@ -216,14 +199,6 @@ function toSharedValidationOptions(
             : {}),
         maxPayloadBytes: options.maxUpdateBytes ?? options.validation?.maxPayloadBytes
     };
-}
-
-function validateKnownBinaryJsonShapes(value: unknown): readonly RallarCrdtValidationIssue[] {
-    const issues: RallarCrdtValidationIssue[] = [];
-    if (value && typeof value === 'object') {
-        validateKnownBinaryJsonShapesAt(value, '$', issues);
-    }
-    return issues;
 }
 
 function validateKnownBinaryJsonShapesAt(
@@ -257,11 +232,6 @@ function validateKnownBinaryJsonShapesAt(
             validateKnownBinaryJsonShapesAt(entry, `${path}.${key}`, issues);
         }
     });
-}
-
-function readEnvelopeDocument(value: object): RallarCrdtDocumentRef | undefined {
-    const document = Reflect.get(value, 'document');
-    return document && typeof document === 'object' ? (document as RallarCrdtDocumentRef) : undefined;
 }
 
 function sameGroupRef(left: GroupRef, right: GroupRef): boolean {

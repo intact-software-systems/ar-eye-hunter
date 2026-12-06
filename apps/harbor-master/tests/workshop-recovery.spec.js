@@ -12,7 +12,7 @@ const workshopTest = test.extend({
                 });
                 contexts.push(context);
                 const page = await context.newPage();
-                await page.goto(url);
+                expect((await page.goto(url)).ok()).toBe(true);
                 if (setup) await setup(page);
                 await page.locator('#multiplayer').click();
                 await expect(page.locator('#room-status')).toContainText('/4 players', { timeout: 25000 });

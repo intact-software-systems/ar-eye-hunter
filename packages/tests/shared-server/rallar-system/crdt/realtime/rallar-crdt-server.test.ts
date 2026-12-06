@@ -300,6 +300,29 @@ describe('installRallarCrdtWsTopics', () => {
         }
     });
 
+    it('admits large updates only for the room document type with the configured budget', async () => {
+        const { router, socket } = createRouter({ authorizeRoomMessage: () => true });
+        const accepted: string[] = [];
+        installRallarCrdtWsTopics(router, {
+            policies: [
+                { documentType: 'board', scope: 'room', rollout: 'production', quota: { maxUpdateBytes: 65536 } },
+                { documentType: 'checklist', scope: 'room', rollout: 'production' }
+            ],
+            mutationIngress: { enqueueUpdate: async entry => { accepted.push(entry.envelope.document.documentType); } }
+        });
+        for (const documentType of ['board', 'checklist']) {
+            const update = createUpdateEnvelope({ document: { ...roomDocumentRef, documentType },
+                payload: { kind: 'batch', operations: [{ kind: 'register.set', policy: 'lww', path: ['title'], value: 'x'.repeat(20_000) }] } });
+            await router.route(newALBroadcastMessage({
+                createdAtEpochMs: Date.now(), senderId: 'peer-1',
+                route: newALRoute(RALLAR_CRDT_ROOM_TOPIC_ID, 'room-1', update.updateId), scope: 'room',
+                typeId: RALLAR_CRDT_UPDATE_TYPE_ID, resource: update, options: { groupRef: roomRef }
+            }), { kind: 'ws-client', peerId: 'peer-1', authenticatedScope: roomRef });
+        }
+        expect(accepted).toEqual(['board']);
+        expect(socket.sent.filter(entry => entry.data.payload.typeId === AL_CONTROL_NACK_TYPE_ID)).toHaveLength(1);
+    });
+
     it('rejects oversized CRDT updates', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         try {

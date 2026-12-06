@@ -131,32 +131,11 @@ export function createApiCrdtDocumentAccessAuthorizer(
         if (document.scope === 'room') {
             return await authorizeRoomDocument(dependencies, input, { kind: 'read' });
         }
-        if (document.scope === 'principal') {
-            if (document.principalId !== actorPrincipalId) {
-                return denied();
-            }
-            return await authorizeCurrentClientDocument(
-                dependencies,
-                {
-                    applicationId: document.applicationId,
-                    workspaceId: document.workspaceId,
-                    principalId: document.principalId,
-                    sessionId
-                }
-            );
-        }
-        if (document.scope === 'app') {
-            return await authorizeCurrentClientDocument(
-                dependencies,
-                {
-                    applicationId: document.applicationId,
-                    workspaceId: document.workspaceId,
-                    principalId: actorPrincipalId,
-                    sessionId
-                }
-            );
-        }
-        return denied();
+        if (document.scope !== 'app' && document.scope !== 'principal') return denied();
+        if (document.scope === 'principal' && document.principalId !== actorPrincipalId) return denied();
+        return await authorizeCurrentClientDocument(dependencies, {
+            applicationId: document.applicationId, workspaceId: document.workspaceId, principalId: actorPrincipalId, sessionId
+        });
     };
 }
 
@@ -192,10 +171,9 @@ async function authorizeRoomDocument(
         return denied();
     }
     const drawing = input.document.documentType === DROPWORKS_DRAWING_TYPE;
-    if (member.guestLease || drawing) {
-        if (!await allowsDrawingAccess({ snapshot, access, member, input, nowEpochMs, readClosedDrawing: dependencies.readClosedDrawing })) {
-            return denied();
-        }
+    if ((member.guestLease || drawing) &&
+        !await allowsDrawingAccess({ snapshot, access, member, input, nowEpochMs, readClosedDrawing: dependencies.readClosedDrawing })) {
+        return denied();
     }
     const authorized = allowed({
         recipientScope: { applicationId: snapshot.group.applicationId, workspaceId: snapshot.group.workspaceId },
@@ -268,23 +246,13 @@ function responseAudienceMatchesDocument(
     responseAudience: CrdtMutationResponseAudience,
     document: RallarCrdtDocumentRef
 ): boolean {
-    if (document.scope === 'room') {
-        const roomRef = document.roomRef;
-        if (!roomRef) {
-            return false;
-        }
-        return responseAudience.kind === 'room' &&
-            responseAudience.contextId === roomRef.groupId;
+    if (responseAudience.kind !== document.scope) return false;
+    switch (document.scope) {
+        case 'room': return responseAudience.contextId === document.roomRef?.groupId;
+        case 'principal': return responseAudience.contextId === document.principalId;
+        case 'app': return responseAudience.contextId === document.applicationId;
+        default: return false;
     }
-    if (document.scope === 'principal') {
-        return responseAudience.kind === 'principal' &&
-            responseAudience.contextId === document.principalId;
-    }
-    if (document.scope === 'app') {
-        return responseAudience.kind === 'app' &&
-            responseAudience.contextId === document.applicationId;
-    }
-    return false;
 }
 
 export function findCurrentClientSnapshot(
