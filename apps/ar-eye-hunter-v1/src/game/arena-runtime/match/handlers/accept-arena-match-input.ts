@@ -12,12 +12,15 @@ import { isArenaPoseIntentFromSender } from '../../../rallar-game-match-adapter.
 import { isCurrentArenaPlayerSession } from '../../arena-participation.ts';
 import { toValidatedPlayerPose } from '../../state/to-validated-player-pose.ts';
 import type { ArenaMatchRuntimeInput } from '../create-arena-match-runtime.ts';
-import { toArenaDirectorPoseFrame, type ArenaAcceptedPose } from '../to-arena-director-pose-frame.ts';
+import {
+    isReplacingAcceptedPose,
+    toArenaDirectorPoseFrame,
+    type ArenaAcceptedPose
+} from '../to-arena-director-pose-frame.ts';
 
 export interface ArenaMatchInputOwner {
     readonly input: ArenaMatchRuntimeInput;
     readonly generation: number;
-    /** The latest pose this match accepted from each player, keyed by session; it lives as long as the match. */
     readonly acceptedPoses: Map<string, ArenaAcceptedPose>;
 }
 
@@ -53,8 +56,7 @@ export async function acceptArenaMatchInput(
         input.setArenaSnapshot(next);
     }
 
-    const recorded = acceptedPoses.get(pose.sessionId);
-    if (!recorded || recorded.pose.seq <= pose.seq) {
+    if (isReplacingAcceptedPose(acceptedPoses.get(pose.sessionId), pose, nowEpochMs)) {
         acceptedPoses.set(pose.sessionId, { pose, acceptedAtEpochMs: nowEpochMs });
     }
     await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowEpochMs));

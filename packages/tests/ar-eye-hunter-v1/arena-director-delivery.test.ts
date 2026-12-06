@@ -708,6 +708,22 @@ describe('arena director pose frames', () => {
         expect(mockMatch.publishLive.mock.calls.at(-1)?.[0].poses).toEqual([expect.objectContaining({ sessionId: 'peer-b', seq: 6 })]);
     });
 
+    it('puts a restarted pose seq in the next frame once the higher recorded pose is older than the frame window', async () => {
+        const realNow = Date.now.bind(Date);
+        let skewMs = 0;
+        vi.spyOn(Date, 'now').mockImplementation(() => realNow() + skewMs);
+        const nowEpochMs = Date.now();
+        await renderDirector(arena, toArenaSnapshot(createInitialArenaState(44, nowEpochMs), 'arena-1', nowEpochMs));
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+
+        await act(async () => config?.onInput?.(toPoseIntentEnvelope(toPose('peer-b', 6_000, nowEpochMs), nowEpochMs)));
+        skewMs = 1_001;
+        await act(async () => config?.onInput?.(toPoseIntentEnvelope(toPose('peer-b', 1, Date.now()), Date.now())));
+        vi.restoreAllMocks();
+
+        expect(mockMatch.publishLive.mock.calls.at(-1)?.[0].poses).toEqual([expect.objectContaining({ sessionId: 'peer-b', seq: 1 })]);
+    });
+
     it('still publishes an accepted shot as a director event, not on the live channel', async () => {
         const nowEpochMs = Date.now();
         await renderDirector(arena, toArenaSnapshot(createInitialArenaState(44, nowEpochMs), 'arena-1', nowEpochMs));
@@ -741,6 +757,23 @@ describe('arena director pose frames', () => {
         await act(async () => config?.onLive?.(directorEnvelope(frame, nowEpochMs)));
 
         expect(arena.current?.remotePlayers.get('peer-b')?.pose).toEqual(expect.objectContaining(peerPose));
+    });
+
+    it('leaves when a remote player was last seen alone when the motion lane repeats a seq it holds', async () => {
+        const nowEpochMs = Date.now();
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+        const presence: GameRealtimeMessage = { protocol: 'ar-eye-hunter.v1', kind: 'player-pose', pose: toPose('peer-b', 5, nowEpochMs) };
+        const receive = () => config?.onPresence?.({ ...directorEnvelope(presence, nowEpochMs), senderId: 'peer-b' });
+
+        await act(async () => receive());
+        const firstSeenEpochMs = arena.current?.remotePlayers.get('peer-b')?.lastSeenEpochMs;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        await act(async () => receive());
+
+        expect(firstSeenEpochMs).toBeDefined();
+        expect(arena.current?.remotePlayers.get('peer-b')?.lastSeenEpochMs).toBe(firstSeenEpochMs);
     });
 });
 

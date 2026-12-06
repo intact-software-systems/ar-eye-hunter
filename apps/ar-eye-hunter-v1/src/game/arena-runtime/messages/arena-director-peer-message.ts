@@ -85,7 +85,6 @@ export function acceptArenaDirectorShot(
     return false;
 }
 
-/** Applies each other current player's pose that is newer than the one this page holds. */
 function acceptArenaDirectorPoseFrame(
     input: ArenaDirectorPeerMessageInput,
     frame: ArenaDirectorPoseFrame,
