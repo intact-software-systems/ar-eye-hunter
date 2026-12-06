@@ -149,6 +149,7 @@ export type AlmConformanceScenarioId =
     | 'leader-confirms'
     | 'live-publication-on-outbox-topic'
     | 'payload-over-declared-topic-limit'
+    | 'room-scoped-send-without-room'
     | 'leader-outside-list'
     | 'lost-stream-start'
     | 'lost-stream-start-bounded'
