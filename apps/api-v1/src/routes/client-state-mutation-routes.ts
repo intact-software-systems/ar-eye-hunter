@@ -63,27 +63,27 @@ export function registerClientStateMutationRoutes(
 ): void {
     app.put(
         `${CLIENT_PRINCIPAL_PATH}/principal/requests/:requestId`,
-        (context) => handleClientPrincipalUpsert(context, dependencies)
+        (context) => writeClientPrincipalUpsert(context, dependencies)
     );
     app.put(
         `${CLIENT_INSTANCE_PATH}/requests/:requestId`,
-        (context) => handleClientInstanceUpsert(context, dependencies)
+        (context) => writeClientInstanceUpsert(context, dependencies)
     );
     app.put(
         `${CLIENT_SESSION_PATH}/requests/:requestId`,
-        (context) => handleClientSessionConnect(context, dependencies)
+        (context) => writeClientSessionConnect(context, dependencies)
     );
     app.post(
         `${CLIENT_SESSION_PATH}/heartbeat/requests/:requestId`,
-        (context) => handleClientSessionHeartbeat(context, dependencies)
+        (context) => writeClientSessionHeartbeat(context, dependencies)
     );
     app.post(
         `${CLIENT_SESSION_PATH}/disconnect/requests/:requestId`,
-        (context) => handleClientSessionDisconnect(context, dependencies)
+        (context) => writeClientSessionDisconnect(context, dependencies)
     );
 }
 
-async function handleClientPrincipalUpsert(
+async function writeClientPrincipalUpsert(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {
@@ -127,7 +127,7 @@ async function handleClientPrincipalUpsert(
     }
 }
 
-async function handleClientInstanceUpsert(
+async function writeClientInstanceUpsert(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {
@@ -177,7 +177,7 @@ async function handleClientInstanceUpsert(
     }
 }
 
-async function handleClientSessionConnect(
+async function writeClientSessionConnect(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {
@@ -211,7 +211,7 @@ async function handleClientSessionConnect(
     }
 }
 
-async function handleClientSessionHeartbeat(
+async function writeClientSessionHeartbeat(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {
@@ -245,7 +245,7 @@ async function handleClientSessionHeartbeat(
     }
 }
 
-async function handleClientSessionDisconnect(
+async function writeClientSessionDisconnect(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {

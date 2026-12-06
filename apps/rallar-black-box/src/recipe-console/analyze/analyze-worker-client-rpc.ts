@@ -43,7 +43,7 @@ export type AnalyzeWorkerRpcClient = Readonly<{
             timingMetric?: string;
         }>
     ): number | undefined;
-    handleResponse(response: RpcResponse): void;
+    receiveResponse(response: RpcResponse): void;
     finishFailure(response: FailedResponse): void;
     clear(): void;
 }>;
@@ -211,7 +211,7 @@ export function createAnalyzeWorkerRpcClient(
         return id;
     }
 
-    function handleResponse(response: RpcResponse): void {
+    function receiveResponse(response: RpcResponse): void {
         const pending = finishRequest(response.requestId);
         if (!pending) {
             return;
@@ -297,5 +297,5 @@ export function createAnalyzeWorkerRpcClient(
         tuneGeneration = 0;
     }
 
-    return { search, window, select, tune, handleResponse, finishFailure, clear };
+    return { search, window, select, tune, receiveResponse, finishFailure, clear };
 }

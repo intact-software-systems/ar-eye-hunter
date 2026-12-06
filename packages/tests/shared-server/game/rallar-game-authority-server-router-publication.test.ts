@@ -64,7 +64,7 @@ describe('Rallar Game authority server through the real WS router', () => {
             authority: AUTHORITY,
             decodeCommand: toCommand,
             nowEpochMs: () => Date.now(),
-            handleCommand: async () => ({ status: 'accepted' })
+            decideCommand: async () => ({ status: 'accepted' })
         });
 
         const snapshot = await server.publishSnapshot({
@@ -107,7 +107,7 @@ describe('Rallar Game authority server through the real WS router', () => {
             authority: AUTHORITY,
             decodeCommand: toCommand,
             nowEpochMs: () => Date.now(),
-            handleCommand: async () => ({ status: 'accepted' })
+            decideCommand: async () => ({ status: 'accepted' })
         });
 
         const snapshot = await server.publishSnapshot({
@@ -154,7 +154,7 @@ describe('Rallar Game authority server through the real WS router', () => {
             authority: AUTHORITY,
             decodeCommand: toCommand,
             nowEpochMs: () => Date.now(),
-            handleCommand: async () => ({
+            decideCommand: async () => ({
                 status: 'accepted',
                 snapshot: { tick: 8 },
                 events: [{ kind: 'moved' }]

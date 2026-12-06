@@ -76,6 +76,7 @@ const mockMatch = vi.hoisted(() => ({
     onStatus: vi.fn(() => vi.fn()),
     waitForReadyLanes: vi.fn<ArenaRallarGameMatchHandle['waitForReadyLanes']>(() => Promise.resolve(emptyPeerReadiness())),
     publishEvent: vi.fn<ArenaRallarGameMatchHandle['publishEvent']>(() => Promise.resolve({ status: 'sent' })),
+    publishLive: vi.fn<ArenaRallarGameMatchHandle['publishLive']>(() => Promise.resolve({ status: 'sent' })),
     publishSnapshot: vi.fn(),
     sendIntent: vi.fn(),
     sendInput: vi.fn(),
@@ -377,6 +378,7 @@ function resetArenaMatchFixture(): void {
     mockMatch.onStatus.mockClear();
     mockMatch.waitForReadyLanes.mockClear();
     mockMatch.publishEvent.mockClear();
+    mockMatch.publishLive.mockClear();
     mockMatch.publishSnapshot.mockClear();
     mockMatch.sendIntent.mockClear();
     mockMatch.sendInput.mockClear();

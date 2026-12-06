@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { controlOpenApiSpec, handleSwaggerRoute, swaggerFallbackResponse } from '../src/routes/swagger-routes.ts';
+import { controlOpenApiSpec, routeSwaggerRequest, swaggerFallbackResponse } from '../src/routes/swagger-routes.ts';
 
 interface OpenApiSchema {
     readonly $ref?: string;
@@ -14,7 +14,7 @@ interface OpenApiSchema {
 }
 
 test('OpenAPI explains durable result release and distinguishes acknowledgement from deferred cleanup', async () => {
-    const response = handleSwaggerRoute(new Request('http://localhost:5180/openapi.json'));
+    const response = routeSwaggerRequest(new Request('http://localhost:5180/openapi.json'));
     assert(response);
     const spec = await response.json();
     const operation = spec.paths['/runs/{runId}/agents/{agentId}/results/release']?.post;
@@ -164,7 +164,7 @@ test('control OpenAPI documents preview-first guarded retention compatibility', 
 
 test('swagger route serves OpenAPI JSON', async () => {
     const request = new Request('http://localhost:5180/api/openapi.json');
-    const response = handleSwaggerRoute(request);
+    const response = routeSwaggerRequest(request);
     assert(response);
     expect(response.status).toEqual(200);
     expect(response.headers.get('content-type')).toEqual('application/json');
@@ -183,7 +183,7 @@ test('swagger route applies configured CORS origins', () => {
             origin: 'http://localhost:5176'
         }
     });
-    const response = handleSwaggerRoute(request, undefined, {
+    const response = routeSwaggerRequest(request, undefined, {
         corsOrigins: ['http://localhost:5176']
     });
     assert(response);
@@ -193,7 +193,7 @@ test('swagger route applies configured CORS origins', () => {
 
 test('swagger route serves Swagger UI HTML', async () => {
     const request = new Request('http://localhost:5180/swagger-ui');
-    const response = handleSwaggerRoute(request);
+    const response = routeSwaggerRequest(request);
     assert(response);
     expect(response.status).toEqual(200);
     assert(response.headers.get('content-type')?.startsWith('text/html'));
@@ -205,7 +205,7 @@ test('swagger route serves Swagger UI HTML', async () => {
 
 test('swagger route ignores non-doc paths', () => {
     const request = new Request('http://localhost:5180/health');
-    expect(handleSwaggerRoute(request)).toEqual(undefined);
+    expect(routeSwaggerRequest(request)).toEqual(undefined);
 });
 
 test('swagger fallback redirects reads to Swagger UI', () => {

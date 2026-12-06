@@ -863,6 +863,100 @@ moved or changed test.
       }
     },
     {
+      "id": "ar-arena-pose-frame-per-accepted-intent",
+      "sharedCoverageGroup": "ar-arena-pose-frame-publication-port",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "The director publishes one live pose frame for each accepted pose intent, holding every recent accepted pose. Executable assertion: “publishes one live pose frame per accepted pose intent, and no pose event”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#publishes one live pose frame per accepted pose intent, and no pose event",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handlers and observes the named external port, which carries the only copy of the director's pose record that leaves the director.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match publishLive",
+        "observableEffect": "Every room member receives the director's pose frame on the live channel after each accepted pose intent, with each recent player's latest pose.",
+        "requiredConstraint": "Exactly one live pose frame is handed to the match per accepted pose intent, and it holds every pose accepted inside the frame window.",
+        "failureRationale": "A missing frame leaves remote players frozen until the next intent, and an extra frame spends the director's own send budget that the live channel is sized against."
+      }
+    },
+    {
+      "id": "ar-arena-pose-frame-no-pose-event",
+      "sharedCoverageGroup": "ar-arena-pose-frame-publication-port",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "An accepted pose intent is never published as a director event; the live frame is the only director pose path. Executable assertion: “publishes one live pose frame per accepted pose intent, and no pose event”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#publishes one live pose frame per accepted pose intent, and no pose event",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handlers and observes the named external port, which carries the only copy of the director's pose record that leaves the director.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game match publishEvent",
+        "observableEffect": "No reliable director event carrying a pose reaches the room when the director accepts a pose intent.",
+        "requiredConstraint": "No event publication occurs for an accepted pose intent.",
+        "failureRationale": "A per-pose reliable event would bring back the retired per-pose send that the frame replaced, asking every recipient for a receipt per pose and exhausting the director's send budget."
+      }
+    },
+    {
+      "id": "ar-arena-pose-frame-keeps-newer-pose",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A late, older pose intent does not displace a newer accepted pose in the director's next frame. Executable assertion: “keeps the newer pose in the frame when an older pose intent arrives late”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#keeps the newer pose in the frame when an older pose intent arrives late",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handlers and observes the named external port, which carries the only copy of the director's pose record that leaves the director.",
+      "interactionRequirement": {
+        "interactionKind": "order",
+        "ownedPort": "Rallar Game match publishLive",
+        "observableEffect": "The latest frame the room receives carries the player's newest pose, whatever order the intents arrived in.",
+        "requiredConstraint": "The last live frame published after an older intent still holds the newer accepted seq for that player.",
+        "failureRationale": "A frame that regressed to the older pose would move every remote view of that player backwards; receivers skip it only because their held seq is newer, so a late joiner would show the stale pose."
+      }
+    },
+    {
+      "id": "ar-arena-pose-frame-restarted-seq",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A restarted pose seq replaces a recorded pose that has left the frame window, so the next frame carries it. Executable assertion: “puts a restarted pose seq in the next frame once the higher recorded pose is older than the frame window”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#puts a restarted pose seq in the next frame once the higher recorded pose is older than the frame window",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handlers and observes the named external port, which carries the only copy of the director's pose record that leaves the director.",
+      "interactionRequirement": {
+        "interactionKind": "order",
+        "ownedPort": "Rallar Game match publishLive",
+        "observableEffect": "After a player's seq restarts, the room's next frame carries the player's restarted pose rather than nothing.",
+        "requiredConstraint": "The last live frame published after the restarted intent holds the restarted seq once the higher recorded pose is older than the frame window.",
+        "failureRationale": "If the old higher seq kept its record, a player who restarted would vanish from every frame for the rest of the match."
+      }
+    },
+    {
+      "id": "ar-arena-accepted-shot-event",
+      "sharedCoverageGroup": "ar-arena-accepted-shot-publication-port",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "The director publishes an accepted shot as exactly one director event. Executable assertion: “still publishes an accepted shot as a director event, not on the live channel”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#still publishes an accepted shot as a director event, not on the live channel",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handler and observes the named external port; the director's local state does not show which port carried the shot.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match publishEvent",
+        "observableEffect": "Every room member receives the accepted shot once as a reliable director event.",
+        "requiredConstraint": "Exactly one event publication carrying the shot occurs for one accepted shot intent.",
+        "failureRationale": "A shot is a discrete outcome that must arrive reliably once; a lost or repeated shot event changes hits and scores on the receivers."
+      }
+    },
+    {
+      "id": "ar-arena-accepted-shot-not-live",
+      "sharedCoverageGroup": "ar-arena-accepted-shot-publication-port",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "An accepted shot never goes out on the live channel. Executable assertion: “still publishes an accepted shot as a director event, not on the live channel”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#still publishes an accepted shot as a director event, not on the live channel",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handler and observes the named external port; the director's local state does not show which port carried the shot.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game match publishLive",
+        "observableEffect": "No live frame reaches the room because of an accepted shot.",
+        "requiredConstraint": "No live publication occurs for an accepted shot intent.",
+        "failureRationale": "The live channel keeps only the newest message and may drop it, so a shot sent there could be lost silently, and receivers accept only pose frames on it."
+      }
+    },
+    {
       "id": "ar-arena-replaced-report-appointment-fence",
       "domain": "AR Eye Hunter browser lifecycle",
       "owner": "AR Eye Hunter maintainers",
@@ -6834,6 +6928,72 @@ moved or changed test.
       "owner": "AR Eye Hunter maintainers",
       "rationale": "The unused appointment port proves the stale report is fenced before any authority mutation, which final UI state alone cannot establish.",
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#fences replaced reports and releases delivery listeners on replacement and network end"
+    },
+    {
+      "id": "test-structure-coupling-b678d117d52d9872",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-pose-frame-per-accepted-intent",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The live port's call list is the only witness that each accepted intent produced one frame holding both recent poses; the arena snapshot shows the poses but not what left the director.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#publishes one live pose frame per accepted pose intent, and no pose event"
+    },
+    {
+      "id": "test-structure-coupling-f9ab25b90585e09d",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-pose-frame-no-pose-event",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The unused event port proves the retired per-pose event is gone, which neither the frame nor the arena state can show.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#publishes one live pose frame per accepted pose intent, and no pose event"
+    },
+    {
+      "id": "test-structure-coupling-a172eeb2a836a55f",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-pose-frame-keeps-newer-pose",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The latest live call carries the director's private pose record, the only place the newer seq surviving a late intent is visible.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#keeps the newer pose in the frame when an older pose intent arrives late"
+    },
+    {
+      "id": "test-structure-coupling-1f01eae5616db5b2",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-pose-frame-restarted-seq",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The latest live call carries the director's private pose record, the only place a restarted seq replacing an expired record is visible.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#puts a restarted pose seq in the next frame once the higher recorded pose is older than the frame window"
+    },
+    {
+      "id": "test-structure-coupling-19d76755cc254a68",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-accepted-shot-event",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The event port's call list proves the accepted shot left the director once and reliably, which the director's own arena state cannot show.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#still publishes an accepted shot as a director event, not on the live channel"
+    },
+    {
+      "id": "test-structure-coupling-d00eb9612276ab42",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-accepted-shot-not-live",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The unused live port proves the shot was not also sent on the lossy live channel, which no state on the director shows.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#still publishes an accepted shot as a director event, not on the live channel"
     },
     {
       "id": "test-structure-coupling-03187bba1898faa6",

@@ -19,7 +19,8 @@ describe('findDirectorMessages', () => {
                 almMessage('a', `${TOPIC}.event.v1`),
                 { wrapped: almMessage('b', `${TOPIC}.heartbeat.v1`) },
                 almMessage('c', `${TOPIC}.snapshot.v1`),
-                almMessage('d', `${TOPIC}.intent.v1`)
+                almMessage('d', `${TOPIC}.intent.v1`),
+                almMessage('e', `${TOPIC}.live.v1`)
             ]
         });
 
@@ -27,7 +28,8 @@ describe('findDirectorMessages', () => {
             { msgId: 'a', kind: 'event' },
             { msgId: 'b', kind: 'heartbeat' },
             { msgId: 'c', kind: 'snapshot' },
-            { msgId: 'd', kind: 'intent' }
+            { msgId: 'd', kind: 'intent' },
+            { msgId: 'e', kind: 'live' }
         ]);
     });
 

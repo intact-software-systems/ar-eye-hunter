@@ -72,13 +72,13 @@ export class RelicExpeditionParticipation {
         return this.dependencies.withParticipationLock(
             roomId,
             sessionId,
-            () => this.operations.admit(() => this.execute(roomId, sessionId, command))
+            () => this.operations.admit(() => this.writeAdmissionCommand(roomId, sessionId, command))
         );
     }
 
     async reconcile(roomId: string, sessionId: string): Promise<RelicPublicSnapshot | undefined> {
         try {
-            return await this.operations.admit(() => this.execute(roomId, sessionId, undefined));
+            return await this.operations.admit(() => this.writeAdmissionCommand(roomId, sessionId, undefined));
         }
         catch (error) {
             if (error instanceof RelicCommandRefusedError) {
@@ -132,7 +132,7 @@ export class RelicExpeditionParticipation {
         return snapshot;
     }
 
-    private async execute(
+    private async writeAdmissionCommand(
         roomId: string,
         sessionId: string,
         command: RelicCommand | undefined

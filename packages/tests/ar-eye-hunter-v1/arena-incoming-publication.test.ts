@@ -17,11 +17,11 @@ import {
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
 import type { ArenaMatchLifecycleMessage, GameRealtimeMessage, PlayerPose, RemotePlayer } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
-import { useArenaDirectorMessageHandler } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-handler.ts';
+import { useArenaDirectorMessageAcceptance } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-acceptance.ts';
 import {
-    useArenaPeerMessageHandlers,
-    type ArenaPeerMessageHandlers
-} from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-handlers.ts';
+    useArenaPeerMessageAcceptance,
+    type ArenaPeerMessageAcceptance
+} from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-acceptance.ts';
 import { useArenaStateAcceptance, type ArenaStateAcceptance } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-state-acceptance.ts';
 import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
@@ -63,8 +63,8 @@ interface IncomingFixture {
 
 interface IncomingOwners {
     readonly acceptance: ArenaStateAcceptance;
-    readonly director: ReturnType<typeof useArenaDirectorMessageHandler>;
-    readonly peers: ArenaPeerMessageHandlers;
+    readonly director: ReturnType<typeof useArenaDirectorMessageAcceptance>;
+    readonly peers: ArenaPeerMessageAcceptance;
     unmount(): Promise<void>;
 }
 
@@ -419,8 +419,8 @@ async function mountIncoming(fixture: IncomingFixture): Promise<IncomingOwners> 
         const acceptance = useArenaStateAcceptance(input);
         owners = {
             acceptance,
-            director: useArenaDirectorMessageHandler({ ...input, ...acceptance }),
-            peers: useArenaPeerMessageHandlers(input)
+            director: useArenaDirectorMessageAcceptance({ ...input, ...acceptance }),
+            peers: useArenaPeerMessageAcceptance(input)
         };
         return null;
     }

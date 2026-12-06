@@ -12,6 +12,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { GAME_PROTOCOL } from '@ar-eye-hunter/arena-contracts.ts';
 import { type GameRealtimeMessage, type RemotePlayer, type RemoteShot } from '../../arena-contracts.ts';
 import { isCurrentArenaPlayerSession } from '../arena-participation.ts';
+import { toRemotePlayersWithNewerPoses } from '../state/to-remote-players-with-newer-poses.ts';
 import { toValidatedPlayerPose } from '../state/to-validated-player-pose.ts';
 import { acceptArenaDirectorShot } from './arena-director-peer-message.ts';
 
@@ -26,12 +27,12 @@ export interface ArenaPeerShotReception {
     readonly isCurrent: () => boolean;
 }
 
-export interface ArenaPeerMessageHandlers {
+export interface ArenaPeerMessageAcceptance {
     readonly acceptMotionMessage: (peerId: string, message: GameRealtimeMessage, isCurrent: () => boolean) => void;
     readonly acceptPeerShot: (reception: ArenaPeerShotReception) => void;
 }
 
-interface ArenaPeerMessageHandlersInput {
+interface ArenaPeerMessageAcceptanceInput {
     readonly nowMs: () => number;
     readonly sessionRef: RefObject<AuthSession | undefined>;
     readonly setRemotePlayers: Dispatch<SetStateAction<ReadonlyMap<string, RemotePlayer>>>;
@@ -44,7 +45,7 @@ interface ArenaMotionReception {
     readonly isCurrent: () => boolean;
 }
 
-export function useArenaPeerMessageHandlers(input: ArenaPeerMessageHandlersInput): ArenaPeerMessageHandlers {
+export function useArenaPeerMessageAcceptance(input: ArenaPeerMessageAcceptanceInput): ArenaPeerMessageAcceptance {
     const acceptMotionMessage = useCallback(
         (peerId: string, message: GameRealtimeMessage, isCurrent: () => boolean) =>
             acceptArenaMotion(input, { peerId, message, isCurrent }),
@@ -69,7 +70,7 @@ export function useArenaPeerMessageHandlers(input: ArenaPeerMessageHandlersInput
     return { acceptMotionMessage, acceptPeerShot };
 }
 
-function acceptArenaMotion(input: ArenaPeerMessageHandlersInput, reception: ArenaMotionReception): void {
+function acceptArenaMotion(input: ArenaPeerMessageAcceptanceInput, reception: ArenaMotionReception): void {
     const { peerId, message, isCurrent } = reception;
     if (!isCurrent() || !isCurrentArenaPlayerSession(peerId, input.nowMs()) || message.protocol !== GAME_PROTOCOL) {
         return;
@@ -83,24 +84,8 @@ function acceptArenaMotion(input: ArenaPeerMessageHandlersInput, reception: Aren
             return;
         }
 
-        input.setRemotePlayers((previous) => {
-            if (!isCurrent()) {
-                return previous;
-            }
-            const next = new Map(previous);
-            const existing = next.get(pose.sessionId);
-            if (existing && existing.pose.seq > pose.seq) {
-                return previous;
-            }
-
-            next.set(pose.sessionId, {
-                pose,
-                lastSeenEpochMs: nowEpochMs
-            });
-            return next;
-        });
-        return;
+        input.setRemotePlayers((previous) =>
+            isCurrent() ? toRemotePlayersWithNewerPoses(previous, [pose], nowEpochMs) : previous
+        );
     }
-
-    return;
 }

@@ -84,7 +84,7 @@ export function watchRoomRevision<T extends { readonly revision: number; }>(
             validateReadRevision(next, observed, announcedRevision, input.regresses);
         }
         catch (error) {
-            handleReadFailure(attempt, toError(error), readSignal);
+            applyReadFailure(attempt, toError(error), readSignal);
             return;
         }
         if (request !== attempt) {
@@ -98,7 +98,7 @@ export function watchRoomRevision<T extends { readonly revision: number; }>(
             void refresh();
         }
     }
-    function handleReadFailure(attempt: AbortController, error: Error, readSignal: AbortSignal): void {
+    function applyReadFailure(attempt: AbortController, error: Error, readSignal: AbortSignal): void {
         if (request !== attempt) {
             return;
         }

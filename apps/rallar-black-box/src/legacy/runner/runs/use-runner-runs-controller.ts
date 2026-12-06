@@ -422,7 +422,7 @@ export function useRunnerRunsController({
         });
     };
 
-    const handleDistributedArtifactFiles = async (
+    const onDistributedArtifactFilesChange = async (
         event: ChangeEvent<HTMLInputElement>
     ): Promise<void> => {
         const fileInput = event.currentTarget;
@@ -594,7 +594,7 @@ export function useRunnerRunsController({
         artifactBundle,
         loadDistributedArtifact,
         copyDistributedArtifact,
-        handleDistributedArtifactFiles,
+        onDistributedArtifactFilesChange,
         clearSyntheticDistributedRunSeed,
         lastDistributedRefresh,
         controlRunId,

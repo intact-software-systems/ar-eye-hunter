@@ -10,7 +10,7 @@ type AnalyzeWorkerScope =
         onmessage: ((event: MessageEvent<AnalyzeWorkerRequest>) => void) | null;
     };
 
-const scope = globalThis as unknown as AnalyzeWorkerScope;
+const scope: AnalyzeWorkerScope = globalThis as typeof globalThis & AnalyzeWorkerScope;
 const runtime = createAnalyzeWorkerRuntime({
     postMessage(message, transfer) {
         scope.postMessage(message, transfer);
@@ -21,5 +21,5 @@ const runtime = createAnalyzeWorkerRuntime({
 });
 
 scope.onmessage = (event) => {
-    void runtime.handle(event.data);
+    void runtime.receiveRequest(event.data);
 };

@@ -5,7 +5,7 @@ import type { ExecuteNextAction } from './execute-next-action.ts';
 import styles from './ExecuteActionRunway.module.css';
 import { ExecuteLifecycleStrip } from './ExecuteLifecycleStrip.tsx';
 
-type ActionHandler = () => void | Promise<void>;
+type ActionListener = () => void | Promise<void>;
 
 export function ExecuteActionRunway({
     next,
@@ -37,20 +37,20 @@ export function ExecuteActionRunway({
     primaryButtonRef?: Ref<HTMLButtonElement>;
     refreshButtonRef?: React.Ref<HTMLButtonElement>;
     cancelButtonRef?: React.Ref<HTMLButtonElement>;
-    onResolve: ActionHandler;
-    onCreate: ActionHandler;
-    onStage: ActionHandler;
-    onReviewStart: ActionHandler;
-    onMonitor: ActionHandler;
-    onCancel: ActionHandler;
-    onRefresh: ActionHandler;
-    onExport: ActionHandler;
+    onResolve: ActionListener;
+    onCreate: ActionListener;
+    onStage: ActionListener;
+    onReviewStart: ActionListener;
+    onMonitor: ActionListener;
+    onCancel: ActionListener;
+    onRefresh: ActionListener;
+    onExport: ActionListener;
 }>) {
     const primaryRef = useRef<HTMLButtonElement>(null);
     const currentFocusRef = useRef<HTMLDivElement>(null);
     const recoverFocusRef = useRef(false);
     const observedBusyRef = useRef(false);
-    const handler = primaryHandler(next.step, {
+    const onPrimaryAction = resolvePrimaryActionListener(next.step, {
         onResolve,
         onCreate,
         onStage,
@@ -105,7 +105,7 @@ export function ExecuteActionRunway({
                         ].filter(Boolean).join(' · ')}
                     </span>
                 </div>
-                {handler
+                {onPrimaryAction
                     ? (
                         <button
                             className={styles.primary}
@@ -114,7 +114,7 @@ export function ExecuteActionRunway({
                                 recoverFocusRef.current = isDirectExecuteStep(next.step) &&
                                     document.activeElement === primaryRef.current;
                                 observedBusyRef.current = false;
-                                void handler();
+                                void onPrimaryAction();
                             }}
                             ref={(node) => {
                                 primaryRef.current = node;
@@ -174,7 +174,7 @@ export function ExecuteActionRunway({
                     </div>
                 )
                 : null}
-            {next.reason && handler
+            {next.reason && onPrimaryAction
                 ? (
                     <details className={styles.reason}>
                         <summary>Why can’t I continue?</summary>
@@ -199,30 +199,30 @@ function setExternalRef<T>(ref: Ref<T> | undefined, value: T | null): void {
     }
 }
 
-function primaryHandler(
+function resolvePrimaryActionListener(
     step: ExecuteNextAction['step'],
-    handlers: Readonly<{
-        onResolve: ActionHandler;
-        onCreate: ActionHandler;
-        onStage: ActionHandler;
-        onReviewStart: ActionHandler;
-        onMonitor: ActionHandler;
-        onRefresh: ActionHandler;
+    listeners: Readonly<{
+        onResolve: ActionListener;
+        onCreate: ActionListener;
+        onStage: ActionListener;
+        onReviewStart: ActionListener;
+        onMonitor: ActionListener;
+        onRefresh: ActionListener;
     }>
-): ActionHandler | undefined {
+): ActionListener | undefined {
     switch (step) {
         case 'refresh-control':
-            return handlers.onRefresh;
+            return listeners.onRefresh;
         case 'resolve':
-            return handlers.onResolve;
+            return listeners.onResolve;
         case 'create':
-            return handlers.onCreate;
+            return listeners.onCreate;
         case 'stage':
-            return handlers.onStage;
+            return listeners.onStage;
         case 'review-start':
-            return handlers.onReviewStart;
+            return listeners.onReviewStart;
         case 'monitor':
-            return handlers.onMonitor;
+            return listeners.onMonitor;
         case 'connect-agents':
         case 'registering':
         case 'waiting-for-ack':

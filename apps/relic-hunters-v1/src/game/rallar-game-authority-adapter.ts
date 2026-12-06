@@ -48,7 +48,7 @@ interface RelicAuthorityClientBridgeState {
         RelicServerEvent,
         RelicAuthorityPresence
     >;
-    activeSnapshotHandler?: (event: RelicServerEvent) => void;
+    activeSnapshotListener?: (event: RelicServerEvent) => void;
 }
 
 interface EnsureRelicAuthorityClientInput {
@@ -98,12 +98,12 @@ export function createRelicAuthorityClientBridge(
 
     return {
         start(onSnapshot): () => void {
-            state.activeSnapshotHandler = onSnapshot;
+            state.activeSnapshotListener = onSnapshot;
             const handle = ensureClient();
             void handle.start();
             return () => {
-                if (state.activeSnapshotHandler === onSnapshot) {
-                    state.activeSnapshotHandler = undefined;
+                if (state.activeSnapshotListener === onSnapshot) {
+                    state.activeSnapshotListener = undefined;
                 }
                 handle.stop();
                 if (state.client === handle) {
@@ -152,7 +152,7 @@ function ensureRelicAuthorityClient(
                 )
         },
         onSnapshot: (envelope) => {
-            input.state.activeSnapshotHandler?.(
+            input.state.activeSnapshotListener?.(
                 toRelicAuthoritySnapshotEvent(envelope.payload)
             );
         }
