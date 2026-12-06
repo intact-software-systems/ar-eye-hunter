@@ -14,12 +14,12 @@ import {
     topologyGroupSnapshot,
     type PostgresSql
 } from '../../rallar-system/topology/concurrency/postgres-topology-concurrency-fixtures.ts';
-import { executeRtcRttMutation as executeRtcRttMutationService } from './test-support/execute-rtc-rtt-mutation.ts';
+import { writeTestRtcRttMutation as writeTestRtcRttMutationService } from './test-support/write-test-rtc-rtt-mutation.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
-type TestExecuteRtcRttMutationInput =
-    & Omit<Parameters<typeof executeRtcRttMutationService>[0], 'request' | 'readCommand' | 'outboxWriter'>
+type TestWriteRtcRttMutationInput =
+    & Omit<Parameters<typeof writeTestRtcRttMutationService>[0], 'request' | 'readCommand' | 'outboxWriter'>
     & Readonly<{
         command: RtcRttMutationCommand;
         readCommand?: () => RtcRttMutationCommand | Promise<RtcRttMutationCommand>;
@@ -56,7 +56,7 @@ describe('Postgres RTT runtime concurrency', () => {
                 ] as const;
                 const result = await Promise.allSettled([
                     clients[0]!.begin((transaction) =>
-                        executeRtcRttMutation({
+                        writeTestRtcRttMutation({
                             repository: new RtcRttRepository(firstRuntime, { now: () => 1 }),
                             transaction,
                             attemptCount: 1,
@@ -80,7 +80,7 @@ describe('Postgres RTT runtime concurrency', () => {
                         })
                     ),
                     clients[1]!.begin((transaction) =>
-                        executeRtcRttMutation({
+                        writeTestRtcRttMutation({
                             repository: new RtcRttRepository(secondRuntime, { now: () => 1 }),
                             transaction,
                             attemptCount: 1,
@@ -118,9 +118,9 @@ describe('Postgres RTT runtime concurrency', () => {
     );
 });
 
-function executeRtcRttMutation(input: TestExecuteRtcRttMutationInput) {
+function writeTestRtcRttMutation(input: TestWriteRtcRttMutationInput) {
     const { command, readCommand, ...rest } = input;
-    return executeRtcRttMutationService({
+    return writeTestRtcRttMutationService({
         ...rest,
         outboxWriter: new RtcTopologyOutboxWriter({ recordWrite: () => undefined }),
         request: { rtt: command.rtt, alSenderId: command.alSenderId },

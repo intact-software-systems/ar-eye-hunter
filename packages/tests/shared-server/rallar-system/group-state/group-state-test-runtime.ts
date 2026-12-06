@@ -22,7 +22,7 @@ import type {
 } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../app-inbox/test-support/test-app-inbox-finished-retention.ts';
-import { GroupStateTestMutationExecutor, type GroupStateTestMutationResult } from './group-state-test-mutation-executor.ts';
+import { GroupStateTestMutationWriter, type GroupStateTestMutationResult } from './group-state-test-mutation-writer.ts';
 
 type GroupStateTestMutationMethod = (
     ...args: GroupStateMethodArgument[]
@@ -142,7 +142,7 @@ export function createTestGroupStateRuntime(
         timing: dependencies.timing
     });
     const repositoryFor = (runtime: RuntimeStateOptimisticTransactionalRepositoryLike) => createTestGroupStateRepository(runtime, eventStoreFor(runtime));
-    const mutationExecutor = new GroupStateTestMutationExecutor({
+    const mutationWriter = new GroupStateTestMutationWriter({
         durableService: durable,
         runtimeRepository: dependencies.runtimeRepository,
         groupStateEventStoreFor: eventStoreFor,
@@ -153,13 +153,13 @@ export function createTestGroupStateRuntime(
     const service = createAuthenticatedTestGroupStateService({
         durable,
         authSessions,
-        mutationExecutor,
+        mutationWriter,
         attemptCount
     });
     const maintenance = createTestGroupStateMaintenanceService({
         runtimeRepository: dependencies.runtimeRepository,
         repositoryFor,
-        mutationExecutor,
+        mutationWriter,
         attemptCount
     });
     return { service, durable, maintenance };
@@ -185,14 +185,14 @@ function resolveGroupStateEventStoreFactory(
 interface CreateAuthenticatedTestGroupStateServiceInput {
     readonly durable: GroupStateService;
     readonly authSessions: AuthSessionRepository;
-    readonly mutationExecutor: GroupStateTestMutationExecutor;
+    readonly mutationWriter: GroupStateTestMutationWriter;
     readonly attemptCount: number;
 }
 
 function createAuthenticatedTestGroupStateService({
     durable,
     authSessions,
-    mutationExecutor,
+    mutationWriter,
     attemptCount
 }: CreateAuthenticatedTestGroupStateServiceInput): GroupStateTestService {
     let testRequestSequence = 0;
@@ -220,7 +220,7 @@ function createAuthenticatedTestGroupStateService({
                     : String(request.actorSessionId ?? `${principalId}-session`);
                 const authority = createTestAuthSession(principalId, sessionId);
                 await authSessions.putSession(authority);
-                return await mutationExecutor.executeAuthenticated(
+                return await mutationWriter.writeAuthenticated(
                     descriptor,
                     authority,
                     method.endsWith('Receipt'),
@@ -237,14 +237,14 @@ interface CreateTestGroupStateMaintenanceServiceInput {
     readonly repositoryFor: (
         runtime: RuntimeStateOptimisticTransactionalRepositoryLike
     ) => GroupStateRepository;
-    readonly mutationExecutor: GroupStateTestMutationExecutor;
+    readonly mutationWriter: GroupStateTestMutationWriter;
     readonly attemptCount: number;
 }
 
 function createTestGroupStateMaintenanceService({
     runtimeRepository,
     repositoryFor,
-    mutationExecutor,
+    mutationWriter,
     attemptCount
 }: CreateTestGroupStateMaintenanceServiceInput): TestGroupStateMaintenanceService {
     async function disconnectPresenceSessionsBySessionIdWritten(
@@ -256,14 +256,14 @@ function createTestGroupStateMaintenanceService({
         );
         const results: GroupStateWritten[] = [];
         for (const session of sessions) {
-            const computed = await mutationExecutor.executeInternal(
+            const computed = await mutationWriter.writeInternal(
                 // As the WebSocket lifecycle names a socket's own close.
                 toSessionCleanupCommand(session, disconnectedAtEpochMs, 'socket-closed'),
                 'session-cleanup',
                 disconnectedAtEpochMs,
                 attemptCount
             );
-            results.push(await mutationExecutor.toMutationResult('disconnectPresence', computed));
+            results.push(await mutationWriter.toMutationResult('disconnectPresence', computed));
         }
         return results;
     }
@@ -274,14 +274,14 @@ function createTestGroupStateMaintenanceService({
         );
         const results: GroupStateWritten[] = [];
         for (const session of sessions) {
-            const computed = await mutationExecutor.executeInternal(
+            const computed = await mutationWriter.writeInternal(
                 toExpiryCommand(session, atEpochMs),
                 'expiry',
                 atEpochMs,
                 attemptCount
             );
             if (computed.outcome === 'write') {
-                results.push(await mutationExecutor.toMutationResult('disconnectPresence', computed));
+                results.push(await mutationWriter.toMutationResult('disconnectPresence', computed));
             }
         }
         return results;
