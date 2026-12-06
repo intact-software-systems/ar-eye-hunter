@@ -1,4 +1,5 @@
 import { proveTemporaryRoomCreation } from './room-events/prove-temporary-room-creation.mts';
+import { proveDropworksDrawing } from './prove-dropworks-drawing.mts';
 import { proveGuestCutoffRestart } from './prove-guest-cutoff-restart.mts';
 import { proveRoomGuestRedemption } from './prove-room-guest-redemption.mts';
 import assert from 'node:assert/strict';
@@ -14,6 +15,8 @@ async function proveLobbyCommitments({ plans, controls, databaseUrl }: ManagedCl
     const [first, second, observer] = plans;
     assert.ok(first && second && observer);
     await proveTemporaryRoomCreation(first.baseUrl, second.baseUrl);
+    await proveDropworksDrawing(first.baseUrl, second.baseUrl);
+    console.log('Passed: guest drawing commits across API processes and catch-up follows the current attempt');
     const users = new ApiV1RtcTopologyProofApi({
         alice: { username: 'alice', password: 'secret' }, bob: { username: 'bob', password: 'secret' },
         admin: { username: 'admin', password: 'admin' }

@@ -1,3 +1,4 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { closesGuestPlayOccurrence, roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
@@ -6,13 +7,14 @@ import { GroupMutationAuthorizationError } from '../../group-mutation-authority.
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 
 interface GuestPermissionInput {
+    readonly bindingKey?: string;
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
     readonly session: PersistedAuthSession | undefined;
     readonly now: number;
 }
 
-export function assertGroupGuestPermission({ command, read, session, now }: GuestPermissionInput): void {
+export function assertGroupGuestPermission({ command, read, session, now, bindingKey }: GuestPermissionInput): void {
     if (!session?.guestRoom) {
         return;
     }
@@ -66,6 +68,12 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             }
             break;
         case 'updateGroup':
+            if (temporaryManager && bindingKey &&
+                command.input.metadata && Number.isSafeInteger(command.input.metadata[bindingKey]) &&
+                Object.entries(command.input).every(([key, value]) =>
+                    value == null || key === 'metadata' || key === 'actorPrincipalId' || key === 'actorSessionId') &&
+                Object.entries(command.input.metadata).every(([key, value]) =>
+                    key === bindingKey || jsonEquals(value, read.group?.value.metadata[key]))) return;
             if (temporaryManager && command.input.guestInvitationVerifier !== undefined) return;
             if (
                 mode === 'finish-round' && closesGuestPlayOccurrence(command.input.roomClock) &&

@@ -14,6 +14,7 @@ import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { TEST_WS_CONNECTION_HOLDER_ID } from '../../../../packages/tests/shared-server/rallar-system/client-state/connection-holder/test-support/test-ws-connection-holder.ts';
+import { createActiveGroupPresenceSessionFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 import { NO_DECLARATIONS } from '../../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import {
     constructApiV1RouteInstallers,
@@ -139,6 +140,54 @@ test('a guest self-read follows the current seat when another replica remembers 
     previous = current;
     current = absent;
     assert.equal((await app.request(path, { headers })).status, 403);
+});
+
+test('an invited drawing player can catch up only on the bound attempt while their seat is live', async () => {
+    const room = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
+    const guest = await toRoomGuestCredential(room, 'ac'.repeat(32));
+    const base = createGroupStateRouteSnapshotWithMember(room.groupId, guest.clientId, 'active');
+    const admitted = {
+        ...base,
+        group: { ...base.group, ...room, temporaryPlayerRoom: true as const, metadata: { dropworksDrawingAttempt: 2 } },
+        members: base.members.map(member => ({
+            ...member, ...room, guestLease: { admittedAtEpochMs: 1, expiresAtEpochMs: 60_000 }
+        })),
+        activeSessions: [createActiveGroupPresenceSessionFixture({ ...room, principalId: guest.clientId, sessionId: guest.sessionId })]
+    };
+    let current = admitted;
+    const input = createInput();
+    const runtime = {
+        ...input.runtime,
+        groupStateService: { ...input.runtime.groupStateService, readCurrentSnapshot: async () => current },
+        groupsRepository: { readSnapshot: async () => current }
+    };
+    const topology = { ...input.topology, groupStateRepository: { ...input.topology.groupStateRepository, isTemporaryGroupAvailable: async () => true } };
+    let revokeDuringRead = false;
+    class DrawingLog extends InMemoryRallarCrdtLogRepository {
+        override async listAfter(...args: Parameters<InMemoryRallarCrdtLogRepository['listAfter']>) {
+            const page = await super.listAfter(...args);
+            if (revokeDuringRead) current = { ...admitted, members: [] };
+            return page;
+        }
+    }
+    const crdtLogRepository = new DrawingLog();
+    const app = new Hono();
+    for (const install of constructApiV1RouteInstallers({ ...input, runtime, topology, crdtLogRepository }, TEST_OPERATIONS).rest) {
+        install(app, { getTopicPolicy: () => NO_DECLARATIONS });
+    }
+    const document = { applicationId: room.applicationId, workspaceId: room.workspaceId, scope: 'room',
+        roomRef: room, documentType: 'dropworks-drawing-v1', documentId: 'workshop.2' };
+    const catchUp = (target: typeof document) => app.request('/api/crdt/catch-up', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + guest.accessToken, 'x-client-id': guest.clientId, 'content-type': 'application/json' },
+        body: JSON.stringify({ document: target })
+    });
+    assert.equal((await catchUp(document)).status, 200);
+    assert.equal((await catchUp({ ...document, documentId: 'workshop.1' })).status, 403);
+    assert.equal((await catchUp({ ...document, documentType: 'other-document' })).status, 403);
+    assert.equal((await catchUp({ ...document, roomRef: { ...room, groupId: 'other' }, documentId: 'other.2' })).status, 403);
+    revokeDuringRead = true;
+    assert.equal((await catchUp(document)).status, 403);
 });
 
 test('the installed websocket route waits for the runtime readiness and names the runtime delivery stream as holder', async () => {
@@ -343,6 +392,7 @@ function createRuntime(): ApiV1RouteInstallerRuntime {
             listSnapshotsForPrincipal: rejectUnusedOperation,
             readCurrentSnapshot: rejectUnusedOperation,
             readGroupSessionTopicSubscriptions: rejectUnusedOperation,
+            readCurrentPublicationAuthority: rejectUnusedOperation,
             readSnapshot: rejectUnusedOperation
         },
         clientRestSnapshotReadSelector: { read: rejectUnusedOperation },

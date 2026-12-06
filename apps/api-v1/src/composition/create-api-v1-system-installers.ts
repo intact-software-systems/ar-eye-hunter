@@ -1,3 +1,5 @@
+import { isDropworksDrawingDocument } from '@shared/crdt/dropworks-drawing.ts';
+import { createApiCrdtDocumentAccessAuthorizer } from '../crdt/create-api-crdt-document-authorizer.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { RallarServerApplicationSystemInstallers } from '@shared-server/rallar-server/rallar-server-application.ts';
 import { installRtcSignalingWsTopic } from '@shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts';
@@ -94,7 +96,22 @@ function installApiV1SystemTopics(
     installRtcRttSystemTopic(runtime.wsQBoxServerService, {
         enqueueMutation: (enqueue) => runtime.rtcRttInboxService.enqueue(enqueue)
     });
+    const authorizeDocumentAccess = createApiCrdtDocumentAccessAuthorizer({
+        readGroupSnapshot: ref => runtime.groupsRepository.readSnapshot(ref),
+        readClientSnapshot: ref => runtime.clientsRepository.readSnapshot(ref),
+        nowEpochMs: input.nowEpochMs
+    });
     installRallarCrdtWsTopics(ws, {
+        authorizeDocument: async ({ document, kind, trusted }) => {
+            if (!isDropworksDrawingDocument(document)) return true;
+            if (kind !== 'update' && kind !== 'catch-up-request') return false;
+            const session = await runtime.authSessionRepository.findBySessionId(trusted.sessionId);
+            if (!session || session.expiresAtEpochMs <= input.nowEpochMs() ||
+                (session.guestRoom && !isDropworksDrawingDocument(document, session.guestRoom))) return false;
+            return (await authorizeDocumentAccess({
+                document, actorPrincipalId: session.username, sessionId: session.sessionId
+            })).allowed;
+        },
         logRepository: input.crdtLogRepository,
         mutationIngress: createCrdtWsMutationIngress(appCrdtInboxService),
         allowPrincipalDocuments: true,

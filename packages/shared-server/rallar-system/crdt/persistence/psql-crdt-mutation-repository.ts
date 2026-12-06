@@ -1,3 +1,5 @@
+import type { CrdtAppendPolicy, CrdtAppendProjectionWrite } from '../mutation/crdt-append-policy.ts';
+import { CRDT_APPEND_PROJECTIONS, CRDT_APPEND_CLAIMS, readAppendProjection } from './crdt-append-projection.ts';
 import {
     byteLengthOfRallarCrdtJson,
     type RallarCrdtDocumentMetadata,
@@ -8,6 +10,7 @@ import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import { writeAppOutboxInserts } from '../../app-outbox/app-outbox-insert.ts';
 import { CrdtMutationConflictError } from '../mutation/crdt-mutation-contracts.ts';
 import {
+    type CrdtAppendAuthorityGuard,
     type CrdtDocumentWrite,
     type CrdtMutationAuthorityDecision,
     type CrdtMutationCommand,
@@ -35,6 +38,7 @@ export namespace PSqlCrdtMutationRepository {
     }
 
     export interface Config {
+        readonly appendPolicy?: CrdtAppendPolicy;
         readonly policies: readonly RallarCrdtDocumentTypePolicy[];
     }
 }
@@ -42,6 +46,7 @@ export namespace PSqlCrdtMutationRepository {
 export class PSqlCrdtMutationRepository implements CrdtMutationRepository {
     private readonly sql: PSqlSql;
     private readonly authorize: ReadCrdtMutationAuthority;
+    private readonly appendPolicy: CrdtAppendPolicy | undefined;
     private readonly policies: readonly RallarCrdtDocumentTypePolicy[];
 
     constructor(
@@ -51,6 +56,7 @@ export class PSqlCrdtMutationRepository implements CrdtMutationRepository {
         this.sql = dependencies.sql;
         this.authorize = dependencies.authorize;
         this.policies = config.policies;
+        this.appendPolicy = config.appendPolicy;
     }
 
     async readMutation(command: CrdtMutationCommand): Promise<CrdtMutationRead> {
@@ -63,6 +69,8 @@ export class PSqlCrdtMutationRepository implements CrdtMutationRepository {
                 ? readActorUpdatesInWindow(this.sql, command)
                 : Promise.resolve([{ actor_updates_in_window: 0 }])
         ]);
+        const selection = command.operation === 'append' && authority.allowed ? this.appendPolicy?.select(command) : null;
+        const projection = selection ? await readAppendProjection(this.sql, command.documentKey, selection) : undefined;
         const afterRows = await readDocument(this.sql, command.documentKey);
         if (!sameDocumentGuard(beforeRows[0], afterRows[0])) {
             throw new CrdtMutationConflictError(command.documentKey);
@@ -101,6 +109,8 @@ export class PSqlCrdtMutationRepository implements CrdtMutationRepository {
             existingAppend: existingRecord?.append ?? null,
             records: decodedRecords,
             snapshot,
+            ...(projection && { projection }),
+            ...(authority.appendGuard && { appendGuard: authority.appendGuard }),
             authorized: authority.allowed,
             authorizationCode: authority.code,
             publicationAuthority: authority.publicationAuthority,
@@ -136,7 +146,19 @@ async function writeCrdtMutationRows(
         throw new CrdtMutationConflictError(computed.documentKey);
     }
     if (computed.updateWrite) {
-        await insertUpdate(sql, computed.updateWrite);
+        if (computed.read.appendGuard) {
+            await insertAuthorizedUpdate(sql, computed.updateWrite, computed.read.appendGuard);
+        } else {
+            await insertUpdate(sql, computed.updateWrite);
+        }
+    }
+    if (computed.projectionWrite) await writeAppendProjection(sql, computed.projectionWrite);
+    if (computed.projectionErase) {
+        const erase = computed.projectionErase;
+        await sql`delete from runtime_state_store
+            where (store_namespace = ${CRDT_APPEND_PROJECTIONS} and store_key = ${erase.documentKey})
+            or (store_namespace = ${CRDT_APPEND_CLAIMS} and store_key collate "C" >= ${erase.claimStart}
+                and store_key collate "C" < ${erase.claimEnd})`;
     }
     if (computed.snapshotWrite) {
         await insertSnapshot(sql, computed.snapshotWrite);
@@ -164,7 +186,7 @@ interface AppendLocalCrdtMutationUpdateRows {
 
 interface CompleteCrdtMutationUpdateHistory {
     readonly scope: 'complete-history';
-    readonly candidate: undefined;
+    readonly candidate: CrdtUpdateRow | undefined;
     readonly history: readonly CrdtUpdateRow[];
 }
 
@@ -376,6 +398,31 @@ async function insertUpdate(sql: PSqlSql, write: CrdtUpdateWrite): Promise<void>
     `;
 }
 
+async function insertAuthorizedUpdate(sql: PSqlSql, write: CrdtUpdateWrite, guard: CrdtAppendAuthorityGuard): Promise<void> {
+    const rows = await sql<DocumentKeyRow[]>`
+        insert into crdt_updates (
+            document_key, append_sequence, update_id, update_envelope,
+            accepted_update_hash, actor_id, principal_id, session_id, server_id,
+            authorization_scope, accepted_at_ts
+        ) select
+            ${write.documentKey}, ${write.appendSequence}, ${write.updateId},
+            ${write.updateEnvelopeJson}, ${write.acceptedUpdateHash}, ${write.actorId},
+            ${write.principalId}, ${write.sessionId}, ${write.serverId},
+            ${write.authorizationScope}, ${write.acceptedAt}
+        where extract(epoch from clock_timestamp()) * 1000 < ${guard.validUntilEpochMs}
+          and not exists (
+              select 1 from jsonb_to_recordset(${guard.slotsJson}::text::jsonb) expected(namespace text, key text, fields jsonb)
+              left join runtime_state_store live on live.store_namespace = expected.namespace and live.store_key = expected.key
+              where live.store_key is null or live.expire_at_ts <= clock_timestamp() or exists (
+                  select 1 from jsonb_each(expected.fields) field
+                  where coalesce(live.store_value::jsonb -> field.key, 'null'::jsonb) is distinct from field.value
+              )
+          )
+        returning document_key
+    `;
+    if (!rows.length) throw new CrdtMutationConflictError(write.documentKey);
+}
+
 async function insertSnapshot(sql: PSqlSql, write: CrdtSnapshotWrite): Promise<void> {
     await sql`
         insert into crdt_snapshots (
@@ -387,4 +434,22 @@ async function insertSnapshot(sql: PSqlSql, write: CrdtSnapshotWrite): Promise<v
             ${write.reason}
         )
     `;
+}
+/** Runs only after the document CAS wins. A stale projection or an existing immutable claim rolls the append back. */
+async function writeAppendProjection(sql: PSqlSql, write: CrdtAppendProjectionWrite): Promise<void> {
+    const [result] = await sql<{ projected: boolean; claimed: boolean }[]>`
+        with projection as (
+            insert into runtime_state_store (store_namespace, store_key, store_value, revision, expire_at_ts)
+            values (${CRDT_APPEND_PROJECTIONS}, ${write.documentKey}, ${write.value}, ${write.sequence}, '9999-12-31T23:59:59.999Z')
+            on conflict (store_namespace, store_key) do update set store_value = excluded.store_value, revision = excluded.revision
+            where runtime_state_store.revision = excluded.revision - 1 returning store_key
+        ), keys as (select value from jsonb_array_elements_text(${write.claimKeysJson}::text::jsonb)),
+        claims as (
+            insert into runtime_state_store (store_namespace, store_key, store_value, expire_at_ts)
+            select ${CRDT_APPEND_CLAIMS}, keys.value, 'true', '9999-12-31T23:59:59.999Z' from keys cross join projection
+            on conflict (store_namespace, store_key) do nothing returning store_key
+        )
+        select exists(select 1 from projection) as projected, (select count(*) from keys) = (select count(*) from claims) as claimed
+    `;
+    if (!result.projected || !result.claimed) throw new CrdtMutationConflictError(write.documentKey);
 }

@@ -1,3 +1,4 @@
+import type { GroupPublicationAuthority } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { resolveRoomGuestSeat, type RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
@@ -10,6 +11,7 @@ import { onGroupStateSnapshotChange } from '@shared/repository/group-state-snaps
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { RoomGuestDeliveryControls } from './room-guest-delivery-controls.ts';
+import { RALLAR_CRDT_ROOM_TOPIC_ID } from '@shared/crdt/crdt-types.ts';
 import { allowsGuestRoomFrame } from './room-guest-frame-policy.ts';
 
 const RECONCILE_MS = 2_000;
@@ -31,6 +33,7 @@ export namespace RoomGuestSocket {
     export interface Input {
         readonly guest: RoomGuestRequest;
         readonly readSnapshot: (room: GroupRef) => Promise<GroupSnapshot | undefined>;
+        readonly readRoomPublicationAuthority?: (room: GroupRef, topicId: string) => Promise<GroupPublicationAuthority | undefined>;
         readonly now: () => number;
         readonly serverPeerId: string;
     }
@@ -51,12 +54,14 @@ export class RoomGuestSocket {
     private readonly controls: RoomGuestDeliveryControls;
     private readonly guest: RoomGuestRequest;
     private readonly readSnapshot: RoomGuestSocket.Input['readSnapshot'];
+    private readonly readRoomPublicationAuthority: RoomGuestSocket.Input['readRoomPublicationAuthority'];
     private readonly now: () => number;
 
-    constructor({ guest, readSnapshot, now, serverPeerId }: RoomGuestSocket.Input) {
+    constructor({ guest, readSnapshot, readRoomPublicationAuthority, now, serverPeerId }: RoomGuestSocket.Input) {
         this.controls = new RoomGuestDeliveryControls(serverPeerId, guest.sessionId);
         this.guest = guest;
         this.readSnapshot = readSnapshot;
+        this.readRoomPublicationAuthority = readRoomPublicationAuthority;
         this.now = now;
     }
 
@@ -65,7 +70,7 @@ export class RoomGuestSocket {
         return this.isLive();
     }
 
-    wrap(socket: ConnectionContext.Socket): ConnectionContext.Socket {
+    wrap(socket: ConnectionContext.Socket, connectionGenerationId?: string): ConnectionContext.Socket {
         this.socket = socket;
         this.stopWatching = onGroupStateSnapshotChange((change) => {
             if (!isSameGroupRef(change.groupRef, this.guest.roomRef)) {
@@ -89,11 +94,13 @@ export class RoomGuestSocket {
             close: (code, reason) => socket.close(code, reason),
             acceptsOutbound: (text) => {
                 const frame = readFrame(text);
-                return frame !== undefined && this.permits(frame, 'outbound');
+                return frame !== undefined && frame.route.topicId !== RALLAR_CRDT_ROOM_TOPIC_ID && this.permits(frame, 'outbound');
             },
+            requiresOutboundAuthorization: (text) => readFrame(text)?.route.topicId === RALLAR_CRDT_ROOM_TOPIC_ID,
+            authorizeOutbound: (text) => this.authorizeDrawingWrite(socket, text, connectionGenerationId),
             send: (text) => {
                 const frame = readFrame(text);
-                if (!frame || !this.permits(frame, 'outbound')) {
+                if (!frame || frame.route.topicId === RALLAR_CRDT_ROOM_TOPIC_ID || !this.permits(frame, 'outbound')) {
                     return 0;
                 }
                 const written = socket.send(text);
@@ -105,12 +112,46 @@ export class RoomGuestSocket {
         };
     }
 
+    private async authorizeDrawingWrite(
+        socket: ConnectionContext.Socket,
+        text: string,
+        connectionGenerationId: string | undefined
+    ): Promise<ConnectionContext.AuthorizedWrite | undefined> {
+        const frame = readFrame(text);
+        if (!frame || frame.route.topicId !== RALLAR_CRDT_ROOM_TOPIC_ID || !connectionGenerationId) return undefined;
+        const revision = this.revision;
+        const authority = await this.readRoomPublicationAuthority?.(this.guest.roomRef, frame.route.topicId);
+        const snapshot = authority?.snapshot;
+        const now = this.now();
+        const presence = snapshot?.activeSessions.find(session => session.sessionId === this.guest.sessionId &&
+            session.principalId === this.guest.clientId && session.status === 'active' &&
+            session.connectionGenerationId === connectionGenerationId && session.expiresAtEpochMs > now);
+        if (this.closed || this.socket !== socket || revision !== this.revision || !snapshot || !presence ||
+            !authority.liveSessionGenerations[this.guest.sessionId]?.includes(connectionGenerationId) ||
+            !allowsGuestRoomFrame(frame, { direction: 'outbound', guest: this.guest, snapshot, now })) return undefined;
+        let attempted = false;
+        return (evidence) => {
+            const writingAt = this.now();
+            if (attempted || this.closed || this.socket !== socket || revision !== this.revision ||
+                socket.readyState !== 1 || presence.expiresAtEpochMs <= writingAt ||
+                resolveRoomGuestSeat(this.guest, snapshot, writingAt) !== 'room') return 0;
+            attempted = true;
+            if (evidence !== undefined) evidence.nativeCall = 'invoked';
+            const written = socket.send(text);
+            if (written !== 0) {
+                if (evidence !== undefined) evidence.nativeCall = 'returned';
+                this.controls.remember('outbound', frame);
+            }
+            return written;
+        };
+    }
+
     async allowsInbound(data: string): Promise<boolean> {
         const frame = readFrame(data);
         if (!frame) {
             return false;
         }
-        if (!this.isLive()) {
+        if (frame.route.topicId === RALLAR_CRDT_ROOM_TOPIC_ID || !this.isLive()) {
             await this.refresh();
         }
         if (!this.permits(frame, 'inbound')) {

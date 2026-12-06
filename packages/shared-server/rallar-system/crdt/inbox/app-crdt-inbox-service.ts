@@ -1,3 +1,4 @@
+import type { CrdtAppendPolicy } from '../mutation/crdt-append-policy.ts';
 import type { RallarCrdtAuditSink, RallarCrdtUpdateEnvelope } from '@shared/crdt/mod.ts';
 import { resourceInboxRetryExpiryAtEpochMs } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -75,6 +76,7 @@ export namespace AppCrdtInboxService {
     }
 
     export interface Config {
+        readonly appendPolicy?: CrdtAppendPolicy;
         readonly serviceId: string;
         readonly finishedRetentionMs: number;
         readonly timing: RallarTimingSink | undefined;
@@ -102,6 +104,7 @@ export class AppCrdtInboxService {
     private readonly readCurrentSession: ReadCurrentCrdtMutationSession;
     private readonly wakeQueueEngine: () => void;
     private readonly serviceId: string;
+    private readonly appendPolicy: CrdtAppendPolicy | undefined;
 
     private readonly mutationReader: Pick<CrdtMutationService, 'read'>;
 
@@ -131,6 +134,7 @@ export class AppCrdtInboxService {
         this.handlers = handlerRuntime.registry;
         this.transactionWriter = handlerRuntime.transactionWriter;
         this.serviceId = config.serviceId;
+        this.appendPolicy = config.appendPolicy;
         this.mutationReader = dependencies.mutationReader;
         this.readCurrentSession = dependencies.readCurrentSession;
         this.wakeQueueEngine = dependencies.wakeQueueEngine;
@@ -277,6 +281,7 @@ export class AppCrdtInboxService {
         const read = {
             command,
             read: await this.mutationReader.read(command),
+            appendPolicy: this.appendPolicy,
             serviceId: this.serviceId,
             traceId: appInboxContext.message.id.traceId,
             completionFacts: this.transactionWriter.readCompletionFacts(appInboxContext)

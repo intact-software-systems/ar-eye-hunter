@@ -90,6 +90,7 @@ export async function readRoomGuestSession(
         throw authorizationDenied('Guest membership is unavailable.');
     }
     return {
+        guestRoom: guest.roomRef,
         clientId: guest.clientId,
         sessionId: guest.sessionId,
         username: guest.clientId,

@@ -83,6 +83,29 @@ interface ResourceInboxCompletionRow {
     readonly ris_resource: string;
 }
 
+test('a queued guest edit cannot commit to a general document even when room policy permits writes', async () => {
+    await withPGliteSql(async sql => {
+        const now = await pgliteQueueNow(sql);
+        const { service, inboxQueueReader } = createProductionCrdtInboxHarness({
+            queueSql: sql, database: sql, now, allow: true, guestRoom: DOCUMENT.roomRef
+        });
+        await service.createAndEnqueueAuthenticatedAppend({
+            update: update('guest-edit', now),
+            trustedSessionId: 'session-1',
+            deliveryId: 'guest-delivery',
+            traceId: 'trace-guest',
+            responseAudience: { kind: 'room', topicId: 'room.crdt', contextId: 'group-1' },
+            capturedAtEpochMs: now,
+            expireAtEpochMs: now + 60_000
+        });
+        await drainCrdtInbox(sql, inboxQueueReader);
+        const result = await readCrdtResult(sql, 'guest-delivery');
+        assert.equal(result.status, 'rejected');
+        assert.equal(result.code, 'authorization-forbidden');
+        assert.deepEqual(await readCrdtMutationCounts(sql), { documents: '0', updates: '0', outbox: '0' });
+    });
+});
+
 test(
     'production CRDT factory fails closed when document policies are unavailable',
     async () => {
@@ -360,6 +383,7 @@ interface ProductionServiceInput {
     readonly queueSql: PSqlSql;
     readonly database: PSqlSql;
     readonly now: number;
+    readonly guestRoom?: RallarCrdtDocumentRef['roomRef'];
     readonly allow?: boolean;
     readonly isAllowed?: () => boolean;
 }
@@ -388,6 +412,7 @@ function createProductionCrdtInboxHarness(input: ProductionServiceInput): Produc
         currentAuthority: {
             readSession: (sessionId: string) =>
                 Promise.resolve({
+                    guestRoom: input.guestRoom,
                     clientId: 'client-1',
                     username: 'client-1',
                     sessionId,

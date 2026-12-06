@@ -1,9 +1,11 @@
 import type { RallarCrdtDurableUpdateRecord } from './crdt-durable-log.ts';
+import type { ApiJsonValue } from '../api/api-json-value.ts';
 import type { GroupRef } from '../api/group-types.ts';
-import type { RallarCrdtDocumentRef, RallarCrdtUpdateEnvelope } from './crdt-types.ts';
+import type { RallarCrdtDocumentRef, RallarCrdtJsonValue, RallarCrdtUpdateEnvelope } from './crdt-types.ts';
 
 /** The committed drawing outbox records its delivery provenance with this cluster-wide publisher identity. */
 export const DRAWING_APPEND_PUBLISHER = 'rallar-server:dropworks-drawing';
+export const DRAWING_UPDATE_BYTES = 64 * 1024;
 export const DROPWORKS_DRAWING_TYPE = 'dropworks-drawing-v1';
 
 export interface DrawingSeat {
@@ -36,7 +38,7 @@ export function emptyDrawing(): DrawingState {
     return { attempt: 0, sequence: 0, frozen: false, abandoned: false, strokes: [], reservations: [], usedStrokeIds: [] };
 }
 
-export function drawingDocumentMatches(document: RallarCrdtDocumentRef, room: GroupRef, attempt: unknown): boolean {
+export function drawingDocumentMatches(document: RallarCrdtDocumentRef, room: GroupRef, attempt: ApiJsonValue | undefined): boolean {
     return Number.isSafeInteger(attempt) && Number(attempt) > 0 &&
         document.scope === 'room' && document.documentType === DROPWORKS_DRAWING_TYPE &&
         document.documentId === room.groupId + '.' + attempt &&
@@ -46,15 +48,15 @@ export function drawingDocumentMatches(document: RallarCrdtDocumentRef, room: Gr
         document.principalId === undefined && document.customScope === undefined;
 }
 
-function object(value: unknown): value is Record<string, unknown> {
+function object(value: RallarCrdtJsonValue | undefined): value is { readonly [key: string]: RallarCrdtJsonValue } {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function identifier(value: unknown): value is string {
+function identifier(value: RallarCrdtJsonValue | undefined): value is string {
     return typeof value === 'string' && value.length > 0 && value.length <= 256;
 }
 
-export function validDrawingInk(value: unknown): value is Record<string, unknown> & Pick<DrawingStroke, 'style' | 'packed'> {
+export function validDrawingInk(value: RallarCrdtJsonValue | undefined): value is { readonly [key: string]: RallarCrdtJsonValue } & Pick<DrawingStroke, 'style' | 'packed'> {
     return object(value) && (value.style === 'paint' || value.style === 'pencil' || value.style === 'chalk') &&
         Array.isArray(value.packed) && value.packed.length >= 2 && value.packed.length <= 288 &&
         value.packed.length % 2 === 0 && value.packed.every((n, i) =>
@@ -71,7 +73,7 @@ export function drawingEvent(update: RallarCrdtUpdateEnvelope) {
 }
 
 /** Caller authorizes host commands and supplies the authenticated seat. */
-export function applyDrawingEvent(state: DrawingState, event: unknown, actor: DrawingSeat): DrawingState | null {
+export function applyDrawingEvent(state: DrawingState, event: RallarCrdtJsonValue, actor: DrawingSeat): DrawingState | null {
     const sequence = state.sequence + 1;
     if (!object(event) || state.frozen) return null;
     if (!hasDrawingFields(event)) return null;
@@ -132,7 +134,7 @@ export function applyCommittedDrawingRecord(state: DrawingState, record: RallarC
     return event && record.append.appendSequence === state.sequence + 1 ? applyDrawingEvent(state, event.value, record.append) : null;
 }
 
-function hasDrawingFields(event: Record<string, unknown>): boolean {
+function hasDrawingFields(event: { readonly [key: string]: RallarCrdtJsonValue }): boolean {
     switch (event.kind) {
         case 'activate': return Object.keys(event).length === 3;
         case 'reserve': return Object.keys(event).length === 5;

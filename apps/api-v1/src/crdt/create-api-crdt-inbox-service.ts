@@ -1,3 +1,4 @@
+import { dropworksAppendPolicy } from './dropworks-append-policy.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { PSqlResourceInboxEntryRepository } from '@shared-server/queuebox/postgres/p-sql-resource-inbox-entry-repository.ts';
 import type { ResourceInboxResultsRepository } from '@shared-server/queuebox/postgres/resource-inbox-results-repository.ts';
@@ -7,10 +8,13 @@ import type * as Crdt from '@shared-server/rallar-system/crdt/mutation/crdt-muta
 import { createCrdtMutationService } from '@shared-server/rallar-system/crdt/mutation/create-crdt-mutation-service.ts';
 import { PSqlCrdtMutationRepository } from '@shared-server/rallar-system/crdt/persistence/psql-crdt-mutation-repository.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
+import { isDropworksDrawingDocument } from '@shared/crdt/dropworks-drawing.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 export interface CurrentMutationSession {
+    readonly guestRoom?: GroupRef;
     readonly clientId: string;
     readonly username: string;
     readonly sessionId: string;
@@ -60,7 +64,7 @@ export function createApiCrdtInboxService(
     });
     const repository = new PSqlCrdtMutationRepository(
         { sql: input.database, authorize },
-        { policies }
+        { policies, appendPolicy: dropworksAppendPolicy }
     );
     return new AppCrdtInboxService(
         {
@@ -69,6 +73,7 @@ export function createApiCrdtInboxService(
             resourceInboxResultsRepository: input.resourceInboxResultsRepository,
             database: input.database,
             mutationReader: createCrdtMutationService({
+                appendPolicy: dropworksAppendPolicy,
                 repository,
                 serviceId: input.serviceId
             }),
@@ -95,6 +100,7 @@ export function createApiCrdtInboxService(
             serviceId: input.serviceId,
             finishedRetentionMs: input.finishedRetentionMs,
             timing: input.timing,
+            appendPolicy: dropworksAppendPolicy,
             appInbox: input.options
         }
     );
@@ -120,6 +126,10 @@ function createApiCrdtMutationAuthorizer(
             session.sessionId !== command.actor.sessionId ||
             command.responseAudience.senderSessionId !== session.sessionId
         ) {
+            return { allowed: false, code: 'authorization-forbidden', publicationAuthority: null };
+        }
+        if (session.guestRoom && (command.responseAudience.kind !== 'room' ||
+            !isDropworksDrawingDocument(command.document, session.guestRoom))) {
             return { allowed: false, code: 'authorization-forbidden', publicationAuthority: null };
         }
         // An admin audience proves no publication audience, so the authority is null; the codec refuses it on

@@ -274,3 +274,38 @@ test('room spectators may read CRDT but fresh mutation authority refuses their w
     role = 'spectator';
     assert.equal((await write(roomCommand, session)).allowed, false);
 });
+
+test('current drawing authority confines guest reads, mutations and publication to the bound attempt and live leases', async () => {
+    const roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
+    const document = { ...roomRef, roomRef, scope: 'room' as const, documentId: 'workshop.3', documentType: 'dropworks-drawing-v1' };
+    const group = { ...roomRef, status: 'active' as const, ownerPrincipalId: 'owner', metadata: { dropworksDrawingAttempt: 3 } };
+    const members = [
+        { principalId: 'owner', status: 'active' as const, role: 'owner' as const },
+        ...['alice', 'expired'].map(principalId => ({ principalId, status: 'active' as const, role: 'member' as const,
+            guestLease: { admittedAtEpochMs: 0, expiresAtEpochMs: principalId === 'alice' ? NOW + 1 : NOW } }))
+    ];
+    const dependencies = { readGroupSnapshot: async () => ({ group, members, activeSessions: members.map(member => ({
+        principalId: member.principalId, sessionId: member.principalId, status: 'active' as const, expiresAtEpochMs: NOW + 100
+    })) }), readClientSnapshot: async () => undefined, nowEpochMs: () => NOW };
+    const authorizeRead = createApiCrdtDocumentAccessAuthorizer(dependencies);
+    const reader = { actorPrincipalId: 'alice', sessionId: 'alice' };
+    assert.deepEqual((await authorizeRead({ ...reader, document })).publicationAuthority?.admittedAudience, ['alice', 'owner']);
+    for (const other of [{ ...document, documentType: 'checklist' }, { ...document, documentId: 'workshop.2' },
+        { ...document, roomRef: { ...roomRef, workspaceId: 'remote' } }]) {
+        assert.equal((await authorizeRead({ ...reader, document: other })).allowed, false);
+    }
+    assert.equal((await authorizeRead({ actorPrincipalId: 'expired', sessionId: 'expired', document })).allowed, false);
+    const command = await appendCommand({ now: NOW, commandId: 'ink', updateId: 'ink' });
+    if (command.operation !== 'append') throw new Error('Expected an append');
+    const append = command;
+    const authorize = createApiCrdtDocumentAuthorizer(dependencies);
+    async function permitted(principalId: string, kind: string) {
+        return (await authorize({ ...append, document, actor: { ...append.actor, principalId, sessionId: principalId },
+            responseAudience: { ...append.responseAudience, contextId: 'workshop', senderSessionId: principalId },
+            update: { ...append.update, document, payload: { kind: 'batch', operations: [
+                { kind: 'map.set', path: ['events'], key: 'key', value: { kind, attempt: 3, expectedSequence: 2 } }
+            ] } } }, { clientId: principalId, username: principalId, sessionId: principalId, expiresAtEpochMs: NOW + 10 })).allowed;
+    }
+    assert.equal(await permitted('alice', 'freeze'), false);
+    assert.equal(await permitted('owner', 'freeze'), true);
+});

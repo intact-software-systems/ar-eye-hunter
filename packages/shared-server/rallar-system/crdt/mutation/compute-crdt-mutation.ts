@@ -1,3 +1,4 @@
+import type { CrdtAppendPolicy } from './crdt-append-policy.ts';
 import {
     byteLengthOfRallarCrdtJson,
     hashRallarCrdtUpdateEnvelope,
@@ -25,6 +26,7 @@ import type {
 } from './crdt-mutation-contracts.ts';
 
 export interface ComputeCrdtMutationInput extends CrdtMutationAttemptFacts {
+    readonly appendPolicy?: CrdtAppendPolicy;
     readonly serviceId: string;
 }
 
@@ -74,6 +76,9 @@ function computeCrdtAppend(input: ComputeCrdtMutationInput): CrdtMutationCompute
     }
     const candidateHash = hashRallarCrdtUpdateEnvelope(command.update);
     if (read.existingUpdate) {
+        if (read.projection && read.existingAppend?.principalId !== command.actor.principalId) {
+            return computeCrdtRejectedOutcome({ command, read, code: 'invalid-update', serviceId, traceId });
+        }
         const code = hashRallarCrdtUpdateEnvelope(read.existingUpdate) === candidateHash
             ? null
             : 'duplicate-hash-mismatch';
@@ -90,11 +95,21 @@ function computeCrdtAppend(input: ComputeCrdtMutationInput): CrdtMutationCompute
             traceId
         });
     }
+    const previousSequence = read.document?.lastAppendSequence ?? 0;
+    const projection = read.projection;
+    const nextProjection = projection && !projection.claimed
+        ? input.appendPolicy?.project(command, projection.previous, previousSequence)
+        : null;
+    if (projection && nextProjection == null) {
+        return computeCrdtRejectedOutcome({ command, read, code: 'invalid-update', serviceId, traceId });
+    }
     const updateBytes = byteLengthOfRallarCrdtJson(command.update);
     const quota = read.document?.quota ?? read.featureDecision.policy?.quota;
+    // Leave room for the operation that irreversibly closes a bounded document.
+    const terminalAllowance = projection && !projection.selection.terminal ? 1 : 0;
     if (
         quota?.maxUpdateCount !== undefined &&
-        (read.document?.updateCount ?? 0) >= quota.maxUpdateCount
+        (read.document?.updateCount ?? 0) >= quota.maxUpdateCount - terminalAllowance
     ) {
         return computeCrdtRejectedOutcome({ command, read, code: 'quota-exceeded', serviceId, traceId });
     }
@@ -126,7 +141,10 @@ function computeCrdtAppend(input: ComputeCrdtMutationInput): CrdtMutationCompute
         acceptedUpdateHash: candidateHash
     };
     const document = nextAppendDocument({ command, read, appendSequence, updateBytes });
-    return computeCrdtAcceptedAppendOutcome({ command, read, document, append, serviceId, traceId });
+    const accepted = computeCrdtAcceptedAppendOutcome({ command, read, document, append, serviceId, traceId });
+    return projection && nextProjection != null
+        ? { ...accepted, projectionWrite: { documentKey: command.documentKey, sequence: appendSequence, value: nextProjection, claimKeysJson: projection.claimKeysJson } }
+        : accepted;
 }
 
 function nextAppendDocument(input: NextAppendDocumentInput): RallarCrdtDocumentMetadata {

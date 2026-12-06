@@ -305,6 +305,11 @@ export interface GroupStateRuntime {
 }
 
 export interface GroupStateServiceDependencies {
+    readonly documentBinding?: Readonly<{
+        applicationId: string;
+        metadataKey: string;
+        isClosed(group: GroupRef, generation: number): Promise<boolean>;
+    }>;
     readonly runtimeRepository: RuntimeStateOptimisticTransactionalRepositoryLike;
     /** Configured room-owned stores; absent when the application owns no room data. */
     readonly groupOwnedAppData?: Pick<RoomOwnedAppData, 'read'>;

@@ -1,5 +1,8 @@
+import { RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES } from './rallar-crdt-server-contracts.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
+    byteLengthOfRallarCrdtJson,
+    selectRallarCrdtDocumentTypePolicy,
     validateRallarCrdtSyncRequestEnvelope,
     validateRallarCrdtSyncResponseEnvelope,
     validateRallarCrdtUpdateEnvelope,
@@ -55,6 +58,13 @@ export function validateRallarCrdtServerLiveEnvelope(
             });
         }
         else {
+            if (input.kind === 'update' && options.policies?.length) {
+                const limit = selectRallarCrdtDocumentTypePolicy(document, options.policies)?.quota?.maxUpdateBytes ??
+                    options.maxUpdateBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES;
+                if (byteLengthOfRallarCrdtJson(input.value) > limit) {
+                    issues.push({ path: '$', code: 'update-too-large', message: 'Update exceeds the document transport limit.' });
+                }
+            }
             issues.push(
                 ...validateLiveDocumentScope({
                     document,

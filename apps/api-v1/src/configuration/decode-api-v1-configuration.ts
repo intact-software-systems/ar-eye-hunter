@@ -646,6 +646,7 @@ function decodeCrdt(
         }
         return {
             documentTypePolicies: [...policies].sort((left, right) =>
+                Number(left.documentType === '*') - Number(right.documentType === '*') ||
                 toCrdtPolicyKey(left).localeCompare(toCrdtPolicyKey(right))
             )
         };

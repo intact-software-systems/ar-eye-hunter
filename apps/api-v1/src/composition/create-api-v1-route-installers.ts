@@ -68,6 +68,8 @@ export interface ApiV1RouteAuthRequest {
 }
 
 export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRuntime {
+    readonly groupStateService: ApiV1StateSnapshotRouteRuntime['groupStateService'] &
+        Pick<ApiV1Runtime['groupStateService'], 'readCurrentPublicationAuthority'>;
     readonly viewWatches: { readonly mutate: ViewWatchRouteDependencies['mutation']; };
     readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers'>;
     readonly rtcTopologyDelivery: Pick<ApiV1Runtime['rtcTopologyDelivery'], 'publisherStreamId'>;
@@ -347,6 +349,7 @@ function createApiV1WsRouteInstaller<
             readiness: input.runtime.readiness,
             socketServer: input.runtime.wsQBoxServerService.socket,
             readGuestRoom: construction.readGuestRoom,
+            readRoomPublicationAuthority: (ref, topic) => input.runtime.groupStateService.readCurrentPublicationAuthority(ref, topic),
             appClientInboxService: input.runtime.appClientInboxService,
             readWsConnectTicket: (ticketDigest) =>
                 operations.readWsConnectTicket(ticketDigest, input.runtime.authSessionRepository),
@@ -443,12 +446,13 @@ function registerApiV1AdministrationRoutes<
     Topology extends ApiV1RouteInstallerTopology,
 >(app: Hono, construction: ApiV1RouteConstruction<Runtime, Topology>): void {
     const { authorizeCrdtDocumentAccess, input, requireSession } = construction;
+    const requireTransportSession = createRequireTransportSession(construction);
     crdtAdminRoutes.registerCrdtAdminRoutes(app, {
         repository: input.crdtLogRepository,
         crdtAdminMutations: input.crdtMutations,
         adminClientIds: input.topology.adminClientIds,
         requireApiAdminSession: async (context) => await requireSession(context.req),
-        requireApiUserSession: async (context) => await requireSession(context.req),
+        requireApiUserSession: (context) => requireTransportSession(context.req),
         authorizeCatchUp: ({ document, session }) =>
             authorizeCrdtDocumentAccess({ document, actorPrincipalId: session.username, sessionId: session.sessionId })
     });

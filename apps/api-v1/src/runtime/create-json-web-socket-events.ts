@@ -22,7 +22,7 @@ export function createJsonWebSocketEvents(
     const guest = clock.guestSocket;
     let connection: ConnectionContext | undefined;
     const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext =>
-        new ConnectionContext({ ...identity, socket: guest?.wrap(toServerSocket(ws)) ?? toServerSocket(ws) });
+        new ConnectionContext({ ...identity, socket: guest?.wrap(toServerSocket(ws), identity.generationId) ?? toServerSocket(ws) });
     return {
         onOpen: (_event, ws) => {
             connection = toConnection(ws);

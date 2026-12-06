@@ -155,6 +155,14 @@
   "crdt": {
     "documentTypePolicies": [
       {
+        "applicationId": "dropworks",
+        "scope": "room",
+        "documentType": "dropworks-drawing-v1",
+        "rollout": "production",
+        "flags": { "rtc": false, "peerCatchUp": false },
+        "quota": { "maxUpdateCount": 2048, "maxUpdateBytes": 65536 }
+      },
+      {
         "documentType": "*",
         "rollout": "disabled"
       }

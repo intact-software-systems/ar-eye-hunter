@@ -1,3 +1,5 @@
+import { drawingAppendGuard } from './drawing-append-guard.ts';
+import { allowsDrawingAccess, hasCurrentDrawingSeat, type DrawingAccess } from './drawing-document-access.ts';
 import type {
     ClientPrincipalRef,
     ClientPrincipalStatus,
@@ -11,7 +13,9 @@ import type {
     CrdtMutationPublicationAuthority,
     CrdtMutationResponseAudience
 } from '@shared-server/rallar-system/crdt/mutation/crdt-mutation-contracts.ts';
-import type { GroupMemberStatus, GroupPresenceSession, GroupRef, GroupRole } from '@shared/api/group-types.ts';
+import { type DrawingState, drawingEvent, DROPWORKS_DRAWING_TYPE } from '@shared/crdt/dropworks-drawing.ts';
+import type { RoomGuestLease } from '@shared/api/room-guests/invitation.ts';
+import type { Group, GroupMemberStatus, GroupPresenceSession, GroupRef, GroupRole } from '@shared/api/group-types.ts';
 import type { RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
 
 import { type ClientStateSnapshotReadThroughCache } from '@shared-server/rallar-system/client-state/snapshot/client-state-snapshot-read-through-cache.ts';
@@ -28,9 +32,12 @@ export interface ApiCrdtGroupAuthorizationMember {
     readonly principalId: string;
     readonly status: GroupMemberStatus;
     readonly role: GroupRole;
+    readonly guestLease?: RoomGuestLease;
 }
 
 export interface ApiCrdtGroupAuthorizationSession {
+    readonly generationId?: string;
+    readonly connectionGenerationId?: string;
     readonly principalId: string;
     readonly sessionId: string;
     readonly status: GroupPresenceSession['status'];
@@ -38,7 +45,7 @@ export interface ApiCrdtGroupAuthorizationSession {
 }
 
 export interface ApiCrdtGroupAuthorizationSnapshot {
-    readonly group: GroupRef;
+    readonly group: GroupRef & Partial<Pick<Group, 'metadata' | 'ownerPrincipalId' | 'status' | 'expiresAtEpochMs'>>;
     readonly members: readonly ApiCrdtGroupAuthorizationMember[];
     readonly activeSessions: readonly ApiCrdtGroupAuthorizationSession[];
 }
@@ -62,6 +69,7 @@ export interface ApiCrdtClientAuthorizationSnapshot {
 }
 
 export interface ApiCrdtDocumentAuthorizerDependencies {
+    readonly readClosedDrawing?: (room: GroupRef, attempt: number) => Promise<DrawingState | null>;
     readonly readGroupSnapshot: (
         ref: GroupRef
     ) => Promise<ApiCrdtGroupAuthorizationSnapshot | null | undefined>;
@@ -103,7 +111,7 @@ export function createApiCrdtDocumentAuthorizer(
                 document: command.document,
                 actorPrincipalId: command.actor.principalId,
                 sessionId: session.sessionId
-            }, 'write');
+            }, { kind: 'write', event: command.operation === 'append' ? drawingEvent(command.update)?.value : undefined });
         }
         return await authorizeDocumentAccess({
             document: command.document,
@@ -121,7 +129,7 @@ export function createApiCrdtDocumentAccessAuthorizer(
     return async (input) => {
         const { document, actorPrincipalId, sessionId } = input;
         if (document.scope === 'room') {
-            return await authorizeRoomDocument(dependencies, input, 'read');
+            return await authorizeRoomDocument(dependencies, input, { kind: 'read' });
         }
         if (document.scope === 'principal') {
             if (document.principalId !== actorPrincipalId) {
@@ -155,7 +163,7 @@ export function createApiCrdtDocumentAccessAuthorizer(
 async function authorizeRoomDocument(
     dependencies: ApiCrdtDocumentAuthorizerDependencies,
     input: AuthorizeCrdtDocumentAccessInput,
-    access: 'read' | 'write'
+    access: DrawingAccess
 ): Promise<CrdtMutationAuthorityDecision> {
     const roomRef = input.document.roomRef;
     if (!roomRef) {
@@ -180,13 +188,25 @@ async function authorizeRoomDocument(
         candidate.status === 'active'
     );
     const sessionIsCurrent = activeSession !== undefined && isGroupSnapshotSessionLive(activeSession, nowEpochMs);
-    if (member === undefined || !sessionIsCurrent || (access === 'write' && member.role === 'spectator')) {
+    if (member === undefined || !sessionIsCurrent || (access.kind === 'write' && member.role === 'spectator')) {
         return denied();
     }
-    return allowed({
+    const drawing = input.document.documentType === DROPWORKS_DRAWING_TYPE;
+    if (member.guestLease || drawing) {
+        if (!await allowsDrawingAccess({ snapshot, access, member, input, nowEpochMs, readClosedDrawing: dependencies.readClosedDrawing })) {
+            return denied();
+        }
+    }
+    const authorized = allowed({
         recipientScope: { applicationId: snapshot.group.applicationId, workspaceId: snapshot.group.workspaceId },
-        admittedAudience: toAdmittedRoomAudience(snapshot, nowEpochMs)
+        admittedAudience: toAdmittedRoomAudience(snapshot, nowEpochMs, drawing)
     });
+    if (!drawing || access.kind !== 'write') return authorized;
+    const reserved = access.event?.kind === 'reserve' ? access.event.sessionId : undefined;
+    return { ...authorized, appendGuard: drawingAppendGuard({
+        snapshot, room: roomRef, actorSessionId: input.sessionId,
+        reserveSessionId: typeof reserved === 'string' ? reserved : undefined, nowEpochMs
+    }) };
 }
 
 async function authorizeCurrentClientDocument(
@@ -230,16 +250,14 @@ async function authorizeCurrentClientDocument(
         : denied();
 }
 
-function toAdmittedRoomAudience(snapshot: ApiCrdtGroupAuthorizationSnapshot, nowEpochMs: number): readonly string[] {
-    const activeMembers = new Set(
-        snapshot.members.filter((candidate) => candidate.status === 'active')
-            .map((candidate) => candidate.principalId)
-    );
+function toAdmittedRoomAudience(snapshot: ApiCrdtGroupAuthorizationSnapshot, nowEpochMs: number, drawing: boolean): readonly string[] {
     return [
         ...new Set(
             snapshot.activeSessions
                 .filter((candidate) =>
-                    isGroupSnapshotSessionLive(candidate, nowEpochMs) && activeMembers.has(candidate.principalId)
+                    isGroupSnapshotSessionLive(candidate, nowEpochMs) && snapshot.members.some(member =>
+                        member.principalId === candidate.principalId && member.status === 'active' &&
+                        (!member.guestLease || (drawing && hasCurrentDrawingSeat(member, candidate.sessionId, nowEpochMs))))
                 )
                 .map((candidate) => candidate.sessionId)
         )

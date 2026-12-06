@@ -419,7 +419,9 @@ async function verifyGroupMutationAttemptSession(
         : authSession.session;
     const now = ingress.facts.attemptAtEpochMs;
     verifyLiveGroupMutationSession(proof, session, now);
-    assertGroupGuestPermission({ command: ingress.command, read, session, now });
+    const binding = owners.dependencies.documentBinding;
+    const bindingKey = binding?.applicationId === ingress.command.aggregateRef.applicationId ? binding.metadataKey : undefined;
+    assertGroupGuestPermission({ command: ingress.command, read, session, now, bindingKey });
 }
 
 async function readGroupMutationFences(
@@ -443,6 +445,12 @@ async function readGroupMutationFences(
             isGroupSessionViewAudienceCommand(command)
         ? await readGroupSessionViewAudience(runtime, command.aggregateRef, ingress.facts.attemptAtEpochMs)
         : null;
+    const binding = dependencies.documentBinding;
+    const metadataKey = binding?.applicationId === command.aggregateRef.applicationId ? binding.metadataKey : undefined;
+    const previous = metadataKey && initialRead.group?.value.metadata[metadataKey];
+    const checksBinding = metadataKey && command.operation === 'updateGroup' && command.input.metadata !== null;
+    const previousClosed = !!(checksBinding && typeof previous === 'number' && command.input.metadata?.[metadataKey] !== previous &&
+        await binding?.isClosed(command.aggregateRef, previous));
     const guestTransportRows = await readGroupGuestTransportRows(owners.authSessions, command, initialRead);
     const standbyLobbySeats = await readStandbyLobbySeats({ repository: owners.repository, runtime, command, read: initialRead, now: ingress.facts.attemptAtEpochMs });
     const standbySwitch = await readStandbySwitch({ repository: owners.repository, runtime, command, read: initialRead, now: ingress.facts.attemptAtEpochMs });
@@ -458,6 +466,7 @@ async function readGroupMutationFences(
     ]);
     return {
         ...initialRead,
+        ...(checksBinding && { documentBinding: { metadataKey, previousClosed } }),
         ...(standbyLobbySeats && { standbyLobbySeats }),
         ...(standbySwitch && { standbySwitch }),
         targetMoveClaim,

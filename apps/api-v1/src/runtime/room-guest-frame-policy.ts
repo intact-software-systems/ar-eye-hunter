@@ -1,4 +1,7 @@
-import type { RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
+import { decodeJsonWireText, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
+import { DRAWING_APPEND_PUBLISHER, drawingDocumentMatches } from '@shared/crdt/dropworks-drawing.ts';
+import { isRallarCrdtDocumentRef, RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID, RALLAR_CRDT_UPDATE_TYPE_ID } from '@shared/crdt/mod.ts';
+import { resolveRoomGuestSeat, type RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import { type ALMessage, readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
@@ -30,6 +33,8 @@ export function allowsGuestRoomFrame(message: ALMessage, context: GuestRoomFrame
         const peerId = inbound ? signal.toId : signal.fromId;
         return isLiveRoomPeer(snapshot, peerId, now);
     }
+    if (topic === RALLAR_CRDT_ROOM_TOPIC_ID) return allowsGuestDrawingFrame(message, context);
+    if (message.payload.typeId.startsWith('rallar.crdt.')) return false;
     if (crdtTopics.has(topic) || crdtTopics.has(message.payload.typeId)) return false;
     if (inbound && middlewareTopics.has(message.payload.typeId)) return false;
     if (middlewareTopics.has(topic) || isALControlTypeId(message.payload.typeId)) {
@@ -48,4 +53,23 @@ function isLiveRoomPeer(snapshot: GroupSnapshot, sessionId: string, now: number)
         row.disconnectedAtEpochMs === null && row.expiresAtEpochMs > now);
     const member = peer && snapshot.members.find(row => row.principalId === peer.principalId);
     return member?.status === 'active' && (!member.guestLease || roomGuestAccessMode(snapshot.group, member, now) !== 'expired');
+}
+
+function allowsGuestDrawingFrame(message: ALMessage, context: GuestRoomFrameContext): boolean {
+    const { snapshot, guest, direction, now } = context;
+    if (resolveRoomGuestSeat(guest, snapshot, now) !== 'room') return false;
+    let payload: JsonWireValue;
+    try { payload = decodeJsonWireText(message.payload.resource, 'Guest drawing frame'); }
+    catch { return false; }
+    if (!payload || typeof payload !== 'object' || !('document' in payload) || !isRallarCrdtDocumentRef(payload.document) ||
+        !drawingDocumentMatches(payload.document, guest.roomRef, snapshot.group.metadata.dropworksDrawingAttempt)) return false;
+    const target = readALTargetGroupRef(message);
+    const sameRoom = target !== undefined && isSameGroupRef(target, guest.roomRef);
+    const type = message.payload.typeId;
+    if (direction === 'inbound') {
+        return sameRoom && type === RALLAR_CRDT_UPDATE_TYPE_ID;
+    }
+    const reply = message.targets?.mode === 'unicast' && message.targets.toPeerId === guest.sessionId;
+    if (message.id.senderId !== DRAWING_APPEND_PUBLISHER) return false;
+    return type === RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID ? reply : type === RALLAR_CRDT_UPDATE_TYPE_ID && sameRoom;
 }

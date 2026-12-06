@@ -38,6 +38,7 @@ export function validateCrdtInboxMutation(
 ): readonly CrdtMutationValidationIssue[] {
     const issues = [...validateCrdtMutation({
         command: read.command,
+        appendPolicy: read.appendPolicy,
         read: read.read,
         serviceId: read.serviceId,
         traceId: read.traceId,

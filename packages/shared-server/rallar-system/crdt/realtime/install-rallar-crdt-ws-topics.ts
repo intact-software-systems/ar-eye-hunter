@@ -104,8 +104,12 @@ function createRallarCrdtTopicDefinition(
     input: CreateRallarCrdtTopicDefinitionInput
 ): RallarServerWsTopicDefinition<JsonWireValue> {
     const typeId = toTypeId(input.kind);
+    const defaultUpdateBytes = input.options.maxUpdateBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES;
+    const updateLimits = (input.options.policies ?? []).filter(policy =>
+        policy.rollout !== 'disabled' && (policy.scope === input.topicScope || policy.scope === 'any' || policy.scope === undefined)
+    ).map(policy => policy.quota?.maxUpdateBytes ?? defaultUpdateBytes);
     const maxPayloadBytes = input.kind === 'update'
-        ? (input.options.maxUpdateBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES)
+        ? Math.max(defaultUpdateBytes, ...updateLimits)
         : (input.options.maxSyncBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_SYNC_BYTES);
 
     return {
