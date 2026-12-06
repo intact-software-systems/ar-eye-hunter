@@ -54,8 +54,8 @@ export { createRallarServerAi } from './rallar-ai/create-rallar-server-ai.ts';
 export { installRallarServerAiHttpRoute } from './rallar-ai/install-rallar-server-ai-http-route.ts';
 export type {
     InstallRallarServerAiHttpRouteInput,
-    RallarServerAiHttpHandler,
     RallarServerAiHttpRequest,
+    RallarServerAiHttpResponder,
     RallarServerAiHttpResponse,
     RallarServerAiHttpRouter
 } from './rallar-ai/install-rallar-server-ai-http-route.ts';
