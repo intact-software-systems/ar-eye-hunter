@@ -7,6 +7,7 @@ import { RallarGameDirectorAppointmentRuntime } from './director/rallar-game-dir
 import { RallarGameDirectorRelayRuntime } from './director/rallar-game-director-relay-runtime.ts';
 import { RallarGameHostElectionRuntime } from './director/rallar-game-host-election-runtime.ts';
 import { RallarGameDiagnosticsRuntime } from './match/rallar-game-diagnostics-runtime.ts';
+import { RallarGameLiveChannelRuntime } from './match/rallar-game-live-channel-runtime.ts';
 import type {
     RallarGameMatchConfig,
     RallarGameMatchHandle,
@@ -32,21 +33,22 @@ export function resolveRallarGameTypeIds(
         snapshot: `${topicId}.snapshot.v1`,
         syncRequest: RALLAR_GAME_SNAPSHOT_REQUEST_TYPE_ID,
         heartbeat: `${topicId}.heartbeat.v1`,
+        live: `${topicId}.live.v1`,
         ...typeIds
     };
 }
 
-export function createRallarGameMatch<TInput, TIntent, TSnapshot, TEvent, TPresence = TInput>(
-    config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence>
-): RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPresence> {
+export function createRallarGameMatch<TInput, TIntent, TSnapshot, TEvent, TPresence = TInput, TLive = never>(
+    config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>
+): RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive> {
     return new RallarGameMatchRuntime(config).handle;
 }
 
 /** Composes the completed match owners exposed by the public match handle. */
-class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
-    readonly handle: RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPresence>;
+class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive> {
+    readonly handle: RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>;
 
-    private readonly config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence>;
+    private readonly config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>;
     private readonly laneIds: RallarGameLaneIds;
     private readonly typeIds: RallarGameTypeIds;
     private readonly appointment: RallarGameDirectorAppointmentRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence>;
@@ -56,10 +58,11 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
     private readonly directorRelay: RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence>;
     private readonly egress: RallarGameMatchEgressRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence>;
     private readonly presenceEgress: RallarGamePresenceEgressRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence>;
-    private readonly lifecycle: RallarGameMatchLifecycleRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence>;
+    private readonly liveChannel: RallarGameLiveChannelRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>;
+    private readonly lifecycle: RallarGameMatchLifecycleRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>;
     private readonly diagnostics: RallarGameDiagnosticsRuntime;
 
-    constructor(config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence>) {
+    constructor(config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>) {
         this.config = config;
         this.laneIds = resolveRallarGameLaneIds(config.laneIds);
         this.typeIds = resolveRallarGameTypeIds(config.topicId, config.typeIds);
@@ -70,6 +73,7 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
         this.directorRelay = this.createDirectorRelayRuntime();
         this.egress = this.createEgressRuntime();
         this.presenceEgress = this.createPresenceEgressRuntime();
+        this.liveChannel = this.createLiveChannelRuntime();
         this.lifecycle = this.createLifecycleRuntime();
         this.diagnostics = this.createDiagnosticsRuntime();
         this.handle = this.createHandle();
@@ -177,7 +181,31 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
         });
     }
 
-    private createLifecycleRuntime(): RallarGameMatchLifecycleRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
+    private createLiveChannelRuntime(): RallarGameLiveChannelRuntime<
+        TInput,
+        TIntent,
+        TSnapshot,
+        TEvent,
+        TPresence,
+        TLive
+    > {
+        return new RallarGameLiveChannelRuntime({
+            config: this.config,
+            typeIds: this.typeIds,
+            status: this.status,
+            routing: this.routing,
+            readRoomTarget: () => this.readRoomTarget()
+        });
+    }
+
+    private createLifecycleRuntime(): RallarGameMatchLifecycleRuntime<
+        TInput,
+        TIntent,
+        TSnapshot,
+        TEvent,
+        TPresence,
+        TLive
+    > {
         return new RallarGameMatchLifecycleRuntime({
             config: this.config,
             laneIds: this.laneIds,
@@ -186,6 +214,7 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
             routing: this.routing,
             election: this.election,
             directorRelay: this.directorRelay,
+            liveChannel: this.liveChannel,
             readRoomTarget: () => this.readRoomTarget()
         });
     }
@@ -203,7 +232,7 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
         });
     }
 
-    private createHandle(): RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPresence> {
+    private createHandle(): RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive> {
         return {
             start: async () => await this.lifecycle.start(),
             stop: () => this.lifecycle.stop(),
@@ -223,6 +252,7 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
             sendIntent: (intent, claim) => this.write(() => this.directorRelay.sendIntent(intent, claim)),
             publishSnapshot: (snapshot, options) => this.write(() => this.egress.publishSnapshot(snapshot, options)),
             publishEvent: (event, options) => this.write(() => this.directorRelay.publishEvent(event, options)),
+            publishLive: (value) => this.write(() => this.liveChannel.publish(value)),
             requestSync: (payload) => this.directorRelay.requestSync(payload),
             onPresence: (handler) => this.routing.onPresence(handler),
             onStatus: (handler) => this.status.onStatus(handler)

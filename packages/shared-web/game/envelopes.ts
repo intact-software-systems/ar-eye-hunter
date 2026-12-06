@@ -11,7 +11,8 @@ export type RallarGameEnvelopeKind =
     | 'event'
     | 'snapshot'
     | 'sync-request'
-    | 'heartbeat';
+    | 'heartbeat'
+    | 'live';
 
 type RallarGameEnvelopePayload =
     | object
@@ -101,7 +102,8 @@ const RALLAR_GAME_ENVELOPE_KINDS = new Set<RallarGameEnvelopeKind>([
     'event',
     'snapshot',
     'sync-request',
-    'heartbeat'
+    'heartbeat',
+    'live'
 ]);
 
 export function createRallarGameEnvelope<T>(

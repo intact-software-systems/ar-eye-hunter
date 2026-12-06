@@ -3,6 +3,7 @@ import type { RallarSubscriptionScope } from '@shared-web/browser/rallar.ts';
 import type { RallarGameDirectorRelayRuntime } from '../director/rallar-game-director-relay-runtime.ts';
 import type { RallarGameHostElectionRuntime } from '../director/rallar-game-host-election-runtime.ts';
 import type { RallarGameLaneIds } from '../transport/lanes.ts';
+import type { RallarGameLiveChannelRuntime } from './rallar-game-live-channel-runtime.ts';
 import type { RallarGameMatchConfig, RallarGameTypeIds } from './rallar-game-match-contracts.ts';
 import { toRallarGameReliableEgressState } from './rallar-game-match-egress-runtime.ts';
 import type { RallarGameMatchRoutingRuntime } from './rallar-game-match-routing-runtime.ts';
@@ -10,25 +11,26 @@ import type { RallarGameMatchStatusRuntime } from './rallar-game-match-status-ru
 import type { RallarGameMatchStatus } from './rallar-game-match-status.ts';
 
 export namespace RallarGameMatchLifecycleRuntime {
-    export interface Input<TInput, TIntent, TSnapshot, TEvent, TPresence> {
-        readonly config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence>;
+    export interface Input<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive> {
+        readonly config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>;
         readonly laneIds: RallarGameLaneIds;
         readonly typeIds: RallarGameTypeIds;
         readonly status: RallarGameMatchStatusRuntime;
         readonly routing: RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence>;
         readonly election: RallarGameHostElectionRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence>;
         readonly directorRelay: RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence>;
+        readonly liveChannel: RallarGameLiveChannelRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>;
         readRoomTarget(): RallarGameMatchStatusRuntime.RoomTarget;
     }
 }
 
-/** Owns match subscriptions and exactly-once start/stop cleanup. */
-export class RallarGameMatchLifecycleRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence> {
-    private readonly input: RallarGameMatchLifecycleRuntime.Input<TInput, TIntent, TSnapshot, TEvent, TPresence>;
+/** Owns match subscriptions, the relay's and live channel's start, and exactly-once start/stop cleanup. */
+export class RallarGameMatchLifecycleRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive> {
+    private readonly input: RallarGameMatchLifecycleRuntime.Input<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>;
     private subscriptions: RallarSubscriptionScope | undefined;
 
     constructor(
-        input: RallarGameMatchLifecycleRuntime.Input<TInput, TIntent, TSnapshot, TEvent, TPresence>
+        input: RallarGameMatchLifecycleRuntime.Input<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>
     ) {
         this.input = input;
     }
@@ -41,6 +43,7 @@ export class RallarGameMatchLifecycleRuntime<TInput, TIntent, TSnapshot, TEvent,
         this.input.routing.resetSequences();
         this.subscriptions = this.input.config.rallar.subscriptions();
         this.input.directorRelay.start();
+        this.input.liveChannel.start();
         this.subscriptions
             .add(this.input.config.rallar.rooms.onChange(() => this.input.status.refresh()))
             .add(this.input.config.rallar.people.onChange(() => this.input.status.refresh()))
@@ -74,6 +77,7 @@ export class RallarGameMatchLifecycleRuntime<TInput, TIntent, TSnapshot, TEvent,
         this.subscriptions?.unsubscribe();
         this.subscriptions = undefined;
         this.input.directorRelay.stop();
+        this.input.liveChannel.stop();
     }
 
     private async refreshReliableEgress(): Promise<void> {

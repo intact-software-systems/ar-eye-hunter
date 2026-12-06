@@ -22,6 +22,7 @@ import { resolveRallarGameTypeIds } from '@shared-web/game/match.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { estimateRallarMotionVelocity } from '@shared/rallar-motion/kinematics.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -51,13 +52,18 @@ import {
 } from '@ar-eye-hunter/simulation.ts';
 import {
     GAME_DIRECTOR_TOPIC_ID,
+    type ArenaDirectorPoseFrame,
     type GameRealtimeMessage,
     type PlayerPose
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import {
+    toArenaDirectorPoseFrame,
+    type ArenaAcceptedPose
+} from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/to-arena-director-pose-frame.ts';
 import type { ArenaPeerShotMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-acceptance.ts';
-import { toValidatedPlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/to-validated-player-pose.ts';
 import { createDeterministicAvatarProfile } from '../../../apps/ar-eye-hunter-v1/src/game/avatarProfile.ts';
 import { colorForId } from '../../../apps/ar-eye-hunter-v1/src/game/color.ts';
+import { ARENA_POSE_FRAME_PUBLICATION } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 type LocalPose = Omit<PlayerPose, 'sessionId' | 'username' | 'color'>;
 
@@ -210,7 +216,8 @@ class DirectorRelayFixture {
             sessionId,
             serverPeerId: SERVER_PEER_ID,
             roomRef: ROOM_REF,
-            memberSessionIds: SESSION_IDS.slice(0, memberCount)
+            memberSessionIds: SESSION_IDS.slice(0, memberCount),
+            queueEngine: new InboxOutboxEngine({ nowEpochMs: () => Date.now(), random: () => 0.5, reportTaskFailure: () => undefined })
         });
         this.transport = new BrowserDirectorRelayTransport({
             messages: this.capture.facade.messages,
@@ -231,6 +238,29 @@ class DirectorRelayFixture {
             ack: undefined,
             payload: toGameEnvelope('event', message, DIRECTOR)
         });
+        return this.capture.rtc.at(-1)!;
+    }
+
+    /**
+     * A copy of `RallarGameLiveChannelRuntime`'s send, not the runtime itself: its channel declaration and send options
+     * restated over the real publication stage, where a value that finds its lane idle is admitted at once. The
+     * fixture's capture is given a real queue engine for the stage to run on.
+     */
+    public async sendLive(frame: ArenaDirectorPoseFrame): Promise<ALMessage> {
+        const sent = this.capture.rtc.length;
+        const channel = this.capture.facade.messages.room<RallarGameEnvelope<ArenaDirectorPoseFrame>>({
+            topicId: GAME_DIRECTOR_TOPIC_ID,
+            typeId: TYPE_IDS.live,
+            purpose: 'live',
+            access: 'members',
+            publication: ARENA_POSE_FRAME_PUBLICATION
+        });
+        await channel.send(toGameEnvelope('live', frame, DIRECTOR), {
+            roomRef: ROOM_REF,
+            resourceId: 'rallar-game-live',
+            strategy: 'rtc-with-ws-fallback'
+        });
+        await vi.waitFor(() => expect(this.capture.rtc.length).toBe(sent + 1));
         return this.capture.rtc.at(-1)!;
     }
 
@@ -270,6 +300,16 @@ class DirectorRelayFixture {
         });
         return this.capture.rtc.at(-1)!;
     }
+}
+
+/** Six players' latest accepted poses, each accepted just now, as the director holds them. */
+function toAcceptedPoses(playerCount: number): ReadonlyMap<string, ArenaAcceptedPose> {
+    return new Map(
+        Array.from({ length: playerCount }, (_, index) => {
+            const pose = toPlayerPose(index, toMovingPose(index * 0.731));
+            return [pose.sessionId, { pose, acceptedAtEpochMs: NOW }] as const;
+        })
+    );
 }
 
 /** As `createLocalShot` (arena-scene-step.ts) aims it, completed with the session as `sendArenaShot` does. */
@@ -393,24 +433,6 @@ describe('AR Eye Hunter live frame bytes', () => {
         expect(toLaneFrameBytes(toInput(MOVING))).toBe(FIGURES.playerPoseIntent.payloadBytes);
     });
 
-    it('relays every accepted pose as a director-player-state event, larger again on each RTC copy', async () => {
-        const director = new DirectorRelayFixture(DIRECTOR, 16);
-        const toPlayerState = (pose: PlayerPose): GameRealtimeMessage => ({
-            protocol: GAME_PROTOCOL,
-            kind: 'director-player-state',
-            pose: toValidatedPlayerPose(pose)
-        });
-
-        const spawned = await director.sendEvent(toPlayerState(SPAWNED));
-        const moving = await director.sendEvent(toPlayerState(MOVING));
-
-        expect(computeRoomEnvelopeSize(spawned)).toEqual({ payloadBytes: 1_617, envelopeBytes: 2_800 });
-        expect(computeRoomEnvelopeSize(moving)).toEqual(FIGURES.directorPlayerState);
-        expect(computeRoomEnvelopeSize(toRtcDirectCopy(moving, DIRECTOR, SESSION_IDS.slice(0, 8))).envelopeBytes)
-            .toBe(3_779);
-        expect(computeRoomEnvelopeSize(toRtcDirectCopy(moving, DIRECTOR, SESSION_IDS)).envelopeBytes).toBe(4_403);
-    });
-
     it('sends shot and hit intents to the director over RTC and a claiming pickup intent over WS', async () => {
         const client = new DirectorRelayFixture(PLAYER, 8);
         const pickup = toPickupScene().intent;
@@ -438,6 +460,18 @@ describe('AR Eye Hunter live frame bytes', () => {
         expect(computeRoomEnvelopeSize(shot)).toEqual(FIGURES.shotEvent);
         expect(computeRoomEnvelopeSize(hitEvent)).toEqual(FIGURES.hitEvent);
         expect(computeRoomEnvelopeSize(pickup)).toEqual(FIGURES.pickupEvent);
+    });
+
+    it('publishes six players\' poses as one director pose frame a tick on the live channel, larger on each RTC copy', async () => {
+        const director = new DirectorRelayFixture(DIRECTOR, 8);
+        const frame = toArenaDirectorPoseFrame(toAcceptedPoses(6), NOW);
+
+        const sent = await director.sendLive(frame);
+
+        expect(frame.poses).toHaveLength(6);
+        expect(computeRoomEnvelopeSize(sent)).toEqual(FIGURES.directorPoseFrame);
+        expect(computeRoomEnvelopeSize(toRtcDirectCopy(sent, DIRECTOR, SESSION_IDS.slice(0, 8))).envelopeBytes).toBe(9_726);
+        expect(computeRoomEnvelopeSize(toRtcDirectCopy(sent, DIRECTOR, SESSION_IDS)).envelopeBytes).toBe(10_350);
     });
 
     it('sends a shot with no fresh director to every peer on the combat lane', () => {

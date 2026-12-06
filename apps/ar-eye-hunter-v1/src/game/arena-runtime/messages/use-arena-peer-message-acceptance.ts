@@ -12,6 +12,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { GAME_PROTOCOL } from '@ar-eye-hunter/arena-contracts.ts';
 import { type GameRealtimeMessage, type RemotePlayer, type RemoteShot } from '../../arena-contracts.ts';
 import { isCurrentArenaPlayerSession } from '../arena-participation.ts';
+import { toRemotePlayersWithNewerPoses } from '../state/to-remote-players-with-newer-poses.ts';
 import { toValidatedPlayerPose } from '../state/to-validated-player-pose.ts';
 import { acceptArenaDirectorShot } from './arena-director-peer-message.ts';
 
@@ -83,24 +84,8 @@ function acceptArenaMotion(input: ArenaPeerMessageAcceptanceInput, reception: Ar
             return;
         }
 
-        input.setRemotePlayers((previous) => {
-            if (!isCurrent()) {
-                return previous;
-            }
-            const next = new Map(previous);
-            const existing = next.get(pose.sessionId);
-            if (existing && existing.pose.seq > pose.seq) {
-                return previous;
-            }
-
-            next.set(pose.sessionId, {
-                pose,
-                lastSeenEpochMs: nowEpochMs
-            });
-            return next;
-        });
-        return;
+        input.setRemotePlayers((previous) =>
+            isCurrent() ? toRemotePlayersWithNewerPoses(previous, [pose], nowEpochMs) : previous
+        );
     }
-
-    return;
 }

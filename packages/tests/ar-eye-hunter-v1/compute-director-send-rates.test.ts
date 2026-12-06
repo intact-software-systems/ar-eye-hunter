@@ -44,6 +44,12 @@ function createCapture(): DirectorSendRatesCapture {
             frame(0, 10_050, { carrier: 'ws', direction: 'sent', kind: 'heartbeat', msgId: 'h1', frameBytes: 50 }),
             frame(0, 11_500, { carrier: 'ws', direction: 'sent', kind: 'heartbeat', msgId: 'h2', frameBytes: 50 }),
             frame(0, 11_000, { carrier: 'rtc', direction: 'sent', kind: 'snapshot', msgId: 's1', frameBytes: 300 }),
+            frame(0, 9_950, { carrier: 'rtc', direction: 'sent', kind: 'live', msgId: 'l0', frameBytes: 200 }),
+            frame(0, 10_000, { carrier: 'rtc', direction: 'sent', kind: 'live', msgId: 'l1', frameBytes: 200 }),
+            frame(0, 10_001, { carrier: 'rtc', direction: 'sent', kind: 'live', msgId: 'l1', frameBytes: 200 }),
+            frame(0, 10_100, { carrier: 'ws', direction: 'sent', kind: 'live', msgId: 'l2', frameBytes: 240 }),
+            frame(0, 11_000, { carrier: 'rtc', direction: 'sent', kind: 'live', msgId: 'l3', frameBytes: 200 }),
+            frame(0, 11_900, { carrier: 'rtc', direction: 'sent', kind: 'live', msgId: 'l4', frameBytes: 200 }),
             frame(1, 10_110, { carrier: 'rtc', direction: 'sent', kind: 'event', msgId: 'e1', frameBytes: 100 }),
             frame(1, 9_920, { carrier: 'rtc', direction: 'received', kind: 'event', msgId: 'e0', frameBytes: 100 }),
             frame(1, 10_120, { carrier: 'rtc', direction: 'received', kind: 'event', msgId: 'e1', frameBytes: 100 }),
@@ -53,10 +59,17 @@ function createCapture(): DirectorSendRatesCapture {
             frame(1, 10_070, { carrier: 'ws', direction: 'received', kind: 'heartbeat', msgId: 'h1', frameBytes: 50 }),
             frame(1, 11_520, { carrier: 'ws', direction: 'received', kind: 'heartbeat', msgId: 'h2', frameBytes: 50 }),
             frame(1, 11_010, { carrier: 'rtc', direction: 'received', kind: 'snapshot', msgId: 's1', frameBytes: 300 }),
+            frame(1, 9_970, { carrier: 'rtc', direction: 'received', kind: 'live', msgId: 'l0', frameBytes: 200 }),
+            frame(1, 10_020, { carrier: 'rtc', direction: 'received', kind: 'live', msgId: 'l1', frameBytes: 200 }),
+            frame(1, 10_130, { carrier: 'ws', direction: 'received', kind: 'live', msgId: 'l2', frameBytes: 900 }),
+            frame(1, 11_020, { carrier: 'rtc', direction: 'received', kind: 'live', msgId: 'l3', frameBytes: 200 }),
+            frame(1, 11_920, { carrier: 'rtc', direction: 'received', kind: 'live', msgId: 'l4', frameBytes: 200 }),
             frame(2, 10_130, { carrier: 'rtc', direction: 'received', kind: 'event', msgId: 'e1', frameBytes: 100 }),
             frame(2, 12_300, { carrier: 'ws', direction: 'received', kind: 'event', msgId: 'e3', frameBytes: 900 }),
             frame(2, 12_600, { carrier: 'ws', direction: 'received', kind: 'event', msgId: 'e2', frameBytes: 900 }),
-            frame(2, 10_080, { carrier: 'ws', direction: 'received', kind: 'heartbeat', msgId: 'h1', frameBytes: 50 })
+            frame(2, 10_080, { carrier: 'ws', direction: 'received', kind: 'heartbeat', msgId: 'h1', frameBytes: 50 }),
+            frame(2, 10_030, { carrier: 'rtc', direction: 'received', kind: 'live', msgId: 'l1', frameBytes: 200 }),
+            frame(2, 12_400, { carrier: 'ws', direction: 'received', kind: 'live', msgId: 'l4', frameBytes: 900 })
         ],
         lanes: [
             lane(0, 10, { lane: 'rtc-game-input', channels: 2, frames: 20, bytes: 2_000 }),
@@ -75,6 +88,7 @@ function createCapture(): DirectorSendRatesCapture {
             { ...lane(1, 10, { lane: 'rtc-game-input', channels: 2, frames: 99, bytes: 9_900 }), direction: 'received' }
         ],
         nacks: [
+            { pageIndex: 0, atEpochMs: 10_300, refusedMsgId: 'l2' },
             { pageIndex: 0, atEpochMs: 10_500, refusedMsgId: 'e2' },
             { pageIndex: 0, atEpochMs: 11_200, refusedMsgId: 'unknown' },
             { pageIndex: 0, atEpochMs: 11_300, refusedMsgId: 'h1' },
@@ -125,13 +139,36 @@ describe('computeDirectorSendRates', () => {
         });
         expect(figures.director.heartbeat).toMatchObject({ offered: 2, onRtc: 0, onWs: 2 });
         expect(figures.director.snapshot).toMatchObject({ offered: 1, onRtc: 1, onWs: 0 });
+        // l0 left before the window; l1's two next-hop copies are one frame.
+        expect(figures.director.live).toEqual({
+            offered: 4,
+            onRtc: 3,
+            onWs: 1,
+            offeredPerSecond: 2,
+            onRtcPerSecond: 1.5,
+            onWsPerSecond: 0.5,
+            series: { offered: [2, 2], onRtc: [1, 2], onWs: [1, 0] }
+        });
+    });
+
+    it('counts the director’s own sends of every kind together, by carrier', () => {
+        // rtc: e1, e3, s1, l1, l3 and l4; ws: e2, h1, h2 and l2.
+        expect(computeDirectorSendRates(createCapture()).directorOwnSends).toEqual({
+            offered: 10,
+            onRtc: 6,
+            onWs: 4,
+            offeredPerSecond: 5,
+            onRtcPerSecond: 3,
+            onWsPerSecond: 2,
+            series: { offered: [5, 5], onRtc: [2, 4], onWs: [3, 1] }
+        });
     });
 
     it('counts the overloaded NACKs that reached the director inside the window, and which offers they refused', () => {
         expect(computeDirectorSendRates(createCapture()).overloadedNacks).toEqual({
-            total: 3,
-            series: [1, 2],
-            refusedOffers: { event: 1, snapshot: 0, heartbeat: 1 }
+            total: 4,
+            series: [2, 2],
+            refusedOffers: { event: 1, snapshot: 0, heartbeat: 1, live: 1 }
         });
     });
 
@@ -143,16 +180,18 @@ describe('computeDirectorSendRates', () => {
             event: { onRtc: 2, onWs: 2, either: 3, share: 1, eitherByOfferSecond: [2, 1] },
             heartbeat: { onRtc: 0, onWs: 2, either: 2, share: 1 },
             snapshot: { onRtc: 1, onWs: 0, either: 1, share: 1 },
+            live: { onRtc: 3, onWs: 1, either: 4, share: 1, eitherByOfferSecond: [2, 2] },
             // Window start to h1 is 70 ms, h1 to h2 1,450 ms, h2 to window end 480 ms.
             longestHeartbeatGapMs: 1_450,
             freshness: { samples: 2, staleSamples: 1, maxHeartbeatAgeMs: 10_500 }
         });
-        // e3 arrives inside the grace; e2 arrives after it.
+        // e3 and l4 arrive inside the grace; e2 arrives after it.
         expect(second).toMatchObject({
             pageIndex: 2,
             event: { onRtc: 1, onWs: 1, either: 2, share: 2 / 3, eitherByOfferSecond: [1, 1] },
             heartbeat: { either: 1, share: 0.5 },
             snapshot: { either: 0, share: 0 },
+            live: { onRtc: 1, onWs: 1, either: 2, share: 0.5, eitherByOfferSecond: [1, 1] },
             longestHeartbeatGapMs: 1_920,
             freshness: { samples: 1, staleSamples: 0, maxHeartbeatAgeMs: undefined }
         });
@@ -168,8 +207,8 @@ describe('computeDirectorSendRates', () => {
 
     it('reports the bytes a second leaving the director on each carrier, a game lane’s frames once', () => {
         expect(computeDirectorSendRates(createCapture()).directorBytesPerSecond).toEqual({
-            // rtc: e1 twice, e3 and s1; ws: e2, h1 and h2.
-            directorMessages: { rtc: 300, ws: 110 },
+            // rtc: e1 twice, e3, s1, l1 twice, l3 and l4; ws: e2, h1, h2 and l2.
+            directorMessages: { rtc: 700, ws: 230 },
             allFrames: { rtc: 3_000, ws: 400 }
         });
     });

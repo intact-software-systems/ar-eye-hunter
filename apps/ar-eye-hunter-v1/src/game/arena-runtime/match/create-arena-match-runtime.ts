@@ -16,6 +16,7 @@ import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts'
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
 import { acceptArenaMatchInput } from './acceptance/accept-arena-match-input.ts';
 import { acceptArenaMatchIntent } from './acceptance/accept-arena-match-intent.ts';
+import type { ArenaAcceptedPose } from './to-arena-director-pose-frame.ts';
 
 export interface ArenaMatchRuntimeInput
     extends
@@ -41,6 +42,7 @@ export function createArenaMatchRuntime(
     roomId: string
 ): ArenaRallarGameMatchHandle {
     const isCurrent = () => input.isCurrentNetworkGeneration(generation);
+    const acceptedPoses = new Map<string, ArenaAcceptedPose>();
     return createArenaRallarGameMatch({
         rallar,
         roomId,
@@ -50,13 +52,16 @@ export function createArenaMatchRuntime(
                 input.acceptMotionMessage(envelope.senderId, envelope.payload, isCurrent);
             }
         },
-        onInput: (envelope) => acceptArenaMatchInput(input, generation, envelope),
+        onInput: (envelope) => acceptArenaMatchInput({ input, generation, acceptedPoses }, envelope),
         onIntent: (envelope) => acceptArenaMatchIntent(input, generation, envelope),
         onEvent: (envelope) => {
-            if (
-                isCurrent() && (envelope.payload.kind !== 'director-player-state' ||
-                    isCurrentArenaPlayerSession(envelope.payload.pose.sessionId, input.nowMs()))
-            ) {
+            if (isCurrent() && envelope.payload.kind !== 'director-pose-frame') {
+                input.acceptDirectorOutput(envelope.payload, isCurrent);
+            }
+        },
+        onLive: (envelope) => {
+            // The handler's type names the pose frame; the match passes the director's payload on unchecked.
+            if (isCurrent() && envelope.payload.kind === 'director-pose-frame') {
                 input.acceptDirectorOutput(envelope.payload, isCurrent);
             }
         },

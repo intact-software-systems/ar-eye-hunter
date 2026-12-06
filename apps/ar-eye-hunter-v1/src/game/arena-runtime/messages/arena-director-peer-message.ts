@@ -4,7 +4,14 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import { hydrateArenaSnapshot, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
-import type { GameRealtimeMessage, RemotePlayer, RemoteShot } from '../../arena-contracts.ts';
+import type {
+    ArenaDirectorPoseFrame,
+    GameRealtimeMessage,
+    RemotePlayer,
+    RemoteShot
+} from '../../arena-contracts.ts';
+import { isCurrentArenaPlayerSession } from '../arena-participation.ts';
+import { isNewerThanHeld, toRemotePlayersWithNewerPoses } from '../state/to-remote-players-with-newer-poses.ts';
 import { toValidatedPlayerPose } from '../state/to-validated-player-pose.ts';
 
 interface ArenaShotProjectionInput {
@@ -28,43 +35,11 @@ export function acceptArenaDirectorPeerMessage(
     if (!isCurrent()) {
         return false;
     }
-    const nowEpochMs = input.nowMs();
-    const currentSessionId = input.sessionRef.current?.sessionId;
-    if (message.kind === 'director-player-state') {
-        const pose = toValidatedPlayerPose(message.pose);
-        if (pose.sessionId === currentSessionId) {
-            return true;
-        }
-        input.setRemotePlayers((previous) => {
-            if (!isCurrent()) {
-                return previous;
-            }
-            const next = new Map(previous);
-            const existing = next.get(pose.sessionId);
-            if (existing && existing.pose.seq > pose.seq) {
-                return previous;
-            }
-            next.set(pose.sessionId, { pose, lastSeenEpochMs: nowEpochMs });
-            return next;
-        });
-        input.setArenaSnapshot((previous) => {
-            if (!isCurrent() || !previous) {
-                return previous;
-            }
-            const next = toArenaSnapshot(
-                upsertPlayerPose(hydrateArenaSnapshot(previous), pose, nowEpochMs),
-                previous.roomId ?? input.roomIdRef.current,
-                nowEpochMs
-            );
-            input.arenaSnapshotRef.current = next;
-            return next;
-        });
+    if (message.kind === 'director-pose-frame') {
+        acceptArenaDirectorPoseFrame(input, message, isCurrent);
         return true;
     }
-    if (acceptArenaDirectorShot(input, message, isCurrent)) {
-        return true;
-    }
-    return false;
+    return acceptArenaDirectorShot(input, message, isCurrent);
 }
 
 export function acceptArenaDirectorShot(
@@ -108,4 +83,42 @@ export function acceptArenaDirectorShot(
         return true;
     }
     return false;
+}
+
+function acceptArenaDirectorPoseFrame(
+    input: ArenaDirectorPeerMessageInput,
+    frame: ArenaDirectorPoseFrame,
+    isCurrent: () => boolean
+): void {
+    const nowEpochMs = input.nowMs();
+    const currentSessionId = input.sessionRef.current?.sessionId;
+    const poses = frame.poses
+        .filter((pose) =>
+            pose.sessionId !== currentSessionId && isCurrentArenaPlayerSession(pose.sessionId, nowEpochMs)
+        )
+        .map((pose) => toValidatedPlayerPose(pose));
+    if (poses.length === 0) {
+        return;
+    }
+    input.setRemotePlayers((previous) =>
+        isCurrent() ? toRemotePlayersWithNewerPoses(previous, poses, nowEpochMs) : previous
+    );
+    input.setArenaSnapshot((previous) => {
+        if (!isCurrent() || !previous) {
+            return previous;
+        }
+        const newer = poses.filter((pose) =>
+            isNewerThanHeld(previous.players.find((player) => player.sessionId === pose.sessionId)?.seq, pose.seq)
+        );
+        if (newer.length === 0) {
+            return previous;
+        }
+        const next = toArenaSnapshot(
+            newer.reduce((state, pose) => upsertPlayerPose(state, pose, nowEpochMs), hydrateArenaSnapshot(previous)),
+            previous.roomId ?? input.roomIdRef.current,
+            nowEpochMs
+        );
+        input.arenaSnapshotRef.current = next;
+        return next;
+    });
 }
