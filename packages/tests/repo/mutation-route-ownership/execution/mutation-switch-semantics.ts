@@ -1,5 +1,5 @@
 import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
-import { asMutationAstNodes as asNodes, type MutationAstValue } from '../mutation-ast.ts';
+import { asMutationAstNodes, type MutationAstValue } from '../mutation-ast.ts';
 import { resolveStaticValues, type StaticLiteral, type StaticPrimitive } from './mutation-static-semantics.ts';
 
 export interface SwitchEntryResolution {
@@ -12,7 +12,7 @@ export function resolveSwitchEntries(
     rawCases: MutationAstValue,
     lexical?: MutationBoundaryLexicalValues
 ): SwitchEntryResolution {
-    const cases = asNodes(rawCases);
+    const cases = asMutationAstNodes(rawCases);
     const exact = exactStaticValue(discriminant, lexical);
     if (exact.found) {
         const matchingIndex = cases.findIndex((candidate) => candidate.test && staticValueEquals(candidate.test, exact.value, lexical));

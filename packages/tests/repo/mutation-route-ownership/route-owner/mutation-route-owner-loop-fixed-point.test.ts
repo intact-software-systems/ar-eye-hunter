@@ -11,9 +11,9 @@ import {
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
 import {
-    asMutationAstNode as asNode,
+    asMutationAstNode,
     decodeMutationAstNode,
-    type MutationAstNode as AstNode
+    type MutationAstNode
 } from '../mutation-ast.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { readGroupOwnerAnchors } from './mutation-route-owner-anchors.ts';
@@ -212,7 +212,7 @@ describe('Mutation route owner loop fixed-point contracts', () => {
     it('does not coalesce different lexical candidate multisets', () => {
         const program = decodeMutationAstNode(parse('let active = true;', { sourceType: 'module' }).program)!;
         const lexical = createMutationBoundaryLexicalValues(program);
-        const exactTrue: AstNode = { type: 'BooleanLiteral', value: true };
+        const exactTrue: MutationAstNode = { type: 'BooleanLiteral', value: true };
         const left = withMutationBoundaryLexicalOverrides(
             lexical,
             new Map([['binding:test', { values: [exactTrue, exactTrue], unresolved: false }]])
@@ -249,7 +249,7 @@ function executeSource(body: string): Readonly<{
             { sourceType: 'module', plugins: ['typescript'] }
         ).program
     )!;
-    const root = (program.body as readonly AstNode[])[0]!;
+    const root = (program.body as readonly MutationAstNode[])[0]!;
     const calls: string[] = [];
     const paths = executeMutationPaths(
         root,
@@ -264,14 +264,14 @@ function executeSource(body: string): Readonly<{
             statesEqual: (left, right) => mutationBoundaryLexicalValuesEqual(left.lexical, right.lexical),
             visit: (node, state) => {
                 if (node.type === 'CallExpression') {
-                    const callee = asNode(node.callee);
+                    const callee = asMutationAstNode(node.callee);
                     if (callee?.type === 'Identifier' && typeof callee.name === 'string') {
                         calls.push(callee.name);
                     }
                 }
                 return state;
             },
-            writeLexical: (node: AstNode, state: SourceExecutionState) => ({
+            writeLexical: (node: MutationAstNode, state: SourceExecutionState) => ({
                 lexical: withExecutedMutationBoundaryLexicalWrite(state.lexical, node)
             })
         }

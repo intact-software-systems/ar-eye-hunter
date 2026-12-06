@@ -1,5 +1,5 @@
-import { asMutationAstNode as asNode, type MutationAstNode as AstNode } from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression as unwrap } from '../capabilities/mutation-boundary-capability-ast.ts';
+import { asMutationAstNode, type MutationAstNode } from '../../mutation-ast.ts';
+import { unwrapCapabilityExpression } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { MutationBoundaryLexicalValues } from './mutation-boundary-lexical-values.ts';
 
 export interface InvocationPositionContext {
@@ -9,7 +9,7 @@ export interface InvocationPositionContext {
 }
 
 export function readInvocationCallablePosition(
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     position: number,
     context: InvocationPositionContext
 ): number {
@@ -23,13 +23,13 @@ export function readInvocationCallablePosition(
         : position;
 }
 
-function rootIdentifier(value: AstNode | undefined): AstNode | undefined {
-    const node = unwrap(value);
+function rootIdentifier(value: MutationAstNode | undefined): MutationAstNode | undefined {
+    const node = unwrapCapabilityExpression(value);
     if (node?.type === 'Identifier') {
         return node;
     }
     if (node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression') {
-        return rootIdentifier(asNode(node.object));
+        return rootIdentifier(asMutationAstNode(node.object));
     }
     return undefined;
 }

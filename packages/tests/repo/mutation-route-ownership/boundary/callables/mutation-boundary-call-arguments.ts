@@ -1,11 +1,11 @@
 import { evaluateStaticTruth, resolveStaticValues } from '../../execution/mutation-static-semantics.ts';
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
+    asMutationAstNode,
+    asMutationAstNodes,
     readMutationAstSlots,
-    type MutationAstNode as AstNode
+    type MutationAstNode
 } from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression as unwrap } from '../capabilities/mutation-boundary-capability-ast.ts';
+import { unwrapCapabilityExpression } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import {
     absentArgumentSlot,
@@ -33,7 +33,7 @@ export interface ResolvedInvocationArguments {
 type ArgumentSequence = ResolvedInvocationArguments;
 
 export function resolveInvocationArguments(
-    call: AstNode,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): ResolvedInvocationArguments {
@@ -48,8 +48,8 @@ export function resolveInvocationArguments(
 
 export function resolveArgumentSlot(
     slot: InvocationArgumentSlot | undefined,
-    parameter: AstNode,
-    call: AstNode,
+    parameter: MutationAstNode,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): CallableResolution {
@@ -70,35 +70,35 @@ export function resolveArgumentSlot(
 }
 
 export function resolveDefaultParameter(
-    parameter: AstNode,
-    call: AstNode,
+    parameter: MutationAstNode,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): CallableResolution {
-    const value = parameter.type === 'AssignmentPattern' ? asNode(parameter.right) : undefined;
+    const value = parameter.type === 'AssignmentPattern' ? asMutationAstNode(parameter.right) : undefined;
     return resolveCallable(value, readPosition(call), context, new Set(resolving));
 }
 
 export function unwrapCallableParameter(
-    parameter: AstNode
-): AstNode | undefined {
+    parameter: MutationAstNode
+): MutationAstNode | undefined {
     if (parameter.type === 'AssignmentPattern') {
-        return asNode(parameter.left);
+        return asMutationAstNode(parameter.left);
     }
     if (parameter.type === 'RestElement') {
-        return asNode(parameter.argument);
+        return asMutationAstNode(parameter.argument);
     }
     if (parameter.type === 'TSParameterProperty') {
-        return unwrapCallableParameter(asNode(parameter.parameter) ?? parameter);
+        return unwrapCallableParameter(asMutationAstNode(parameter.parameter) ?? parameter);
     }
     return parameter;
 }
 
 export function readCallFamily(
-    call: AstNode,
+    call: MutationAstNode,
     access: CapabilityFlowAccess
 ): 'apply' | 'bind' | 'call' | 'direct' {
-    const callee = unwrap(asNode(call.callee));
+    const callee = unwrapCapabilityExpression(asMutationAstNode(call.callee));
     if (
         callee?.type !== 'MemberExpression' &&
         callee?.type !== 'OptionalMemberExpression'
@@ -110,8 +110,8 @@ export function readCallFamily(
 }
 
 function resolveDirectArguments(
-    values: readonly (AstNode | undefined)[],
-    call: AstNode,
+    values: readonly (MutationAstNode | undefined)[],
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): ArgumentSequence {
@@ -120,7 +120,7 @@ function resolveDirectArguments(
     for (const value of values) {
         if (value?.type === 'SpreadElement') {
             const spread = resolveArgumentSequence(
-                asNode(value.argument),
+                asMutationAstNode(value.argument),
                 call,
                 context,
                 new Set(resolving)
@@ -135,12 +135,12 @@ function resolveDirectArguments(
 }
 
 function resolveArgumentSequence(
-    value: AstNode | undefined,
-    call: AstNode,
+    value: MutationAstNode | undefined,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): ArgumentSequence {
-    const node = unwrap(value);
+    const node = unwrapCapabilityExpression(value);
     if (!node) {
         return { slots: [], unresolved: true };
     }
@@ -172,26 +172,26 @@ function resolveArgumentSequence(
         const truth = evaluateStaticTruth(node.test, context.access.lexical);
         if (truth !== undefined) {
             return resolveArgumentSequence(
-                asNode(truth ? node.consequent : node.alternate),
+                asMutationAstNode(truth ? node.consequent : node.alternate),
                 call,
                 context,
                 resolving
             );
         }
         return mergeArgumentSequences([
-            resolveArgumentSequence(asNode(node.consequent), call, context, new Set(resolving)),
-            resolveArgumentSequence(asNode(node.alternate), call, context, new Set(resolving))
+            resolveArgumentSequence(asMutationAstNode(node.consequent), call, context, new Set(resolving)),
+            resolveArgumentSequence(asMutationAstNode(node.alternate), call, context, new Set(resolving))
         ]);
     }
     if (node.type === 'SequenceExpression') {
-        return resolveArgumentSequence(asNodes(node.expressions).at(-1), call, context, resolving);
+        return resolveArgumentSequence(asMutationAstNodes(node.expressions).at(-1), call, context, resolving);
     }
     return resolveStoredSequence(node, call, context, resolving);
 }
 
 function resolveStoredSequence(
-    node: AstNode,
-    call: AstNode,
+    node: MutationAstNode,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): ArgumentSequence {
@@ -243,8 +243,8 @@ function mergeCallableArgumentSlots(
 }
 
 function resolveArgumentValue(
-    value: AstNode | undefined,
-    call: AstNode,
+    value: MutationAstNode | undefined,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): InvocationArgumentSlot {
@@ -263,6 +263,6 @@ function resolveArgumentValue(
     );
 }
 
-function readPosition(node: AstNode): number {
+function readPosition(node: MutationAstNode): number {
     return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
 }

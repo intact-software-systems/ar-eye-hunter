@@ -1,10 +1,10 @@
 import path from 'node:path';
 
 import {
-    asTypedMutationAstNode as asNode,
-    asTypedMutationAstNodes as asNodes,
-    readMutationAstName as getName,
-    readMutationAstString as getString,
+    asTypedMutationAstNode,
+    asTypedMutationAstNodes,
+    readMutationAstName,
+    readMutationAstString,
     type MutationAstNode
 } from '../mutation-ast.ts';
 import { resolveModuleString } from './mutation-routing-call-graph.ts';
@@ -103,7 +103,7 @@ export function hasExactGroupRegistrationRoot({
     if (parameters.length !== 2 || parameters.some((name) => !name)) {
         return false;
     }
-    const statements = getBlockStatements(asNode(root.body)).filter((statement) => !isInertStatement(statement));
+    const statements = getBlockStatements(asTypedMutationAstNode(root.body)).filter((statement) => !isInertStatement(statement));
     const authorization = findAuthorizationBinding(program, statements[0], parameters[1]!);
     if (!authorization) {
         return false;
@@ -195,8 +195,8 @@ function findInlineFamilyHandler(input: InlineFamilyHandlerInput): MutationAstNo
 function collectInlineRegistrations(program: MutationAstNode, owner: MutationAstNode): readonly DirectRouteRegistration[] | undefined {
     const registrations: DirectRouteRegistration[] = [];
     const bindings: MutationAstNode[] = [];
-    for (const statement of getBlockStatements(asNode(owner.body))) {
-        const scopedProgram = { ...program, body: [...bindings, ...asNodes(program.body)] };
+    for (const statement of getBlockStatements(asTypedMutationAstNode(owner.body))) {
+        const scopedProgram = { ...program, body: [...bindings, ...asTypedMutationAstNodes(program.body)] };
         if (isInertStatement(statement) || isStaticStringBinding(scopedProgram, statement)) {
             bindings.unshift(statement);
             continue;
@@ -212,8 +212,9 @@ function collectInlineRegistrations(program: MutationAstNode, owner: MutationAst
 
 function isStaticStringBinding(program: MutationAstNode, statement: MutationAstNode): boolean {
     return statement.type === 'VariableDeclaration' && statement.kind === 'const' &&
-        asNodes(statement.declarations).every((declaration) =>
-            asNode(declaration.id)?.type === 'Identifier' && resolveModuleString(program, asNode(declaration.init)) !== undefined
+        asTypedMutationAstNodes(statement.declarations).every((declaration) =>
+            asTypedMutationAstNode(declaration.id)?.type === 'Identifier' &&
+            resolveModuleString(program, asTypedMutationAstNode(declaration.init)) !== undefined
         );
 }
 
@@ -225,18 +226,18 @@ function toInlineRegistration(
     if (statement.type !== 'ExpressionStatement') {
         return undefined;
     }
-    const call = asNode(statement.expression);
-    const callee = asNode(call?.callee);
+    const call = asTypedMutationAstNode(statement.expression);
+    const callee = asTypedMutationAstNode(call?.callee);
     if (
         call?.type !== 'CallExpression' || callee?.type !== 'MemberExpression' || callee.computed ||
-        getName(asNode(callee.object)) !== toParameterNames(owner)[0] || asNodes(call.arguments).length !== 2
+        readMutationAstName(asTypedMutationAstNode(callee.object)) !== toParameterNames(owner)[0] || asTypedMutationAstNodes(call.arguments).length !== 2
     ) {
         return undefined;
     }
-    const handler = resolveDirectHandler(program, asNodes(call.arguments)[1], toParameterNames(owner).slice(1));
-    const routePath = resolveModuleString(program, asNodes(call.arguments)[0]);
-    const method = getName(asNode(callee.property));
-    const ownerName = getName(asNode(owner.id));
+    const handler = resolveDirectHandler(program, asTypedMutationAstNodes(call.arguments)[1], toParameterNames(owner).slice(1));
+    const routePath = resolveModuleString(program, asTypedMutationAstNodes(call.arguments)[0]);
+    const method = readMutationAstName(asTypedMutationAstNode(callee.property));
+    const ownerName = readMutationAstName(asTypedMutationAstNode(owner.id));
     return handler && routePath && method && ownerName ? { handler, method, ownerName, routePath } : undefined;
 }
 
@@ -245,20 +246,20 @@ function findNamedImportBinding(
     expectedName: string,
     expectedSourcePath: string
 ): string | undefined {
-    const bindings = asNodes(program.body).flatMap((statement) => {
+    const bindings = asTypedMutationAstNodes(program.body).flatMap((statement) => {
         if (statement.type !== 'ImportDeclaration') {
             return [];
         }
-        const sourcePath = getString(asNode(statement.source));
-        return asNodes(statement.specifiers)
-            .filter((specifier) => getName(asNode(specifier.imported)) === expectedName && sourcePath === expectedSourcePath)
+        const sourcePath = readMutationAstString(asTypedMutationAstNode(statement.source));
+        return asTypedMutationAstNodes(statement.specifiers)
+            .filter((specifier) => readMutationAstName(asTypedMutationAstNode(specifier.imported)) === expectedName && sourcePath === expectedSourcePath)
             .map((specifier) => ({ sourcePath, specifier }));
     });
     if (bindings.length !== 1) {
         return undefined;
     }
     const binding = bindings[0]!;
-    return binding.specifier.type === 'ImportSpecifier' ? getName(asNode(binding.specifier.local)) : undefined;
+    return binding.specifier.type === 'ImportSpecifier' ? readMutationAstName(asTypedMutationAstNode(binding.specifier.local)) : undefined;
 }
 
 function relativeImportPath(rootSourcePath: string, familySourcePath: string): string {
@@ -268,26 +269,26 @@ function relativeImportPath(rootSourcePath: string, familySourcePath: string): s
 
 function collectDirectFamilyOwnerCalls(owner: MutationAstNode): readonly DirectOwnerCall[] | undefined {
     const calledOwners: DirectOwnerCall[] = [];
-    for (const statement of getBlockStatements(asNode(owner.body))) {
+    for (const statement of getBlockStatements(asTypedMutationAstNode(owner.body))) {
         if (isInertStatement(statement)) {
             continue;
         }
         if (statement.type !== 'ExpressionStatement') {
             return undefined;
         }
-        const call = asNode(statement.expression);
+        const call = asTypedMutationAstNode(statement.expression);
         if (call?.type !== 'CallExpression') {
             return undefined;
         }
-        const callee = asNode(call.callee);
+        const callee = asTypedMutationAstNode(call.callee);
         if (callee?.type !== 'Identifier') {
             return undefined;
         }
-        const argumentNames = asNodes(call.arguments).map(getName);
+        const argumentNames = asTypedMutationAstNodes(call.arguments).map(readMutationAstName);
         if (argumentNames.some((name) => !name)) {
             return undefined;
         }
-        calledOwners.push({ argumentNames, ownerName: getName(callee) });
+        calledOwners.push({ argumentNames, ownerName: readMutationAstName(callee) });
     }
     return calledOwners.length > 0 ? calledOwners : undefined;
 }
@@ -315,13 +316,13 @@ function findAuthorizationBinding(program: MutationAstNode, statement: MutationA
     if (statement?.type !== 'VariableDeclaration' || statement.kind !== 'const') {
         return undefined;
     }
-    const declarations = asNodes(statement.declarations);
+    const declarations = asTypedMutationAstNodes(statement.declarations);
     if (declarations.length !== 1) {
         return undefined;
     }
     const factory = findNamedImportBinding(program, 'createGroupStateRouteAuthorization', './group-state-route-authorization.ts');
-    const call = asNode(declarations[0]?.init);
-    return factory && isExactCall(call, factory, [dependencyName]) ? getName(asNode(declarations[0]?.id)) : undefined;
+    const call = asTypedMutationAstNode(declarations[0]?.init);
+    return factory && isExactCall(call, factory, [dependencyName]) ? readMutationAstName(asTypedMutationAstNode(declarations[0]?.id)) : undefined;
 }
 
 function isInertStatement(statement: MutationAstNode): boolean {
@@ -331,9 +332,9 @@ function isInertStatement(statement: MutationAstNode): boolean {
     if (statement.type !== 'VariableDeclaration' || statement.kind !== 'const') {
         return false;
     }
-    return asNodes(statement.declarations).every((declaration) => {
-        const value = asNode(declaration.init);
-        return asNode(declaration.id)?.type === 'Identifier' && value !== undefined &&
+    return asTypedMutationAstNodes(statement.declarations).every((declaration) => {
+        const value = asTypedMutationAstNode(declaration.init);
+        return asTypedMutationAstNode(declaration.id)?.type === 'Identifier' && value !== undefined &&
             ['StringLiteral', 'NumericLiteral', 'BooleanLiteral', 'NullLiteral'].includes(value.type);
     });
 }
@@ -345,7 +346,7 @@ function isExactDirectCall(
 ): boolean {
     return (
         statement?.type === 'ExpressionStatement' &&
-        isExactCall(asNode(statement.expression), callName, argumentNames)
+        isExactCall(asTypedMutationAstNode(statement.expression), callName, argumentNames)
     );
 }
 
@@ -356,9 +357,9 @@ function isExactCall(
 ): boolean {
     return (
         call?.type === 'CallExpression' &&
-        asNode(call.callee)?.type === 'Identifier' &&
-        getName(asNode(call.callee)) === callName &&
-        sameNames(asNodes(call.arguments).map(getName), argumentNames)
+        asTypedMutationAstNode(call.callee)?.type === 'Identifier' &&
+        readMutationAstName(asTypedMutationAstNode(call.callee)) === callName &&
+        sameNames(asTypedMutationAstNodes(call.arguments).map(readMutationAstName), argumentNames)
     );
 }
 
@@ -368,9 +369,9 @@ function expectedFamilyParameterCount(familyOwnerName: string): number | undefin
 }
 
 function toParameterNames(owner: MutationAstNode): readonly string[] {
-    return asNodes(owner.params).map((parameter) => {
-        const binding = parameter.type === 'AssignmentPattern' ? asNode(parameter.left) : parameter;
-        return getName(binding);
+    return asTypedMutationAstNodes(owner.params).map((parameter) => {
+        const binding = parameter.type === 'AssignmentPattern' ? asTypedMutationAstNode(parameter.left) : parameter;
+        return readMutationAstName(binding);
     });
 }
 
@@ -381,7 +382,7 @@ function sameNames(actual: readonly string[], expected: readonly string[]): bool
 }
 
 function collectDirectRegistrations(program: MutationAstNode): readonly DirectRouteRegistration[] {
-    return asNodes(program.body)
+    return asTypedMutationAstNodes(program.body)
         .map(toTopLevelDeclaration)
         .filter((node): node is MutationAstNode => node?.type === 'FunctionDeclaration')
         .map((owner) => findDirectRegistration(program, owner))
@@ -392,7 +393,7 @@ function findDirectRegistration(
     program: MutationAstNode,
     owner: MutationAstNode
 ): DirectRouteRegistration | undefined {
-    const statements = getBlockStatements(asNode(owner.body)).filter((statement) => !isInertStatement(statement));
+    const statements = getBlockStatements(asTypedMutationAstNode(owner.body)).filter((statement) => !isInertStatement(statement));
     if (statements.length !== 1 || statements[0]?.type !== 'ExpressionStatement') {
         return undefined;
     }
@@ -408,7 +409,7 @@ function resolveDirectHandler(
         return undefined;
     }
     if (handler.type === 'Identifier') {
-        const targets = findTopLevelFunctions(program, getName(handler));
+        const targets = findTopLevelFunctions(program, readMutationAstName(handler));
         return targets.length === 1 ? targets[0] : undefined;
     }
     if (handler.type !== 'ArrowFunctionExpression' && handler.type !== 'FunctionExpression') {
@@ -418,23 +419,23 @@ function resolveDirectHandler(
     if (!call) {
         return handler;
     }
-    const callee = asNode(call.callee);
+    const callee = asTypedMutationAstNode(call.callee);
     if (callee?.type !== 'Identifier') {
         return undefined;
     }
-    const targets = findTopLevelFunctions(program, getName(callee));
+    const targets = findTopLevelFunctions(program, readMutationAstName(callee));
     if (targets.length !== 1) {
         return undefined;
     }
     const target = targets[0]!;
-    return sameNames(asNodes(call.arguments).map(getName), [...toParameterNames(handler), ...capturedParameters]) &&
-            asNodes(call.arguments).length === toParameterNames(target).length
+    return sameNames(asTypedMutationAstNodes(call.arguments).map(readMutationAstName), [...toParameterNames(handler), ...capturedParameters]) &&
+            asTypedMutationAstNodes(call.arguments).length === toParameterNames(target).length
         ? target
         : undefined;
 }
 
 function findDirectWrapperCall(handler: MutationAstNode): MutationAstNode | undefined {
-    const body = asNode(handler.body);
+    const body = asTypedMutationAstNode(handler.body);
     if (body?.type === 'CallExpression') {
         return body;
     }
@@ -442,31 +443,31 @@ function findDirectWrapperCall(handler: MutationAstNode): MutationAstNode | unde
     if (statements.length !== 1 || statements[0]?.type !== 'ReturnStatement') {
         return undefined;
     }
-    const returned = asNode(statements[0].argument);
+    const returned = asTypedMutationAstNode(statements[0].argument);
     return returned?.type === 'CallExpression' ? returned : undefined;
 }
 
 function findExportedFunctions(program: MutationAstNode, name: string): readonly MutationAstNode[] {
-    return asNodes(program.body)
+    return asTypedMutationAstNodes(program.body)
         .filter((statement) => statement.type === 'ExportNamedDeclaration')
-        .map((statement) => asNode(statement.declaration))
+        .map((statement) => asTypedMutationAstNode(statement.declaration))
         .filter(
-            (node): node is MutationAstNode => node?.type === 'FunctionDeclaration' && getName(asNode(node.id)) === name
+            (node): node is MutationAstNode => node?.type === 'FunctionDeclaration' && readMutationAstName(asTypedMutationAstNode(node.id)) === name
         );
 }
 
 function findTopLevelFunctions(program: MutationAstNode, name: string): readonly MutationAstNode[] {
-    return asNodes(program.body)
+    return asTypedMutationAstNodes(program.body)
         .map(toTopLevelDeclaration)
         .filter(
-            (node): node is MutationAstNode => node?.type === 'FunctionDeclaration' && getName(asNode(node.id)) === name
+            (node): node is MutationAstNode => node?.type === 'FunctionDeclaration' && readMutationAstName(asTypedMutationAstNode(node.id)) === name
         );
 }
 
 function toTopLevelDeclaration(statement: MutationAstNode): MutationAstNode | undefined {
-    return statement.type === 'ExportNamedDeclaration' ? asNode(statement.declaration) : statement;
+    return statement.type === 'ExportNamedDeclaration' ? asTypedMutationAstNode(statement.declaration) : statement;
 }
 
 function getBlockStatements(block: MutationAstNode | undefined): readonly MutationAstNode[] {
-    return block?.type === 'BlockStatement' ? asNodes(block.body) : [];
+    return block?.type === 'BlockStatement' ? asTypedMutationAstNodes(block.body) : [];
 }

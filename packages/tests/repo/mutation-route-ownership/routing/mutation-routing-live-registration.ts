@@ -1,9 +1,9 @@
 import { createMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
-    readMutationAstName as readName,
-    type MutationAstNode as AstNode
+    asMutationAstNode,
+    asMutationAstNodes,
+    readMutationAstName,
+    type MutationAstNode
 } from '../mutation-ast.ts';
 import { findAstNode } from './mutation-routing-call-graph.ts';
 import { readInvocationLexicalPaths } from './mutation-routing-invocation-lexical.ts';
@@ -30,10 +30,10 @@ import {
 export type { MutationRoutingProgramLoader } from './mutation-routing-lexical-evaluation.ts';
 
 export function hasLiveAppInboxRegistration(
-    program: AstNode,
+    program: MutationAstNode,
     filePath: string,
-    call: AstNode,
-    typeArgument: AstNode,
+    call: MutationAstNode,
+    typeArgument: MutationAstNode,
     expectedType: string,
     loadProgram: MutationRoutingProgramLoader
 ): boolean {
@@ -41,7 +41,7 @@ export function hasLiveAppInboxRegistration(
         return false;
     }
     const lexical = createMutationBoundaryLexicalValues(program);
-    const binding = readName(typeArgument);
+    const binding = readMutationAstName(typeArgument);
     const loop = findAstNode(
         program,
         (node) =>
@@ -57,7 +57,7 @@ export function hasLiveAppInboxRegistration(
                     mergeTypes(
                         invocationLexicals.map((invocationLexical) =>
                             evaluateTypes(
-                                asNode(loop.right),
+                                asMutationAstNode(loop.right),
                                 program,
                                 filePath,
                                 loadProgram,
@@ -73,23 +73,23 @@ export function hasLiveAppInboxRegistration(
     const iteration = findAstNode(program, (node) => {
         if (
             node.type !== 'CallExpression' ||
-            readMemberName(asNode(node.callee)) !== 'forEach'
+            readMemberName(asMutationAstNode(node.callee)) !== 'forEach'
         ) {
             return false;
         }
-        return asNodes(node.arguments).some(
+        return asMutationAstNodes(node.arguments).some(
             (argument) =>
                 isFunction(argument) &&
-                readBoundNames(asNodes(argument.params)[0]).has(binding) &&
+                readBoundNames(asMutationAstNodes(argument.params)[0]).has(binding) &&
                 containsNode(argument.body, call)
         );
     });
-    const callee = asNode(iteration?.callee);
+    const callee = asMutationAstNode(iteration?.callee);
     return (
         !!callee &&
         hasKnownType(
             evaluateTypes(
-                asNode(callee.object),
+                asMutationAstNode(callee.object),
                 program,
                 filePath,
                 loadProgram,
@@ -101,8 +101,8 @@ export function hasLiveAppInboxRegistration(
 }
 
 function evaluateTypes(
-    value: AstNode | undefined,
-    program: AstNode,
+    value: MutationAstNode | undefined,
+    program: MutationAstNode,
     filePath: string,
     loadProgram: MutationRoutingProgramLoader,
     lexical: MutationBoundaryLexicalValues,
@@ -118,8 +118,8 @@ function evaluateTypes(
         loadProgram,
         lexical,
         evaluate: (
-            candidate: AstNode | undefined,
-            nextProgram: AstNode,
+            candidate: MutationAstNode | undefined,
+            nextProgram: MutationAstNode,
             nextPath: string,
             nextLexical: MutationBoundaryLexicalValues,
             nextResolving: Set<string>
@@ -138,7 +138,7 @@ function evaluateTypes(
     }
     if (node.type === 'ArrayExpression' || node.type === 'TupleExpression') {
         return mergeTypes(
-            asNodes(node.elements).map((element) =>
+            asMutationAstNodes(node.elements).map((element) =>
                 evaluateTypes(
                     element,
                     program,
@@ -155,7 +155,7 @@ function evaluateTypes(
     }
     if (node.type === 'SpreadElement') {
         return evaluateTypes(
-            asNode(node.argument),
+            asMutationAstNode(node.argument),
             program,
             filePath,
             loadProgram,
@@ -173,14 +173,14 @@ function evaluateTypes(
         return evaluateLexicalMember(node, lexicalContext, resolving);
     }
     if (node.type === 'NewExpression') {
-        if (isProvenGlobalBuiltin(asNode(node.callee), 'Map', lexical)) {
+        if (isProvenGlobalBuiltin(asMutationAstNode(node.callee), 'Map', lexical)) {
             return UNKNOWN_REGISTRATION_TYPES;
         }
-        if (!isProvenGlobalBuiltin(asNode(node.callee), 'Set', lexical)) {
+        if (!isProvenGlobalBuiltin(asMutationAstNode(node.callee), 'Set', lexical)) {
             return UNKNOWN_REGISTRATION_TYPES;
         }
         return mergeTypes(
-            asNodes(node.arguments).map((argument) =>
+            asMutationAstNodes(node.arguments).map((argument) =>
                 evaluateTypes(
                     argument,
                     program,
@@ -193,10 +193,10 @@ function evaluateTypes(
         );
     }
     if (node.type === 'ConditionalExpression') {
-        const test = asNode(node.test);
+        const test = asMutationAstNode(node.test);
         if (test?.type === 'BooleanLiteral') {
             return evaluateTypes(
-                asNode(test.value === true ? node.consequent : node.alternate),
+                asMutationAstNode(test.value === true ? node.consequent : node.alternate),
                 program,
                 filePath,
                 loadProgram,
@@ -205,7 +205,7 @@ function evaluateTypes(
             );
         }
         const consequent = evaluateTypes(
-            asNode(node.consequent),
+            asMutationAstNode(node.consequent),
             program,
             filePath,
             loadProgram,
@@ -213,7 +213,7 @@ function evaluateTypes(
             resolving
         );
         const alternate = evaluateTypes(
-            asNode(node.alternate),
+            asMutationAstNode(node.alternate),
             program,
             filePath,
             loadProgram,
@@ -228,19 +228,19 @@ function evaluateTypes(
     ) {
         return UNKNOWN_REGISTRATION_TYPES;
     }
-    const callee = asNode(node.callee);
+    const callee = asMutationAstNode(node.callee);
     const method = readStaticCollectionMethod(callee, lexical) || readMemberName(callee);
     const collectionMethod = method &&
         ['filter', 'map', 'flatMap', 'values', 'keys', 'entries'].includes(method);
     const staticObjectCollection = ['values', 'keys', 'entries'].includes(method) &&
-        isProvenGlobalBuiltin(asNode(callee?.object), 'Object', lexical);
+        isProvenGlobalBuiltin(asMutationAstNode(callee?.object), 'Object', lexical);
     if (!collectionMethod) {
         return UNKNOWN_REGISTRATION_TYPES;
     }
     const source = collectionMethod && !staticObjectCollection
-        ? asNode(callee?.object)
-        : asNodes(node.arguments)[0];
-    const evaluateCollection = (candidate: AstNode | undefined) =>
+        ? asMutationAstNode(callee?.object)
+        : asMutationAstNodes(node.arguments)[0];
+    const evaluateCollection = (candidate: MutationAstNode | undefined) =>
         evaluateTypes(
             candidate,
             program,
@@ -261,7 +261,7 @@ function evaluateTypes(
     if (method === 'map' || method === 'flatMap') {
         const entriesProjection = evaluateMapEntriesProjection(
             source,
-            asNodes(node.arguments)[0],
+            asMutationAstNodes(node.arguments)[0],
             lexical,
             evaluateCollection
         );
@@ -282,8 +282,8 @@ function evaluateTypes(
         isStaticObjectEntries(source, lexical)
     ) {
         return evaluateObjectEntriesMap(
-            asNodes(source?.arguments)[0],
-            asNodes(node.arguments)[0],
+            asMutationAstNodes(source?.arguments)[0],
+            asMutationAstNodes(node.arguments)[0],
             evaluateCollection
         );
     }
@@ -293,14 +293,14 @@ function evaluateTypes(
     if (method === 'filter') {
         return filterRegistrationTypes(
             types,
-            asNodes(node.arguments)[0],
+            asMutationAstNodes(node.arguments)[0],
             evaluateCollection
         );
     }
     if (method === 'map' || method === 'flatMap') {
         return mapRegistrationTypes(
             types,
-            asNodes(node.arguments)[0],
+            asMutationAstNodes(node.arguments)[0],
             evaluateCollection
         );
     }

@@ -1,11 +1,11 @@
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 
 import {
-    asTypedMutationAstNode as asNode,
-    asTypedMutationAstNodes as asNodes,
+    asTypedMutationAstNode,
+    asTypedMutationAstNodes,
     MUTATION_AST_METADATA_KEYS,
-    readMutationAstName as readName,
-    readMutationAstString as readString,
+    readMutationAstName,
+    readMutationAstString,
     type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
@@ -208,11 +208,11 @@ function traceCrdtAdminCommandReservation(
     program: MutationAstNode,
     submission: MutationAstNode
 ): CrdtAdminCommandReservationTrace | undefined {
-    const reservationCall = unwrapExpression(asNodes(submission.arguments)[0]);
+    const reservationCall = unwrapExpression(asTypedMutationAstNodes(submission.arguments)[0]);
     if (!reservationCall || !isCallNamed(reservationCall, 'createCrdtAdminCommandReservation')) {
         return undefined;
     }
-    const reservationInputs = asNodes(reservationCall.arguments);
+    const reservationInputs = asTypedMutationAstNodes(reservationCall.arguments);
     const reservationInput = reservationInputs[0];
     const builders = findFunctionLikes(program, 'createCrdtAdminCommandReservation');
     const builder = builders[0];
@@ -244,11 +244,11 @@ function traceCrdtAdminCommandReservation(
 function readFunctionReturnObject(
     owner: MutationAstNode
 ): MutationAstNode | undefined {
-    const body = asNode(owner.body);
+    const body = asTypedMutationAstNode(owner.body);
     if (body?.type !== 'BlockStatement') {
         return undefined;
     }
-    const completion = readStatementListCompletion(asNodes(body.body));
+    const completion = readStatementListCompletion(asTypedMutationAstNodes(body.body));
     const returned = completion.kind === 'return'
         ? unwrapExpression(completion.value)
         : undefined;
@@ -262,13 +262,13 @@ function readObjectPropertyValue(
     if (object?.type !== 'ObjectExpression') {
         return undefined;
     }
-    const properties = asNodes(object.properties).filter(
-        (property) => !property.computed && readName(asNode(property.key)) === propertyName
+    const properties = asTypedMutationAstNodes(object.properties).filter(
+        (property) => !property.computed && readMutationAstName(asTypedMutationAstNode(property.key)) === propertyName
     );
     if (properties.length !== 1 || properties[0]?.type !== 'ObjectProperty') {
         return undefined;
     }
-    return asNode(properties[0].value);
+    return asTypedMutationAstNode(properties[0].value);
 }
 
 function readObjectFunctionProperty(
@@ -278,8 +278,8 @@ function readObjectFunctionProperty(
     if (object?.type !== 'ObjectExpression') {
         return undefined;
     }
-    const properties = asNodes(object.properties).filter(
-        (property) => !property.computed && readName(asNode(property.key)) === propertyName
+    const properties = asTypedMutationAstNodes(object.properties).filter(
+        (property) => !property.computed && readMutationAstName(asTypedMutationAstNode(property.key)) === propertyName
     );
     if (properties.length !== 1) {
         return undefined;
@@ -288,7 +288,7 @@ function readObjectFunctionProperty(
     if (property?.type === 'ObjectMethod') {
         return property;
     }
-    const value = property?.type === 'ObjectProperty' ? asNode(property.value) : undefined;
+    const value = property?.type === 'ObjectProperty' ? asTypedMutationAstNode(property.value) : undefined;
     return value && isFunctionNode(value) ? value : undefined;
 }
 
@@ -335,7 +335,7 @@ function readScopeBindings(
     if (scope.type === 'CatchClause') {
         appendPatternBinding({
             bindings,
-            pattern: asNode(scope.param),
+            pattern: asTypedMutationAstNode(scope.param),
             declarationStatement: scope,
             bindingName
         });
@@ -343,7 +343,7 @@ function readScopeBindings(
     if (scope.type === 'ClassDeclaration' || scope.type === 'ClassExpression') {
         appendPatternBinding({
             bindings,
-            pattern: asNode(scope.id),
+            pattern: asTypedMutationAstNode(scope.id),
             declarationStatement: scope,
             bindingName
         });
@@ -360,12 +360,12 @@ function appendFunctionBindings(
     if (scope.type === 'FunctionDeclaration' || scope.type === 'FunctionExpression') {
         appendPatternBinding({
             bindings,
-            pattern: asNode(scope.id),
+            pattern: asTypedMutationAstNode(scope.id),
             declarationStatement: scope,
             bindingName
         });
     }
-    for (const parameter of asNodes(scope.params)) {
+    for (const parameter of asTypedMutationAstNodes(scope.params)) {
         appendPatternBinding({
             bindings,
             pattern: parameter,
@@ -380,16 +380,16 @@ function appendDirectStatementBindings(
     scope: MutationAstNode,
     bindingName: string
 ): void {
-    for (const statement of asNodes(scope.body)) {
+    for (const statement of asTypedMutationAstNodes(scope.body)) {
         appendStatementBinding(bindings, statement, bindingName);
     }
-    const loopDeclaration = asNode(scope.init) ?? asNode(scope.left);
+    const loopDeclaration = asTypedMutationAstNode(scope.init) ?? asTypedMutationAstNode(scope.left);
     if (loopDeclaration?.type === 'VariableDeclaration') {
         appendVariableDeclarationBindings(bindings, loopDeclaration, bindingName);
     }
     if (scope.type === 'SwitchStatement') {
-        for (const caseNode of asNodes(scope.cases)) {
-            for (const statement of asNodes(caseNode.consequent)) {
+        for (const caseNode of asTypedMutationAstNodes(scope.cases)) {
+            for (const statement of asTypedMutationAstNodes(caseNode.consequent)) {
                 appendStatementBinding(bindings, statement, bindingName);
             }
         }
@@ -407,7 +407,7 @@ function appendStatementBinding(
     else if (statement.type === 'FunctionDeclaration' || statement.type === 'ClassDeclaration') {
         appendPatternBinding({
             bindings,
-            pattern: asNode(statement.id),
+            pattern: asTypedMutationAstNode(statement.id),
             declarationStatement: statement,
             bindingName
         });
@@ -419,8 +419,8 @@ function appendVariableDeclarationBindings(
     declarationStatement: MutationAstNode,
     bindingName: string
 ): void {
-    for (const declaration of asNodes(declarationStatement.declarations)) {
-        if (patternBindsName(asNode(declaration.id), bindingName)) {
+    for (const declaration of asTypedMutationAstNodes(declarationStatement.declarations)) {
+        if (patternBindsName(asTypedMutationAstNode(declaration.id), bindingName)) {
             bindings.push({ declaration, declarationStatement });
         }
     }
@@ -443,22 +443,22 @@ function patternBindsName(
         return false;
     }
     if (pattern.type === 'Identifier') {
-        return readName(pattern) === bindingName;
+        return readMutationAstName(pattern) === bindingName;
     }
     if (pattern.type === 'AssignmentPattern') {
-        return patternBindsName(asNode(pattern.left), bindingName);
+        return patternBindsName(asTypedMutationAstNode(pattern.left), bindingName);
     }
     if (pattern.type === 'RestElement' || pattern.type === 'TSParameterProperty') {
-        return patternBindsName(asNode(pattern.argument ?? pattern.parameter), bindingName);
+        return patternBindsName(asTypedMutationAstNode(pattern.argument ?? pattern.parameter), bindingName);
     }
     if (pattern.type === 'ObjectProperty') {
-        return patternBindsName(asNode(pattern.value), bindingName);
+        return patternBindsName(asTypedMutationAstNode(pattern.value), bindingName);
     }
     if (pattern.type === 'ObjectPattern') {
-        return asNodes(pattern.properties).some((property) => patternBindsName(property, bindingName));
+        return asTypedMutationAstNodes(pattern.properties).some((property) => patternBindsName(property, bindingName));
     }
     if (pattern.type === 'ArrayPattern') {
-        return asNodes(pattern.elements).some((element) => patternBindsName(element, bindingName));
+        return asTypedMutationAstNodes(pattern.elements).some((element) => patternBindsName(element, bindingName));
     }
     return false;
 }
@@ -503,8 +503,8 @@ function isImmutableSubmittedCommand(input: ImmutableSubmittedCommandInput): boo
 
 function readWrittenBinding(write: MutationAstNode): string {
     return write.type === 'AssignmentExpression'
-        ? readName(asNode(write.left))
-        : readName(asNode(write.argument));
+        ? readMutationAstName(asTypedMutationAstNode(write.left))
+        : readMutationAstName(asTypedMutationAstNode(write.argument));
 }
 
 function hasExactCommandOperation(program: MutationAstNode, operation: string): boolean {
@@ -521,7 +521,7 @@ function hasExactCommandOperation(program: MutationAstNode, operation: string): 
     if (!creation || !isCallNamed(creation, 'createCrdtMutationCommand')) {
         return false;
     }
-    const operationValue = readEffectiveOperation(asNodes(creation.arguments)[0]);
+    const operationValue = readEffectiveOperation(asTypedMutationAstNodes(creation.arguments)[0]);
     return [`literal:${operation}`, 'member:input.operation'].includes(operationValue ?? '');
 }
 
@@ -549,7 +549,7 @@ function readLiveSwitchReturn(
 ): MutationAstNode | undefined {
     const switches = findAll(
         owner,
-        (node) => node.type === 'SwitchStatement' && readMemberPath(asNode(node.discriminant)) === discriminant
+        (node) => node.type === 'SwitchStatement' && readMemberPath(asTypedMutationAstNode(node.discriminant)) === discriminant
     );
     if (switches.length !== 1) {
         return undefined;
@@ -558,8 +558,8 @@ function readLiveSwitchReturn(
     if (!switchStatement) {
         return undefined;
     }
-    const cases = asNodes(switchStatement.cases);
-    const start = cases.findIndex((caseNode) => readString(asNode(caseNode.test)) === operation);
+    const cases = asTypedMutationAstNodes(switchStatement.cases);
+    const start = cases.findIndex((caseNode) => readMutationAstString(asTypedMutationAstNode(caseNode.test)) === operation);
     return start < 0 ? undefined : readFallthroughReturn(cases.slice(start));
 }
 
@@ -567,7 +567,7 @@ function readFallthroughReturn(
     cases: readonly MutationAstNode[]
 ): MutationAstNode | undefined {
     for (const caseNode of cases) {
-        const completion = readStatementListCompletion(asNodes(caseNode.consequent));
+        const completion = readStatementListCompletion(asTypedMutationAstNodes(caseNode.consequent));
         if (completion.kind === 'return') {
             return completion.value;
         }
@@ -592,13 +592,13 @@ function readStatementListCompletion(
 
 function readStatementCompletion(statement: MutationAstNode): LiveCompletion {
     if (statement.type === 'ReturnStatement') {
-        return { kind: 'return', value: asNode(statement.argument) };
+        return { kind: 'return', value: asTypedMutationAstNode(statement.argument) };
     }
     if (statement.type === 'ThrowStatement' || statement.type === 'BreakStatement') {
         return { kind: 'abrupt' };
     }
     if (statement.type === 'BlockStatement') {
-        return readStatementListCompletion(asNodes(statement.body));
+        return readStatementListCompletion(asTypedMutationAstNodes(statement.body));
     }
     if (statement.type === 'IfStatement') {
         return readIfStatementCompletion(statement);
@@ -610,8 +610,8 @@ function readStatementCompletion(statement: MutationAstNode): LiveCompletion {
 }
 
 function readIfStatementCompletion(statement: MutationAstNode): LiveCompletion {
-    const condition = readBoolean(asNode(statement.test));
-    const consequent = asNode(statement.consequent);
+    const condition = readBoolean(asTypedMutationAstNode(statement.test));
+    const consequent = asTypedMutationAstNode(statement.consequent);
     if (!consequent) {
         return { kind: 'ambiguous' };
     }
@@ -619,7 +619,7 @@ function readIfStatementCompletion(statement: MutationAstNode): LiveCompletion {
         return readStatementCompletion(consequent);
     }
     if (condition === false) {
-        const alternate = asNode(statement.alternate);
+        const alternate = asTypedMutationAstNode(statement.alternate);
         return alternate ? readStatementCompletion(alternate) : { kind: 'continue' };
     }
     return { kind: 'ambiguous' };
@@ -634,7 +634,7 @@ function hasExactLiveOperationCall(input: ExactLiveOperationCallInput): boolean 
     if (!call) {
         return false;
     }
-    const operation = readEffectiveOperation(asNodes(call.arguments)[0]);
+    const operation = readEffectiveOperation(asTypedMutationAstNodes(call.arguments)[0]);
     return input.expectedOperationValues.includes(operation ?? '');
 }
 
@@ -649,7 +649,7 @@ function hasExactNestedOperationCall(input: ExactLiveOperationCallInput): boolea
         return false;
     }
     return input.expectedOperationValues.includes(
-        readEffectiveOperation(asNodes(calls[0]?.arguments)[0]) ?? ''
+        readEffectiveOperation(asTypedMutationAstNodes(calls[0]?.arguments)[0]) ?? ''
     );
 }
 
@@ -667,7 +667,7 @@ function hasSingleLiveCallWithArgument(
     );
     return (
         calls.length === 1 &&
-        readMemberPath(asNodes(calls[0]?.arguments)[0]) === input.argumentPath
+        readMemberPath(asTypedMutationAstNodes(calls[0]?.arguments)[0]) === input.argumentPath
     );
 }
 
@@ -676,7 +676,7 @@ function hasSingleLiveMemberCall(
     ownerName: string
 ): boolean {
     return readLiveFunctionFacts(root).calls.filter((call) => {
-        const path = readMemberPath(asNode(call.callee));
+        const path = readMemberPath(asTypedMutationAstNode(call.callee));
         return path.endsWith(`.${ownerName}.run`);
     }).length === 1;
 }
@@ -686,24 +686,24 @@ function readEffectiveOperation(object: MutationAstNode | undefined): string | u
         return undefined;
     }
     let operation: string | undefined;
-    for (const property of asNodes(object.properties)) {
+    for (const property of asTypedMutationAstNodes(object.properties)) {
         if (property.type === 'SpreadElement') {
-            const spread = readMemberPath(asNode(property.argument));
+            const spread = readMemberPath(asTypedMutationAstNode(property.argument));
             operation = spread === 'mutation' || spread === 'input' ? `member:${spread}.operation` : undefined;
             continue;
         }
         if (property.computed) {
             return undefined;
         }
-        if (property.type === 'ObjectProperty' && readName(asNode(property.key)) === 'operation') {
-            operation = readOperationValue(asNode(property.value));
+        if (property.type === 'ObjectProperty' && readMutationAstName(asTypedMutationAstNode(property.key)) === 'operation') {
+            operation = readOperationValue(asTypedMutationAstNode(property.value));
         }
     }
     return operation;
 }
 
 function readOperationValue(value: MutationAstNode | undefined): string | undefined {
-    const literal = readString(value);
+    const literal = readMutationAstString(value);
     if (literal !== undefined) {
         return `literal:${literal}`;
     }
@@ -718,9 +718,9 @@ function readLiveFunctionFacts(root: MutationAstNode): LiveFunctionFacts {
 }
 
 function visitLiveFunction(root: MutationAstNode, facts: LiveFunctionFacts): void {
-    const body = asNode(root.body);
+    const body = asTypedMutationAstNode(root.body);
     if (body?.type === 'BlockStatement') {
-        visitLiveStatementList(asNodes(body.body), facts);
+        visitLiveStatementList(asTypedMutationAstNodes(body.body), facts);
         return;
     }
     visitLiveExpression(body ?? root, facts);
@@ -741,21 +741,21 @@ function visitLiveStatementList(
 function visitLiveStatement(statement: MutationAstNode, facts: LiveFunctionFacts): boolean {
     if (statement.type === 'VariableDeclaration') {
         facts.declarations.push(statement);
-        for (const declaration of asNodes(statement.declarations)) {
-            visitLiveExpression(asNode(declaration.init), facts);
+        for (const declaration of asTypedMutationAstNodes(statement.declarations)) {
+            visitLiveExpression(asTypedMutationAstNode(declaration.init), facts);
         }
         return true;
     }
     if (statement.type === 'ExpressionStatement') {
-        visitLiveExpression(asNode(statement.expression), facts);
+        visitLiveExpression(asTypedMutationAstNode(statement.expression), facts);
         return true;
     }
     if (statement.type === 'ReturnStatement' || statement.type === 'ThrowStatement') {
-        visitLiveExpression(asNode(statement.argument), facts);
+        visitLiveExpression(asTypedMutationAstNode(statement.argument), facts);
         return false;
     }
     if (statement.type === 'BlockStatement') {
-        return visitLiveStatementList(asNodes(statement.body), facts);
+        return visitLiveStatementList(asTypedMutationAstNodes(statement.body), facts);
     }
     if (statement.type === 'IfStatement') {
         return visitLiveIfStatement(statement, facts);
@@ -767,9 +767,9 @@ function visitLiveIfStatement(
     statement: MutationAstNode,
     facts: LiveFunctionFacts
 ): boolean {
-    visitLiveExpression(asNode(statement.test), facts);
-    const condition = readBoolean(asNode(statement.test));
-    const consequent = asNode(statement.consequent);
+    visitLiveExpression(asTypedMutationAstNode(statement.test), facts);
+    const condition = readBoolean(asTypedMutationAstNode(statement.test));
+    const consequent = asTypedMutationAstNode(statement.consequent);
     if (!consequent) {
         return false;
     }
@@ -777,11 +777,11 @@ function visitLiveIfStatement(
         return visitLiveStatement(consequent, facts);
     }
     if (condition === false) {
-        const alternate = asNode(statement.alternate);
+        const alternate = asTypedMutationAstNode(statement.alternate);
         return alternate ? visitLiveStatement(alternate, facts) : true;
     }
     const consequentContinues = visitLiveStatement(consequent, facts);
-    const alternate = asNode(statement.alternate);
+    const alternate = asTypedMutationAstNode(statement.alternate);
     const alternateContinues = alternate ? visitLiveStatement(alternate, facts) : true;
     return consequentContinues || alternateContinues;
 }
@@ -803,7 +803,7 @@ function visitLiveExpression(
     }
     if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
         facts.calls.push(node);
-        for (const argument of asNodes(node.arguments)) {
+        for (const argument of asTypedMutationAstNodes(node.arguments)) {
             visitLiveExpression(argument, facts);
         }
         return;
@@ -819,13 +819,13 @@ function visitLiveConditionalExpression(
     expression: MutationAstNode,
     facts: LiveFunctionFacts
 ): void {
-    visitLiveExpression(asNode(expression.test), facts);
-    const condition = readBoolean(asNode(expression.test));
+    visitLiveExpression(asTypedMutationAstNode(expression.test), facts);
+    const condition = readBoolean(asTypedMutationAstNode(expression.test));
     if (condition !== false) {
-        visitLiveExpression(asNode(expression.consequent), facts);
+        visitLiveExpression(asTypedMutationAstNode(expression.consequent), facts);
     }
     if (condition !== true) {
-        visitLiveExpression(asNode(expression.alternate), facts);
+        visitLiveExpression(asTypedMutationAstNode(expression.alternate), facts);
     }
 }
 
@@ -837,7 +837,7 @@ function visitLiveExpressionChildren(
         if (key === 'type' || MUTATION_AST_METADATA_KEYS.has(key)) {
             continue;
         }
-        for (const node of Array.isArray(child) ? asNodes(child) : [asNode(child)]) {
+        for (const node of Array.isArray(child) ? asTypedMutationAstNodes(child) : [asTypedMutationAstNode(child)]) {
             if (node && !isFunctionNode(node)) {
                 visitLiveExpression(node, facts);
             }
@@ -851,11 +851,11 @@ function findFunctionLikes(
 ): readonly MutationAstNode[] {
     return findAll(program, (node) => functionLikeName(node) === name).flatMap((node) => {
         if (node.type === 'VariableDeclarator') {
-            const initializer = asNode(node.init);
+            const initializer = asTypedMutationAstNode(node.init);
             return initializer ? [initializer] : [];
         }
         if (node.type === 'ObjectProperty') {
-            const value = asNode(node.value);
+            const value = asTypedMutationAstNode(node.value);
             return value ? [value] : [];
         }
         return [node];
@@ -864,21 +864,21 @@ function findFunctionLikes(
 
 function functionLikeName(node: MutationAstNode): string {
     if (node.type === 'FunctionDeclaration') {
-        return readName(asNode(node.id));
+        return readMutationAstName(asTypedMutationAstNode(node.id));
     }
     if (
         node.type === 'ClassMethod' ||
         node.type === 'ClassPrivateMethod' ||
         node.type === 'ObjectMethod'
     ) {
-        return readName(asNode(node.key));
+        return readMutationAstName(asTypedMutationAstNode(node.key));
     }
     if (node.type !== 'VariableDeclarator' && node.type !== 'ObjectProperty') {
         return '';
     }
-    const value = asNode(node.type === 'VariableDeclarator' ? node.init : node.value);
+    const value = asTypedMutationAstNode(node.type === 'VariableDeclarator' ? node.init : node.value);
     return value && (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression')
-        ? readName(asNode(node.type === 'VariableDeclarator' ? node.id : node.key))
+        ? readMutationAstName(asTypedMutationAstNode(node.type === 'VariableDeclarator' ? node.id : node.key))
         : '';
 }
 
@@ -910,7 +910,7 @@ function isCallNamed(node: MutationAstNode, name: string): boolean {
     if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') {
         return false;
     }
-    return readCallName(asNode(node.callee)) === name;
+    return readCallName(asTypedMutationAstNode(node.callee)) === name;
 }
 
 function isFunctionNode(node: MutationAstNode): boolean {
@@ -933,7 +933,7 @@ function unwrapExpression(
         node?.type === 'TSTypeAssertion' ||
         node?.type === 'ParenthesizedExpression'
     ) {
-        return unwrapExpression(asNode(node.argument ?? node.expression));
+        return unwrapExpression(asTypedMutationAstNode(node.argument ?? node.expression));
     }
     return node;
 }
@@ -943,23 +943,23 @@ function readMemberPath(node: MutationAstNode | undefined): string {
         return '';
     }
     if (node.type === 'Identifier') {
-        return readName(node);
+        return readMutationAstName(node);
     }
     if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
         return '';
     }
-    const object = readMemberPath(asNode(node.object));
-    const property = readName(asNode(node.property));
+    const object = readMemberPath(asTypedMutationAstNode(node.object));
+    const property = readMutationAstName(asTypedMutationAstNode(node.property));
     return object && property ? `${object}.${property}` : '';
 }
 
 function readCallName(node: MutationAstNode | undefined): string {
-    return readName(node) || readMemberName(node);
+    return readMutationAstName(node) || readMemberName(node);
 }
 
 function readMemberName(node: MutationAstNode | undefined): string {
     return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? readName(asNode(node.property))
+        ? readMutationAstName(asTypedMutationAstNode(node.property))
         : '';
 }
 
@@ -998,6 +998,6 @@ function readAstChildNodes(value: MutationAstValue): readonly MutationAstNode[] 
     if (Array.isArray(value)) {
         return value.flatMap(readAstChildNodes);
     }
-    const node = asNode(value);
+    const node = asTypedMutationAstNode(value);
     return node === undefined ? [] : [node];
 }

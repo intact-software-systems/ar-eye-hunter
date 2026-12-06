@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
-import type { MutationAstNode as AstNode } from '../mutation-ast.ts';
+import type { MutationAstNode } from '../mutation-ast.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { readGroupOwnerAnchors } from './mutation-route-owner-anchors.ts';
 
@@ -218,7 +218,7 @@ function validateInvocations(
     });
 }
 
-function executeCompletion(root: AstNode): string {
+function executeCompletion(root: MutationAstNode): string {
     const paths = executeMutationPaths(root, [undefined], {
         lexical: () => undefined,
         nestedFunctions: 'skip',
@@ -229,7 +229,7 @@ function executeCompletion(root: AstNode): string {
     return paths[0]!.completion.kind;
 }
 
-function classicFor(body: string, update: string): AstNode {
+function classicFor(body: string, update: string): MutationAstNode {
     return {
         type: 'ForStatement',
         init: undefined,
@@ -239,7 +239,7 @@ function classicFor(body: string, update: string): AstNode {
     };
 }
 
-function doWhile(body: string, test: string): AstNode {
+function doWhile(body: string, test: string): MutationAstNode {
     return {
         type: 'DoWhileStatement',
         body: { type: body },

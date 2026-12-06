@@ -9,7 +9,7 @@ import {
     type MutationExecutionAdapter,
     type MutationExecutionPath
 } from '../execution/mutation-execution-path-state.ts';
-import { decodeMutationAstNode, readMutationAstName, type MutationAstNode as AstNode } from '../mutation-ast.ts';
+import { decodeMutationAstNode, readMutationAstName, type MutationAstNode } from '../mutation-ast.ts';
 import { collectRoutingExecutionPaths, type RoutingExecutionPath } from '../routing/mutation-routing-execution-paths.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { knownRegistrationTypes, unknownRegistrationTypes, type RegistrationTypeCollection } from '../routing/mutation-routing-registration-predicate.ts';
@@ -169,7 +169,7 @@ function expectRegistrationPathCount(body: string, count: number): void {
 }
 
 function appendRegistration(
-    call: AstNode,
+    call: MutationAstNode,
     path: RoutingExecutionPath<RegistrationTypeCollection>
 ): RoutingExecutionPath<RegistrationTypeCollection> {
     const value = REGISTRATION_VALUES.get(readMutationAstName(call.callee));
@@ -187,14 +187,14 @@ function registrationTypeCollectionsEqual(
     );
 }
 
-function parseFunction(body: string): Readonly<{ program: AstNode; root: AstNode; }> {
+function parseFunction(body: string): Readonly<{ program: MutationAstNode; root: MutationAstNode; }> {
     const program = decodeMutationAstNode(
         parse(`function inspect(flag: boolean) { ${body} }`, {
             sourceType: 'module',
             plugins: ['typescript']
         }).program
     )!;
-    const root = (program.body as readonly AstNode[])[0]!;
+    const root = (program.body as readonly MutationAstNode[])[0]!;
     return { program, root };
 }
 

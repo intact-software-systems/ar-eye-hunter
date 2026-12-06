@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
-import { decodeMutationAstNode, type MutationAstNode as AstNode } from '../mutation-ast.ts';
+import { decodeMutationAstNode, type MutationAstNode } from '../mutation-ast.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { readGroupOwnerAnchors } from './mutation-route-owner-anchors.ts';
 
@@ -244,7 +244,7 @@ function executeSource(body: string): Readonly<{
         statesEqual: () => true,
         visit: (node, state) => {
             if (node.type === 'CallExpression') {
-                const callee = node.callee as AstNode | undefined;
+                const callee = node.callee as MutationAstNode | undefined;
                 if (callee?.type === 'Identifier' && typeof callee.name === 'string') {
                     calls.push(callee.name);
                 }

@@ -1,17 +1,17 @@
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
+    asMutationAstNode,
+    asMutationAstNodes,
     MUTATION_AST_METADATA_KEYS,
-    readMutationAstName as readName,
-    readMutationAstString as readString,
-    type MutationAstNode as AstNode,
+    readMutationAstName,
+    readMutationAstString,
+    type MutationAstNode,
     type MutationAstValue
 } from '../../mutation-ast.ts';
 import { createMutationBoundaryLexicalBindings, type MutationBoundaryLexicalBindings } from './mutation-boundary-lexical-bindings.ts';
 
 interface LexicalWrite {
     readonly position: number;
-    readonly value?: AstNode;
+    readonly value?: MutationAstNode;
     readonly conditional: boolean;
 }
 
@@ -22,7 +22,7 @@ export interface LexicalImportBinding {
 }
 
 export interface LexicalValueResolution {
-    readonly values: readonly AstNode[];
+    readonly values: readonly MutationAstNode[];
     readonly unresolved: boolean;
 }
 
@@ -40,7 +40,7 @@ interface MutationBoundaryLexicalOverlay {
 const LEXICAL_OVERLAYS = new WeakMap<object, MutationBoundaryLexicalOverlay>();
 
 export function createMutationBoundaryLexicalValues(
-    program: AstNode
+    program: MutationAstNode
 ): MutationBoundaryLexicalValues {
     const bindings = createMutationBoundaryLexicalBindings(program);
     const programFunctionKey = bindings.functionKey(program);
@@ -58,7 +58,7 @@ export function createMutationBoundaryLexicalValues(
             return;
         }
         const entries = writes.get(key) ?? [];
-        entries.push({ position, value: asNode(value), conditional });
+        entries.push({ position, value: asMutationAstNode(value), conditional });
         writes.set(key, entries);
     };
 
@@ -72,17 +72,17 @@ export function createMutationBoundaryLexicalValues(
             }
             return;
         }
-        const node = value as AstNode;
+        const node = value as MutationAstNode;
         if (node.type === 'ImportDeclaration') {
-            for (const specifier of asNodes(node.specifiers)) {
-                const local = asNode(specifier.local);
+            for (const specifier of asMutationAstNodes(node.specifiers)) {
+                const local = asMutationAstNode(specifier.local);
                 const key = bindings.identifierKey(local);
                 if (!key) {
                     continue;
                 }
                 imports.set(key, {
-                    imported: readName(specifier.imported) || 'default',
-                    source: readString(node.source) ?? '',
+                    imported: readMutationAstName(specifier.imported) || 'default',
+                    source: readMutationAstString(node.source) ?? '',
                     namespace: specifier.type === 'ImportNamespaceSpecifier'
                 });
             }
@@ -92,7 +92,7 @@ export function createMutationBoundaryLexicalValues(
             appendDefaultParameters(node, conditional, append);
         }
         else if (node.type === 'VariableDeclarator') {
-            const id = asNode(node.id);
+            const id = asMutationAstNode(node.id);
             const position = id?.type === 'Identifier' &&
                     bindings.identifierFunctionKey(id) === programFunctionKey
                 ? Number.NEGATIVE_INFINITY
@@ -127,13 +127,13 @@ export function createMutationBoundaryLexicalValues(
     return {
         bindings,
         resolveIdentifier: (value, position) => {
-            const node = asNode(value);
+            const node = asMutationAstNode(value);
             if (node?.type !== 'Identifier') {
                 return { values: [], unresolved: true };
             }
             const entries = writes.get(bindings.identifierKey(node)) ?? [];
             const at = position ?? positionOf(node);
-            let current: readonly AstNode[] = [];
+            let current: readonly MutationAstNode[] = [];
             let unresolved = true;
             for (const entry of entries) {
                 if (entry.position > at) {
@@ -153,7 +153,7 @@ export function createMutationBoundaryLexicalValues(
             return { values: current, unresolved };
         },
         importBinding: (value) => {
-            const node = asNode(value);
+            const node = asMutationAstNode(value);
             return node?.type === 'Identifier' ? imports.get(bindings.identifierKey(node)) : undefined;
         }
     };
@@ -182,14 +182,14 @@ export function withMutationBoundaryLexicalOverrides(
 
 export function withExecutedMutationBoundaryLexicalWrite(
     lexical: MutationBoundaryLexicalValues,
-    node: AstNode
+    node: MutationAstNode
 ): MutationBoundaryLexicalValues {
     const target = node.type === 'VariableDeclarator'
-        ? asNode(node.id)
+        ? asMutationAstNode(node.id)
         : node.type === 'AssignmentExpression'
-        ? asNode(node.left)
+        ? asMutationAstNode(node.left)
         : node.type === 'UpdateExpression'
-        ? asNode(node.argument)
+        ? asMutationAstNode(node.argument)
         : undefined;
     if (target?.type !== 'Identifier') {
         return lexical;
@@ -201,9 +201,9 @@ export function withExecutedMutationBoundaryLexicalWrite(
     const exact = node.type === 'VariableDeclarator' ||
         (node.type === 'AssignmentExpression' && node.operator === '=');
     const value = node.type === 'VariableDeclarator'
-        ? asNode(node.init)
+        ? asMutationAstNode(node.init)
         : node.type === 'AssignmentExpression'
-        ? asNode(node.right)
+        ? asMutationAstNode(node.right)
         : undefined;
     return withMutationBoundaryLexicalOverrides(
         lexical,
@@ -258,8 +258,8 @@ function lexicalResolutionsEqual(
 }
 
 function lexicalNodesEqual(
-    left: AstNode,
-    right: AstNode,
+    left: MutationAstNode,
+    right: MutationAstNode,
     lexical: MutationBoundaryLexicalValues
 ): boolean {
     if (left === right) {
@@ -288,13 +288,13 @@ type AppendWrite = (
 ) => void;
 
 function appendDefaultParameters(
-    node: AstNode,
+    node: MutationAstNode,
     conditional: boolean,
     append: AppendWrite
 ): void {
-    for (const parameter of asNodes(node.params)) {
+    for (const parameter of asMutationAstNodes(node.params)) {
         const actual = parameter.type === 'TSParameterProperty'
-            ? asNode(parameter.parameter)
+            ? asMutationAstNode(parameter.parameter)
             : parameter;
         if (actual?.type === 'AssignmentPattern') {
             appendPattern(
@@ -315,7 +315,7 @@ function appendPattern(
     conditional: boolean,
     append: AppendWrite
 ): void {
-    const node = asNode(pattern);
+    const node = asMutationAstNode(pattern);
     if (!node) {
         return;
     }
@@ -333,7 +333,7 @@ function appendPattern(
     }
 }
 
-function isConditionalChild(node: AstNode, name: string): boolean {
+function isConditionalChild(node: MutationAstNode, name: string): boolean {
     if (node.type === 'IfStatement') {
         return name === 'consequent' || name === 'alternate';
     }
@@ -354,7 +354,7 @@ function isConditionalChild(node: AstNode, name: string): boolean {
     );
 }
 
-function isFunction(node: AstNode): boolean {
+function isFunction(node: MutationAstNode): boolean {
     return [
         'FunctionDeclaration',
         'FunctionExpression',
@@ -365,11 +365,11 @@ function isFunction(node: AstNode): boolean {
     ].includes(node.type);
 }
 
-function deduplicate(values: readonly AstNode[]): readonly AstNode[] {
+function deduplicate(values: readonly MutationAstNode[]): readonly MutationAstNode[] {
     return [...new Set(values)];
 }
 
 function positionOf(value: MutationAstValue): number {
-    const node = asNode(value);
+    const node = asMutationAstNode(value);
     return node && typeof node.start === 'number' ? node.start : Number.POSITIVE_INFINITY;
 }

@@ -1,9 +1,9 @@
 import {
-    asTypedMutationAstNode as asNode,
-    asTypedMutationAstNodes as asNodes,
+    asTypedMutationAstNode,
+    asTypedMutationAstNodes,
     MUTATION_AST_METADATA_KEYS,
-    readMutationAstName as readIdentifier,
-    readMutationAstString as readString,
+    readMutationAstName,
+    readMutationAstString,
     type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
@@ -23,8 +23,8 @@ export function findRouteRegistration(
         if (node.type !== 'CallExpression') {
             return false;
         }
-        const callee = asNode(node.callee);
-        const arguments_ = asNodes(node.arguments);
+        const callee = asTypedMutationAstNode(node.callee);
+        const arguments_ = asTypedMutationAstNodes(node.arguments);
         return (
             readMemberName(callee) === method && resolveModuleString(program, arguments_[0]) === routePath
         );
@@ -39,18 +39,18 @@ export function resolveModuleString(
     if (!value) {
         return undefined;
     }
-    const direct = readString(value);
+    const direct = readMutationAstString(value);
     if (direct !== undefined) {
         return direct;
     }
     if (value.type === 'Identifier') {
-        const name = readIdentifier(value);
+        const name = readMutationAstName(value);
         if (!name || resolving.has(name)) {
             return undefined;
         }
         const binding = findModuleConst(program, name);
         return binding
-            ? resolveModuleString(program, asNode(binding.init), new Set(resolving).add(name))
+            ? resolveModuleString(program, asTypedMutationAstNode(binding.init), new Set(resolving).add(name))
             : undefined;
     }
     if (value.type === 'TemplateLiteral') {
@@ -59,8 +59,8 @@ export function resolveModuleString(
     if (value.type !== 'BinaryExpression' || value.operator !== '+') {
         return undefined;
     }
-    const left = resolveModuleString(program, asNode(value.left), resolving);
-    const right = resolveModuleString(program, asNode(value.right), resolving);
+    const left = resolveModuleString(program, asTypedMutationAstNode(value.left), resolving);
+    const right = resolveModuleString(program, asTypedMutationAstNode(value.right), resolving);
     return left === undefined || right === undefined ? undefined : `${left}${right}`;
 }
 
@@ -107,7 +107,7 @@ function scanExecutedNodes(
             return { matched: true, callNames, callbacks };
         }
         if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
-            const callee = asNode(node.callee);
+            const callee = asTypedMutationAstNode(node.callee);
             const name = readCallName(callee);
             if (name) {
                 callNames.add(name);
@@ -115,10 +115,10 @@ function scanExecutedNodes(
             if (callee && isFunctionNode(callee)) {
                 callbacks.push(callee);
             }
-            callbacks.push(...asNodes(node.arguments).filter(isFunctionNode));
+            callbacks.push(...asTypedMutationAstNodes(node.arguments).filter(isFunctionNode));
         }
         else if (node.type === 'ReturnStatement') {
-            const returned = asNode(node.argument);
+            const returned = asTypedMutationAstNode(node.argument);
             if (returned && isFunctionNode(returned)) {
                 callbacks.push(returned);
             }
@@ -152,7 +152,7 @@ export function findAstNode(
         }
         return undefined;
     }
-    const node = asNode(value);
+    const node = asTypedMutationAstNode(value);
     if (node === undefined) {
         return undefined;
     }
@@ -174,14 +174,14 @@ function collectLocalFunctions(
     const functions = new Map<string, MutationAstNode>();
     visitAll(program, (node) => {
         if (node.type === 'FunctionDeclaration') {
-            const name = readIdentifier(asNode(node.id));
+            const name = readMutationAstName(asTypedMutationAstNode(node.id));
             if (name) {
                 functions.set(name, node);
             }
         }
         else if (node.type === 'VariableDeclarator') {
-            const name = readIdentifier(asNode(node.id));
-            const init = asNode(node.init);
+            const name = readMutationAstName(asTypedMutationAstNode(node.id));
+            const init = asTypedMutationAstNode(node.init);
             if (
                 name &&
                 init &&
@@ -195,14 +195,14 @@ function collectLocalFunctions(
             node.type === 'ClassPrivateMethod' ||
             node.type === 'ObjectMethod'
         ) {
-            const name = readIdentifier(asNode(node.key));
+            const name = readMutationAstName(asTypedMutationAstNode(node.key));
             if (name) {
                 functions.set(name, node);
             }
         }
         else if (node.type === 'ObjectProperty') {
-            const name = readIdentifier(asNode(node.key));
-            const value = asNode(node.value);
+            const name = readMutationAstName(asTypedMutationAstNode(node.key));
+            const value = asTypedMutationAstNode(node.value);
             if (
                 name &&
                 value &&
@@ -220,8 +220,8 @@ function resolveTemplate(
     template: MutationAstNode,
     resolving: ReadonlySet<string>
 ): string | undefined {
-    const expressions = asNodes(template.expressions);
-    const quasis = asNodes(template.quasis);
+    const expressions = asTypedMutationAstNodes(template.expressions);
+    const quasis = asTypedMutationAstNodes(template.quasis);
     if (quasis.length !== expressions.length + 1) {
         return undefined;
     }
@@ -244,12 +244,12 @@ function findModuleConst(
     program: MutationAstNode,
     name: string
 ): MutationAstNode | undefined {
-    for (const statement of asNodes(program.body)) {
+    for (const statement of asTypedMutationAstNodes(program.body)) {
         if (statement.type !== 'VariableDeclaration' || statement.kind !== 'const') {
             continue;
         }
-        const binding = asNodes(statement.declarations).find(
-            (declaration) => readIdentifier(asNode(declaration.id)) === name
+        const binding = asTypedMutationAstNodes(statement.declarations).find(
+            (declaration) => readMutationAstName(asTypedMutationAstNode(declaration.id)) === name
         );
         if (binding) {
             return binding;
@@ -265,7 +265,7 @@ function visitAll(value: MutationAstValue, visit: (node: MutationAstNode) => voi
         }
         return;
     }
-    const node = asNode(value);
+    const node = asTypedMutationAstNode(value);
     if (node === undefined) {
         return;
     }
@@ -282,19 +282,19 @@ function readAstChildren(node: MutationAstNode): readonly MutationAstNode[] {
         if (MUTATION_AST_METADATA_KEYS.has(name)) {
             continue;
         }
-        const child = asNode(value);
-        children.push(...(child === undefined ? asNodes(value) : [child]));
+        const child = asTypedMutationAstNode(value);
+        children.push(...(child === undefined ? asTypedMutationAstNodes(value) : [child]));
     }
     return children;
 }
 
 function readCallName(node: MutationAstNode | undefined): string {
-    return readIdentifier(node) || readMemberName(node);
+    return readMutationAstName(node) || readMemberName(node);
 }
 
 function readMemberName(node: MutationAstNode | undefined): string {
     return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? readIdentifier(asNode(node.property))
+        ? readMutationAstName(asTypedMutationAstNode(node.property))
         : '';
 }
 

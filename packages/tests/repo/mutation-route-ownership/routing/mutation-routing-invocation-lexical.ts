@@ -14,28 +14,28 @@ import {
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import { evaluateStaticTruth, readExactStaticString, resolveStaticValues } from '../execution/mutation-static-semantics.ts';
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
-    readMutationAstName as readName,
+    asMutationAstNode,
+    asMutationAstNodes,
+    readMutationAstName,
     readMutationAstSlots,
     walkMutationAst,
-    type MutationAstNode as AstNode
+    type MutationAstNode
 } from '../mutation-ast.ts';
 import { collectRoutingExecutionPaths, withRoutingLexicalOverrides, type RoutingExecutionPath } from './mutation-routing-execution-paths.ts';
 import { containsNode, unwrap } from './mutation-routing-live-ast.ts';
 
-type RoutingArgumentSlot = ArgumentSlot<AstNode>;
+type RoutingArgumentSlot = ArgumentSlot<MutationAstNode>;
 
 interface CallableReference {
     readonly boundSlots: readonly RoutingArgumentSlot[];
 }
 
 export function readInvocationLexicalPaths(
-    program: AstNode,
-    loop: AstNode,
+    program: MutationAstNode,
+    loop: MutationAstNode,
     lexical: MutationBoundaryLexicalValues
 ): readonly (readonly MutationBoundaryLexicalValues[])[] {
-    let callable: AstNode | undefined;
+    let callable: MutationAstNode | undefined;
     walkMutationAst(program, (node) => {
         if (isLocalFunction(node) && containsNode(node, loop)) {
             callable = node;
@@ -47,7 +47,7 @@ export function readInvocationLexicalPaths(
     const expected = callable;
     const owner = findCallableOwner(program, expected);
     const paths = collectRoutingExecutionPaths<MutationBoundaryLexicalValues>(
-        asNode(owner.body) ?? owner,
+        asMutationAstNode(owner.body) ?? owner,
         lexical,
         (call, path) => appendInvocation(call, path, expected),
         mutationBoundaryLexicalValuesEqual
@@ -56,16 +56,16 @@ export function readInvocationLexicalPaths(
 }
 
 function appendInvocation(
-    call: AstNode,
+    call: MutationAstNode,
     path: RoutingExecutionPath<MutationBoundaryLexicalValues>,
-    callable: AstNode
+    callable: MutationAstNode
 ): RoutingExecutionPath<MutationBoundaryLexicalValues> {
     const family = readCallFamily(call, path.lexical);
     if (family === 'bind') {
         return path;
     }
-    const callee = unwrap(asNode(call.callee));
-    const target = family === 'call' || family === 'apply' ? asNode(callee?.object) : callee;
+    const callee = unwrap(asMutationAstNode(call.callee));
+    const target = family === 'call' || family === 'apply' ? asMutationAstNode(callee?.object) : callee;
     const references = resolveCallableReferences(target, callable, path.lexical, new Set());
     if (references.length === 0) {
         return path;
@@ -76,8 +76,8 @@ function appendInvocation(
 }
 
 function resolveCallableReferences(
-    value: AstNode | undefined,
-    expected: AstNode,
+    value: MutationAstNode | undefined,
+    expected: MutationAstNode,
     lexical: MutationBoundaryLexicalValues,
     resolving: Set<string>
 ): readonly CallableReference[] {
@@ -89,8 +89,8 @@ function resolveCallableReferences(
         if (readCallFamily(node, lexical) !== 'bind') {
             return [];
         }
-        const callee = asNode(node.callee);
-        const targets = resolveCallableReferences(asNode(callee?.object), expected, lexical, resolving);
+        const callee = asMutationAstNode(node.callee);
+        const targets = resolveCallableReferences(asMutationAstNode(callee?.object), expected, lexical, resolving);
         const slots = resolveCallSlots(node, 'bind', lexical);
         return targets.map((target) => ({ boundSlots: [...target.boundSlots, ...slots] }));
     }
@@ -109,12 +109,12 @@ function resolveCallableReferences(
 }
 
 function invocationLexical(
-    callable: AstNode,
+    callable: MutationAstNode,
     slots: readonly RoutingArgumentSlot[],
     lexical: MutationBoundaryLexicalValues
 ): MutationBoundaryLexicalValues {
     const overrides = new Map<string, LexicalValueResolution>();
-    for (const [index, rawParameter] of asNodes(callable.params).entries()) {
+    for (const [index, rawParameter] of asMutationAstNodes(callable.params).entries()) {
         const parameter = unwrapParameter(rawParameter);
         if (parameter?.type !== 'Identifier') {
             continue;
@@ -122,7 +122,7 @@ function invocationLexical(
         const slot = slots[index];
         const values = [...(slot?.values ?? [])];
         if (argumentSlotUsesDefault(slot) && rawParameter.type === 'AssignmentPattern') {
-            const fallback = asNode(rawParameter.right);
+            const fallback = asMutationAstNode(rawParameter.right);
             if (fallback) {
                 values.push(fallback);
             }
@@ -136,7 +136,7 @@ function invocationLexical(
 }
 
 function resolveCallSlots(
-    call: AstNode,
+    call: MutationAstNode,
     family: 'apply' | 'bind' | 'call' | 'direct',
     lexical: MutationBoundaryLexicalValues
 ): readonly RoutingArgumentSlot[] {
@@ -149,18 +149,18 @@ function resolveCallSlots(
 }
 
 function resolveDirectSlots(
-    values: readonly (AstNode | undefined)[],
+    values: readonly (MutationAstNode | undefined)[],
     lexical: MutationBoundaryLexicalValues
 ): readonly RoutingArgumentSlot[] {
     return values.flatMap((value) =>
         value?.type === 'SpreadElement'
-            ? resolveArgumentSequence(asNode(value.argument), lexical, new Set())
+            ? resolveArgumentSequence(asMutationAstNode(value.argument), lexical, new Set())
             : [resolveArgumentValue(value, lexical)]
     );
 }
 
 function resolveArgumentSequence(
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     lexical: MutationBoundaryLexicalValues,
     resolving: Set<string>
 ): readonly RoutingArgumentSlot[] {
@@ -187,14 +187,14 @@ function resolveArgumentSequence(
         const truth = evaluateStaticTruth(node.test, lexical);
         if (truth !== undefined) {
             return resolveArgumentSequence(
-                asNode(truth ? node.consequent : node.alternate),
+                asMutationAstNode(truth ? node.consequent : node.alternate),
                 lexical,
                 resolving
             );
         }
         return mergeSlotSequences([
-            resolveArgumentSequence(asNode(node.consequent), lexical, new Set(resolving)),
-            resolveArgumentSequence(asNode(node.alternate), lexical, new Set(resolving))
+            resolveArgumentSequence(asMutationAstNode(node.consequent), lexical, new Set(resolving)),
+            resolveArgumentSequence(asMutationAstNode(node.alternate), lexical, new Set(resolving))
         ]);
     }
     return [unknownArgumentSlot()];
@@ -214,7 +214,7 @@ function mergeSlotSequences(
 }
 
 function resolveArgumentValue(
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     lexical: MutationBoundaryLexicalValues
 ): RoutingArgumentSlot {
     if (!value) {
@@ -231,20 +231,20 @@ function resolveArgumentValue(
 }
 
 function readCallFamily(
-    call: AstNode,
+    call: MutationAstNode,
     lexical: MutationBoundaryLexicalValues
 ): 'apply' | 'bind' | 'call' | 'direct' {
-    const callee = unwrap(asNode(call.callee));
+    const callee = unwrap(asMutationAstNode(call.callee));
     if (callee?.type !== 'MemberExpression' && callee?.type !== 'OptionalMemberExpression') {
         return 'direct';
     }
     const method = callee.computed === true
         ? readExactStaticString(callee.property, lexical)
-        : readName(callee.property);
+        : readMutationAstName(callee.property);
     return method === 'apply' || method === 'bind' || method === 'call' ? method : 'direct';
 }
 
-function findCallableOwner(program: AstNode, callable: AstNode): AstNode {
+function findCallableOwner(program: MutationAstNode, callable: MutationAstNode): MutationAstNode {
     let owner = program;
     walkMutationAst(program, (node) => {
         if (node !== callable && isFunction(node) && containsNode(node, callable)) {
@@ -255,32 +255,32 @@ function findCallableOwner(program: AstNode, callable: AstNode): AstNode {
 }
 
 function matchesFunctionIdentifier(
-    value: AstNode | undefined,
-    expected: AstNode,
+    value: MutationAstNode | undefined,
+    expected: MutationAstNode,
     lexical: MutationBoundaryLexicalValues
 ): boolean {
-    const expectedId = asNode(expected.id);
+    const expectedId = asMutationAstNode(expected.id);
     return value?.type === 'Identifier' && expectedId?.type === 'Identifier' &&
         lexical.bindings.identifierKey(value) === lexical.bindings.identifierKey(expectedId);
 }
 
-function unwrapParameter(parameter: AstNode): AstNode | undefined {
+function unwrapParameter(parameter: MutationAstNode): MutationAstNode | undefined {
     if (parameter.type === 'AssignmentPattern') {
-        return asNode(parameter.left);
+        return asMutationAstNode(parameter.left);
     }
     if (parameter.type === 'RestElement') {
-        return asNode(parameter.argument);
+        return asMutationAstNode(parameter.argument);
     }
     return parameter;
 }
 
-function isLocalFunction(node: AstNode): boolean {
+function isLocalFunction(node: MutationAstNode): boolean {
     return ['ArrowFunctionExpression', 'FunctionDeclaration', 'FunctionExpression'].includes(
         node.type
     );
 }
 
-function isFunction(node: AstNode): boolean {
+function isFunction(node: MutationAstNode): boolean {
     return isLocalFunction(node) || [
         'ObjectMethod',
         'ClassMethod',

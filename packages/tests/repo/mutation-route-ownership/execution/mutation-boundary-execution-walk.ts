@@ -3,7 +3,7 @@ import {
     withExecutedMutationBoundaryLexicalWrite,
     type MutationBoundaryLexicalValues
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
-import type { MutationAstNode as AstNode } from '../mutation-ast.ts';
+import type { MutationAstNode } from '../mutation-ast.ts';
 import { executeMutationPaths } from './mutation-execution-outcomes.ts';
 import type { ExecutionBranch } from './mutation-execution-path-state.ts';
 
@@ -20,8 +20,8 @@ export interface ExecutionVisitContext {
 }
 
 export function walkExecution(
-    value: AstNode,
-    visit: (node: AstNode, context: ExecutionVisitContext) => void,
+    value: MutationAstNode,
+    visit: (node: MutationAstNode, context: ExecutionVisitContext) => void,
     options: ExecutionWalkOptions = {}
 ): void {
     executeMutationPaths(value, [options.lexical], {
@@ -29,7 +29,7 @@ export function walkExecution(
         nestedFunctions: options.nestedFunctions ?? 'skip',
         statesEqual: mutationBoundaryLexicalValuesEqual,
         visit: (node, lexical, context) => {
-            visit(node as AstNode, context);
+            visit(node as MutationAstNode, context);
             return lexical;
         },
         writeLexical: (node, lexical) => lexical ? withExecutedMutationBoundaryLexicalWrite(lexical, node) : lexical
@@ -37,17 +37,17 @@ export function walkExecution(
 }
 
 export function walkReachableAst(
-    value: AstNode,
-    visit: (node: AstNode, context: ExecutionVisitContext) => void,
+    value: MutationAstNode,
+    visit: (node: MutationAstNode, context: ExecutionVisitContext) => void,
     options: Omit<ExecutionWalkOptions, 'nestedFunctions'> = {}
 ): void {
     walkExecution(value, visit, { ...options, nestedFunctions: 'include' });
 }
 
-export function isCall(node: AstNode): boolean {
+export function isCall(node: MutationAstNode): boolean {
     return node.type === 'CallExpression' || node.type === 'OptionalCallExpression';
 }
 
-export function readPosition(node: AstNode): number {
+export function readPosition(node: MutationAstNode): number {
     return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
 }

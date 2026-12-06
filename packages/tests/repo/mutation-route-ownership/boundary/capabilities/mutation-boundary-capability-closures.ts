@@ -1,11 +1,11 @@
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
-    type MutationAstNode as AstNode,
+    asMutationAstNode,
+    asMutationAstNodes,
+    type MutationAstNode,
     type MutationAstValue
 } from '../../mutation-ast.ts';
 import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
-import { unwrapCapabilityExpression as unwrap } from './mutation-boundary-capability-ast.ts';
+import { unwrapCapabilityExpression } from './mutation-boundary-capability-ast.ts';
 
 export type FlowCapabilityMethod = Readonly<{
     capability: string;
@@ -34,7 +34,7 @@ export interface FlowMethodSource {
 }
 
 export interface FlowPatternWrite {
-    readonly owner: AstNode;
+    readonly owner: MutationAstNode;
     readonly source: FlowMethodSource;
     readonly targetKey: string;
 }
@@ -45,8 +45,8 @@ export interface ClosureExecutionWrite extends FlowPatternWrite {
 }
 
 export function readFlowPatternWrites(
-    pattern: AstNode | undefined,
-    value: AstNode | undefined,
+    pattern: MutationAstNode | undefined,
+    value: MutationAstNode | undefined,
     access: CapabilityFlowAccess,
     sourceOverride?: FlowMethodSource
 ): readonly FlowPatternWrite[] {
@@ -55,14 +55,14 @@ export function readFlowPatternWrites(
     }
     if (pattern.type === 'AssignmentPattern') {
         return readFlowPatternWrites(
-            asNode(pattern.left),
-            asNode(pattern.right),
+            asMutationAstNode(pattern.left),
+            asMutationAstNode(pattern.right),
             access
         );
     }
     if (pattern.type === 'RestElement') {
         return readFlowPatternWrites(
-            asNode(pattern.argument),
+            asMutationAstNode(pattern.argument),
             value,
             access,
             sourceOverride
@@ -77,9 +77,9 @@ export function readFlowPatternWrites(
                 targetKey
             }
         ];
-        const object = unwrap(value);
+        const object = unwrapCapabilityExpression(value);
         if (object?.type === 'ObjectExpression') {
-            for (const property of asNodes(object.properties)) {
+            for (const property of asMutationAstNodes(object.properties)) {
                 const name = access.propertyName(
                     property.key,
                     property.computed === true
@@ -89,7 +89,7 @@ export function readFlowPatternWrites(
                 }
                 writes.push({
                     owner: pattern,
-                    source: readSource(asNode(property.value), access),
+                    source: readSource(asMutationAstNode(property.value), access),
                     targetKey: `${targetKey}.${name}`
                 });
             }
@@ -113,11 +113,11 @@ export function readFlowPatternWrites(
         const sourceElements = Array.isArray(value?.elements) ? value.elements : [];
         const sourceKey = sourceOverride?.key ?? access.expressionKey(value);
         return elements.flatMap((rawTarget, index) => {
-            const target = asNode(rawTarget);
+            const target = asMutationAstNode(rawTarget);
             if (!target) {
                 return [];
             }
-            const directValue = asNode(sourceElements[index]);
+            const directValue = asMutationAstNode(sourceElements[index]);
             return readFlowPatternWrites(
                 target,
                 directValue,
@@ -134,12 +134,12 @@ export function readFlowPatternWrites(
     }
     const writes: FlowPatternWrite[] = [];
     const sourceKey = sourceOverride?.key ?? access.expressionKey(value);
-    for (const property of asNodes(pattern.properties)) {
+    for (const property of asMutationAstNodes(pattern.properties)) {
         if (property.type !== 'ObjectProperty') {
             continue;
         }
         const name = access.propertyName(property.key, property.computed === true);
-        const target = asNode(property.value);
+        const target = asMutationAstNode(property.value);
         if (!name || !target) {
             continue;
         }
@@ -155,7 +155,7 @@ export function readFlowPatternWrites(
 
 export function isCapturedFlowWrite(
     write: FlowPatternWrite,
-    writeNode: AstNode,
+    writeNode: MutationAstNode,
     access: CapabilityFlowAccess
 ): boolean {
     const owner = access.ownerFunctionKey(write.owner);
@@ -164,7 +164,7 @@ export function isCapturedFlowWrite(
 }
 
 function readSource(
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     access: CapabilityFlowAccess
 ): FlowMethodSource {
     return {
@@ -173,8 +173,8 @@ function readSource(
     };
 }
 
-function rootIdentifier(value: AstNode): AstNode | undefined {
-    const node = unwrap(value);
+function rootIdentifier(value: MutationAstNode): MutationAstNode | undefined {
+    const node = unwrapCapabilityExpression(value);
     if (node?.type === 'Identifier') {
         return node;
     }
@@ -182,7 +182,7 @@ function rootIdentifier(value: AstNode): AstNode | undefined {
         node?.type === 'MemberExpression' ||
         node?.type === 'OptionalMemberExpression'
     ) {
-        const object = asNode(node.object);
+        const object = asMutationAstNode(node.object);
         return object ? rootIdentifier(object) : undefined;
     }
     return undefined;

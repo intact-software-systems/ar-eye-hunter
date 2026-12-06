@@ -2,7 +2,7 @@ import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation
 import {
     asMutationAstNode,
     readMutationAstSlots,
-    type MutationAstNode as AstNode,
+    type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
 
@@ -10,7 +10,7 @@ export function readExactExecutionIterable(
     value: MutationAstValue,
     lexical: MutationBoundaryLexicalValues | undefined,
     resolving: Set<string>
-): readonly (AstNode | undefined)[] | undefined {
+): readonly (MutationAstNode | undefined)[] | undefined {
     const node = unwrapExecutionNode(asMutationAstNode(value));
     if (node?.type === 'ArrayExpression' || node?.type === 'TupleExpression') {
         return readMutationAstSlots(node.elements);
@@ -32,7 +32,7 @@ export function readExactExecutionIterable(
         : undefined;
 }
 
-export function isExecutionLoop(node: AstNode | undefined): node is AstNode {
+export function isExecutionLoop(node: MutationAstNode | undefined): node is MutationAstNode {
     return !!node && [
         'DoWhileStatement',
         'ForInStatement',
@@ -42,7 +42,7 @@ export function isExecutionLoop(node: AstNode | undefined): node is AstNode {
     ].includes(node.type);
 }
 
-export function isExecutionFunction(node: AstNode): boolean {
+export function isExecutionFunction(node: MutationAstNode): boolean {
     return [
         'ArrowFunctionExpression',
         'FunctionDeclaration',
@@ -53,7 +53,7 @@ export function isExecutionFunction(node: AstNode): boolean {
     ].includes(node.type);
 }
 
-export function unwrapExecutionNode(value: AstNode | undefined): AstNode | undefined {
+export function unwrapExecutionNode(value: MutationAstNode | undefined): MutationAstNode | undefined {
     if (
         value?.type === 'TSAsExpression' || value?.type === 'TSTypeAssertion' ||
         value?.type === 'TypeCastExpression' || value?.type === 'TSNonNullExpression' ||

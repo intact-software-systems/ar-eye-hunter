@@ -1,15 +1,15 @@
 import { resolveStaticPropertyKeys } from '../../execution/mutation-static-semantics.ts';
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
+    asMutationAstNode,
+    asMutationAstNodes,
     MUTATION_AST_METADATA_KEYS,
-    readMutationAstName as readName,
-    readMutationAstString as readString,
-    type MutationAstNode as AstNode,
+    readMutationAstName,
+    readMutationAstString,
+    type MutationAstNode,
     type MutationAstValue
 } from '../../mutation-ast.ts';
 import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
-import { unwrapCapabilityExpression as unwrap } from './mutation-boundary-capability-ast.ts';
+import { unwrapCapabilityExpression } from './mutation-boundary-capability-ast.ts';
 import { type CapabilityTypeResolver, type CapabilityTypeShape } from './mutation-boundary-capability-types.ts';
 
 export interface CapabilityValueResolver {
@@ -25,7 +25,7 @@ export function createCapabilityValueResolver(
     const resolving = new Set<object>();
 
     const resolve = (value: MutationAstValue): CapabilityTypeShape | undefined => {
-        const raw = asNode(value);
+        const raw = asMutationAstNode(value);
         if (
             raw?.type === 'TSAsExpression' ||
             raw?.type === 'TSTypeAssertion' ||
@@ -33,7 +33,7 @@ export function createCapabilityValueResolver(
         ) {
             return types.resolveExpression(raw) ?? resolve(raw.expression);
         }
-        const node = unwrap(raw);
+        const node = unwrapCapabilityExpression(raw);
         if (!node) {
             return undefined;
         }
@@ -51,7 +51,7 @@ export function createCapabilityValueResolver(
         return shape;
     };
 
-    const resolveUncached = (node: AstNode): CapabilityTypeShape | undefined => {
+    const resolveUncached = (node: MutationAstNode): CapabilityTypeShape | undefined => {
         if (node.type === 'Identifier') {
             const bound = boundShape(lexical.bindings.identifierKey(node));
             if (bound) {
@@ -68,7 +68,7 @@ export function createCapabilityValueResolver(
         }
         if (isFunction(node)) {
             const annotation = types.resolveType(node.returnType);
-            const body = asNode(node.body);
+            const body = asMutationAstNode(node.body);
             const returned = body?.type === 'BlockStatement'
                 ? mergeShapes(readReturns(body).map(resolve))
                 : resolve(body);
@@ -77,14 +77,14 @@ export function createCapabilityValueResolver(
         }
         if (node.type === 'ObjectExpression') {
             const members = new Map<string, CapabilityTypeShape>();
-            for (const property of asNodes(node.properties)) {
+            for (const property of asMutationAstNodes(node.properties)) {
                 if (
                     property.type !== 'ObjectProperty' &&
                     property.type !== 'ObjectMethod'
                 ) {
                     continue;
                 }
-                const name = readName(property.key) || readString(property.key);
+                const name = readMutationAstName(property.key) || readMutationAstString(property.key);
                 const shape = property.type === 'ObjectMethod'
                     ? resolve(property)
                     : resolve(property.value);
@@ -119,7 +119,7 @@ export function createCapabilityValueResolver(
             node.type === 'OptionalMemberExpression'
         ) {
             const property = readMemberKeys(node, lexical);
-            const object = unwrap(asNode(node.object));
+            const object = unwrapCapabilityExpression(asMutationAstNode(node.object));
             if (object?.type === 'Identifier') {
                 const imported = lexical.importBinding(object);
                 if (imported?.namespace) {
@@ -147,7 +147,7 @@ export function createCapabilityValueResolver(
             node.type === 'CallExpression' ||
             node.type === 'OptionalCallExpression'
         ) {
-            const callee = unwrap(asNode(node.callee));
+            const callee = unwrapCapabilityExpression(asMutationAstNode(node.callee));
             if (
                 callee?.type === 'MemberExpression' ||
                 callee?.type === 'OptionalMemberExpression'
@@ -161,7 +161,7 @@ export function createCapabilityValueResolver(
             return resolve(callee)?.callResult;
         }
         if (node.type === 'SequenceExpression') {
-            return resolve(asNodes(node.expressions).at(-1));
+            return resolve(asMutationAstNodes(node.expressions).at(-1));
         }
         return types.resolveExpression(node);
     };
@@ -169,11 +169,11 @@ export function createCapabilityValueResolver(
     return { resolve };
 }
 
-function readReturns(value: MutationAstValue): readonly AstNode[] {
-    const returned: AstNode[] = [];
+function readReturns(value: MutationAstValue): readonly MutationAstNode[] {
+    const returned: MutationAstNode[] = [];
     visit(value, (node) => {
         if (node.type === 'ReturnStatement') {
-            const argument = asNode(node.argument);
+            const argument = asMutationAstNode(node.argument);
             if (argument) {
                 returned.push(argument);
             }
@@ -227,22 +227,22 @@ function mergeShapes(
 }
 
 function readMemberKeys(
-    member: AstNode,
+    member: MutationAstNode,
     lexical: MutationBoundaryLexicalValues
 ): { readonly names: ReadonlySet<string>; readonly unresolved: boolean; } {
-    const property = asNode(member.property);
+    const property = asMutationAstNode(member.property);
     if (!property) {
         return { names: new Set(), unresolved: true };
     }
     if (member.computed !== true) {
-        const name = readName(property);
+        const name = readMutationAstName(property);
         return { names: new Set(name ? [name] : []), unresolved: !name };
     }
     return resolveStaticPropertyKeys(property, lexical);
 }
 
 function readExactMemberName(
-    member: AstNode,
+    member: MutationAstNode,
     lexical: MutationBoundaryLexicalValues
 ): string {
     const keys = readMemberKeys(member, lexical);
@@ -264,8 +264,8 @@ function mergeMemberShapes(
     return mergeShapes(shapes);
 }
 
-function visit(value: MutationAstValue, visitor: (node: AstNode) => void): void {
-    const node = asNode(value);
+function visit(value: MutationAstValue, visitor: (node: MutationAstNode) => void): void {
+    const node = asMutationAstNode(value);
     if (!node) {
         return;
     }
@@ -287,7 +287,7 @@ function visit(value: MutationAstValue, visitor: (node: AstNode) => void): void 
     }
 }
 
-function isFunction(node: AstNode): boolean {
+function isFunction(node: MutationAstNode): boolean {
     return [
         'FunctionDeclaration',
         'FunctionExpression',

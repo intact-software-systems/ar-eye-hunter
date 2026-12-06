@@ -5,10 +5,10 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import { Either } from '@shared/resilience/Either.ts';
 
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
+    asMutationAstNode,
+    asMutationAstNodes,
     decodeMutationAstNode,
-    readMutationAstName as toIdentifier,
+    readMutationAstName,
     readMutationAstString,
     type MutationAstNode,
     type MutationAstValue
@@ -399,7 +399,7 @@ function hasDirectExactMarker(program: MutationAstNode, marker: string): boolean
         return (
             program.type === 'BinaryExpression' &&
             program.operator === '===' &&
-            toMemberPath(asNode(program.left)) === comparison[1] &&
+            toMemberPath(asMutationAstNode(program.left)) === comparison[1] &&
             (readMutationAstString(program.right) ?? '') === comparison[2]
         );
     }
@@ -409,10 +409,10 @@ function hasDirectExactMarker(program: MutationAstNode, marker: string): boolean
     }
     const property = marker.replace(/:$/, '');
     return (
-        toIdentifier(program) === property ||
+        readMutationAstName(program) === property ||
         toMemberName(program) === property ||
         ((program.type === 'ObjectProperty' || program.type === 'ObjectMethod') &&
-            toIdentifier(asNode(program.key)) === property)
+            readMutationAstName(asMutationAstNode(program.key)) === property)
     );
 }
 
@@ -420,16 +420,16 @@ function hasExactCallMarker(program: MutationAstNode, call: RegExpMatchArray): b
     if (program.type !== 'CallExpression') {
         return false;
     }
-    const callee = asNode(program.callee);
+    const callee = asMutationAstNode(program.callee);
     if (toCallName(callee) !== call[2]) {
         return false;
     }
-    if (call[1] && toIdentifier(asNode(callee?.object)) !== call[1]) {
+    if (call[1] && readMutationAstName(asMutationAstNode(callee?.object)) !== call[1]) {
         return false;
     }
     return (
         !call[3] ||
-        asNodes(program.arguments).some((argument) => someNode(argument, (node) => (readMutationAstString(node) ?? '') === call[3]))
+        asMutationAstNodes(program.arguments).some((argument) => someNode(argument, (node) => (readMutationAstString(node) ?? '') === call[3]))
     );
 }
 
@@ -438,11 +438,11 @@ function hasOwnerCallable(program: MutationAstNode, method: string): boolean {
         program,
         (node) =>
             ((node.type === 'ClassMethod' || node.type === 'ClassPrivateMethod') &&
-                toIdentifier(asNode(node.key)) === method) ||
-            (node.type === 'FunctionDeclaration' && toIdentifier(asNode(node.id)) === method) ||
+                readMutationAstName(asMutationAstNode(node.key)) === method) ||
+            (node.type === 'FunctionDeclaration' && readMutationAstName(asMutationAstNode(node.id)) === method) ||
             (node.type === 'ImportSpecifier' &&
-                (toIdentifier(asNode(node.local)) === method ||
-                    toIdentifier(asNode(node.imported)) === method))
+                (readMutationAstName(asMutationAstNode(node.local)) === method ||
+                    readMutationAstName(asMutationAstNode(node.imported)) === method))
     );
 }
 
@@ -451,12 +451,12 @@ function someNode(value: MutationAstValue, predicate: (node: MutationAstNode) =>
 }
 
 function toCallName(node: MutationAstNode | undefined): string {
-    return toIdentifier(node) || toMemberName(node);
+    return readMutationAstName(node) || toMemberName(node);
 }
 
 function toMemberName(node: MutationAstNode | undefined): string {
     return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? toIdentifier(asNode(node.property))
+        ? readMutationAstName(asMutationAstNode(node.property))
         : '';
 }
 
@@ -468,12 +468,12 @@ function toMemberPath(node: MutationAstNode | undefined): string {
         return 'this';
     }
     if (node.type === 'Identifier') {
-        return toIdentifier(node);
+        return readMutationAstName(node);
     }
     if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
         return '';
     }
-    const object = toMemberPath(asNode(node.object));
-    const property = toIdentifier(asNode(node.property));
+    const object = toMemberPath(asMutationAstNode(node.object));
+    const property = readMutationAstName(asMutationAstNode(node.property));
     return object && property ? `${object}.${property}` : '';
 }

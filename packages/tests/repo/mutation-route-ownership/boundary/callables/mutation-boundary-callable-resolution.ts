@@ -1,18 +1,18 @@
 import type { ExecutionBranch } from '../../execution/mutation-boundary-execution-walk.ts';
 import { executionWriteScenarios } from '../../execution/mutation-execution-branches.ts';
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
-    type MutationAstNode as AstNode
+    asMutationAstNode,
+    asMutationAstNodes,
+    type MutationAstNode
 } from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression as unwrap } from '../capabilities/mutation-boundary-capability-ast.ts';
+import { unwrapCapabilityExpression } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { InvocationArgumentSlot } from './mutation-boundary-call-arguments.ts';
 import { projectCallableResolution } from './mutation-boundary-callable-storage.ts';
 
 export interface LocalCallableDefinition {
     readonly functionKey: string;
-    readonly node: AstNode;
+    readonly node: MutationAstNode;
     readonly parentFunctionKey: string;
     readonly references: Map<string, number>;
 }
@@ -23,7 +23,7 @@ export interface CallableAliasWrite {
     readonly position: number;
     readonly projection?: readonly string[];
     readonly resolution?: CallableResolution;
-    readonly source: AstNode | undefined;
+    readonly source: MutationAstNode | undefined;
 }
 
 interface CallableTarget {
@@ -48,7 +48,7 @@ export interface CallableResolutionContext {
     readonly byReference: ReadonlyMap<string, readonly LocalCallableDefinition[]>;
     readonly storageKey?: (key: string, position: number) => string;
     readonly resolveCall?: (
-        call: AstNode,
+        call: MutationAstNode,
         position: number,
         context: CallableResolutionContext,
         resolving: Set<string>
@@ -56,12 +56,12 @@ export interface CallableResolutionContext {
 }
 
 export function resolveCallable(
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     position: number,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): CallableResolution {
-    const node = unwrap(value);
+    const node = unwrapCapabilityExpression(value);
     if (!node) {
         return emptyResolution(false);
     }
@@ -78,13 +78,13 @@ export function resolveCallable(
         return mergeResolutions(
             [
                 resolveCallable(
-                    asNode(node.type === 'ConditionalExpression' ? node.consequent : node.left),
+                    asMutationAstNode(node.type === 'ConditionalExpression' ? node.consequent : node.left),
                     position,
                     context,
                     new Set(resolving)
                 ),
                 resolveCallable(
-                    asNode(node.type === 'ConditionalExpression' ? node.alternate : node.right),
+                    asMutationAstNode(node.type === 'ConditionalExpression' ? node.alternate : node.right),
                     position,
                     context,
                     new Set(resolving)
@@ -94,7 +94,7 @@ export function resolveCallable(
         );
     }
     if (node.type === 'SequenceExpression') {
-        return resolveCallable(asNodes(node.expressions).at(-1), position, context, resolving);
+        return resolveCallable(asMutationAstNodes(node.expressions).at(-1), position, context, resolving);
     }
     if (
         (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') &&
@@ -112,22 +112,22 @@ export function resolveCallable(
     return resolveKey(key, position, context, resolving);
 }
 
-function resolveFunction(node: AstNode, context: CallableResolutionContext): CallableResolution {
+function resolveFunction(node: MutationAstNode, context: CallableResolutionContext): CallableResolution {
     const definition = context.byFunctionKey.get(context.access.functionKey(node));
     return definition ? targetResolution(definition) : emptyResolution(true);
 }
 
 function resolveObject(
-    object: AstNode,
+    object: MutationAstNode,
     position: number,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): CallableResolution {
     const members = new Map<string, CallableResolution>();
     let unresolved = false;
-    for (const property of asNodes(object.properties)) {
+    for (const property of asMutationAstNodes(object.properties)) {
         if (property.type === 'SpreadElement') {
-            const spread = resolveCallable(asNode(property.argument), position, context, resolving);
+            const spread = resolveCallable(asMutationAstNode(property.argument), position, context, resolving);
             for (const [name, value] of spread.members) {
                 members.set(name, value);
             }
@@ -139,7 +139,7 @@ function resolveObject(
             unresolved = true;
             continue;
         }
-        const value = property.type === 'ObjectMethod' ? property : asNode(property.value);
+        const value = property.type === 'ObjectMethod' ? property : asMutationAstNode(property.value);
         members.set(name, resolveCallable(value, position, context, new Set(resolving)));
     }
     return {
@@ -151,7 +151,7 @@ function resolveObject(
 }
 
 function resolveArray(
-    array: AstNode,
+    array: MutationAstNode,
     position: number,
     context: CallableResolutionContext,
     resolving: Set<string>
@@ -159,7 +159,7 @@ function resolveArray(
     const members = new Map<string, CallableResolution>();
     const elements = Array.isArray(array.elements) ? array.elements : [];
     for (const [index, rawValue] of elements.entries()) {
-        const value = asNode(rawValue);
+        const value = asMutationAstNode(rawValue);
         if (!value) {
             continue;
         }
@@ -174,7 +174,7 @@ function resolveArray(
 }
 
 function resolveMember(
-    node: AstNode,
+    node: MutationAstNode,
     position: number,
     context: CallableResolutionContext,
     resolving: Set<string>
@@ -184,7 +184,7 @@ function resolveMember(
     const direct = key
         ? resolveKey(key, position, context, new Set(resolving))
         : emptyResolution(false);
-    const object = resolveCallable(asNode(node.object), position, context, new Set(resolving));
+    const object = resolveCallable(asMutationAstNode(node.object), position, context, new Set(resolving));
     const name = context.access.propertyName(node.property, node.computed === true);
     const rawObjectKey = context.access.expressionKey(node.object);
     const wildcardKey = rawObjectKey
@@ -394,7 +394,7 @@ function emptyResolution(localProvenance: boolean): CallableResolution {
     };
 }
 
-function isFunction(node: AstNode | undefined): boolean {
+function isFunction(node: MutationAstNode | undefined): boolean {
     return (
         !!node &&
         [

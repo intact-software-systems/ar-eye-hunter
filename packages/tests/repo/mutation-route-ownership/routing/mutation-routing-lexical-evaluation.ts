@@ -3,11 +3,11 @@ import path from 'node:path';
 
 import { createMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
-    readMutationAstName as readName,
-    readMutationAstString as readString,
-    type MutationAstNode as AstNode
+    asMutationAstNode,
+    asMutationAstNodes,
+    readMutationAstName,
+    readMutationAstString,
+    type MutationAstNode
 } from '../mutation-ast.ts';
 import { findAstNode } from './mutation-routing-call-graph.ts';
 import { readMemberName, unwrap } from './mutation-routing-live-ast.ts';
@@ -15,16 +15,16 @@ import { UNKNOWN_REGISTRATION_TYPES, type RegistrationTypeCollection } from './m
 
 export type MutationRoutingProgramLoader = (
     filePath: string
-) => AstNode | undefined;
+) => MutationAstNode | undefined;
 
 export interface RoutingLexicalEvaluationContext {
-    readonly program: AstNode;
+    readonly program: MutationAstNode;
     readonly filePath: string;
     readonly lexical: MutationBoundaryLexicalValues;
     readonly loadProgram: MutationRoutingProgramLoader;
     readonly evaluate: (
-        value: AstNode | undefined,
-        program: AstNode,
+        value: MutationAstNode | undefined,
+        program: MutationAstNode,
         filePath: string,
         lexical: MutationBoundaryLexicalValues,
         resolving: Set<string>
@@ -32,11 +32,11 @@ export interface RoutingLexicalEvaluationContext {
 }
 
 export function evaluateLexicalIdentifier(
-    node: AstNode,
+    node: MutationAstNode,
     context: RoutingLexicalEvaluationContext,
     resolving: Set<string>
 ): RegistrationTypeCollection {
-    const name = readName(node);
+    const name = readMutationAstName(node);
     const binding = context.lexical.bindings.identifierKey(node);
     const key = `${context.filePath}:${binding}`;
     if (!name || resolving.has(key)) {
@@ -76,12 +76,12 @@ export function evaluateLexicalIdentifier(
 }
 
 export function evaluateLexicalMember(
-    node: AstNode,
+    node: MutationAstNode,
     context: RoutingLexicalEvaluationContext,
     resolving: Set<string>
 ): RegistrationTypeCollection {
-    const property = readName(node.property) || (readString(node.property) ?? '');
-    const object = unwrap(asNode(node.object));
+    const property = readMutationAstName(node.property) || (readMutationAstString(node.property) ?? '');
+    const object = unwrap(asMutationAstNode(node.object));
     if (object?.type !== 'Identifier') {
         return UNKNOWN_REGISTRATION_TYPES;
     }
@@ -93,12 +93,12 @@ export function evaluateLexicalMember(
     if (initializer?.type !== 'ObjectExpression') {
         return UNKNOWN_REGISTRATION_TYPES;
     }
-    const member = asNodes(initializer.properties).find(
-        (candidate) => (readName(candidate.key) || (readString(candidate.key) ?? '')) === property
+    const member = asMutationAstNodes(initializer.properties).find(
+        (candidate) => (readMutationAstName(candidate.key) || (readMutationAstString(candidate.key) ?? '')) === property
     );
     return member
         ? context.evaluate(
-            asNode(member.value),
+            asMutationAstNode(member.value),
             context.program,
             context.filePath,
             context.lexical,
@@ -107,7 +107,7 @@ export function evaluateLexicalMember(
         : UNKNOWN_REGISTRATION_TYPES;
 }
 
-export function readAppInboxType(value: AstNode | undefined): string {
+export function readAppInboxType(value: MutationAstNode | undefined): string {
     const node = unwrap(value);
     if (
         node?.type !== 'MemberExpression' &&
@@ -115,11 +115,11 @@ export function readAppInboxType(value: AstNode | undefined): string {
     ) {
         return '';
     }
-    return readName(node.object) === 'AppInboxType' ? readName(node.property) : '';
+    return readMutationAstName(node.object) === 'AppInboxType' ? readMutationAstName(node.property) : '';
 }
 
 export function isStaticObjectEntries(
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     lexical: MutationBoundaryLexicalValues
 ): boolean {
     const node = unwrap(value);
@@ -129,15 +129,15 @@ export function isStaticObjectEntries(
     ) {
         return false;
     }
-    const callee = asNode(node.callee);
+    const callee = asMutationAstNode(node.callee);
     return (
         readMemberName(callee) === 'entries' &&
-        isProvenGlobalBuiltin(asNode(callee?.object), 'Object', lexical)
+        isProvenGlobalBuiltin(asMutationAstNode(callee?.object), 'Object', lexical)
     );
 }
 
 export function isProvenGlobalBuiltin(
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     name: 'Map' | 'Object' | 'Set',
     lexical: MutationBoundaryLexicalValues,
     resolving = new Set<string>()
@@ -172,11 +172,11 @@ export function isProvenGlobalBuiltin(
         node.type === 'MemberExpression' ||
         node.type === 'OptionalMemberExpression'
     ) {
-        const object = asNode(node.object);
+        const object = asMutationAstNode(node.object);
         return (
-            readName(node.property) === name &&
+            readMutationAstName(node.property) === name &&
             object?.type === 'Identifier' &&
-            readName(object) === 'globalThis' &&
+            readMutationAstName(object) === 'globalThis' &&
             lexical.bindings.identifierKey(object) === 'unbound:globalThis'
         );
     }
@@ -185,8 +185,8 @@ export function isProvenGlobalBuiltin(
         node.type === 'LogicalExpression'
     ) {
         const alternatives = node.type === 'ConditionalExpression'
-            ? [asNode(node.consequent), asNode(node.alternate)]
-            : [asNode(node.left), asNode(node.right)];
+            ? [asMutationAstNode(node.consequent), asMutationAstNode(node.alternate)]
+            : [asMutationAstNode(node.left), asMutationAstNode(node.right)];
         return alternatives.every((candidate) => isProvenGlobalBuiltin(candidate, name, lexical, new Set(resolving)));
     }
     return false;
@@ -194,7 +194,7 @@ export function isProvenGlobalBuiltin(
 
 function evaluateExport(
     name: string,
-    program: AstNode,
+    program: MutationAstNode,
     filePath: string,
     parent: RoutingLexicalEvaluationContext,
     resolving: Set<string>
@@ -208,18 +208,18 @@ function evaluateExport(
     if (local.kind === 'known') {
         return local;
     }
-    for (const statement of asNodes(program.body)) {
+    for (const statement of asMutationAstNodes(program.body)) {
         if (statement.type === 'ExportNamedDeclaration') {
-            const specifier = asNodes(statement.specifiers).find(
-                (candidate) => readName(candidate.exported) === name
+            const specifier = asMutationAstNodes(statement.specifiers).find(
+                (candidate) => readMutationAstName(candidate.exported) === name
             );
-            const source = readString(statement.source);
+            const source = readMutationAstString(statement.source);
             if (specifier && source) {
                 const nextPath = resolveModulePath(filePath, source);
                 const nextProgram = nextPath && parent.loadProgram(nextPath);
                 if (nextPath && nextProgram) {
                     return evaluateExport(
-                        readName(specifier.local) || name,
+                        readMutationAstName(specifier.local) || name,
                         nextProgram,
                         nextPath,
                         parent,
@@ -231,7 +231,7 @@ function evaluateExport(
         if (statement.type !== 'ExportAllDeclaration') {
             continue;
         }
-        const nextPath = resolveModulePath(filePath, readString(statement.source) ?? '');
+        const nextPath = resolveModulePath(filePath, readMutationAstString(statement.source) ?? '');
         const nextProgram = nextPath && parent.loadProgram(nextPath);
         if (!nextPath || !nextProgram) {
             continue;
@@ -251,17 +251,17 @@ function evaluateExport(
 }
 
 function findExportIdentifier(
-    program: AstNode,
+    program: MutationAstNode,
     name: string
-): AstNode | undefined {
+): MutationAstNode | undefined {
     const declaration = findAstNode(
         program,
         (candidate) =>
             (candidate.type === 'VariableDeclarator' ||
                 candidate.type === 'FunctionDeclaration') &&
-            readName(candidate.id) === name
+            readMutationAstName(candidate.id) === name
     );
-    return asNode(declaration?.id);
+    return asMutationAstNode(declaration?.id);
 }
 
 function resolveModulePath(

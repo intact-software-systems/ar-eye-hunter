@@ -1,16 +1,16 @@
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
+    asMutationAstNode,
+    asMutationAstNodes,
     MUTATION_AST_METADATA_KEYS,
-    type MutationAstNode as AstNode,
+    type MutationAstNode,
     type MutationAstValue
 } from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression as unwrap } from '../capabilities/mutation-boundary-capability-ast.ts';
+import { unwrapCapabilityExpression } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { LocalCallableDefinition } from './mutation-boundary-callable-resolution.ts';
 
 export function discoverLocalCallables(
-    program: AstNode,
+    program: MutationAstNode,
     programKey: string,
     access: CapabilityFlowAccess
 ): readonly LocalCallableDefinition[] {
@@ -25,10 +25,10 @@ export function discoverLocalCallables(
             }
             return;
         }
-        const node = value as AstNode;
+        const node = value as MutationAstNode;
         if (node.type === 'VariableDeclarator') {
             const reference = access.expressionKey(node.id);
-            const init = unwrap(asNode(node.init));
+            const init = unwrapCapabilityExpression(asMutationAstNode(node.init));
             if (init && isFunction(init)) {
                 recordFunction(init, reference, readPosition(node), parentFunctionKey, definitions, access);
             }
@@ -88,7 +88,7 @@ export function indexCallableReferences(
 }
 
 function recordObjectFunctions(
-    object: AstNode,
+    object: MutationAstNode,
     reference: string,
     availableAt: number,
     parentFunctionKey: string,
@@ -98,9 +98,9 @@ function recordObjectFunctions(
     if (!reference) {
         return;
     }
-    for (const property of asNodes(object.properties)) {
+    for (const property of asMutationAstNodes(object.properties)) {
         const name = access.propertyName(property.key, property.computed === true);
-        const value = property.type === 'ObjectMethod' ? property : unwrap(asNode(property.value));
+        const value = property.type === 'ObjectMethod' ? property : unwrapCapabilityExpression(asMutationAstNode(property.value));
         if (!name || !value || !isFunction(value)) {
             continue;
         }
@@ -116,7 +116,7 @@ function recordObjectFunctions(
 }
 
 function recordFunction(
-    node: AstNode,
+    node: MutationAstNode,
     reference: string,
     availableAt: number,
     parentFunctionKey: string,
@@ -137,7 +137,7 @@ function recordFunction(
     });
 }
 
-function isFunction(node: AstNode | undefined): boolean {
+function isFunction(node: MutationAstNode | undefined): boolean {
     return !!node && [
         'ArrowFunctionExpression',
         'FunctionDeclaration',
@@ -148,6 +148,6 @@ function isFunction(node: AstNode | undefined): boolean {
     ].includes(node.type);
 }
 
-function readPosition(node: AstNode): number {
+function readPosition(node: MutationAstNode): number {
     return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
 }

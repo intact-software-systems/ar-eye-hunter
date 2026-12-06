@@ -1,8 +1,8 @@
 import {
-    asMutationAstNode as asNode,
-    readMutationAstName as readName,
+    asMutationAstNode,
+    readMutationAstName,
     walkMutationAst,
-    type MutationAstNode as AstNode,
+    type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
 import { findAstNode } from './mutation-routing-call-graph.ts';
@@ -11,17 +11,17 @@ export function readBoundNames(value: MutationAstValue): ReadonlySet<string> {
     const names = new Set<string>();
     walkMutationAst(value, (node) => {
         if (node.type === 'Identifier') {
-            names.add(readName(node));
+            names.add(readMutationAstName(node));
         }
     });
     return names;
 }
 
-export function containsNode(value: MutationAstValue, expected: AstNode): boolean {
+export function containsNode(value: MutationAstValue, expected: MutationAstNode): boolean {
     return findAstNode(value, (node) => node === expected) !== undefined;
 }
 
-export function unwrap(value: AstNode | undefined): AstNode | undefined {
+export function unwrap(value: MutationAstNode | undefined): MutationAstNode | undefined {
     if (
         value?.type === 'TSAsExpression' ||
         value?.type === 'TSTypeAssertion' ||
@@ -29,18 +29,18 @@ export function unwrap(value: AstNode | undefined): AstNode | undefined {
         value?.type === 'TSNonNullExpression' ||
         value?.type === 'ParenthesizedExpression'
     ) {
-        return unwrap(asNode(value.expression));
+        return unwrap(asMutationAstNode(value.expression));
     }
     return value;
 }
 
-export function isFunction(node: AstNode): boolean {
+export function isFunction(node: MutationAstNode): boolean {
     return ['ArrowFunctionExpression', 'FunctionExpression'].includes(node.type);
 }
 
-export function readMemberName(node: AstNode | undefined): string {
+export function readMemberName(node: MutationAstNode | undefined): string {
     return node?.type === 'MemberExpression' ||
             node?.type === 'OptionalMemberExpression'
-        ? readName(node.property)
+        ? readMutationAstName(node.property)
         : '';
 }

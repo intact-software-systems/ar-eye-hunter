@@ -1,9 +1,9 @@
 import {
-    asMutationAstNode as asNode,
-    asMutationAstNodes as asNodes,
+    asMutationAstNode,
+    asMutationAstNodes,
     MUTATION_AST_METADATA_KEYS,
-    readMutationAstName as readName,
-    type MutationAstNode as AstNode,
+    readMutationAstName,
+    type MutationAstNode,
     type MutationAstValue
 } from '../../mutation-ast.ts';
 
@@ -23,7 +23,7 @@ export interface MutationBoundaryLexicalBindings {
 }
 
 export function createMutationBoundaryLexicalBindings(
-    program: AstNode
+    program: MutationAstNode
 ): MutationBoundaryLexicalBindings {
     const nodeScopes = new WeakMap<object, Scope>();
     const declarations = new WeakMap<object, string>();
@@ -44,7 +44,7 @@ export function createMutationBoundaryLexicalBindings(
         bindings: new Map()
     });
 
-    const declareName = (scope: Scope, name: string, node?: AstNode): string => {
+    const declareName = (scope: Scope, name: string, node?: MutationAstNode): string => {
         let key = scope.bindings.get(name);
         if (!key) {
             key = `binding:${scope.id}:${name}`;
@@ -58,13 +58,13 @@ export function createMutationBoundaryLexicalBindings(
     };
 
     const declarePattern = (value: MutationAstValue, scope: Scope): void => {
-        const node = asNode(value);
+        const node = asMutationAstNode(value);
         if (!node) {
             return;
         }
         nodeScopes.set(node, scope);
         if (node.type === 'Identifier') {
-            declareName(scope, readName(node), node);
+            declareName(scope, readMutationAstName(node), node);
             return;
         }
         if (node.type === 'TSParameterProperty') {
@@ -80,7 +80,7 @@ export function createMutationBoundaryLexicalBindings(
             return;
         }
         if (node.type === 'ObjectPattern') {
-            for (const property of asNodes(node.properties)) {
+            for (const property of asMutationAstNodes(node.properties)) {
                 if (property.type === 'RestElement') {
                     declarePattern(property.argument, scope);
                 }
@@ -91,7 +91,7 @@ export function createMutationBoundaryLexicalBindings(
             return;
         }
         if (node.type === 'ArrayPattern') {
-            for (const element of asNodes(node.elements)) {
+            for (const element of asMutationAstNodes(node.elements)) {
                 declarePattern(element, scope);
             }
         }
@@ -105,7 +105,7 @@ export function createMutationBoundaryLexicalBindings(
         return current ?? scope;
     };
 
-    const scanChildren = (node: AstNode, scope: Scope, skip: ReadonlySet<string>): void => {
+    const scanChildren = (node: MutationAstNode, scope: Scope, skip: ReadonlySet<string>): void => {
         for (const [key, child] of Object.entries(node)) {
             if (skip.has(key) || MUTATION_AST_METADATA_KEYS.has(key)) {
                 continue;
@@ -114,11 +114,11 @@ export function createMutationBoundaryLexicalBindings(
         }
     };
 
-    const scanFunction = (node: AstNode, parent: Scope): void => {
+    const scanFunction = (node: MutationAstNode, parent: Scope): void => {
         if (node.type === 'FunctionDeclaration') {
-            const id = asNode(node.id);
+            const id = asMutationAstNode(node.id);
             if (id) {
-                declareName(parent, readName(id), id);
+                declareName(parent, readMutationAstName(id), id);
             }
         }
         const inheritsClassThis = [
@@ -128,25 +128,25 @@ export function createMutationBoundaryLexicalBindings(
         ].includes(node.type);
         const scope = createScope('function', parent, undefined, inheritsClassThis);
         nodeScopes.set(node, scope);
-        const id = asNode(node.id);
+        const id = asMutationAstNode(node.id);
         if (id && node.type === 'FunctionExpression') {
-            declareName(scope, readName(id), id);
+            declareName(scope, readMutationAstName(id), id);
         }
-        for (const parameter of asNodes(node.params)) {
+        for (const parameter of asMutationAstNodes(node.params)) {
             declarePattern(parameter, scope);
         }
         scanChildren(node, scope, new Set(['id']));
     };
 
-    const scanClass = (node: AstNode, parent: Scope): void => {
-        const id = asNode(node.id);
+    const scanClass = (node: MutationAstNode, parent: Scope): void => {
+        const id = asMutationAstNode(node.id);
         if (id && node.type === 'ClassDeclaration') {
-            declareName(parent, readName(id), id);
+            declareName(parent, readMutationAstName(id), id);
         }
         const scope = createScope('class', parent, nextClassId++);
         nodeScopes.set(node, scope);
         if (id && node.type === 'ClassExpression') {
-            declareName(scope, readName(id), id);
+            declareName(scope, readMutationAstName(id), id);
         }
         scanChildren(node, scope, new Set(['id']));
     };
@@ -161,7 +161,7 @@ export function createMutationBoundaryLexicalBindings(
             }
             return;
         }
-        const node = value as AstNode;
+        const node = value as MutationAstNode;
         nodeScopes.set(node, scope);
         if (isFunction(node)) {
             scanFunction(node, scope);
@@ -186,15 +186,15 @@ export function createMutationBoundaryLexicalBindings(
         }
         if (node.type === 'VariableDeclaration') {
             const target = node.kind === 'var' ? nearestVariableScope(scope) : scope;
-            for (const declaration of asNodes(node.declarations)) {
+            for (const declaration of asMutationAstNodes(node.declarations)) {
                 declarePattern(declaration.id, target);
             }
         }
         else if (node.type === 'ImportDeclaration') {
-            for (const specifier of asNodes(node.specifiers)) {
-                const local = asNode(specifier.local);
+            for (const specifier of asMutationAstNodes(node.specifiers)) {
+                const local = asMutationAstNode(specifier.local);
                 if (local) {
-                    declareName(scope, readName(local), local);
+                    declareName(scope, readMutationAstName(local), local);
                 }
             }
         }
@@ -204,12 +204,12 @@ export function createMutationBoundaryLexicalBindings(
     const root = createScope('program');
     scan(program, root);
 
-    const resolve = (node: AstNode): string => {
+    const resolve = (node: MutationAstNode): string => {
         const declared = declarations.get(node);
         if (declared) {
             return declared;
         }
-        const name = readName(node);
+        const name = readMutationAstName(node);
         let scope = nodeScopes.get(node);
         while (scope) {
             const key = scope.bindings.get(name);
@@ -231,22 +231,22 @@ export function createMutationBoundaryLexicalBindings(
 
     return {
         identifierKey: (value) => {
-            const node = asNode(value);
+            const node = asMutationAstNode(value);
             return node?.type === 'Identifier' ? resolve(node) : '';
         },
         identifierFunctionKey: (value) => {
-            const node = asNode(value);
+            const node = asMutationAstNode(value);
             if (node?.type !== 'Identifier') {
                 return '';
             }
             return functionKey(bindingScopes.get(resolve(node)));
         },
         functionKey: (value) => {
-            const node = asNode(value);
+            const node = asMutationAstNode(value);
             return functionKey(node && nodeScopes.get(node));
         },
         thisKey: (value) => {
-            const node = asNode(value);
+            const node = asMutationAstNode(value);
             let scope = node && nodeScopes.get(node);
             while (scope) {
                 if (scope.classId !== undefined) {
@@ -262,7 +262,7 @@ export function createMutationBoundaryLexicalBindings(
     };
 }
 
-function isFunction(node: AstNode): boolean {
+function isFunction(node: MutationAstNode): boolean {
     return [
         'FunctionDeclaration',
         'FunctionExpression',
