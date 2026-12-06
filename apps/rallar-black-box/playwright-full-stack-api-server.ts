@@ -8,11 +8,9 @@ import {
     FULL_STACK_MEMORY_API_START_TIMEOUT_MS,
     FULL_STACK_POSTGRES_API_START_TIMEOUT_MS
 } from '../../packages/shared-test/rallar-bb-test/browser-test-budgets/full-stack-web-server-start-timeouts.ts';
-import {
-    ALM_CONFORMANCE_GRANTED_TOPIC_ID,
-    ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID
-} from '../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-step-identities.ts';
+import { ALM_CONFORMANCE_GRANTED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/alm-conformance-step-identities.ts';
 import { PUBLICATION_WORKLOAD_GRANTED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-topic.ts';
+import { ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID } from '../../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/topic-policy/room-scoped-send-without-room.ts';
 
 /**
  * How long the timed full-stack API may take to stop gracefully once Playwright stops it. It runs after the tests, so

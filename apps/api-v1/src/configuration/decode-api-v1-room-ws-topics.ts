@@ -15,12 +15,14 @@ import type { ApiV1ConfigurationValueDecoder } from './decode-api-v1-configurati
 
 type Issues = RallarValidationIssue[];
 
+type RoomWsTopicDecoder<T> = (value: unknown, path: string) => Either<readonly RallarValidationIssue[], T>;
+
 /** One configured list of room topics: its configuration field, its issue code, its name and how one entry decodes. */
 interface RoomWsTopicList<T extends ApiV1RoomScopedWsTopicConfiguration> {
     readonly field: 'grantedWsTopics' | 'roomScopedWsTopics';
     readonly code: string;
     readonly label: 'Granted' | 'Room-scoped';
-    readonly decodeTopic: (value: unknown, path: string) => Either<readonly RallarValidationIssue[], T>;
+    readonly decodeTopic: RoomWsTopicDecoder<T>;
 }
 
 interface RoomWsTopicShape {

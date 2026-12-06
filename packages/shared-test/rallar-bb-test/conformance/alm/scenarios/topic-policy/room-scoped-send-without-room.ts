@@ -6,10 +6,15 @@ import {
     type AlmConformanceScenarioDefinition,
     type AlmConformanceStepInput
 } from '../../alm-conformance-scenario-definition.ts';
-import { ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID } from '../../alm-conformance-step-identities.ts';
 import { ALM_CARRIER_MATRIX } from '../../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
 import { toAlmCarrierOutcomeFacts } from '../../carrier-matrix/to-alm-carrier-outcome-facts.ts';
+
+/**
+ * The members topic the lanes' API profiles declare `scope: 'room'`. Outside `room.`, so a world send on it passes the
+ * page's call and the WS service, and only the topic's declared scope refuses it.
+ */
+export const ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID = 'app.alm-conformance-room-scoped';
 
 /**
  * A7 topic scope. The sender sends once to the world, naming no room, on the `app.` topic the lane's API server
