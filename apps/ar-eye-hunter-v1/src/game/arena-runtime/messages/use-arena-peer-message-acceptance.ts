@@ -27,12 +27,12 @@ export interface ArenaPeerShotReception {
     readonly isCurrent: () => boolean;
 }
 
-export interface ArenaPeerMessageHandlers {
+export interface ArenaPeerMessageAcceptance {
     readonly acceptMotionMessage: (peerId: string, message: GameRealtimeMessage, isCurrent: () => boolean) => void;
     readonly acceptPeerShot: (reception: ArenaPeerShotReception) => void;
 }
 
-interface ArenaPeerMessageHandlersInput {
+interface ArenaPeerMessageAcceptanceInput {
     readonly nowMs: () => number;
     readonly sessionRef: RefObject<AuthSession | undefined>;
     readonly setRemotePlayers: Dispatch<SetStateAction<ReadonlyMap<string, RemotePlayer>>>;
@@ -45,7 +45,7 @@ interface ArenaMotionReception {
     readonly isCurrent: () => boolean;
 }
 
-export function useArenaPeerMessageHandlers(input: ArenaPeerMessageHandlersInput): ArenaPeerMessageHandlers {
+export function useArenaPeerMessageAcceptance(input: ArenaPeerMessageAcceptanceInput): ArenaPeerMessageAcceptance {
     const acceptMotionMessage = useCallback(
         (peerId: string, message: GameRealtimeMessage, isCurrent: () => boolean) =>
             acceptArenaMotion(input, { peerId, message, isCurrent }),
@@ -70,7 +70,7 @@ export function useArenaPeerMessageHandlers(input: ArenaPeerMessageHandlersInput
     return { acceptMotionMessage, acceptPeerShot };
 }
 
-function acceptArenaMotion(input: ArenaPeerMessageHandlersInput, reception: ArenaMotionReception): void {
+function acceptArenaMotion(input: ArenaPeerMessageAcceptanceInput, reception: ArenaMotionReception): void {
     const { peerId, message, isCurrent } = reception;
     if (!isCurrent() || !isCurrentArenaPlayerSession(peerId, input.nowMs()) || message.protocol !== GAME_PROTOCOL) {
         return;

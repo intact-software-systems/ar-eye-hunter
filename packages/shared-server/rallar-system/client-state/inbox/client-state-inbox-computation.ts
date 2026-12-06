@@ -9,7 +9,7 @@ import type {
     RuntimeStateGuardedBatchDelete,
     RuntimeStateGuardedBatchWrite
 } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import type { AppInboxExecutionMetadata } from '../../app-inbox/app-inbox-contracts.ts';
+import type { AppInboxAttemptMetadata } from '../../app-inbox/app-inbox-contracts.ts';
 import { encodeAppInboxCommand } from '../../app-inbox/app-inbox-registration-codecs.ts';
 import {
     computeAppInboxCompletion,
@@ -222,7 +222,7 @@ interface AssertMissingSessionDisconnectInput {
 }
 
 export interface ComputeExpiredSessionsOperationInput {
-    readonly context: AppInboxExecutionMetadata;
+    readonly context: AppInboxAttemptMetadata;
     readonly pageInput: ClientExpiredSessionPageInput;
     readonly page: ClientExpiredSessionPage;
     readonly reads: readonly ClientExpiredSessionMutationRead[];
@@ -230,7 +230,7 @@ export interface ComputeExpiredSessionsOperationInput {
 }
 
 interface AssertExpiredSessionsOperationInput {
-    readonly context: AppInboxExecutionMetadata;
+    readonly context: AppInboxAttemptMetadata;
     readonly pageInput: ClientExpiredSessionPageInput;
     readonly page: ClientExpiredSessionPage;
     readonly reads: readonly ClientExpiredSessionMutationRead[];
@@ -559,7 +559,7 @@ function toWsSessionGenerationGuardFacts(
 }
 
 interface ComputeExpiredSessionSuccessorEntryInput {
-    readonly context: AppInboxExecutionMetadata;
+    readonly context: AppInboxAttemptMetadata;
     readonly pageInput: ClientExpiredSessionPageInput;
     readonly nextAfterKey: string | null;
     readonly createdAtEpochMs: number;

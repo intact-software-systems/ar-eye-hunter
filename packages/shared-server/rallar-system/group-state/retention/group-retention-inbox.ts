@@ -40,7 +40,7 @@ export function registerGroupRetentionInbox(
         type: AppInboxType.GROUP_RETENTION_RECONCILE,
         decodeCommand: decodeGroupRetentionCommand,
         encodeResult: (result: GroupRetentionService.Result) => encodeAppInboxResult(result, 'Group retention result'),
-        handle: (command, context) => writeQueuedGroupRetention({ command, context, dependencies })
+        writeQueuedCommand: (command, context) => writeQueuedGroupRetention({ command, context, dependencies })
     });
 }
 

@@ -68,7 +68,7 @@ export class GroupSessionSeriesService {
             materialize: command => command,
             encodeResult: result => ({ revision: result.revision }),
             decodeResult: value => { const row = requireRecord(value, 'Series result'); requirePositiveInteger(row.revision, 'Series revision'); return { revision: Number(row.revision) }; },
-            handle: (mutation, context) => this.writeQueuedCommand(mutation, context)
+            writeQueuedCommand: (mutation, context) => this.writeQueuedCommand(mutation, context)
         });
     }
 

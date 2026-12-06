@@ -1148,7 +1148,7 @@ export class WebRtcConnectionService {
             isComplete: (watchedPeer) =>
                 this.peerEntryByPeerId.get(watchedPeer.peerId)?.peer !== watchedPeer ||
                 this.isPeerEstablished(watchedPeer),
-            onTimeout: (watchedPeer, event) => this.handlePeerEstablishmentTimeout(watchedPeer, event),
+            onTimeout: (watchedPeer, event) => this.expirePeerEstablishment(watchedPeer, event),
             onError: (error) => {
                 console.error(
                     'Error handling RTC peer establishment timeout',
@@ -1186,7 +1186,7 @@ export class WebRtcConnectionService {
         }
     }
 
-    private handlePeerEstablishmentTimeout(
+    private expirePeerEstablishment(
         peer: WebRtcConnectionService.Peer,
         timeoutEvent: AsyncCommandTimeoutEvent<PeerId>
     ): void {

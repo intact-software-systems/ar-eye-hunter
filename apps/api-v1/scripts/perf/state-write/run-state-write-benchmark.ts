@@ -53,8 +53,8 @@ import type {
 } from './state-write-workload.ts';
 import {
     createCommands,
-    executeMeasuredWorkload,
     MUTATION_MIX,
+    runMeasuredWorkload,
     StateWriteCommandCapture,
     WORKLOADS
 } from './state-write-workload.ts';
@@ -302,7 +302,7 @@ async function runWorkloadPhase(
     const startedAt = performance.now();
 
     try {
-        rawCommands = await executeMeasuredWorkload({
+        rawCommands = await runMeasuredWorkload({
             commands,
             runtimes,
             scope,

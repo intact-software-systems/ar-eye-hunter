@@ -162,7 +162,7 @@ function createServerRuntime({ sql, serviceId, completionNotifications, type }: 
         type,
         decodeCommand: (value) => value,
         encodeResult: (result) => result,
-        handle: async (_command, context) =>
+        writeQueuedCommand: async (_command, context) =>
             await handlerRuntime.transactionWriter.writeComputedMutation(
                 context,
                 computeAppInboxCompletion({

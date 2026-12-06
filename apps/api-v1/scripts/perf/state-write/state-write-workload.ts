@@ -133,7 +133,7 @@ interface MeasureCommandInput {
     readonly capture: StateWriteCommandCapture | undefined;
 }
 
-export async function executeMeasuredWorkload(
+export async function runMeasuredWorkload(
     { commands, runtimes, scope, concurrency, capture }: MeasuredWorkloadInput
 ): Promise<StateWriteBenchmarkCommand[]> {
     const rawCommands: StateWriteBenchmarkCommand[] = [];
@@ -165,7 +165,7 @@ async function measureCommandWithOwnedPump({
 }: MeasureCommandInput): Promise<StateWriteBenchmarkCommand> {
     const commandId = commandIdentifier(scope, command);
     const commandStartedAt = performance.now();
-    const operation = executeMeasuredCommand({ runtime, scope, command, requestId: commandId }).then(
+    const operation = runMeasuredCommand({ runtime, scope, command, requestId: commandId }).then(
         () => {
             const commandEndedAt = performance.now();
             const result: StateWriteBenchmarkCommand = {
@@ -195,19 +195,19 @@ async function measureCommandWithOwnedPump({
     return await operation;
 }
 
-interface ExecuteMeasuredCommandInput {
+interface RunMeasuredCommandInput {
     readonly runtime: StateWriteWorkloadRuntime;
     readonly scope: StateScope;
     readonly command: MutationCommand;
     readonly requestId: string;
 }
 
-async function executeMeasuredCommand({
+async function runMeasuredCommand({
     runtime,
     scope,
     command,
     requestId
-}: ExecuteMeasuredCommandInput): Promise<void> {
+}: RunMeasuredCommandInput): Promise<void> {
     const prepared = {
         requestId,
         principalId: `client-${command.clientIndex}`,
@@ -231,7 +231,7 @@ async function executeMeasuredCommand({
         sessionId: prepared.clientAuthority.sessionId,
         generationId: `${prepared.clientAuthority.sessionId}:generation-1`
     };
-    await executeMutation({
+    await runMeasuredMutation({
         runtime,
         scope,
         kind: command.kind,
@@ -239,7 +239,7 @@ async function executeMeasuredCommand({
     });
 }
 
-interface ExecuteMutationInput {
+interface RunMeasuredMutationInput {
     readonly runtime: StateWriteWorkloadRuntime;
     readonly scope: StateScope;
     readonly kind: (typeof MUTATION_MIX)[number];
@@ -257,12 +257,12 @@ interface ExecuteMutationInput {
     }>;
 }
 
-interface RoutedBenchmarkMutation extends ExecuteMutationInput {
+interface RoutedBenchmarkMutation extends RunMeasuredMutationInput {
     readonly clientContextId: string;
     readonly groupContextId: string;
 }
 
-async function executeMutation(input: ExecuteMutationInput): Promise<void> {
+async function runMeasuredMutation(input: RunMeasuredMutationInput): Promise<void> {
     const { scope, command } = input;
     const routed: RoutedBenchmarkMutation = {
         ...input,
@@ -531,7 +531,7 @@ async function runMeasuredTopologyMutation(
 
 interface RunGroupPresenceMutationInputBase {
     readonly runtime: StateWriteWorkloadRuntime;
-    readonly command: ExecuteMutationInput['command'];
+    readonly command: RunMeasuredMutationInput['command'];
     readonly scope: StateScope;
     readonly contextId: string;
 }

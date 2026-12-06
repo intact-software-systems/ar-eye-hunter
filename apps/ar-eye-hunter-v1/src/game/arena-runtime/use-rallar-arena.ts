@@ -11,8 +11,8 @@ import { useArenaWorldActions } from './game-actions/use-arena-world-actions.ts'
 import { useArenaDirectorAppointment } from './match/use-arena-director-appointment.ts';
 import { useArenaMatchDelivery, type ArenaMatchDelivery } from './match/use-arena-match-delivery.ts';
 import { useArenaMatchRuntime } from './match/use-arena-match-runtime.ts';
-import { useArenaDirectorMessageHandler } from './messages/use-arena-director-message-handler.ts';
-import { useArenaPeerMessageHandlers } from './messages/use-arena-peer-message-handlers.ts';
+import { useArenaDirectorMessageAcceptance } from './messages/use-arena-director-message-acceptance.ts';
+import { useArenaPeerMessageAcceptance } from './messages/use-arena-peer-message-acceptance.ts';
 import { useArenaAvatarProfile } from './state/use-arena-avatar-profile.ts';
 import { useArenaPresenceActions } from './state/use-arena-presence-actions.ts';
 import { useArenaPresenceLifecycle } from './state/use-arena-presence-lifecycle.ts';
@@ -59,7 +59,7 @@ export function useRallarArena(): ArenaConnection {
         isCurrentNetworkGeneration: state.isCurrentNetworkGeneration,
         networkGenerationRef: state.networkGenerationRef
     });
-    const messages = useArenaMessageHandlers(state, publishMatchLifecycleOutput);
+    const messages = useArenaMessageAcceptance(state, publishMatchLifecycleOutput);
     const connect = useArenaConnectionLifecycle(state);
     const attemptDirectorAppointment = useArenaMatchLifecycles({
         state,
@@ -142,7 +142,7 @@ function useArenaTransport(state: ReturnType<typeof useArenaRuntimeState>) {
     return transport;
 }
 
-function useArenaMessageHandlers(
+function useArenaMessageAcceptance(
     state: ReturnType<typeof useArenaRuntimeState>,
     publishMatchLifecycleOutput: ArenaMatchDelivery['publishMatchLifecycleOutput']
 ) {
@@ -159,7 +159,7 @@ function useArenaMessageHandlers(
         setRemoteEvents: state.setRemoteEvents,
         setRemotePlayerHits: state.setRemotePlayerHits
     });
-    const acceptDirectorOutput = useArenaDirectorMessageHandler({
+    const acceptDirectorOutput = useArenaDirectorMessageAcceptance({
         nowMs: Date.now,
         setError: state.setError,
         acceptEyeAttack: stateAcceptance.acceptEyeAttack,
@@ -174,7 +174,7 @@ function useArenaMessageHandlers(
         setRemotePlayers: state.setRemotePlayers,
         setRemoteShots: state.setRemoteShots
     });
-    const peerMessages = useArenaPeerMessageHandlers({
+    const peerMessages = useArenaPeerMessageAcceptance({
         nowMs: Date.now,
         sessionRef: state.sessionRef,
         setRemotePlayers: state.setRemotePlayers,
@@ -210,7 +210,7 @@ function useArenaConnectionLifecycle(
 
 interface ArenaMatchLifecyclesInput {
     readonly state: ReturnType<typeof useArenaRuntimeState>;
-    readonly messages: ReturnType<typeof useArenaMessageHandlers>;
+    readonly messages: ReturnType<typeof useArenaMessageAcceptance>;
     readonly transport: ReturnType<typeof useArenaTransport>;
     readonly casual: boolean;
 }

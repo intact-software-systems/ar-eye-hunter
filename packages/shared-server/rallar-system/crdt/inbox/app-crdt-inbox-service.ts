@@ -11,7 +11,7 @@ import type { ResourceInboxResultsRepository } from '../../../queuebox/postgres/
 import {
     AppInboxIdempotencyConflictError,
     AppInboxType,
-    type AppInboxExecutionMetadata
+    type AppInboxAttemptMetadata
 } from '../../app-inbox/app-inbox-contracts.ts';
 import type { AppInboxFailure } from '../../app-inbox/app-inbox-failure.ts';
 import type { AppInboxOptions } from '../../app-inbox/app-inbox-options.ts';
@@ -139,38 +139,38 @@ export class AppCrdtInboxService {
         }
         const writeQueuedCrdtCommand = async (
             command: CrdtMutationCommand,
-            context: AppInboxExecutionMetadata
+            context: AppInboxAttemptMetadata
         ) => await this.writeQueuedCommand(command, context);
         const encodeCrdtResult = (result: CrdtMutationResult) => encodeAppInboxResult(result, 'CRDT AppInbox result');
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_UPDATE_APPEND,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_PROJECTION_REBUILD,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_SNAPSHOT_COMPACT,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_LIFECYCLE_UPDATE,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.registerHandler({
             type: AppInboxType.CRDT_ERASE,
             decodeCommand: decodeCrdtMutationCommand,
             encodeResult: encodeCrdtResult,
-            handle: writeQueuedCrdtCommand
+            writeQueuedCommand: writeQueuedCrdtCommand
         });
         this.handlers.assertRegistrationComplete(CRDT_MUTATION_INBOX_TYPES);
     }
@@ -270,7 +270,7 @@ export class AppCrdtInboxService {
 
     private async writeQueuedCommand(
         command: CrdtMutationCommand,
-        appInboxContext: AppInboxExecutionMetadata
+        appInboxContext: AppInboxAttemptMetadata
     ): Promise<CrdtMutationResult> {
         assertCrdtAppInboxIdentity({ command, appInboxContext });
 
@@ -309,7 +309,7 @@ function toCrdtHttpAdminRejection(reasonCode: string): Error {
 
 interface AssertCrdtAppInboxIdentityInput {
     readonly command: CrdtMutationCommand;
-    readonly appInboxContext: AppInboxExecutionMetadata;
+    readonly appInboxContext: AppInboxAttemptMetadata;
 }
 
 function assertCrdtAppInboxIdentity(input: AssertCrdtAppInboxIdentityInput): void {

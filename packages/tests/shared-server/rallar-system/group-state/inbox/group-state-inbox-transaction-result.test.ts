@@ -11,7 +11,7 @@ import type { PSqlParameter, PSqlSql } from '@shared-server/postgres/p-sql-sql.t
 import { decodeAppInboxEnqueue } from '@shared-server/rallar-system/app-inbox/app-inbox-command-decoding.ts';
 import {
     AppInboxType,
-    type AppInboxExecutionMetadata,
+    type AppInboxAttemptMetadata,
     type AppInboxMessageContext
 } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { encodeAppInboxResult } from '@shared-server/rallar-system/app-inbox/app-inbox-registration-codecs.ts';
@@ -162,12 +162,12 @@ describe('group-state AppInbox transaction result boundary', () => {
     it('persists an inactive presence result once without active mutation effects', async () => {
         const actions: string[] = [];
         const transactionWriter: GroupStateInboxHandlerDependencies['transactionWriter'] = {
-            readCompletionFacts: (context: AppInboxExecutionMetadata): AppInboxCompletionFacts => {
+            readCompletionFacts: (context: AppInboxAttemptMetadata): AppInboxCompletionFacts => {
                 actions.push('completion');
                 return { entry: context.entry, completedAtEpochMs: context.message.id.ts, finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS };
             },
             writeComputedMutation: async <Result>(
-                _context: AppInboxExecutionMetadata,
+                _context: AppInboxAttemptMetadata,
                 computed: AppInboxCompletionComputed<Result>,
                 write: (transaction: PSqlSql) => Promise<void>
             ): Promise<Result> => {

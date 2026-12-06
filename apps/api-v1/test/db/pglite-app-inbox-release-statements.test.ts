@@ -71,7 +71,7 @@ test('PGlite AppInbox success committed by its handler transaction updates no in
             type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
             decodeCommand: (value) => value,
             encodeResult: (result) => result,
-            handle: async (_command, context) => {
+            writeQueuedCommand: async (_command, context) => {
                 const completionInput = {
                     ...handlerRuntime.transactionWriter.readCompletionFacts(context),
                     status: EntityStatus.COMPLETED,

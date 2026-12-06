@@ -141,15 +141,15 @@ function attachPGliteSavepoint(sql: PSqlSql, options: SqlCallableOptions): void 
     ): Promise<T> => {
         const savepointName = `rallar_savepoint_${savepointState.nextId}`;
         savepointState.nextId += 1;
-        await executeCountedStatement(options, `savepoint ${savepointName}`);
+        await runCountedStatement(options, `savepoint ${savepointName}`);
         try {
             const result = await fn(savepointSql);
-            await executeCountedStatement(options, `release savepoint ${savepointName}`);
+            await runCountedStatement(options, `release savepoint ${savepointName}`);
             return result;
         }
         catch (error) {
-            await executeCountedStatement(options, `rollback to savepoint ${savepointName}`);
-            await executeCountedStatement(options, `release savepoint ${savepointName}`);
+            await runCountedStatement(options, `rollback to savepoint ${savepointName}`);
+            await runCountedStatement(options, `release savepoint ${savepointName}`);
             throw error;
         }
     };
@@ -189,12 +189,12 @@ async function queryRows(
 ): Promise<PSqlRows> {
     await options.ready;
     const query = renderPGliteTemplate(strings, values);
-    const result = await executeCountedStatement<object>(options, query.text, query.params);
+    const result = await runCountedStatement<object>(options, query.text, query.params);
 
     return result.rows;
 }
 
-async function executeCountedStatement<T>(
+async function runCountedStatement<T>(
     options: Pick<SqlCallableOptions, 'executor' | 'counters'>,
     text: string,
     params: readonly PSqlParameter[] = []

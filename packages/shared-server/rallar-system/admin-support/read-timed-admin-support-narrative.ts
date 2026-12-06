@@ -4,7 +4,7 @@ import type { Key } from '@shared/queuebox/ResourceEntry.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { nowMs, recordRallarTiming, type RallarTimingEventInput } from '../observability/timing.ts';
-import type { AdminSupportExecutionDependencies } from './admin-support-contracts.ts';
+import type { AdminSupportNarrativeDependencies } from './admin-support-contracts.ts';
 
 type AdminSupportOperation =
     | 'explain.client'
@@ -19,7 +19,7 @@ interface AdminSupportTimingDimensions {
 }
 
 interface ReadTimedAdminSupportNarrativeInput {
-    readonly dependencies: AdminSupportExecutionDependencies;
+    readonly dependencies: AdminSupportNarrativeDependencies;
     readonly operation: AdminSupportOperation;
     readonly adminSession: AuthSession;
     readonly traceId: string;

@@ -27,7 +27,7 @@ export function registerTournamentInbox(
         materialize: (command) => service.materialize(command),
         encodeResult: (result) => encodeJsonWireValue(result),
         decodeResult: decodeTournamentMutationResult,
-        handle: async (command, context) => {
+        writeQueuedCommand: async (command, context) => {
             const read = await service.read(command, toAppInboxCommandAttempt(context));
             const computed = service.compute(read);
             const issue = service.validate(read, computed)[0];

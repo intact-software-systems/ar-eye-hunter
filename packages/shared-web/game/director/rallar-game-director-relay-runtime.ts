@@ -52,7 +52,7 @@ export namespace RallarGameDirectorRelayRuntime {
             kind: RallarGameEnvelopeKind,
             handler: RallarGameEnvelopeHandler<T> | undefined
         ): Promise<void>;
-        handleEnvelope<T>(input: EnvelopeInput<T>): Promise<void>;
+        routeRelayEnvelope<T>(input: EnvelopeInput<T>): Promise<void>;
         syncRequested(atEpochMs: number): void;
     }
 }
@@ -235,13 +235,13 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
             snapshotIntervalMs: config.autoSnapshotIntervalMs,
             readSnapshot: config.readSnapshot ? () => this.readSnapshot() : undefined,
             onIntent: async (message) =>
-                await this.input.handleEnvelope({
+                await this.input.routeRelayEnvelope({
                     message,
                     kind: 'intent',
                     handler: config.onIntent
                 }),
             onOutput: async (message) =>
-                await this.input.handleEnvelope({
+                await this.input.routeRelayEnvelope({
                     message,
                     kind: 'event',
                     handler: config.onEvent,
@@ -249,14 +249,14 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
                 }),
             onOutputGap: (gap) => this.startSyncOnGap(gap),
             onSnapshot: async (message) =>
-                await this.input.handleEnvelope({
+                await this.input.routeRelayEnvelope({
                     message,
                     kind: 'snapshot',
                     handler: config.onSnapshot,
                     requireFreshDirectorSender: true
                 }),
             onSyncRequest: async (message) =>
-                await this.input.handleEnvelope({
+                await this.input.routeRelayEnvelope({
                     message: message as RallarDirectorRelayMessage<RallarGameEnvelope<object>>,
                     kind: 'sync-request',
                     handler: config.onSyncRequest

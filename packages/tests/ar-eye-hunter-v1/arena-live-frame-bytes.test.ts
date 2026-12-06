@@ -56,7 +56,7 @@ import {
     toArenaDirectorPoseFrame,
     type ArenaAcceptedPose
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/to-arena-director-pose-frame.ts';
-import type { ArenaPeerShotMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-handlers.ts';
+import type { ArenaPeerShotMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-peer-message-acceptance.ts';
 import { createDeterministicAvatarProfile } from '../../../apps/ar-eye-hunter-v1/src/game/avatarProfile.ts';
 import { colorForId } from '../../../apps/ar-eye-hunter-v1/src/game/color.ts';
 import { ARENA_POSE_FRAME_PUBLICATION } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';

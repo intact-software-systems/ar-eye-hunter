@@ -131,7 +131,7 @@ export class RallarGameHostElectionRuntime<TInput, TIntent, TSnapshot, TEvent, T
         return result;
     }
 
-    async handleCapabilityMessage(
+    async applyCapabilityMessage(
         message: RallarMessage<RallarMessagePayload>
     ): Promise<void> {
         if (
