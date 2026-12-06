@@ -24,4 +24,3 @@ export function disc(parent, x, y, radius, color, z) {
     mesh.position.set(x, y, z);
     parent.add(mesh);
 }
-
