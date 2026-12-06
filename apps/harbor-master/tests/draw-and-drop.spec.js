@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test';
+
+test('a hand-drawn weight opens the bridge and can be edited and mixed with another brush', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Need a hint?' }).click();
+    await expect(page.locator('#hint-text')).toBeVisible();
+    const board = await page.locator('#drawing').boundingBox();
+    for (const [index, [x, y]] of [[2.6, 5.4], [3.3, 5.8], [3.4, 5.35], [2.7, 5.35]].entries()) {
+        await page.mouse.move(board.x + x * board.width / 16, board.y + (9 - y) * board.height / 9, { steps: index ? 5 : 1 });
+        if (!index) {
+            await page.mouse.down();
+        }
+    }
+    await page.mouse.up();
+    await expect(page.getByText('1 shape', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Drop shapes' }).click();
+    await expect(page.getByText('The tug made it to the buoy!')).toBeVisible({ timeout: 28000 });
+    await page.getByRole('button', { name: 'Edit & retry' }).click();
+    await page.getByLabel('Scenery').selectOption('blueprint');
+    await page.getByRole('button', { name: 'Pencil' }).click();
+    await page.mouse.click(board.x + board.width / 2, board.y + board.height / 3);
+    await expect(page.getByText('2 shapes', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('1 shape', { exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('a touch player can draw, drop, change scenery and retry on a small screen', async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await page.goto('http://127.0.0.1:4176');
+    await page.getByLabel('Scenery').selectOption('print');
+    await page.getByRole('button', { name: 'Chalk' }).tap();
+    const board = await page.locator('#drawing').boundingBox();
+    const touch = await page.context().newCDPSession(page);
+    const x = board.x + board.width * 0.22;
+    const y = board.y + board.height * 0.32;
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 34, y: y + 8 }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.getByRole('button', { name: 'Drop shapes' }).tap();
+    await expect(page.getByText('Under way', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit & retry' }).tap();
+    await expect(page.getByText('1 shape', { exact: true })).toBeVisible();
+    await page.close();
+});
