@@ -250,6 +250,7 @@ function createConfiguredApiV1Runtime(
         }),
         ...toConfiguredApiV1RuntimePolicies(configuration),
         grantedTopics,
+        wsCapacityLimits: configuration.wsCapacityLimits,
         resilience: createApiV1MiddlewareResilience(
             configuration.topology.queueResilience,
             configuration.appInbox.retry

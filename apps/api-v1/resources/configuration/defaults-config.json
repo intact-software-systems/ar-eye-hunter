@@ -161,6 +161,7 @@
     ]
   },
   "grantedWsTopics": [],
+  "wsCapacityLimits": {},
   "blackBox": {
     "operatorToken": {
       "mode": "disabled",

@@ -29,8 +29,8 @@ session: a bearer token and the `x-client-id` header of a client named in `AUTH_
   socket was not on the instance, or because the carrier refused the hand-off. Each answers a control refused because a parked control of other content holds its
   identity; it is sent live only and no row is written for it. A count that rises names a sender reusing control ids.
 - `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
-- `almCapacity.counts`: what each capacity limit would refuse, counted and not enforced
-  ([Capacity counters](#capacity-counters)).
+- `almCapacity.counts`: what each capacity limit refused, and what became of each refusal's
+  `overloaded` NACK ([Capacity counters](#capacity-counters)).
 - `appOutbox.exhaustedRowsByType`: the outbox rows whose last attempt (of 20) failed, by the type of work they
   carry, such as `GROUP_PRESENCE_SUMMARY`; each is also logged once as `Outbox row exhausted its attempts` with its
   type, queue and attempt count. A counted row's work is not done and nothing retries it: for a presence summary,
@@ -232,21 +232,50 @@ signal (`WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS` in
 merged in #964). The [limits page](rallar-alm-limits.md#capacity) states what each means for an
 application.
 
-Since #994 the WS server counts what each limit would refuse and refuses nothing: a connection gate
-judges each frame, and a sender gate each decoded message before the inbound store writes it
-([Capacity gates: counting only](../packages/shared/services/ws-queue-box-server/README.md#capacity-gates-counting-only)
-in the WS server README). Every frame and message gets the answer it got before. Enforcement is not
-started. The server does not start on figures that
-`validateWsQueueBoxServerCapacityLimits` refuses
-([`ws-queue-box-server-capacity-counts.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts)).
+The WS server refuses a frame or message past a limit: a connection gate judges each frame before
+anything reads it, and a sender gate each decoded data message before the inbound store writes it
+([Capacity gates](../packages/shared/services/ws-queue-box-server/README.md#capacity-gates) in the WS server README). Nothing is stored, delivered or receipted for a
+refused message. Its sender reads one `al.control.nack` with reason `overloaded`, written only to a
+socket of that sender on the refusing instance, so the NACK writes no row; a sender with no open
+socket there is not answered. Each connection gets at most `connection.refusalNackRate` of those
+NACKs, 10 a second with a burst of 10 by default; a refusal past it is still a refusal, with no NACK.
+A refused send spends nothing, so its next copy is judged afresh: a receipted send is offered again
+at its first-hop deadline (2 s, up to three resends). The [limits page](rallar-alm-limits.md#capacity)
+states what a refusal costs an application, and the
+[Upgrade skew](rallar-alm-limits.md#upgrade-skew) entry what it costs a tab loaded before #1008.
+
+The figures are configuration. Set the top-level key `wsCapacityLimits` in the configuration
+source, or the environment override `RALLAR_WS_CAPACITY_LIMITS_JSON`, to a sparse JSON object that
+names only the figures it changes. The override replaces the whole `wsCapacityLimits` value, which is
+then merged over the defaults, so it must name every figure the configured value changed:
+
+```json
+{ "connection": { "frameRate": { "perSecond": 400, "burst": 800 }, "framesInFlight": 800 } }
+```
+
+The example raises `framesInFlight` with the frame burst, since a count below the burst is refused
+(`in-flight-below-frame-burst`).
+
+The keys are those of `almCapacity.counts.limits`, exact at both levels (`connection`, `sender`); a
+rate is always given whole, `{ "perSecond", "burst" }`. The given figures are merged over the
+defaults and validated; an unknown key, a half-given rate or a figure that
+`validateWsQueueBoxServerCapacityLimits` refuses fails configuration decoding, so the instance does
+not start. Figures are read at start only: to raise one, change it and restart each instance. They
+are not divided among replicas: each instance judges the sockets it holds. There is no switch that
+only counts; to stop refusals, raise the figures and restart, or deploy a revert.
 
 The admin realtime read reports the counts as `almCapacity.counts`, process-local, since the
 process started; nothing resets them:
 
-- `enforced`: `false`, and `limits`, the figures the gates judge by.
-- `wouldRefuse`: one count per decision that would refuse, under `frameRate`, `frameBytes`,
-  `framesInFlight`, `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`, `liveBytes`, `tracks`,
+- `limits`: the figures the gates judge by.
+- `refused`: one count per refusal answered, under `frameRate`, `frameBytes`, `framesInFlight`,
+  `bytesInFlight`, `sendRate`, `sendBytes`, `liveMessages`, `liveBytes`, `tracks`,
   `deadlineHorizon` or `idLength`.
+- `refusalNacks`: what became of each refusal's NACK, summing to the `refused` total. `sent`:
+  written to the sender's socket. `withheld`: held back by the connection's NACK budget.
+  `unaddressed`: not sendable (a control or an undecodable frame, a frame claiming another sender,
+  a closed connection, no open socket of the sender on this instance, or a NACK the control limits
+  refuse to build); none of these spends a token of the budget.
 - `peaks`: the most held for one connection or sender (frames and bytes in flight, live messages
   and bytes, tracks), each bucket's `deepestDraws`, and `farthestDeadlineAheadMs` for data and for
   an exempt signal.
@@ -254,10 +283,21 @@ process started; nothing resets them:
   message id seen, in characters.
 - `held`: the connection and sender states held now.
 
-A `wouldRefuse` count is what enforcement would refuse from the traffic as it is, if no client
-retried. Read it before enforcement lands: a count that is not zero means some clients would start
-to be refused. A frame the socket drops for its size never reaches the gates and is not counted
-(the limits page's [Capacity](rallar-alm-limits.md#capacity) lists the frame and payload sizes).
+What to watch:
+
+- `refused.frameRate`: the connection gate counts ACK controls as frames, so a session in a large,
+  busy room that ACKs every arrival (`receiver`) sends one frame per arrival. Past 200 a second its
+  ACKs are dropped, which reads as unconfirmed recipients, live resends and `timed-out` receipts.
+  Compare with `peaks.deepestDraws.frameRate`; raise `connection.frameRate` (and
+  `framesInFlight` with its burst) if the traffic is legitimate.
+- `refused.sendRate`: first-hop copies and repair re-offers each spend a send token, so a retry
+  storm can refuse first offers.
+- `refused.idLength`: after a deploy, open tabs loaded before #1008 are refused on every
+  live-channel send over WS until they reload.
+- `refusalNacks.withheld` rising: one connection is refused more than 10 times a second.
+
+A frame the socket drops for its size never reaches the gates and is not counted (the limits page's
+[Capacity](rallar-alm-limits.md#capacity) lists the frame and payload sizes).
 
 ## Symptoms
 
@@ -374,7 +414,24 @@ A send's handle ends `rejected` with `failure: { kind: 'refused', reason: 'capac
 - What to do: it is the application's sending pattern, not a server fault. An `age` refusal repeats
   on every retry: the send's `ttlMs` is longer than 5 minutes for a volatile send. A `tracks`
   refusal means more than 64 live ordered volatile tracks. Nothing on the server changes these.
-- The WS server refuses nothing for capacity today ([Capacity counters](#capacity-counters)).
+- A refusal by the WS server is not one of these: it ends no handle `capacity`. See
+  [Sends the WS server refuses](#sends-the-ws-server-refuses).
+
+### Sends the WS server refuses
+
+A session's sends stop arriving, or receipted sends end `receipt-exhausted`, while
+`almCapacity.counts.refused` rises on the instance that holds the session's socket.
+
+- Read: `almCapacity.counts` on each instance ([Capacity counters](#capacity-counters)): which
+  `refused` key rises, and `refusalNacks`. On the wire the sender reads an `al.control.nack` with
+  reason `overloaded` naming the refused message.
+- What happens to the send: a receipted send keeps its first-hop wait and is offered again 2 s
+  later, up to three times, and ends `receipt-exhausted` if every copy is refused. An unreceipted ordered send is repaired
+  when its next sequence draws a gap NACK; an unreceipted unordered send is lost.
+- What to do: `deadlineHorizon` and `idLength` repeat on every retry; they are the application's
+  deadlines over 30 minutes 30 s, or its keys over 128 characters (or a tab from before #1008 that
+  must reload). For a rate or volume key, find whether the traffic is legitimate; if it is, raise
+  that figure in `wsCapacityLimits` and restart ([Capacity counters](#capacity-counters)).
 
 ### A mixed-version cluster during a deploy
 

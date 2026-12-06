@@ -23,8 +23,9 @@ import {
 } from './al-message-resource-limits.ts';
 import { decodeALTraceId } from './trace/al-trace-id.ts';
 
+/** `capacity`: the WS server's capacity gates refused it, and its sender reads an `overloaded` NACK. */
 export interface ALMessageRejection {
-    readonly code: 'malformed' | 'oversized' | 'unauthorized' | 'unsupported';
+    readonly code: 'malformed' | 'oversized' | 'unauthorized' | 'unsupported' | 'capacity';
     readonly message: string;
 }
 

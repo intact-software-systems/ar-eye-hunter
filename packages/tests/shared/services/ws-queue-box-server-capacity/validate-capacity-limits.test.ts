@@ -12,14 +12,16 @@ const MIB = 1024 * KIB;
 const T0 = 1_791_883_286_000;
 
 describe('the WS server capacity limits', () => {
-    // Ruling 3 and the id ruling of 2026-11-28, copied from the ruling, not from the constant.
+    // Ruling 3, the NACK ruling's 10 a second (its burst of 10 is D4, to be confirmed) and the id ruling of 2026-11-28,
+    // copied from the rulings, not from the constant.
     it('defaults to the ruled figures, which validate without an issue', () => {
         expect(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS).toEqual({
             connection: {
                 frameRate: { perSecond: 200, burst: 400 },
                 frameBytes: { perSecond: MIB, burst: 2 * MIB },
                 framesInFlight: 400,
-                bytesInFlight: 4 * MIB
+                bytesInFlight: 4 * MIB,
+                refusalNackRate: { perSecond: 10, burst: 10 }
             },
             sender: {
                 idCharacters: 128,
@@ -41,7 +43,8 @@ describe('the WS server capacity limits', () => {
             connection: {
                 ...defaults.connection,
                 frameRate: { perSecond: 200, burst: 100 },
-                framesInFlight: 50
+                framesInFlight: 50,
+                refusalNackRate: { perSecond: 10, burst: 0 }
             },
             sender: {
                 ...defaults.sender,
@@ -55,6 +58,7 @@ describe('the WS server capacity limits', () => {
         expect(validateWsQueueBoxServerCapacityLimits(limits).map(({ code, figure }) => ({ code, figure }))).toEqual([
             { code: 'burst-below-rate', figure: 'connection.frameRate' },
             { code: 'in-flight-below-frame-burst', figure: 'connection.framesInFlight' },
+            { code: 'not-a-positive-integer', figure: 'connection.refusalNackRate.burst' },
             { code: 'not-a-positive-integer', figure: 'sender.idCharacters' },
             { code: 'not-a-positive-integer', figure: 'sender.signalHorizonMs' },
             { code: 'refill-not-whole-milliseconds', figure: 'sender.sendRate' },
@@ -84,7 +88,11 @@ describe('the WS server capacity limits', () => {
     it('returns every independent issue of one figure together', () => {
         const defaults = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
         const limits: WsQueueBoxServerCapacityLimits = {
-            connection: { ...defaults.connection, frameBytes: { perSecond: 7_000, burst: 3_000 } },
+            connection: {
+                ...defaults.connection,
+                frameBytes: { perSecond: 7_000, burst: 3_000 },
+                refusalNackRate: { perSecond: 7, burst: 3 }
+            },
             sender: { ...defaults.sender, sendRate: { perSecond: 7, burst: 3 } }
         };
 
@@ -92,6 +100,8 @@ describe('the WS server capacity limits', () => {
             { code: 'burst-below-rate', figure: 'connection.frameBytes' },
             { code: 'refill-not-whole-milliseconds', figure: 'connection.frameBytes' },
             { code: 'below-one-envelope', figure: 'connection.frameBytes' },
+            { code: 'burst-below-rate', figure: 'connection.refusalNackRate' },
+            { code: 'refill-not-whole-milliseconds', figure: 'connection.refusalNackRate' },
             { code: 'burst-below-rate', figure: 'sender.sendRate' },
             { code: 'refill-not-whole-milliseconds', figure: 'sender.sendRate' }
         ]);
