@@ -398,7 +398,11 @@ between the connection gate and the sender gate:
    reason `overloaded`. The router's default,
    `RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES` (65,536 bytes, which
    `AL_MESSAGE_RESOURCE_LIMITS.payloadBytes` is defined from), never fires, since the decoder applies the same figure first; only a
-   topic cap below it refuses here, such as the CRDT update topic's 16 KiB.
+   topic cap below it refuses here, such as the CRDT update topic's 16 KiB. A
+   server may set the router's own limit lower with its `maxPayloadBytes`
+   option; the router states that limit and each topic's cap in
+   `wsTopicPolicy`, and Rallar Web refuses a send over either at the origin, on
+   every carrier, as `oversized`.
 
 None of these is configurable without a code change, and the sender gate judges
 only a message that passed limits 1 to 4. Rallar Web refuses a payload over
