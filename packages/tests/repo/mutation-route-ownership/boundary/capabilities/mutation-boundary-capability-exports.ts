@@ -2,7 +2,14 @@ import { parse } from '@babel/parser';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-type AstNode = { readonly type: string; readonly [key: string]: unknown; };
+import {
+    asMutationAstNode,
+    asMutationAstNodes,
+    decodeMutationAstNode,
+    readMutationAstName,
+    readMutationAstString
+} from '../../mutation-ast.ts';
+
 const capabilityExports = new Map<string, ReadonlySet<string>>();
 
 export function readCapabilityExports(specifier: string): ReadonlySet<string> {
@@ -27,18 +34,23 @@ function readCapabilityExportsFromFile(
         return new Set();
     }
     visiting.add(normalized);
-    const program = parse(readFileSync(normalized, 'utf8'), {
-        sourceType: 'module',
-        plugins: ['typescript']
-    }).program;
+    const program = decodeMutationAstNode(
+        parse(readFileSync(normalized, 'utf8'), {
+            sourceType: 'module',
+            plugins: ['typescript']
+        }).program
+    );
+    if (!program) {
+        throw new TypeError(`Unparsable capability export source: ${normalized}`);
+    }
     const exports = new Set<string>();
-    for (const statement of program.body as AstNode[]) {
-        const declaration = asNode(statement.declaration);
-        const declaredName = readName(declaration?.id);
+    for (const statement of asMutationAstNodes(program.body)) {
+        const declaration = asMutationAstNode(statement.declaration);
+        const declaredName = readMutationAstName(declaration?.id);
         if (declaredName && isMutableCapability(declaredName)) {
             exports.add(declaredName);
         }
-        const source = readString(statement.source);
+        const source = readMutationAstString(statement.source);
         if (!source || !source.startsWith('.')) {
             continue;
         }
@@ -55,18 +67,4 @@ function readCapabilityExportsFromFile(
 
 function isMutableCapability(name: string): boolean {
     return /(?:Repository|MutationService|ManagementService)$/u.test(name);
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function readString(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.value === 'string' ? node.value : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as AstNode : undefined;
 }

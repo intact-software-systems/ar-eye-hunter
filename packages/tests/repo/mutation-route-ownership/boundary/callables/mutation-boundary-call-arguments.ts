@@ -1,10 +1,12 @@
 import { evaluateStaticTruth, resolveStaticValues } from '../../execution/mutation-static-semantics.ts';
 import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from '../capabilities/mutation-boundary-capability-ast.ts';
+    asMutationAstNode,
+    asMutationAstNodes,
+    readMutationAstPosition,
+    readMutationAstSlots,
+    unwrapMutationAstExpression,
+    type MutationAstNode
+} from '../../mutation-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import {
     absentArgumentSlot,
@@ -26,18 +28,18 @@ export type InvocationArgumentSlot = ArgumentSlot<CallableResolution>;
 
 export interface ResolvedInvocationArguments {
     readonly slots: readonly InvocationArgumentSlot[];
-    readonly unknown: boolean;
+    readonly unresolved: boolean;
 }
 
 type ArgumentSequence = ResolvedInvocationArguments;
 
 export function resolveInvocationArguments(
-    call: AstNode,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): ResolvedInvocationArguments {
     const family = readCallFamily(call, context.access);
-    const rawArguments = rawNodes(call.arguments);
+    const rawArguments = readMutationAstSlots(call.arguments);
     if (family === 'apply') {
         return resolveArgumentSequence(rawArguments[1], call, context, resolving);
     }
@@ -47,8 +49,8 @@ export function resolveInvocationArguments(
 
 export function resolveArgumentSlot(
     slot: InvocationArgumentSlot | undefined,
-    parameter: AstNode,
-    call: AstNode,
+    parameter: MutationAstNode,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): CallableResolution {
@@ -59,7 +61,7 @@ export function resolveArgumentSlot(
     if (argumentSlotUsesDefault(slot)) {
         resolutions.push(resolveDefaultParameter(parameter, call, context, resolving));
     }
-    if (slot?.unknown) {
+    if (slot?.unresolved) {
         resolutions.push(unknownLocalCallableResolution());
     }
     if (resolutions.length === 0) {
@@ -69,35 +71,35 @@ export function resolveArgumentSlot(
 }
 
 export function resolveDefaultParameter(
-    parameter: AstNode,
-    call: AstNode,
+    parameter: MutationAstNode,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): CallableResolution {
-    const value = parameter.type === 'AssignmentPattern' ? asNode(parameter.right) : undefined;
-    return resolveCallable(value, readPosition(call), context, new Set(resolving));
+    const value = parameter.type === 'AssignmentPattern' ? asMutationAstNode(parameter.right) : undefined;
+    return resolveCallable(value, readMutationAstPosition(call), context, new Set(resolving));
 }
 
 export function unwrapCallableParameter(
-    parameter: AstNode
-): AstNode | undefined {
+    parameter: MutationAstNode
+): MutationAstNode | undefined {
     if (parameter.type === 'AssignmentPattern') {
-        return asNode(parameter.left);
+        return asMutationAstNode(parameter.left);
     }
     if (parameter.type === 'RestElement') {
-        return asNode(parameter.argument);
+        return asMutationAstNode(parameter.argument);
     }
     if (parameter.type === 'TSParameterProperty') {
-        return unwrapCallableParameter(asNode(parameter.parameter) ?? parameter);
+        return unwrapCallableParameter(asMutationAstNode(parameter.parameter) ?? parameter);
     }
     return parameter;
 }
 
 export function readCallFamily(
-    call: AstNode,
+    call: MutationAstNode,
     access: CapabilityFlowAccess
 ): 'apply' | 'bind' | 'call' | 'direct' {
-    const callee = unwrap(asNode(call.callee));
+    const callee = unwrapMutationAstExpression(asMutationAstNode(call.callee));
     if (
         callee?.type !== 'MemberExpression' &&
         callee?.type !== 'OptionalMemberExpression'
@@ -109,49 +111,49 @@ export function readCallFamily(
 }
 
 function resolveDirectArguments(
-    values: readonly (AstNode | undefined)[],
-    call: AstNode,
+    values: readonly (MutationAstNode | undefined)[],
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): ArgumentSequence {
     const slots: InvocationArgumentSlot[] = [];
-    let unknown = false;
+    let unresolved = false;
     for (const value of values) {
         if (value?.type === 'SpreadElement') {
             const spread = resolveArgumentSequence(
-                asNode(value.argument),
+                asMutationAstNode(value.argument),
                 call,
                 context,
                 new Set(resolving)
             );
             slots.push(...spread.slots);
-            unknown = unknown || spread.unknown;
+            unresolved = unresolved || spread.unresolved;
             continue;
         }
         slots.push(resolveArgumentValue(value, call, context, resolving));
     }
-    return { slots, unknown };
+    return { slots, unresolved };
 }
 
 function resolveArgumentSequence(
-    value: AstNode | undefined,
-    call: AstNode,
+    value: MutationAstNode | undefined,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): ArgumentSequence {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
-        return { slots: [], unknown: true };
+        return { slots: [], unresolved: true };
     }
     if (node.type === 'ArrayExpression' || node.type === 'TupleExpression') {
-        return resolveDirectArguments(rawNodes(node.elements), call, context, resolving);
+        return resolveDirectArguments(readMutationAstSlots(node.elements), call, context, resolving);
     }
     if (node.type === 'Identifier') {
         const key = context.access.expressionKey(node);
         if (!key || resolving.has(key)) {
             return resolveStoredSequence(node, call, context, resolving);
         }
-        const resolved = context.access.lexical.resolveIdentifier(node, readPosition(call));
+        const resolved = context.access.lexical.resolveIdentifier(node, readMutationAstPosition(call));
         if (resolved.values.length > 0) {
             const alternatives = resolved.values.map((candidate) =>
                 resolveArgumentSequence(
@@ -163,7 +165,7 @@ function resolveArgumentSequence(
             );
             return mergeArgumentSequences(
                 alternatives,
-                resolved.unknown
+                resolved.unresolved
             );
         }
     }
@@ -171,32 +173,32 @@ function resolveArgumentSequence(
         const truth = evaluateStaticTruth(node.test, context.access.lexical);
         if (truth !== undefined) {
             return resolveArgumentSequence(
-                asNode(truth ? node.consequent : node.alternate),
+                asMutationAstNode(truth ? node.consequent : node.alternate),
                 call,
                 context,
                 resolving
             );
         }
         return mergeArgumentSequences([
-            resolveArgumentSequence(asNode(node.consequent), call, context, new Set(resolving)),
-            resolveArgumentSequence(asNode(node.alternate), call, context, new Set(resolving))
+            resolveArgumentSequence(asMutationAstNode(node.consequent), call, context, new Set(resolving)),
+            resolveArgumentSequence(asMutationAstNode(node.alternate), call, context, new Set(resolving))
         ]);
     }
     if (node.type === 'SequenceExpression') {
-        return resolveArgumentSequence(asNodes(node.expressions).at(-1), call, context, resolving);
+        return resolveArgumentSequence(asMutationAstNodes(node.expressions).at(-1), call, context, resolving);
     }
     return resolveStoredSequence(node, call, context, resolving);
 }
 
 function resolveStoredSequence(
-    node: AstNode,
-    call: AstNode,
+    node: MutationAstNode,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): ArgumentSequence {
     const collection = resolveCallable(
         node,
-        readPosition(call),
+        readMutationAstPosition(call),
         context,
         new Set(resolving)
     );
@@ -210,7 +212,7 @@ function resolveStoredSequence(
     });
     return {
         slots,
-        unknown: collection.unknown || collection.members.size === 0
+        unresolved: collection.unresolved || collection.members.size === 0
     };
 }
 
@@ -228,7 +230,7 @@ function mergeArgumentSequences(
     );
     return {
         slots,
-        unknown: unknownAlternative || sequences.some((sequence) => sequence.unknown)
+        unresolved: unknownAlternative || sequences.some((sequence) => sequence.unresolved)
     };
 }
 
@@ -242,8 +244,8 @@ function mergeCallableArgumentSlots(
 }
 
 function resolveArgumentValue(
-    value: AstNode | undefined,
-    call: AstNode,
+    value: MutationAstNode | undefined,
+    call: MutationAstNode,
     context: CallableResolutionContext,
     resolving: Set<string>
 ): InvocationArgumentSlot {
@@ -258,14 +260,6 @@ function resolveArgumentValue(
         return undefinedArgumentSlot();
     }
     return exactArgumentSlot(
-        resolveCallable(value, readPosition(call), context, new Set(resolving))
+        resolveCallable(value, readMutationAstPosition(call), context, new Set(resolving))
     );
-}
-
-function rawNodes(value: unknown): readonly (AstNode | undefined)[] {
-    return Array.isArray(value) ? value.map(asNode) : [];
-}
-
-function readPosition(node: AstNode): number {
-    return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
 }

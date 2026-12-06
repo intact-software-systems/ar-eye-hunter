@@ -10,7 +10,12 @@ import {
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
-import type { MutationExecutionAstNode as AstNode } from '../execution/mutation-execution-path-state.ts';
+import {
+    asMutationAstNode,
+    asMutationAstNodes,
+    decodeMutationAstNode,
+    type MutationAstNode
+} from '../mutation-ast.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { readGroupOwnerAnchors } from './mutation-route-owner-anchors.ts';
 
@@ -206,13 +211,12 @@ describe('Mutation route owner loop fixed-point contracts', () => {
     });
 
     it('does not coalesce different lexical candidate multisets', () => {
-        const program = parse('let active = true;', { sourceType: 'module' })
-            .program as unknown as AstNode;
+        const program = decodeMutationAstNode(parse('let active = true;', { sourceType: 'module' }).program)!;
         const lexical = createMutationBoundaryLexicalValues(program);
-        const exactTrue: AstNode = { type: 'BooleanLiteral', value: true };
+        const exactTrue: MutationAstNode = { type: 'BooleanLiteral', value: true };
         const left = withMutationBoundaryLexicalOverrides(
             lexical,
-            new Map([['binding:test', { values: [exactTrue, exactTrue], unknown: false }]])
+            new Map([['binding:test', { values: [exactTrue, exactTrue], unresolved: false }]])
         );
         const right = withMutationBoundaryLexicalOverrides(
             lexical,
@@ -224,7 +228,7 @@ describe('Mutation route owner loop fixed-point contracts', () => {
                             { type: 'BooleanLiteral', value: true },
                             { type: 'BooleanLiteral', value: false }
                         ],
-                        unknown: false
+                        unresolved: false
                     }
                 ]
             ])
@@ -238,13 +242,15 @@ function executeSource(body: string): Readonly<{
     calls: readonly string[];
     completions: readonly string[];
 }> {
-    const program = parse(
-        `function inspect(initiallyActive: boolean, chooseExit: boolean) {
+    const program = decodeMutationAstNode(
+        parse(
+            `function inspect(initiallyActive: boolean, chooseExit: boolean) {
     ${body}
   }`,
-        { sourceType: 'module', plugins: ['typescript'] }
-    ).program as unknown as AstNode;
-    const root = (program.body as readonly AstNode[])[0]!;
+            { sourceType: 'module', plugins: ['typescript'] }
+        ).program
+    )!;
+    const root = asMutationAstNodes(program.body)[0]!;
     const calls: string[] = [];
     const paths = executeMutationPaths(
         root,
@@ -259,14 +265,14 @@ function executeSource(body: string): Readonly<{
             statesEqual: (left, right) => mutationBoundaryLexicalValuesEqual(left.lexical, right.lexical),
             visit: (node, state) => {
                 if (node.type === 'CallExpression') {
-                    const callee = asNode(node.callee);
+                    const callee = asMutationAstNode(node.callee);
                     if (callee?.type === 'Identifier' && typeof callee.name === 'string') {
                         calls.push(callee.name);
                     }
                 }
                 return state;
             },
-            writeLexical: (node: AstNode, state: SourceExecutionState) => ({
+            writeLexical: (node: MutationAstNode, state: SourceExecutionState) => ({
                 lexical: withExecutedMutationBoundaryLexicalWrite(state.lexical, node)
             })
         }
@@ -311,10 +317,4 @@ function hasMissingIssue(issues: readonly string[], type: string): boolean {
 
 function expectMissing(issues: readonly string[], type: string): void {
     expect(hasMissingIssue(issues, type)).toBe(true);
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
 }

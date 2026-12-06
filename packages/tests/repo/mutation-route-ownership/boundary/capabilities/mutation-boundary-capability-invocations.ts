@@ -1,4 +1,5 @@
-import { isCall, readPosition, walkExecution, walkReachableAst } from '../../execution/mutation-boundary-execution-walk.ts';
+import { isCall, walkExecution, walkReachableAst } from '../../execution/mutation-boundary-execution-walk.ts';
+import { asMutationAstNode, asMutationAstNodes, readMutationAstPosition, unwrapMutationAstExpression, type MutationAstNode } from '../../mutation-ast.ts';
 import { readCallFamily, resolveArgumentSlot, resolveInvocationArguments, unwrapCallableParameter } from '../callables/mutation-boundary-call-arguments.ts';
 import type { InvocationArgumentSlot } from '../callables/mutation-boundary-call-arguments.ts';
 import { bindCallableResolution, callableArrayResolution, collectCallableTargets } from '../callables/mutation-boundary-callable-collections.ts';
@@ -15,19 +16,13 @@ import {
 } from '../callables/mutation-boundary-callable-resolution.ts';
 import { isCapturedCallableWrite, projectCallableResolution, readCallablePatternWrites } from '../callables/mutation-boundary-callable-storage.ts';
 import { readInvocationCallablePosition } from '../lexical/mutation-boundary-invocation-position.ts';
-import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from './mutation-boundary-capability-ast.ts';
 import { isCapturedFlowWrite, readFlowPatternWrites, type CapabilityFlowAccess, type ClosureExecutionWrite } from './mutation-boundary-capability-closures.ts';
 
 interface InvocationContext extends CallableResolutionContext {
     readonly activeFunctionKey?: string;
     readonly aliases: Map<string, CallableAliasWrite[]>;
     readonly heapRoots: Map<string, CallableHeapAliasWrite[]>;
-    readonly isConditional: (node: AstNode) => boolean;
+    readonly isConditional: (node: MutationAstNode) => boolean;
     readonly invocationPosition?: number;
 }
 
@@ -43,9 +38,9 @@ type InvocationEffect =
     | Readonly<{ kind: 'store'; write: CallableStoreEffect; }>;
 
 export function collectClosureExecutionWrites(
-    program: AstNode,
+    program: MutationAstNode,
     access: CapabilityFlowAccess,
-    isConditional: (node: AstNode) => boolean
+    isConditional: (node: MutationAstNode) => boolean
 ): readonly ClosureExecutionWrite[] {
     const programKey = access.functionKey(program);
     const definitions = discoverLocalCallables(program, programKey, access);
@@ -62,7 +57,7 @@ export function collectClosureExecutionWrites(
         storageKey: (key, position) => canonicalStorageKey(key, heapRoots, position)
     };
     collectCallableAliases(program, context);
-    const roots: AstNode[] = [
+    const roots: MutationAstNode[] = [
         program,
         ...definitions
             .filter(
@@ -84,12 +79,12 @@ export function collectClosureExecutionWrites(
                 if (effect.kind === 'store') {
                     appendInvocationAlias(context, effect.write.targetKey, {
                         ...effect.write,
-                        position: readPosition(node),
+                        position: readMutationAstPosition(node),
                         source: undefined
                     });
                 }
                 else {
-                    writes.push({ ...effect.write, position: readPosition(node) });
+                    writes.push({ ...effect.write, position: readMutationAstPosition(node) });
                 }
             }
         }, { lexical: access.lexical });
@@ -97,21 +92,21 @@ export function collectClosureExecutionWrites(
     return writes;
 }
 
-function collectCallableAliases(program: AstNode, context: InvocationContext): void {
+function collectCallableAliases(program: MutationAstNode, context: InvocationContext): void {
     walkReachableAst(program, (node, execution) => {
         const target = node.type === 'VariableDeclarator'
-            ? asNode(node.id)
+            ? asMutationAstNode(node.id)
             : node.type === 'AssignmentExpression'
-            ? asNode(node.left)
+            ? asMutationAstNode(node.left)
             : undefined;
         const source = node.type === 'VariableDeclarator'
-            ? asNode(node.init)
+            ? asMutationAstNode(node.init)
             : node.type === 'AssignmentExpression'
-            ? asNode(node.right)
+            ? asMutationAstNode(node.right)
             : undefined;
         const sourceResolution = resolveCallable(
             source,
-            readPosition(node),
+            readMutationAstPosition(node),
             context,
             new Set()
         );
@@ -119,7 +114,7 @@ function collectCallableAliases(program: AstNode, context: InvocationContext): v
             unionStoredAliases(target, source, context, {
                 branches: execution.branches,
                 conditional: execution.conditional,
-                position: readPosition(node)
+                position: readMutationAstPosition(node)
             });
         }
         for (const write of readCallablePatternWrites(target, source, context.access)) {
@@ -129,7 +124,7 @@ function collectCallableAliases(program: AstNode, context: InvocationContext): v
             appendInvocationAlias(context, write.targetKey, {
                 branches: execution.branches,
                 conditional: execution.conditional,
-                position: readPosition(node),
+                position: readMutationAstPosition(node),
                 projection: write.projection,
                 source: write.source
             });
@@ -138,7 +133,7 @@ function collectCallableAliases(program: AstNode, context: InvocationContext): v
 }
 
 function summarizeInvocations(
-    call: AstNode,
+    call: MutationAstNode,
     context: InvocationContext,
     activeFunctions: ReadonlySet<string>
 ): readonly InvocationEffect[] {
@@ -146,15 +141,15 @@ function summarizeInvocations(
         return [];
     }
     const callPosition = readInvocationCallablePosition(
-        asNode(call.callee),
-        readPosition(call),
+        asMutationAstNode(call.callee),
+        readMutationAstPosition(call),
         {
             activeFunctionKey: context.activeFunctionKey,
             invocationPosition: context.invocationPosition,
             lexical: context.access.lexical
         }
     );
-    const resolution = resolveCallable(asNode(call.callee), callPosition, context, new Set());
+    const resolution = resolveCallable(asMutationAstNode(call.callee), callPosition, context, new Set());
     const effects: InvocationEffect[] = [];
     for (const target of resolution.targets.values()) {
         if (activeFunctions.has(target.definition.functionKey)) {
@@ -171,16 +166,16 @@ function summarizeInvocations(
                     target.boundUnknown
                 ),
                 activeFunctions,
-                context.isConditional(call) || target.conditional || resolution.unknown,
-                readPosition(call)
+                context.isConditional(call) || target.conditional || resolution.unresolved,
+                readMutationAstPosition(call)
             )
         );
     }
     if (resolution.targets.size > 0 || resolution.localProvenance) {
         return effects;
     }
-    for (const argument of asNodes(call.arguments)) {
-        const passed = resolveCallable(argument, readPosition(call), context, new Set());
+    for (const argument of asMutationAstNodes(call.arguments)) {
+        const passed = resolveCallable(argument, readMutationAstPosition(call), context, new Set());
         if (!passed.localProvenance) {
             continue;
         }
@@ -194,7 +189,7 @@ function summarizeInvocations(
                     context,
                     activeFunctions,
                     true,
-                    readPosition(call)
+                    readMutationAstPosition(call)
                 )
             );
         }
@@ -204,7 +199,7 @@ function summarizeInvocations(
 
 function bindCallArguments(
     definition: LocalCallableDefinition,
-    call: AstNode,
+    call: MutationAstNode,
     context: InvocationContext,
     boundArguments: readonly InvocationArgumentSlot[] = [],
     boundUnknown = false,
@@ -213,7 +208,7 @@ function bindCallArguments(
     const bindings = new Map(context.bindings);
     const invoked = resolveInvocationArguments(call, context, resolving);
     const arguments_ = [...boundArguments, ...invoked.slots];
-    for (const [index, rawParameter] of asNodes(definition.node.params).entries()) {
+    for (const [index, rawParameter] of asMutationAstNodes(definition.node.params).entries()) {
         const parameter = unwrapCallableParameter(rawParameter);
         const key = context.access.expressionKey(parameter);
         if (!key) {
@@ -224,7 +219,7 @@ function bindCallArguments(
                 key,
                 callableArrayResolution(
                     arguments_.slice(index).map((slot) => resolveArgumentSlot(slot, rawParameter, call, context, resolving)),
-                    boundUnknown || invoked.unknown
+                    boundUnknown || invoked.unresolved
                 )
             );
             continue;
@@ -238,22 +233,22 @@ function bindCallArguments(
 }
 
 function resolveReturnedCallable(
-    call: AstNode,
+    call: MutationAstNode,
     position: number,
     baseContext: CallableResolutionContext,
     resolving: Set<string>
 ): CallableResolution {
     const context = baseContext as InvocationContext;
-    const rawCallee = unwrap(asNode(call.callee));
+    const rawCallee = unwrapMutationAstExpression(asMutationAstNode(call.callee));
     if (
         (rawCallee?.type === 'MemberExpression' || rawCallee?.type === 'OptionalMemberExpression') &&
         context.access.propertyName(rawCallee.property, rawCallee.computed === true) === 'bind'
     ) {
-        const target = resolveCallable(asNode(rawCallee.object), position, context, resolving);
+        const target = resolveCallable(asMutationAstNode(rawCallee.object), position, context, resolving);
         const arguments_ = resolveInvocationArguments(call, context, resolving);
-        return bindCallableResolution(target, arguments_.slots, arguments_.unknown);
+        return bindCallableResolution(target, arguments_.slots, arguments_.unresolved);
     }
-    const callees = resolveCallable(asNode(call.callee), position, context, new Set(resolving));
+    const callees = resolveCallable(asMutationAstNode(call.callee), position, context, new Set(resolving));
     const returns: CallableResolution[] = [];
     for (const target of callees.targets.values()) {
         const returnKey = `return:${target.definition.functionKey}`;
@@ -270,9 +265,9 @@ function resolveReturnedCallable(
             target.boundUnknown,
             nextResolving
         );
-        const body = unwrap(asNode(target.definition.node.body));
+        const body = unwrapMutationAstExpression(asMutationAstNode(target.definition.node.body));
         if (body?.type !== 'BlockStatement') {
-            const position = readPosition(body ?? target.definition.node);
+            const position = readMutationAstPosition(body ?? target.definition.node);
             returns.push(resolveCallable(body, position, targetContext, nextResolving));
             continue;
         }
@@ -281,7 +276,7 @@ function resolveReturnedCallable(
                 return;
             }
             returns.push(
-                resolveCallable(asNode(node.argument), readPosition(node), targetContext, nextResolving)
+                resolveCallable(asMutationAstNode(node.argument), readMutationAstPosition(node), targetContext, nextResolving)
             );
         }, { lexical: context.access.lexical });
     }
@@ -290,7 +285,7 @@ function resolveReturnedCallable(
     }
     return mergeCallableResolutions(
         returns,
-        callees.unknown || [...callees.targets.values()].some((target) => target.conditional)
+        callees.unresolved || [...callees.targets.values()].some((target) => target.conditional)
     );
 }
 
@@ -314,14 +309,14 @@ function summarizeFunction(
     const effects: InvocationEffect[] = [];
     walkExecution(definition.node, (node, execution) => {
         const pattern = node.type === 'VariableDeclarator'
-            ? asNode(node.id)
+            ? asMutationAstNode(node.id)
             : node.type === 'AssignmentExpression'
-            ? asNode(node.left)
+            ? asMutationAstNode(node.left)
             : undefined;
         const value = node.type === 'VariableDeclarator'
-            ? asNode(node.init)
+            ? asMutationAstNode(node.init)
             : node.type === 'AssignmentExpression'
-            ? asNode(node.right)
+            ? asMutationAstNode(node.right)
             : undefined;
         for (const write of readFlowPatternWrites(pattern, value, context.access)) {
             if (!isCapturedFlowWrite(write, node, context.access)) {
@@ -339,7 +334,7 @@ function summarizeFunction(
             if (!isCapturedCallableWrite(write.owner, node, context.access)) {
                 continue;
             }
-            let resolution = resolveCallable(write.source, readPosition(node), localContext, new Set());
+            let resolution = resolveCallable(write.source, readMutationAstPosition(node), localContext, new Set());
             resolution = projectCallableResolution(resolution, write.projection);
             if (!resolution.localProvenance) {
                 continue;
@@ -353,7 +348,7 @@ function summarizeFunction(
             effects.push({ kind: 'store', write: effect });
             appendInvocationAlias(localContext, write.targetKey, {
                 ...effect,
-                position: readPosition(node),
+                position: readMutationAstPosition(node),
                 source: undefined
             });
         }
@@ -370,7 +365,7 @@ function summarizeFunction(
                 effects.push({ kind: 'store', write });
                 appendInvocationAlias(localContext, write.targetKey, {
                     ...write,
-                    position: readPosition(node),
+                    position: readMutationAstPosition(node),
                     source: undefined
                 });
             }

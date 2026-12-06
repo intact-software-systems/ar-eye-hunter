@@ -1,10 +1,6 @@
 import type { ExecutionBranch } from '../../execution/mutation-boundary-execution-walk.ts';
 import { executionWriteScenarios } from '../../execution/mutation-execution-branches.ts';
-import {
-    asCapabilityNode as asNode,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from '../capabilities/mutation-boundary-capability-ast.ts';
+import { asMutationAstNode, asMutationAstNodes, readMutationAstSlots, unwrapMutationAstExpression, type MutationAstNode } from '../../mutation-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { CallableAliasWrite } from './mutation-boundary-callable-resolution.ts';
 import { appendCallableAlias } from './mutation-boundary-callable-storage.ts';
@@ -23,25 +19,25 @@ export interface CallableHeapContext {
 }
 
 export function unionStoredAliases(
-    target: AstNode | undefined,
-    source: AstNode | undefined,
+    target: MutationAstNode | undefined,
+    source: MutationAstNode | undefined,
     context: CallableHeapContext,
     write: Omit<CallableHeapAliasWrite, 'sourceKeys'>
 ): boolean {
-    const left = unwrap(target);
+    const left = unwrapMutationAstExpression(target);
     if (!left) {
         return false;
     }
     if (left.type === 'AssignmentPattern') {
         return unionStoredAliases(
-            unwrap(asNode(left.left)),
-            source ?? unwrap(asNode(left.right)),
+            unwrapMutationAstExpression(asMutationAstNode(left.left)),
+            source ?? unwrapMutationAstExpression(asMutationAstNode(left.right)),
             context,
             write
         );
     }
     if (left.type === 'RestElement') {
-        return unionStoredAliases(unwrap(asNode(left.argument)), source, context, write);
+        return unionStoredAliases(unwrapMutationAstExpression(asMutationAstNode(left.argument)), source, context, write);
     }
     if (left.type === 'ObjectPattern') {
         return unionObjectPattern(left, source, context, write);
@@ -112,8 +108,8 @@ export function canonicalStorageKeys(
 }
 
 function unionObjectPattern(
-    pattern: AstNode,
-    source: AstNode | undefined,
+    pattern: MutationAstNode,
+    source: MutationAstNode | undefined,
     context: CallableHeapContext,
     write: Omit<CallableHeapAliasWrite, 'sourceKeys'>
 ): boolean {
@@ -123,9 +119,8 @@ function unionObjectPattern(
     }
     const sourceKey = [...sourceKeys][0];
     let changed = false;
-    const properties = Array.isArray(pattern.properties) ? pattern.properties : [];
-    for (const rawProperty of properties) {
-        const property = unwrap(rawProperty as AstNode);
+    for (const rawProperty of asMutationAstNodes(pattern.properties)) {
+        const property = unwrapMutationAstExpression(rawProperty);
         if (property?.type !== 'ObjectProperty') {
             continue;
         }
@@ -134,7 +129,7 @@ function unionObjectPattern(
             continue;
         }
         changed = unionStoredAliases(
-            unwrap(asNode(property.value)),
+            unwrapMutationAstExpression(asMutationAstNode(property.value)),
             referenceNode(`${sourceKey}.${name}`),
             context,
             write
@@ -144,8 +139,8 @@ function unionObjectPattern(
 }
 
 function unionArrayPattern(
-    pattern: AstNode,
-    source: AstNode | undefined,
+    pattern: MutationAstNode,
+    source: MutationAstNode | undefined,
     context: CallableHeapContext,
     write: Omit<CallableHeapAliasWrite, 'sourceKeys'>
 ): boolean {
@@ -155,9 +150,8 @@ function unionArrayPattern(
     }
     const sourceKey = [...sourceKeys][0];
     let changed = false;
-    const elements = Array.isArray(pattern.elements) ? pattern.elements : [];
-    for (const [index, rawElement] of elements.entries()) {
-        const element = unwrap(rawElement as AstNode);
+    for (const [index, rawElement] of readMutationAstSlots(pattern.elements).entries()) {
+        const element = unwrapMutationAstExpression(rawElement);
         if (!element) {
             continue;
         }
@@ -172,11 +166,11 @@ function unionArrayPattern(
 }
 
 function resolveStoredReferences(
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     context: CallableHeapContext,
     position: number
 ): ReadonlySet<string> {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return new Set();
     }
@@ -184,20 +178,19 @@ function resolveStoredReferences(
         const truth = context.access.staticTruth(node.test);
         if (truth !== undefined) {
             return resolveStoredReferences(
-                unwrap(asNode(truth ? node.consequent : node.alternate)),
+                unwrapMutationAstExpression(asMutationAstNode(truth ? node.consequent : node.alternate)),
                 context,
                 position
             );
         }
         return new Set([
-            ...resolveStoredReferences(unwrap(asNode(node.consequent)), context, position),
-            ...resolveStoredReferences(unwrap(asNode(node.alternate)), context, position)
+            ...resolveStoredReferences(unwrapMutationAstExpression(asMutationAstNode(node.consequent)), context, position),
+            ...resolveStoredReferences(unwrapMutationAstExpression(asMutationAstNode(node.alternate)), context, position)
         ]);
     }
     if (node.type === 'SequenceExpression') {
-        const expressions = Array.isArray(node.expressions) ? node.expressions : [];
         return resolveStoredReferences(
-            unwrap(expressions.at(-1) as AstNode),
+            unwrapMutationAstExpression(asMutationAstNodes(node.expressions).at(-1)),
             context,
             position
         );
@@ -222,6 +215,6 @@ function appendHeapAlias(
     return true;
 }
 
-function referenceNode(key: string): AstNode {
+function referenceNode(key: string): MutationAstNode {
     return { type: 'HeapReference', syntheticKey: key };
 }

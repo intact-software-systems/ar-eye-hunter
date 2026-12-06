@@ -1,28 +1,29 @@
 import {
+    asMutationAstNode,
+    asMutationAstNodes,
+    isMutationAstFunction,
+    readMutationAstName,
+    type MutationAstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
+import {
     capabilityExpressionKey,
-    isCapabilityFunction,
     readCapabilityMethod,
     readCapabilityPropertyName,
     setCapability,
     setCapabilityMethod,
     type CapabilityBindingAnalysis
 } from './mutation-boundary-capability-access.ts';
-import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    readCapabilityLiteralString as readLiteralString,
-    readCapabilityName as readName,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from './mutation-boundary-capability-ast.ts';
+import { readCapabilityLiteralString } from './mutation-boundary-capability-ast.ts';
 import type { CapabilityTypeShape } from './mutation-boundary-capability-types.ts';
 
 export function bindCapabilityNode(
-    node: AstNode,
+    node: MutationAstNode,
     analysis: CapabilityBindingAnalysis
 ): boolean {
     if (node.type === 'VariableDeclarator') {
-        const id = asNode(node.id);
-        const init = asNode(node.init);
+        const id = asMutationAstNode(node.id);
+        const init = asMutationAstNode(node.init);
         return (
             bindString(id, init, analysis) ||
             bindPattern(id, id?.typeAnnotation, init, analysis)
@@ -30,13 +31,13 @@ export function bindCapabilityNode(
     }
     if (node.type === 'AssignmentExpression') {
         return bindPattern(
-            asNode(node.left),
+            asMutationAstNode(node.left),
             undefined,
-            asNode(node.right),
+            asMutationAstNode(node.right),
             analysis
         );
     }
-    if (isCapabilityFunction(node)) {
+    if (isMutationAstFunction(node)) {
         return bindFunctionParameters(node, analysis);
     }
     if (
@@ -50,13 +51,13 @@ export function bindCapabilityNode(
 }
 
 function bindFunctionParameters(
-    node: AstNode,
+    node: MutationAstNode,
     analysis: CapabilityBindingAnalysis
 ): boolean {
     let changed = false;
-    for (const parameter of asNodes(node.params)) {
+    for (const parameter of asMutationAstNodes(node.params)) {
         const parameterProperty = parameter.type === 'TSParameterProperty';
-        const actual = parameterProperty ? asNode(parameter.parameter) : parameter;
+        const actual = parameterProperty ? asMutationAstNode(parameter.parameter) : parameter;
         changed = bindPattern(actual, actual?.typeAnnotation, undefined, analysis) ||
             changed;
         if (
@@ -67,7 +68,7 @@ function bindFunctionParameters(
         ) {
             const thisKey = analysis.bindings.thisKey(node);
             const sourceKey = analysis.bindings.identifierKey(actual);
-            const targetKey = thisKey ? `${thisKey}.${readName(actual)}` : '';
+            const targetKey = thisKey ? `${thisKey}.${readMutationAstName(actual)}` : '';
             changed = copyProvenance(targetKey, sourceKey, analysis) || changed;
         }
     }
@@ -75,7 +76,7 @@ function bindFunctionParameters(
 }
 
 function bindClassProperty(
-    node: AstNode,
+    node: MutationAstNode,
     analysis: CapabilityBindingAnalysis
 ): boolean {
     const name = readCapabilityPropertyName(node.key, false, analysis);
@@ -84,7 +85,7 @@ function bindClassProperty(
     if (!targetKey) {
         return false;
     }
-    const value = asNode(node.value);
+    const value = asMutationAstNode(node.value);
     const shape = analysis.resolver.resolveType(node.typeAnnotation) ??
         analysis.values.resolve(value);
     const sourceKey = capabilityExpressionKey(value, analysis);
@@ -102,9 +103,9 @@ function bindClassProperty(
 }
 
 function bindPattern(
-    pattern: AstNode | undefined,
-    typeAnnotation: unknown,
-    value: AstNode | undefined,
+    pattern: MutationAstNode | undefined,
+    typeAnnotation: MutationAstValue,
+    value: MutationAstNode | undefined,
     analysis: CapabilityBindingAnalysis
 ): boolean {
     if (!pattern) {
@@ -141,9 +142,9 @@ function bindPattern(
     }
     if (pattern.type === 'AssignmentPattern') {
         return bindPattern(
-            asNode(pattern.left),
-            asNode(pattern.left)?.typeAnnotation ?? typeAnnotation,
-            asNode(pattern.right),
+            asMutationAstNode(pattern.left),
+            asMutationAstNode(pattern.left)?.typeAnnotation ?? typeAnnotation,
+            asMutationAstNode(pattern.right),
             analysis
         );
     }
@@ -171,7 +172,7 @@ function bindPattern(
 }
 
 function bindArrayPattern(
-    pattern: AstNode,
+    pattern: MutationAstNode,
     shape: CapabilityTypeShape | undefined,
     sourceKey: string,
     analysis: CapabilityBindingAnalysis
@@ -179,8 +180,8 @@ function bindArrayPattern(
     let changed = false;
     const elements = Array.isArray(pattern.elements) ? pattern.elements : [];
     for (const [index, rawTarget] of elements.entries()) {
-        const item = asNode(rawTarget);
-        const target = item?.type === 'AssignmentPattern' ? asNode(item.left) : item;
+        const item = asMutationAstNode(rawTarget);
+        const target = item?.type === 'AssignmentPattern' ? asMutationAstNode(item.left) : item;
         if (!target) {
             continue;
         }
@@ -212,7 +213,7 @@ function bindValueProvenance(
     targetKey: string,
     sourceKey: string,
     shape: CapabilityTypeShape | undefined,
-    value: AstNode | undefined,
+    value: MutationAstNode | undefined,
     analysis: CapabilityBindingAnalysis
 ): boolean {
     if (!targetKey) {
@@ -247,17 +248,17 @@ function setShape(
 
 function bindObjectExpression(
     targetKey: string,
-    value: AstNode,
+    value: MutationAstNode,
     analysis: CapabilityBindingAnalysis
 ): boolean {
     let changed = false;
-    for (const property of asNodes(value.properties)) {
+    for (const property of asMutationAstNodes(value.properties)) {
         const name = readCapabilityPropertyName(
             property.key,
             property.computed === true,
             analysis
         );
-        const memberValue = asNode(property.value);
+        const memberValue = asMutationAstNode(property.value);
         if (!name || !memberValue) {
             continue;
         }
@@ -273,14 +274,14 @@ function bindObjectExpression(
 }
 
 function bindObjectPattern(
-    pattern: AstNode,
+    pattern: MutationAstNode,
     shape: CapabilityTypeShape | undefined,
     sourceKey: string,
     analysis: CapabilityBindingAnalysis
 ): boolean {
     const sourceCapability = analysis.receivers.get(sourceKey) ?? shape?.capability;
     let changed = false;
-    for (const property of asNodes(pattern.properties)) {
+    for (const property of asMutationAstNodes(pattern.properties)) {
         if (property.type !== 'ObjectProperty') {
             continue;
         }
@@ -289,8 +290,8 @@ function bindObjectPattern(
             property.computed === true,
             analysis
         );
-        const rawTarget = asNode(property.value);
-        const target = rawTarget?.type === 'AssignmentPattern' ? asNode(rawTarget.left) : rawTarget;
+        const rawTarget = asMutationAstNode(property.value);
+        const target = rawTarget?.type === 'AssignmentPattern' ? asMutationAstNode(rawTarget.left) : rawTarget;
         const memberShape = shape?.members?.get(name);
         const memberSource = sourceKey ? `${sourceKey}.${name}` : '';
         if (target?.type === 'Identifier') {
@@ -348,14 +349,14 @@ function copyProvenance(
 }
 
 function bindString(
-    pattern: AstNode | undefined,
-    value: AstNode | undefined,
+    pattern: MutationAstNode | undefined,
+    value: MutationAstNode | undefined,
     analysis: CapabilityBindingAnalysis
 ): boolean {
     if (pattern?.type !== 'Identifier') {
         return false;
     }
-    const literal = readLiteralString(value) ||
+    const literal = readCapabilityLiteralString(value) ||
         analysis.strings.get(capabilityExpressionKey(value, analysis)) ||
         '';
     return literal
