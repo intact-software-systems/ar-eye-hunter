@@ -153,16 +153,16 @@ export function createMutationBoundaryLexicalBindings(
     };
 
     const scan = (value: MutationAstValue, scope: Scope): void => {
-        if (!value || typeof value !== 'object') {
-            return;
-        }
         if (Array.isArray(value)) {
             for (const child of value) {
                 scan(child, scope);
             }
             return;
         }
-        const node = value as MutationAstNode;
+        const node = asMutationAstNode(value);
+        if (!node) {
+            return;
+        }
         nodeScopes.set(node, scope);
         if (isMutationAstFunction(node)) {
             scanFunction(node, scope);

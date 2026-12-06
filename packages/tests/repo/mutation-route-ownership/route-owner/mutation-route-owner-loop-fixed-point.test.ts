@@ -12,6 +12,7 @@ import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-bo
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
 import {
     asMutationAstNode,
+    asMutationAstNodes,
     decodeMutationAstNode,
     type MutationAstNode
 } from '../mutation-ast.ts';
@@ -249,7 +250,7 @@ function executeSource(body: string): Readonly<{
             { sourceType: 'module', plugins: ['typescript'] }
         ).program
     )!;
-    const root = (program.body as readonly MutationAstNode[])[0]!;
+    const root = asMutationAstNodes(program.body)[0]!;
     const calls: string[] = [];
     const paths = executeMutationPaths(
         root,

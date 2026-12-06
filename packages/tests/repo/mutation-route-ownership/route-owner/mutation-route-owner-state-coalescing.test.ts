@@ -9,7 +9,7 @@ import {
     type MutationExecutionAdapter,
     type MutationExecutionPath
 } from '../execution/mutation-execution-path-state.ts';
-import { decodeMutationAstNode, readMutationAstName, type MutationAstNode } from '../mutation-ast.ts';
+import { asMutationAstNodes, decodeMutationAstNode, readMutationAstName, type MutationAstNode } from '../mutation-ast.ts';
 import { collectRoutingExecutionPaths, type RoutingExecutionPath } from '../routing/mutation-routing-execution-paths.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { knownRegistrationTypes, unknownRegistrationTypes, type RegistrationTypeCollection } from '../routing/mutation-routing-registration-predicate.ts';
@@ -194,7 +194,7 @@ function parseFunction(body: string): Readonly<{ program: MutationAstNode; root:
             plugins: ['typescript']
         }).program
     )!;
-    const root = (program.body as readonly MutationAstNode[])[0]!;
+    const root = asMutationAstNodes(program.body)[0]!;
     return { program, root };
 }
 

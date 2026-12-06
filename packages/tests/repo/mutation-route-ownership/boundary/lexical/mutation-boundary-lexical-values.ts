@@ -64,16 +64,16 @@ export function createMutationBoundaryLexicalValues(
     };
 
     const scan = (value: MutationAstValue, conditional = false): void => {
-        if (!value || typeof value !== 'object') {
-            return;
-        }
         if (Array.isArray(value)) {
             for (const child of value) {
                 scan(child, conditional);
             }
             return;
         }
-        const node = value as MutationAstNode;
+        const node = asMutationAstNode(value);
+        if (!node) {
+            return;
+        }
         if (node.type === 'ImportDeclaration') {
             for (const specifier of asMutationAstNodes(node.specifiers)) {
                 const local = asMutationAstNode(specifier.local);

@@ -48,13 +48,13 @@ function executeNode<State>(
     rootFunction: MutationAstNode | undefined,
     loopLabel?: string
 ): readonly MutationExecutionPath<State>[] {
-    if (!value || typeof value !== 'object') {
-        return paths;
-    }
     if (Array.isArray(value)) {
         return executeSequence(value, paths, adapter, rootFunction);
     }
-    const node = value as MutationAstNode;
+    const node = asMutationAstNode(value);
+    if (!node) {
+        return paths;
+    }
     if (isMutationAstFunction(node) && node !== rootFunction) {
         if (adapter.nestedFunctions === 'skip') {
             return paths;

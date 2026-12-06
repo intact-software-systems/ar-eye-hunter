@@ -18,16 +18,16 @@ export function discoverLocalCallables(
 ): readonly LocalCallableDefinition[] {
     const definitions = new Map<string, LocalCallableDefinition>();
     const scan = (value: MutationAstValue, parentFunctionKey: string): void => {
-        if (!value || typeof value !== 'object') {
-            return;
-        }
         if (Array.isArray(value)) {
             for (const child of value) {
                 scan(child, parentFunctionKey);
             }
             return;
         }
-        const node = value as MutationAstNode;
+        const node = asMutationAstNode(value);
+        if (!node) {
+            return;
+        }
         if (node.type === 'VariableDeclarator') {
             const reference = access.expressionKey(node.id);
             const init = unwrapMutationAstExpression(asMutationAstNode(node.init));

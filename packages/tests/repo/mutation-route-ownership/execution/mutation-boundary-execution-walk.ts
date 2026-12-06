@@ -29,7 +29,7 @@ export function walkExecution(
         nestedFunctions: options.nestedFunctions ?? 'skip',
         statesEqual: mutationBoundaryLexicalValuesEqual,
         visit: (node, lexical, context) => {
-            visit(node as MutationAstNode, context);
+            visit(node, context);
             return lexical;
         },
         writeLexical: (node, lexical) => lexical ? withExecutedMutationBoundaryLexicalWrite(lexical, node) : lexical

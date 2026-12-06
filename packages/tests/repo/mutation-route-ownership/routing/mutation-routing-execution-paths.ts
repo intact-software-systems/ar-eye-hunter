@@ -41,7 +41,7 @@ export function collectRoutingExecutionPaths<Value>(
             statesEqual: (left, right) => routingExecutionPathsEqual(left, right, valuesEqual),
             visit: (node, path) =>
                 node.type === 'CallExpression' || node.type === 'OptionalCallExpression'
-                    ? visitCall(node as MutationAstNode, path)
+                    ? visitCall(node, path)
                     : path,
             writeLexical: (node, path) => ({
                 ...path,
