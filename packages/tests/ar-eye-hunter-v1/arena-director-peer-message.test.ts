@@ -14,6 +14,7 @@ import {
     acceptArenaDirectorPeerMessage,
     type ArenaDirectorPeerMessageInput
 } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/arena-director-peer-message.ts';
+import { createPlayerPoseFixture } from './player-pose-fixture.ts';
 
 vi.mock('@shared-web/browser/rallar.ts', async () => {
     const { createGroupSnapshotFixture } = await import('../shared-web/authoritative-group-fixtures.ts');
@@ -29,6 +30,7 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
 /** Before the room fixture's sessions expire at 60,000. */
 const NOW_EPOCH_MS = 5_000;
 const HELD_SEEN_EPOCH_MS = 4_000;
+const POSE_SENT_AT_EPOCH_MS = NOW_EPOCH_MS - 50;
 
 describe('accepted arena shot projection lifetime', () => {
     it.each([true, false])('applies a deferred accepted-shot update only while its owner is current (%s)', (current) => {
@@ -78,10 +80,10 @@ describe('a director pose frame received', () => {
     it('applies a pose newer than the held one to the remote players and the snapshot copy', () => {
         const page = new PoseFramePage();
 
-        page.receive([toPose('peer-a', 5)]);
+        page.receive([createPlayerPoseFixture('peer-a', 5, POSE_SENT_AT_EPOCH_MS)]);
 
         expect(page.remotePlayers.get('peer-a')).toEqual({
-            pose: expect.objectContaining(toPose('peer-a', 5)),
+            pose: expect.objectContaining(createPlayerPoseFixture('peer-a', 5, POSE_SENT_AT_EPOCH_MS)),
             lastSeenEpochMs: NOW_EPOCH_MS
         });
         expect(page.snapshot.players.find((player) => player.sessionId === 'peer-a')).toMatchObject({ seq: 5, position: [5, 1.72, 0] });
@@ -92,7 +94,7 @@ describe('a director pose frame received', () => {
         const page = new PoseFramePage();
         const { remotePlayers, snapshot } = page;
 
-        page.receive([toPose('peer-a', seq)]);
+        page.receive([createPlayerPoseFixture('peer-a', seq, POSE_SENT_AT_EPOCH_MS)]);
 
         expect(page.remotePlayers).toBe(remotePlayers);
         expect(page.remotePlayers.get('peer-a')?.lastSeenEpochMs).toBe(HELD_SEEN_EPOCH_MS);
@@ -103,7 +105,7 @@ describe('a director pose frame received', () => {
         const page = new PoseFramePage();
         const { remotePlayers, snapshot } = page;
 
-        page.receive([toPose('local', 9), toPose('stranger', 9)]);
+        page.receive([createPlayerPoseFixture('local', 9, POSE_SENT_AT_EPOCH_MS), createPlayerPoseFixture('stranger', 9, POSE_SENT_AT_EPOCH_MS)]);
 
         expect(page.remotePlayers).toBe(remotePlayers);
         expect(page.snapshot).toBe(snapshot);
@@ -117,7 +119,7 @@ class PoseFramePage {
     readonly input: ArenaDirectorPeerMessageInput;
 
     constructor() {
-        const held = toPose('peer-a', 4);
+        const held = createPlayerPoseFixture('peer-a', 4, POSE_SENT_AT_EPOCH_MS);
         this.remotePlayers = new Map([['peer-a', { pose: held, lastSeenEpochMs: HELD_SEEN_EPOCH_MS }]]);
         this.snapshot = toArenaSnapshot(
             upsertPlayerPose(createInitialArenaState(44, HELD_SEEN_EPOCH_MS), held, HELD_SEEN_EPOCH_MS),
@@ -149,17 +151,4 @@ class PoseFramePage {
 
 function toNextState<T>(previous: T, update: SetStateAction<T>): T {
     return typeof update === 'function' ? (update as (value: T) => T)(previous) : update;
-}
-
-function toPose(sessionId: string, seq: number): PlayerPose {
-    return {
-        sessionId,
-        username: sessionId,
-        color: '#00ffaa',
-        position: [seq, 1.72, 0],
-        rotation: [0, 0, 0],
-        score: 0,
-        seq,
-        sentAtEpochMs: NOW_EPOCH_MS - 50
-    };
 }
