@@ -39,10 +39,10 @@ export function createStateApiResilienceMiddleware(
             isEventListRequest(c.req.path) ? eventListRateLimitPolicy : stateRateLimitPolicy
         );
 
-        return await RateLimiter.tryToExecuteOrDefault<Response>(
+        return await RateLimiter.tryToRunOrDefault<Response>(
             limiter,
             async () => {
-                const result = await CircuitBreaker.tryToExecute<Response>(
+                const result = await CircuitBreaker.tryToRun<Response>(
                     circuitBreaker,
                     async () => {
                         await next();

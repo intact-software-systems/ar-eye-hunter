@@ -69,7 +69,7 @@ export function registerIceRoutes(app: Hono, input: RegisterIceRoutesInput): voi
             try {
                 const authSession = await input.requireApiAuthSession(c.req);
 
-                return await RateLimiter.tryToExecuteOrDefault<Response>(
+                return await RateLimiter.tryToRunOrDefault<Response>(
                     readRateLimiter('webrtc-ice', authSession.clientId, rateLimit),
                     async () => await readIceConfig(cache, input.nowEpochMs),
                     c.json({ error: 'Too many ICE configuration requests' }, 429)

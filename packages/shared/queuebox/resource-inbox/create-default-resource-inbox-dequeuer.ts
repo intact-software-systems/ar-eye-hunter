@@ -363,7 +363,7 @@ async function reserveResourceInboxTimeouts(
     claim: ResourceInboxRecoveryClaim
 ): Promise<Map<Resource.Key, ResourceInboxAttempt>> {
     const { types, maxToReserve, excludedContextIds } = claim;
-    const entries = await RateLimiter.tryToExecuteOrDefault(
+    const entries = await RateLimiter.tryToRunOrDefault(
         dependencies.resilience.checkReserveTimeouts.lockEntryRateLimiter,
         () =>
             dependencies.repository.reserveTimeoutEntries({
@@ -431,7 +431,7 @@ async function reserveResourceInboxFinalizations(
     maxToReserve: number
 ): Promise<Map<Resource.Key, ResourceInboxAttempt>> {
     const selectedAtEpochMs = dependencies.nowEpochMs();
-    const selections = await RateLimiter.tryToExecuteOrDefault(
+    const selections = await RateLimiter.tryToRunOrDefault(
         dependencies.resilience.checkFinalization.lockEntryRateLimiter,
         () =>
             dependencies.repository.reserveRetryExhaustionFinalizations(types, {
