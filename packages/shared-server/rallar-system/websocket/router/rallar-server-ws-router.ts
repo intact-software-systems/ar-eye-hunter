@@ -1,6 +1,6 @@
 import {
     AL_MESSAGE_ENVELOPE_VERSION,
-    isRoomScopedALMessage,
+    readALTargetGroupRef,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
 import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
@@ -460,7 +460,10 @@ export class RallarServerWsRouter {
         return this.resolveFanoutRejection(message);
     }
 
-    /** A reserved topic, an unknown one, and a granted topic's publication that names no room are refused by topic. */
+    /**
+     * A reserved topic, an unknown one, and a granted topic's publication whose targets name no room `GroupRef` are
+     * refused by topic, before any scope or room authorization, as the page refuses them.
+     */
     private resolveTopicRejection(
         message: ALMessage,
         definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined
@@ -479,7 +482,7 @@ export class RallarServerWsRouter {
                 logMessage: `Rejected unknown WS topic: ${message.route.topicId}`
             };
         }
-        if (definition?.participation === 'granted' && !isRoomScopedALMessage(message)) {
+        if (definition?.participation === 'granted' && readALTargetGroupRef(message) === undefined) {
             return {
                 code: 'unsupported',
                 reason: 'unsupported',

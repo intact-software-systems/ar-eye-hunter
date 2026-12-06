@@ -1,6 +1,7 @@
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
+import type { RallarServerWsTopicMetadata } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
@@ -8,10 +9,7 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import type {
-    RallarServerWsFanout,
-    RallarServerWsTopicScope
-} from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
 import {
@@ -155,7 +153,7 @@ describe('the WS ingress refusal of a send that names no room on a room-scoped t
         ['a unicast that names no GroupRef on a room. topic', SCOPED_TOPIC_ID, toRoomlessUnicast],
         ['a world send on an app. topic', 'app.scoped', toWorldSend]
     ])('refuses %s declared room-scoped as unauthorized, before the room authorizer, which would admit it', async (_, topicId, createSend) => {
-        const fixture = createScopedTopicFixture(topicId, 'room');
+        const fixture = createScopedTopicFixture({ topicId, participation: 'members', scope: 'room' });
         const message = createSend('roomless-send', topicId);
 
         const refused = await fixture.service.acceptIncomingMessage(message, 'origin');
@@ -170,15 +168,31 @@ describe('the WS ingress refusal of a send that names no room on a room-scoped t
     });
 
     it('takes the unicast that names no GroupRef to the room authorizer on a room. topic that declares no scope', async () => {
-        const fixture = createScopedTopicFixture(SCOPED_TOPIC_ID, undefined);
+        const fixture = createScopedTopicFixture({ topicId: SCOPED_TOPIC_ID, participation: 'members' });
         const message = toRoomlessUnicast('roomless-unicast', SCOPED_TOPIC_ID);
 
         expect((await fixture.service.acceptIncomingMessage(message, 'origin')).right).toEqual({ kind: 'admitted' });
         expect(fixture.authorized).toEqual(['roomless-unicast']);
     });
 
+    it('refuses a unicast that names no GroupRef on a granted room. topic as unsupported, as the page does, before the room authorizer', async () => {
+        const fixture = createScopedTopicFixture({
+            topicId: SCOPED_TOPIC_ID,
+            participation: 'granted',
+            scope: 'room',
+            serverProducerIds: []
+        });
+        const message = toRoomlessUnicast('roomless-granted', SCOPED_TOPIC_ID);
+
+        expect((await fixture.service.acceptIncomingMessage(message, 'origin')).left?.code).toBe('unsupported');
+        await expect.poll(() => readSentNacks(fixture.sockets.origin)).toEqual([
+            { msgId: 'roomless-granted', reason: 'unsupported' }
+        ]);
+        expect(fixture.authorized).toEqual([]);
+    });
+
     it('admits a room send that names its GroupRef on the room-scoped topic, through the room authorizer', async () => {
-        const fixture = createScopedTopicFixture(SCOPED_TOPIC_ID, 'room');
+        const fixture = createScopedTopicFixture({ topicId: SCOPED_TOPIC_ID, participation: 'members', scope: 'room' });
         const message = createRoomSend('room-send-on-room-topic');
 
         expect((await fixture.service.acceptIncomingMessage(message, 'origin')).right).toEqual({ kind: 'admitted' });
@@ -223,8 +237,8 @@ function createIngressFixture(fanout: RallarServerWsFanout): IngressFixture {
     return { ...fixture, router };
 }
 
-/** A members topic of the given scope, whose room authorizer admits every send and records it. */
-function createScopedTopicFixture(topicId: string, scope: RallarServerWsTopicScope | undefined): ScopedTopicFixture {
+/** The topic as declared, whose room authorizer admits every send and records it. */
+function createScopedTopicFixture(definition: RallarServerWsTopicMetadata): ScopedTopicFixture {
     const fixture = createIngressService();
     const authorized: string[] = [];
     new RallarServerWsRouter(fixture.service, {
@@ -233,7 +247,7 @@ function createScopedTopicFixture(topicId: string, scope: RallarServerWsTopicSco
             authorized.push(message.id.msgId);
             return true;
         }
-    }).install().defineTopic({ participation: 'members', topicId, ...(scope === undefined ? {} : { scope }) });
+    }).install().defineTopic(definition);
     return { ...fixture, authorized };
 }
 

@@ -8321,7 +8321,10 @@ components:
           description: >-
             Where the declaration addresses the topic's sends. A `room` topic's send names a room `GroupRef` in its
             targets on every carrier: a client refuses at the origin one that names none, and the server refuses it
-            `unauthorized` before its room authorizer. Absent: the declaration names none.
+            too, answering `unauthorized` when the send reaches its room check, before its room authorizer. An earlier
+            check can answer first: the server answers a world send on a `room.` topic and a principal broadcast with
+            no `GroupRef` `malformed` (NACK `no-route`), and a granted topic's send that names no room `unsupported`.
+            Absent: the declaration names none.
         fanout:
           $ref: '#/components/schemas/WsTopicFanout'
         maxPayloadBytes:
