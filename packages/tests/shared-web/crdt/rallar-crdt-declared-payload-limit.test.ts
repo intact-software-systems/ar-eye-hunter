@@ -57,6 +57,8 @@ const PAGE_MAX_PAYLOAD_BYTES = 64 * 1024;
 const OVERSIZED_TITLE = 'x'.repeat(RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES + 1024);
 /** The dispatch's refusal detail, which the CRDT transport hands the document as its send's reason. */
 const OVERSIZED_DETAIL = 'The payload is over its topic\'s declared limit.';
+/** A WS server's own payload limit under the page's own, which binds a carried topic that declares none. */
+const ROUTER_MAX_PAYLOAD_BYTES = 8 * 1024;
 /** Every page's clock, so two fresh documents frame the same edit in envelopes of the same size. */
 const PAGE_NOW_MS = 1_700_000_000_000;
 
@@ -225,6 +227,24 @@ describe('a CRDT edit over the update topic\'s declared limit (A7)', () => {
             maxPayloadBytes: PAGE_MAX_PAYLOAD_BYTES
         });
         expect(refusal.payloadBytes).toBeGreaterThan(PAGE_MAX_PAYLOAD_BYTES);
+        expect(document.read()).toEqual({});
+        expect(document.pendingUpdates()).toEqual([]);
+        expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
+    });
+
+    it('on an update topic that declares no limit, an edit over the router\'s advertised limit is refused with that limit', async () => {
+        const fixture = createDeclaredLimitFixture(toUndeclaredUpdateLimitPolicy(ROUTER_MAX_PAYLOAD_BYTES));
+        const document = await fixture.openDocument('rtc-with-ws-fallback');
+
+        const refusal = requireRefusal(await document.applyLocal(toTitleEdit('x'.repeat(ROUTER_MAX_PAYLOAD_BYTES))));
+
+        expect(refusal).toEqual({
+            kind: 'refused',
+            reason: 'oversized',
+            payloadBytes: expect.any(Number),
+            maxPayloadBytes: ROUTER_MAX_PAYLOAD_BYTES
+        });
+        expect(refusal.payloadBytes).toBeLessThan(PAGE_MAX_PAYLOAD_BYTES);
         expect(document.read()).toEqual({});
         expect(document.pendingUpdates()).toEqual([]);
         expect(toAdmittedCarriers(fixture, RALLAR_CRDT_UPDATE_TYPE_ID)).toEqual([]);
@@ -663,6 +683,31 @@ function toAdvertisedCrdtTopicPolicy(options: RallarCrdtServerTopicBridgeOptions
     const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() });
     installRallarCrdtWsTopics(router, options);
     return router.getTopicPolicy();
+}
+
+/**
+ * What a WS server whose own payload limit is `routerMaxPayloadBytes` advertises when its CRDT update topics declare no
+ * limit of their own.
+ */
+function toUndeclaredUpdateLimitPolicy(routerMaxPayloadBytes: number): RallarServerWsTopicPolicy {
+    const service = createDefaultWsQueueBoxServerService({
+        inboundVolatileStores: undefined,
+        readAuthenticatedConnectionScope: () => undefined,
+        outbox: new InMemoryQueueBox(),
+        socket: new JsonWebSocketServer(),
+        name: 'server-1'
+    });
+    onTestFinished(() => service.dispose());
+    const router = new RallarServerWsRouter(service, {
+        grantedTopics: new WsGrantedTopicSet(),
+        maxPayloadBytes: routerMaxPayloadBytes
+    });
+    installRallarCrdtWsTopics(router);
+    const policy = router.getTopicPolicy();
+    return {
+        ...policy,
+        topics: policy.topics.map(({ maxPayloadBytes, ...topic }) => topic.typeId === RALLAR_CRDT_UPDATE_TYPE_ID ? topic : { ...topic, maxPayloadBytes })
+    };
 }
 
 /**

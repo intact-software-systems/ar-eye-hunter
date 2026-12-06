@@ -23,23 +23,22 @@ export namespace ComputeRallarCrdtUpdateRefusal {
 /**
  * The refusal of a local update whose send the page's message dispatch would refuse as oversized: the update is the
  * send's payload, serialized as the message's resource is and counted in the UTF-8 bytes both of the dispatch's
- * checks count, against the smaller of the update topic's declared limit and the page's own. The page's own limit is
- * the only one that applies before the page read a topic policy, and to a document that no live carrier sends, so no
- * topic's limit binds it.
+ * checks count, against the smaller of the update topic's limit (its declared limit, else the WS server's advertised
+ * limit) and the page's own. The page's own limit is the only one that applies before the page read a topic policy,
+ * and to a document that no live carrier sends, so no topic's limit binds it.
  */
 export function computeRallarCrdtUpdateRefusal(
     input: ComputeRallarCrdtUpdateRefusal.Input
 ): RallarCrdtUpdateRefusal | undefined {
     const route = { topicId: toRallarCrdtLiveTopicId(input.update.document) };
-    const declaredMaxPayloadBytes = input.wsTopicPolicy === undefined ||
+    const serverMaxPayloadBytes = input.wsTopicPolicy === undefined ||
             !isRallarCrdtLiveTransportScope(input.update.document)
         ? Infinity
-        : resolveRallarServerWsMaxPayloadBytes(
-            input.wsTopicPolicy.topics,
-            { route, payload: { typeId: RALLAR_CRDT_UPDATE_TYPE_ID } },
-            Infinity
-        );
-    const maxPayloadBytes = Math.min(declaredMaxPayloadBytes, input.maxMessagePayloadBytes);
+        : resolveRallarServerWsMaxPayloadBytes(input.wsTopicPolicy, {
+            route,
+            payload: { typeId: RALLAR_CRDT_UPDATE_TYPE_ID }
+        });
+    const maxPayloadBytes = Math.min(serverMaxPayloadBytes, input.maxMessagePayloadBytes);
     const payloadBytes = computeUtf8ByteLength(toALPayloadResource(input.update));
     return payloadBytes <= maxPayloadBytes
         ? undefined
