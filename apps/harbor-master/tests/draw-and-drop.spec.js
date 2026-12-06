@@ -40,9 +40,33 @@ test('a touch player can draw, drop, change scenery and retry on a small screen'
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 34, y: y + 8 }] });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await page.getByRole('button', { name: 'Drop shapes' }).tap();
+    await expect(page.getByText('1 shape', { exact: true })).toBeVisible();
+    const drop = page.getByRole('button', { name: 'Drop shapes' });
+    const dropBox = await drop.boundingBox();
+    const dropX = dropBox.x + dropBox.width / 3;
+    const dropY = dropBox.y + dropBox.height / 2;
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: dropX, y: dropY }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: dropX + 50, y: dropY }] });
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.getByText('Drawing', { exact: true })).toBeVisible();
+
+    const blockedClick = await drop.evaluateHandle(button => {
+        // Chromium can deliver the complete touch sequence without a click afterward.
+        const controller = new AbortController();
+        button.addEventListener('click', event => {
+            if (event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents) event.stopImmediatePropagation();
+        }, { capture: true, signal: controller.signal });
+        return controller;
+    });
+    await drop.tap();
+    await blockedClick.evaluate(controller => controller.abort());
+    await blockedClick.dispose();
     await expect(page.getByText('Under way', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Edit & retry' }).tap();
+    await expect(page.getByText('Drawing', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Drop shapes' }).press('Enter');
+    await expect(page.getByText('Under way', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Edit & retry' }).press('Space');
     await expect(page.getByText('1 shape', { exact: true })).toBeVisible();
     await page.close();
 });

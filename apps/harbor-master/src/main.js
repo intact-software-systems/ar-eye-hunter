@@ -352,6 +352,30 @@ function start() {
         refresh();
         status.textContent = strokes.length ? 'Last shape removed.' : 'Draw a new shape on the board.';
     }, listen);
+    // A complete touch can arrive without a compatibility click in Chromium.
+    // Consume only a tap that stays on this button. Mouse and keyboard still use click.
+    let dropTouch;
+    const tapSlop = 12;
+    function staysNearTouchStart(touch) {
+        return dropTouch?.identifier === touch.identifier &&
+            Math.hypot(touch.clientX - dropTouch.clientX, touch.clientY - dropTouch.clientY) <= tapSlop;
+    }
+    drop.addEventListener('touchstart', event => {
+        dropTouch = !drop.disabled && event.touches.length === 1 ? event.touches[0] : undefined;
+    }, { ...listen, passive: true });
+    drop.addEventListener('touchmove', event => {
+        if (event.touches.length !== 1 || !staysNearTouchStart(event.touches[0])) dropTouch = undefined;
+    }, { ...listen, passive: true });
+    drop.addEventListener('touchcancel', () => { dropTouch = undefined; }, listen);
+    drop.addEventListener('touchend', event => {
+        const touch = event.changedTouches[0];
+        const isTap = event.touches.length === 0 && event.changedTouches.length === 1 && staysNearTouchStart(touch);
+        dropTouch = undefined;
+        if (!isTap || drop.disabled || !event.cancelable ||
+            !drop.contains(document.elementFromPoint(touch.clientX, touch.clientY))) return;
+        event.preventDefault();
+        toggleDrop();
+    }, { ...listen, passive: false });
     drop.addEventListener('click', toggleDrop, listen);
     hint.addEventListener('click', () => {
         hintText.hidden = !hintText.hidden;
