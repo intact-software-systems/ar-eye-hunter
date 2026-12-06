@@ -158,7 +158,11 @@ export interface DirectorSendRatesFigures {
     readonly windowSeconds: number;
     /** `event` holds shots, hits, pickups and lifecycle; `live` the pose frames. */
     readonly director: Readonly<Record<DirectorFigureKind, DirectorOfferFigures>>;
-    /** Every figure kind together: the director's own sends, by the carrier that took them. */
+    /**
+     * The director topic's messages of every figure kind together (event, snapshot, heartbeat, live), one per message
+     * as captured, by the carrier that took them. Not every send the RTC limiter counts: the limiter takes one token per
+     * hand-off batch, and sends outside the director topic are not here.
+     */
     readonly directorOwnSends: DirectorOfferFigures;
     readonly overloadedNacks: {
         readonly total: number;
@@ -219,10 +223,12 @@ function computeEmptySeries(capture: DirectorSendRatesCapture): number[] {
 
 function resolveDirectorSends(
     capture: DirectorSendRatesCapture,
-    kinds: readonly DirectorMessageKind[]
+    kinds: readonly DirectorFigureKind[]
 ): DirectorFrameRecord[] {
+    const sentKinds: readonly DirectorMessageKind[] = kinds;
     return capture.frames.filter((record) =>
-        record.pageIndex === capture.directorPageIndex && record.direction === 'sent' && kinds.includes(record.kind) &&
+        record.pageIndex === capture.directorPageIndex && record.direction === 'sent' &&
+        sentKinds.includes(record.kind) &&
         isInWindow(capture, record.atEpochMs)
     );
 }
