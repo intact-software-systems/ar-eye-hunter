@@ -189,7 +189,7 @@ function createWork(effectId = 'effect', payload: ALInboundDurableEffect = { kin
 async function claimWork(port: ALWorkQueuePort, namespace: string) {
     const page = await port.readPage({ status: EntityStatus.NEW, maxToRead: 10, cursor: null });
     const claimed: ALPersistedInboundEffect[] = [];
-    for (const claim of await port.claim({ maxCount: 10, observedEntries: page.entries })) {
+    for (const claim of await port.claim({ maxCount: 10, observedEntries: page.entries, heldTypes: new Set() })) {
         try {
             claimed.push(decodeALInboundWorkEntry(claim.entry, namespace));
         }
