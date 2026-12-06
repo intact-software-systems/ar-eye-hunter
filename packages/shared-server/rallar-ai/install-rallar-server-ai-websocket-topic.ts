@@ -17,7 +17,7 @@ export interface RallarServerAiWebSocketPort {
     defineTopic(definition: RallarServerAiWebSocketTopicDefinition): void;
     on(
         selector: RallarServerAiWebSocketSelector,
-        handler: RallarServerAiWebSocketHandler
+        listener: RallarServerAiWebSocketListener
     ): () => boolean;
     publish(
         input: RallarServerWsPublishInputDto
@@ -41,7 +41,7 @@ export interface RallarServerAiWebSocketMessageContext {
     readonly authenticatedScope: StateScope | undefined;
 }
 
-export type RallarServerAiWebSocketHandler = (
+export type RallarServerAiWebSocketListener = (
     message: RallarServerAiWebSocketMessage,
     context: RallarServerAiWebSocketMessageContext
 ) => void | Promise<void>;
@@ -54,10 +54,10 @@ export interface RallarServerAiWebSocketTopicDefinition {
     readonly fanout: RallarServerWsFanout;
     readonly maxPayloadBytes: number;
     readonly validate: (value: JsonWireValue) => boolean;
-    readonly authorize: RallarServerAiWebSocketHandlerAuthorization;
+    readonly authorize: RallarServerAiWebSocketListenerAuthorization;
 }
 
-export type RallarServerAiWebSocketHandlerAuthorization = (
+export type RallarServerAiWebSocketListenerAuthorization = (
     message: RallarServerAiWebSocketMessage,
     context: RallarServerAiWebSocketMessageContext
 ) => boolean | Promise<boolean>;

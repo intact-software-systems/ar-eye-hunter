@@ -63,8 +63,8 @@ export { installRallarServerAiWebSocketTopic } from './rallar-ai/install-rallar-
 export type {
     InstallRallarServerAiWebSocketTopicInput,
     RallarServerAiWebSocketConfig,
-    RallarServerAiWebSocketHandler,
-    RallarServerAiWebSocketHandlerAuthorization,
+    RallarServerAiWebSocketListener,
+    RallarServerAiWebSocketListenerAuthorization,
     RallarServerAiWebSocketMessage,
     RallarServerAiWebSocketMessageContext,
     RallarServerAiWebSocketPort,
