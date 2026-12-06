@@ -33,10 +33,10 @@ export function decodeALOutboundSentPositionRecipient(
 
 /**
  * The sequences carriers of the session sent one track to an audience they did not record (a WS leg hands its
- * audience to the server) and no receipt has named yet; written beside the shared head under its own guard.
+ * audience to the server) whose ordering report has not landed; written beside the shared head under its own guard.
  */
 export function toALOutboundRoomSentFloorKey(namespace: string, trackKey: string): string {
-    return `${namespace}:room-sent-floor:${trackKey}`;
+    return `${namespace}:pending-report-floor:${trackKey}`;
 }
 
 /** The message the outbound admitted at one sequence of one track. */

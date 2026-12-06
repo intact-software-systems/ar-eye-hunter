@@ -515,5 +515,12 @@ function toAdmissionAcceptance(
         }
         return { kind: 'duplicate', cause: duplicateCause };
     }
-    return plan.dropReason ? { kind: 'not-admitted', reason: plan.dropReason } : { kind: 'admitted' };
+    if (!plan.dropReason) {
+        return { kind: 'admitted' };
+    }
+    return {
+        kind: 'not-admitted',
+        reason: plan.dropReason,
+        ...(plan.dropReasonCode === undefined ? {} : { dropReasonCode: plan.dropReasonCode })
+    };
 }

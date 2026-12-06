@@ -100,7 +100,7 @@ describe('the WS leg of a session whose carriers share a track: the origin\'s re
         const fallback = createRoomBroadcast('fallback-1', 'all-logical-recipients');
         await sendOnWs(session.ws, fallback);
         // The server routed the WS leg to b and c only: d was never sent 1.
-        await session.ws.acceptReceipt(createFirstServerReceipt({ message: fallback, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
+        await session.ws.acceptServerControl(createFirstServerReceipt({ message: fallback, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
 
         const copy = await handOver(session, 'rtc-2');
 
@@ -220,7 +220,7 @@ describe('the WS leg\'s carrier prior: only a lower WS send the server may still
     it('names no lower WS send whose receipt the server opened: the server holds it', async () => {
         const { ws } = createFallbackSession();
         const first = await sendOnWs(ws, createRoomBroadcast('fallback-1', 'all-logical-recipients'));
-        await ws.acceptReceipt(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
+        await ws.acceptServerControl(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
 
         const second = await sendOnWs(ws, createRoomBroadcast('fallback-2'));
 
@@ -240,7 +240,7 @@ describe('the WS leg\'s carrier prior: only a lower WS send the server may still
         const { ws } = createFallbackSession();
         await sendOnWs(ws, createRoomBroadcast('fallback-1'));
         const second = await sendOnWs(ws, createRoomBroadcast('fallback-2', 'all-logical-recipients'));
-        await ws.acceptReceipt(createFirstServerReceipt({ message: second, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
+        await ws.acceptServerControl(createFirstServerReceipt({ message: second, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
 
         const third = await sendOnWs(ws, createRoomBroadcast('fallback-3'));
 
@@ -260,7 +260,7 @@ describe('the WS leg\'s carrier prior: only a lower WS send the server may still
     it('lets a WS server that lost the track enter it at a copy whose lower WS sends it confirmed', async () => {
         const { ws } = createFallbackSession();
         const first = await sendOnWs(ws, createRoomBroadcast('fallback-1', 'all-logical-recipients'));
-        await ws.acceptReceipt(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
+        await ws.acceptServerControl(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
 
         const second = await sendOnWs(ws, createRoomBroadcast('fallback-2'));
 
@@ -386,7 +386,9 @@ describe('a terminal NACK on a handed-over send\'s WS-leg copy (R10 rule 2)', ()
         const second = await handOverReceipted(session, 'rtc-2');
         const third = await sendOnWs(session.ws, createRoomBroadcast('fallback-3', 'all-logical-recipients'));
         for (const sent of [first, second, third]) {
-            expect(await session.ws.acceptReceipt(createFirstServerReceipt({ message: sent, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c', 'd'] })))
+            expect(
+                await session.ws.acceptServerControl(createFirstServerReceipt({ message: sent, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c', 'd'] }))
+            )
                 .toEqual({ kind: 'committed' });
         }
         const settledBefore = settlements.length;
@@ -407,7 +409,7 @@ describe('a terminal NACK on a handed-over send\'s WS-leg copy (R10 rule 2)', ()
     it('lets a recipient\'s late RTC refusal of a handed-over send end nothing of its WS leg', async () => {
         const session = createFallbackSession();
         const first = await handOverReceipted(session, 'rtc-1');
-        expect(await session.ws.acceptReceipt(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c', 'd'] })))
+        expect(await session.ws.acceptServerControl(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c', 'd'] })))
             .toEqual({ kind: 'committed' });
         const settledBefore = session.origin.settlements.length;
 
@@ -453,7 +455,7 @@ async function resendSecondAfterFirstSettles(input: ResentSecondInput): Promise<
     const second = await sendOnWs(session.ws, createRoomBroadcast('fallback-2'));
     await vi.waitFor(() => expect(sentCarrierPriorSeqs).toHaveLength(1));
     if (input.confirmFirst) {
-        expect(await session.ws.acceptReceipt(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] })))
+        expect(await session.ws.acceptServerControl(createFirstServerReceipt({ message: first, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] })))
             .toEqual({ kind: 'committed' });
     }
     firstAttempt.resolve();
@@ -469,7 +471,7 @@ async function sendConfirmedOnWs(
 ): Promise<void> {
     for (let index = 1; index <= count; index += 1) {
         const sent = await sendOnWs(ws, createRoomBroadcast(`fallback-${index}`, 'all-logical-recipients'));
-        expect(await ws.acceptReceipt(createFirstServerReceipt({ message: sent, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }))).toEqual({
+        expect(await ws.acceptServerControl(createFirstServerReceipt({ message: sent, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }))).toEqual({
             kind: 'committed'
         });
     }

@@ -6,7 +6,6 @@ import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-m
 import {
     normalizeALQosPolicy,
     resolveALQosNormalizationInput,
-    resolveSupersedenceKey,
     shouldAwaitALRoute,
     type ALQosEffectivePolicy,
     type ALQosInputProvider,
@@ -18,17 +17,19 @@ import { resolveALOutboundScopeAuthority } from '../../alm/outbound/admission/al
 import type { ALSessionInvalidationAuthority } from '../../alm/outbound/admission/al-session-invalidation-authority.ts';
 import { computeALOutboundAckRefusal } from '../../alm/outbound/admission/compute-al-outbound-ack-refusal.ts';
 import type {
-    ALOutboundAckTrackingPlan,
     ALOutboundDispatchPlan,
-    ALOutboundRepairRequest,
-    ALOutboundRepairTrackingPlan,
-    ALOutboundSupersedenceTrackingPlan
+    ALOutboundRepairRequest
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import {
     toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../../alm/outbound/al-outbound-transport-message.ts';
 import { toProofPreservingALOutboundMessage } from '../../alm/outbound/to-al-outbound-message.ts';
+import {
+    toALOutboundAckTrackingPlan,
+    toALOutboundRepairTrackingPlan,
+    toALOutboundSupersedenceTrackingPlan
+} from '../../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { Key } from '../../queuebox/ResourceEntry.ts';
 import {
@@ -226,14 +227,14 @@ export class WsQueueBoxServerOutboundPlanning {
             preparedMessages: phase === 'dequeue' && clusterPublisherRegistered
                 ? toClusterPreparedMessages(message)
                 : this.toPreparedRecipients(message, recipients, { ...request, recipientScope }),
-            ackTracking: toAckTrackingPlan(
+            ackTracking: toALOutboundAckTrackingPlan(
                 normalized.effective,
                 resolveRecipients
                     ? toExpectedPeerIds({ message, recipients, audience, effective: normalized.effective })
                     : []
             ),
-            repairTracking: toRepairTrackingPlan(normalized.effective),
-            supersedenceTracking: toSupersedenceTrackingPlan(normalized.effective, message),
+            repairTracking: toALOutboundRepairTrackingPlan(normalized.effective),
+            supersedenceTracking: toALOutboundSupersedenceTrackingPlan(normalized.effective, message),
             ...toSentPositionRecording(message, request, resolution),
             ...toCapturedAuthority({ ...request, recipientScope })
         };
@@ -318,7 +319,7 @@ export class WsQueueBoxServerOutboundPlanning {
             principalTargetId: request.principalTargetId,
             sessionInvalidation: request.sessionInvalidation,
             accountView: request.accountView,
-            ackTracking: toAckTrackingPlan(
+            ackTracking: toALOutboundAckTrackingPlan(
                 effective,
                 recipients.map((recipient) => recipient.peerId),
                 'merge'
@@ -488,50 +489,4 @@ function toClusterPreparedMessages(
         return [{ kind: 'cluster-local-complete', message: toALOutboundTransportMessage(message) }];
     }
     return [{ kind: 'cluster-receipt', message: toALOutboundTransportMessage(message) }];
-}
-
-function toAckTrackingPlan(
-    effective: ALQosEffectivePolicy,
-    expectedPeerIds: readonly string[],
-    expectedPeerIdsUpdate?: 'merge' | 'replace'
-): ALOutboundAckTrackingPlan | undefined {
-    if (effective.ack.algo === 'none') {
-        return undefined;
-    }
-    const nextHopPeerIds = [...new Set(expectedPeerIds)];
-    return {
-        enabled: true,
-        timeoutMs: effective.ack.opts.timeoutMs,
-        maxAttempts: effective.retry.algo === 'none' ? 0 : effective.retry.opts.maxAttempts,
-        expectedPeerIds: nextHopPeerIds,
-        expectedPeerIdsUpdate,
-        nextHopPeerIds,
-        mode: effective.ack.algo
-    };
-}
-
-function toRepairTrackingPlan(
-    effective: ALQosEffectivePolicy
-): ALOutboundRepairTrackingPlan | undefined {
-    return effective.repair.algo === 'none'
-        ? undefined
-        : {
-            enabled: true,
-            algo: effective.repair.algo,
-            maxAttempts: effective.repair.opts.maxRepairs
-        };
-}
-
-function toSupersedenceTrackingPlan(
-    effective: ALQosEffectivePolicy,
-    message: ALMessage
-): ALOutboundSupersedenceTrackingPlan | undefined {
-    return effective.supersedence.algo === 'none'
-        ? undefined
-        : {
-            enabled: true,
-            algo: effective.supersedence.algo,
-            key: resolveSupersedenceKey(message, effective),
-            replacesMsgId: effective.supersedence.opts.replacesMsgId
-        };
 }

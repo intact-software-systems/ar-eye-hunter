@@ -1,7 +1,7 @@
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../../al-contracts/al-contract.ts';
 import {
     AL_RECEIPT_DEADLINE_GRACE_MS,
-    newALReceiptControlMessage,
+    newALServerControlMessage,
     type ALReceiptPayload
 } from '../../../al-contracts/al-control.ts';
 import { decodePersistedALMessageValue } from '../../../al-contracts/al-message-persistence-validation.ts';
@@ -102,7 +102,7 @@ export function toWsQueueBoxServerReceiptControlMessage(
         traceId: opening.traceId
     };
     return decodePersistedALMessageValue({
-        ...newALReceiptControlMessage(id, receipt),
+        ...newALServerControlMessage(id, { type: 'receipt', payload: receipt }),
         constraints: {
             expiresAtMs: Math.max(opening.deadlineAtMs, receipt.observedAtEpochMs) + AL_RECEIPT_DEADLINE_GRACE_MS
         }

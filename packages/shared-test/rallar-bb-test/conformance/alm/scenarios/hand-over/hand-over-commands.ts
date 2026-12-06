@@ -20,6 +20,9 @@ export const HAND_OVER_SEND_OPTIONS: AlmConformanceOrderedSendOptions = {
     durability: 'local-outbox'
 };
 
+/** How long the server has to hand a WS-leg copy to its recipients before the next RTC send leaves. */
+export const HAND_OVER_SERVER_DELIVERY_MS = 1_000;
+
 /** The detail a recipient's admission states for a copy below its position on the track (`al-policy.ts`). */
 const STALE_DROP_REASON = 'Ordering runtime rejected message as stale';
 
@@ -73,22 +76,28 @@ export function toHandedOverWithTrackAssertions(
     ];
 }
 
-/** The send of `step.index` was refused `congested` at RTC admission and went to WS at once (D185). */
+/**
+ * The send of `step.index` was refused `congested` at RTC admission and went to WS at once (D185), read on the
+ * observation of the state its handle was last observed in: `acknowledged` for a receipted send, `transport-accepted`
+ * for one that asks no receipt.
+ */
 export function toCongestedAtAdmissionAssertions(
-    step: AlmConformanceMessageStepInput
+    step: AlmConformanceMessageStepInput,
+    observed: 'acknowledged' | 'transport-accepted' = 'acknowledged'
 ): readonly RallarBlackBoxTestCommand[] {
-    return toAcknowledgedFactAssertions(step, CONGESTED_AT_ADMISSION_FACTS);
+    return toAcknowledgedFactAssertions(step, CONGESTED_AT_ADMISSION_FACTS, observed);
 }
 
 function toAcknowledgedFactAssertions(
     step: AlmConformanceMessageStepInput,
-    facts: readonly HandOverFact[]
+    facts: readonly HandOverFact[],
+    observed: 'acknowledged' | 'transport-accepted' = 'acknowledged'
 ): readonly RallarBlackBoxTestCommand[] {
     return facts.map(([field, expected]) =>
         toResultAssertion({
             step,
             name: `assert-${field.replaceAll('.', '-')}-${step.index}`,
-            resultName: `observe-acknowledged-${step.index}`,
+            resultName: `observe-${observed}-${step.index}`,
             field,
             operator: 'equals',
             expected

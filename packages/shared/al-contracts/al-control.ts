@@ -7,14 +7,17 @@ import type { ALMessage } from './al-contract.ts';
 import {
     AL_CONTROL_ACK_TYPE_ID,
     AL_CONTROL_NACK_TYPE_ID,
+    AL_CONTROL_ORDERING_REPORT_TYPE_ID,
     AL_CONTROL_RECEIPT_TYPE_ID,
     AL_CONTROL_REPAIR_TYPE_ID,
-    isALControlTypeId
+    isALControlTypeId,
+    isALServerControlMessage
 } from './al-control-type-ids.ts';
 import {
     AL_ACK_STATUSES,
     decodeALAckPayload,
     decodeALNackPayload,
+    decodeALOrderingReportPayload,
     decodeALReceiptPayload,
     decodeALRepairPayload,
     type ALDeliveryCarrier
@@ -124,6 +127,23 @@ export interface ALReceiptPayload {
 }
 
 /**
+ * The WS server's word to a browser origin about one WS-leg row that asked for it (`ordering.reportAudience`), sent
+ * live once at the row's first dequeue, receipted or not: whom the server routed the sequence to. A session outside
+ * the audience, or one the report names dropped, was not sent `seq`.
+ */
+export interface ALOrderingReportPayload {
+    readonly msgId: string;
+    readonly originPeerId: string;
+    readonly orderingKey: string;
+    readonly seq: number;
+    /** The audience the server routed the send to at ingress. */
+    readonly audiencePeerIds: readonly string[];
+    /** The sessions of that audience the dequeue's re-check removed: the server sent them nothing. */
+    readonly droppedPeerIds: readonly string[];
+    readonly observedAtEpochMs: number;
+}
+
+/**
  * How long a receipt outlives its message's deadline, on both sides of the receipt contract: the server
  * keeps each receipt's outbox row this long past it, and the origin keeps its receipt row this long past
  * it. The server sweeps an aggregate at the deadline, so its `timed-out` receipt is written after it and
@@ -131,16 +151,28 @@ export interface ALReceiptPayload {
  */
 export const AL_RECEIPT_DEADLINE_GRACE_MS = 30_000;
 
-export type ALControlPayload = ALAckPayload | ALNackPayload | ALRepairPayload | ALReceiptPayload;
+export type ALControlPayload =
+    | ALAckPayload
+    | ALNackPayload
+    | ALRepairPayload
+    | ALReceiptPayload
+    | ALOrderingReportPayload;
 
 export type ALParsedControlMessage =
     | Readonly<{ type: 'ack'; payload: ALAckPayload; }>
     | Readonly<{ type: 'nack'; payload: ALNackPayload; }>
     | Readonly<{ type: 'repair'; payload: ALRepairPayload; }>
-    | Readonly<{ type: 'receipt'; payload: ALReceiptPayload; }>;
+    | Readonly<{ type: 'receipt'; payload: ALReceiptPayload; }>
+    | Readonly<{ type: 'ordering-report'; payload: ALOrderingReportPayload; }>;
 
-/** A control one peer sends another about a message; the receipt control is the server's and travels apart. */
-export type ALPeerControlMessage = Exclude<ALParsedControlMessage, Readonly<{ type: 'receipt'; }>>;
+/** A control the WS server sends an origin about the origin's own message: a receipt, or an ordering report. */
+export type ALServerControlMessage = Extract<
+    ALParsedControlMessage,
+    Readonly<{ type: 'receipt' | 'ordering-report'; }>
+>;
+
+/** A control one peer sends another about a message; the server's own controls travel apart. */
+export type ALPeerControlMessage = Exclude<ALParsedControlMessage, ALServerControlMessage>;
 
 /** A peer control that asks for a repair: a NACK, or a repair request. */
 export type ALPeerRepairControlMessage = Exclude<ALPeerControlMessage, Readonly<{ type: 'ack'; }>>;
@@ -214,6 +246,11 @@ export function parseALControlMessage(msg: ALMessage): ALParsedControlMessage | 
             return { type: 'repair', payload: decodeALRepairPayload(parseControlPayload(msg.payload.resource)) };
         case AL_CONTROL_RECEIPT_TYPE_ID:
             return { type: 'receipt', payload: decodeALReceiptPayload(parseControlPayload(msg.payload.resource)) };
+        case AL_CONTROL_ORDERING_REPORT_TYPE_ID:
+            return {
+                type: 'ordering-report',
+                payload: decodeALOrderingReportPayload(parseControlPayload(msg.payload.resource))
+            };
         default:
             return undefined;
     }
@@ -242,15 +279,15 @@ export function decodeALControlMessage(msg: ALMessage): Either<ALMessageRejectio
     }
 }
 
-/** A peer's control about a message it holds; the receipt control is refused here and admitted apart. */
+/** A peer's control about a message it holds; the server's own controls are refused here and admitted apart. */
 export function decodeALPeerControlMessage(msg: ALMessage): Either<ALMessageRejection, ALPeerControlMessage> {
     const decoded = decodeALControlMessage(msg);
     if (decoded.left) {
         return Either.ofLeft(decoded.left);
     }
     const control = decoded.right!;
-    return control.type === 'receipt'
-        ? Either.ofLeft({ code: 'unsupported', message: 'AL receipt control is not a peer control' })
+    return isALServerControlMessage(control)
+        ? Either.ofLeft({ code: 'unsupported', message: `AL ${control.type} control is not a peer control` })
         : Either.ofRight(control);
 }
 
@@ -266,12 +303,20 @@ export function newALRepairControlMessage(id: ALMessage['id'], payload: ALRepair
     return newALControlMessage(id, { type: 'repair', payload: decodeALRepairPayload(payload) });
 }
 
-/** The receipt's envelope sender is whoever aggregated it; the payload names only the origin it is for. */
-export function newALReceiptControlMessage(id: ALMessage['id'], payload: ALReceiptPayload): ALMessage {
-    return newALControlMessage(id, { type: 'receipt', payload: decodeALReceiptPayload(payload) });
+/**
+ * A control the WS server sends an origin about the origin's own message: its envelope sender is the server that
+ * aggregated the receipt or dequeued the reported row, and the payload names only the origin it is for.
+ */
+export function newALServerControlMessage(id: ALMessage['id'], control: ALServerControlMessage): ALMessage {
+    return newALControlMessage(
+        id,
+        control.type === 'receipt'
+            ? { type: 'receipt', payload: decodeALReceiptPayload(control.payload) }
+            : { type: 'ordering-report', payload: decodeALOrderingReportPayload(control.payload) }
+    );
 }
 
-/** The peer a control is addressed to: the payload's receiver, or a receipt's origin. */
+/** The peer a control is addressed to: the payload's receiver, or the origin a server control is for. */
 export function toALControlRecipientPeerId(control: ALParsedControlMessage): string {
     return toALControlAddress(control).toPeerId;
 }
@@ -322,7 +367,7 @@ interface ALControlMessageInput {
 
 interface ALControlAddress {
     readonly referencedMsgId: string;
-    /** The sender the payload names; a receipt names none, since its aggregating server stays anonymous. */
+    /** The sender the payload names; a server control names none, since its server stays anonymous. */
     readonly senderPeerId: string | undefined;
     readonly toPeerId: string;
 }
@@ -331,7 +376,8 @@ const AL_CONTROL_TYPE_IDS: Readonly<Record<ALParsedControlMessage['type'], strin
     ack: AL_CONTROL_ACK_TYPE_ID,
     nack: AL_CONTROL_NACK_TYPE_ID,
     repair: AL_CONTROL_REPAIR_TYPE_ID,
-    receipt: AL_CONTROL_RECEIPT_TYPE_ID
+    receipt: AL_CONTROL_RECEIPT_TYPE_ID,
+    'ordering-report': AL_CONTROL_ORDERING_REPORT_TYPE_ID
 };
 
 function computeALControlMessage(input: ALControlMessageInput): ALMessage {
@@ -369,6 +415,7 @@ function toALControlAddress(control: ALParsedControlMessage): ALControlAddress {
                 toPeerId: control.payload.toPeerId
             };
         case 'receipt':
+        case 'ordering-report':
             return {
                 referencedMsgId: control.payload.msgId,
                 senderPeerId: undefined,

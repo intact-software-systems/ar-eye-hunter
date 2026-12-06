@@ -362,47 +362,32 @@ describe('the room-wide sent position a mint moves', () => {
         mintsSequence: true
     };
 
-    const observed = { unreceiptedSeq: 2, pendingReceiptSeqs: [4] };
-    const receipting = {
-        enabled: true,
-        timeoutMs: 1_000,
-        maxAttempts: 0,
-        expectedPeerIds: ['server'],
-        nextHopPeerIds: ['server'],
-        mode: 'receiver'
-    } as const;
+    const nowMs = Date.now();
+    const observed = {
+        pendingReportSeqs: [{ seq: 2, expiresAtMs: nowMs }, { seq: 4, expiresAtMs: nowMs + 60_000 }]
+    };
+    const expiresAtMs = plan.msg.constraints!.expiresAtMs!;
 
     it.each([
         {
-            label: 'a send recording no recipient that asks for no receipt',
+            label: 'a send recording no recipient, which waits for its report and drops the expired wait',
             sharesHead: true,
             records: false,
-            ackTracking: undefined,
-            moved: { observed, value: { unreceiptedSeq: 5, pendingReceiptSeqs: [] } }
+            moved: {
+                observed,
+                value: { pendingReportSeqs: [{ seq: 4, expiresAtMs: nowMs + 60_000 }, { seq: 5, expiresAtMs }] }
+            }
         },
-        {
-            label: 'a send recording no recipient whose receipt will name them',
-            sharesHead: true,
-            records: false,
-            ackTracking: receipting,
-            moved: { observed, value: { unreceiptedSeq: 2, pendingReceiptSeqs: [4, 5] } }
-        },
-        {
-            label: 'a send recording no recipient whose receipt only counts hops',
-            sharesHead: true,
-            records: false,
-            ackTracking: { ...receipting, mode: 'hop' as const },
-            moved: { observed, value: { unreceiptedSeq: 5, pendingReceiptSeqs: [] } }
-        },
-        { label: 'a send recording its recipients', sharesHead: true, records: true, ackTracking: undefined, moved: undefined },
-        { label: 'a pair\'s own head', sharesHead: false, records: false, ackTracking: undefined, moved: undefined }
-    ])('is moved for $label', ({ sharesHead, records, ackTracking, moved }) => {
+        { label: 'a send recording its recipients', sharesHead: true, records: true, moved: undefined },
+        { label: 'a pair\'s own head', sharesHead: false, records: false, moved: undefined }
+    ])('is moved for $label', ({ sharesHead, records, moved }) => {
         const minted = computeALOutboundSequenceMint({
-            plan: { ...plan, ackTracking, ...(records ? { recordsSentPositions: ['b'] } : {}) },
+            plan: { ...plan, ...(records ? { recordsSentPositions: ['b'] } : {}) },
             trackKey: 'chat',
             head: { seq: 4 },
             roomFloor: observed,
-            sharesHead
+            sharesHead,
+            nowMs
         });
 
         expect(minted.orderingHead).toEqual({ trackKey: 'chat', seq: 5, observedSeq: 4, roomSentFloor: moved });

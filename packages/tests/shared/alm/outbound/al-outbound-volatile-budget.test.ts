@@ -5,7 +5,7 @@ import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-co
 import {
     newALAckControlMessage,
     newALNackControlMessage,
-    newALReceiptControlMessage
+    newALServerControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import { normalizeALQosPolicy, type ALQosNormalizationInput } from '@shared/al-contracts/al-policy.ts';
 import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
@@ -182,9 +182,9 @@ describe('the session volatile bound at the outbound admission (D74, D78)', () =
         ],
         [
             'a receipt',
-            newALReceiptControlMessage(
-                { v: 4, msgId: 'receipt-at-the-bound', senderId: 'self', ts: Date.now(), traceId: 'trace-al-outbound-volatile-budget' },
-                {
+            newALServerControlMessage({ v: 4, msgId: 'receipt-at-the-bound', senderId: 'self', ts: Date.now(), traceId: 'trace-al-outbound-volatile-budget' }, {
+                type: 'receipt',
+                payload: {
                     msgId: 'received-message',
                     originPeerId: 'peer-1',
                     expectedRecipientPeerIds: ['self'],
@@ -194,7 +194,7 @@ describe('the session volatile bound at the outbound admission (D74, D78)', () =
                     phase: 'complete',
                     observedAtEpochMs: Date.now()
                 }
-            )
+            })
         ]
     ])('never counts %s this session sends at a full bound, even one that carries a deadline', async (_, control) => {
         const { budget, runtime } = await createFullRuntime();

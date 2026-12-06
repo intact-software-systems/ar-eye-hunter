@@ -117,7 +117,7 @@ test('guest reliability controls can acknowledge only messages delivered on this
 // Pins a guest's socket refusing the server's admitted receipt of the guest's own submission, which would leave that
 // receipt off the guest's socket and on its row only, or passing an admitted receipt of a message the guest never sent.
 test('a guest reads its own admitted', async () => {
-    const { newALReceiptControlMessage } = await import('@shared/al-contracts/al-control.ts');
+    const { newALServerControlMessage } = await import('@shared/al-contracts/al-control.ts');
     const { RoomGuestSocket } = await import('../src/runtime/room-guest-socket.ts');
     const room = createGroupStateRouteSnapshotWithMember('market', 'guest', 'active');
     const snapshot = { ...room, members: room.members.map((member) => ({ ...member, guestLease: { admittedAtEpochMs: 1, expiresAtEpochMs: 10000 } })) };
@@ -132,9 +132,9 @@ test('a guest reads its own admitted', async () => {
         options: { reliability: 'at-least-once', ack: 'receiver' }
     });
     const admitted = (msgId: string) =>
-        JSON.stringify(newALReceiptControlMessage(
-            { ...submission.id, senderId: 'server', msgId: `receipt-${msgId}` },
-            {
+        JSON.stringify(newALServerControlMessage({ ...submission.id, senderId: 'server', msgId: `receipt-${msgId}` }, {
+            type: 'receipt',
+            payload: {
                 msgId,
                 originPeerId: MARKET_GUEST.sessionId,
                 expectedRecipientPeerIds: ['sender'],
@@ -144,7 +144,7 @@ test('a guest reads its own admitted', async () => {
                 phase: 'admitted',
                 observedAtEpochMs: 100
             }
-        ));
+        }));
     assert.equal(await socket.authorizeUpgrade(), true);
     const { configureGroupStateSnapshotRepository } = await import('@shared/repository/group-state-snapshots-repository.ts');
     configureGroupStateSnapshotRepository({ ttlMs: 10000 });

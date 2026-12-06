@@ -8,6 +8,7 @@ import {
 } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
 import {
     decodeALControlMessage,
     type ALPeerControlMessage,
@@ -1005,7 +1006,7 @@ function acceptRoomWithoutRelay(gap: GapChain): void {
 function toPeerControls(controls: readonly ALMessage[]): readonly ALPeerControlMessage[] {
     return controls.flatMap((control) => {
         const parsed = decodeALControlMessage(control).right;
-        return parsed === undefined || parsed.type === 'receipt' ? [] : [parsed];
+        return parsed === undefined || isALServerControlMessage(parsed) ? [] : [parsed];
     });
 }
 

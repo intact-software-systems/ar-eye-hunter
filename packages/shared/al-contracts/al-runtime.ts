@@ -112,12 +112,20 @@ export function resolveALOrderingPriorSeq(msg: ALMessage, recipientPeerId: strin
     return record === undefined || seq === undefined ? undefined : record[recipientPeerId] ?? seq - 1;
 }
 
-/** The message without the origin's word to the WS server (its record and carrier prior), which a WS leg states. */
+/**
+ * The message without the origin's word to the WS server (its record, carrier prior and report ask), which a WS leg
+ * states.
+ */
 export function toALOriginUnstatedMessage(message: ALMessage): ALMessage {
     if (message.ordering?.originPriorSeqByRecipient === undefined && message.ordering?.carrierPriorSeq === undefined) {
         return message;
     }
-    const { originPriorSeqByRecipient: _record, carrierPriorSeq: _carrierPriorSeq, ...ordering } = message.ordering;
+    const {
+        originPriorSeqByRecipient: _record,
+        carrierPriorSeq: _carrierPriorSeq,
+        reportAudience: _reportAudience,
+        ...ordering
+    } = message.ordering;
     return { ...message, ordering };
 }
 

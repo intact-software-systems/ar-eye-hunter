@@ -1,4 +1,5 @@
-import { isALLogicalReceiptMode } from '../../../../al-contracts/validate-al-ack-support.ts';
+import type { ALMessage } from '../../../../al-contracts/al-contract.ts';
+import { resolveALMessageExpireAtMs } from '../../../../al-contracts/al-policy.ts';
 import type { ALOutboundDispatchPlan } from '../../al-outbound-message-runtime.ts';
 import type { ALOutboundMessageReadDto, ALOutboundOrderingHead } from '../al-outbound-admission-store.ts';
 import type { ALOutboundTrackPositionRow } from '../decode-al-outbound-track-position-row.ts';
@@ -16,6 +17,7 @@ export interface ALOutboundSequenceMintInput<TPrepared> {
     readonly roomFloor: ALOutboundRoomSentFloorRow | undefined;
     /** Another carrier pair of the session mints on the same head. */
     readonly sharesHead: boolean;
+    readonly nowMs: number;
 }
 
 /**
@@ -52,21 +54,38 @@ export function computeALOutboundSequenceMint<TPrepared>(
 }
 
 /**
- * On a shared head, a plan that records no recipient adds its sequence to the track's room-wide sent position: one an
- * `admitted` receipt of this pair will name the audience of (a logical receipt mode), or else one no receipt answers.
+ * On the WS leg, which asks for ordering reports, a sequence waits on the floor only while its copy asked for the
+ * report that takes it off: a copy that states no origin word (a send that skips sequences, ruling 11) asks none, and
+ * would hold every later RTC send on the track for the full wait until its message expired.
+ */
+export function toALOutboundReportedOrderingHead(
+    head: ALOutboundOrderingHead | undefined,
+    msg: ALMessage
+): ALOutboundOrderingHead | undefined {
+    return head?.roomSentFloor === undefined || msg.ordering?.reportAudience === true
+        ? head
+        : { ...head, roomSentFloor: undefined };
+}
+
+/**
+ * On a shared head, a plan that records no recipient adds its sequence to the track's room-wide sent position, which
+ * waits for the sequence's ordering report until the message expires. A message with no deadline writes no track row.
  */
 function toALOutboundMintedHead<TPrepared>(
     input: ALOutboundSequenceMintInput<TPrepared>,
     seq: number
 ): ALOutboundOrderingHead {
     const { plan, roomFloor } = input;
-    const receipted = plan.ackTracking !== undefined && isALLogicalReceiptMode(plan.ackTracking.mode);
+    const expiresAtMs = resolveALMessageExpireAtMs(plan.msg);
     return {
         trackKey: input.trackKey,
         seq,
         observedSeq: input.head?.seq,
-        roomSentFloor: input.sharesHead && plan.recordsSentPositions === undefined
-            ? { observed: roomFloor, value: computeALOutboundRoomSentFloorMint(roomFloor, seq, receipted) }
+        roomSentFloor: input.sharesHead && plan.recordsSentPositions === undefined && expiresAtMs !== undefined
+            ? {
+                observed: roomFloor,
+                value: computeALOutboundRoomSentFloorMint(roomFloor, { seq, expiresAtMs }, input.nowMs)
+            }
             : undefined
     };
 }
