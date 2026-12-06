@@ -142,8 +142,11 @@ describe('outbound lease recovery on the lane clock', () => {
         const recoveredAtMs = await advanceUntilRecoveredRows(run, BACKLOG_SIZE);
 
         expect(recoveredAtMs).toBeLessThanOrEqual(leaseEndMs + OUTBOUND_LEASE_RECOVERY_BOUND_MS);
-        // A sweep that fills its room keeps the window open, so the backlog drains a page per batch, not per window.
-        expect(run.recoveredRowCounts).toEqual([16, 16, 8]);
+        // A sweep that fills its read keeps the window open, so the backlog drains on consecutive batches, not one
+        // sweep per window. The idle first claim recovers a page: its quarter, then the room no pending work took.
+        // Each recovered row queues a send, so every later claim shares its page with those sends: the sweep takes its
+        // quarter first and reads again only for the room the sends left.
+        expect(run.recoveredRowCounts).toEqual([4, 12, 4, 4, 4, 4, 4, 4]);
         expect(recoveredAtMs - run.recoveredAtMs[0]).toBeLessThan(ENGINE_PASS_MS);
     });
 
@@ -164,7 +167,7 @@ describe('outbound lease recovery on the lane clock', () => {
             });
         }
 
-        // The scan reads 16 reserved rows and the sweep 64: a send's batch reaches past the live page.
+        // The scan reads 16 reserved rows and the sweep reads past them: a send's batch reaches past the live page.
         await run.runtime.enqueueIfAbsent(createOutboundMessage('reaches-past-the-page', { ttlMs: MESSAGE_TTL_MS }));
         await vi.advanceTimersByTimeAsync(ENGINE_PASS_MS);
 

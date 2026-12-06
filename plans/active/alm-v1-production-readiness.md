@@ -1469,7 +1469,7 @@ Notes on the rows that need them:
 | P10 | Nothing is measured on a phone or a second browser engine                        | QoS plan, decision 12        | Should  |
 | P11 | One PostgreSQL with no failover; no TURN                                         | D643, decision 14            | Should  |
 | P12 | A publication boundary follows the previous opportunity, so lateness accumulates | #933, #1031                  | Closed  |
-| P13 | The RTC carrier hands on 20 of a session's own sends a second                    | #1031, #1037                 | Should  |
+| P13 | The RTC carrier hands on 20 of a session's own sends a second                    | #1031, #1037, #1078          | Should  |
 
 - **P1.** The campaign document lists thirteen prerequisites. Read against `main` today:
 
@@ -1620,7 +1620,11 @@ Notes on the rows that need them:
 - **P8.** `InMemoryQueueBox` is a production store for the volatile and checkpoint lanes. Measured
   once: 25 ms for a due probe at 20,000 rows with 2,000 pending. Read on 2026-12-02: the due probe
   filters and sorts the whole map, and `in-memory-queue-work-index.ts` keeps a key order and no due
-  order. Queued as part of item 23: a due-ordered index.
+  order. Queued as part of item 23: a due-ordered index. Built in #1046: the work index keeps each
+  type and status's due order in the immutable ordered tree of `packages/shared/ordered-tree/`,
+  and the whole-map due sort is gone. Measured at 20,000 rows with 2,000 pending: a `due` page
+  0.015 to 0.018 ms where it took 2.5 to 8.0, a claim of 16 rows 0.5 ms where it took 7.4, a claim
+  that takes nothing 0.003 ms where it took 4.8, and a write about a fifth more.
 - **P9.** 339 KiB is the budget of `browser/rallar.ts` on `main`, and 442 KiB that of the
   headless agent (checked after #973 in `packages/shared-web/bundle-budgets.json` and
   `packages/tests/rallar-black-box-headless/headless-bundle-budget.json`). They were 333 and 434
@@ -1659,6 +1663,11 @@ Notes on the rows that need them:
   `main` `f410a9c56` (#1047, #1041, #1048) then carried 345 KiB and 448 KiB itself; merged with it,
   #1035 measures 352,797 bytes (344.528 KiB), 483 bytes under the 345 KiB line, and 458,120 bytes
   (447.383 KiB), 632 bytes under the 448 KiB line.
+  #1046 (item 23) set both lines to the smallest tenth of a KiB above its measure, by the
+  maintainer's ruling of 2026-12-05, "Next tenth above (Recommended)": merged with `main`
+  `7589ec169`, which carried 348.8 KiB and 452.1 KiB, it measures 349.924 KiB for
+  `browser/rallar.ts` and 453.272 KiB for the headless agent, so the lines are 350 KiB and
+  453.3 KiB. The work index and the ordered tree ship in both bundles; no code was trimmed.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -1742,6 +1751,18 @@ Notes on the rows that need them:
   whether the heartbeat still gets a bucket of its own: "Yes, queue a slice" (item 38, design
   first; #1029 does not wait for it). Both are in section 8. So P13 is a Should: two queued
   slices. #1029 stays unmerged until item 37 is on `main`.
+  [Built and run by #1078 (item 37): the same measurement, one minute, GPU-rendered, on #1078's
+  head merged with `main` and on #1029 at `c6b12a2b8` with #1078's product code applied.] The
+  director keeps the latest accepted pose of each player it hears and publishes the poses accepted
+  in the last second as one `director-pose-frame` on Rallar Game's `live` channel, at a 100 ms
+  cadence; the `director-player-state` event is gone. In rooms of 2, 3, 4 and 8 players the
+  director sent 10.6 to 10.7 messages a second of its own: 9.8 pose frames, the snapshot, the
+  heartbeat and its few events; 10.3 to 10.5 a second on RTC, at most 16 in any second, and the
+  0.2 a second of its heartbeat on WS. `main` counted no send over the server's send rate at any
+  size, and #1029 refused none and sent no NACK; every peer received every pose frame, snapshot
+  and heartbeat. A six-player frame is 7,137 bytes of payload in a 9,005-byte envelope; the frames
+  of the room of eight averaged 9.3 KB on the wire, six players' worth, as the tree layout gives.
+  Item 37's acceptance is met; item 38 remains.
 
 ### 5.4 Conformance, gates and test evidence
 
@@ -2534,11 +2555,11 @@ Product and receipt behaviour:
 | One timer commit per timeout; the WS server's `not-ready` charged (`backlog`)                 | read; the WS server part not traced       | Limit: Receipts                                                     |
 | No `expired` for a lapsed held row (`backlog`, C4)                                            | traced on 2026-12-04                      | Built in #1057 (browser lanes)                                      |
 | The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Built in #1042                                                      |
-| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Queued: item 23                                                     |
-| A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Queued: item 23                                                     |
-| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Queued: item 23, into the claim-order document                      |
-| The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Queued: item 23                                                     |
-| The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Queued: item 23                                                     |
+| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Sweeps built in #1046; the lease-end index queued: item 8           |
+| A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Built in #1046 for expired rows; spent rows: `backlog`              |
+| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Queued: item 8, into the claim-order document                       |
+| The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Built in #1046                                                      |
+| The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Built in #1046                                                      |
 | Commits fence the sender whatever their message (`backlog`)                                   | read for two commits; three not read      | Queued: item 24                                                     |
 | A stray `nack-retry` after a message ends (`backlog`)                                         | read                                      | Queued: item 24                                                     |
 | An unexplained second `admitted` receipt (`backlog`)                                          | read                                      | Dropped: both sources are intended, and the client ignores a repeat |
@@ -2656,7 +2677,7 @@ triage, with its class now and where it ends:
 | P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                                           |
 | P6  | Decide | Limit: Capacity (the budget's figures)                                                                                         |
 | P7  | Should | Queued: items 5 and 7                                                                                                          |
-| P8  | Should | Queued: item 23                                                                                                                |
+| P8  | Should | Built in #1046; the lease-end index queued: item 8                                                                             |
 | P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                                            |
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                               |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                               |
@@ -3382,15 +3403,38 @@ and added one row to the matrix.
     reserved rows per type; a claim reads past expired and spent rows with no bound; the dequeue
     circuit still claims the rows it has gated; and the timeout sweep is starved under a backlog.
     P8 joins it: the in-memory queue sorts its whole map on each due probe, and a due-ordered index
-    in `in-memory-queue-work-index.ts` replaces the sort. Built now: the IndexedDB sweep past 64
-    rows, the bounded claim read, the circuit, the starved sweep and the in-memory index. After C2's
-    reclaim (item 8): the lease-end index, a schema change on IndexedDB. When it lands, the
-    backlog's three IndexedDB due-order differences move into the queue's claim-order document.
-    The claim read's cost is measured in the first rung (item 7, P7). Unblocked by: nothing; item 8
-    for the lease-end index. Meets: `packages/shared/alm/work/` (`al-work-queue-port.ts`,
-    `read-al-work-ready-at.ts`), the three queue stores under `packages/shared/queuebox/` and
-    `packages/shared-server/queuebox/postgres/`, and the bundle budgets. No database write on an
-    incoming path changes.
+    in `in-memory-queue-work-index.ts` replaces the sort.
+    - **Built in #1046.** (1) IndexedDB: the timeout and finalization sweeps read a type's reserved
+      rows on in pages, so a lapsed or spent lease behind 64 live ones is recovered; memory and
+      PostgreSQL found it already. (2) Memory and IndexedDB: a due claim and a `due` page of NEW or
+      RETRY rows read past at most 256 expired rows of a type and status. The claim removes the
+      rows it read and takes only rows due at or before the earliest row it stopped at; the page
+      names that row's due instant, and the readiness scan takes it as a ready time. PostgreSQL's
+      statements are unchanged: they leave expired rows out, and the eviction deletes them every
+      15 s. (3) Every store: a claim leaves out the work types the open dequeue circuit holds.
+      (4) Every store: a quarter of each claim, at least one row, goes to lapsed leases first, and
+      the share they do not use returns to pending work. (5) Memory: the work index keeps each type
+      and status's due order in the immutable ordered tree of `packages/shared/ordered-tree/`, and
+      the whole-map due sort is gone; the creation-order claim and the fairness claim still filter
+      the map, and no ALM lane makes either.
+    - **Ruled on 2026-12-05.** The bound counts expired rows only: a row whose attempts are spent
+      is read past by a claim without a count on every store, and no writer leaves a pending row
+      spent. A claim at its bound takes the rows due at or before the row it stopped at. The
+      sweep's share is a quarter of the claim, read first. The ordered tree is a shared library.
+    - **The claim read's cost.** Memory, measured at 20,000 rows with 2,000 pending: a claim of 16
+      rows 0.5 ms and a claim that takes nothing 0.003 ms (P8 has the figures before). IndexedDB,
+      not measured: a claim reads the rows it counts and at most 256 expired rows of each type and
+      status. PostgreSQL, not measured: the first rung (item 7, P7).
+    - **Waits for C2's reclaim (item 8).** The lease-end index, a schema change on IndexedDB. Until
+      it lands, a lapsed lease past a page of reserved rows is advertised up to 10 s late on every
+      store, and the backlog's three IndexedDB due-order differences stay there; when it lands
+      they move into the queue's claim-order document.
+
+    Unblocked by: nothing; item 8 for the lease-end index. Meets: `packages/shared/alm/work/`
+    (`al-work-queue-port.ts`, `read-al-work-ready-at.ts`), the three queue stores under
+    `packages/shared/queuebox/` and `packages/shared-server/queuebox/postgres/`,
+    `packages/shared/ordered-tree/`, and the bundle budgets. No database write on an incoming path
+    changes.
 24. **The sender's version fence.** Ruled on 2026-12-02: "Queue it after #1003 (Recommended)".
     Several outbound commits take the sender's version fence although they touch one message's
     rows only. The item fences a commit on its sender only when its decision read a row the
@@ -3601,12 +3645,15 @@ and added one row to the matrix.
     intent it accepts. Design first, in a draft pull request of its own, its open points put to
     the maintainer one at a time (ruled the same day: "This session, design first (Recommended)"):
     the cadence, the frame's shape, what replaces the pose event, and the channel's declaration in
-    Rallar Game's authority client. Acceptance: item 36's measurement at 2, 3, 4 and 8 players
+    Rallar Game's authority client. Designed and ruled in #1078 on 2026-12-05 (section 8): 100 ms,
+    whole poses accepted in the last second, the pose event removed, a `live` channel in Rallar
+    Game's match, a frame's pose applied only when its `seq` is newer. Acceptance: item 36's measurement at 2, 3, 4 and 8 players
     shows the director's own sends inside the RTC limiter, nothing counted over the server's send
     rate on `main` and nothing refused on #1029. #1029 does not merge before this is on `main`.
     Unblocked by: nothing. Meets: `apps/ar-eye-hunter-v1/src/game/arena-runtime/`,
-    `packages/shared-web/game/authority/rallar-game-authority-client.ts`, the AR Eye browser lanes
-    and the bundle budgets.
+    `packages/shared-web/game/match/`, the AR Eye browser lanes and the bundle budgets. Built in
+    #1078: the acceptance is met at every size on `main` and on #1029, 10.6 own sends a second and
+    nothing counted over or refused; the result is under P13 in 5.3.
 38. **Limits scoped by stream, so a heartbeat has a bucket of its own (P13).** Ruled on
     2026-12-05: "Yes, queue a slice". Design first: the server's send bucket by sender session and
     topic, the RTC carrier's limiter by sender and channel, and a bound on the topics a session
@@ -3861,6 +3908,70 @@ tonight"), so nothing here was decided on the maintainer's behalf. The figures a
   the frame's shape, what replaces the pose event, the channel declaration) and put its open
   points to you one by one before building."; "This session, build directly"; "Controller assigns
   it". Answer: "This session, design first (Recommended)".
+
+### Put by #1078, ruled on 2026-12-05
+
+Asked by #1078's session on 2026-12-05, each alone, in this order, after the design in
+`playground/alm/alm-ar-eye-director-pose-frame.md` (queue item 37). Point 3 of the design, what
+replaces the pose event, was not asked: the maintainer's instruction of the same day settles it,
+"do not retain legacy, avoid duplicating code, prefer shared libraries, delete unused code, no
+migration needed", so `director-player-state` goes, with its producer, receiver and message kind.
+
+- **The cadence.** Asked as: "Item 37, point 1 of 5 — the cadence. AR Eye's director will offer
+  one pose frame (all recent poses together) to a `live` channel whose publication stage sends at
+  most one frame per cadence. The RTC carrier hands on 20 of the director's own sends a second;
+  the snapshot (≤1/s), heartbeat (0.2/s) and shot, hit and pickup events share that. What cadence
+  should the frame use?" Options: "100 ms (Recommended)": "10 frames a second; leaves about 9 of
+  the RTC carrier's 20 for the snapshot, heartbeat and combat events. A non-neighbour's pose is up
+  to 100 ms older than today."; "66 ms": "15 frames a second; about 4 left for everything else, so
+  a busy fight's events spill to WS."; "50 ms": "20 a second, the lane's own rate; nothing left
+  under the RTC limiter, so events and the snapshot go to WS."; "200 ms": "5 frames a second; the
+  most headroom, but a non-neighbour's pose is up to 200 ms older." Answer: "100 ms
+  (Recommended)".
+- **The frame's shape.** Asked as: "Item 37, point 2 of 5 — the frame's shape. A frame holds the
+  poses the director heard (at most six players' worth). A whole PlayerPose is ~1.5 KB of JSON
+  (569 bytes of it the avatar profile); six whole poses make ~11 KB of payload in a ~12 KB
+  envelope, against the 64 KiB payload and 128 KiB envelope limits. What should a frame carry?"
+  Options: "Whole poses, last 1 s (Recommended)": "Each player's latest accepted PlayerPose, only
+  if accepted in the last second. Receivers use the same validation and write as today; a player
+  who stops sending drops out within a second instead of being repeated forever."; "Motion fields
+  only": "Position, rotation, velocities, seq, sentAt: about a third of the bytes. Receivers merge
+  into a held pose, and have nothing to show for a non-neighbour they hold no pose of until the
+  next snapshot."; "Every pose in the snapshot": "All players the director's snapshot holds, fresh
+  or not. Simplest to build, but repeats stale poses and keeps departed players alive past the
+  10 s prune." Answer: "Whole poses, last 1 s (Recommended)".
+- **The channel.** Asked as: "Item 37, point 4 of 5 — the channel (point 3 is settled by your
+  instruction: the per-pose event is removed, no migration). Where should the director's live
+  pose channel be declared? Note: AR Eye's director does not use rallar-game-authority-client.ts
+  (that is the server-authority client Relic uses); its events go createRallarGameMatch → the
+  game's director relay runtime → rallar.director.createRelay, whose output channel is
+  `notification`. browser/rallar.ts measured 343.6 of its 344 KiB budget on 2026-12-03." Options:
+  "Rallar Game match (Recommended)": "createRallarGameMatch declares a `live` channel beside its
+  director relay (type <topic>.live.v1, a new envelope kind); the match handle gets a
+  director-only publish and an onLive handler with the same fresh-director, room and epoch checks
+  as events. Grows game/mod.ts's API snapshot; no measured bundle."; "Browser director relay":
+  "rallar.director.createRelay gains a live output any director app could use. Grows
+  browser/rallar.ts past its 344 KiB budget unless the budget moves."; "AR Eye app only": "AR Eye
+  declares the channel itself via rallar.messages.room and does its own director checks. No
+  shared change, but duplicates what Rallar Game owns." Answer: "Rallar Game match
+  (Recommended)".
+- **A frame older than a held pose.** Asked as: "Item 37, point 5 of 5 — a frame older than a pose
+  the page already holds. Between direct neighbours the motion lane delivers a player's pose
+  before the director's frame repeats it, up to 100 ms later. Today's guard on the remote-player
+  map drops only a strictly older seq; an equal seq overwrites and refreshes lastSeenEpochMs. What
+  should a receiver do with each pose in a frame?" Options: "Skip unless newer seq
+  (Recommended)": "Apply a frame's pose only when its seq is newer than the held pose's, so a
+  frame never moves a player back and never refreshes a pose the lane already delivered.";
+  "Today's guard": "Drop only a strictly older seq; an equal seq overwrites and refreshes
+  lastSeenEpochMs, as the per-pose event does now."; "Skip lane peers": "Ignore every player in
+  the frame that the page has a ready motion-lane peer for; apply the rest with today's guard."
+  Answer: "Skip unless newer seq (Recommended)".
+- **The subagents' model.** Asked with the last as: "Subagent model for the build: the Fable
+  weekly limit reads 98 % (all models 79 %). The brief says subagents run on Fable until the
+  reset. Which model should the implementation subagents use?" Options: "Opus (Recommended)":
+  "Fable is past your 90 % stop; Opus answers in this session now."; "Fable": "As the brief says,
+  accepting that Fable may run out mid-build."; "No subagents": "This session builds it itself,
+  test first." Answer: "Opus (Recommended)".
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 

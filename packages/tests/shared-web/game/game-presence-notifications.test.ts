@@ -69,7 +69,7 @@ it('awaits the configured presence handler before sequential subscribers and pro
         directorEpoch: 0,
         payload: { x: 2 }
     };
-    const delivery = routing.handleRealtimeInputOrPresence({
+    const delivery = routing.routeRealtimeInputOrPresence({
         peerId: 'peer-a',
         laneId: 'presence',
         data: envelope,

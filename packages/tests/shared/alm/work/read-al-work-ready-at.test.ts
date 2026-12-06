@@ -86,7 +86,7 @@ describe('readALWorkReadyAt', () => {
     it('answers a reserved row\'s lease end only while the timeout sweep may run', async () => {
         const port = createTestPort();
         await retainRow(port, { effectId: 'claimed', readyAtMs: T });
-        await port.claim({ maxCount: 1, observedEntries: undefined });
+        await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() });
 
         expect(await readALWorkReadyAt(port, toReadInput())).toBe(T + 10_000);
         expect(
@@ -111,7 +111,7 @@ describe('readALWorkReadyAt', () => {
         await retainRow(port, { effectId: 'gated', readyAtMs: T });
         await retainRow(port, { effectId: 'free', readyAtMs: T + 1_000, typeId: OTHER_TYPE_ID });
 
-        const readHeldUntilMs = (entry: ResourceEntry) => entry.typeId === TYPE_ID ? T + 9_000 : undefined;
+        const readHeldUntilMs = (typeId: string) => typeId === TYPE_ID ? T + 9_000 : undefined;
         expect(await readALWorkReadyAt(port, toReadInput({ readHeldUntilMs }))).toBe(T + 1_000);
     });
 
@@ -123,6 +123,45 @@ describe('readALWorkReadyAt', () => {
         await retainRow(port, { effectId: 'c', readyAtMs: T - 1 });
 
         expect(await readALWorkReadyAt(port, toReadInput({ pageSize: 2 }))).toBe(T);
+    });
+});
+
+/** A port whose new-row page stopped at its bound of expired rows: it shows no row and names the instant it stopped at. */
+function createExpiredBoundPort(boundAtMs: number): ALWorkQueuePort {
+    return {
+        ...createTestPort(),
+        readPages: async (inputs) =>
+            inputs.map((input) => {
+                const stopped = input.status === EntityStatus.NEW;
+                return {
+                    entries: [],
+                    hasMoreEntries: stopped,
+                    expiredBoundDueTsByType: new Map(
+                        stopped ? [[TYPE_ID, Temporal.Instant.fromEpochMilliseconds(boundAtMs)]] : []
+                    )
+                };
+            })
+    };
+}
+
+describe('readALWorkReadyAt behind a page that stopped at its bound of expired rows', () => {
+    // The page shows no row of the work behind its bound, so a scan that read rows alone would answer nothing and the
+    // work would wait for the engine's idle pass. No row behind the bound is due before the instant it names.
+    it('answers the instant the page stopped at', async () => {
+        expect(await readALWorkReadyAt(createExpiredBoundPort(T + 3_000), toReadInput())).toBe(T + 3_000);
+    });
+
+    // The rows in the way are due, so a claim removes them now: the next batch must not wait.
+    it('answers now for a bound that is due', async () => {
+        expect(await readALWorkReadyAt(createExpiredBoundPort(T - 1), toReadInput())).toBe(T);
+    });
+
+    // A held type's rows stay out of the claim, so a bound that answered now would run batch after batch that
+    // removes nothing until the gate opens.
+    it('holds a bound to the gate of its work type', async () => {
+        const readHeldUntilMs = (typeId: string) => typeId === TYPE_ID ? T + 9_000 : undefined;
+
+        expect(await readALWorkReadyAt(createExpiredBoundPort(T - 1), toReadInput({ readHeldUntilMs }))).toBe(T + 9_000);
     });
 });
 

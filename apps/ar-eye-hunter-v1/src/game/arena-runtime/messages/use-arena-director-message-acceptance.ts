@@ -13,7 +13,7 @@ import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts'
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
 import { acceptArenaDirectorPeerMessage, type ArenaDirectorPeerMessageInput } from './arena-director-peer-message.ts';
 
-interface ArenaDirectorMessageHandlerInput
+interface ArenaDirectorMessageAcceptanceInput
     extends
         ArenaDirectorPeerMessageInput,
         Pick<ArenaStateAcceptance, 'acceptEyeAttack' | 'acceptPickup' | 'acceptPlayerHit'> {
@@ -22,8 +22,8 @@ interface ArenaDirectorMessageHandlerInput
     readonly setRemoteEvents: Dispatch<SetStateAction<readonly ArenaEvent[]>>;
 }
 
-export function useArenaDirectorMessageHandler(
-    input: ArenaDirectorMessageHandlerInput
+export function useArenaDirectorMessageAcceptance(
+    input: ArenaDirectorMessageAcceptanceInput
 ): (message: GameRealtimeMessage, isCurrent: () => boolean) => void {
     return useCallback(
         (message: GameRealtimeMessage, isCurrent: () => boolean) =>
@@ -33,7 +33,7 @@ export function useArenaDirectorMessageHandler(
 }
 
 function acceptArenaDirectorOutput(
-    input: ArenaDirectorMessageHandlerInput,
+    input: ArenaDirectorMessageAcceptanceInput,
     message: GameRealtimeMessage,
     isCurrent: () => boolean
 ): void {
@@ -90,7 +90,7 @@ function acceptArenaDirectorOutput(
 }
 
 function acceptArenaDirectorMatchUpdate(
-    input: ArenaDirectorMessageHandlerInput,
+    input: ArenaDirectorMessageAcceptanceInput,
     message: GameRealtimeMessage,
     isCurrent: () => boolean
 ): boolean {

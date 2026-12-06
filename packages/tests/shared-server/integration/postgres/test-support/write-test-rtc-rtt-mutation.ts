@@ -14,12 +14,12 @@ import { writeRtcRttMutation } from '@shared-server/rallar-system/rtc-rtt/mutati
 import { RtcRttRepository } from '@shared-server/rallar-system/rtc-rtt/persistence/rtc-rtt-repository.ts';
 import type { RtcTopologyOutboxWriter } from '@shared-server/rallar-system/topology/mutation/rtc-topology-outbox-writer.ts';
 
-interface ExecuteRtcRttMutationResult {
+interface WriteTestRtcRttMutationResult {
     readonly computed: RtcRttMutationComputed;
     readonly updated: boolean;
 }
 
-interface ExecuteRtcRttMutationInput {
+interface WriteTestRtcRttMutationInput {
     readonly repository: RtcRttRepository;
     readonly transaction: PSqlSql;
     readonly outboxWriter: RtcTopologyOutboxWriter;
@@ -29,10 +29,10 @@ interface ExecuteRtcRttMutationInput {
     readonly attemptCount: number;
 }
 
-/** Executes one deliberately transaction-controlled RTT mutation for concurrency tests. */
-export async function executeRtcRttMutation(
-    input: ExecuteRtcRttMutationInput
-): Promise<ExecuteRtcRttMutationResult> {
+/** Writes one deliberately transaction-controlled RTT mutation for concurrency tests. */
+export async function writeTestRtcRttMutation(
+    input: WriteTestRtcRttMutationInput
+): Promise<WriteTestRtcRttMutationResult> {
     const stableRequest = input.request;
     const commandHash = computeMutationCommandDigest(
         encodeJsonWireValue(stableRequest, 'RTC RTT stable request')
@@ -48,7 +48,7 @@ export async function executeRtcRttMutation(
             degreeLimit: null
         };
         facts = {
-            traceId: 'trace-execute-rtc-rtt-mutation',
+            traceId: 'trace-write-test-rtc-rtt-mutation',
             commandHash,
             attemptCount: input.attemptCount,
             requestedAtEpochMs: null,
@@ -61,7 +61,7 @@ export async function executeRtcRttMutation(
             ...(await input.readFacts()),
             commandHash,
             attemptCount: input.attemptCount,
-            traceId: 'trace-execute-rtc-rtt-mutation'
+            traceId: 'trace-write-test-rtc-rtt-mutation'
         };
     }
     const computed = computeRtcRttMutation({ command, read, facts });

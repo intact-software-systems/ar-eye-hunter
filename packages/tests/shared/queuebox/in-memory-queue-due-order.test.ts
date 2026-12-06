@@ -6,6 +6,7 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { claimDue, toResourceIds } from './queue-due-order-contract.ts';
 import {
     createDueEntry,
+    describeQueueDueOrderExpiredReadBoundCases,
     describeQueueDueOrderInjectedClockAndSpentAttemptCases,
     describeQueueDueOrderStoreCases,
     DUE_CREATED_AT,
@@ -19,6 +20,7 @@ function createQueueAt(): InMemoryQueueBox {
 
 describeQueueDueOrderInjectedClockAndSpentAttemptCases('memory', async () => createQueueAt());
 describeQueueDueOrderStoreCases('memory', async () => createQueueAt());
+describeQueueDueOrderExpiredReadBoundCases('memory', async (_name, now) => new InMemoryQueueBox(new Map(), now));
 
 it('places an undated row among dated rows by its creation instant, ties in arrival order', async () => {
     const queue = createQueueAt();
@@ -56,4 +58,18 @@ it('a claim that names no RETRY still takes its rows in creation order', async (
     });
 
     expect(toResourceIds(claimed.values())).toEqual(['old']);
+});
+
+it('a release batch that names one reservation twice leaves the row once in the due order', async () => {
+    // The index is told the type and status a key is held under. A batch's second write of one key, told the
+    // status the row had before the batch, found no place to remove and placed the row a second time.
+    const queue = createQueueAt();
+    await queue.enqueue(createDueEntry('a', { nextTs: undefined }));
+    const [reserved] = await claimDue(queue, { typeIds: new Set([DUE_TYPE_ID]), maxToReserve: 1 });
+    const release = { entry: reserved, disposition: { status: EntityStatus.RETRY, delayMs: 1 } } as const;
+
+    await queue.releaseEntries([release, release]);
+    const page = await queue.readWorkPage({ typeId: DUE_TYPE_ID, status: EntityStatus.RETRY, maxToRead: 16, order: 'due', cursor: null });
+
+    expect(toResourceIds(page.entries)).toEqual(['a']);
 });

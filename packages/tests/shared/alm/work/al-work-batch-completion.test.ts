@@ -87,7 +87,7 @@ function createGatedCommitBatches(failures: BatchFailureCase = {}): GatedCommitB
             if (failure) {
                 throw failure;
             }
-            return toTestALWorkReadySelection(await selected.claim({ maxCount: size, observedEntries: undefined }));
+            return toTestALWorkReadySelection(await selected.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() }));
         },
         runClaim: async () => ({ status: 'completed' }),
         diagnostics: undefined

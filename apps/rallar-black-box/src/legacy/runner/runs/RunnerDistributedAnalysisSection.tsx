@@ -42,7 +42,7 @@ type RunnerDistributedAnalysisSectionProps = Readonly<{
     artifactBundle?: ControlDistributedRunArtifactBundle;
     loadDistributedArtifact(): void;
     copyDistributedArtifact(): void;
-    handleDistributedArtifactFiles(event: ChangeEvent<HTMLInputElement>): void;
+    onDistributedArtifactFilesChange(event: ChangeEvent<HTMLInputElement>): void;
     clearSyntheticDistributedRunSeed(): void;
     lastDistributedRefresh?: number;
     controlRunId: string;
@@ -77,7 +77,7 @@ export function RunnerDistributedAnalysisSection({
     artifactBundle,
     loadDistributedArtifact,
     copyDistributedArtifact,
-    handleDistributedArtifactFiles,
+    onDistributedArtifactFilesChange,
     clearSyntheticDistributedRunSeed,
     lastDistributedRefresh,
     controlRunId,
@@ -200,7 +200,7 @@ export function RunnerDistributedAnalysisSection({
                         accept=".json,.jsonl,application/json"
                         {...({ webkitdirectory: 'true' } as Record<string, string>)}
                         disabled={Boolean(distributedBusy)}
-                        onChange={(event) => void handleDistributedArtifactFiles(event)}
+                        onChange={(event) => void onDistributedArtifactFilesChange(event)}
                     />
                     <small>
                         Select the artifact directory, or select all JSON and JSONL files from it.

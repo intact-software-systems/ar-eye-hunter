@@ -20,6 +20,9 @@ import { isALWorkLeaseSweepOpen, spendALWorkLeaseSweep, type ALWorkLeaseRecovery
 
 const AL_WORK_MAX_ATTEMPTS = DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts;
 
+/** The part of a claim the lease-timeout sweep reads for before pending work, as a divisor of the claim's rows. */
+const AL_WORK_TIMEOUT_SWEEP_SHARE_DIVISOR = 4;
+
 export type ALWorkOutcome =
     | Readonly<{ status: 'completed'; }>
     | Readonly<{ status: 'non-retryable'; }>
@@ -64,12 +67,23 @@ export interface ALWorkPageScan {
     readonly entries: readonly ResourceEntry[];
     /** The queue holds more rows of this status than the scan returned. */
     readonly hasMoreEntries: boolean;
+    /**
+     * The work types whose `due` page stopped at its bound of expired rows, each with the due instant of the row the
+     * page stopped at (`ResourceInboxWorkPage.expiredBoundDueTs`): the earliest time the type may hold work of this
+     * status that the scan did not show. Empty when no page stopped there.
+     */
+    readonly expiredBoundDueTsByType: ReadonlyMap<string, Temporal.Instant>;
 }
 
 export interface ClaimALWorkInput {
     readonly maxCount: number;
     /** Observations from a prior page read; undefined lets the queue select. */
     readonly observedEntries: readonly ResourceEntry[] | undefined;
+    /**
+     * Work types the owner's gate holds closed. Their pending rows and their lapsed leases stay where they are: the
+     * owner could only release each as not ready.
+     */
+    readonly heldTypes: ReadonlySet<string>;
 }
 
 /**
@@ -112,6 +126,13 @@ export interface CreateALWorkQueuePortInput {
     readonly leaseRecovery: ALWorkLeaseRecovery;
 }
 
+/** One reservation the port asks of its queue: the work types it may take, how many rows, and what was observed. */
+interface ReserveALWorkInput {
+    readonly typeIds: ReadonlySet<string>;
+    readonly maxCount: number;
+    readonly observedEntries: ClaimALWorkInput['observedEntries'];
+}
+
 export function createALWorkQueuePort(input: CreateALWorkQueuePortInput): ALWorkQueuePort {
     const { queue, workTypes } = input;
     return {
@@ -136,28 +157,56 @@ export function createALWorkQueuePort(input: CreateALWorkQueuePortInput): ALWork
 
 async function claimALWork(
     input: CreateALWorkQueuePortInput,
-    { maxCount, observedEntries }: ClaimALWorkInput
+    { maxCount, observedEntries, heldTypes }: ClaimALWorkInput
 ): Promise<readonly ALWorkClaim[]> {
-    const pending = await reservePendingALWork(input, maxCount, observedEntries);
-    const recovered = await reserveALWorkTimeouts(input, maxCount - pending.size, observedEntries);
-    return [...pending.values(), ...recovered.values()].map((entry) => toALWorkClaim(entry, input.leaseMs));
+    const typeIds = new Set([...input.workTypes].filter((typeId) => !heldTypes.has(typeId)));
+    const share = computeALWorkTimeoutSweepShare(maxCount);
+    const recoveredFirst = await reserveALWorkTimeouts(input, { typeIds, maxCount: share, observedEntries });
+    const pending = await reservePendingALWork(input, {
+        typeIds,
+        maxCount: maxCount - recoveredFirst.size,
+        observedEntries
+    });
+    const recoveredNext = recoveredFirst.size < share
+        ? new Map<Key, ResourceEntry>()
+        : await reserveALWorkTimeouts(input, {
+            typeIds,
+            maxCount: maxCount - recoveredFirst.size - pending.size,
+            observedEntries
+        });
+    return [...pending.values(), ...recoveredFirst.values(), ...recoveredNext.values()]
+        .map((entry) => toALWorkClaim(entry, input.leaseMs));
+}
+
+/**
+ * The rows of a claim the lease-timeout sweep reads for first: a quarter, and never less than one, so a backlog of
+ * pending work that would fill every claim cannot keep a lapsed lease waiting.
+ */
+function computeALWorkTimeoutSweepShare(maxCount: number): number {
+    return Math.min(maxCount, Math.max(1, Math.floor(maxCount / AL_WORK_TIMEOUT_SWEEP_SHARE_DIVISOR)));
 }
 
 async function claimObservedALWork(
     input: CreateALWorkQueuePortInput,
     observedEntries: readonly ResourceEntry[]
 ): Promise<readonly ALWorkClaim[]> {
-    const pending = await reservePendingALWork(input, observedEntries.length, observedEntries);
+    const pending = await reservePendingALWork(input, {
+        typeIds: input.workTypes,
+        maxCount: observedEntries.length,
+        observedEntries
+    });
     return [...pending.values()].map((entry) => toALWorkClaim(entry, input.leaseMs));
 }
 
 async function reservePendingALWork(
     input: CreateALWorkQueuePortInput,
-    maxCount: number,
-    observedEntries: ClaimALWorkInput['observedEntries']
+    { typeIds, maxCount, observedEntries }: ReserveALWorkInput
 ): Promise<Map<Key, ResourceEntry>> {
+    if (typeIds.size === 0 || maxCount <= 0) {
+        return new Map();
+    }
     return await input.queue.reserveEntries({
-        typeIds: new Set(input.workTypes),
+        typeIds: new Set(typeIds),
         statusIds: new Set(NEW_AND_RETRY_STATUSES),
         reservationInput: { maxToReserve: maxCount, maxAttempts: AL_WORK_MAX_ATTEMPTS },
         observedEntries
@@ -165,28 +214,29 @@ async function reservePendingALWork(
 }
 
 /**
- * The lease-timeout sweep reads only for the room the claim left, only while its window is open, and not when the
- * selection observed nothing; a sweep that comes back with room to spare closes it.
+ * The lease-timeout sweep reads only while its window is open, and not for a selection that observed no reservation:
+ * it could recover nothing. A sweep that comes back with fewer rows than it read for closes the window. A sweep that
+ * left a held type out closes nothing: that type's lapsed lease would wait another lease once its gate opens.
  */
 async function reserveALWorkTimeouts(
     input: CreateALWorkQueuePortInput,
-    maxToRecover: number,
-    observedEntries: ClaimALWorkInput['observedEntries']
+    { typeIds, maxCount, observedEntries }: ReserveALWorkInput
 ): Promise<Map<Key, ResourceEntry>> {
     const nowMs = input.nowMs();
     if (
-        maxToRecover <= 0 || observedEntries?.length === 0 ||
+        typeIds.size === 0 || maxCount <= 0 ||
+        observedEntries?.some((entry) => entry.status === EntityStatus.RESERVED) === false ||
         !isALWorkLeaseSweepOpen(input.leaseRecovery, 'timeout', nowMs)
     ) {
         return new Map();
     }
     const reserved = await input.queue.reserveTimeoutEntries({
-        typeIds: new Set(input.workTypes),
-        reservationInput: { maxToReserve: maxToRecover, maxAttempts: AL_WORK_MAX_ATTEMPTS },
+        typeIds: new Set(typeIds),
+        reservationInput: { maxToReserve: maxCount, maxAttempts: AL_WORK_MAX_ATTEMPTS },
         timeSinceStartTs: Temporal.Duration.from({ milliseconds: input.leaseMs }),
         observedEntries
     });
-    if (reserved.size < maxToRecover) {
+    if (reserved.size < maxCount && typeIds.size === input.workTypes.size) {
         spendALWorkLeaseSweep(input.leaseRecovery, 'timeout', nowMs);
     }
     return reserved;
@@ -343,7 +393,7 @@ function toReleaseDisposition(
  * order the scan names. A `due` status keeps every type's page whole: a scan may rate one type's rows later than
  * their own next time, so a cut across types would let that type's rows take another type's due rows' places. A
  * `key` status keeps whole per-type pages in type order, cut at the cap. Either way it reports whether the queue
- * held more rows than the scan returned.
+ * held more rows than the scan returned, which a page that stopped at its bound of expired rows says it did.
  */
 async function readMergedALWorkPageScans(
     queue: QueueBoxResourceEntryRepository,
@@ -365,12 +415,23 @@ async function readMergedALWorkPageScans(
     return inputs.map((input, index) => {
         const typePages = pages.slice(index * types.length, (index + 1) * types.length);
         const entries = typePages.flatMap((page) => page.entries);
+        const expiredBoundDueTsByType = new Map(
+            typePages.flatMap((page, typeIndex) =>
+                page.expiredBoundDueTs === null ? [] : [[types[typeIndex], page.expiredBoundDueTs] as const]
+            )
+        );
         return input.order === 'due'
             ? {
                 entries,
-                hasMoreEntries: typePages.some((page) => page.entries.length >= input.maxToRead)
+                hasMoreEntries: expiredBoundDueTsByType.size > 0 ||
+                    typePages.some((page) => page.entries.length >= input.maxToRead),
+                expiredBoundDueTsByType
             }
-            : { entries: entries.slice(0, input.maxToRead), hasMoreEntries: entries.length >= input.maxToRead };
+            : {
+                entries: entries.slice(0, input.maxToRead),
+                hasMoreEntries: entries.length >= input.maxToRead,
+                expiredBoundDueTsByType
+            };
     });
 }
 
