@@ -2215,7 +2215,7 @@ function swaggerHtml(): string {
 </html>`;
 }
 
-export function handleSwaggerRoute(
+export function routeSwaggerRequest(
     request: Request,
     url = new URL(request.url),
     options: SwaggerRouteOptions = {}

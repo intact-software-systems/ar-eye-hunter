@@ -458,11 +458,7 @@ describe('AR Eye Hunter simulation', () => {
         const now = 65_000;
         const snapshot = toArenaSnapshot(createInitialArenaState(101, now), 'arena-1', now);
 
-        const validation = validateRallarJsonPayload({
-            protocol: 'ar-eye-hunter.v1',
-            kind: 'director-arena-snapshot',
-            payload: snapshot
-        }, { path: '$.payload' });
+        const validation = validateRallarJsonPayload(snapshot, { path: '$' });
 
         expect(validation.ok).toBe(true);
     });

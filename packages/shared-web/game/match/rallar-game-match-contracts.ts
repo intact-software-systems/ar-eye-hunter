@@ -5,6 +5,7 @@ import type {
     RallarRoomState,
     RallarUnsubscribe
 } from '@shared-web/browser/rallar.ts';
+import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarGameHostCapability, RallarGameHostElectionResult } from '../director/election.ts';
 import type {
@@ -41,13 +42,14 @@ export interface RallarGameTypeIds {
     readonly snapshot: string;
     readonly syncRequest: string;
     readonly heartbeat: string;
+    readonly live: string;
 }
 
 export type RallarGameEnvelopeHandler<T> = (
     envelope: RallarGameEnvelope<T>
 ) => void | Promise<void>;
 
-export interface RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence = TInput> {
+export interface RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence = TInput, TLive = never> {
     readonly rallar: RallarGameRallarFacade;
     readonly protocol: string;
     readonly topicId: string;
@@ -76,9 +78,13 @@ export interface RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPres
     readonly onSnapshot?: RallarGameEnvelopeHandler<TSnapshot>;
     readonly onEvent?: RallarGameEnvelopeHandler<TEvent>;
     readonly onSyncRequest?: RallarGameEnvelopeHandler<object>;
+    /** Paces the director's live values; absent, the match declares no live channel. */
+    readonly livePublication?: ALPublicationPolicy;
+    /** Receives the fresh director's live values; one no newer than a value already received is dropped. */
+    readonly onLive?: RallarGameEnvelopeHandler<TLive>;
 }
 
-export interface RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPresence = TInput> {
+export interface RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPresence = TInput, TLive = never> {
     start(): Promise<RallarGameMatchStatus>;
     stop(): void;
     status(): RallarGameMatchStatus;
@@ -103,6 +109,11 @@ export interface RallarGameMatchHandle<TInput, TIntent, TSnapshot, TEvent, TPres
         options?: Readonly<{ reliable?: boolean; }>
     ): Promise<RallarGameSendResult>;
     publishEvent(event: TEvent, options?: RallarDirectorOutputOptions): Promise<RallarGameSendResult>;
+    /**
+     * The fresh local director's latest live value, staged on the live channel's one stream; `sent` once the
+     * publication stage holds it, so a newer value may still replace it before it leaves.
+     */
+    publishLive(value: TLive): Promise<RallarGameSendResult>;
     requestSync(payload?: object): Promise<RallarGameSendResult>;
     onPresence(handler: RallarGameEnvelopeHandler<TPresence>): RallarUnsubscribe;
     onStatus(handler: RallarGameStatusHandler): RallarUnsubscribe;

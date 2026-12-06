@@ -69,7 +69,8 @@ describe('RallarGameDirectorRelayRuntime', () => {
                     event: 'event',
                     snapshot: 'snapshot',
                     syncRequest: 'sync-request',
-                    heartbeat: 'heartbeat'
+                    heartbeat: 'heartbeat',
+                    live: 'live'
                 },
                 heartbeatTtlMs: 1_000,
                 isStopped: () => false,
@@ -314,7 +315,8 @@ function createPublishingRuntime(
                 event: 'event',
                 snapshot: 'snapshot',
                 syncRequest: 'sync-request',
-                heartbeat: 'heartbeat'
+                heartbeat: 'heartbeat',
+                live: 'live'
             },
             heartbeatTtlMs: 1_000,
             isStopped: () => false,

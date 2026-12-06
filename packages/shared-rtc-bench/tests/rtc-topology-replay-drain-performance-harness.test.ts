@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    executeRtcTopologyReplayServiceLifecycle,
     RTC_TOPOLOGY_REPLAY_DRAIN_WORKLOAD_POLICY,
-    runRtcTopologyReplayDrainOperationWorkloads
+    runRtcTopologyReplayDrainOperationWorkloads,
+    runRtcTopologyReplayServiceLifecycle
 } from '../diagnostics/rtc-topology-replay-drain-operation-counts.ts';
 
 describe('RTC topology replay drain operation-count harness', () => {
@@ -72,10 +72,10 @@ describe('RTC topology replay drain operation-count harness', () => {
         });
     });
 
-    it('stops a started replay service when workload execution throws', async () => {
+    it('stops a started replay service when the workload throws', async () => {
         const calls: string[] = [];
         await expect(
-            executeRtcTopologyReplayServiceLifecycle(
+            runRtcTopologyReplayServiceLifecycle(
                 {
                     start: async () => {
                         calls.push('start');
@@ -96,7 +96,7 @@ describe('RTC topology replay drain operation-count harness', () => {
     it('stops a replay service when start rejects after installing resources', async () => {
         const calls: string[] = [];
         await expect(
-            executeRtcTopologyReplayServiceLifecycle(
+            runRtcTopologyReplayServiceLifecycle(
                 {
                     start: async () => {
                         calls.push('start');
@@ -118,7 +118,7 @@ describe('RTC topology replay drain operation-count harness', () => {
     it('preserves start and cleanup failures together', async () => {
         const startFailure = new Error('start failed');
         const cleanupFailure = new Error('cleanup failed');
-        const result = executeRtcTopologyReplayServiceLifecycle(
+        const result = runRtcTopologyReplayServiceLifecycle(
             {
                 start: async () => {
                     throw startFailure;

@@ -21,7 +21,7 @@ import { routeFleetReportReadRequest } from './fleet-report-routes-read.ts';
 import { routeRetentionAdminRequest } from './retention-routes-admin.ts';
 import { routeRunAdminRequest } from './run-routes-admin.ts';
 import { routeRunReadRequest } from './run-routes-read.ts';
-import { handleSwaggerRoute, swaggerFallbackResponse } from './swagger-routes.ts';
+import { routeSwaggerRequest, swaggerFallbackResponse } from './swagger-routes.ts';
 
 export interface ControlHttpRouteDependencies {
     readonly controlService: RallarBlackBoxControlService;
@@ -60,7 +60,7 @@ export async function routeControlHttpRequest(
         return dependencies.responses.empty(204);
     }
 
-    const swaggerResponse = handleSwaggerRoute(request, url, { corsOrigins: dependencies.responses.corsOrigins });
+    const swaggerResponse = routeSwaggerRequest(request, url, { corsOrigins: dependencies.responses.corsOrigins });
     if (swaggerResponse) {
         return swaggerResponse;
     }

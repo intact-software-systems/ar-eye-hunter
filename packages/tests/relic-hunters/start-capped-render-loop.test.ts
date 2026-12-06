@@ -90,7 +90,7 @@ class FakeGpu {
         }
     }
 
-    executeQueuedFrames(): void {
+    completeQueuedFrames(): void {
         for (const fence of this.liveFences) {
             fence.readyAtMs = Number.NEGATIVE_INFINITY;
         }
@@ -175,7 +175,7 @@ describe('Relic gameplay render loop', () => {
         engine.animationFrame();
         expect(frame.draws()).toBe(1);
 
-        gpu.executeQueuedFrames();
+        gpu.completeQueuedFrames();
         nowMs = 60;
         engine.animationFrame();
         expect(frame.draws()).toBe(2);
@@ -315,7 +315,7 @@ describe('Relic gameplay render loop', () => {
         expect(frame.draws()).toBe(1);
         expect(engine.loops.size).toBe(1);
 
-        gpu.executeQueuedFrames();
+        gpu.completeQueuedFrames();
         runDriverFrames(engine, 1);
         expect(frame.draws()).toBe(2);
         expect(engine.loops.size).toBe(0);
@@ -328,7 +328,7 @@ describe('Relic gameplay render loop', () => {
         const frame = countDraws();
         const loop = startCappedRenderLoop({ engine, gpu, frameIntervalMs: 10, renderFrame: frame.renderFrame });
         loop.pauseWhenReady();
-        gpu.executeQueuedFrames();
+        gpu.completeQueuedFrames();
         runDriverFrames(engine, 3);
         loop.invalidate();
         expect(frame.draws(), 'the idle loop draws the first invalidation at once').toBe(3);
@@ -338,7 +338,7 @@ describe('Relic gameplay render loop', () => {
         expect(frame.draws()).toBe(3);
         expect(engine.loops.size, 'the held invalidation stays scheduled').toBe(1);
 
-        gpu.executeQueuedFrames();
+        gpu.completeQueuedFrames();
         runDriverFrames(engine, 1);
         expect(frame.draws()).toBe(4);
         expect(engine.loops.size).toBe(0);
@@ -351,7 +351,7 @@ describe('Relic gameplay render loop', () => {
         const frame = countDraws();
         const loop = startCappedRenderLoop({ engine, gpu, frameIntervalMs: 10, renderFrame: frame.renderFrame });
         loop.pauseWhenReady();
-        gpu.executeQueuedFrames();
+        gpu.completeQueuedFrames();
         runDriverFrames(engine, 3);
         expect(engine.loops.size, 'the terminal pause has stopped').toBe(0);
 
@@ -361,7 +361,7 @@ describe('Relic gameplay render loop', () => {
         expect(frame.draws(), 'the second redraw waits for the GPU').toBe(3);
 
         loop.resume();
-        gpu.executeQueuedFrames();
+        gpu.completeQueuedFrames();
         runDriverFrames(engine, 1);
         expect(frame.draws()).toBe(4);
         expect(frame.lastFrameTimeMs(), 'the 16 ms held before the resume is dropped with the reset timing').toBe(0);
