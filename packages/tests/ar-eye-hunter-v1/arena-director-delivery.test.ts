@@ -30,6 +30,7 @@ import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-me
 import {
     createRallarGameEnvelope,
     type RallarGameEnvelope,
+    type RallarGameEnvelopeHandler,
     type RallarGameMatchStatus,
     type RallarGamePeerReadiness,
     type RallarGameSendResult
@@ -794,10 +795,10 @@ describe('arena director pose frames', () => {
                 weaponKind: 'pulse-rifle'
             }
         };
-        // The live handler's payload type names the frame alone; the wire can still carry any director output.
-        const wireValue = shotEvent as unknown as ArenaDirectorPoseFrame;
+        // The live handler's payload type names the pose frame; the wire can carry any director output.
+        const receiveLive = config?.onLive as RallarGameEnvelopeHandler<GameRealtimeMessage> | undefined;
 
-        await act(async () => config?.onLive?.(directorEnvelope(wireValue, nowEpochMs)));
+        await act(async () => receiveLive?.(directorEnvelope(shotEvent, nowEpochMs)));
 
         expect(arena.current?.remoteShots).toEqual([]);
     });
