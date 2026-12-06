@@ -182,7 +182,60 @@ hatch can be tightened further.
 - No new envelope field is required in Slice 1 or 2; if one becomes necessary it is a coordinated
   cutover (the D3 rule), not a silent widening.
 
-## 10. Open decision for the maintainer
+## 10. Broader opportunities, ordered by impact
+
+Beyond the per-recipient fallback, the same evidence surfaced these. Ordered by impact for the
+agents and consumers that hit this surface every day.
+
+### Tier 1 — close the gap (API work)
+
+1. **Per-recipient carrier fallback (Option C, sections 4–8).** The one missing primitive. Grumpy
+   Town hand-rolled it because nothing built-in does it.
+2. **Per-peer RTC acceptance on the leg (Slice 1).** Surface `acceptedPeerIds` / `refusedPeerIds` on
+   the RTC leg's admission evidence. A prerequisite of (1) but independently useful for diagnostics
+   and for apps that stay on raw `realtime`.
+3. **Carrier attribution in shared diagnostics.** Games hand-build `liveSend`/`inputTransport`
+   (`rtc`/`ws`/`mixed`/`none`) and render `data-live-send`. "What fraction of a channel went RTC vs
+   WS" is a shared need; it belongs in `messages.readUsage()`, not per-app.
+4. **A sendability signal.** Games poll `rtc.status()` health to throttle. A `canSend(room, lane)`
+   or throttle-hint on the room channel removes the remaining inline readiness logic.
+5. **A `messages.live(...)` shorthand.** `purpose: 'live'` plus a required `publication` policy is
+   verbose and easy to get wrong; a thin wrapper raises the floor for every new game.
+
+### Tier 2 — make the right choice legible (guidance and examples)
+
+6. **Name the anti-pattern.** The skills say "don't hand-roll a WS fallback" but never show the
+   shape. A short "this is what it looks like" snippet (a `realtime` channel beside a `sendWs` with
+   a `recipientPeerIds`-narrowing loop) helps agents recognize and avoid it.
+7. **A transport-selection table in one place.** Raw bytes vs replaceable live vs must-arrive vs
+   per-peer, with the recommended API per row. Today that lives fragmented across `rallar-realtime`,
+   `rallar-games`, and `example-map.md`; the fragmentation is the ambiguity that caused this.
+8. **A migration example.** `examples/` shows live channels but not _migrating a `realtime.room`
+   pose loop to a live channel_. That is the decision an agent facing existing game code makes, and
+   nothing currently demonstrates it.
+9. **State the cost at the choice point.** The API reference's `realtime` section should carry the
+   same "no envelope, receipt, or repair — see live channels" note the skills now do, so docs and
+   skills agree.
+10. **One envelope-cost benchmark.** Nobody can justify staying on raw `realtime` without knowing
+    what the ALM envelope costs at 20 Hz. One figure settles "when is raw justified."
+
+### Tier 3 — hygiene (pre-existing, cheap, already red on `main`)
+
+11. **Delete `.agents/skills/.claude/.cc-writes`.** A stray directory inflating the skill-directory
+    list and failing `rallar-skill-plugin-publication-integrity.test.ts`, independent of this work.
+12. **Fix the `general-agent-guidance-evidence.test.ts` timeout** on `git rev-parse HEAD` (likely
+    `execFileSync`/sandbox-related).
+13. **A warning-only heuristic check** that flags a file calling both `realtime.room` and a
+    `recipientPeerIds`-narrowed WS send as the suspected anti-pattern, catching reproduction before
+    review.
+
+### Tier 4 — naming
+
+14. **Disambiguate `purpose` vs `strategy`.** Two axes, one required (`purpose`), one defaulted
+    (`strategy`), neither name self-explaining. A one-line "purpose = delivery defaults, strategy =
+    carrier" in the reference would preempt misuse; the `rtc-with-ws-fallback` literal is also long.
+
+## 11. Open decision for the maintainer
 
 Question put verbatim, with every option:
 
