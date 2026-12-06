@@ -759,7 +759,7 @@ describe('arena director pose frames', () => {
         expect(arena.current?.remotePlayers.get('peer-b')?.pose).toEqual(expect.objectContaining(peerPose));
     });
 
-    it('leaves when a remote player was last seen alone when the motion lane repeats a seq it holds', async () => {
+    it('keeps lastSeenEpochMs when the motion lane repeats a held seq', async () => {
         const nowEpochMs = Date.now();
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
