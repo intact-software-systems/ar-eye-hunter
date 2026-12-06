@@ -40,8 +40,11 @@ function readCapabilityExportsFromFile(
             plugins: ['typescript']
         }).program
     );
+    if (!program) {
+        throw new TypeError(`Unparsable capability export source: ${normalized}`);
+    }
     const exports = new Set<string>();
-    for (const statement of asMutationAstNodes(program?.body)) {
+    for (const statement of asMutationAstNodes(program.body)) {
         const declaration = asMutationAstNode(statement.declaration);
         const declaredName = readMutationAstName(declaration?.id);
         if (declaredName && isMutableCapability(declaredName)) {

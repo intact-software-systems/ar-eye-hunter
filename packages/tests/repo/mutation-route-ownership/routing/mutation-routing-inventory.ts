@@ -392,7 +392,7 @@ function hasDirectExactMarker(program: MutationAstNode, marker: string): boolean
     }
     const quoted = marker.match(/^'([^']+)'$/);
     if (quoted) {
-        return (readMutationAstString(program) ?? '') === quoted[1];
+        return readMutationAstString(program) === quoted[1];
     }
     const comparison = marker.match(/^([\w.]+) === '([^']+)'$/);
     if (comparison) {
@@ -400,7 +400,7 @@ function hasDirectExactMarker(program: MutationAstNode, marker: string): boolean
             program.type === 'BinaryExpression' &&
             program.operator === '===' &&
             toMemberPath(asMutationAstNode(program.left)) === comparison[1] &&
-            (readMutationAstString(program.right) ?? '') === comparison[2]
+            readMutationAstString(program.right) === comparison[2]
         );
     }
     const call = marker.match(/^(?:(\w+)\.)?(\w+)\((?:[^']*'([^']+)')?/);
@@ -429,7 +429,7 @@ function hasExactCallMarker(program: MutationAstNode, call: RegExpMatchArray): b
     }
     return (
         !call[3] ||
-        asMutationAstNodes(program.arguments).some((argument) => someNode(argument, (node) => (readMutationAstString(node) ?? '') === call[3]))
+        asMutationAstNodes(program.arguments).some((argument) => someNode(argument, (node) => readMutationAstString(node) === call[3]))
     );
 }
 

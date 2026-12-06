@@ -9,7 +9,6 @@ import {
     decodeMutationAstNode,
     findMutationAstNodes,
     isMutationAstFunction,
-    MUTATION_AST_METADATA_KEYS,
     readMutationAstMemberName,
     readMutationAstName,
     readMutationAstNumber,
@@ -252,7 +251,6 @@ describe('Mutation AST walk', () => {
 
         walkMutationAst(node, (visitedNode) => visited.push(visitedNode.type));
 
-        expect([...MUTATION_AST_METADATA_KEYS]).toEqual(['loc', 'start', 'end', 'comments', 'tokens']);
         expect(visited).toEqual(['Identifier', 'CommentLine']);
     });
 

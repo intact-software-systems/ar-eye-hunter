@@ -36,7 +36,7 @@ const MUTATION_AST_FUNCTION_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export function decodeMutationAstNode(value: unknown): MutationAstNode | undefined {
-    return typeof value === 'object' ? asMutationAstNode(value as MutationAstValue) : undefined;
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as MutationAstNode : undefined;
 }
 
 export function asMutationAstNode(value: MutationAstValue): MutationAstNode | undefined {
@@ -46,7 +46,7 @@ export function asMutationAstNode(value: MutationAstValue): MutationAstNode | un
 }
 
 export function asMutationAstNodes(value: MutationAstValue): readonly MutationAstNode[] {
-    return readMutationAstSlots(value).filter(isMutationAstNode);
+    return readMutationAstSlots(value).filter(isPresentMutationAstNode);
 }
 
 export function asTypedMutationAstNode(value: MutationAstValue): MutationAstNode | undefined {
@@ -55,7 +55,7 @@ export function asTypedMutationAstNode(value: MutationAstValue): MutationAstNode
 }
 
 export function asTypedMutationAstNodes(value: MutationAstValue): readonly MutationAstNode[] {
-    return readMutationAstValues(value).map(asTypedMutationAstNode).filter(isMutationAstNode);
+    return readMutationAstValues(value).map(asTypedMutationAstNode).filter(isPresentMutationAstNode);
 }
 
 export function readMutationAstSlots(value: MutationAstValue): readonly (MutationAstNode | undefined)[] {
@@ -135,6 +135,6 @@ export function findMutationAstNodes(
     return found;
 }
 
-function isMutationAstNode(node: MutationAstNode | undefined): node is MutationAstNode {
+function isPresentMutationAstNode(node: MutationAstNode | undefined): node is MutationAstNode {
     return node !== undefined;
 }
