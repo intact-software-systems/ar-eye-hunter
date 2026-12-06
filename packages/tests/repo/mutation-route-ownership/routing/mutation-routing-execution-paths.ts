@@ -6,7 +6,12 @@ import {
     type MutationBoundaryLexicalValues
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
-import type { MutationRoutingAstNode as AstNode } from './mutation-routing-call-graph.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../mutation-ast.ts';
 
 export interface RoutingExecutionPath<Value> {
     readonly lexical: MutationBoundaryLexicalValues;
@@ -86,7 +91,7 @@ export function withRoutingLexicalOverrides(
 
 function withLoopValue<Value>(
     path: RoutingExecutionPath<Value>,
-    left: unknown,
+    left: MutationAstValue,
     values: readonly (AstNode | undefined)[],
     unresolved: boolean
 ): RoutingExecutionPath<Value> {
@@ -104,20 +109,10 @@ function withLoopValue<Value>(
     };
 }
 
-function readLoopIdentifier(value: unknown): AstNode | undefined {
+function readLoopIdentifier(value: MutationAstValue): AstNode | undefined {
     const node = asNode(value);
     if (node?.type === 'VariableDeclaration') {
         return asNode(asNodes(node.declarations)[0]?.id);
     }
     return node?.type === 'Identifier' ? node : undefined;
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as AstNode : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
 }

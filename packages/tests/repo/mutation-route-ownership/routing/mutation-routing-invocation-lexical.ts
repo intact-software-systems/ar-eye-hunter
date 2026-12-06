@@ -13,8 +13,16 @@ import {
     type MutationBoundaryLexicalValues
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import { evaluateStaticTruth, readExactStaticString, resolveStaticValues } from '../execution/mutation-static-semantics.ts';
-import { findAstNode, type MutationRoutingAstNode as AstNode } from './mutation-routing-call-graph.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    readMutationAstName as readName,
+    readMutationAstSlots,
+    walkMutationAst,
+    type MutationAstNode as AstNode
+} from '../mutation-ast.ts';
 import { collectRoutingExecutionPaths, withRoutingLexicalOverrides, type RoutingExecutionPath } from './mutation-routing-execution-paths.ts';
+import { containsNode, unwrap } from './mutation-routing-live-ast.ts';
 
 type RoutingArgumentSlot = ArgumentSlot<AstNode>;
 
@@ -28,7 +36,7 @@ export function readInvocationLexicalPaths(
     lexical: MutationBoundaryLexicalValues
 ): readonly (readonly MutationBoundaryLexicalValues[])[] {
     let callable: AstNode | undefined;
-    visit(program, (node) => {
+    walkMutationAst(program, (node) => {
         if (isLocalFunction(node) && containsNode(node, loop)) {
             callable = node;
         }
@@ -132,7 +140,7 @@ function resolveCallSlots(
     family: 'apply' | 'bind' | 'call' | 'direct',
     lexical: MutationBoundaryLexicalValues
 ): readonly RoutingArgumentSlot[] {
-    const arguments_ = rawNodes(call.arguments);
+    const arguments_ = readMutationAstSlots(call.arguments);
     if (family === 'apply') {
         return resolveArgumentSequence(arguments_[1], lexical, new Set());
     }
@@ -161,7 +169,7 @@ function resolveArgumentSequence(
         return [unknownArgumentSlot()];
     }
     if (node.type === 'ArrayExpression' || node.type === 'TupleExpression') {
-        return resolveDirectSlots(rawNodes(node.elements), lexical);
+        return resolveDirectSlots(readMutationAstSlots(node.elements), lexical);
     }
     if (node.type === 'Identifier') {
         const key = lexical.bindings.identifierKey(node);
@@ -238,7 +246,7 @@ function readCallFamily(
 
 function findCallableOwner(program: AstNode, callable: AstNode): AstNode {
     let owner = program;
-    visit(program, (node) => {
+    walkMutationAst(program, (node) => {
         if (node !== callable && isFunction(node) && containsNode(node, callable)) {
             owner = node;
         }
@@ -266,10 +274,6 @@ function unwrapParameter(parameter: AstNode): AstNode | undefined {
     return parameter;
 }
 
-function containsNode(value: unknown, expected: AstNode): boolean {
-    return findAstNode(value, (node) => node === expected) !== undefined;
-}
-
 function isLocalFunction(node: AstNode): boolean {
     return ['ArrowFunctionExpression', 'FunctionDeclaration', 'FunctionExpression'].includes(
         node.type
@@ -283,56 +287,3 @@ function isFunction(node: AstNode): boolean {
         'ClassPrivateMethod'
     ].includes(node.type);
 }
-
-function visit(value: unknown, visitor: (node: AstNode) => void): void {
-    if (!value || typeof value !== 'object') {
-        return;
-    }
-    if (Array.isArray(value)) {
-        for (const child of value) {
-            visit(child, visitor);
-        }
-        return;
-    }
-    const node = value as AstNode;
-    if (typeof node.type === 'string') {
-        visitor(node);
-    }
-    for (const [key, child] of Object.entries(node)) {
-        if (!IGNORED_KEYS.has(key)) {
-            visit(child, visitor);
-        }
-    }
-}
-
-function unwrap(value: AstNode | undefined): AstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' || value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' || value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrap(asNode(value.expression));
-    }
-    return value;
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function rawNodes(value: unknown): readonly (AstNode | undefined)[] {
-    return Array.isArray(value) ? value.map(asNode) : [];
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as AstNode : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
-}
-
-const IGNORED_KEYS = new Set(['loc', 'start', 'end', 'comments', 'tokens']);

@@ -1,5 +1,11 @@
 import { createMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
-import { findAstNode, type MutationRoutingAstNode as AstNode } from './mutation-routing-call-graph.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    readMutationAstName as readName,
+    type MutationAstNode as AstNode
+} from '../mutation-ast.ts';
+import { findAstNode } from './mutation-routing-call-graph.ts';
 import { readInvocationLexicalPaths } from './mutation-routing-invocation-lexical.ts';
 import {
     evaluateLexicalIdentifier,
@@ -9,7 +15,7 @@ import {
     readAppInboxType,
     type MutationRoutingProgramLoader
 } from './mutation-routing-lexical-evaluation.ts';
-import { asNode, asNodes, containsNode, isFunction, readBoundNames, readMemberName, readName, unwrap } from './mutation-routing-live-ast.ts';
+import { containsNode, isFunction, readBoundNames, readMemberName, unwrap } from './mutation-routing-live-ast.ts';
 import { evaluateMapEntriesProjection, evaluateMapProjection, readStaticCollectionMethod } from './mutation-routing-map-collection.ts';
 import { evaluateObjectEntriesMap, evaluateStaticObjectCollection } from './mutation-routing-object-collection.ts';
 import {

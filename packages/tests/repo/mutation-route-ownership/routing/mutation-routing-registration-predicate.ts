@@ -1,4 +1,10 @@
-import type { MutationRoutingAstNode as AstNode } from './mutation-routing-call-graph.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    readMutationAstName as readName,
+    type MutationAstNode as AstNode
+} from '../mutation-ast.ts';
+import { readMemberName, unwrap } from './mutation-routing-live-ast.ts';
 
 export type RegistrationTypeCollection =
     | Readonly<{ kind: 'known'; types: ReadonlySet<string>; }>
@@ -244,36 +250,4 @@ function readTypeValue(
         return undefined;
     }
     return readName(node.object) === 'AppInboxType' ? readName(node.property) : undefined;
-}
-
-function unwrap(value: AstNode | undefined): AstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' || value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' || value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrap(asNode(value.expression));
-    }
-    return value;
-}
-
-function readMemberName(node: AstNode | undefined): string {
-    return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? readName(node.property)
-        : '';
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as AstNode : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
 }

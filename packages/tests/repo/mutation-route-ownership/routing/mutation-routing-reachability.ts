@@ -1,20 +1,28 @@
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 
-import { findAstNode, hasReachableAstNode, type MutationRoutingAstNode } from './mutation-routing-call-graph.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstName as readName,
+    type MutationAstNode
+} from '../mutation-ast.ts';
+import { findAstNode, hasReachableAstNode } from './mutation-routing-call-graph.ts';
 import { isCrdtAdminOperationRoute, isExactCrdtAdminRouteOperation } from './mutation-routing-crdt-operation.ts';
 import { findExactHttpRouteHandler, isExactGroupStateRouteOperation } from './mutation-routing-http-registration.ts';
 import type { MutationRouteInventoryEntry } from './mutation-routing-inventory.ts';
+import { readMemberName } from './mutation-routing-live-ast.ts';
 import { hasLiveAppInboxRegistration, type MutationRoutingProgramLoader } from './mutation-routing-live-registration.ts';
 
 interface MutationRouteReachabilityInput {
     readonly item: MutationRouteInventoryEntry;
-    readonly source: MutationRoutingAstNode;
-    readonly enqueueSource: MutationRoutingAstNode;
-    readonly ownerSource: MutationRoutingAstNode;
-    readonly typeOwnerSource: MutationRoutingAstNode;
-    readonly dispatchSource: MutationRoutingAstNode;
-    readonly containsMarker: (node: MutationRoutingAstNode, marker: string) => boolean;
-    readonly matchesMarker: (node: MutationRoutingAstNode, marker: string) => boolean;
+    readonly source: MutationAstNode;
+    readonly enqueueSource: MutationAstNode;
+    readonly ownerSource: MutationAstNode;
+    readonly typeOwnerSource: MutationAstNode;
+    readonly dispatchSource: MutationAstNode;
+    readonly containsMarker: (node: MutationAstNode, marker: string) => boolean;
+    readonly matchesMarker: (node: MutationAstNode, marker: string) => boolean;
     readonly loadProgram: MutationRoutingProgramLoader;
 }
 
@@ -92,9 +100,9 @@ const AUTH_COMMAND_KIND_BY_TYPE: Readonly<Partial<Record<AppInboxType, string>>>
 };
 
 function hasAuthCommandDiscriminator(
-    typeOwnerSource: MutationRoutingAstNode,
+    typeOwnerSource: MutationAstNode,
     item: MutationRouteInventoryEntry,
-    matchesMarker: (node: MutationRoutingAstNode, marker: string) => boolean
+    matchesMarker: (node: MutationAstNode, marker: string) => boolean
 ): boolean {
     const expected = AUTH_COMMAND_KIND_BY_TYPE[item.type];
     if (!expected) {
@@ -108,9 +116,9 @@ function hasAuthCommandDiscriminator(
                 method,
                 (node) =>
                     node.type === 'CallExpression' &&
-                    readMemberName(decodeAstNode(node.callee)) === 'reserveAuthIntent'
+                    readMemberName(asNode(node.callee)) === 'reserveAuthIntent'
             ).some((call) => {
-                const arguments_ = decodeAstNodes(call.arguments);
+                const arguments_ = asNodes(call.arguments);
                 const identity = arguments_[0];
                 const materializer = arguments_[1];
                 return (
@@ -131,9 +139,9 @@ function hasAuthCommandDiscriminator(
 
 interface FindRegisteredHandlersInput {
     readonly item: MutationRouteInventoryEntry;
-    readonly program: MutationRoutingAstNode;
-    readonly containsMarker: (node: MutationRoutingAstNode, marker: string) => boolean;
-    readonly matchesMarker: (node: MutationRoutingAstNode, marker: string) => boolean;
+    readonly program: MutationAstNode;
+    readonly containsMarker: (node: MutationAstNode, marker: string) => boolean;
+    readonly matchesMarker: (node: MutationAstNode, marker: string) => boolean;
 }
 
 function findRegisteredHandlers({
@@ -141,7 +149,7 @@ function findRegisteredHandlers({
     program,
     containsMarker,
     matchesMarker
-}: FindRegisteredHandlersInput): readonly MutationRoutingAstNode[] {
+}: FindRegisteredHandlersInput): readonly MutationAstNode[] {
     if (item.transport === 'HTTP') {
         const [method, routePath] = item.entrypoint.split(' ');
         const handler = findExactHttpRouteHandler({
@@ -159,22 +167,22 @@ function findRegisteredHandlers({
     if (item.transport === 'WS_LIFECYCLE') {
         const registration = findCall(program, 'onWebsocketCallbacksDo', () => true);
         const callbacks = registration &&
-            decodeAstNodes(registration.arguments).find((node) => node.type === 'ObjectExpression');
+            asNodes(registration.arguments).find((node) => node.type === 'ObjectExpression');
         const onClose = callbacks && readObjectCallback(callbacks, 'onClose');
         return onClose ? [onClose] : [];
     }
     const topicRegistration = findCall(program, 'onInboxMessageDo', (call) => containsMarker(call, item.registrationMarker));
     if (topicRegistration) {
-        const callbacks = decodeAstNodes(topicRegistration.arguments).find(
+        const callbacks = asNodes(topicRegistration.arguments).find(
             (node) => node.type === 'ObjectExpression'
         );
         const onMessage = callbacks && readObjectCallback(callbacks, 'onMessage');
         return onMessage ? [onMessage] : [];
     }
     const install = findCall(program, 'on', () => true);
-    const handlerFactory = install && decodeAstNodes(install.arguments)[1];
+    const handlerFactory = install && asNodes(install.arguments)[1];
     const handlerName = handlerFactory?.type === 'CallExpression'
-        ? readCallName(decodeAstNode(handlerFactory.callee))
+        ? readCallName(asNode(handlerFactory.callee))
         : readCallName(handlerFactory);
     const handlers = handlerName ? findFunctionLikes(program, handlerName) : [];
     return handlers.filter((handler) => hasReachableAstNode(program, handler, (node) => matchesMarker(node, item.registrationMarker)));
@@ -183,10 +191,10 @@ function findRegisteredHandlers({
 function findMaintenanceHandlers({
     item,
     program
-}: Pick<FindRegisteredHandlersInput, 'item' | 'program'>): readonly MutationRoutingAstNode[] {
+}: Pick<FindRegisteredHandlersInput, 'item' | 'program'>): readonly MutationAstNode[] {
     if (item.registrationMarker === 'installDurableDeadline') {
-        const delivery = findAstNode(program, (node) => node.type === 'CallExpression' && decodeAstName(node.callee) === item.registrationMarker);
-        const options = delivery && decodeAstNodes(delivery.arguments)[0];
+        const delivery = findAstNode(program, (node) => node.type === 'CallExpression' && readName(node.callee) === item.registrationMarker);
+        const options = delivery && asNodes(delivery.arguments)[0];
         const enqueue = options && readObjectCallback(options, 'enqueue');
         return enqueue ? [enqueue] : [];
     }
@@ -198,20 +206,20 @@ function findMaintenanceHandlers({
         program,
         (node) =>
             node.type === 'ObjectProperty' &&
-            decodeAstName(node.key) === item.registrationMarker
+            readName(node.key) === item.registrationMarker
     );
     const registrationCallbacks = registration
-        ? findAll(decodeAstNode(registration.value), isFunction)
+        ? findAll(asNode(registration.value), isFunction)
         : [];
     return registrationCallbacks;
 }
 
 interface FindReachableHandoffInput {
     readonly item: MutationRouteInventoryEntry;
-    readonly source: MutationRoutingAstNode;
-    readonly enqueueSource: MutationRoutingAstNode;
-    readonly handler: MutationRoutingAstNode;
-    readonly matchesMarker: (node: MutationRoutingAstNode, marker: string) => boolean;
+    readonly source: MutationAstNode;
+    readonly enqueueSource: MutationAstNode;
+    readonly handler: MutationAstNode;
+    readonly matchesMarker: (node: MutationAstNode, marker: string) => boolean;
 }
 
 function findReachableHandoff({
@@ -231,7 +239,7 @@ function findReachableHandoff({
             if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') {
                 return false;
             }
-            return readCallName(decodeAstNode(node.callee)) === bridgeName;
+            return readCallName(asNode(node.callee)) === bridgeName;
         });
         if (!bridgeIsReachable) {
             continue;
@@ -250,7 +258,7 @@ function findReachableHandoff({
 function hasExpectedTypeWhenExplicit(
     handoff: ReachableHandoff,
     expectedType: AppInboxType,
-    matchesMarker: (node: MutationRoutingAstNode, marker: string) => boolean
+    matchesMarker: (node: MutationAstNode, marker: string) => boolean
 ): boolean {
     const hasAnyExplicitType = hasReachableAstNode(
         handoff.program,
@@ -268,37 +276,37 @@ function hasExpectedTypeWhenExplicit(
 }
 
 function hasExactObjectProperty(
-    node: MutationRoutingAstNode,
+    node: MutationAstNode,
     name: string,
-    matchesValue: (value: MutationRoutingAstNode) => boolean
+    matchesValue: (value: MutationAstNode) => boolean
 ): boolean {
     if (node.type !== 'ObjectExpression') {
         return false;
     }
-    const property = decodeAstNodes(node.properties).find(
-        (candidate) => candidate.type === 'ObjectProperty' && decodeAstName(candidate.key) === name
+    const property = asNodes(node.properties).find(
+        (candidate) => candidate.type === 'ObjectProperty' && readName(candidate.key) === name
     );
-    const value = property && decodeAstNode(property.value);
+    const value = property && asNode(property.value);
     return value ? matchesValue(value) : false;
 }
 
-function readStringLiteral(node: MutationRoutingAstNode): string | undefined {
+function readStringLiteral(node: MutationAstNode): string | undefined {
     return node.type === 'StringLiteral' && typeof node.value === 'string'
         ? node.value
         : undefined;
 }
 
 interface ReachableHandoff {
-    readonly program: MutationRoutingAstNode;
-    readonly root: MutationRoutingAstNode;
+    readonly program: MutationAstNode;
+    readonly root: MutationAstNode;
 }
 
 interface HasOwnerDispatchInput {
-    readonly program: MutationRoutingAstNode;
+    readonly program: MutationAstNode;
     readonly filePath: string;
     readonly type: AppInboxType;
     readonly dispatchPath: string;
-    readonly matchesMarker: (node: MutationRoutingAstNode, marker: string) => boolean;
+    readonly matchesMarker: (node: MutationAstNode, marker: string) => boolean;
     readonly loadProgram: MutationRoutingProgramLoader;
 }
 
@@ -315,11 +323,11 @@ function hasOwnerDispatch({
         if (node.type !== 'CallExpression') {
             return false;
         }
-        const callee = decodeAstNode(node.callee);
+        const callee = asNode(node.callee);
         return application ? readMemberPath(callee).endsWith('.appInbox.register') : readMemberName(callee) === 'registerHandler';
     });
     return calls.some((call) => {
-        const registration = decodeAstNodes(call.arguments)[0];
+        const registration = asNodes(call.arguments)[0];
         if (registration?.type !== 'ObjectExpression') {
             return false;
         }
@@ -331,10 +339,10 @@ function hasOwnerDispatch({
         if (!handler || (!exactType && !loopType)) {
             return false;
         }
-        const roots = handler.type === 'Identifier' ? findFunctionLikes(program, decodeAstName(handler)) : [handler];
+        const roots = handler.type === 'Identifier' ? findFunctionLikes(program, readName(handler)) : [handler];
         return roots.some((root) =>
             hasReachableAstNode(program, root, (node) => {
-                const path = readMemberPath(decodeAstNode(node.callee));
+                const path = readMemberPath(asNode(node.callee));
                 return path === dispatchPath;
             })
         );
@@ -342,9 +350,9 @@ function hasOwnerDispatch({
 }
 
 function hasHandoffCall(
-    node: MutationRoutingAstNode,
+    node: MutationAstNode,
     marker: string,
-    matchesMarker: (node: MutationRoutingAstNode, marker: string) => boolean
+    matchesMarker: (node: MutationAstNode, marker: string) => boolean
 ): boolean {
     if (marker.startsWith('AppInboxType.') || marker.includes('(')) {
         return matchesMarker(node, marker);
@@ -352,78 +360,78 @@ function hasHandoffCall(
     if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') {
         return false;
     }
-    const callee = decodeAstNode(node.callee);
+    const callee = asNode(node.callee);
     const path = callee ? readMemberPath(callee) : '';
     return path === marker || path.endsWith(`.${marker}`);
 }
 
-function findFunctionLikeNames(program: MutationRoutingAstNode): ReadonlySet<string> {
+function findFunctionLikeNames(program: MutationAstNode): ReadonlySet<string> {
     const names = findAll(program, (node) => functionLikeName(node) !== '')
         .map(functionLikeName)
         .filter(Boolean);
     return new Set(names);
 }
 
-function functionLikeName(node: MutationRoutingAstNode): string {
+function functionLikeName(node: MutationAstNode): string {
     if (node.type === 'FunctionDeclaration') {
-        return decodeAstName(node.id);
+        return readName(node.id);
     }
     if (
         node.type === 'ClassMethod' ||
         node.type === 'ClassPrivateMethod' ||
         node.type === 'ObjectMethod'
     ) {
-        return decodeAstName(node.key);
+        return readName(node.key);
     }
     if (node.type !== 'VariableDeclarator' && node.type !== 'ObjectProperty') {
         return '';
     }
-    const value = decodeAstNode(node.type === 'VariableDeclarator' ? node.init : node.value);
+    const value = asNode(node.type === 'VariableDeclarator' ? node.init : node.value);
     return value && (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression')
-        ? decodeAstName(node.type === 'VariableDeclarator' ? node.id : node.key)
+        ? readName(node.type === 'VariableDeclarator' ? node.id : node.key)
         : '';
 }
 
 function findFunctionLikes(
-    program: MutationRoutingAstNode,
+    program: MutationAstNode,
     name: string
-): readonly MutationRoutingAstNode[] {
+): readonly MutationAstNode[] {
     return findAll(program, (node) => {
         if (node.type === 'FunctionDeclaration') {
-            return decodeAstName(node.id) === name;
+            return readName(node.id) === name;
         }
         if (
             node.type === 'ClassMethod' ||
             node.type === 'ClassPrivateMethod' ||
             node.type === 'ObjectMethod'
         ) {
-            return decodeAstName(node.key) === name;
+            return readName(node.key) === name;
         }
         if (node.type !== 'VariableDeclarator' && node.type !== 'ObjectProperty') {
             return false;
         }
-        const value = decodeAstNode(node.type === 'VariableDeclarator' ? node.init : node.value);
+        const value = asNode(node.type === 'VariableDeclarator' ? node.init : node.value);
         return (
-            decodeAstName(node.type === 'VariableDeclarator' ? node.id : node.key) === name &&
+            readName(node.type === 'VariableDeclarator' ? node.id : node.key) === name &&
             !!value &&
             (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression')
         );
     }).map((node) => {
         if (node.type === 'VariableDeclarator') {
-            return decodeAstNode(node.init)!;
+            return asNode(node.init)!;
         }
         if (node.type === 'ObjectProperty') {
-            return decodeAstNode(node.value)!;
+            return asNode(node.value)!;
         }
         return node;
     });
 }
 
 function readObjectCallback(
-    object: MutationRoutingAstNode,
+    object: MutationAstNode,
     name: string
-): MutationRoutingAstNode | undefined {
-    const properties = decodeAstNodes(object.properties).filter((candidate) => decodeAstName(candidate.key) === name);
+): MutationAstNode | undefined {
+    const properties = asNodes(object.properties).filter((candidate) => readName(candidate.key) === name);
     if (properties.length !== 1) {
         return undefined;
     }
@@ -431,38 +439,38 @@ function readObjectCallback(
     if (!property) {
         return undefined;
     }
-    return property.type === 'ObjectMethod' ? property : decodeAstNode(property.value);
+    return property.type === 'ObjectMethod' ? property : asNode(property.value);
 }
 
 function readObjectPropertyValue(
-    object: MutationRoutingAstNode,
+    object: MutationAstNode,
     name: string
-): MutationRoutingAstNode | undefined {
-    const properties = decodeAstNodes(object.properties).filter(
-        (candidate) => candidate.type === 'ObjectProperty' && decodeAstName(candidate.key) === name
+): MutationAstNode | undefined {
+    const properties = asNodes(object.properties).filter(
+        (candidate) => candidate.type === 'ObjectProperty' && readName(candidate.key) === name
     );
-    return properties.length === 1 ? decodeAstNode(properties[0]?.value) : undefined;
+    return properties.length === 1 ? asNode(properties[0]?.value) : undefined;
 }
 
 function findCall(
-    program: MutationRoutingAstNode,
+    program: MutationAstNode,
     name: string,
-    predicate: (call: MutationRoutingAstNode) => boolean
-): MutationRoutingAstNode | undefined {
+    predicate: (call: MutationAstNode) => boolean
+): MutationAstNode | undefined {
     return findAstNode(
         program,
         (node) =>
             node.type === 'CallExpression' &&
-            readMemberName(decodeAstNode(node.callee)) === name &&
+            readMemberName(asNode(node.callee)) === name &&
             predicate(node)
     );
 }
 
 function findAll(
-    root: MutationRoutingAstNode | undefined,
-    predicate: (node: MutationRoutingAstNode) => boolean
-): MutationRoutingAstNode[] {
-    const found: MutationRoutingAstNode[] = [];
+    root: MutationAstNode | undefined,
+    predicate: (node: MutationAstNode) => boolean
+): MutationAstNode[] {
+    const found: MutationAstNode[] = [];
     if (root !== undefined) {
         visit(root, (node) => {
             if (predicate(node)) {
@@ -473,51 +481,40 @@ function findAll(
     return found;
 }
 
-function visit(node: MutationRoutingAstNode, visitor: (node: MutationRoutingAstNode) => void): void {
+function visit(node: MutationAstNode, visitor: (node: MutationAstNode) => void): void {
     if (typeof node.type === 'string') {
         visitor(node);
     }
     for (const [key, child] of Object.entries(node)) {
-        if (['loc', 'start', 'end', 'comments', 'tokens'].includes(key)) {
+        if (MUTATION_AST_METADATA_KEYS.has(key)) {
             continue;
         }
-        const childNode = decodeAstNode(child);
-        for (const descendant of childNode === undefined ? decodeAstNodes(child) : [childNode]) {
+        const childNode = asNode(child);
+        for (const descendant of childNode === undefined ? asNodes(child) : [childNode]) {
             visit(descendant, visitor);
         }
     }
 }
 
-function readMemberPath(node: MutationRoutingAstNode | undefined): string {
+function readMemberPath(node: MutationAstNode | undefined): string {
     if (!node) {
         return '';
     }
     if (node.type === 'Identifier') {
-        return decodeAstName(node);
+        return readName(node);
     }
     if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
         return '';
     }
-    const object = decodeAstNode(node.object);
+    const object = asNode(node.object);
     const prefix = object ? readMemberPath(object) : '';
-    const property = decodeAstName(node.property);
+    const property = readName(node.property);
     return property ? (prefix ? `${prefix}.${property}` : property) : '';
 }
 
-const readCallName = (node: MutationRoutingAstNode | undefined): string => decodeAstName(node) || readMemberName(node);
+const readCallName = (node: MutationAstNode | undefined): string => readName(node) || readMemberName(node);
 
-function readMemberName(node: MutationRoutingAstNode | undefined): string {
-    return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? decodeAstName(node.property)
-        : '';
-}
-
-function decodeAstName(value: unknown): string {
-    const node = decodeAstNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function isFunction(node: MutationRoutingAstNode): boolean {
+function isFunction(node: MutationAstNode): boolean {
     return [
         'FunctionDeclaration',
         'FunctionExpression',
@@ -526,17 +523,4 @@ function isFunction(node: MutationRoutingAstNode): boolean {
         'ClassMethod',
         'ClassPrivateMethod'
     ].includes(node.type);
-}
-
-function decodeAstNode(value: unknown): MutationRoutingAstNode | undefined {
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-        ? (value as MutationRoutingAstNode)
-        : undefined;
-}
-
-function decodeAstNodes(value: unknown): readonly MutationRoutingAstNode[] {
-    if (typeof value !== 'object' || value === null || !Array.isArray(value)) {
-        return [];
-    }
-    return value.map(decodeAstNode).filter((node): node is MutationRoutingAstNode => node !== undefined);
 }

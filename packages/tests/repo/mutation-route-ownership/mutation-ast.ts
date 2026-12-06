@@ -29,7 +29,16 @@ export function asMutationAstNode(value: MutationAstValue): MutationAstNode | un
 }
 
 export function asMutationAstNodes(value: MutationAstValue): readonly MutationAstNode[] {
-    return readMutationAstSlots(value).filter((node): node is MutationAstNode => node !== undefined);
+    return readMutationAstSlots(value).filter(isMutationAstNode);
+}
+
+export function asTypedMutationAstNode(value: MutationAstValue): MutationAstNode | undefined {
+    const node = asMutationAstNode(value);
+    return typeof node?.type === 'string' ? node : undefined;
+}
+
+export function asTypedMutationAstNodes(value: MutationAstValue): readonly MutationAstNode[] {
+    return readMutationAstValues(value).map(asTypedMutationAstNode).filter(isMutationAstNode);
 }
 
 export function readMutationAstSlots(value: MutationAstValue): readonly (MutationAstNode | undefined)[] {
@@ -48,6 +57,11 @@ export function readMutationAstName(value: MutationAstValue): string {
 export function readMutationAstString(value: MutationAstValue): string | undefined {
     const node = asMutationAstNode(value);
     return node && typeof node.value === 'string' ? node.value : undefined;
+}
+
+export function readMutationAstNumber(value: MutationAstValue): number | undefined {
+    const node = asMutationAstNode(value);
+    return node?.type === 'NumericLiteral' && typeof node.value === 'number' ? node.value : undefined;
 }
 
 export function walkMutationAst(value: MutationAstValue, visit: (node: MutationAstNode) => void): void {
@@ -69,4 +83,8 @@ export function walkMutationAst(value: MutationAstValue, visit: (node: MutationA
             walkMutationAst(child, visit);
         }
     }
+}
+
+function isMutationAstNode(node: MutationAstNode | undefined): node is MutationAstNode {
+    return node !== undefined;
 }

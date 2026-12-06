@@ -1,7 +1,14 @@
 import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import { readExactStaticString } from '../execution/mutation-static-semantics.ts';
-import type { MutationRoutingAstNode as AstNode } from './mutation-routing-call-graph.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    readMutationAstName as readName,
+    readMutationAstNumber as readNumber,
+    type MutationAstNode as AstNode
+} from '../mutation-ast.ts';
 import { isProvenGlobalBuiltin } from './mutation-routing-lexical-evaluation.ts';
+import { unwrap } from './mutation-routing-live-ast.ts';
 import { knownRegistrationTypes, UNKNOWN_REGISTRATION_TYPES, type RegistrationTypeCollection } from './mutation-routing-registration-predicate.ts';
 
 type RegistrationCollectionEvaluator = (
@@ -310,39 +317,4 @@ function resolveStaticString(
     _resolving: Set<string>
 ): string {
     return readExactStaticString(value, lexical);
-}
-
-function unwrap(value: AstNode | undefined): AstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' ||
-        value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' ||
-        value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrap(asNode(value.expression));
-    }
-    return value;
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function readNumber(value: unknown): number | undefined {
-    const node = asNode(value);
-    return node?.type === 'NumericLiteral' && typeof node.value === 'number' ? node.value : undefined;
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
 }

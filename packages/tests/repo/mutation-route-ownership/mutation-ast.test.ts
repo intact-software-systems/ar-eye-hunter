@@ -4,9 +4,12 @@ import { describe, expect, it } from 'vitest';
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    asTypedMutationAstNode,
+    asTypedMutationAstNodes,
     decodeMutationAstNode,
     MUTATION_AST_METADATA_KEYS,
     readMutationAstName,
+    readMutationAstNumber,
     readMutationAstSlots,
     readMutationAstString,
     readMutationAstValues,
@@ -57,6 +60,24 @@ describe('Mutation AST node guards', () => {
         expect(asMutationAstNode(undefined)).toBeUndefined();
     });
 
+    it('accepts only records with a string type when typed nodes are required', () => {
+        // Routing reads registrations through the strict guard, so plain records such as `loc` never pass as nodes.
+        const node: MutationAstNode = { type: 'Identifier', name: 'value' };
+
+        expect(asTypedMutationAstNode(node)).toBe(node);
+        expect(asTypedMutationAstNode({ cooked: 'text' })).toBeUndefined();
+        expect(asTypedMutationAstNode({ type: 1 })).toBeUndefined();
+        expect(asTypedMutationAstNode([node])).toBeUndefined();
+        expect(asTypedMutationAstNode(undefined)).toBeUndefined();
+    });
+
+    it('keeps only the typed nodes of a list', () => {
+        const node: MutationAstNode = { type: 'Identifier', name: 'value' };
+
+        expect(asTypedMutationAstNodes([node, { cooked: 'text' }, null, [node]])).toEqual([node]);
+        expect(asTypedMutationAstNodes(node)).toEqual([]);
+    });
+
     it('keeps the records of a list and drops its holes and scalars', () => {
         const first: MutationAstNode = { type: 'Identifier', name: 'first' };
         const second: MutationAstNode = { type: 'Identifier', name: 'second' };
@@ -100,6 +121,13 @@ describe('Mutation AST readers', () => {
         expect(readMutationAstString({ type: 'NumericLiteral', value: 1 })).toBeUndefined();
         expect(readMutationAstString({ type: 'Identifier', name: 'value' })).toBeUndefined();
         expect(readMutationAstString('value')).toBeUndefined();
+    });
+
+    it('reads the value of a numeric literal only', () => {
+        expect(readMutationAstNumber({ type: 'NumericLiteral', value: 2 })).toBe(2);
+        expect(readMutationAstNumber({ type: 'StringLiteral', value: '2' })).toBeUndefined();
+        expect(readMutationAstNumber({ type: 'BigIntLiteral', value: 2n })).toBeUndefined();
+        expect(readMutationAstNumber(2)).toBeUndefined();
     });
 });
 

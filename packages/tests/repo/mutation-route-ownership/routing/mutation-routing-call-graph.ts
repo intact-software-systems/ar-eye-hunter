@@ -1,21 +1,24 @@
-import type { MutationAstValue } from '../mutation-ast.ts';
-
-export interface MutationRoutingAstNode {
-    readonly type: string;
-    readonly [key: string]: MutationAstValue;
-}
+import {
+    asTypedMutationAstNode as asNode,
+    asTypedMutationAstNodes as asNodes,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstName as readIdentifier,
+    readMutationAstString as readString,
+    type MutationAstNode,
+    type MutationAstValue
+} from '../mutation-ast.ts';
 
 interface ExecutedNodeScan {
     readonly matched: boolean;
     readonly callNames: ReadonlySet<string>;
-    readonly callbacks: readonly MutationRoutingAstNode[];
+    readonly callbacks: readonly MutationAstNode[];
 }
 
 export function findRouteRegistration(
-    program: MutationRoutingAstNode,
+    program: MutationAstNode,
     method: string,
     routePath: string
-): MutationRoutingAstNode | undefined {
+): MutationAstNode | undefined {
     return findAstNode(program, (node) => {
         if (node.type !== 'CallExpression') {
             return false;
@@ -29,8 +32,8 @@ export function findRouteRegistration(
 }
 
 export function resolveModuleString(
-    program: MutationRoutingAstNode,
-    value: MutationRoutingAstNode | undefined,
+    program: MutationAstNode,
+    value: MutationAstNode | undefined,
     resolving = new Set<string>()
 ): string | undefined {
     if (!value) {
@@ -62,13 +65,13 @@ export function resolveModuleString(
 }
 
 export function hasReachableAstNode(
-    program: MutationRoutingAstNode,
-    handler: MutationRoutingAstNode,
-    predicate: (node: MutationRoutingAstNode) => boolean
+    program: MutationAstNode,
+    handler: MutationAstNode,
+    predicate: (node: MutationAstNode) => boolean
 ): boolean {
     const functions = collectLocalFunctions(program);
     const pending = [handler];
-    const visited = new Set<MutationRoutingAstNode>();
+    const visited = new Set<MutationAstNode>();
     for (let current = pending.shift(); current !== undefined; current = pending.shift()) {
         if (visited.has(current)) {
             continue;
@@ -90,11 +93,11 @@ export function hasReachableAstNode(
 }
 
 function scanExecutedNodes(
-    root: MutationRoutingAstNode,
-    predicate: (node: MutationRoutingAstNode) => boolean
+    root: MutationAstNode,
+    predicate: (node: MutationAstNode) => boolean
 ): ExecutedNodeScan {
     const callNames = new Set<string>();
-    const callbacks: MutationRoutingAstNode[] = [];
+    const callbacks: MutationAstNode[] = [];
     const pending = [root];
     for (let node = pending.shift(); node !== undefined; node = pending.shift()) {
         if (node !== root && isFunctionNode(node)) {
@@ -125,7 +128,7 @@ function scanExecutedNodes(
     return { matched: false, callNames, callbacks };
 }
 
-function isFunctionNode(node: MutationRoutingAstNode): boolean {
+function isFunctionNode(node: MutationAstNode): boolean {
     return [
         'FunctionDeclaration',
         'FunctionExpression',
@@ -137,9 +140,9 @@ function isFunctionNode(node: MutationRoutingAstNode): boolean {
 }
 
 export function findAstNode(
-    value: unknown,
-    predicate: (node: MutationRoutingAstNode) => boolean
-): MutationRoutingAstNode | undefined {
+    value: MutationAstValue,
+    predicate: (node: MutationAstNode) => boolean
+): MutationAstNode | undefined {
     if (Array.isArray(value)) {
         for (const item of value) {
             const found = findAstNode(item, predicate);
@@ -166,9 +169,9 @@ export function findAstNode(
 }
 
 function collectLocalFunctions(
-    program: MutationRoutingAstNode
-): ReadonlyMap<string, MutationRoutingAstNode> {
-    const functions = new Map<string, MutationRoutingAstNode>();
+    program: MutationAstNode
+): ReadonlyMap<string, MutationAstNode> {
+    const functions = new Map<string, MutationAstNode>();
     visitAll(program, (node) => {
         if (node.type === 'FunctionDeclaration') {
             const name = readIdentifier(asNode(node.id));
@@ -213,8 +216,8 @@ function collectLocalFunctions(
 }
 
 function resolveTemplate(
-    program: MutationRoutingAstNode,
-    template: MutationRoutingAstNode,
+    program: MutationAstNode,
+    template: MutationAstNode,
     resolving: ReadonlySet<string>
 ): string | undefined {
     const expressions = asNodes(template.expressions);
@@ -238,9 +241,9 @@ function resolveTemplate(
 }
 
 function findModuleConst(
-    program: MutationRoutingAstNode,
+    program: MutationAstNode,
     name: string
-): MutationRoutingAstNode | undefined {
+): MutationAstNode | undefined {
     for (const statement of asNodes(program.body)) {
         if (statement.type !== 'VariableDeclaration' || statement.kind !== 'const') {
             continue;
@@ -255,7 +258,7 @@ function findModuleConst(
     return undefined;
 }
 
-function visitAll(value: unknown, visit: (node: MutationRoutingAstNode) => void): void {
+function visitAll(value: MutationAstValue, visit: (node: MutationAstNode) => void): void {
     if (Array.isArray(value)) {
         for (const item of value) {
             visitAll(item, visit);
@@ -273,10 +276,10 @@ function visitAll(value: unknown, visit: (node: MutationRoutingAstNode) => void)
 }
 
 /** Parser metadata is never executable; normalize child records and arrays at this one boundary. */
-function readAstChildren(node: MutationRoutingAstNode): readonly MutationRoutingAstNode[] {
-    const children: MutationRoutingAstNode[] = [];
+function readAstChildren(node: MutationAstNode): readonly MutationAstNode[] {
+    const children: MutationAstNode[] = [];
     for (const [name, value] of Object.entries(node)) {
-        if (['loc', 'start', 'end', 'comments', 'tokens'].includes(name)) {
+        if (MUTATION_AST_METADATA_KEYS.has(name)) {
             continue;
         }
         const child = asNode(value);
@@ -285,25 +288,17 @@ function readAstChildren(node: MutationRoutingAstNode): readonly MutationRouting
     return children;
 }
 
-function readCallName(node: MutationRoutingAstNode | undefined): string {
+function readCallName(node: MutationAstNode | undefined): string {
     return readIdentifier(node) || readMemberName(node);
 }
 
-function readMemberName(node: MutationRoutingAstNode | undefined): string {
+function readMemberName(node: MutationAstNode | undefined): string {
     return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
         ? readIdentifier(asNode(node.property))
         : '';
 }
 
-function readIdentifier(node: MutationRoutingAstNode | undefined): string {
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function readString(node: MutationRoutingAstNode | undefined): string | undefined {
-    return node && typeof node.value === 'string' ? node.value : undefined;
-}
-
-function readTemplateElement(node: MutationRoutingAstNode | undefined): string | undefined {
+function readTemplateElement(node: MutationAstNode | undefined): string | undefined {
     if (node?.type !== 'TemplateElement') {
         return undefined;
     }
@@ -311,17 +306,4 @@ function readTemplateElement(node: MutationRoutingAstNode | undefined): string |
     return value !== null && typeof value === 'object' && 'cooked' in value && typeof value.cooked === 'string'
         ? value.cooked
         : undefined;
-}
-
-function asNode(value: unknown): MutationRoutingAstNode | undefined {
-    if (value === null || typeof value !== 'object' || Array.isArray(value) || !('type' in value) || typeof value.type !== 'string') {
-        return undefined;
-    }
-    return value as MutationRoutingAstNode;
-}
-
-function asNodes(value: unknown): readonly MutationRoutingAstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is MutationRoutingAstNode => node !== undefined)
-        : [];
 }

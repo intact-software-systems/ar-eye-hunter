@@ -5,69 +5,6 @@ import { reviewedBrowserDispositions } from './reviewed-browser-dispositions.mjs
 import { reviewedScenarioDispositions } from './reviewed-scenario-dispositions.mjs';
 
 export const reviewedDispositions = Object.freeze([
-    // Parser-owned AST fields remain untrusted during traversal; only records with a string type reach operation analysis.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-http-registration.ts',
-        rule: 'boundary.unknown',
-        symbol: 'hasIdentifierOutsideFunctions',
-        maximumMagnitude: 1
-    }),
-    // Parser-owned AST fields remain untrusted during traversal; only records with a string type reach operation analysis.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-http-registration.ts',
-        rule: 'boundary.unknown',
-        symbol: 'findCallsOutsideFunctions',
-        maximumMagnitude: 1
-    }),
-    // Parser-owned AST fields remain untrusted during traversal; only records with a string type reach operation analysis.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-http-registration.ts',
-        rule: 'boundary.unknown',
-        symbol: 'visitOutsideFunctions',
-        maximumMagnitude: 1
-    }),
-    // Parser-owned AST fields remain untrusted during traversal; only records with a string type reach operation analysis.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-http-registration.ts',
-        rule: 'boundary.unknown',
-        symbol: 'visit',
-        maximumMagnitude: 1
-    }),
-    // Parser-owned AST fields remain untrusted during traversal; only records with a string type reach operation analysis.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-http-registration.ts',
-        rule: 'boundary.unknown',
-        symbol: 'asNode',
-        maximumMagnitude: 1
-    }),
-    // Parser-owned AST fields remain untrusted during traversal; only records with a string type reach operation analysis.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-http-registration.ts',
-        rule: 'boundary.unknown',
-        symbol: 'asNodes',
-        maximumMagnitude: 1
-    }),
-    // Parser-owned AST fields remain untrusted during traversal; only records with a string type reach operation analysis.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-inventory.ts',
-        rule: 'boundary.unknown',
-        symbol: 'someNode',
-        maximumMagnitude: 1
-    }),
-    // Parser-owned AST fields remain untrusted during traversal; only records with a string type reach operation analysis.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-inventory.ts',
-        rule: 'boundary.unknown',
-        symbol: 'asNode',
-        maximumMagnitude: 1
-    }),
-    // Parser-owned AST fields remain untrusted during traversal; only records with a string type reach operation analysis.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-inventory.ts',
-        rule: 'boundary.unknown',
-        symbol: 'asNodes',
-        maximumMagnitude: 1
-    }),
     // Whole-file review: bounded all-or-none admission keeps staged group, roster and reservation predecessors visible together.
     Object.freeze({
         path: 'packages/shared-server/rallar-system/group-state/move/compute-group-move-admission.ts',
@@ -660,44 +597,6 @@ export const reviewedDispositions = Object.freeze([
         path: 'packages/tests/shared/engine.test.ts',
         rule: 'boundary.unknown',
         symbol: undefined,
-        maximumMagnitude: 1
-    }),
-    // Babel parser fields remain raw until object/array/type and consumed scalar
-    // checks normalize them. These are the four exact reviewed traversal owners.
-    // Every future touched use still needs validation and propagation review.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-call-graph.ts',
-        rule: 'boundary.unknown',
-        symbol: 'findAstNode'
-    }),
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-call-graph.ts',
-        rule: 'boundary.unknown',
-        symbol: 'visitAll'
-    }),
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-call-graph.ts',
-        rule: 'boundary.unknown',
-        symbol: 'asNode'
-    }),
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-call-graph.ts',
-        rule: 'boundary.unknown',
-        symbol: 'asNodes'
-    }),
-    // Group registration reads Babel's untrusted fields only after object/array
-    // and mandatory type-string guards. The AST record retains scalar checks at each
-    // consumer; neither helper admits unchecked values as domain contracts.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-group-registration.ts',
-        rule: 'boundary.unknown',
-        symbol: 'asNode',
-        maximumMagnitude: 1
-    }),
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-group-registration.ts',
-        rule: 'boundary.unknown',
-        symbol: 'asNodes',
         maximumMagnitude: 1
     }),
     // This caught/framework boundary immediately normalizes Error.message or

@@ -2,7 +2,15 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 import { createMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
-import { findAstNode, type MutationRoutingAstNode as AstNode } from './mutation-routing-call-graph.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    readMutationAstName as readName,
+    readMutationAstString as readString,
+    type MutationAstNode as AstNode
+} from '../mutation-ast.ts';
+import { findAstNode } from './mutation-routing-call-graph.ts';
+import { readMemberName, unwrap } from './mutation-routing-live-ast.ts';
 import { UNKNOWN_REGISTRATION_TYPES, type RegistrationTypeCollection } from './mutation-routing-registration-predicate.ts';
 
 export type MutationRoutingProgramLoader = (
@@ -72,7 +80,7 @@ export function evaluateLexicalMember(
     context: RoutingLexicalEvaluationContext,
     resolving: Set<string>
 ): RegistrationTypeCollection {
-    const property = readName(node.property) || readString(node.property);
+    const property = readName(node.property) || (readString(node.property) ?? '');
     const object = unwrap(asNode(node.object));
     if (object?.type !== 'Identifier') {
         return UNKNOWN_REGISTRATION_TYPES;
@@ -86,7 +94,7 @@ export function evaluateLexicalMember(
         return UNKNOWN_REGISTRATION_TYPES;
     }
     const member = asNodes(initializer.properties).find(
-        (candidate) => (readName(candidate.key) || readString(candidate.key)) === property
+        (candidate) => (readName(candidate.key) || (readString(candidate.key) ?? '')) === property
     );
     return member
         ? context.evaluate(
@@ -223,7 +231,7 @@ function evaluateExport(
         if (statement.type !== 'ExportAllDeclaration') {
             continue;
         }
-        const nextPath = resolveModulePath(filePath, readString(statement.source));
+        const nextPath = resolveModulePath(filePath, readString(statement.source) ?? '');
         const nextProgram = nextPath && parent.loadProgram(nextPath);
         if (!nextPath || !nextProgram) {
             continue;
@@ -276,44 +284,6 @@ function resolveModulePath(
     );
 }
 
-function readMemberName(node: AstNode | undefined): string {
-    return node?.type === 'MemberExpression' ||
-            node?.type === 'OptionalMemberExpression'
-        ? readName(node.property)
-        : '';
-}
-
-function unwrap(value: AstNode | undefined): AstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' ||
-        value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' ||
-        value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrap(asNode(value.expression));
-    }
-    return value;
-}
-
 function normalizePath(value: string): string {
     return value.split(path.sep).join('/').replace(/^\.\//u, '');
-}
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-function readString(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.value === 'string' ? node.value : '';
-}
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
-}
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
 }
