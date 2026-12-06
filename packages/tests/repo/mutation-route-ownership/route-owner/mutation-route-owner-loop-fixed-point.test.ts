@@ -10,8 +10,11 @@ import {
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
-import type { MutationExecutionAstNode as AstNode } from '../execution/mutation-execution-path-state.ts';
-import { decodeMutationAstNode } from '../mutation-ast.ts';
+import {
+    asMutationAstNode as asNode,
+    decodeMutationAstNode,
+    type MutationAstNode as AstNode
+} from '../mutation-ast.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { readGroupOwnerAnchors } from './mutation-route-owner-anchors.ts';
 
@@ -313,10 +316,4 @@ function hasMissingIssue(issues: readonly string[], type: string): boolean {
 
 function expectMissing(issues: readonly string[], type: string): void {
     expect(hasMissingIssue(issues, type)).toBe(true);
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
 }

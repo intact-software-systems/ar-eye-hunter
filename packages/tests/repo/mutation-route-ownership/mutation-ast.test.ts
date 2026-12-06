@@ -9,6 +9,7 @@ import {
     readMutationAstName,
     readMutationAstSlots,
     readMutationAstString,
+    readMutationAstValues,
     walkMutationAst,
     type MutationAstNode
 } from './mutation-ast.ts';
@@ -72,6 +73,16 @@ describe('Mutation AST node guards', () => {
 
         expect(readMutationAstSlots([first, null, last])).toEqual([first, undefined, last]);
         expect(readMutationAstSlots(first)).toEqual([]);
+    });
+
+    it('reads a list field as its raw values and anything else as an empty list', () => {
+        // Execution walks a parameter or argument list as written, holes and scalars included.
+        const node: MutationAstNode = { type: 'Identifier', name: 'value' };
+        const values = [node, null, 'text', [node]];
+
+        expect(readMutationAstValues(values)).toBe(values);
+        expect(readMutationAstValues(node)).toEqual([]);
+        expect(readMutationAstValues(undefined)).toEqual([]);
     });
 });
 

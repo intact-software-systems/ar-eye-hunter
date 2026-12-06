@@ -44,27 +44,6 @@ export function walkReachableAst(
     walkExecution(value, visit, { ...options, nestedFunctions: 'include' });
 }
 
-export function walkAll(value: unknown, visit: (node: AstNode) => void): void {
-    if (!value || typeof value !== 'object') {
-        return;
-    }
-    if (Array.isArray(value)) {
-        for (const child of value) {
-            walkAll(child, visit);
-        }
-        return;
-    }
-    const node = value as AstNode;
-    if (typeof node.type === 'string') {
-        visit(node);
-    }
-    for (const [key, child] of Object.entries(node)) {
-        if (!IGNORED_KEYS.has(key)) {
-            walkAll(child, visit);
-        }
-    }
-}
-
 export function isCall(node: AstNode): boolean {
     return node.type === 'CallExpression' || node.type === 'OptionalCallExpression';
 }
@@ -72,5 +51,3 @@ export function isCall(node: AstNode): boolean {
 export function readPosition(node: AstNode): number {
     return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
 }
-
-const IGNORED_KEYS = new Set(['loc', 'start', 'end', 'comments', 'tokens']);

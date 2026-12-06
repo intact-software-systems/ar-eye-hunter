@@ -33,7 +33,11 @@ export function asMutationAstNodes(value: MutationAstValue): readonly MutationAs
 }
 
 export function readMutationAstSlots(value: MutationAstValue): readonly (MutationAstNode | undefined)[] {
-    return Array.isArray(value) ? value.map(asMutationAstNode) : [];
+    return readMutationAstValues(value).map(asMutationAstNode);
+}
+
+export function readMutationAstValues(value: MutationAstValue): readonly MutationAstValue[] {
+    return Array.isArray(value) ? value : [];
 }
 
 export function readMutationAstName(value: MutationAstValue): string {

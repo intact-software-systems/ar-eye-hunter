@@ -1,6 +1,11 @@
-import type { MutationAstValue } from '../../mutation-ast.ts';
-
-type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstName as readName,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
 
 interface Scope {
     readonly id: number;
@@ -11,10 +16,10 @@ interface Scope {
 }
 
 export interface MutationBoundaryLexicalBindings {
-    identifierKey(value: unknown): string;
-    identifierFunctionKey(value: unknown): string;
-    functionKey(value: unknown): string;
-    thisKey(value: unknown): string;
+    identifierKey(value: MutationAstValue): string;
+    identifierFunctionKey(value: MutationAstValue): string;
+    functionKey(value: MutationAstValue): string;
+    thisKey(value: MutationAstValue): string;
 }
 
 export function createMutationBoundaryLexicalBindings(
@@ -52,7 +57,7 @@ export function createMutationBoundaryLexicalBindings(
         return key;
     };
 
-    const declarePattern = (value: unknown, scope: Scope): void => {
+    const declarePattern = (value: MutationAstValue, scope: Scope): void => {
         const node = asNode(value);
         if (!node) {
             return;
@@ -102,10 +107,7 @@ export function createMutationBoundaryLexicalBindings(
 
     const scanChildren = (node: AstNode, scope: Scope, skip: ReadonlySet<string>): void => {
         for (const [key, child] of Object.entries(node)) {
-            if (
-                skip.has(key) ||
-                ['loc', 'start', 'end', 'comments', 'tokens'].includes(key)
-            ) {
+            if (skip.has(key) || MUTATION_AST_METADATA_KEYS.has(key)) {
                 continue;
             }
             scan(child, scope);
@@ -149,7 +151,7 @@ export function createMutationBoundaryLexicalBindings(
         scanChildren(node, scope, new Set(['id']));
     };
 
-    const scan = (value: unknown, scope: Scope): void => {
+    const scan = (value: MutationAstValue, scope: Scope): void => {
         if (!value || typeof value !== 'object') {
             return;
         }
@@ -269,19 +271,4 @@ function isFunction(node: AstNode): boolean {
         'ClassMethod',
         'ClassPrivateMethod'
     ].includes(node.type);
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as AstNode : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
 }

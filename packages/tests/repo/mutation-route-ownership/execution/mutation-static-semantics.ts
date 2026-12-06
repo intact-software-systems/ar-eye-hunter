@@ -1,8 +1,17 @@
 import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
-import type { MutationAstValue } from '../mutation-ast.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    readMutationAstName as readName,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../mutation-ast.ts';
 
-type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
-type StaticPrimitive = boolean | null | number | string | undefined;
+export type StaticPrimitive = boolean | null | number | string | undefined;
+
+export type StaticLiteral =
+    | Readonly<{ found: true; value: StaticPrimitive; }>
+    | Readonly<{ found: false; }>;
 
 export interface StaticValueResolution {
     readonly unknownFalsy: boolean;
@@ -16,7 +25,7 @@ export interface StaticPropertyKeyResolution {
 }
 
 export function resolveStaticValues(
-    value: unknown,
+    value: MutationAstValue,
     lexical?: MutationBoundaryLexicalValues,
     resolving = new Set<string>()
 ): StaticValueResolution {
@@ -96,7 +105,7 @@ export function resolveStaticValues(
 }
 
 export function evaluateStaticTruth(
-    value: unknown,
+    value: MutationAstValue,
     lexical?: MutationBoundaryLexicalValues,
     resolving = new Set<string>()
 ): boolean | undefined {
@@ -108,7 +117,7 @@ export function evaluateStaticTruth(
 }
 
 export function readExactStaticString(
-    value: unknown,
+    value: MutationAstValue,
     lexical?: MutationBoundaryLexicalValues
 ): string {
     const resolved = resolveStaticValues(value, lexical);
@@ -122,7 +131,7 @@ export function readExactStaticString(
 }
 
 export function resolveStaticPropertyKeys(
-    value: unknown,
+    value: MutationAstValue,
     lexical?: MutationBoundaryLexicalValues
 ): StaticPropertyKeyResolution {
     const resolved = resolveStaticValues(value, lexical);
@@ -228,10 +237,7 @@ function resolveTruthValues(resolution: StaticValueResolution): {
     };
 }
 
-function readLiteral(node: AstNode): {
-    readonly found: boolean;
-    readonly value: StaticPrimitive;
-} {
+function readLiteral(node: AstNode): StaticLiteral {
     if (node.type === 'BooleanLiteral' && typeof node.value === 'boolean') {
         return { found: true, value: node.value };
     }
@@ -244,7 +250,7 @@ function readLiteral(node: AstNode): {
     if (node.type === 'NullLiteral') {
         return { found: true, value: null };
     }
-    return { found: false, value: undefined };
+    return { found: false };
 }
 
 function exactResolution(value: StaticPrimitive): StaticValueResolution {
@@ -287,19 +293,4 @@ function unwrap(value: AstNode | undefined): AstNode | undefined {
         return unwrap(asNode(value.expression));
     }
     return value;
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as AstNode : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
 }

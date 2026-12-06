@@ -1,10 +1,14 @@
 import {
-    asExecutionNode as asNode,
-    asExecutionNodes as asNodes,
-    EXECUTION_IGNORED_KEYS,
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstValues as rawValues,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../mutation-ast.ts';
+import {
     isExecutionFunction as isFunction,
     isExecutionLoop as isLoop,
-    rawExecutionValues as rawValues,
     readExactExecutionIterable as readExactIterable,
     readExecutionName as readName
 } from './mutation-execution-ast.ts';
@@ -21,7 +25,6 @@ import {
     withExecutionBranch,
     writeExecutionLexicalPaths,
     type MutationExecutionAdapter,
-    type MutationExecutionAstNode as AstNode,
     type MutationExecutionPath
 } from './mutation-execution-path-state.ts';
 import { evaluateStaticTruth } from './mutation-static-semantics.ts';
@@ -43,7 +46,7 @@ export function executeMutationPaths<State>(
 }
 
 function executeNode<State>(
-    value: unknown,
+    value: MutationAstValue,
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
     rootFunction: AstNode | undefined,
@@ -116,7 +119,7 @@ function executeNode<State>(
     }
     let current = entered;
     for (const [key, child] of Object.entries(node)) {
-        if (!EXECUTION_IGNORED_KEYS.has(key)) {
+        if (!MUTATION_AST_METADATA_KEYS.has(key)) {
             current = coalesceExecutionPaths(
                 executeNode(child, current, adapter, rootFunction),
                 adapter
@@ -127,7 +130,7 @@ function executeNode<State>(
 }
 
 function executeSequence<State>(
-    values: readonly unknown[],
+    values: readonly MutationAstValue[],
     paths: readonly MutationExecutionPath<State>[],
     adapter: MutationExecutionAdapter<State>,
     rootFunction: AstNode | undefined

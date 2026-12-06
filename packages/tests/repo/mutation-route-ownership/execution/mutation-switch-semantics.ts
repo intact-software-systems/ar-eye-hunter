@@ -1,8 +1,6 @@
 import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
-import type { MutationAstValue } from '../mutation-ast.ts';
-import { resolveStaticValues } from './mutation-static-semantics.ts';
-
-type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
+import { asMutationAstNodes as asNodes, type MutationAstValue } from '../mutation-ast.ts';
+import { resolveStaticValues, type StaticLiteral, type StaticPrimitive } from './mutation-static-semantics.ts';
 
 export interface SwitchEntryResolution {
     readonly entryIndices: readonly number[];
@@ -10,8 +8,8 @@ export interface SwitchEntryResolution {
 }
 
 export function resolveSwitchEntries(
-    discriminant: unknown,
-    rawCases: unknown,
+    discriminant: MutationAstValue,
+    rawCases: MutationAstValue,
     lexical?: MutationBoundaryLexicalValues
 ): SwitchEntryResolution {
     const cases = asNodes(rawCases);
@@ -33,8 +31,8 @@ export function resolveSwitchEntries(
 }
 
 function staticValueEquals(
-    value: unknown,
-    expected: unknown,
+    value: MutationAstValue,
+    expected: StaticPrimitive,
     lexical: MutationBoundaryLexicalValues | undefined
 ): boolean {
     const resolution = resolveStaticValues(value, lexical);
@@ -43,22 +41,12 @@ function staticValueEquals(
 }
 
 function exactStaticValue(
-    value: unknown,
+    value: MutationAstValue,
     lexical: MutationBoundaryLexicalValues | undefined
-): { readonly found: boolean; readonly value: unknown; } {
+): StaticLiteral {
     const resolution = resolveStaticValues(value, lexical);
     return resolution.values.size === 1 &&
             !resolution.unknownFalsy && !resolution.unknownTruthy
         ? { found: true, value: [...resolution.values][0] }
-        : { found: false, value: undefined };
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as AstNode : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
+        : { found: false };
 }

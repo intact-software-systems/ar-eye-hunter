@@ -1,7 +1,13 @@
-import type { MutationAstValue } from '../../mutation-ast.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstName as readName,
+    readMutationAstString as readString,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
 import { createMutationBoundaryLexicalBindings, type MutationBoundaryLexicalBindings } from './mutation-boundary-lexical-bindings.ts';
-
-type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
 
 interface LexicalWrite {
     readonly position: number;
@@ -22,8 +28,8 @@ export interface LexicalValueResolution {
 
 export interface MutationBoundaryLexicalValues {
     readonly bindings: MutationBoundaryLexicalBindings;
-    resolveIdentifier(value: unknown, position?: number): LexicalValueResolution;
-    importBinding(value: unknown): LexicalImportBinding | undefined;
+    resolveIdentifier(value: MutationAstValue, position?: number): LexicalValueResolution;
+    importBinding(value: MutationAstValue): LexicalImportBinding | undefined;
 }
 
 interface MutationBoundaryLexicalOverlay {
@@ -42,8 +48,8 @@ export function createMutationBoundaryLexicalValues(
     const imports = new Map<string, LexicalImportBinding>();
 
     const append = (
-        target: unknown,
-        value: unknown,
+        target: MutationAstValue,
+        value: MutationAstValue,
         position: number,
         conditional: boolean
     ): void => {
@@ -56,7 +62,7 @@ export function createMutationBoundaryLexicalValues(
         writes.set(key, entries);
     };
 
-    const scan = (value: unknown, conditional = false): void => {
+    const scan = (value: MutationAstValue, conditional = false): void => {
         if (!value || typeof value !== 'object') {
             return;
         }
@@ -76,7 +82,7 @@ export function createMutationBoundaryLexicalValues(
                 }
                 imports.set(key, {
                     imported: readName(specifier.imported) || 'default',
-                    source: readString(node.source),
+                    source: readString(node.source) ?? '',
                     namespace: specifier.type === 'ImportNamespaceSpecifier'
                 });
             }
@@ -106,7 +112,7 @@ export function createMutationBoundaryLexicalValues(
             appendDefaultParameters(node, conditional, append);
         }
         for (const [name, child] of Object.entries(node)) {
-            if (IGNORED_KEYS.has(name)) {
+            if (MUTATION_AST_METADATA_KEYS.has(name)) {
                 continue;
             }
             const branch = conditional || isConditionalChild(node, name);
@@ -275,8 +281,8 @@ function lexicalNodesEqual(
 }
 
 type AppendWrite = (
-    target: unknown,
-    value: unknown,
+    target: MutationAstValue,
+    value: MutationAstValue,
     position: number,
     conditional: boolean
 ) => void;
@@ -303,8 +309,8 @@ function appendDefaultParameters(
 }
 
 function appendPattern(
-    pattern: unknown,
-    value: unknown,
+    pattern: MutationAstValue,
+    value: MutationAstValue,
     position: number,
     conditional: boolean,
     append: AppendWrite
@@ -363,31 +369,7 @@ function deduplicate(values: readonly AstNode[]): readonly AstNode[] {
     return [...new Set(values)];
 }
 
-function positionOf(value: unknown): number {
+function positionOf(value: MutationAstValue): number {
     const node = asNode(value);
     return node && typeof node.start === 'number' ? node.start : Number.POSITIVE_INFINITY;
 }
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function readString(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.value === 'string' ? node.value : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
-}
-
-const IGNORED_KEYS = new Set(['loc', 'start', 'end', 'comments', 'tokens']);
