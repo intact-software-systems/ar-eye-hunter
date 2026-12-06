@@ -81,6 +81,7 @@ export function decodeApiV1Configuration(
             decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
         }
     }
+    const roomWsTopics = decodeApiV1RoomWsTopics(decoder);
     const configuration: ApiV1Configuration = {
         webPush,
         profile: decodeProfile(decoder, structuredValues, input),
@@ -99,7 +100,8 @@ export function decodeApiV1Configuration(
         appInbox: decodeAppInbox(decoder),
         ice: decodeIce(decoder, secrets),
         crdt: decodeCrdt(decoder),
-        ...decodeApiV1RoomWsTopics(decoder),
+        grantedWsTopics: roomWsTopics.grantedWsTopics,
+        roomScopedWsTopics: roomWsTopics.roomScopedWsTopics,
         blackBox: decodeBlackBox(decoder, structuredValues, secrets),
         observability: decodeObservability(decoder)
     };

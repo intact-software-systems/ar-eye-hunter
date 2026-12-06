@@ -1,4 +1,4 @@
-import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateRallarWsUserTopicId, type RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import {
     RALLAR_SERVER_WS_FANOUTS,
@@ -15,7 +15,11 @@ import type { ApiV1ConfigurationValueDecoder } from './decode-api-v1-configurati
 
 type Issues = RallarValidationIssue[];
 
-type RoomWsTopicDecoder<T> = (entry: ApiJsonObject, path: string) => Either<readonly RallarValidationIssue[], T>;
+type RoomWsTopicDecoder<T> = (
+    entry: ApiJsonObject,
+    path: string,
+    shape: RoomWsTopicShape
+) => Either<readonly RallarValidationIssue[], T>;
 
 /** One kind of configured room topic: its name, as a sentence starts it, and the keys an entry may name. */
 interface RoomWsTopicShape {
@@ -52,7 +56,7 @@ const ROOM_SCOPED_TOPICS: RoomWsTopicList<ApiV1RoomScopedWsTopicConfiguration> =
     field: 'roomScopedWsTopics',
     code: 'invalid-room-scoped-ws-topic',
     shape: ROOM_SCOPED_TOPIC,
-    decodeTopic: (entry, path) => decodeRoomWsTopicEntry(entry, path, ROOM_SCOPED_TOPIC)
+    decodeTopic: decodeRoomScopedWsTopic
 };
 
 /**
@@ -98,7 +102,13 @@ function decodeRoomWsTopicList<T extends ApiV1RoomScopedWsTopicConfiguration>(
     if (!Array.isArray(value)) {
         return Either.ofLeft([issue('$', 'invalid-list', `${list.shape.name} WS topics must be an array.`)]);
     }
-    const decoded = value.map((topic, index) => decodeRoomWsTopicRecord(topic, `$[${index}]`, list));
+    const decoded = value.map((entry, index) =>
+        isApiJsonObject(entry)
+            ? list.decodeTopic(entry, `$[${index}]`, list.shape)
+            : Either.ofLeft<readonly RallarValidationIssue[], T>([
+                issue(`$[${index}]`, 'invalid-record', `A ${toLowerCaseName(list.shape)} WS topic must be an object.`)
+            ])
+    );
     const issues = decoded.flatMap((topic) => topic.left ?? []);
     if (issues.length > 0) {
         return Either.ofLeft(issues);
@@ -108,21 +118,12 @@ function decodeRoomWsTopicList<T extends ApiV1RoomScopedWsTopicConfiguration>(
     return listIssues.length > 0 ? Either.ofLeft(listIssues) : Either.ofRight(topics);
 }
 
-function decodeRoomWsTopicRecord<T extends ApiV1RoomScopedWsTopicConfiguration>(
-    value: unknown,
-    path: string,
-    list: RoomWsTopicList<T>
-): Either<readonly RallarValidationIssue[], T> {
-    return isJsonObject(value)
-        ? list.decodeTopic(value, path)
-        : Either.ofLeft([issue(path, 'invalid-record', `A ${toInSentence(list.shape)} WS topic must be an object.`)]);
-}
-
 function decodeGrantedWsTopic(
     entry: ApiJsonObject,
-    path: string
+    path: string,
+    shape: RoomWsTopicShape
 ): Either<readonly RallarValidationIssue[], ApiV1GrantedWsTopicConfiguration> {
-    const topic = decodeRoomWsTopicEntry(entry, path, GRANTED_TOPIC);
+    const topic = decodeRoomScopedWsTopic(entry, path, shape);
     const { serverProducerIds } = entry;
     if (!isNonEmptyStringList(serverProducerIds)) {
         return Either.ofLeft([
@@ -135,7 +136,7 @@ function decodeGrantedWsTopic(
         : Either.ofRight({ ...topic.right!, serverProducerIds: [...serverProducerIds] });
 }
 
-function decodeRoomWsTopicEntry(
+function decodeRoomScopedWsTopic(
     entry: ApiJsonObject,
     path: string,
     shape: RoomWsTopicShape
@@ -144,7 +145,7 @@ function decodeRoomWsTopicEntry(
     const issues: Issues = [
         ...Object.keys(entry).filter((key) => !shape.keys.has(key))
             .map((key) =>
-                issue(`${path}.${key}`, 'unknown-key', `${key} is not a field of a ${toInSentence(shape)} WS topic.`)
+                issue(`${path}.${key}`, 'unknown-key', `${key} is not a field of a ${toLowerCaseName(shape)} WS topic.`)
             ),
         ...validateRallarWsUserTopicId(topicId, `${path}.topicId`).issues
     ];
@@ -167,7 +168,7 @@ function toDuplicateIssues<T extends ApiV1RoomScopedWsTopicConfiguration>(
     const keys = topics.map((topic) => `${topic.topicId}/${topic.typeId ?? '*'}`);
     return keys.length === new Set(keys).size
         ? []
-        : [issue('$', 'duplicate-topic', `Each ${toInSentence(list.shape)} WS topic and type is configured once.`)];
+        : [issue('$', 'duplicate-topic', `Each ${toLowerCaseName(list.shape)} WS topic and type is configured once.`)];
 }
 
 function toGrantedTopicIssues(
@@ -185,16 +186,12 @@ function toGrantedTopicIssues(
     );
 }
 
-function toInSentence(shape: RoomWsTopicShape): string {
+function toLowerCaseName(shape: RoomWsTopicShape): string {
     return shape.name.toLowerCase();
 }
 
 function issue(path: string, code: string, message: string): RallarValidationIssue {
     return { path, code, message };
-}
-
-function isJsonObject(value: unknown): value is ApiJsonObject {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isFanout(value: ApiJsonValue | undefined): value is RallarServerWsFanout {
