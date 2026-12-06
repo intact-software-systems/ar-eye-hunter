@@ -19,7 +19,7 @@ import {
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 
 import type {
-    RallarServerWsHandler,
+    RallarServerWsListener,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
@@ -83,7 +83,7 @@ export function installRallarCrdtWsTopics(
                     topicId: definition.topicId,
                     typeId: definition.typeId
                 },
-                createAcceptedEnvelopeHandler(options)
+                createAcceptedEnvelopeListener(options)
             )
         );
     }
@@ -142,9 +142,9 @@ function createRallarCrdtTopicDefinition(
     };
 }
 
-function createAcceptedEnvelopeHandler(
+function createAcceptedEnvelopeListener(
     options: RallarCrdtServerTopicBridgeOptions
-): RallarServerWsHandler<JsonWireValue> {
+): RallarServerWsListener<JsonWireValue> {
     return async (message, context) => {
         const kind = toEnvelopeKind(message.raw.payload.typeId);
         if (!kind) {
@@ -257,7 +257,7 @@ function toAcceptedEnvelope<K extends RallarCrdtServerEnvelopeKind>(
     message: RallarServerWsMessage<RallarServerWsPayload>,
     context: RallarServerWsMessageContext
 ): RallarCrdtAcceptedEnvelopeByKind<K> {
-    // The topic router invokes this handler only after validating the payload for this type ID.
+    // The topic router invokes this listener only after validating the payload for this type ID.
     return {
         kind,
         envelope: message.payload as RallarCrdtEnvelopeByKind[K],

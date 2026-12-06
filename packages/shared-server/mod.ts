@@ -211,7 +211,7 @@ export type {
 } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 export type {
     RallarServerWsAuthorizer,
-    RallarServerWsHandler,
+    RallarServerWsListener,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,
