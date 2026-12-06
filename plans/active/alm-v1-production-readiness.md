@@ -1469,7 +1469,7 @@ Notes on the rows that need them:
 | P10 | Nothing is measured on a phone or a second browser engine                        | QoS plan, decision 12        | Should  |
 | P11 | One PostgreSQL with no failover; no TURN                                         | D643, decision 14            | Should  |
 | P12 | A publication boundary follows the previous opportunity, so lateness accumulates | #933, #1031                  | Closed  |
-| P13 | The RTC carrier hands on 20 of a session's own sends a second                    | #1031, #1037                 | Should  |
+| P13 | The RTC carrier hands on 20 of a session's own sends a second                    | #1031, #1037, #1078          | Should  |
 
 - **P1.** The campaign document lists thirteen prerequisites. Read against `main` today:
 
@@ -1742,6 +1742,18 @@ Notes on the rows that need them:
   whether the heartbeat still gets a bucket of its own: "Yes, queue a slice" (item 38, design
   first; #1029 does not wait for it). Both are in section 8. So P13 is a Should: two queued
   slices. #1029 stays unmerged until item 37 is on `main`.
+  [Built and run by #1078 (item 37): the same measurement, one minute, GPU-rendered, on #1078's
+  head merged with `main` and on #1029 at `c6b12a2b8` with #1078's product code applied.] The
+  director keeps the latest accepted pose of each player it hears and publishes the poses accepted
+  in the last second as one `director-pose-frame` on Rallar Game's `live` channel, at a 100 ms
+  cadence; the `director-player-state` event is gone. In rooms of 2, 3, 4 and 8 players the
+  director sent 10.6 to 10.7 messages a second of its own: 9.8 pose frames, the snapshot, the
+  heartbeat and its few events; 10.3 to 10.5 a second on RTC, at most 16 in any second, and the
+  0.2 a second of its heartbeat on WS. `main` counted no send over the server's send rate at any
+  size, and #1029 refused none and sent no NACK; every peer received every pose frame, snapshot
+  and heartbeat. A six-player frame is 7,137 bytes of payload in a 9,005-byte envelope; the frames
+  of the room of eight averaged 9.3 KB on the wire, six players' worth, as the tree layout gives.
+  Item 37's acceptance is met; item 38 remains.
 
 ### 5.4 Conformance, gates and test evidence
 
@@ -3607,8 +3619,9 @@ and added one row to the matrix.
     shows the director's own sends inside the RTC limiter, nothing counted over the server's send
     rate on `main` and nothing refused on #1029. #1029 does not merge before this is on `main`.
     Unblocked by: nothing. Meets: `apps/ar-eye-hunter-v1/src/game/arena-runtime/`,
-    `packages/shared-web/game/authority/rallar-game-authority-client.ts`, the AR Eye browser lanes
-    and the bundle budgets.
+    `packages/shared-web/game/match/`, the AR Eye browser lanes and the bundle budgets. Built in
+    #1078: the acceptance is met at every size on `main` and on #1029, 10.6 own sends a second and
+    nothing counted over or refused; the result is under P13 in 5.3.
 38. **Limits scoped by stream, so a heartbeat has a bucket of its own (P13).** Ruled on
     2026-12-05: "Yes, queue a slice". Design first: the server's send bucket by sender session and
     topic, the RTC carrier's limiter by sender and channel, and a bound on the topics a session

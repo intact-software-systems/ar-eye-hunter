@@ -11,7 +11,7 @@ Read on `main` `5bd9f043a`. The evidence is `alm-ar-eye-director-sends.md` besid
 ## What changes
 
 Today the director republishes every pose intent it accepts as one best-effort, edge-ordered
-`director-player-state` event (`arena-runtime/match/handlers/accept-arena-match-input.ts`): 15 to 20
+`director-player-state` event (`arena-runtime/match/acceptance/accept-arena-match-input.ts`): 15 to 20
 sends a second for each player it hears, its own pose included. The RTC carrier hands on 20 of a
 session's own sends a second, the rest go to WS, and the server's send bucket is 20 a second with a
 burst of 40. So from three players the director's sends are over the server's rate, and with the
