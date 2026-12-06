@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 
 import { BreakfastShift } from '../src/breakfast-shift.js';
 import { NightTrain } from '../src/night-train.js';

@@ -29,11 +29,13 @@ Choose **Ready to drop** once your ink is confirmed. **Keep drawing** retracts y
 
 ### How the devices agree
 
-Rallar admits each device to a temporary room. Each attempt has a room-scoped `dropworks-drawing-v1` CRDT document. The host binds the attempt to the room. Rallar checks the guest’s live seat, document, reservation and stroke ownership on the server. Edits travel over WebSocket. Each device reads the accepted edits in server append order. This also restores the drawing when a phone rejoins.
+Rallar admits each device to a temporary room. Each attempt has a room-scoped `dropworks-drawing-v1` CRDT document. The host binds the attempt to the room. Rallar checks the guest’s live seat, document, reservation and stroke ownership on the server. Edits and commit notifications travel over WebSocket. Guest devices catch up through the authenticated HTTP endpoint and read accepted edits in server append order. This also restores the drawing when a phone rejoins.
 
 Readiness, board changes and the final result use the room WebSocket channel. Brush previews and physics poses use the realtime RTC lane, with WebSocket fallback for each peer. The host runs one fixed-step Planck simulation from the frozen strokes. The other devices render those poses in Three.js.
 
-Before a drop, losing the host pauses the workshop. During a drop, a host tab that stays open can finish the simulation offline and publish the final positions and result on reconnect. Reloading that tab during the simulation reopens the frozen drawing for another attempt. An incompatible client must reload before it can participate in the ready vote.
+The app uses application ID `dropworks` and workspace `default`. The document ID combines the room ID and attempt number. The server admits up to 2,048 updates per attempt and reserves the last one for closing it. The 64 KiB update limit accommodates a complete 16-stroke retry. The scoped document quota and temporary-room settings live in the [API configuration](../../apps/api-v1/resources/configuration/defaults-config.json).
+
+Before a drop, losing the host pauses the workshop. During a drop, a host tab that stays open can finish the simulation offline and publish the final positions and result on reconnect. Reloading that tab during the simulation reopens the frozen drawing for another attempt. A version mismatch prompts the player to reload. The host also sees a reload notice, including for a tab still running the original unversioned prototype. Only players on the same protocol join the ready vote.
 
 ## Run locally
 
@@ -66,3 +68,5 @@ The host opens the HTTPS address before creating the room so the invitation uses
 ## Verification
 
 Run `npm test -w harbor-master` for physics and round rules, `npm run build -w harbor-master` for the production bundle, and `npm run test:browser -w harbor-master` for browser checks. The browser suite starts its own local API and frontend. Set `DROPWORKS_TEST_ORIGIN` to exercise an existing installation.
+
+When running multiple test suites locally, set `DROPWORKS_TEST_API_PORT` and `DROPWORKS_TEST_PORT` to unused API and frontend ports.

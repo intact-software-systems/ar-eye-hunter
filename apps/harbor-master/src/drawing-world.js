@@ -47,11 +47,20 @@ export class DrawingWorld {
         const origin = points[0];
         const body = this.world.createDynamicBody({ position: Vec2(origin), bullet: true, angularDamping: 0.09 });
         const radius = boardSize.strokeRadius;
+        const vertices = new Set();
+        const segments = new Map();
+        let previousKey;
+        let densityChanged = false;
         for (let i = 0; i < points.length; i++) {
             const point = points[i];
             const local = Vec2(point.x - origin.x, point.y - origin.y);
-            body.createFixture(Circle(local, radius), { density: points.length === 1 ? 3 : 0, friction: 0.7 });
+            const key = point.x + ',' + point.y;
+            if (!vertices.has(key)) {
+                body.createFixture(Circle(local, radius), { density: points.length === 1 ? 3 : 0, friction: 0.7 });
+                vertices.add(key);
+            }
             if (i === 0) {
+                previousKey = key;
                 continue;
             }
             const previous = points[i - 1];
@@ -59,10 +68,23 @@ export class DrawingWorld {
             const dy = point.y - previous.y;
             const length = Math.hypot(dx, dy);
             if (length > 0.001) {
-                const middle = Vec2(local.x - dx / 2, local.y - dy / 2);
-                body.createFixture(Box(length / 2, radius, middle, Math.atan2(dy, dx)), { density: 3, friction: 0.7, restitution: 0.06 });
+                const segment = previousKey < key ? previousKey + '/' + key : key + '/' + previousKey;
+                const existing = segments.get(segment);
+                if (existing) {
+                    // Retracing loads the same piece of ink. One contact surface
+                    // carries the combined mass, including a pass in reverse.
+                    existing.setDensity(existing.getDensity() + 3);
+                    densityChanged = true;
+                } else {
+                    const middle = Vec2(local.x - dx / 2, local.y - dy / 2);
+                    const fixture = body.createFixture(Box(length / 2, radius, middle, Math.atan2(dy, dx)),
+                        { density: 3, friction: 0.7, restitution: 0.06 });
+                    segments.set(segment, fixture);
+                }
             }
+            previousKey = key;
         }
+        if (densityChanged) body.resetMassData();
         return body;
     }
 

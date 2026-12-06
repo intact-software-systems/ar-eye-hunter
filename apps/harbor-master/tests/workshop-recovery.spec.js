@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSharedPoses } from './expect-shared-poses.js';
 
 const workshopTest = test.extend({
     player: async ({ browser }, use) => {
@@ -105,12 +106,20 @@ workshopTest('the host finishes a frozen drop offline and a mid-drop reload reop
         await expect(guest.locator('#phase')).toHaveText('Under way', { timeout: 20000 });
     };
     await ready();
+    const frozenAttempt = () => host.evaluate(() => {
+        const room = new URLSearchParams(location.hash.slice(1)).get('room');
+        const { state } = JSON.parse(localStorage.getItem('dropworks.v2.' + room));
+        return { epoch: state.epoch, sequence: state.frozenSequence };
+    });
+    const original = await frozenAttempt();
     await host.context().setOffline(true);
     await expect(guest.locator('#room-status')).toContainText(/waiting for.*host/i, { timeout: 20000 });
     await expect(host.locator('#outcome')).toBeVisible({ timeout: 60000 });
     const finished = await host.locator('#outcome').innerText();
     await host.context().setOffline(false);
     await expect(guest.locator('#outcome')).toHaveText(finished, { timeout: 25000 });
+    await expectSharedPoses(host, [guest]);
+    expect(await frozenAttempt()).toEqual(original);
     await host.getByRole('button', { name: 'Edit & retry' }).click();
     await expect(guest.locator('#phase')).toHaveText('Drawing');
     await ready();

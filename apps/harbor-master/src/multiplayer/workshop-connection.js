@@ -16,6 +16,7 @@ export class WorkshopConnection {
         this.peersWithLiveReceiver = new Set();
         this.lastPreview = new Map();
         this.members = new Set();
+        this.incompatiblePeers = new Set();
         this.joins = new Map();
         this.previewNumber = Math.floor((performance.timeOrigin + performance.now()) * 1000);
         this.sequence = this.previewNumber;
@@ -192,6 +193,9 @@ export class WorkshopConnection {
         const seats = this.session.snapshot()?.activeSessions ?? [];
         const active = seats.map(s => s.sessionId);
         for (const id of this.members) if (!active.includes(id)) this.members.delete(id);
+        for (const id of this.incompatiblePeers) {
+            if (!active.includes(id)) { this.incompatiblePeers.delete(id); this.render(false); }
+        }
         if (active.includes(this.own)) this.members.add(this.own);
         const players = [...this.members].sort();
         const previous = this.round.state.players;
@@ -218,13 +222,15 @@ export class WorkshopConnection {
         this.round.freeze(this.drawing.state);
     }
 
-    send(packet) {
+    send(packet, recipientPeerIds) {
         if (packet.type === 'preview' || packet.type === 'motion') {
             const frame = { ...packet, protocol, roomRef: this.session.roomRef };
             if (frame.type === 'preview') frame.number = ++this.previewNumber;
             void this.sendLive(frame).catch(() => {});
         } else {
-            void this.channel.sendWs({ ...packet, protocol, liveRtc: true }, packet.type === 'pulse' ? liveDelivery : {}).catch(() => {});
+            const delivery = packet.type === 'pulse' ? liveDelivery : {};
+            void this.channel.sendWs({ ...packet, protocol, liveRtc: true },
+                recipientPeerIds ? { ...delivery, recipientPeerIds } : delivery).catch(() => {});
         }
     }
 
@@ -263,7 +269,13 @@ export class WorkshopConnection {
         if (!seat) return;
         if (packet.protocol !== protocol) {
             if (!this.isHost && sender === this.hostId) this.notify.incompatible();
-            else if (this.isHost && packet.type === 'hello') this.send({ type: 'incompatible', recipient: sender });
+            else if (this.isHost && packet.type === 'hello') {
+                this.send({ type: 'incompatible', recipient: sender }, [sender]);
+                this.incompatiblePeers.add(sender);
+                this.members.delete(sender);
+                this.joins.delete(sender);
+                this.render(false);
+            }
             return;
         }
         if (packet.type === 'incompatible' && packet.recipient === this.own && sender === this.hostId) {
@@ -281,6 +293,7 @@ export class WorkshopConnection {
         }
         if (this.isHost) {
             if (packet.type === 'hello') this.enqueue(async () => {
+                this.incompatiblePeers.delete(sender);
                 if (packet.epoch === this.drawingAttempt && Number.isSafeInteger(packet.join)) {
                     const previous = this.joins.get(sender);
                     if (previous > packet.join) return;
@@ -295,8 +308,8 @@ export class WorkshopConnection {
                     if (packet.sequence > this.drawing.state.sequence) await this.drawing.refresh();
                     await this.reconcileRoster();
                 }
-                if (packet.revision !== this.round.state.revision) this.broadcast();
-                else this.send({ type: 'pulse', epoch: this.drawingAttempt, revision: packet.revision, sequence: this.drawing.state.sequence });
+                if (packet.revision !== this.round.state.revision) this.broadcast([sender]);
+                else this.send({ type: 'pulse', epoch: this.drawingAttempt, revision: packet.revision, sequence: this.drawing.state.sequence }, [sender]);
             });
             if (packet.type === 'action') this.enqueue(() => {
                 if (this.joins.get(sender) === packet.command?.join) return this.accept(sender, packet.command);
@@ -455,9 +468,10 @@ export class WorkshopConnection {
         this.notify.state(this.state, changed);
     }
 
-    broadcast() {
+    broadcast(recipients = [...this.members].filter(peer => peer !== this.own)) {
+        if (!recipients.length) return;
         this.send({ type: 'state', state: this.round.state, joins: Object.fromEntries(this.joins), sequence: this.drawing.state.sequence,
-            motion: this.motion, frameNumber: this.frameNumber });
+            motion: this.motion, frameNumber: this.frameNumber }, recipients);
     }
 
     save() {

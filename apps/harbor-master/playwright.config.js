@@ -1,8 +1,9 @@
 import { defineConfig } from '@playwright/test';
 
 const remote = process.env.DROPWORKS_TEST_ORIGIN;
-const origin = 'http://127.0.0.1:4276';
-const apiPort = '18186';
+const frontendPort = Number(process.env.DROPWORKS_TEST_PORT || 4276);
+const origin = 'http://127.0.0.1:' + frontendPort;
+const apiPort = process.env.DROPWORKS_TEST_API_PORT || '18186';
 const upstream = 'http://127.0.0.1:' + apiPort;
 
 export default defineConfig({
@@ -19,7 +20,7 @@ export default defineConfig({
         env: { DROPWORKS_PUBLIC_ORIGIN: origin, DROPWORKS_API_PORT: apiPort },
         url: upstream + '/api/config'
     }, {
-        command: 'npm run build && vite preview --host 127.0.0.1 --port 4276 --strictPort',
+        command: 'npm run build && vite preview --host 127.0.0.1 --port ' + frontendPort + ' --strictPort',
         env: { DROPWORKS_API_TARGET: upstream },
         url: origin
     }]

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 
 import { simplifyStroke } from '../src/drawing-world.js';
 import { HarborPhysics } from '../src/harbor-physics.js';
@@ -29,4 +29,16 @@ test('a hoop retains its hole and hangs on the exposed bridge peg', () => {
     }
     assert.ok(simulation.bridge.getAngle() > 0.3);
     assert.ok(simulation.ink[0].getWorldCenter().y > 1);
+});
+
+test('retracing the same line adds ink mass without multiplying its ground contacts', () => {
+    const left = { x: 12, y: .075 };
+    const right = { x: 13, y: .075 };
+    const single = new HarborPhysics([{ points: [left, right] }]);
+    const retraced = new HarborPhysics([{ points: [left, right, left, right] }]);
+    assert.ok(Math.abs(retraced.ink[0].getMass() - 3 * single.ink[0].getMass()) < 1e-8);
+    assert.ok(Math.abs(retraced.ink[0].getInertia() - 3 * single.ink[0].getInertia()) < 1e-8);
+    single.step();
+    retraced.step();
+    assert.equal(retraced.world.getContactCount(), single.world.getContactCount());
 });

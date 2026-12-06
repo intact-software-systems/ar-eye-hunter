@@ -52,6 +52,7 @@ function start() {
     const peerPreviews = new Map();
     let waiting = false;
     let drawingProblem;
+    let pendingInk;
     const roomStatus = document.querySelector('#room-status');
     const startRoom = document.querySelector('#multiplayer');
     const leaveRoom = document.querySelector('#leave-room');
@@ -176,9 +177,15 @@ function start() {
     function preview() {
         ctx.resetTransform();
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        if (draft.length || peerPreviews.size) {
+        if (draft.length || pendingInk || peerPreviews.size) {
             ctx.setTransform(canvas.width / boardSize.width, 0, 0, -canvas.height / boardSize.height, 0, canvas.height);
             for (const { stroke } of peerPreviews.values()) paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
+            if (pendingInk) {
+                ctx.save();
+                ctx.globalAlpha = .6;
+                paintStroke(ctx, pendingInk.points, pendingInk.style, boardSize.strokeRadius);
+                ctx.restore();
+            }
             if (draft.length) paintStroke(ctx, draft, style, boardSize.strokeRadius);
         }
     }
@@ -227,11 +234,21 @@ function start() {
         if (event.type === 'pointerup' && canDraw()) {
             move(event);
             const points = simplifyStroke(draft);
-            if (workshop) void workshop.endStroke(packStroke(points, style));
-            else strokes.push({ style, points });
-            status.textContent = 'Add another stroke, or drop them all together.';
-        }
-        else if (workshop) void workshop.endStroke(null);
+            if (workshop) {
+                const stroke = { points, style, strokeId: workshop.pending?.strokeId };
+                pendingInk = stroke;
+                status.textContent = 'Confirming your shape…';
+                void workshop.endStroke(packStroke(points, style)).finally(() => {
+                    if (pendingInk !== stroke) return;
+                    pendingInk = undefined;
+                    preview();
+                    if (!waiting && workshop.state) applyRound(workshop.state, true);
+                });
+            } else {
+                strokes.push({ style, points });
+                status.textContent = 'Add another stroke, or drop them all together.';
+            }
+        } else if (workshop) void workshop.endStroke(null);
         if (workshop) workshop.send({ type: 'preview', epoch: onlineEpoch, stroke: null });
         pointer = null;
         draft = [];
@@ -248,6 +265,12 @@ function start() {
         while (accumulated >= fixedStep && !simulation.result) {
             simulation.step();
             accumulated -= fixedStep;
+            // Let pointer events and room acknowledgements run between expensive
+            // physics steps. The host still advances the same fixed simulation.
+            if (performance.now() - now >= 1000 / 60) {
+                accumulated = 0;
+                break;
+            }
         }
         scene.draw(simulation);
         if (workshop && (now - lastSent >= 85 || simulation.result)) {
@@ -264,9 +287,25 @@ function start() {
         status.textContent = 'Edit to keep your drawings and try again.';
     }
 
+    async function changeWorkshopAttempt(kind, fields) {
+        if (workshop.pending || !workshop.connected) return;
+        const running = simulation;
+        if (running) cancelAnimationFrame(animation);
+        try {
+            await workshop.act(kind, fields);
+        } finally {
+            if (running && simulation === running && !running.result) {
+                lastFrame = performance.now();
+                accumulated = 0;
+                animation = requestAnimationFrame(frame);
+            }
+        }
+    }
+
     function toggleDrop() {
         if (workshop) {
-            workshop.act(workshop.state?.mode === 'drawing' ? 'ready' : 'edit');
+            if (workshop.state?.mode === 'drawing') void workshop.act('ready');
+            else void changeWorkshopAttempt('edit');
             return;
         }
         cancelAnimationFrame(animation);
@@ -384,14 +423,14 @@ function start() {
         const entropy = crypto.getRandomValues(new Uint32Array(1))[0];
         const result = workshop ? workshop.state?.result : simulation?.result;
         const board = surpriseBoard(challengeSelect.value, entropy, result);
-        if (workshop) workshop.act('board', { board });
+        if (workshop) void changeWorkshopAttempt('board', { board });
         else {
             drafts.delete(board);
             selectChallenge(board);
         }
     }, listen);
     challengeSelect.addEventListener('change', () => {
-        if (workshop) workshop.act('board', { board: challengeSelect.value });
+        if (workshop) void changeWorkshopAttempt('board', { board: challengeSelect.value });
         else selectChallenge();
     }, listen);
     selectChallenge();
@@ -399,8 +438,10 @@ function start() {
         const recovered = waiting;
         waiting = false;
         roomStatus.textContent = state.players.length + '/4 players · ' + state.ready.length + ' ready' + (workshop.isHost ? ' · You host' : '') + (localOnly ? ' · This computer only' : '');
+        if (workshop.isHost && workshop.incompatiblePeers.size) roomStatus.textContent += ' · Ask the player with an older version to reload.';
         if (!changed && !recovered) return;
         if (onlineEpoch !== state.epoch || onlineMode !== state.mode) {
+            pendingInk = undefined;
             remoteMotion = null;
             for (const { expiry } of peerPreviews.values()) clearTimeout(expiry);
             peerPreviews.clear();
@@ -410,6 +451,11 @@ function start() {
                 selectChallenge(state.board);
                 inkSignature = undefined;
             }
+        }
+        if (pendingInk && state.strokes.some(stroke => stroke.strokeId === pendingInk.strokeId)) {
+            pendingInk = undefined;
+            drawingProblem = undefined;
+            preview();
         }
         const signature = JSON.stringify(state.strokes);
         const changedInk = signature !== inkSignature;
@@ -430,7 +476,7 @@ function start() {
             outcome.textContent = challenge.results[state.result];
             if (workshop.isHost && !simulation) remoteMotion = workshop.motion;
         }
-        status.textContent = state.mode === 'drawing' ? (drawingProblem || 'Draw anywhere. The shapes drop when everyone is ready.')
+        status.textContent = state.mode === 'drawing' ? (drawingProblem || (pendingInk ? 'Confirming your shape…' : 'Draw anywhere. The shapes drop when everyone is ready.'))
             : state.mode === 'running' ? 'The host is running the shared drop.' : 'The host can reopen the board to try again.';
         refresh(changedInk);
     }
@@ -449,14 +495,14 @@ function start() {
             workshop = new WorkshopConnection(admission, challengeSelect.value, strokes.map(s => packStroke(s.points, s.style)), {
                 state: applyRound,
                 problem: message => {
-                    drawingProblem = message;
+                    drawingProblem = pendingInk ? 'Shape not confirmed. ' + message : message;
                     if (/board full/i.test(message)) {
                         pointer = null;
                         draft = [];
                         preview();
                         workshop.send({ type: 'preview', epoch: onlineEpoch, stroke: null });
                     }
-                    status.textContent = message;
+                    status.textContent = drawingProblem;
                     refresh(false);
                 },
                 incompatible: () => {
@@ -476,6 +522,10 @@ function start() {
                 motion: motion => { remoteMotion = motion; renderBoard(); },
                 waiting: () => {
                     waiting = true;
+                    if (pendingInk) {
+                        drawingProblem = 'Drawing interrupted. Checking the board for your shape.';
+                        status.textContent = drawingProblem;
+                    }
                     pointer = null;
                     draft = [];
                     preview();

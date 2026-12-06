@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectSharedPoses } from './expect-shared-poses.js';
 
 test('four guest devices draw, release one shared drop, and reopen the board', async ({ browser, baseURL }) => {
     test.setTimeout(125000);
@@ -73,23 +74,7 @@ test('four guest devices draw, release one shared drop, and reopen the board', a
         for (const page of players) await expect(page.locator('#outcome')).toBeVisible({ timeout: 50000 });
         const result = await host.locator('#outcome').textContent();
         for (const page of players.slice(1)) await expect(page.locator('#outcome')).toHaveText(result);
-        // Isolate the WebGL geometry from browser-specific JPEG compositing.
-        const screenshot = { style: '.backdrop, .paper, .phase, #outcome, #drawing { visibility: hidden !important } .board { background: white !important }' };
-        const hostFrame = await host.locator('#scene').screenshot(screenshot);
-        for (const page of players.slice(1)) {
-            const guestFrame = await page.locator('#scene').screenshot(screenshot);
-            const difference = await page.evaluate(async frames => {
-                const [host, guest] = await Promise.all(frames.map(async frame => {
-                    const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + frame)).blob());
-                    const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
-                    ctx.drawImage(image, 0, 0);
-                    return ctx.getImageData(0, 0, image.width, image.height);
-                }));
-                if (host.width !== guest.width || host.height !== guest.height) return Infinity;
-                return host.data.reduce((max, value, i) => Math.max(max, Math.abs(value - guest.data[i])), 0);
-            }, [hostFrame.toString('base64'), guestFrame.toString('base64')]);
-            expect(difference).toBeLessThanOrEqual(2);
-        }
+        await expectSharedPoses(host, players.slice(1));
         await players[1].reload();
         await players[1].locator('#multiplayer').click();
         await expect(players[1].locator('#outcome')).toHaveText(result, { timeout: 18000 });

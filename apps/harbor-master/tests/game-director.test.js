@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { resolveChallenge } from '../src/challenges.js';
 import { directedLayout, surpriseBoard } from '../src/game-director.js';
 import { WorkshopRound } from '../src/multiplayer/workshop-round.js';

@@ -74,7 +74,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ['ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments']
+        lane: ['dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments']
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
@@ -94,6 +94,10 @@ jobs:
 
       - name: Record room journey source
         run: echo "RALLAR_ROOM_JOURNEY_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Run Dropworks workshop browser tests
+        if: ${{ matrix.lane == 'dropworks' }}
+        run: npx playwright test --config apps/harbor-master/playwright.config.js --workers=1
 
       - name: Run AR Eye room entry browser tests
         if: ${{ matrix.lane == 'ar-eye' }}
@@ -260,5 +264,6 @@ jobs:
           path: |
             apps/ar-eye-hunter-v1/test-results
             apps/relic-hunters-v1/test-results
+            tmp/harbor-master-playwright
           if-no-files-found: warn
           retention-days: 7

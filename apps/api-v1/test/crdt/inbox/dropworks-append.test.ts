@@ -43,7 +43,7 @@ test('durable drawing append arbitrates competing finishes and records one froze
 });
 
 async function drawingFixture(database: PGliteSql, maximum: number) {
-const roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'test-board' };
+    const roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'test-board' };
     const document: RallarCrdtDocumentRef = { applicationId: 'dropworks', workspaceId: 'default', scope: 'room',
         roomRef, documentId: 'test-board.1', documentType: 'dropworks-drawing-v1' };
     const scope = 'test-drawing-live-authority';
@@ -74,7 +74,17 @@ const roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: '
         assert.equal(computed.outcome, 'write');
         await database.begin(transaction => writePSqlCrdtMutation(transaction, computed));
     }
-    return { roomRef, scope, candidate, append };
+    async function erase(mode: 'destroy-document' | 'redact-payloads') {
+        const command = await createCrdtMutationCommand({ operation: 'erase', mode, reason: 'privacy',
+            document, actor: { actorId: 'admin', principalId: 'admin', sessionId: 'admin', serverId: 'api' },
+            commandId: 'erase', capturedAtEpochMs, expireAtEpochMs: capturedAtEpochMs + 60_000,
+            responseAudience: { kind: 'room', topicId: 'room.crdt', senderSessionId: 'admin', contextId: roomRef.groupId } });
+        const read = await service.read(command);
+        const result = service.compute({ command, read, traceId: 'erase' });
+        assert.equal(result.outcome, 'write');
+        await database.begin(transaction => writePSqlCrdtMutation(transaction, result));
+    }
+    return { roomRef, scope, candidate, append, erase };
 }
 
 test('bounded projection leaves the final slot available to abandon an open reservation at the production quota', async () => {
@@ -106,3 +116,19 @@ test('bounded projection leaves the final slot available to abandon an open rese
         assert.deepEqual(closed.reservations, []);
     });
 }, 120_000);
+
+for (const mode of ['redact-payloads', 'destroy-document'] as const) {
+    test(mode + ' clears private drawing ink and claims atomically and prevents recreation', async () => {
+        await withPGliteSql(async database => {
+            const { append, erase, candidate } = await drawingFixture(database, 10);
+            await append('host', 'activate', { kind: 'activate', attempt: 1, seed: [] });
+            const countPrivateRows = async () => (await database<{ store_key: string }[]>`select store_key from runtime_state_store
+                where store_namespace in ('crdt:append-projection', 'crdt:append-claims')`).length;
+            assert.equal(await countPrivateRows(), 2);
+            await erase(mode);
+            assert.equal(await countPrivateRows(), 0);
+            assert.equal((await candidate('host', 'new-activation', { kind: 'activate', attempt: 1, seed: [] })).outcome, 'rejected');
+            assert.equal(await countPrivateRows(), 0);
+        });
+    });
+}

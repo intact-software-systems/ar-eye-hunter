@@ -1,5 +1,5 @@
 import { crdtCatchUpHttpApi } from '@shared-web/browser/crdt/crdt-catch-up-http-api.ts';
-import { applyCommittedDrawingRecord, drawingEvent, DROPWORKS_DRAWING_TYPE, emptyDrawing } from '@shared/crdt/dropworks-drawing.ts';
+import { applyCommittedDrawingRecord, drawingEvent, DRAWING_UPDATE_BYTES, DROPWORKS_DRAWING_TYPE, emptyDrawing } from '@shared/crdt/dropworks-drawing.ts';
 import { RALLAR_CRDT_PROTOCOL_VERSION, toRallarCrdtDocumentKey } from '@shared/crdt/mod.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort-reason.ts';
@@ -29,7 +29,7 @@ export class WorkshopDrawing {
             transport: 'ws',
             persist: false,
             tabSync: false,
-            policies: [{ documentType: DROPWORKS_DRAWING_TYPE, rollout: 'production', flags: { peerCatchUp: false } }],
+            policies: [{ documentType: DROPWORKS_DRAWING_TYPE, rollout: 'production', quota: { maxUpdateBytes: DRAWING_UPDATE_BYTES }, flags: { peerCatchUp: false } }],
             initialValue: { events: {} }
         });
         const drawing = new WorkshopDrawing(document, crdtCatchUpHttpApi.catchUpDocument, onChange);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { WorkshopRound } from '../src/multiplayer/workshop-round.js';
 
 const drawing = { attempt: 1, sequence: 7, strokes: [{ owner: 'alice' }], reservations: [], frozen: false };
