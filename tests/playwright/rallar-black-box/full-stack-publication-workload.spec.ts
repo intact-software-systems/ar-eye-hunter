@@ -100,6 +100,9 @@ const ONE_ROOM_LATENESS_PARAMETERS: PublicationWorkloadParameters = {
     lateness: { kind: 'measured' }
 };
 
+/** The payload of the per-pose director event AR Eye sent until #1078; the pose-frames point keeps its recipe. */
+const RETIRED_POSE_EVENT_PAYLOAD_BYTES = 1_867;
+
 /**
  * The family has no default, so every value is this proof's own choice. The second point's six agents are the most a
  * recorded 4-CPU run of the headless worker passed with (`docs/github-actions-black-box-headless-runbook.md`), and its
@@ -109,7 +112,7 @@ const ONE_ROOM_LATENESS_PARAMETERS: PublicationWorkloadParameters = {
  * point on the family's granted topic, in a room of five that holds one member of each kind the topic excludes. The
  * three lateness points are the one-room point with its lateness measured: at 500 ms, the cost of the diagnostics beside
  * `one-room`; at the 100 ms cadence; and at 50 ms, above it. The three game-frame points send payloads of the sizes the
- * games' own builders give: an AR Eye pose as its director republishes it, a Relic motion frame, and the AR Eye arena
+ * games' own builders give: the per-pose event AR Eye's director sent until #1078, a Relic motion frame, and the AR Eye arena
  * snapshot of eight players at its once a second. The pose and the motion point take the game's rate as the cadence, 50
  * and 33 ms, and offer above it, 40 and 25 ms apart: a loop sleeps one interval after each send returns, so an offer at
  * the cadence's own interval would leave the lane idle between sends and no boundary would pace a frame. The motion
@@ -117,9 +120,6 @@ const ONE_ROOM_LATENESS_PARAMETERS: PublicationWorkloadParameters = {
  * alone it refused the rest of the 28 a second this cadence admits, in three runs of three. The sizes are the games';
  * the carriage is the family's own live publication, which is not how a game sends a pose or a motion frame.
  */
-/** The payload of the per-pose director event AR Eye sent until #1078; the pose-frames point keeps its recipe. */
-const RETIRED_POSE_EVENT_PAYLOAD_BYTES = 1_867;
-
 const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
     {
         name: 'one-room',
