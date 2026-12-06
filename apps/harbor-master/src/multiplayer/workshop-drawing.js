@@ -49,8 +49,15 @@ export class WorkshopDrawing {
         }
     }
 
-    refresh() {
-        return this.#reads.run(this.documentKey, () => this.#readPages());
+    async refresh(minimumSequence = 0) {
+        const joiningEarlierRead = this.#reads.isInFlight(this.documentKey);
+        const latest = await this.#reads.run(this.documentKey, () => this.#readPages());
+        // A room acknowledgement can arrive while HTTP is returning a snapshot
+        // from before that append. Start one fresh read in that specific case.
+        if (joiningEarlierRead && latest.sequence < minimumSequence) {
+            return this.#reads.run(this.documentKey, () => this.#readPages());
+        }
+        return latest;
     }
 
     async #readPages() {

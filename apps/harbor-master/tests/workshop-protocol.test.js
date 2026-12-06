@@ -56,3 +56,51 @@ test('a guest sees the reload prompt when the active host speaks another worksho
     assert.equal(askedToReload, true);
     assert.equal(connection.state, undefined);
 });
+
+test('a reservation acknowledgement waits for its committed sequence when a catch-up read started before the grant', async () => {
+    const host = 'host';
+    const guest = 'guest';
+    let reserve;
+    const session = {
+        roomRef: { groupId: 'catch-up-race' },
+        message: () => ({ sendWs: async packet => { if (packet.type === 'action') reserve = packet.command; } }),
+        realtime: () => ({}),
+        snapshot: () => ({ group: { ownerPrincipalId: host }, activeSessions: [{ sessionId: host, principalId: host }] })
+    };
+    const connection = new WorkshopConnection({ session, own: guest }, 'harbor', [], { state() {}, problem() {}, waiting() {} });
+    const state = { epoch: 1, revision: 1, mode: 'drawing', players: [host, guest], ready: [], seen: {} };
+    const empty = { attempt: 1, sequence: 1, strokes: [], reservations: [] };
+    let olderRead = true;
+    let finished;
+    Object.assign(connection, { connected: true, signal: new AbortController().signal, join: 1, confirmedJoin: 1,
+        drawingAttempt: 1, state, control: state, drawing: {
+            state: empty,
+            async refresh() {
+                if (olderRead) olderRead = false;
+                else this.state = { ...empty, sequence: 2, reservations: [{ strokeId: reserve.strokeId, sessionId: guest }] };
+                return this.state;
+            },
+            async edit(event) { finished = event; }
+        } });
+    connection.beginStroke();
+    const grant = connection.pending.granted;
+    const acknowledgement = { type: 'state', protocol: 2, sequence: 2, joins: { [guest]: 1 },
+        state: { ...state, revision: 2, seen: { [guest]: reserve.seq } } };
+    connection.receive({ ...acknowledgement, sequence: 1.5 }, host);
+    connection.receive(acknowledgement, host);
+    await connection.serial;
+    assert.equal(connection.control.revision, 1, 'the heartbeat must still request the unhydrated revision');
+    connection.receive(acknowledgement, host);
+    await grant;
+    await connection.endStroke({ style: 'pencil', packed: [120, 130] });
+    assert.deepEqual(finished, { kind: 'finish', attempt: 1, strokeId: reserve.strokeId, style: 'pencil', packed: [120, 130] });
+
+    connection.beginStroke();
+    const interrupted = connection.pending.granted;
+    const lastConfirmedHost = connection.lastHost;
+    connection.receive({ ...acknowledgement, sequence: 30, state: { ...state, revision: 3, seen: { [guest]: reserve.seq } } }, host);
+    await connection.serial;
+    assert.equal(connection.lastHost, lastConfirmedHost, 'an unreachable sequence cannot keep a stalled host live');
+    connection.pause();
+    await assert.rejects(interrupted, /interrupted/);
+});

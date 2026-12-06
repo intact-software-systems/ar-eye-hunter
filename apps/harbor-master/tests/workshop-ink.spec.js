@@ -15,21 +15,23 @@ test('a lifted brush stays visible and pending until the committed ink reaches t
         await held;
         await route.continue();
     });
-    const visibleBrush = () => canvas.evaluate(element => {
-        const rgba = element.getContext('2d').getImageData(0, 0, element.width, element.height).data;
-        return rgba.some((value, index) => index % 4 === 3 && value > 0);
+    const brushAlpha = () => canvas.evaluate(element => {
+        const x = Math.round(element.width * 5 / 12);
+        const y = Math.round(element.height / 3);
+        return element.getContext('2d').getImageData(x, y, 1, 1).data[3];
     });
     try {
         await page.mouse.up();
         await expect(page.locator('#status')).toContainText(/confirming/i);
-        await expect.poll(visibleBrush).toBe(true);
+        await expect(canvas).toHaveCSS('opacity', '1');
+        await expect.poll(brushAlpha).toBeGreaterThan(0);
         await expect(page.locator('#count')).toHaveText('0 shapes');
         await expect(page.locator('#drop')).toBeDisabled();
     } finally {
         resume();
     }
     await expect(page.locator('#count')).toHaveText('1 shape', { timeout: 20000 });
-    await expect.poll(visibleBrush).toBe(false);
+    await expect(canvas).toHaveCSS('opacity', '0');
     await expect(page.locator('#drop')).toBeEnabled();
 });
 

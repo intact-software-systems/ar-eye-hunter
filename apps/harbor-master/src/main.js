@@ -175,19 +175,22 @@ function start() {
     }
 
     function preview() {
+        const hasPreview = draft.length > 0 || pendingInk !== undefined || peerPreviews.size > 0;
+        // An empty overlay still accepts input, but its canvas never covers committed ink.
+        canvas.style.opacity = hasPreview ? '1' : '0';
         ctx.resetTransform();
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        if (draft.length || pendingInk || peerPreviews.size) {
-            ctx.setTransform(canvas.width / boardSize.width, 0, 0, -canvas.height / boardSize.height, 0, canvas.height);
-            for (const { stroke } of peerPreviews.values()) paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
-            if (pendingInk) {
-                ctx.save();
-                ctx.globalAlpha = .6;
-                paintStroke(ctx, pendingInk.points, pendingInk.style, boardSize.strokeRadius);
-                ctx.restore();
-            }
-            if (draft.length) paintStroke(ctx, draft, style, boardSize.strokeRadius);
+        if (!hasPreview) return;
+
+        ctx.setTransform(canvas.width / boardSize.width, 0, 0, -canvas.height / boardSize.height, 0, canvas.height);
+        for (const { stroke } of peerPreviews.values()) paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
+        if (pendingInk) {
+            ctx.save();
+            ctx.globalAlpha = .6;
+            paintStroke(ctx, pendingInk.points, pendingInk.style, boardSize.strokeRadius);
+            ctx.restore();
         }
+        if (draft.length) paintStroke(ctx, draft, style, boardSize.strokeRadius);
     }
 
     function begin(event) {

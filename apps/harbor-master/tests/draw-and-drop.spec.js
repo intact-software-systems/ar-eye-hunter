@@ -27,9 +27,10 @@ test('a hand-drawn weight opens the bridge and can be edited and mixed with anot
     expect(errors).toEqual([]);
 });
 
-test('a touch player can draw, drop, change scenery and retry on a small screen', async ({ browser }) => {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-    await page.goto('http://127.0.0.1:4176');
+test('a touch player can draw, drop, change scenery and retry on a small screen', async ({ browser, baseURL }) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+        ignoreHTTPSErrors: process.env.DROPWORKS_TEST_SELF_SIGNED === '1' });
+    await page.goto(baseURL);
     await page.getByLabel('Scenery').selectOption('print');
     await page.getByRole('button', { name: 'Chalk' }).tap();
     const board = await page.locator('#drawing').boundingBox();

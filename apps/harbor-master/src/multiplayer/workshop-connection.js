@@ -305,7 +305,9 @@ export class WorkshopConnection {
                         this.round.state.revision++;
                     }
                     this.members.add(sender);
-                    if (packet.sequence > this.drawing.state.sequence) await this.drawing.refresh();
+                    if (Number.isSafeInteger(packet.sequence) && packet.sequence > this.drawing.state.sequence) {
+                        await this.drawing.refresh(packet.sequence);
+                    }
                     await this.reconcileRoster();
                 }
                 if (packet.revision !== this.round.state.revision) this.broadcast([sender]);
@@ -317,21 +319,24 @@ export class WorkshopConnection {
             return;
         }
         if (sender !== this.hostId) return;
-        this.lastHost = performance.now();
         if (packet.type === 'state' || packet.type === 'pulse') this.enqueue(() => this.applyPacket(packet));
         else if (packet.type === 'motion' && this.state?.mode === 'running' && packet.epoch === this.state.epoch &&
             packet.number > this.frameNumber) {
+            this.lastHost = performance.now();
             this.frameNumber = packet.number;
             this.notify.motion(packet.motion);
         }
     }
 
     async applyPacket(packet) {
-        if (!this.connected) return;
+        if (!this.connected || !Number.isSafeInteger(packet.sequence) || packet.sequence < 1) return;
         if (packet.type === 'pulse') {
             if (this.control?.revision !== packet.revision || packet.epoch !== this.drawingAttempt) return;
-            if (packet.sequence > this.drawing.state.sequence) await this.drawing.refresh();
-            this.render(false);
+            if (packet.sequence > this.drawing.state.sequence) await this.drawing.refresh(packet.sequence);
+            if (this.connected && this.drawing.state.sequence >= packet.sequence) {
+                this.lastHost = performance.now();
+                this.render(false);
+            }
             return;
         }
         const next = packet.state;
@@ -340,9 +345,11 @@ export class WorkshopConnection {
         if (newAttempt) {
             await this.openDrawing(next.epoch);
             this.frameNumber = 0;
-        } else if (packet.sequence > this.drawing.state.sequence) await this.drawing.refresh();
-        if (this.drawing.state.attempt !== next.epoch ||
+        }
+        if (packet.sequence > this.drawing.state.sequence) await this.drawing.refresh(packet.sequence);
+        if (!this.connected || this.drawing.state.sequence < packet.sequence || this.drawing.state.attempt !== next.epoch ||
             (next.mode !== 'drawing' && (!this.drawing.state.frozen || this.drawing.state.sequence !== next.frozenSequence))) return;
+        this.lastHost = performance.now();
         this.control = next;
         this.confirmedJoin = packet.joins?.[this.own];
         this.settleCommands();
@@ -363,7 +370,11 @@ export class WorkshopConnection {
         }
         const seat = this.session.snapshot()?.activeSessions.find(s => s.sessionId === sender);
         if (!seat || !this.connected) return;
-        state.seen[sender] = command.seq;
+        if (command.sequence !== undefined) {
+            if (!Number.isSafeInteger(command.sequence) || command.sequence < 1) return;
+            if (command.sequence > this.drawing.state.sequence) await this.drawing.refresh(command.sequence);
+            if (!this.connected || command.sequence > this.drawing.state.sequence) return;
+        }
         try {
             if (command.kind === 'reserve' && state.mode === 'drawing' && !state.ready.includes(sender)) {
                 const drawing = this.drawing.state;
@@ -374,7 +385,6 @@ export class WorkshopConnection {
                 r.strokeId === command.strokeId && r.sessionId === sender)) {
                 await this.edit({ kind: 'release', strokeId: command.strokeId });
             } else if (command.kind === 'ready' && typeof command.ready === 'boolean') {
-                await this.drawing.refresh();
                 this.round.vote(sender, command.ready, command.sequence, this.drawing.state);
                 await this.freezeIfReady();
             } else {
@@ -382,27 +392,31 @@ export class WorkshopConnection {
                 if (transition) await this.nextAttempt(transition);
             }
         } finally {
+            state.seen[sender] = command.seq;
             this.publish();
         }
     }
 
     request(kind, fields) {
-        if (!this.connected || !this.state?.players.includes(this.own)) return Promise.reject(new Error('Waiting for host'));
-        const command = { kind, ...fields, seq: ++this.sequence, join: this.join, epoch: this.state.epoch };
+        if (!this.connected || !this.state?.players.includes(this.own) || this.drawing?.state.attempt !== this.state.epoch) {
+            return Promise.reject(new Error('Waiting for host'));
+        }
+        const command = { kind, ...fields, sequence: this.drawing.state.sequence, seq: ++this.sequence, join: this.join, epoch: this.state.epoch };
         if (this.isHost) return this.enqueue(() => this.accept(this.own, command));
         const pending = new Promise((resolve, reject) => this.commands.set(command.seq, { command, resolve, reject }));
-        this.flush();
+        if (this.commands.size === 1) this.flush();
         return pending;
     }
 
     settleCommands() {
+        const first = this.commands.keys().next().value;
         for (const [seq, request] of this.commands) {
             if (request.command.epoch !== this.control.epoch) request.reject(new Error('Attempt changed'));
-            else if (seq <= (this.control.seen[this.own] ?? 0)) request.resolve();
+            else if (this.confirmedJoin === this.join && seq <= (this.control.seen[this.own] ?? 0)) request.resolve();
             else continue;
             this.commands.delete(seq);
         }
-        this.flush();
+        if (first !== undefined && !this.commands.has(first)) this.flush();
     }
 
     flush() {
@@ -451,7 +465,7 @@ export class WorkshopConnection {
                 const latest = this.drawing.state.strokes.findLast(s => s.owner === this.principalId);
                 if (latest) await this.edit({ kind, strokeId: latest.strokeId });
             } else if (kind === 'ready') {
-                await this.request(kind, { ready: !this.control.ready.includes(this.own), sequence: this.drawing.state.sequence });
+                await this.request(kind, { ready: !this.control.ready.includes(this.own) });
             } else await this.request(kind, fields);
         } catch (error) {
             this.notify.problem(error.message);
@@ -470,7 +484,8 @@ export class WorkshopConnection {
 
     broadcast(recipients = [...this.members].filter(peer => peer !== this.own)) {
         if (!recipients.length) return;
-        this.send({ type: 'state', state: this.round.state, joins: Object.fromEntries(this.joins), sequence: this.drawing.state.sequence,
+        const state = this.round.state;
+        this.send({ type: 'state', state: { ...state, seen: { ...state.seen } }, joins: Object.fromEntries(this.joins), sequence: this.drawing.state.sequence,
             motion: this.motion, frameNumber: this.frameNumber }, recipients);
     }
 

@@ -73,3 +73,22 @@ test('local admission alone cannot confirm an edit that the server rejects', asy
         await drawing.close();
     }
 });
+
+test('an append hint arriving during a read catches up past the older response', async () => {
+    const beforeGrant = Promise.withResolvers();
+    const drawing = new WorkshopDrawing(documentPort(), async () => {
+        if (!drawing.state.sequence) return beforeGrant.promise;
+        const records = [record(2, 'grant', { kind: 'reserve', attempt: 1, ...seat, strokeId: 'ramp' })];
+        return { document: ref, page: { records, hasMore: false } };
+    }, () => {});
+    try {
+        const openRead = drawing.refresh();
+        const acknowledged = drawing.refresh(2);
+        beforeGrant.resolve({ document: ref, page: { hasMore: false,
+            records: [record(1, 'start', { kind: 'activate', attempt: 1, seed: [] })] } });
+        await openRead;
+        assert.equal((await acknowledged).reservations[0].strokeId, 'ramp');
+    } finally {
+        await drawing.close();
+    }
+});

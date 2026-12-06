@@ -56,6 +56,16 @@ test('four guest devices draw, release one shared drop, and reopen the board', a
         await expect(host.locator('#count')).toHaveText('1 shape');
         await players[1].locator('#undo').click();
         await expect(host.locator('#count')).toHaveText('0 shapes');
+        // Let a catch-up read overlap newer host acknowledgements, as on a slow phone.
+        const cpu = await Promise.all(players.map(page => page.context().newCDPSession(page)));
+        await Promise.all(cpu.map(session => session.send('Emulation.setCPUThrottlingRate', { rate: 3 })));
+        for (const page of players.slice(1)) {
+            await page.route('**/api/crdt/catch-up', async route => {
+                const response = await route.fetch();
+                await new Promise(resolve => setTimeout(resolve, 250));
+                await route.fulfill({ response });
+            });
+        }
         await Promise.all(players.map(async (page, i) => {
             const board = await page.locator('#drawing').boundingBox();
             await page.mouse.move(board.x + board.width * .48, board.y + board.height * .2);
@@ -64,6 +74,9 @@ test('four guest devices draw, release one shared drop, and reopen the board', a
             await page.mouse.up();
         }));
         for (const page of players) await expect(page.locator('#count')).toHaveText('4 shapes');
+        await Promise.all(cpu.map(session => session.send('Emulation.setCPUThrottlingRate', { rate: 1 })));
+        await Promise.all(cpu.map(session => session.detach()));
+        for (const page of players.slice(1)) await page.unrouteAll({ behavior: 'wait' });
         await players[2].locator('#undo').click();
         for (const page of players) await expect(page.locator('#count')).toHaveText('3 shapes');
         for (const page of players.slice(0, 3)) await page.locator('#drop').click();
