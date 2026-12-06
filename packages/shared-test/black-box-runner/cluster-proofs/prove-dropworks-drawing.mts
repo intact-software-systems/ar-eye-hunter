@@ -18,7 +18,7 @@ import {
 import { API_CREATE_WS_PATH, toApiWsUrl } from '@shared/websocket/to-api-ws-url.ts';
 
 import { requestJson, requireRecord } from '../topology-replay/api-v1-rtc-topology-proof-api.mts';
-import { ClusterProofSocket } from './cluster-proof-socket.mts';
+import { ClusterProofSocket, waitForProofCondition } from './cluster-proof-socket.mts';
 
 function credentialHeaders(access: RoomGuestAccess): Readonly<Record<string, string>> {
     return { authorization: 'Bearer ' + access.accessToken, 'x-client-id': access.clientId };
@@ -71,6 +71,31 @@ async function activatePresence({ origin, scope, groupPath, access, previousGene
     return current.generationId;
 }
 
+interface DrawingRoomObservation {
+    readonly origin: string;
+    readonly groupPath: string;
+    readonly access: RoomGuestAccess;
+    readonly attempt: number;
+    readonly expectedGenerations: Readonly<Record<string, string>>;
+}
+
+async function waitForDrawingRoom({
+    origin, groupPath, access, attempt, expectedGenerations
+}: DrawingRoomObservation): Promise<void> {
+    // The presence receipt commits the session row. The room exposes its generation only after the summary catches up.
+    await waitForProofCondition(async () => {
+        const snapshot = await requestJson(origin, groupPath, { method: 'GET', headers: credentialHeaders(access) });
+        const group = requireRecord(snapshot.group, 'drawing room');
+        const metadata = requireRecord(group.metadata, 'drawing room metadata');
+        assert.ok(Array.isArray(snapshot.activeSessions));
+        const sessions = snapshot.activeSessions.map(session => requireRecord(session, 'drawing room presence'));
+        return metadata.dropworksDrawingAttempt === attempt && Object.entries(expectedGenerations)
+            .every(([sessionId, generation]) => sessions.some(session =>
+                session.sessionId === sessionId && session.connectionGenerationId === generation
+            ));
+    }, `drawing attempt ${attempt} and the admitted connection generations on the guest API`);
+}
+
 export async function proveDropworksDrawing(hostOrigin: string, guestOrigin: string): Promise<void> {
     const scope = '/api/state/apps/dropworks/workspaces/' + crypto.randomUUID();
     const invitationSecret = randomBytes(32).toString('hex');
@@ -105,11 +130,15 @@ export async function proveDropworksDrawing(hostOrigin: string, guestOrigin: str
     try {
         const guestSocket = await DrawingProofSocket.open(guestOrigin, room, guest);
         try {
-            const [, guestGeneration] = await Promise.all([
+            const [hostGeneration, guestGeneration] = await Promise.all([
                 activatePresence({ origin: hostOrigin, scope, groupPath: path, access: host }),
                 activatePresence({ origin: guestOrigin, scope, groupPath: path, access: guest })
             ]);
             await bindAttempt(1);
+            await waitForDrawingRoom({
+                origin: guestOrigin, groupPath: path, access: guest, attempt: 1,
+                expectedGenerations: { [host.sessionId]: hostGeneration, [guest.sessionId]: guestGeneration }
+            });
             const empty = requireRecord((await catchUp(document)).result, 'empty accepted drawing history');
             assert.deepEqual(requireRecord(empty.page, 'empty history page').records, []);
             const strokeId = crypto.randomUUID();
@@ -157,8 +186,12 @@ export async function proveDropworksDrawing(hostOrigin: string, guestOrigin: str
             if (hostOrigin !== guestOrigin) {
                 const replacement = await DrawingProofSocket.open(hostOrigin, room, guest);
                 try {
-                    await activatePresence({
+                    const replacementGeneration = await activatePresence({
                         origin: hostOrigin, scope, groupPath: path, access: guest, previousGeneration: guestGeneration
+                    });
+                    await waitForDrawingRoom({
+                        origin: guestOrigin, groupPath: path, access: guest, attempt: 2,
+                        expectedGenerations: { [host.sessionId]: hostGeneration, [guest.sessionId]: replacementGeneration }
                     });
                     const observationsBeforeActivate = guestSocket.frames.length;
                     const updateId = await appendDrawingEvent({
