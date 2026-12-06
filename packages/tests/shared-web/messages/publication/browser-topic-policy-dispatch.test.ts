@@ -70,6 +70,7 @@ const SCOPE_POLICY: RallarServerWsTopicPolicy = {
     topics: [
         { topicId: 'room.granted-feed', participation: 'granted', scope: 'room', fanout: 'live-only' },
         { topicId: 'room.scoped-feed', participation: 'members', scope: 'room', fanout: 'live-only' },
+        { topicId: 'app.room-scoped-feed', participation: 'members', scope: 'room', fanout: 'live-only' },
         { topicId: 'app.app-feed', participation: 'members', scope: 'app', fanout: 'live-only' },
         { topicId: 'app.world-feed', participation: 'members', scope: 'world', fanout: 'live-only' },
         { topicId: 'app.plain-feed', participation: 'members', fanout: 'live-only' }
@@ -333,12 +334,16 @@ describe('the send-time decision: the page asks the advertised topic policy befo
     describe.each(LEGS)('a room-scoped topic, starting on $name', (leg) => {
         it('refuses a send that names no room on a topic the server declares room-scoped, as unauthorized, on every carrier, with no hand-over', async () => {
             const fixture = createTopicPolicyDispatchFixture({ policy: SCOPE_POLICY, permissions: undefined });
-            const message = toWorldSend(fixture, 'room.scoped-feed');
+            // A page refuses a world send on a `room.` topic at the call; on an `app.` topic it reaches the dispatch.
+            const topicIds = ['room.scoped-feed', 'app.room-scoped-feed'];
 
             const readRefusalDetails = watchRefusalDetails(fixture);
 
-            expect(await readDispatched(fixture, { message, leg, access: 'members' })).toMatchObject(toRefused('unauthorized'));
-            expect(readRefusalDetails()).toEqual(['A room-scoped topic\'s send names a room.']);
+            for (const topicId of topicIds) {
+                expect(await readDispatched(fixture, { message: toWorldSend(fixture, topicId), leg, access: 'members' }))
+                    .toMatchObject(toRefused('unauthorized'));
+            }
+            expect(readRefusalDetails()).toEqual(topicIds.map(() => 'A room-scoped topic\'s send names a room.'));
             expect(fixture.admitted).toEqual([]);
         });
 

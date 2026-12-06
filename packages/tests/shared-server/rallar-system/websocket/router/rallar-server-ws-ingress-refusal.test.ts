@@ -147,8 +147,8 @@ describe('the WS ingress refusal of a live publication on an outbox topic (D482)
 });
 
 describe('the WS ingress refusal of a send that names no room on a room-scoped topic', () => {
-    // The service refuses as malformed a world send on a `room.` topic id and a room broadcast without a GroupRef, so
-    // neither reaches the router.
+    // The service refuses a world send on a `room.` topic as malformed, and a room broadcast without a GroupRef does not
+    // decode, so neither reaches the router.
     it.each([
         ['a unicast that names no GroupRef on a room. topic', SCOPED_TOPIC_ID, toRoomlessUnicast],
         ['a world send on an app. topic', 'app.scoped', toWorldSend]
