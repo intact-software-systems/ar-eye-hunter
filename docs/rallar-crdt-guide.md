@@ -141,7 +141,8 @@ as it would send it: the serialized update envelope, after encryption where the
 document is encrypted, in UTF-8 bytes. It measures against the smaller of two
 limits. One is the update topic's limit in the topic policy the page read at
 its last connect: the `maxPayloadBytes` the topic declares (16 KiB by default),
-else the router's advertised `maxPayloadBytes`. The page keeps that policy
+else the router's advertised `maxPayloadBytes` when the server carries the
+topic. The page keeps that policy
 through a disconnect and a logout until its next connect reads the policy
 again. The other is the page's own message payload limit
 (`messages.maxPayloadBytes`, 64 KiB by default).

@@ -57,10 +57,11 @@ renderCrdtHealth(health);
 
 Each mutation method answers an `Either`. `Left` is an edit the page refused
 before applying it, because its update is over the update topic's limit (its
-declared limit, else the router's advertised limit) or the page's own: it
-carries `payloadBytes` and `maxPayloadBytes`, and nothing of the edit is kept. An edit made before the page has read any topic
-policy is measured against the page's own limit only; if its send is refused later, it
-stays pending and is listed in `failedPendingUpdates()` with
+declared limit, else the router's advertised limit when the server carries the
+topic) or the page's own: it carries `payloadBytes` and `maxPayloadBytes`, and
+nothing of the edit is kept. An edit made before the page has read any topic
+policy is measured against the page's own limit only; if its send is refused
+later, it stays pending and is listed in `failedPendingUpdates()` with
 `retryable: false`. See
 [A refused update](../../docs/rallar-crdt-guide.md#a-refused-update).
 

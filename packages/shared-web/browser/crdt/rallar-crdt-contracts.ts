@@ -91,9 +91,9 @@ export type RallarCrdtHttpCatchUpClient<TPayload extends RallarCrdtOperationBatc
 
 /**
  * The page refused one local edit before applying it: its update envelope, after encryption, is over the smaller of
- * the update topic's payload limit (its declared limit, else the WS server's advertised limit) and the page's own
- * message payload limit, both counted in UTF-8 bytes of the payload the page would send. The edit never entered the document: nothing is pending, listed failed, stored,
- * or sent.
+ * the update topic's payload limit (its declared limit, else the WS server's advertised limit when the server carries
+ * the topic) and the page's own message payload limit, both counted in UTF-8 bytes of the payload the page would
+ * send. The edit never entered the document: nothing is pending, listed failed, stored, or sent.
  */
 export interface RallarCrdtUpdateRefusal {
     readonly kind: 'refused';

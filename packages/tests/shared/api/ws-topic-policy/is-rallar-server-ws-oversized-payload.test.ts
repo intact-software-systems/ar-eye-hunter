@@ -6,62 +6,26 @@ import type { RallarServerWsTopicDeclarations } from '@shared/api/ws-topic-polic
 
 import { createWorldSend } from './ws-topic-policy-messages.ts';
 
-const TOPICS: readonly RallarServerWsTopicDeclarations.Topic[] = [
-    { topicId: 'room.feed', typeId: 'feed.v1', participation: 'members', maxPayloadBytes: 8 },
-    { topicId: 'room.feed', participation: 'members' },
-    { topicId: 'app.sync', participation: 'members', maxPayloadBytes: 4 }
-];
-
-/** The WS server's own limit, five bytes: above one declared limit and under the other. */
+/**
+ * Which limit binds a message is `resolveRallarServerWsMaxPayloadBytes`'s, tested beside it; this rule adds the byte
+ * count and the refusal of a limit that is not a number.
+ */
 const DECLARATIONS: RallarServerWsTopicDeclarations = {
     defaultFanout: 'live-only',
     allowImplicitUserTopics: true,
-    topics: TOPICS,
+    topics: [{ topicId: 'room.feed', typeId: 'feed.v1', participation: 'members', maxPayloadBytes: 8 }],
     proxyRoutes: [],
     maxPayloadBytes: 5
 };
 
 describe('isRallarServerWsOversizedPayload', () => {
-    it('refuses a payload over the limit of the declaration it meets, counted in UTF-8 bytes of the resource', () => {
-        expect(isOversized(withResource(createWorldSend('room.feed', 'feed.v1'), '123456789'))).toBe(true);
+    it('refuses a payload over the limit it is held to, counted in UTF-8 bytes of the resource', () => {
+        const toFeedSend = (resource: string) => withResource(createWorldSend('room.feed', 'feed.v1'), resource);
+
+        expect(isRallarServerWsOversizedPayload(DECLARATIONS, toFeedSend('123456789'))).toBe(true);
         // Four characters, eight bytes: exactly at the limit.
-        expect(isOversized(withResource(createWorldSend('room.feed', 'feed.v1'), 'éééé'))).toBe(false);
-        expect(isOversized(withResource(createWorldSend('room.feed', 'feed.v1'), 'ééééé'))).toBe(true);
-    });
-
-    it('binds a declared limit whatever the WS server\'s own limit is, larger or smaller', () => {
-        expect(isOversized(withResource(createWorldSend('room.feed', 'feed.v1'), '12345678'))).toBe(false);
-        expect(isOversized(withResource(createWorldSend('app.sync', 'a.v1'), '12345'))).toBe(true);
-    });
-
-    it('binds a declared topic that states no limit by the WS server\'s own', () => {
-        expect(isOversized(withResource(createWorldSend('room.feed', 'other.v1'), '12345'))).toBe(false);
-        expect(isOversized(withResource(createWorldSend('room.feed', 'other.v1'), '123456'))).toBe(true);
-    });
-
-    it('binds an implicit user topic by the WS server\'s own limit', () => {
-        expect(isOversized(withResource(createWorldSend('app.chat', 'chat.v1'), '12345'))).toBe(false);
-        expect(isOversized(withResource(createWorldSend('app.chat', 'chat.v1'), '123456'))).toBe(true);
-    });
-
-    it('never refuses a topic the WS server does not carry, at any size', () => {
-        const declarations = { ...DECLARATIONS, allowImplicitUserTopics: false };
-        const message = withResource(createWorldSend('app.chat', 'chat.v1'), 'x'.repeat(1_024));
-
-        expect(isRallarServerWsOversizedPayload(declarations, message)).toBe(false);
-    });
-
-    it('binds only the type a type-specific declaration names; another type of its topic id gets the WS server\'s own limit', () => {
-        const declarations: RallarServerWsTopicDeclarations = {
-            ...DECLARATIONS,
-            topics: [{ topicId: 'app.typed', typeId: 'capped.v1', participation: 'members', maxPayloadBytes: 8 }]
-        };
-        const sevenBytes = '1234567';
-
-        expect(isRallarServerWsOversizedPayload(declarations, withResource(createWorldSend('app.typed', 'capped.v1'), sevenBytes)))
-            .toBe(false);
-        expect(isRallarServerWsOversizedPayload(declarations, withResource(createWorldSend('app.typed', 'other.v1'), sevenBytes)))
-            .toBe(true);
+        expect(isRallarServerWsOversizedPayload(DECLARATIONS, toFeedSend('éééé'))).toBe(false);
+        expect(isRallarServerWsOversizedPayload(DECLARATIONS, toFeedSend('ééééé'))).toBe(true);
     });
 
     it('refuses every payload under a limit that is not a number', () => {
@@ -70,8 +34,9 @@ describe('isRallarServerWsOversizedPayload', () => {
             topics: [{ topicId: 'app.broken', participation: 'members', maxPayloadBytes: Number.NaN }]
         };
 
-        expect(isRallarServerWsOversizedPayload(declarations, withResource(createWorldSend('app.broken', 'a.v1'), '')))
-            .toBe(true);
+        const broken = withResource(createWorldSend('app.broken', 'a.v1'), '');
+
+        expect(isRallarServerWsOversizedPayload(declarations, broken)).toBe(true);
         expect(
             isRallarServerWsOversizedPayload(
                 { ...DECLARATIONS, maxPayloadBytes: Number.NaN },
@@ -80,10 +45,6 @@ describe('isRallarServerWsOversizedPayload', () => {
         ).toBe(true);
     });
 });
-
-function isOversized(message: ALMessage): boolean {
-    return isRallarServerWsOversizedPayload(DECLARATIONS, message);
-}
 
 function withResource(message: ALMessage, resource: string): ALMessage {
     return { ...message, payload: { ...message.payload, resource } };

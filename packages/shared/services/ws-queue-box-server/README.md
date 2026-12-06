@@ -470,13 +470,15 @@ between the connection gate and the sender gate:
    and the service discards the answer, so this drop is silent too.
 4. **The router's payload limit, per topic.** The router's
    `authorizeBeforeAdmission` refuses a payload over its topic's
-   `maxPayloadBytes`, before the sender gate, and the sender gets a NACK with
-   reason `overloaded`. The router's default,
+   `maxPayloadBytes`, else over the router's own limit on a carried topic that
+   declares none, before the sender gate, and the sender gets a NACK with reason
+   `overloaded`. The router's default limit,
    `RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES` (65,536 bytes, which
-   `AL_MESSAGE_RESOURCE_LIMITS.payloadBytes` is defined from), never fires, since the decoder applies the same figure first; only a
-   topic cap below it refuses here, such as the CRDT update topic's 16 KiB. A
-   server may set the router's own limit lower with its `maxPayloadBytes`
-   option; the router states that limit and each topic's cap in
+   `AL_MESSAGE_RESOURCE_LIMITS.payloadBytes` is defined from), never fires,
+   since the decoder applies the same figure first. Only a limit below it
+   refuses here: a topic's cap, such as the CRDT update topic's 16 KiB, or the
+   router's own limit when a server sets it lower with its `maxPayloadBytes`
+   option. The router states that limit and each topic's cap in
    `wsTopicPolicy`. Rallar Web refuses, at the origin, on every carrier, as
    `oversized`, a send over its topic's declared cap, or over the router's limit
    on a carried topic that declares none.
