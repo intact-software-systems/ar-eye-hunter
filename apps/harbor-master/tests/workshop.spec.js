@@ -66,14 +66,45 @@ test('four guest devices draw, release one shared drop, and reopen the board', a
                 await route.fulfill({ response });
             });
         }
+        await Promise.all(players.map(async page => {
+            await expect(page.locator('#room-status')).toContainText('4/4 players');
+            await expect(page.locator('#count')).toHaveText('0 shapes');
+            await expect(page.locator('#drawing')).toHaveAttribute('aria-disabled', 'false');
+            await expect(page.locator('#drawing')).toHaveAttribute('aria-busy', 'false');
+        }));
+        const observedAppends = new Map();
+        const observeAppend = async response => {
+            if (!response.url().endsWith('/api/crdt/catch-up') || !response.ok()) return;
+            const body = await response.json().catch(() => null);
+            for (const record of body?.result?.page?.records ?? []) {
+                observedAppends.set(record.append.appendSequence, record.update.payload.operations[0].value.kind);
+            }
+        };
+        for (const page of players) page.on('response', observeAppend);
         await Promise.all(players.map(async (page, i) => {
             const board = await page.locator('#drawing').boundingBox();
             await page.mouse.move(board.x + board.width * .48, board.y + board.height * .2);
             await page.mouse.down();
+            await expect(page.locator('#drawing'), 'player ' + (i + 1) + ' admits its pointer')
+                .toHaveAttribute('aria-busy', 'true');
+            expect(await page.locator('#drawing').evaluate(canvas => canvas.hasPointerCapture(1))).toBe(true);
             await page.mouse.move(board.x + board.width * (.5 + .04 * i), board.y + board.height * .25, { steps: 4 });
             await page.mouse.up();
         }));
-        for (const page of players) await expect(page.locator('#count')).toHaveText('4 shapes');
+        try {
+            await expect.poll(() => Promise.all(players.map(page => page.locator('#count').textContent())))
+                .toEqual(Array(4).fill('4 shapes'));
+        } catch (error) {
+            const devices = await Promise.all(players.map(page => page.evaluate(() => ({
+                count: document.querySelector('#count').textContent,
+                status: document.querySelector('#status').textContent,
+                busy: document.querySelector('#drawing').getAttribute('aria-busy')
+            }))));
+            const appends = [...observedAppends].sort(([a], [b]) => a - b);
+            throw new Error(error.message + '\nObserved drawing appends and device states: ' + JSON.stringify({ appends, devices }));
+        } finally {
+            for (const page of players) page.off('response', observeAppend);
+        }
         await Promise.all(cpu.map(session => session.send('Emulation.setCPUThrottlingRate', { rate: 1 })));
         await Promise.all(cpu.map(session => session.detach()));
         for (const page of players.slice(1)) await page.unrouteAll({ behavior: 'wait' });

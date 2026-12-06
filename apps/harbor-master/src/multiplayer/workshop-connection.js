@@ -22,6 +22,7 @@ export class WorkshopConnection {
         this.sequence = this.previewNumber;
         this.frameNumber = 0;
         this.commands = new Map();
+        this.localStrokes = new Set();
         this.serial = Promise.resolve();
         this.cacheKey = 'dropworks.v2.' + this.session.roomRef.groupId;
         if (this.isHost) {
@@ -93,6 +94,7 @@ export class WorkshopConnection {
         this.connected = false;
         this.lastHost = 0;
         this.members.clear();
+        this.discardStrokes();
         this.pending = null;
         for (const request of this.commands.values()) request.reject(new Error('Drawing interrupted'));
         this.commands.clear();
@@ -102,6 +104,7 @@ export class WorkshopConnection {
     reconnect() {
         if (this.recovering) return this.recovering;
         this.recovering = this.enqueue(async () => {
+            this.join = ++this.sequence;
             await this.session.refresh({ signal: this.signal });
             if (this.isHost) {
                 const state = this.round.state;
@@ -131,7 +134,6 @@ export class WorkshopConnection {
                 this.publish();
             } else {
                 if (this.drawing && this.drawingAttempt === this.session.snapshot().group.metadata.dropworksDrawingAttempt) await this.drawing.refresh();
-                this.join = ++this.sequence;
                 this.control = null;
                 this.connected = true;
                 this.hello();
@@ -147,6 +149,7 @@ export class WorkshopConnection {
 
     async openDrawing(attempt) {
         if (this.drawingAttempt === attempt) { await this.drawing.refresh(); return; }
+        this.discardStrokes();
         await this.drawing?.close();
         this.drawing = null;
         this.drawingAttempt = 0;
@@ -424,41 +427,78 @@ export class WorkshopConnection {
         if (request) this.send({ type: 'action', command: request.command });
     }
 
-    beginStroke() {
-        if (this.pending) return;
-        const strokeId = crypto.randomUUID();
-        const granted = this.request('reserve', { strokeId }).then(() => {
-            if (!this.drawing.state.reservations.some(r => r.strokeId === strokeId)) throw new Error('Board full or reservation unavailable');
-        });
-        const stroke = { strokeId, granted, attempt: this.drawingAttempt };
-        this.pending = stroke;
-        granted.catch(error => {
-            if (this.pending === stroke) { this.pending = null; this.render(); this.notify.problem(error.message); }
-        });
+    discardStrokes() {
+        for (const stroke of this.localStrokes) stroke.completion.resolve();
+        this.localStrokes.clear();
+        if (this.pending?.kind === 'stroke') this.pending = null;
     }
 
-    async endStroke(ink) {
-        const stroke = this.pending;
-        if (!stroke?.granted) return;
+    beginStroke() {
+        const previous = this.pending;
+        if (previous && previous.kind !== 'stroke' && previous.kind !== 'undo') return;
+        if (this.localStrokes.size >= 16) {
+            this.notify.problem('16 shapes are already awaiting confirmation. Wait for one to finish.');
+            return;
+        }
+        const attempt = this.drawingAttempt;
+        const join = this.join;
+        const strokeId = crypto.randomUUID();
+        const completion = Promise.withResolvers();
+        const stroke = { kind: 'stroke', strokeId, attempt, join, completion };
+        this.localStrokes.add(stroke);
+        const reserve = async () => {
+            if (!this.localStrokes.has(stroke) || stroke.cancelled) return;
+            if (!this.connected || this.join !== join || this.drawingAttempt !== attempt || this.state?.mode !== 'drawing') {
+                throw new Error('Drawing interrupted');
+            }
+            await this.request('reserve', { strokeId });
+            if (!this.drawing.state.reservations.some(r => r.strokeId === strokeId)) {
+                throw new Error('Board full or reservation unavailable');
+            }
+        };
+        // Capture the gesture now. One seat can hold one reservation, so its
+        // next reservation follows server confirmation of its previous edit.
+        stroke.granted = previous ? previous.completion.promise.then(reserve) : reserve();
+        this.pending = stroke;
+        stroke.granted.catch(error => {
+            if (!this.localStrokes.delete(stroke)) return;
+            if (this.pending === stroke) this.pending = null;
+            completion.resolve();
+            this.render();
+            this.notify.problem(error.message, strokeId);
+        });
+        return stroke;
+    }
+
+    async endStroke(ink, stroke = this.pending) {
+        if (!this.localStrokes.has(stroke)) return;
+        stroke.cancelled = !ink;
         try {
             await stroke.granted;
-            if (stroke.attempt !== this.drawingAttempt) return;
+            if (!this.localStrokes.has(stroke)) return;
+            if (!this.connected || this.join !== stroke.join || this.drawingAttempt !== stroke.attempt) return;
             if (ink) await this.edit({ kind: 'finish', strokeId: stroke.strokeId, ...ink });
-            else await this.request('release', { strokeId: stroke.strokeId });
+            else if (this.drawing.state.reservations.some(r => r.strokeId === stroke.strokeId)) {
+                await this.request('release', { strokeId: stroke.strokeId });
+            }
         } catch (error) {
-            if (this.connected && this.drawingAttempt === stroke.attempt) {
+            if (this.connected && this.join === stroke.join && this.drawingAttempt === stroke.attempt &&
+                this.drawing.state.reservations.some(r => r.strokeId === stroke.strokeId)) {
                 await this.request('release', { strokeId: stroke.strokeId }).catch(() => {});
             }
-            this.notify.problem(error.message);
+            if (this.localStrokes.has(stroke)) this.notify.problem(error.message, stroke.strokeId);
         } finally {
+            this.localStrokes.delete(stroke);
             if (this.pending === stroke) this.pending = null;
+            stroke.completion.resolve();
             this.render();
         }
     }
 
     async act(kind, fields = {}) {
         if (this.pending || !this.state) return;
-        this.pending = { kind };
+        const action = { kind, completion: Promise.withResolvers() };
+        this.pending = action;
         this.render();
         try {
             if (kind === 'undo') {
@@ -470,7 +510,8 @@ export class WorkshopConnection {
         } catch (error) {
             this.notify.problem(error.message);
         } finally {
-            this.pending = null;
+            if (this.pending === action) this.pending = null;
+            action.completion.resolve();
             this.render();
         }
     }

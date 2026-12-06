@@ -104,3 +104,27 @@ test('a reservation acknowledgement waits for its committed sequence when a catc
     connection.pause();
     await assert.rejects(interrupted, /interrupted/);
 });
+
+test('one seat admits up to sixteen local gestures and discards uncommitted work on disconnect', async () => {
+    const messages = [];
+    const problems = [];
+    const session = { roomRef: { groupId: 'offline' }, realtime: () => ({}),
+        message: () => ({ sendWs: async packet => { messages.push(packet.command.kind); } }) };
+    const connection = new WorkshopConnection({ session, own: 'guest' }, 'harbor', [], {
+        problem: message => problems.push(message), waiting() {}, state() {}
+    });
+    Object.assign(connection, { connected: true, drawingAttempt: 1, join: 1,
+        state: { mode: 'drawing', epoch: 1, players: ['guest'] },
+        drawing: { state: { attempt: 1, sequence: 1, reservations: [], strokes: [] } } });
+    const finishes = [];
+    for (let i = 0; i < 16; i++) {
+        const stroke = connection.beginStroke();
+        assert.ok(stroke);
+        finishes.push(connection.endStroke({ style: 'paint', packed: [100, 100] }, stroke));
+    }
+    assert.equal(connection.beginStroke(), undefined);
+    assert.match(problems.at(-1), /16 shapes.*awaiting confirmation/);
+    connection.pause();
+    await Promise.all(finishes);
+    assert.deepEqual(messages, ['reserve'], 'no queued reservation, finish or release may enter a later connection');
+});

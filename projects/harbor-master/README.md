@@ -25,7 +25,7 @@ The director runs locally with zero model downloads or generation API calls. Ral
 
 Choose **Start shared workshop** and send **Copy link** to up to three other players. Each opens the link and chooses **Join shared workshop**. Players can draw anywhere and undo their own last stroke. The host reserves a slot when a player starts drawing. Finished shapes and reservations share a limit of 16. Canceling a stroke or losing the connection frees the reservation.
 
-Choose **Ready to drop** once your ink is confirmed. **Keep drawing** retracts your vote until the host accepts the final vote. The last ready player triggers one drop of the frozen drawing. A departing guest’s finished shapes stay on the board and the connected players can finish the attempt. The host can choose **Edit & retry** to keep the ink, or choose another challenge to start empty.
+You can start your next stroke while the room confirms a previous stroke or Undo. Pending ink stays visible. Choose **Ready to drop** once your ink is confirmed. **Keep drawing** retracts your vote until the host accepts the final vote. The last ready player triggers one drop of the frozen drawing. A departing guest’s finished shapes stay on the board and the connected players can finish the attempt. The host can choose **Edit & retry** to keep the ink, or choose another challenge to start empty.
 
 ### How the devices agree
 

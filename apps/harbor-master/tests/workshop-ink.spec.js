@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('a lifted brush stays visible and pending until the committed ink reaches the drawing', async ({ page }) => {
+test('rapid strokes stay visible and survive a pending finish or undo', async ({ page }) => {
     await page.goto('/');
     await page.locator('#multiplayer').click();
     await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 20000 });
@@ -27,12 +27,46 @@ test('a lifted brush stays visible and pending until the committed ink reaches t
         await expect.poll(brushAlpha).toBeGreaterThan(0);
         await expect(page.locator('#count')).toHaveText('0 shapes');
         await expect(page.locator('#drop')).toBeDisabled();
+        await canvas.click({ position: { x: rect.width * .55, y: rect.height * .45 } });
+        await expect(page.locator('#status')).toContainText('2 shapes');
+        await expect(canvas).toHaveAttribute('aria-busy', 'true');
     } finally {
         resume();
     }
-    await expect(page.locator('#count')).toHaveText('1 shape', { timeout: 20000 });
+    await expect(page.locator('#count')).toHaveText('2 shapes', { timeout: 20000 });
     await expect(canvas).toHaveCSS('opacity', '0');
     await expect(page.locator('#drop')).toBeEnabled();
+
+    await page.unrouteAll({ behavior: 'wait' });
+    const confirmUndo = Promise.withResolvers();
+    const undoCommitted = Promise.withResolvers();
+    const newStrokeCommitted = Promise.withResolvers();
+    await page.route('**/api/crdt/catch-up', async route => {
+        const response = await route.fetch();
+        const records = (await response.json()).result.page.records;
+        for (const record of records) {
+            const event = record.update.payload.operations[0].value;
+            if (event.kind === 'undo') {
+                undoCommitted.resolve();
+                await confirmUndo.promise;
+            }
+            if (event.kind === 'finish' && event.packed[0] > 1000) newStrokeCommitted.resolve();
+        }
+        await route.fulfill({ response });
+    });
+    try {
+        await page.locator('#undo').click();
+        await undoCommitted.promise;
+        await expect(page.locator('#status')).toHaveText('Confirming undo…');
+        await expect(canvas).toHaveAttribute('aria-busy', 'true');
+        await canvas.click({ position: { x: rect.width * .75, y: rect.height * .45 } });
+        await expect(page.locator('#status')).toHaveText('Confirming your shape…');
+    } finally {
+        confirmUndo.resolve();
+    }
+    await newStrokeCommitted.promise;
+    await expect(canvas).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#count')).toHaveText('2 shapes');
 });
 
 test('sixteen full-length strokes survive initial activation, freeze, retry and reload', async ({ page }) => {

@@ -52,7 +52,8 @@ function start() {
     const peerPreviews = new Map();
     let waiting = false;
     let drawingProblem;
-    let pendingInk;
+    const pendingInk = new Map();
+    let activeStroke;
     const roomStatus = document.querySelector('#room-status');
     const startRoom = document.querySelector('#multiplayer');
     const leaveRoom = document.querySelector('#leave-room');
@@ -75,7 +76,9 @@ function start() {
     function canDraw() {
         if (!workshop) return !simulation;
         const state = workshop.state;
-        return !waiting && state?.mode === 'drawing' && state.players.includes(workshop.own) && !state.ready.includes(workshop.own);
+        const action = workshop.pending?.kind;
+        return !waiting && (!action || action === 'stroke' || action === 'undo') && state?.mode === 'drawing' &&
+            state.players.includes(workshop.own) && !state.ready.includes(workshop.own);
     }
 
     function refresh(updateInk = true) {
@@ -91,6 +94,8 @@ function start() {
             drop.disabled = waiting || !state?.players.includes(workshop.own) || !!workshop.pending || pointer !== null || (editing ? !ready && !strokes.length : !workshop.isHost);
             undo.disabled = !canDraw() || !!workshop.pending || pointer !== null || !state?.strokes.some(stroke => stroke.owner === workshop.principalId);
         }
+        canvas.setAttribute('aria-busy', String(!!workshop?.pending));
+        canvas.setAttribute('aria-disabled', String(!canDraw()));
         count.textContent = strokes.length + (strokes.length === 1 ? ' shape' : ' shapes');
         for (const button of styles) {
             button.disabled = !canDraw() || pointer !== null;
@@ -175,7 +180,7 @@ function start() {
     }
 
     function preview() {
-        const hasPreview = draft.length > 0 || pendingInk !== undefined || peerPreviews.size > 0;
+        const hasPreview = draft.length > 0 || pendingInk.size > 0 || peerPreviews.size > 0;
         // An empty overlay still accepts input, but its canvas never covers committed ink.
         canvas.style.opacity = hasPreview ? '1' : '0';
         ctx.resetTransform();
@@ -184,28 +189,31 @@ function start() {
 
         ctx.setTransform(canvas.width / boardSize.width, 0, 0, -canvas.height / boardSize.height, 0, canvas.height);
         for (const { stroke } of peerPreviews.values()) paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
-        if (pendingInk) {
+        if (pendingInk.size) {
             ctx.save();
             ctx.globalAlpha = .6;
-            paintStroke(ctx, pendingInk.points, pendingInk.style, boardSize.strokeRadius);
+            for (const stroke of pendingInk.values()) paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
             ctx.restore();
         }
         if (draft.length) paintStroke(ctx, draft, style, boardSize.strokeRadius);
     }
 
     function begin(event) {
-        if (!canDraw() || workshop?.pending || lost || pointer !== null || event.button !== 0) {
+        if (!canDraw() || lost || pointer !== null || event.button !== 0) {
             return;
         }
-        if (strokes.length >= 16) {
+        const undoing = workshop?.pending?.kind === 'undo';
+        if (strokes.length + pendingInk.size - (undoing ? 1 : 0) >= 16) {
             status.textContent = 'Board full. Drop the shapes or undo one.';
             return;
         }
         drawingProblem = undefined;
-        workshop?.beginStroke();
+        activeStroke = workshop?.beginStroke();
+        if (workshop && !activeStroke) return;
         pointer = event.pointerId;
         canvas.setPointerCapture(pointer);
         draft = [sample(event)];
+        if (workshop) canvas.setAttribute('aria-busy', 'true');
         undo.disabled = true;
         drop.disabled = true;
         for (const button of styles) {
@@ -238,12 +246,11 @@ function start() {
             move(event);
             const points = simplifyStroke(draft);
             if (workshop) {
-                const stroke = { points, style, strokeId: workshop.pending?.strokeId };
-                pendingInk = stroke;
-                status.textContent = 'Confirming your shape…';
-                void workshop.endStroke(packStroke(points, style)).finally(() => {
-                    if (pendingInk !== stroke) return;
-                    pendingInk = undefined;
+                const stroke = activeStroke;
+                pendingInk.set(stroke.strokeId, { points, style });
+                status.textContent = drawingStatus();
+                void workshop.endStroke(packStroke(points, style), stroke).finally(() => {
+                    if (!pendingInk.delete(stroke.strokeId)) return;
                     preview();
                     if (!waiting && workshop.state) applyRound(workshop.state, true);
                 });
@@ -251,7 +258,8 @@ function start() {
                 strokes.push({ style, points });
                 status.textContent = 'Add another stroke, or drop them all together.';
             }
-        } else if (workshop) void workshop.endStroke(null);
+        } else if (workshop) void workshop.endStroke(null, activeStroke);
+        activeStroke = undefined;
         if (workshop) workshop.send({ type: 'preview', epoch: onlineEpoch, stroke: null });
         pointer = null;
         draft = [];
@@ -461,6 +469,14 @@ function start() {
         else selectChallenge();
     }, listen);
     selectChallenge();
+    function drawingStatus() {
+        if (drawingProblem) return drawingProblem;
+        if (pendingInk.size > 1) return 'Confirming ' + pendingInk.size + ' shapes…';
+        if (pendingInk.size) return 'Confirming your shape…';
+        if (workshop.pending?.kind === 'undo') return 'Confirming undo…';
+        return 'Draw anywhere. The shapes drop when everyone is ready.';
+    }
+
     function applyRound(state, changed) {
         const recovered = waiting;
         waiting = false;
@@ -468,7 +484,8 @@ function start() {
         if (workshop.isHost && workshop.incompatiblePeers.size) roomStatus.textContent += ' · Ask the player with an older version to reload.';
         if (!changed && !recovered) return;
         if (onlineEpoch !== state.epoch || onlineMode !== state.mode) {
-            pendingInk = undefined;
+            pendingInk.clear();
+            activeStroke = undefined;
             remoteMotion = null;
             for (const { expiry } of peerPreviews.values()) clearTimeout(expiry);
             peerPreviews.clear();
@@ -479,9 +496,8 @@ function start() {
                 inkSignature = undefined;
             }
         }
-        if (pendingInk && state.strokes.some(stroke => stroke.strokeId === pendingInk.strokeId)) {
-            pendingInk = undefined;
-            drawingProblem = undefined;
+        if (pendingInk.size) {
+            for (const stroke of state.strokes) pendingInk.delete(stroke.strokeId);
             preview();
         }
         const signature = JSON.stringify(state.strokes);
@@ -503,7 +519,7 @@ function start() {
             outcome.textContent = challenge.results[state.result];
             if (workshop.isHost && !simulation) remoteMotion = workshop.motion;
         }
-        status.textContent = state.mode === 'drawing' ? (drawingProblem || (pendingInk ? 'Confirming your shape…' : 'Draw anywhere. The shapes drop when everyone is ready.'))
+        status.textContent = state.mode === 'drawing' ? drawingStatus()
             : state.mode === 'running' ? 'The host is running the shared drop.' : 'The host can reopen the board to try again.';
         refresh(changedInk);
     }
@@ -521,9 +537,10 @@ function start() {
             cancelAnimationFrame(animation);
             workshop = new WorkshopConnection(admission, challengeSelect.value, strokes.map(s => packStroke(s.points, s.style)), {
                 state: applyRound,
-                problem: message => {
-                    drawingProblem = pendingInk ? 'Shape not confirmed. ' + message : message;
-                    if (/board full/i.test(message)) {
+                problem: (message, strokeId) => {
+                    drawingProblem = strokeId ? 'Shape not confirmed. ' + message : message;
+                    if (activeStroke?.strokeId === strokeId && strokeId) {
+                        activeStroke = undefined;
                         pointer = null;
                         draft = [];
                         preview();
@@ -549,11 +566,13 @@ function start() {
                 motion: motion => { remoteMotion = motion; renderBoard(); },
                 waiting: () => {
                     waiting = true;
-                    if (pendingInk) {
+                    if (pendingInk.size) {
                         drawingProblem = 'Drawing interrupted. Checking the board for your shape.';
                         status.textContent = drawingProblem;
+                        pendingInk.clear();
                     }
                     pointer = null;
+                    activeStroke = undefined;
                     draft = [];
                     preview();
                     roomStatus.textContent = 'Waiting for the host to reconnect…';
