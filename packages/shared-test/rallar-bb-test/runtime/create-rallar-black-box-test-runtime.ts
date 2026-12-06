@@ -12,14 +12,14 @@ import type {
     RallarBlackBoxTestCleanupInput,
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestCommandContext,
-    RallarBlackBoxTestCommandExecutor,
     RallarBlackBoxTestCommandOutcome,
+    RallarBlackBoxTestCommandRunner,
     RallarBlackBoxTestConfig,
     RallarBlackBoxTestEvent,
-    RallarBlackBoxTestExecutionInput,
     RallarBlackBoxTestRecipe,
     RallarBlackBoxTestRecipeRunCommand,
     RallarBlackBoxTestResult,
+    RallarBlackBoxTestRunInput,
     RallarBlackBoxTestRuntime,
     RallarBlackBoxTestRuntimeCleanup,
     RallarBlackBoxTestRuntimeEventInput,
@@ -31,7 +31,7 @@ import { RecipeCaptureSequence } from '../recipe/recipe-capture-sequence.ts';
 import {
     resolveRecipeEventHistoryAdmission,
     snapshotAdmittedRecipeCommand,
-    snapshotExecutionInput
+    snapshotRunInput
 } from '../recipe/resolve-recipe-history-admission.ts';
 import { runRecipeCommands } from '../recipe/run-recipe-commands.ts';
 import { validateExecutableCommand, validateExecutableRecipe } from '../recipe/validate-executable-recipe.ts';
@@ -88,7 +88,7 @@ export interface CreateRallarBlackBoxTestRuntimeInput {
     readonly now: () => number;
     readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
     readonly idFactory: (prefix: string) => string;
-    readonly commandExecutor?: RallarBlackBoxTestCommandExecutor;
+    readonly commandRunner?: RallarBlackBoxTestCommandRunner;
     readonly cleanup?: RallarBlackBoxTestRuntimeCleanup;
     /** Reads the page's session ledger and ordering snapshots for `stats`; absent on a runtime that drives no Rallar page. */
     readonly readAlmUsage?: () => Promise<RallarBlackBoxTestAlmUsage | undefined>;
@@ -110,7 +110,7 @@ export function createRallarBlackBoxTestRuntime(
         now: input.now,
         sleep: input.sleep,
         idFactory: input.idFactory,
-        commandExecutor: input.commandExecutor,
+        commandRunner: input.commandRunner,
         cleanup: input.cleanup,
         readAlmUsage: input.readAlmUsage,
         readCongestionCounters: input.readCongestionCounters
@@ -127,7 +127,7 @@ export function createDefaultRallarBlackBoxTestRuntime(
         sleep: options.sleep ?? sleepWithAbort,
         idFactory: options.idFactory ??
             ((prefix) => prefix === 'runtime-instance' ? crypto.randomUUID() : `${prefix}-${sequence++}`),
-        commandExecutor: options.commandExecutor,
+        commandRunner: options.commandRunner,
         cleanup: options.cleanup,
         readAlmUsage: options.readAlmUsage,
         readCongestionCounters: options.readCongestionCounters
@@ -409,12 +409,12 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         this.notify();
     }
 
-    async execute(
+    async run(
         command: RallarBlackBoxTestCommand,
         controlIdentity: ControlClientIdentity | undefined = undefined,
-        input: RallarBlackBoxTestExecutionInput = {}
+        input: RallarBlackBoxTestRunInput = {}
     ): Promise<RallarBlackBoxTestResult> {
-        const snapshot = snapshotExecutionInput(controlIdentity, input);
+        const snapshot = snapshotRunInput(controlIdentity, input);
         controlIdentity = snapshot.controlIdentity;
         const { eventHistorySelection, recipeExecution } = snapshot;
         if (
@@ -849,7 +849,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             };
         }
         if (targetCommandId !== undefined) {
-            // Abort listeners may reenter execute synchronously, so fence admission before aborting.
+            // Abort listeners may reenter run synchronously, so fence admission before aborting.
             this.targetedCleanup = { targetCommandId, targetSettled: false, requestSettled: false };
         }
         this.exclusiveTopLevelCommandId = undefined;
@@ -908,7 +908,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         command: CommandWithId,
         admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission
     ): Promise<RallarBlackBoxTestCommandOutcome> {
-        const outcome = await this.dependencies.commandExecutor?.(
+        const outcome = await this.dependencies.commandRunner?.(
             command,
             this.toCommandContext(admission, admission.captureSequence)
         );
@@ -942,7 +942,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission
     ): Promise<RallarBlackBoxTestCommandOutcome> {
         const captureSequence = admission.captureSequence;
-        const outcome = await this.dependencies.commandExecutor?.(
+        const outcome = await this.dependencies.commandRunner?.(
             command,
             this.toCommandContext(admission, captureSequence)
         );

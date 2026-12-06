@@ -53,7 +53,7 @@ describe('live RTC formation command ids', () => {
         const refreshRoom = vi.fn(async () => {
             calls.push('refresh');
         });
-        const executeOk = vi.fn(async () => {
+        const runOk = vi.fn(async () => {
             calls.push('readiness');
             return {} as never;
         });
@@ -65,7 +65,7 @@ describe('live RTC formation command ids', () => {
 
         await operations.readiness({
             control: {
-                executeOk,
+                runOk,
                 resultValue: () => ({
                     readyAtEpochMs: 1,
                     formation: { stage: 'active' }
@@ -89,7 +89,7 @@ describe('live RTC formation command ids', () => {
             refresh: 'always',
             timeoutMs: expect.any(Number)
         });
-        expect(executeOk).toHaveBeenCalledWith(
+        expect(runOk).toHaveBeenCalledWith(
             expect.objectContaining({
                 command: expect.objectContaining({
                     kind: 'formation.readiness',

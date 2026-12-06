@@ -69,7 +69,7 @@ describe('medium-scale final reference settlement', () => {
                 ? Response.json({ status: 'queued', groupRef: toGroupRef(path), requestId: 'unused', outboxId: 'unused' })
                 : Response.json(toGroup(path, '', revision))
         );
-        const pending = executeSegment({
+        const pending = runSegment({
             recipe: 'api-v1-state-medium-scale-churn',
             start: 'verifyoneGroupAcrossCluster',
             end: 'verifyfiveGroupAcrossCluster',
@@ -88,7 +88,7 @@ async function runSettlement(invalid: string, settles = false) {
         const observedInvalid = settles && atEpochMs >= 20_000 ? '' : invalid;
         return Response.json(path.endsWith('/topology') ? toTopology(path, observedInvalid) : toGroup(path, observedInvalid, 119));
     });
-    const pending = executeSegment({
+    const pending = runSegment({
         recipe: 'api-v1-state-medium-scale-churn',
         start: 'pollFinalTopologyEffects',
         end: 'verifyfiveGroupAcrossCluster',
@@ -155,7 +155,7 @@ function toTopology(path: string, invalid: string): ApiJsonObject {
     };
 }
 
-function executeSegment(input: RecipeSegmentInput) {
+function runSegment(input: RecipeSegmentInput) {
     const recipe = readApiV1Recipe(`tests/api-v1/${input.recipe}.json`);
     const steps = recipe.steps ?? [];
     const start = steps.findIndex(({ name }) => name === input.start);

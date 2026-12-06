@@ -148,7 +148,7 @@ function createCongestionPageRuntime(
 }
 
 async function readStats(runtime: RallarBlackBoxBrowserTestRuntime, commandId: string): Promise<RallarBlackBoxTestResult> {
-    const result = await runtime.execute({ kind: 'stats', commandId });
+    const result = await runtime.run({ kind: 'stats', commandId });
     expect(result.ok).toBe(true);
     return result;
 }
@@ -174,24 +174,24 @@ describe('the stats result rallar.alm block', () => {
         });
         const original = { runId: 'health-A', agentId: 'agent-A' };
         const current = reassigned ? { runId: 'health-B', agentId: 'agent-B' } : original;
-        expect((await runtime.execute({ kind: 'configure', commandId: 'A-config', config: original }, original)).ok).toBe(true);
+        expect((await runtime.run({ kind: 'configure', commandId: 'A-config', config: original }, original)).ok).toBe(true);
         const originalFailure = new Error('original page Health failed');
-        const pending = runtime.execute({ kind: 'health', commandId: 'A-health' }, original);
+        const pending = runtime.run({ kind: 'health', commandId: 'A-health' }, original);
         await entered.promise;
         try {
             if (reassigned) {
                 expect(
-                    (await runtime.execute({ kind: 'configure', commandId: 'B-config', config: { ...current, defaults: { connection: 'B' } } }, current)).ok
+                    (await runtime.run({ kind: 'configure', commandId: 'B-config', config: { ...current, defaults: { connection: 'B' } } }, current)).ok
                 )
                     .toBe(true);
                 expect(
-                    (await runtime.execute({
+                    (await runtime.run({
                         kind: 'recipe.load',
                         commandId: 'B-load',
                         recipe: { schemaVersion: 1, recipeId: 'B-body', commands: [{ kind: 'health', commandId: 'B-child' }] }
                     }, current)).ok
                 ).toBe(true);
-                expect((await runtime.execute({ kind: 'stats', commandId: 'B-stats' }, current)).ok).toBe(true);
+                expect((await runtime.run({ kind: 'stats', commandId: 'B-stats' }, current)).ok).toBe(true);
                 runtime.recordEvent({ kind: 'event', topic: 'B-health-independent-observation' });
             }
             const before = runtime.state();
@@ -225,7 +225,7 @@ describe('the stats result rallar.alm block', () => {
             if (reassigned) {
                 expect(runtime.state()).toEqual(before);
                 expect(ledgerReads).toEqual(beforeLedgerReads);
-                const replay = await runtime.execute({ kind: 'stats', commandId: 'B-stats' }, current);
+                const replay = await runtime.run({ kind: 'stats', commandId: 'B-stats' }, current);
                 expect(replay.replayed).toBe(true);
                 expect(replay.value).toEqual(before.resultCache['B-stats'].value);
             }
@@ -279,24 +279,24 @@ describe('the stats result rallar.alm block', () => {
         const original = { runId: 'ledger-A', agentId: 'agent-A' };
         const current = reassigned ? { runId: 'ledger-B', agentId: 'agent-B' } : original;
         const originalFailure = new Error(`original page ${source} read failed`);
-        expect((await runtime.execute({ kind: 'configure', commandId: 'A-config', config: original }, original)).ok)
+        expect((await runtime.run({ kind: 'configure', commandId: 'A-config', config: original }, original)).ok)
             .toBe(true);
-        const pending = runtime.execute({ kind, commandId: 'A-read' }, original);
+        const pending = runtime.run({ kind, commandId: 'A-read' }, original);
         await entered.promise;
         try {
             if (reassigned) {
                 expect(
-                    (await runtime.execute({ kind: 'configure', commandId: 'B-config', config: { ...current, defaults: { connection: 'B' } } }, current)).ok
+                    (await runtime.run({ kind: 'configure', commandId: 'B-config', config: { ...current, defaults: { connection: 'B' } } }, current)).ok
                 )
                     .toBe(true);
                 expect(
-                    (await runtime.execute({
+                    (await runtime.run({
                         kind: 'recipe.load',
                         commandId: 'B-load',
                         recipe: { schemaVersion: 1, recipeId: 'B-body', commands: [{ kind: 'health', commandId: 'B-child' }] }
                     }, current)).ok
                 ).toBe(true);
-                expect((await runtime.execute({ kind: 'stats', commandId: 'B-stats' }, current)).ok).toBe(true);
+                expect((await runtime.run({ kind: 'stats', commandId: 'B-stats' }, current)).ok).toBe(true);
                 runtime.recordEvent({ kind: 'event', topic: 'B-independent-observation' });
             }
             const before = runtime.state();
@@ -323,10 +323,10 @@ describe('the stats result rallar.alm block', () => {
                 expect.soft(runtime.state().currentConfig).toEqual(before.currentConfig);
                 expect.soft(runtime.state().loadedRecipe).toEqual(before.loadedRecipe);
                 expect.soft(runtime.state().status).toBe(before.status);
-                const replay = await runtime.execute({ kind: 'stats', commandId: 'B-stats' }, current);
+                const replay = await runtime.run({ kind: 'stats', commandId: 'B-stats' }, current);
                 expect(replay.replayed).toBe(true);
                 expect(replay.value).toEqual(before.resultCache['B-stats'].value);
-                const fresh = await runtime.execute({ kind: 'stats', commandId: 'B-fresh-stats' }, current);
+                const fresh = await runtime.run({ kind: 'stats', commandId: 'B-fresh-stats' }, current);
                 expect(fresh.ok).toBe(true);
                 expect(fresh.value).toMatchObject({
                     ...current,
@@ -365,7 +365,7 @@ describe('the stats result rallar.alm block', () => {
     it('carries the ledger in the stats of a health result too', async () => {
         const runtime = createDefaultPageRuntime(async () => FIRST_REPORT);
 
-        const result = await runtime.execute({ kind: 'health', commandId: 'health-1' });
+        const result = await runtime.run({ kind: 'health', commandId: 'health-1' });
 
         expect(result.ok).toBe(true);
         expect(result.value).toMatchObject({ stats: { rallar: { alm: FIRST_REPORT } } });
@@ -392,7 +392,7 @@ describe('the stats result rallar.alm block', () => {
 
     it('leaves the block absent on a runtime that drives no Rallar page', async () => {
         const browserStats = await readStats(createDefaultRallarBlackBoxBrowserTestRuntime(), 'stats-1');
-        const result = await createDeterministicRuntime().execute({ kind: 'stats', commandId: 'stats-2' });
+        const result = await createDeterministicRuntime().run({ kind: 'stats', commandId: 'stats-2' });
 
         expect(decodeRecord(browserStats.value).rallar).not.toHaveProperty('alm');
         expect(decodeRecord(result.value).rallar).not.toHaveProperty('alm');
@@ -419,7 +419,7 @@ describe('the stats result rallar.alm block', () => {
             edgeOrder: { ...EDGE_ORDER_USAGE, heldMessages: -1, openSends: 0.5 }
         }));
 
-        const result = await runtime.execute({ kind: 'stats', commandId: 'stats-1' });
+        const result = await runtime.run({ kind: 'stats', commandId: 'stats-1' });
 
         expect(result.ok).toBe(false);
         expect(result.error?.message).toBe(
@@ -447,7 +447,7 @@ describe('the stats result rallar.alm block', () => {
         const { edgeOrder: _edgeOrder, ...withoutEdgeOrder } = FIRST_REPORT;
         const runtime = createDefaultPageRuntime(async () => withoutEdgeOrder);
 
-        const result = await runtime.execute({ kind: 'stats', commandId: 'stats-1' });
+        const result = await runtime.run({ kind: 'stats', commandId: 'stats-1' });
 
         expect(result.ok).toBe(false);
         expect(result.error?.message).toBe(
@@ -462,7 +462,7 @@ describe('the stats result rallar.alm block', () => {
         const { ordering: _ordering, ...withoutOrdering } = FIRST_REPORT;
         const runtime = createDefaultPageRuntime(async () => withoutOrdering);
 
-        const result = await runtime.execute({ kind: 'stats', commandId: 'stats-1' });
+        const result = await runtime.run({ kind: 'stats', commandId: 'stats-1' });
 
         expect(result.ok).toBe(false);
         expect(result.error?.message).toBe(
@@ -475,7 +475,7 @@ describe('the stats result rallar.alm block', () => {
         const { publication: _publication, ...withoutPublication } = FIRST_REPORT;
         const runtime = createDefaultPageRuntime(async () => withoutPublication);
 
-        const result = await runtime.execute({ kind: 'stats', commandId: 'stats-1' });
+        const result = await runtime.run({ kind: 'stats', commandId: 'stats-1' });
 
         expect(result.ok).toBe(false);
         expect(result.error?.message).toBe(
@@ -520,7 +520,7 @@ describe('the stats result rallar.alm block', () => {
             }
         }));
 
-        const result = await runtime.execute({ kind: 'stats', commandId: 'stats-1' });
+        const result = await runtime.run({ kind: 'stats', commandId: 'stats-1' });
 
         expect(result.ok).toBe(false);
         expect(result.error?.message).toBe(
@@ -556,8 +556,8 @@ describe('the stats result rallar.alm.congestionEpisodes block', () => {
         const { congestionEpisodes: _omitted, ...withoutEpisodes } = FIRST_REPORT;
         const absent = createDefaultPageRuntime(async () => withoutEpisodes);
 
-        const refused = await onOtherBounds.execute({ kind: 'stats', commandId: 'stats-1' });
-        const refusedAbsent = await absent.execute({ kind: 'stats', commandId: 'stats-2' });
+        const refused = await onOtherBounds.run({ kind: 'stats', commandId: 'stats-1' });
+        const refusedAbsent = await absent.run({ kind: 'stats', commandId: 'stats-2' });
 
         expect(refused.error?.message).toBe(
             'The page\'s session ledger report is not valid: ' +
@@ -614,7 +614,7 @@ describe('the stats result rallar.congestion block', () => {
     it('fails the stats command when the page answers counters that are not counts, naming each bad field', async () => {
         const runtime = createCongestionPageRuntime([{ ...DEFERRED, dropped: -1, deferred: 2.5, queuedBytesHighWater: -4 }]);
 
-        const result = await runtime.execute({ kind: 'stats', commandId: 'stats-1' });
+        const result = await runtime.run({ kind: 'stats', commandId: 'stats-1' });
 
         expect(result.ok).toBe(false);
         expect(result.error?.message).toBe(
@@ -626,7 +626,7 @@ describe('the stats result rallar.congestion block', () => {
     it('fails the stats command when the page answers counters without the refused hand-offs and the queued bytes', async () => {
         const runtime = createCongestionPageRuntime([{ dropped: 0, deferred: 3, handedOver: 0 }]);
 
-        const result = await runtime.execute({ kind: 'stats', commandId: 'stats-1' });
+        const result = await runtime.run({ kind: 'stats', commandId: 'stats-1' });
 
         expect(result.ok).toBe(false);
         expect(result.error?.message).toBe(
@@ -638,10 +638,10 @@ describe('the stats result rallar.congestion block', () => {
 
 it('browser Health carries one nested history snapshot before its own stats and result events', async () => {
     const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({ eventHistory: { mode: 'recent', maxEvents: 64 } });
-    expect((await runtime.execute({ kind: 'reset', commandId: 'reset-before-capture' })).ok).toBe(true);
+    expect((await runtime.run({ kind: 'reset', commandId: 'reset-before-capture' })).ok).toBe(true);
     runtime.recordEvent({ kind: 'event', topic: 'bootstrap-before-assignment' });
     runtime.beginEventCapture({ runId: 'run', agentId: 'agent' });
-    const result = await runtime.execute({ kind: 'health', commandId: 'actual-health' }, { runId: 'run', agentId: 'agent' });
+    const result = await runtime.run({ kind: 'health', commandId: 'actual-health' }, { runId: 'run', agentId: 'agent' });
     expect(result.ok).toBe(true);
     expect(result.value).not.toHaveProperty('eventHistory');
     expect(result.value).toMatchObject({

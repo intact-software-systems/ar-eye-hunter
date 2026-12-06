@@ -32,7 +32,7 @@ export interface DistributedAssertionFeatures {
 }
 
 export interface ToControlAgentCapabilitiesInput {
-    /** Supplied only by the installed executor's construction owner; never inferred from configuration. */
+    /** Supplied only by the installed runner's construction owner; never inferred from configuration. */
     readonly rtcCaptureSupport?: RallarBlackBoxRtcCaptureSupport;
     /** Absent before the agent has loaded a test configuration. */
     readonly config: RallarBlackBoxTestConfig | undefined;

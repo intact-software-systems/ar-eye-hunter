@@ -76,10 +76,10 @@ function isLeaderScenario(scenario: AlmConformanceScenario): boolean {
 async function readVerdictTail(sender: RallarBlackBoxTestRecipe, observation: object): Promise<boolean> {
     const from = sender.commands.findIndex((command) => command.kind === 'messages.observe');
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: observation } : undefined
+        commandRunner: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: observation } : undefined
     });
     const tail = { ...sender, commands: sender.commands.slice(from, -1) };
-    return (await runtime.execute({ kind: 'recipe.run', recipe: tail })).ok;
+    return (await runtime.run({ kind: 'recipe.run', recipe: tail })).ok;
 }
 
 /** Runs the sender's leader wait against a sequence of director reads; returns whether it ended and how many it read. */
@@ -91,7 +91,7 @@ async function runLeaderWait(
     let reads = 0;
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         sleep: async () => {},
-        commandExecutor: (command) => {
+        commandRunner: (command) => {
             if (command.kind !== 'director.status') {
                 return undefined;
             }
@@ -100,7 +100,7 @@ async function runLeaderWait(
             return { status: 'ok', value: { status: 'status', directorStatus: { active } } };
         }
     });
-    const result = await runtime.execute(wait?.kind === 'loop' ? { ...wait, count: activity.length } : { kind: 'health' });
+    const result = await runtime.run(wait?.kind === 'loop' ? { ...wait, count: activity.length } : { kind: 'health' });
     return { ok: result.ok, reads };
 }
 

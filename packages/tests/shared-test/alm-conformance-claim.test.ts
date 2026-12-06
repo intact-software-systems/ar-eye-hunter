@@ -79,13 +79,13 @@ async function readTail(recipe: RallarBlackBoxTestRecipe, from: string, observat
         return false;
     }
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: (command) =>
+        commandRunner: (command) =>
             command.kind === 'messages.observe' || command.kind === 'messages.receipts'
                 ? { status: 'ok', value: observation }
                 : undefined
     });
     const commands = [read, ...assertions];
-    return (await runtime.execute({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
+    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
 }
 
 /** Each change alone, applied to an observation the read accepts, must fail it: no fact assertion goes unproven. */

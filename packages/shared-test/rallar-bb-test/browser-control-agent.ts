@@ -214,9 +214,9 @@ class BrowserControlAgent implements RallarBlackBoxBrowserControlAgent {
     ): Promise<Either<string, RallarBlackBoxTestConfig>> {
         const { runtime } = this.agentRuntime;
         try {
-            await runtime.execute({ kind: 'reset', commandId: 'reset-control-1' });
+            await runtime.run({ kind: 'reset', commandId: 'reset-control-1' });
             if (!this.disposed) {
-                await runtime.execute({ kind: 'configure', commandId: 'configure-control-1', config });
+                await runtime.run({ kind: 'configure', commandId: 'configure-control-1', config });
             }
         }
         catch (caught) {

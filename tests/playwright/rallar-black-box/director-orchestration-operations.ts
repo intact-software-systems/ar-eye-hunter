@@ -54,7 +54,7 @@ export namespace DirectorOrchestration {
         /**
          * Enqueues a command, then polls for its result as long as `resolveDirectorCommandResultPollTimeoutMs` says.
          */
-        executeResult(input: CommandInput): Promise<ControlResultEnvelope>;
+        runResult(input: CommandInput): Promise<ControlResultEnvelope>;
         /** Polls the run until the agent reports the event, for up to the director event poll's limit. */
         waitForEvent(expectation: EventExpectation): Promise<void>;
     }
@@ -115,7 +115,7 @@ export function createDirectorControl(
     runId: string
 ): DirectorOrchestration.Control {
     return {
-        executeResult: async (input) => {
+        runResult: async (input) => {
             await enqueueControlCommand({ request, runId, ...input });
             return await waitForCommandResult(request, runId, input);
         },
@@ -169,11 +169,11 @@ async function waitForDirectorEvent(
     }, { timeout: DIRECTOR_EVENT_POLL_TIMEOUT_MS }).toBe(true);
 }
 
-async function executeOk(
+async function runOk(
     control: DirectorOrchestration.Control,
     input: DirectorOrchestration.CommandInput
 ): Promise<ControlResultEnvelope> {
-    const result = await control.executeResult(input);
+    const result = await control.runResult(input);
     expect(result.ok, JSON.stringify(result.error ?? result)).toBe(true);
     return result;
 }
@@ -184,14 +184,14 @@ async function setupDirectorMembership(input: DirectorOrchestration.Input): Prom
     }`;
     // Group-state mutations are idempotent per requestId (20 to 128 characters), so each run names its own.
     const requestPrefix = `director-${crypto.randomUUID()}`;
-    await executeOk(input.control, {
+    await runOk(input.control, {
         agentId: input.agents[0].agentId,
         commandId: 'director-group-create',
         command: toDirectorGroupCreateCommand(statePrefix, requestPrefix, input.room.groupId)
     });
     const memberPath = `${statePrefix}/groups/${encodeURIComponent(input.room.groupId)}/members/{auth.clientId}`;
     for (const member of input.agents) {
-        await executeOk(input.control, {
+        await runOk(input.control, {
             agentId: member.agentId,
             commandId: `director-group-join-${member.prefix.toLowerCase()}`,
             command: {
@@ -245,7 +245,7 @@ async function connectDirectorAgent(
 ): Promise<string> {
     const { room } = input;
     const commandId = `director-connect-${agent.prefix.toLowerCase()}`;
-    const result = await executeOk(input.control, {
+    const result = await runOk(input.control, {
         agentId: agent.agentId,
         commandId,
         command: {
@@ -280,7 +280,7 @@ async function waitForDirectorPeerReadiness(
 ): Promise<void> {
     let attempt = 0;
     await expect.poll(async () => {
-        const result = await control.executeResult({
+        const result = await control.runResult({
             agentId: agent.agentId,
             commandId: `director-health-${agent.prefix.toLowerCase()}-${attempt++}`,
             command: { kind: 'health' },
@@ -295,7 +295,7 @@ async function waitForDirectorPeerReadiness(
 
 /** A appoints itself under its budget, then every agent reads its status; returns the appointment's epoch. */
 async function appointDirector(scenario: ScenarioState): Promise<number> {
-    const appoint = await executeOk(scenario.control, {
+    const appoint = await runOk(scenario.control, {
         agentId: scenario.agents[0].agentId,
         commandId: 'director-appoint-a',
         command: {
@@ -325,7 +325,7 @@ async function readDirectorStatus(
     agent: DirectorOrchestration.Agent,
     commandId: string
 ): Promise<DirectorStatusReading> {
-    const result = await executeOk(scenario.control, {
+    const result = await runOk(scenario.control, {
         agentId: agent.agentId,
         commandId,
         command: { kind: 'director.status', ...directorRoomFields(scenario.room), refresh: true }
@@ -359,7 +359,7 @@ function decodeDirectorStatusReading(value: unknown): Either<string, DirectorSta
 /** Each agent starts its relay under its budget, in turn. */
 async function startDirectorRelays(scenario: ScenarioState): Promise<void> {
     for (const agent of scenario.agents) {
-        await executeOk(scenario.control, {
+        await runOk(scenario.control, {
             agentId: agent.agentId,
             commandId: `director-relay-start-${agent.prefix.toLowerCase()}`,
             command: {
@@ -383,7 +383,7 @@ async function relayDirectorIntents(scenario: ScenarioState): Promise<void> {
     for (const [client, action] of [[clients[0], 'pose'], [clients[1], 'shot']] as const) {
         // A relay command reports sent only once the director's receipt arrives; it carries its one handle.
         expectDirectorConfirmed(
-            await executeOk(scenario.control, {
+            await runOk(scenario.control, {
                 agentId: client.agentId,
                 commandId: `director-intent-${client.prefix.toLowerCase()}`,
                 command: {
@@ -411,7 +411,7 @@ async function syncDirectorClients(scenario: ScenarioState): Promise<void> {
     const clients = scenario.agents.slice(1);
     for (const client of clients) {
         expectDirectorConfirmed(
-            await executeOk(scenario.control, {
+            await runOk(scenario.control, {
                 agentId: client.agentId,
                 commandId: `director-sync-${client.prefix.toLowerCase()}`,
                 command: {
@@ -451,7 +451,7 @@ async function expectDirectorStale(scenario: ScenarioState, epoch: number): Prom
 }
 
 async function stopDirectorRelay(scenario: ScenarioState, agent: DirectorOrchestration.Agent): Promise<void> {
-    await executeOk(scenario.control, {
+    await runOk(scenario.control, {
         agentId: agent.agentId,
         commandId: `director-relay-stop-${agent.prefix.toLowerCase()}`,
         command: { kind: 'director.relay.stop', handle: RELAY_HANDLE }

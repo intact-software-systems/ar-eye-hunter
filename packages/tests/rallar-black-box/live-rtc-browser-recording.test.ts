@@ -13,7 +13,7 @@ const receipt = { routineBrowserDiagnostics: 'disabled', omittedRoutineBrowserDi
 it.each(['missing', 'wrong-mode', 'wrong-agent', 'malformed'])('blocks all initial mutations when C Health is %s', async (failure) => {
     const commands: string[] = [];
     const recording = new LiveRtcBrowserRecording({
-        executeOk: async (input) => {
+        runOk: async (input) => {
             commands.push(input.command.kind);
             return {
                 ok: true,
@@ -42,7 +42,7 @@ it.each(['missing', 'wrong-mode', 'wrong-agent', 'malformed'])('blocks all initi
 });
 it('retains initial receipt and monotonic counters on the same page, refusing a replacement page', async () => {
     const control = {
-        executeOk: async (input: LiveRtcControlClient.ExecuteInput) => ({
+        runOk: async (input: LiveRtcControlClient.RunInput) => ({
             ok: true,
             agentId: input.agentId,
             commandId: input.commandId,
@@ -79,7 +79,7 @@ it('preserves the actual root Health receipt in checkpoint details', () => {
 
 it.each(['missing', 'policy', 'identity', 'duplicate-runtime', 'gap'])('refuses %s admitted history before initial mutations', async (failure) => {
     const recording = new LiveRtcBrowserRecording({
-        executeOk: async (input) => ({
+        runOk: async (input) => ({
             ok: true,
             agentId: input.agentId,
             commandId: input.commandId,
@@ -115,7 +115,7 @@ it.each(['missing', 'policy', 'identity', 'duplicate-runtime', 'gap'])('refuses 
 it('snapshots admitted history and refuses a substituted lifetime at a subsequent checkpoint', async () => {
     const initial = history('c', 1);
     const recording = new LiveRtcBrowserRecording({
-        executeOk: async (input) => ({
+        runOk: async (input) => ({
             ok: true,
             agentId: input.agentId,
             commandId: input.commandId,
@@ -171,14 +171,14 @@ it('admits and observes actual browser Health with post-bootstrap capture and no
             idFactory: (prefix) => `${agent.agentId}-${prefix}-${sequence++}`,
             now: () => 1
         });
-        expect((await runtime.execute({ kind: 'reset', commandId: `reset-${agent.agentId}` })).ok).toBe(true);
+        expect((await runtime.run({ kind: 'reset', commandId: `reset-${agent.agentId}` })).ok).toBe(true);
         runtime.recordEvent({ kind: 'event', topic: 'bootstrap-before-assignment' });
         runtime.beginEventCapture({ runId: 'run', agentId: agent.agentId });
         runtimes.set(agent.agentId, runtime);
     }
     const control = {
-        executeOk: async (input: LiveRtcControlClient.ExecuteInput): Promise<LiveRtcControlClient.Result> => {
-            const result = await runtimes.get(input.agentId)!.execute({ ...input.command, commandId: input.commandId }, {
+        runOk: async (input: LiveRtcControlClient.RunInput): Promise<LiveRtcControlClient.Result> => {
+            const result = await runtimes.get(input.agentId)!.run({ ...input.command, commandId: input.commandId }, {
                 runId: input.runId,
                 agentId: input.agentId
             });
@@ -193,7 +193,7 @@ it('admits and observes actual browser Health with post-bootstrap capture and no
     const recording = new LiveRtcBrowserRecording(control);
     await expect(recording.admit({ runId: 'run', agents, mode: 'disabled' })).resolves.toHaveLength(3);
     const runtime = runtimes.get('c')!;
-    const preEviction = await control.executeOk({ runId: 'run', agentId: 'c', commandId: 'pre-eviction-c', command: { kind: 'health' } });
+    const preEviction = await control.runOk({ runId: 'run', agentId: 'c', commandId: 'pre-eviction-c', command: { kind: 'health' } });
     const preEvictionEvidence = recording.observe('run', preEviction);
     expect(normalizeJson({ ...preEvictionEvidence })).toMatchObject({
         eventHistory: { evictedThroughEpochMs: null },
@@ -203,7 +203,7 @@ it('admits and observes actual browser Health with post-bootstrap capture and no
     for (let index = 0; index < 100; index++) {
         runtime.recordEvent({ kind: 'event', topic: 'live-checkpoint-observation' });
     }
-    const current = await control.executeOk({ runId: 'run', agentId: 'c', commandId: 'checkpoint-c', command: { kind: 'health' } });
+    const current = await control.runOk({ runId: 'run', agentId: 'c', commandId: 'checkpoint-c', command: { kind: 'health' } });
     expect(current.result?.value).not.toHaveProperty('eventHistory');
     const evidence = recording.observe('run', current);
     expect(evidence?.browserDiagnosticsAdmission.eventHistory).toMatchObject({
@@ -226,7 +226,7 @@ it('admits and observes actual browser Health with post-bootstrap capture and no
         browserDiagnosticsAdmission: { eventHistory: { evictedThroughEpochMs: null } }
     });
     expect(runtime.state().eventHistory.totalEvents).toBe(108);
-    const next = await control.executeOk({ runId: 'run', agentId: 'c', commandId: 'next-health-c', command: { kind: 'health' } });
+    const next = await control.runOk({ runId: 'run', agentId: 'c', commandId: 'next-health-c', command: { kind: 'health' } });
     const nextHealth = jsonRecord(next.result?.value);
     const nextStats = jsonRecord(nextHealth?.stats);
     if (!nextHealth || !nextStats) {
@@ -238,7 +238,7 @@ it('admits and observes actual browser Health with post-bootstrap capture and no
 
 it('refuses root-only browser history instead of guessing the canonical stats receipt', async () => {
     const recording = new LiveRtcBrowserRecording({
-        executeOk: async (input) => ({
+        runOk: async (input) => ({
             ok: true,
             agentId: input.agentId,
             commandId: input.commandId,

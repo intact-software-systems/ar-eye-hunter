@@ -4,18 +4,15 @@ import assert from 'node:assert/strict';
 import {
     parseControlServerMessage,
     type ControlClientIdentity,
-    type ControlCommandEnvelope,
-    type ControlResultEnvelope
+    type ControlCommandEnvelope
 } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { ControlRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 
-import { toAgentReloadResult } from '@shared-test/rallar-bb-test/alm/browser-control-agent-resume.ts';
-import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 import { decodeRecord } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 import { registerAgent, waitForJsonl, waitForSocketClose, waitForSocketOpen } from './support/control-api-test-agent.ts';
 import { getJson, startControlServer } from './support/control-api-test-server.ts';
 import { toRegisterEnvelope } from './support/control-service-test-fixtures.ts';
-import { executeControlRuntimeCommand } from './support/execute-control-runtime-command.ts';
+import { runSocketCommand } from './support/run-socket-command.ts';
 
 test('the same socket cannot manufacture a later reload registration', async () => {
     const server = await startControlServer();
@@ -94,13 +91,13 @@ test('a new registered socket resumes the actual reload and receives only the su
         expect(response.status).toEqual(202);
         await response.json();
         const prefix = await prefixArrives;
-        const forgedRoot = await executeSocketCommand({ ...prefix, commandId: 'socket-root' });
+        const forgedRoot = await runSocketCommand({ ...prefix, commandId: 'socket-root' });
         original.send(JSON.stringify(forgedRoot));
         const reloadArrives = nextSocketCommand(original, { runId: 'run-1', agentId: 'agent-1' });
-        original.send(JSON.stringify(await executeSocketCommand(prefix)));
+        original.send(JSON.stringify(await runSocketCommand(prefix)));
         const reload = await reloadArrives;
         expect(reload.command.kind).toEqual('agent.reload');
-        original.send(JSON.stringify(await executeSocketCommand(reload)));
+        original.send(JSON.stringify(await runSocketCommand(reload)));
         replacement = new WebSocket(server.baseUrl.replace('http:', 'ws:') + '/control');
         await waitForSocketOpen(replacement);
         const suffixArrives = nextSocketCommand(replacement, { runId: 'run-1', agentId: 'agent-1' });
@@ -111,7 +108,7 @@ test('a new registered socket resumes the actual reload and receives only the su
             expect(suffix.command.recipe?.commands.map((child) => child.commandId)).toEqual(['before', 'reload', 'after']);
             expect(suffix.recipeExecution?.segment).toEqual({ start: 2, end: 3, first: false });
         }
-        replacement.send(JSON.stringify(await executeSocketCommand(suffix)));
+        replacement.send(JSON.stringify(await runSocketCommand(suffix)));
         const recorded = await waitForJsonl(server.baseUrl, '/runs/run-1/results.jsonl', JSON.stringify(suffix.commandId));
         expect(
             recorded.split('\n').filter(Boolean).some((line) => {
@@ -141,21 +138,6 @@ function nextSocketCommand(socket: WebSocket, identity: ControlClientIdentity): 
             resolve(parsed.envelope);
         }, { once: true });
     });
-}
-
-async function executeSocketCommand(command: ControlCommandEnvelope): Promise<ControlResultEnvelope> {
-    const result = command.command.kind === 'agent.reload'
-        ? toAgentReloadResult({ commandId: command.commandId, readyTimeoutMs: command.command.readyTimeoutMs, written: 'written', atEpochMs: Date.now() })
-        : await executeControlRuntimeCommand(createDefaultRallarBlackBoxTestRuntime(), command);
-    return {
-        kind: 'result',
-        protocolVersion: 1,
-        runId: command.runId,
-        agentId: command.agentId!,
-        commandId: command.commandId,
-        ok: result.ok,
-        result
-    };
 }
 
 test('NUL-containing run and agent identities keep distinct socket ownership and dispatch', async () => {

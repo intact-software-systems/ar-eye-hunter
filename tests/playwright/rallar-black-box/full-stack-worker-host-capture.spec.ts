@@ -364,7 +364,7 @@ async function ensureWorkerMemberships(
             timeoutMs: WORKER_MEMBERSHIP_REQUEST_TIMEOUT_MS
         });
         if (index === 0) {
-            const created = await run.control.executeOk({
+            const created = await run.control.runOk({
                 runId: run.runId,
                 agentId: agent.agentId,
                 commandId: createGroup.commandId!,
@@ -372,7 +372,7 @@ async function ensureWorkerMemberships(
             });
             expect(run.control.resultValue(created).status).toBe(201);
         }
-        const added = await run.control.executeOk({
+        const added = await run.control.runOk({
             runId: run.runId,
             agentId: agent.agentId,
             commandId: addMembership.commandId!,
@@ -398,7 +398,7 @@ async function readWorkerIssuedSession(
     agent: WorkerCaptureAgent,
     phase: 'authenticated' | 'connected'
 ): Promise<WorkerIssuedSession> {
-    const result = await run.control.executeOk({
+    const result = await run.control.runOk({
         runId: run.runId,
         agentId: agent.agentId,
         commandId: `health-${phase}-${agent.agentId}`,
@@ -423,7 +423,7 @@ async function connectWorkerAgent(
     mode: 'native' | 'off'
 ): Promise<RtcNativeCapturedConnection> {
     const commandId = `connect-${agent.agentId}`;
-    const connected = await executeWorkerRecipe(run, agent, {
+    const connected = await runWorkerRecipe(run, agent, {
         ...WORKER_CONNECT_TIMING,
         commandId,
         connection: agent.connection,
@@ -490,7 +490,7 @@ function toWorkerCapturedConnection(
     };
 }
 
-async function executeWorkerRecipe(
+async function runWorkerRecipe(
     run: WorkerCaptureRun,
     agent: WorkerCaptureAgent,
     command: RallarBlackBoxTestCommand
@@ -498,7 +498,7 @@ async function executeWorkerRecipe(
     const rootCommandId = `recipe-${requiredString(command.commandId, '$.command.commandId')}`;
     const root = toWorkerRecipeRoot(command);
     const { recipe } = root;
-    const result = await run.control.executeOk({
+    const result = await run.control.runOk({
         runId: run.runId,
         agentId: agent.agentId,
         commandId: rootCommandId,
@@ -539,7 +539,7 @@ async function executeWorkerRecipe(
 }
 
 async function sendWorkerPayload(run: WorkerCaptureRun, send: WorkerCaptureSend): Promise<void> {
-    await executeWorkerRecipe(run, send.agent, {
+    await runWorkerRecipe(run, send.agent, {
         ...WORKER_SEND_TIMING,
         commandId: `send-${send.agent.agentId}`,
         connection: send.agent.connection,

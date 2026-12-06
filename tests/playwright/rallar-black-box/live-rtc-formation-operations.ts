@@ -35,7 +35,7 @@ export interface FormationCommandIdInput {
 
 export interface FormationAgentInput extends FormationCommandIdInput {
     readonly timeoutMs?: number;
-    readonly control: Pick<LiveRtcControlClient, 'executeOk' | 'executeResult' | 'resultValue' | 'fetchRun'>;
+    readonly control: Pick<LiveRtcControlClient, 'runOk' | 'runResult' | 'resultValue' | 'fetchRun'>;
     readonly runId: string;
     readonly agent: LiveRtcControlClient.Agent;
     readonly roomRef: GroupRef;
@@ -45,7 +45,7 @@ export interface FormationReadinessInput extends FormationCommandIdInput {
     readonly timeoutMs?: number;
     /** Absent when the caller only requires readiness of the current accepted layout. */
     readonly expectedPeerIds?: readonly string[];
-    readonly control: Pick<LiveRtcControlClient, 'executeOk' | 'resultValue'>;
+    readonly control: Pick<LiveRtcControlClient, 'runOk' | 'resultValue'>;
     readonly runId: string;
     readonly agent: LiveRtcControlClient.FormationAgent;
     readonly roomRef: GroupRef;
@@ -115,7 +115,7 @@ export class LiveRtcFormationOperations {
 
     async command(input: FormationCommandInput): Promise<BlackBoxRallarFormationSummary> {
         const commandId = this.createCommandId(input, input.input.command);
-        const result = await input.control.executeOk({
+        const result = await input.control.runOk({
             runId: input.runId,
             agentId: input.agent.agentId,
             commandId,
@@ -135,7 +135,7 @@ export class LiveRtcFormationOperations {
 
     async tryCommand(input: FormationCommandInput): Promise<LiveRtcControlClient.Result> {
         const commandId = this.createCommandId(input, input.input.command);
-        return await input.control.executeResult({
+        return await input.control.runResult({
             runId: input.runId,
             agentId: input.agent.agentId,
             commandId,
@@ -207,7 +207,7 @@ export class LiveRtcFormationOperations {
 
     async health(input: FormationAgentInput): Promise<FormationHealth> {
         const commandId = this.createCommandId(input, 'health');
-        const result = await input.control.executeOk({
+        const result = await input.control.runOk({
             runId: input.runId,
             agentId: input.agent.agentId,
             commandId,
@@ -233,7 +233,7 @@ export class LiveRtcFormationOperations {
 
     async waitForStage(input: FormationStageWaitInput): Promise<void> {
         const commandId = this.createCommandId(input, `stage-${input.stage}`);
-        await input.control.executeOk({
+        await input.control.runOk({
             runId: input.runId,
             agentId: input.agent.agentId,
             commandId,
@@ -316,7 +316,7 @@ async function readFormationReadiness(
     timeoutMs: number,
     commandId: string
 ): Promise<FormationReadiness> {
-    const result = await input.control.executeOk({
+    const result = await input.control.runOk({
         runId: input.runId,
         agentId: input.agent.agentId,
         commandId,

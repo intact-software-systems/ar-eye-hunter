@@ -526,7 +526,7 @@ describe('distributed recipes monitor', () => {
                 state: 'ready'
             }
         });
-        const compositeResult = await runtime.execute({
+        const compositeResult = await runtime.run({
             kind: 'recipe.run',
             commandId: 'start-b',
             recipe: compositeRecipe

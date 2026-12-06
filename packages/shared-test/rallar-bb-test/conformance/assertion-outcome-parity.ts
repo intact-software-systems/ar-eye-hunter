@@ -110,7 +110,7 @@ export async function runPollingOutcomeParityRows(
     const rows: AssertionOutcomeParityRow[] = [];
     for (const fixture of POLLING_FIXTURES) {
         const runnerVerdict = await runPollingRunnerVerdict(fixture, input.fetch(fixture.succeedOnAttempt), input.now);
-        const runtimeResult = await createDeterministicRuntime().execute(toRuntimePollingCommand(fixture));
+        const runtimeResult = await createDeterministicRuntime().run(toRuntimePollingCommand(fixture));
         rows.push(toRow({
             fixtureId: fixture.fixtureId,
             family: 'polling',
@@ -206,7 +206,7 @@ async function runAbsenceRuntimeVerdict(fixture: AbsenceParityFixture): Promise<
     for (const topic of fixture.bufferedTopics) {
         runtime.recordEvent({ kind: 'message', topic, payload: { data: { topic } } });
     }
-    const result = await runtime.execute({
+    const result = await runtime.run({
         kind: 'wait',
         commandId: `parity-${fixture.fixtureId}`,
         absent: true,

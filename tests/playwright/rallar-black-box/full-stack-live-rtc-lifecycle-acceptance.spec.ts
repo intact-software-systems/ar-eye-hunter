@@ -107,7 +107,7 @@ test.describe('live RTC lifecycle acceptance', () => {
             const reopened = scenario.agents[2];
             // The agent ID survives reopening; the old page can emit while its context closes.
             const reopenedAt = await reopened.page.evaluate(() => performance.timeOrigin);
-            const recording = await scenario.control.executeOk({
+            const recording = await scenario.control.runOk({
                 runId: scenario.runId,
                 agentId: reopened.agentId,
                 commandId: `progress-recording-${scenario.suffix}`,

@@ -165,13 +165,13 @@ describe('ALM lifecycle recipe evidence', () => {
         expect(observe).toBeDefined();
         expect(assertion).toBeDefined();
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command) =>
+            commandRunner: async (command) =>
                 command.kind === 'messages.observe'
                     ? { status: 'ok', value: { state: 'failed' } }
                     : undefined
         });
-        await runtime.execute(observe!);
-        expect((await runtime.execute(assertion!)).ok).toBe(false);
+        await runtime.run(observe!);
+        expect((await runtime.run(assertion!)).ok).toBe(false);
     });
 });
 
@@ -188,11 +188,11 @@ async function runSubmissionReceipts(
     );
     expect(submission).toHaveLength(9);
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: async (command) => command.kind === 'assert' ? undefined : { status: 'ok', value: evidence }
+        commandRunner: async (command) => command.kind === 'assert' ? undefined : { status: 'ok', value: evidence }
     });
     const results = [];
     for (const command of submission) {
-        results.push(await runtime.execute(command));
+        results.push(await runtime.run(command));
     }
     return results;
 }
@@ -232,7 +232,7 @@ async function expectPayloadWaitRejects(
             connection: 'receiver',
             payload: { data: { msgId: 'wrong', payload: specimen } }
         });
-        expect((await runtime.execute({ ...command, timeoutMs: 1 })).ok).toBe(false);
+        expect((await runtime.run({ ...command, timeoutMs: 1 })).ok).toBe(false);
     }
 }
 
@@ -244,9 +244,9 @@ async function expectReplacementPair(
     const runtime = createDefaultRallarBlackBoxTestRuntime({ sleep: async () => {} });
     writeAlmCellStartEvents(runtime, [replacement]);
     runtime.recordEvent(toLifecycleEvent('actual-replacement', { marker: 'delivery-lifecycle', specimen: 'supersedence', carrier, revision: 'replacement' }));
-    expect((await runtime.execute(replacement)).value).toMatchObject({ event: { payload: { data: { msgId: 'actual-replacement' } } } });
+    expect((await runtime.run(replacement)).value).toMatchObject({ event: { payload: { data: { msgId: 'actual-replacement' } } } });
     runtime.recordEvent(toLifecycleEvent('escaped-old', { marker: 'delivery-lifecycle', specimen: 'supersedence', carrier, revision: 'old' }));
-    expect((await runtime.execute(old)).error?.code).toBe('RALLAR_BLACK_BOX_WAIT_ABSENCE_VIOLATED');
+    expect((await runtime.run(old)).error?.code).toBe('RALLAR_BLACK_BOX_WAIT_ABSENCE_VIOLATED');
 }
 
 function toLifecycleEvent(msgId: string, payload: Record<string, string>): RallarBlackBoxTestRuntimeEventInput {

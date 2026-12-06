@@ -50,14 +50,14 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-api-auth',
             config: {
                 apiBaseUrl: 'https://api.example.test'
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'http-api-auth',
             request: {
@@ -88,7 +88,7 @@ describe('rallar-bb browser adapter auth', () => {
                 })
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'http-require-accepted-status',
             request: { url: 'https://api.example.test/groups', method: 'POST' },
@@ -111,7 +111,7 @@ describe('rallar-bb browser adapter auth', () => {
                 })
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'http-diagnostic-error',
             request: { url: 'https://api.example.test/diagnostic' },
@@ -166,7 +166,7 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-api-auth-with-runtime-login',
             config: {
@@ -182,7 +182,7 @@ describe('rallar-bb browser adapter auth', () => {
                 }
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'http-api-auth-with-runtime-login',
             timeoutMs: 50,
@@ -253,7 +253,7 @@ describe('rallar-bb browser adapter auth', () => {
                 }
             });
 
-            await runtime.execute({
+            await runtime.run({
                 kind: 'configure',
                 commandId: 'bootstrap-configure',
                 config: {
@@ -268,7 +268,7 @@ describe('rallar-bb browser adapter auth', () => {
                     }
                 }
             });
-            await runtime.execute({
+            await runtime.run({
                 kind: 'configure',
                 commandId: 'recipe-configure-live-scope',
                 config: {
@@ -295,7 +295,7 @@ describe('rallar-bb browser adapter auth', () => {
                     }
                 }
             });
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'http.request',
                 commandId: 'http-api-auth-after-recipe-configure',
                 request: {
@@ -355,14 +355,14 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-api-auth-placeholders',
             config: {
                 apiBaseUrl: 'https://api.example.test'
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'http-api-auth-placeholders',
             request: {
@@ -439,7 +439,7 @@ describe('rallar-bb browser adapter auth', () => {
                 }
             });
 
-            await runtime.execute({
+            await runtime.run({
                 kind: 'configure',
                 commandId: 'configure-api-auth-placeholders-with-runtime-login',
                 config: {
@@ -457,7 +457,7 @@ describe('rallar-bb browser adapter auth', () => {
                     }
                 }
             });
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'http.request',
                 commandId: 'http-api-auth-placeholders-with-runtime-login',
                 request: {
@@ -514,7 +514,7 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-runtime-identity-placeholders',
             config: {
@@ -523,7 +523,7 @@ describe('rallar-bb browser adapter auth', () => {
                 agentId: 'controller-01'
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'http-runtime-identity-placeholders',
             request: {
@@ -556,7 +556,7 @@ describe('rallar-bb browser adapter auth', () => {
                 'live-realtime-a-live3-1787338266520-7060e2f6c24808'
             ].entries()
         ) {
-            await runtime.execute({
+            await runtime.run({
                 kind: 'configure',
                 commandId: `configure-runtime-identity-${index}`,
                 config: {
@@ -565,7 +565,7 @@ describe('rallar-bb browser adapter auth', () => {
                     agentId
                 }
             });
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'http.request',
                 commandId: `request-runtime-identity-${index}`,
                 request: {
@@ -591,7 +591,7 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-fixed-width-runtime-identity',
             config: {
@@ -600,7 +600,7 @@ describe('rallar-bb browser adapter auth', () => {
                 agentId: 'agent-0'
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'request-fixed-width-runtime-identity',
             request: {
@@ -627,7 +627,7 @@ describe('rallar-bb browser adapter auth', () => {
                 }
             });
 
-            await runtime.execute({
+            await runtime.run({
                 kind: 'configure',
                 commandId: 'configure-incomplete-runtime-identity',
                 config: {
@@ -635,7 +635,7 @@ describe('rallar-bb browser adapter auth', () => {
                     runId: 'distributed-run-325'
                 }
             });
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'http.request',
                 commandId: 'http-incomplete-runtime-identity',
                 request: {
@@ -706,7 +706,7 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-rtc-realtime',
             config: {
@@ -724,12 +724,12 @@ describe('rallar-bb browser adapter auth', () => {
                 }
             }
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'recipe.load',
             commandId: 'load-rtc-realtime',
             recipe
         });
-        const runResult = await runtime.execute({
+        const runResult = await runtime.run({
             kind: 'recipe.run',
             commandId: 'run-rtc-realtime'
         });
@@ -786,7 +786,7 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.send',
             commandId: 'send-ready-peer',
             connection: 'aliceRtc',
@@ -853,14 +853,14 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-ws-auth-placeholders',
             config: {
                 apiBaseUrl: 'https://api.example.test'
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'ws.open',
             commandId: 'ws-open-auth-placeholders',
             connection: 'rallarApi',
@@ -918,14 +918,14 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-rotated-ws-ticket',
             config: {
                 apiBaseUrl: 'https://api.example.test'
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'ws.open',
             commandId: 'ws-open-rotated-ticket',
             connection: 'rallarApi',
@@ -977,14 +977,14 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-encoded-ws-placeholders',
             config: {
                 apiBaseUrl: 'https://api.example.test'
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'ws.open',
             commandId: 'ws-open-encoded-placeholders',
             connection: 'rallarApi',
@@ -1021,13 +1021,13 @@ describe('rallar-bb browser adapter auth', () => {
             })
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'ws.open',
             commandId: 'ws-open-raw-auth-placeholders',
             connection: 'rallarApi',
             url: 'wss://api.example.test/ws'
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'ws.send',
             commandId: 'ws-send-raw-auth-placeholders',
             connection: 'rallarApi',
@@ -1069,14 +1069,14 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-rtc-auth-placeholders',
             config: {
                 apiBaseUrl: 'https://api.example.test'
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.send',
             commandId: 'rtc-send-auth-placeholders',
             send: {
@@ -1125,7 +1125,7 @@ describe('rallar-bb browser adapter auth', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-ws-auth-placeholders',
             config: {
@@ -1135,7 +1135,7 @@ describe('rallar-bb browser adapter auth', () => {
                 }
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'ws.send',
             commandId: 'ws-send-auth-placeholders',
             connection: 'rallarApi',

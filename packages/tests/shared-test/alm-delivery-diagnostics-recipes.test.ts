@@ -44,8 +44,8 @@ describe('ALM delivery diagnostic selection', () => {
         const receiver = await lane.createAgent('receiver');
         const sender = await lane.createAgent('sender');
         const execution = Promise.all([
-            receiver.execute({ kind: 'recipe.run', recipe: scenario.receiver }),
-            sender.execute({ kind: 'recipe.run', recipe: scenario.sender })
+            receiver.run({ kind: 'recipe.run', recipe: scenario.receiver }),
+            sender.run({ kind: 'recipe.run', recipe: scenario.sender })
         ]);
         await vi.runAllTimersAsync();
         const results = await execution;
@@ -79,8 +79,8 @@ describe('ALM delivery diagnostic selection', () => {
         const receiver = await lane.createAgent('receiver');
         const sender = await lane.createAgent('sender');
         const execution = Promise.all([
-            receiver.execute({ kind: 'recipe.run', recipe: scenario.receiver }),
-            sender.execute({ kind: 'recipe.run', recipe: scenario.sender })
+            receiver.run({ kind: 'recipe.run', recipe: scenario.receiver }),
+            sender.run({ kind: 'recipe.run', recipe: scenario.sender })
         ]);
         await vi.runAllTimersAsync();
         const results = await execution;
@@ -95,8 +95,8 @@ describe('ALM delivery diagnostic selection', () => {
         const receiver = await lane.createAgent('receiver');
         const sender = await lane.createAgent('sender');
         const execution = Promise.all([
-            receiver.execute({ kind: 'recipe.run', recipe: pair.receiver }),
-            sender.execute({ kind: 'recipe.run', recipe: pair.sender })
+            receiver.run({ kind: 'recipe.run', recipe: pair.receiver }),
+            sender.run({ kind: 'recipe.run', recipe: pair.sender })
         ]);
         await vi.runAllTimersAsync();
         expect((await execution).every((result) => !result.ok)).toBe(true);
@@ -109,7 +109,7 @@ describe('ALM delivery diagnostic selection', () => {
         const lane = new DeliveryLane();
         const sender = await lane.createAgent('sender');
         sender.receiveRallarBrowserEvent({ kind: 'diagnostic', topic: 'rallar.browser.alm.storage', data: {} });
-        const execution = sender.execute({ kind: 'recipe.run', recipe: pair.sender });
+        const execution = sender.run({ kind: 'recipe.run', recipe: pair.sender });
         await vi.runAllTimersAsync();
         expect((await execution).ok).toBe(false);
         expect(sender.state().failures[0]?.commandId).toBe('alm-ws-delivery-diagnostics-off-sender-fresh-storage');
@@ -123,8 +123,8 @@ describe('ALM delivery diagnostic selection', () => {
         const receiver = await lane.createAgent('receiver');
         const sender = await lane.createAgent('sender');
         const execution = Promise.all([
-            receiver.execute({ kind: 'recipe.run', recipe: pair.receiver }),
-            sender.execute({ kind: 'recipe.run', recipe: pair.sender })
+            receiver.run({ kind: 'recipe.run', recipe: pair.receiver }),
+            sender.run({ kind: 'recipe.run', recipe: pair.sender })
         ]);
         await vi.runAllTimersAsync();
         expect((await execution).map((result) => result.ok)).toEqual([false, false]);
@@ -255,7 +255,7 @@ describe('ALM delivery diagnostic selection', () => {
             connection: 'almConformanceReceiver',
             payload: { data: { typeId: `alm.conformance.${carrier}.delivery-baseline`, payload: { marker } } }
         });
-        const execution = runtime.execute(payloadWait);
+        const execution = runtime.run(payloadWait);
         await vi.runAllTimersAsync();
         const result = await execution;
         expect(result.status).toBe(status);
@@ -306,7 +306,7 @@ class DeliveryLane {
             rallarRuntime: this.createPort(role)
         });
         this.agents.set(role, runtime);
-        await runtime.execute({ kind: 'configure', config: { runId: 'delivery-test', agentId: role, apiBaseUrl: 'http://test.invalid' } });
+        await runtime.run({ kind: 'configure', config: { runId: 'delivery-test', agentId: role, apiBaseUrl: 'http://test.invalid' } });
         return runtime;
     }
 

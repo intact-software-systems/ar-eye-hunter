@@ -42,7 +42,7 @@ test('ALM reload dispatches only the prefix before replacing the page', async ()
     expect(dispatched[0].command.recipe?.commands).toEqual(RELOAD_RECIPE.commands);
     expect(dispatched[0].recipeExecution?.segment).toEqual({ start: 0, end: 1, first: true });
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const prefix = await runtime.execute(dispatched[0].command, undefined, { recipeExecution: dispatched[0].recipeExecution });
+    const prefix = await runtime.run(dispatched[0].command, undefined, { recipeExecution: dispatched[0].recipeExecution });
     expect(prefix.status).toEqual('ok');
     expect(runtime.state().resultCache['original-send']?.status).toEqual('ok');
     expect(runtime.state().resultCache['replace-page']).toBeUndefined();

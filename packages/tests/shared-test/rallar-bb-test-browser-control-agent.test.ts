@@ -322,7 +322,7 @@ describe('host capture through worker launch and real SDK application', () => {
                         commands: [{ kind: 'rtc.connect' as const, commandId: 'worker-host-connect', roomId: '', applicationId: 'app', workspaceId: 'main' }]
                     }
                 };
-            const result = await application.runtime.execute(command);
+            const result = await application.runtime.run(command);
             expect(result.ok, result.error?.code).toBe(true);
             expect(application.facade.rtcCapture()).toMatchObject({
                 configuration: { mode: selection.mode, origin: selection.origin },
@@ -353,7 +353,7 @@ describe('host capture through worker launch and real SDK application', () => {
         try {
             expect((await agent.start()).right).toBe('configured');
             expect(
-                (await application.runtime.execute({
+                (await application.runtime.run({
                     kind: 'rtc.connect',
                     commandId: 'launch-host-connect',
                     roomId: '',
@@ -418,7 +418,7 @@ describe('host capture through worker launch and real SDK application', () => {
         });
         try {
             expect((await agent.start()).right).toBe('connecting');
-            const connecting = application.runtime.execute({
+            const connecting = application.runtime.run({
                 kind: 'rtc.connect',
                 commandId: 'immutable-worker-host',
                 roomId: '',

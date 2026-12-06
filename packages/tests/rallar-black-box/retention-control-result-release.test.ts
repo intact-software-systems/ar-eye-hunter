@@ -55,7 +55,7 @@ it.each([false, true])(
                 monotonicNow: performance.now.bind(performance),
                 epochNow: Date.now
             }, releaseAfterCapture);
-            expect(await control.executeResult({ runId: 'run', agentId: 'agent', commandId: 'health', command: { kind: 'health' } })).toEqual(result);
+            expect(await control.runResult({ runId: 'run', agentId: 'agent', commandId: 'health', command: { kind: 'health' } })).toEqual(result);
             expect(received.some((path) => path.endsWith('/results/release'))).toBe(releaseAfterCapture);
             let finalized = false;
             const summary = Reflect.apply(control.attachRunSummary, control, [{ runId: 'run', testInfo: { attach: async () => {} } }])
@@ -126,7 +126,7 @@ it.each(['success', 'failed', 'deferred', 'missing', 'mismatched'])(
                 epochNow: Date.now
             }, true);
             let settled = false;
-            const result = client.executeResult({ runId: 'run', agentId: 'agent', commandId: 'health', command: { kind: 'health' } });
+            const result = client.runResult({ runId: 'run', agentId: 'agent', commandId: 'health', command: { kind: 'health' } });
             const observed = result.then((value) => {
                 settled = true;
                 return value;
