@@ -30,11 +30,17 @@
             "allowImplicitUserTopics": true,
             "maxPayloadBytes": 65536,
             "topics": [
-              { "topicId": "room.bb-granted-feed", "participation": "granted", "fanout": "outbox" },
+              {
+                "topicId": "room.bb-granted-feed",
+                "participation": "granted",
+                "scope": "room",
+                "fanout": "outbox"
+              },
               {
                 "topicId": "room.crdt",
                 "typeId": "rallar.crdt.update.v1",
                 "participation": "members",
+                "scope": "room",
                 "fanout": "none",
                 "maxPayloadBytes": 16384
               }

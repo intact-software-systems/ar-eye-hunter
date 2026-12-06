@@ -73,7 +73,7 @@ test('/api/config states the WS topic policy as declared when the request is ans
         assert.deepEqual(
             wsTopicPolicy.topics.filter((topic: { topicId: string; }) => !topic.topicId.endsWith('.crdt')),
             [
-                { topicId: 'room.bb-granted-feed', participation: 'granted', fanout: 'outbox' },
+                { topicId: 'room.bb-granted-feed', participation: 'granted', scope: 'room', fanout: 'outbox' },
                 { topicId: 'app.declared-late', participation: 'members', fanout: 'none' }
             ]
         );

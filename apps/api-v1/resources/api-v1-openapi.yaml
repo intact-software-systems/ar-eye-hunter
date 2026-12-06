@@ -8265,8 +8265,8 @@ components:
       type: object
       description: >-
         The WebSocket server's topic policy as declared when this response was answered: its defaults and its own
-        payload limit, each declared topic's participation, fanout and payload limit, and each proxy route's selector
-        and fanout, with no callback, producer list or scope. A client reads it at every connect and asks the server's
+        payload limit, each declared topic's participation, scope, fanout and payload limit, and each proxy route's
+        selector and fanout, with no callback or producer list. A client reads it at every connect and asks the server's
         own topic-policy rules of it before it sends, so it can refuse at the origin a send the server would refuse. The
         server stays the authority: its refusal after the send still answers a client that holds an older policy, as
         across a deploy. A browser refuses a body without it, and a policy without `maxPayloadBytes`.
@@ -8315,6 +8315,13 @@ components:
         participation:
           type: string
           enum: [members, granted, server]
+        scope:
+          type: string
+          enum: [app, room, world]
+          description: >-
+            Where the declaration addresses the topic's sends. A `room` topic's send names a room `GroupRef` in its
+            targets on every carrier: a client refuses at the origin one that names none, and the server refuses it
+            `unauthorized` before its room authorizer. Absent: the declaration names none.
         fanout:
           $ref: '#/components/schemas/WsTopicFanout'
         maxPayloadBytes:

@@ -31,6 +31,7 @@ import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-ral
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
+import { isRallarServerWsRoomlessRoomTopicSend } from '@shared/api/ws-topic-policy/is-rallar-server-ws-roomless-room-topic-send.ts';
 import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { resolveRallarServerWsTopicDeclaration } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-topic-declaration.ts';
 import type { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
@@ -392,12 +393,13 @@ export class BrowserRallarMessageDispatch {
 
     /**
      * The advertised topic policy, asked in the WS server's own order: the topic, its payload limit, its fanout, then
-     * participation. A topic's limit is its declared one, else the WS server's own on a topic the server carries; it
-     * binds every leg, and a topic the server does not carry has none. A fanout is what the WS server does with its own
-     * copy, so it binds no leg on a topic the server does not carry; participation binds a granted topic id on every
-     * leg, carried or not. A topic is granted exactly when the policy declares it so; a granted delivery names its
-     * room, and the cached snapshot's publish refusal is advisory and spares either carrier; without one the server
-     * decides (D500).
+     * participation and scope. A topic's limit is its declared one, else the WS server's own on a topic the server
+     * carries; it binds every leg, and a topic the server does not carry has none. A fanout is what the WS server does
+     * with its own copy, so it binds no leg on a topic the server does not carry; participation binds a granted topic id
+     * on every leg, carried or not. A topic is granted exactly when the policy declares it so; a granted delivery names
+     * its room, and the cached snapshot's publish refusal is advisory and spares either carrier; without one the server
+     * decides (D500). Any other topic's declared `room` scope binds every leg: its send names a room `GroupRef`, as the
+     * server asks before its room authorizer.
      */
     private readPublicationRefusal(
         delivery: BrowserRallarMessageDispatch.Delivery
@@ -419,7 +421,12 @@ export class BrowserRallarMessageDispatch {
             return toUnsupported('A live publication never enters the outbox this topic is stored in.');
         }
         if (!isRallarServerWsGrantedTopic(policy.topics, topicId)) {
-            return access === 'granted' ? toUnsupported('The server does not declare this topic granted.') : undefined;
+            if (access === 'granted') {
+                return toUnsupported('The server does not declare this topic granted.');
+            }
+            return isRallarServerWsRoomlessRoomTopicSend(declaration, message)
+                ? { kind: 'refused', reason: 'unauthorized', detail: 'A room-scoped topic\'s send names a room.' }
+                : undefined;
         }
         const roomRef = readALTargetGroupRef(message);
         if (roomRef === undefined) {

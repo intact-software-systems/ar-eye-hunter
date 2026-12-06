@@ -7,6 +7,9 @@ export type RallarServerWsFanout = 'live-only' | 'outbox' | 'none';
  */
 export type RallarServerWsTopicParticipation = 'members' | 'granted' | 'server';
 
+/** Where a topic's sends are addressed: in an application, in a room, or to the world. Only `room` binds a send. */
+export type RallarServerWsTopicScope = 'app' | 'room' | 'world';
+
 /** A topic id, a type id, or both; an absent field matches every value. */
 export interface RallarServerWsSelector {
     readonly topicId?: string;
@@ -23,6 +26,8 @@ export namespace RallarServerWsTopicDeclarations {
         /** Absent: the declaration meets every type id on its topic. */
         readonly typeId?: string;
         readonly participation: RallarServerWsTopicParticipation;
+        /** Absent: the declaration names none. A `room` topic's send names a room `GroupRef` on every carrier. */
+        readonly scope?: RallarServerWsTopicScope;
         /** Absent: the declarations' `defaultFanout`. */
         readonly fanout?: RallarServerWsFanout;
         /**
@@ -50,9 +55,9 @@ export interface RallarServerWsTopicDeclarations {
 }
 
 /**
- * The WS server's topic policy as plain data, with no callback, producer list or scope: what a client reads to ask
- * the server's own topic-policy rules before it sends. It states the server's own payload limit, and each topic its
- * resolved fanout and any declared limit.
+ * The WS server's topic policy as plain data, with no callback or producer list: what a client reads to ask the
+ * server's own topic-policy rules before it sends. It states the server's own payload limit, and each topic its
+ * resolved fanout and any declared scope and limit.
  */
 export namespace RallarServerWsTopicPolicy {
     export interface Topic extends RallarServerWsTopicDeclarations.Topic {
@@ -76,3 +81,5 @@ export const RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS: readonly RallarServerWsTopic
 ];
 
 export const RALLAR_SERVER_WS_FANOUTS: readonly RallarServerWsFanout[] = ['live-only', 'outbox', 'none'];
+
+export const RALLAR_SERVER_WS_TOPIC_SCOPES: readonly RallarServerWsTopicScope[] = ['app', 'room', 'world'];

@@ -62,7 +62,7 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
         }
     );
 
-    it('states each declared topic as plain data with its resolved fanout, and a type id and a payload limit only where it names one', () => {
+    it('states each declared topic as plain data with its resolved fanout, and a type id, a scope and a payload limit only where it names one', () => {
         const { router } = createPolicyFixture({ defaultFanout: 'none' });
         router
             .defineTopic({ topicId: 'app.chat', participation: 'members' })
@@ -94,9 +94,16 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
 
         expect(router.getTopicPolicy().topics).toStrictEqual([
             { topicId: 'app.chat', participation: 'members', fanout: 'none' },
-            { topicId: 'app.stored', typeId: 'stored.v1', participation: 'members', fanout: 'outbox', maxPayloadBytes: 1_024 },
-            { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', fanout: 'live-only' },
-            { topicId: 'rallar.room.authority', participation: 'server', fanout: 'live-only' }
+            {
+                topicId: 'app.stored',
+                typeId: 'stored.v1',
+                participation: 'members',
+                scope: 'app',
+                fanout: 'outbox',
+                maxPayloadBytes: 1_024
+            },
+            { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', scope: 'room', fanout: 'live-only' },
+            { topicId: 'rallar.room.authority', participation: 'server', scope: 'room', fanout: 'live-only' }
         ]);
     });
 

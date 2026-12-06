@@ -66,12 +66,12 @@ describe('the /api/config boundary decoder', () => {
     it('returns the WS topic policy the server states, rebuilt by its own decoder', () => {
         const wsTopicPolicy = {
             ...NO_DECLARATIONS,
-            topics: [{ topicId: 'room.feed', participation: 'granted', fanout: 'outbox', scope: 'room' }]
+            topics: [{ topicId: 'room.feed', participation: 'granted', scope: 'room', fanout: 'outbox', serverProducerIds: [] }]
         };
 
         expect(decodeApiConfigResponse({ ...SERVED, wsTopicPolicy }, API_URL).right?.wsTopicPolicy).toStrictEqual({
             ...NO_DECLARATIONS,
-            topics: [{ topicId: 'room.feed', participation: 'granted', fanout: 'outbox' }]
+            topics: [{ topicId: 'room.feed', participation: 'granted', scope: 'room', fanout: 'outbox' }]
         });
     });
 
@@ -98,7 +98,7 @@ describe('the /api/config boundary decoder', () => {
 
         expect(decodeApiConfigResponse({ ...SERVED, wsTopicPolicy }, API_URL).left).toBe(
             'The /api/config response states no valid wsTopicPolicy: ' +
-                'The WS topic policy states a topic without a topic id, a participation or a fanout, or with an invalid payload limit.'
+                'The WS topic policy states a topic without a topic id, a participation or a fanout, or with an invalid scope or payload limit.'
         );
     });
 

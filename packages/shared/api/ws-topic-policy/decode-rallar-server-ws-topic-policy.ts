@@ -4,6 +4,7 @@ import { isRallarServerWsPayloadLimit } from './is-rallar-server-ws-payload-limi
 import {
     RALLAR_SERVER_WS_FANOUTS,
     RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS,
+    RALLAR_SERVER_WS_TOPIC_SCOPES,
     type RallarServerWsFanout,
     type RallarServerWsSelector,
     type RallarServerWsTopicPolicy
@@ -23,7 +24,7 @@ export function decodeRallarServerWsTopicPolicy(value: ApiJsonValue): Either<str
     const proxyRoutes = decodeEach(value.proxyRoutes, decodeProxyRoute);
     if (topics === undefined) {
         return Either.ofLeft(
-            'The WS topic policy states a topic without a topic id, a participation or a fanout, or with an invalid payload limit.'
+            'The WS topic policy states a topic without a topic id, a participation or a fanout, or with an invalid scope or payload limit.'
         );
     }
     if (proxyRoutes === undefined) {
@@ -47,11 +48,13 @@ function decodeTopic(value: ApiJsonValue): RallarServerWsTopicPolicy.Topic | und
     const selector = decodeSelector(value);
     return isApiJsonObject(value) && !!selector?.topicId &&
             isOneOf(RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS, value.participation) && isFanout(value.fanout) &&
+            (value.scope === undefined || isOneOf(RALLAR_SERVER_WS_TOPIC_SCOPES, value.scope)) &&
             (value.maxPayloadBytes === undefined || isRallarServerWsPayloadLimit(value.maxPayloadBytes))
         ? {
             ...selector,
             topicId: selector.topicId,
             participation: value.participation,
+            ...(value.scope === undefined ? {} : { scope: value.scope }),
             fanout: value.fanout,
             ...(value.maxPayloadBytes === undefined ? {} : { maxPayloadBytes: value.maxPayloadBytes })
         }

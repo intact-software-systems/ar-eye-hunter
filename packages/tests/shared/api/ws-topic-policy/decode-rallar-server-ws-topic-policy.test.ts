@@ -24,7 +24,7 @@ describe('decodeRallarServerWsTopicPolicy', () => {
         expect(
             decodeRallarServerWsTopicPolicy({
                 ...POLICY,
-                topics: [{ ...POLICY.topics[0], scope: 'room', serverProducerIds: ['director'] }],
+                topics: [{ ...POLICY.topics[0], serverProducerIds: ['director'], authorize: 'callback' }],
                 proxyRoutes: []
             }).right
         ).toStrictEqual({ ...POLICY, topics: [POLICY.topics[0]], proxyRoutes: [] });
@@ -43,6 +43,29 @@ describe('decodeRallarServerWsTopicPolicy', () => {
         expect(decoded.right).toBeUndefined();
         expect(decoded.left).toMatch(/maxPayloadBytes/);
     });
+
+    it.each(['app', 'room', 'world'] as const)('decodes a topic\'s scope %s', (scope) => {
+        const policy = { ...POLICY, topics: [{ ...POLICY.topics[0], scope }] };
+
+        expect(decodeRallarServerWsTopicPolicy(policy).right).toStrictEqual(policy);
+    });
+
+    it('decodes a topic that states no scope, as a declaration that names none', () => {
+        const policy = { ...POLICY, topics: [{ ...POLICY.topics[0], scope: undefined }] };
+
+        expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right)
+            .toStrictEqual({ ...POLICY, topics: [POLICY.topics[0]] });
+    });
+
+    it.each<[string, ApiJsonValue]>([['an unknown', 'planet'], ['a non-string', 1]])(
+        'refuses a policy whose topic states %s scope, naming scope',
+        (_, scope) => {
+            const decoded = decodeRallarServerWsTopicPolicy(withTopic({ topicId: 'app.a', participation: 'members', fanout: 'none', scope }));
+
+            expect(decoded.right).toBeUndefined();
+            expect(decoded.left).toMatch(/scope/);
+        }
+    );
 
     it('decodes a topic that states no payload limit, as a declaration that names none', () => {
         const policy = { ...POLICY, topics: [POLICY.topics[0], { ...POLICY.topics[1], maxPayloadBytes: undefined }] };
