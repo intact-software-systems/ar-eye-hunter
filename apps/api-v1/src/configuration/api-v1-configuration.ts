@@ -262,11 +262,15 @@ export interface ApiV1CrdtConfiguration {
     readonly documentTypePolicies: readonly RallarCrdtDocumentTypePolicy[];
 }
 
-/** A room topic api-v1 installs with `participation: 'granted'` (D499): only grant holders publish and subscribe. */
-export interface ApiV1GrantedWsTopicConfiguration {
+/** A topic api-v1 installs with `scope: 'room'` and `participation: 'members'`: a send on it names its room. */
+export interface ApiV1RoomScopedWsTopicConfiguration {
     readonly topicId: string;
     readonly typeId?: string;
     readonly fanout: RallarServerWsFanout;
+}
+
+/** A room topic api-v1 installs with `participation: 'granted'` (D499): only grant holders publish and subscribe. */
+export interface ApiV1GrantedWsTopicConfiguration extends ApiV1RoomScopedWsTopicConfiguration {
     readonly serverProducerIds: readonly string[];
 }
 
@@ -354,6 +358,7 @@ export interface ApiV1Configuration {
     readonly ice: ApiV1IceConfiguration;
     readonly crdt: ApiV1CrdtConfiguration;
     readonly grantedWsTopics: readonly ApiV1GrantedWsTopicConfiguration[];
+    readonly roomScopedWsTopics: readonly ApiV1RoomScopedWsTopicConfiguration[];
     readonly blackBox: ApiV1BlackBoxConfiguration;
     readonly observability: ApiV1ObservabilityConfiguration;
 }

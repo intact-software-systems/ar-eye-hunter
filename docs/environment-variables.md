@@ -133,6 +133,7 @@ The exact non-secret override allowlist is:
   `RALLAR_TIMING_LOGS`.
 - ICE/CRDT/black-box: `RALLAR_ICE_MODE`, `RALLAR_ICE_RATE_LIMIT_REQUESTS`, `METERED_APP_NAME`,
   `METERED_REGION`, `RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON`, `RALLAR_GRANTED_WS_TOPICS_JSON`,
+  `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`,
   `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS`,
   `RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS`.
 
@@ -245,6 +246,7 @@ Startup also rejects:
 | `METERED_REGION`                          | No                                                                                | `eu`                                          | Optional override for the mandatory Metered TURN region. Ignored when ICE mode is `local`.                                                                                                                                                                                                                                                                                                                                                                                           |
 | `RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON` | No                                                                                | `[{"documentType":"*","rollout":"disabled"}]` | JSON array (non-empty) of CRDT document-type policies with `documentType`, `rollout` (`disabled`, `experimental-local`, `experimental-live`, `durable-beta`, `production`), and optional `applicationId`, `workspaceId`, `scope` (`room`, `principal`, `app`, `custom`, `any`). Duplicate scopes or invalid JSON reject startup.                                                                                                                                                     |
 | `RALLAR_GRANTED_WS_TOPICS_JSON`           | No                                                                                | `[]`                                          | JSON array of room topics api-v1 installs with `participation: 'granted'`, each exactly `{ "topicId", "typeId"?, "fanout", "serverProducerIds" }`: an `app.` or `room.` topic id, `fanout` one of `live-only`, `outbox`, `none`, and the server producer ids that may publish on it. Only `publish` grantees publish on it; only subscribed `subscribe` grantees get it. An unknown key, a reserved or prefix-less topic id, an unknown fanout or a duplicate topic rejects startup. |
+| `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`       | No                                                                                | `[]`                                          | JSON array of topics api-v1 installs with `scope: 'room'` and `participation: 'members'`, each exactly `{ "topicId", "typeId"?, "fanout" }`, decoded as a `RALLAR_GRANTED_WS_TOPICS_JSON` entry is. Every room member publishes on it; a send whose targets name no room `GroupRef` is refused `unauthorized`. An unknown key, a reserved or prefix-less topic id, an unknown fanout, a duplicate topic or a topic id the granted list also names rejects startup.                   |
 
 ### Timing And App Inbox Tuning
 

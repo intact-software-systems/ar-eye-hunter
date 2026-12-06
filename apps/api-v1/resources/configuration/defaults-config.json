@@ -161,6 +161,7 @@
     ]
   },
   "grantedWsTopics": [],
+  "roomScopedWsTopics": [],
   "blackBox": {
     "operatorToken": {
       "mode": "disabled",

@@ -18,6 +18,12 @@ const ALM_CONFORMANCE_WORLD_TOPIC_ID = 'app.alm-conformance.world';
 export const ALM_CONFORMANCE_GRANTED_TOPIC_ID = 'room.alm-conformance-granted';
 
 /**
+ * The members topic the lanes' API profiles declare `scope: 'room'`. Outside `room.`, so a world send on it passes the
+ * page's call and the WS service, and only the topic's declared scope refuses it.
+ */
+export const ALM_CONFORMANCE_ROOM_SCOPED_TOPIC_ID = 'app.alm-conformance-room-scoped';
+
+/**
  * A scenario whose selector is granted publishes and listens on that selector's topic; one that declares the world
  * topic, on it; any other on the room topic.
  */

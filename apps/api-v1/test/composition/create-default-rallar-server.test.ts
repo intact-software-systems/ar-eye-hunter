@@ -60,7 +60,8 @@ test('default server constructs the complete runtime from explicit operational c
 test('/api/config states the WS topic policy as declared when the request is answered, not when the server was composed', async () => {
     const server = await createPGliteTracedRallarServer(
         readApiV1ConfigurationEnvironment({
-            RALLAR_GRANTED_WS_TOPICS_JSON: '[{"topicId":"room.bb-granted-feed","fanout":"outbox","serverProducerIds":[]}]'
+            RALLAR_GRANTED_WS_TOPICS_JSON: '[{"topicId":"room.bb-granted-feed","fanout":"outbox","serverProducerIds":[]}]',
+            RALLAR_ROOM_SCOPED_WS_TOPICS_JSON: '[{"topicId":"app.room-scoped-feed","fanout":"none"}]'
         }).environmentSource
     );
     try {
@@ -74,6 +75,7 @@ test('/api/config states the WS topic policy as declared when the request is ans
             wsTopicPolicy.topics.filter((topic: { topicId: string; }) => !topic.topicId.endsWith('.crdt')),
             [
                 { topicId: 'room.bb-granted-feed', participation: 'granted', scope: 'room', fanout: 'outbox' },
+                { topicId: 'app.room-scoped-feed', participation: 'members', scope: 'room', fanout: 'none' },
                 { topicId: 'app.declared-late', participation: 'members', fanout: 'none' }
             ]
         );

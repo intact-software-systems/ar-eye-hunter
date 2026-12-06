@@ -1278,7 +1278,9 @@ room's publication grants (see Group Policy And State Routes above), and the
 server's topic must be declared `participation: 'granted'`. API-v1 defines no
 app topics: it installs its granted topics, with `scope: 'room'`, from the
 `grantedWsTopics` configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
-exactly `{ topicId, typeId?, fanout, serverProducerIds }` (see
+exactly `{ topicId, typeId?, fanout, serverProducerIds }`, and its room-scoped
+`members` topics from `roomScopedWsTopics` or `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`,
+each entry exactly `{ topicId, typeId?, fanout }` (see
 `docs/environment-variables.md`). The server's declaration alone decides
 whether a topic is granted, on every carrier: the page reads it at each connect
 (see Topic Policy below), so a send on a declared granted topic needs `publish`
