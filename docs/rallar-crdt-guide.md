@@ -139,10 +139,11 @@ update.
 Before an edit enters the document, the page builds its update and measures it
 as it would send it: the serialized update envelope, after encryption where the
 document is encrypted, in UTF-8 bytes. It measures against the smaller of two
-limits: the `maxPayloadBytes` that the update topic declares in the topic
-policy the page read at its last connect (16 KiB by default), which the page
-keeps through a disconnect and a logout until its next connect reads the
-policy again, and the page's own message payload limit
+limits. One is the update topic's limit in the topic policy the page read at
+its last connect: the `maxPayloadBytes` the topic declares (16 KiB by default),
+else the router's advertised `maxPayloadBytes`. The page keeps that policy
+through a disconnect and a logout until its next connect reads the policy
+again. The other is the page's own message payload limit
 (`messages.maxPayloadBytes`, 64 KiB by default).
 
 Over that limit, the method answers `Left`
@@ -166,8 +167,8 @@ elsewhere and put a reference in the document.
 Before the page has read any topic policy, it knows only its own limit. An
 edit made then is measured against that limit alone. When it
 is within it, the edit is applied and answers `Right`, even when it is over the
-update topic's declared limit. The same holds when the declared limit falls at
-a reconnect. The page then refuses that update when it sends it:
+update topic's limit. The same holds when that limit falls at a reconnect.
+The page then refuses that update when it sends it:
 
 - The update stays in `pendingUpdates()` and is listed in
   `failedPendingUpdates()` with `retryable: false` and the refusal's text as
