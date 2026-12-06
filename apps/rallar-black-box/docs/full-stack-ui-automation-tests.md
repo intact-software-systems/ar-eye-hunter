@@ -91,6 +91,14 @@ Use these files as examples:
   groups with the authenticated client ID, checks live missing-body and
   principal-mismatch join failures, runs REST collections, and confirms
   sensitive values remain redacted.
+- `tests/playwright/rallar-black-box/full-stack-browser-rallar-resilience.spec.ts`
+  Gated full-stack direct-facade resilience flows. Signs in through the UI on
+  the default Rallar Server tab (registering fresh users through `Register
+  before login` where a test needs its own principal), then drives the browser
+  Rallar facade directly: transient room-create and presence failures retried
+  under stable request IDs, WS client state after logout deletes auth, room and
+  people event replay after reconnect, and a direct RTC room lane carrying
+  realtime JSON. Runs in `npm run test:rallar:full-stack:memory`.
 - `tests/playwright/rallar-black-box/full-stack-live-rtc-three-browser-matrix.spec.ts`
   Gated live three-browser provider baseline. Creates three isolated browser
   contexts, joins a unique group, runs direct/multicast/broadcast over
@@ -184,6 +192,10 @@ validation without Postgres:
 npm run test:rallar:full-stack:memory
 npm run test:rallar:full-stack:memory:live-rtc-3
 ```
+
+`test:rallar:full-stack:memory` names its spec files, including
+`full-stack-browser-rallar-resilience.spec.ts`; the Release Gate's
+`Browser tests (app)` job runs it through `npm run test:full-stack:memory`.
 
 The memory RTC script provides isolated local defaults
 `VITE_RALLAR_API_BASE_URL=http://localhost:18080` and
@@ -382,12 +394,19 @@ const query = new URLSearchParams({
     roomId,
     actor,
     sessionId,
-    tab: 'manual-rallar',
+    tab: 'rallar-server',
     ...(restoreSession ? { rallarRestoreSession: '1' } : {})
 });
 
 await page.goto(`/?${query.toString()}`);
 ```
+
+The tab chooses the app mode. `rallar-server` and the other Rallar tabs open
+Rallar mode, whose tab bar shows `Rallar Server`; `loginThroughUi` in
+`full-stack-helpers.ts` defaults to that tab and waits for it after sign-in.
+`manual-rallar` is no longer a visible tab: it opens `Rallar black-box-runner`
+mode on `Advanced`, with the `Manual Rallar` surface selected, so no
+`Rallar Server` tab shows there.
 
 For control-agent tests:
 
@@ -412,10 +431,14 @@ await expect(page.locator('#panel-local-workbench .control-panel'))
 
 ## Selector Rules
 
-Prefer accessible roles and stable tab panel IDs:
+Prefer accessible roles and stable tab panel IDs. Manual Rallar is a surface of
+the `Advanced` tab in `Rallar black-box-runner` mode:
 
 ```ts
-await page.getByRole('tab', { name: 'Manual Rallar' }).click();
+await page.getByRole('tab', { name: 'Advanced', exact: true }).click();
+await page.locator('#panel-advanced')
+    .getByRole('button', { name: 'Manual Rallar', exact: true })
+    .click();
 const manualPanel = page.locator('#panel-manual-rallar');
 await manualPanel.getByRole('button', { name: 'Join' }).click();
 ```
@@ -741,6 +764,7 @@ tests/playwright/rallar-black-box/full-stack-rest-workbench.spec.ts
 tests/playwright/rallar-black-box/full-stack-control-orchestration.spec.ts
 tests/playwright/rallar-black-box/full-stack-command-center-qa-matrix.spec.ts
 tests/playwright/rallar-black-box/full-stack-manual-rallar-realtime.spec.ts
+tests/playwright/rallar-black-box/full-stack-browser-rallar-resilience.spec.ts
 tests/playwright/rallar-black-box/full-stack-live-rtc-three-browser-matrix.spec.ts
 tests/playwright/rallar-black-box/full-stack-helpers.ts
 tests/playwright/rallar-black-box/tabbed-navigation.spec.ts
