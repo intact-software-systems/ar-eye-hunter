@@ -127,7 +127,7 @@ describe('wait payload field constraints', () => {
 
         function createRuntimeAfterFormation(formation: Readonly<Record<string, number | string>>) {
             return createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) => command.kind === 'formation.readiness' ? { status: 'ok', value: formation } : undefined
+                commandRunner: (command) => command.kind === 'formation.readiness' ? { status: 'ok', value: formation } : undefined
             });
         }
 

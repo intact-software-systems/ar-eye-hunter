@@ -30,7 +30,7 @@ describe('runtime cancellation lifetime', () => {
                 cleanup: async (cleanup) => {
                     cleanups.push(cleanup.reason);
                 },
-                commandExecutor: async (command) => {
+                commandRunner: async (command) => {
                     if (command.kind !== 'rtc.send') {
                         return undefined;
                     }

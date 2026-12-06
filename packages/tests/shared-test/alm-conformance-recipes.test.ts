@@ -1423,7 +1423,7 @@ describe('alm-conformance recipe family', () => {
                 : { expected: ['r', 'b'], confirmed: ['r', 'b'], unconfirmed: [] };
             const readTail = async (state: string) => {
                 const runtime = createDefaultRallarBlackBoxTestRuntime({
-                    commandExecutor: (command) =>
+                    commandRunner: (command) =>
                         command.kind === 'messages.receipts'
                             ? {
                                 status: 'ok',

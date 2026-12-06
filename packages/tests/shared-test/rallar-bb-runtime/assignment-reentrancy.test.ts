@@ -18,7 +18,7 @@ describe('runtime assignment during synchronous admission callbacks', () => {
         const effects: string[] = [];
         const capture: RallarBlackBoxTestCommandContext[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind === 'rtc.connect') {
                     effects.push(command.connection ?? 'missing');
                     capture.push(context);
@@ -72,7 +72,7 @@ describe('runtime assignment during synchronous admission callbacks', () => {
                 }
                 return `${prefix}-${++sequence}`;
             },
-            commandExecutor: async (command) => {
+            commandRunner: async (command) => {
                 effects.push(command.kind);
                 return { status: 'ok' };
             }
@@ -102,7 +102,7 @@ describe('runtime assignment during synchronous admission callbacks', () => {
     it('does not execute built-in fallback after an external port reassigns without an outcome', async () => {
         let onDispatch = (): void => {};
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async () => {
+            commandRunner: async () => {
                 onDispatch();
                 return undefined;
             }
@@ -132,7 +132,7 @@ describe('reset caller completion after assignment changes', () => {
             ? { status: 'ok', value: { externallyReset: 'original' }, nextStatus: 'idle' }
             : { status: 'failed', error: { code: 'RESET_DECLINED', message: 'The executor declined reset.' }, nextStatus: 'failed' };
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind === 'reset') {
                     onReset();
                     return outcome;
@@ -183,7 +183,7 @@ describe('reset caller completion after assignment changes', () => {
     it('completes current-owner unhandled reset and clears configuration, loaded body, capture defaults and cached state', async () => {
         const captures: RallarBlackBoxTestCommandContext[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind === 'rtc.connect') {
                     captures.push(context);
                     return { status: 'ok' };

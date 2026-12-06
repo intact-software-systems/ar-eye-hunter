@@ -80,7 +80,7 @@ function toMintedIdentities(scenario: AlmConformanceScenario): readonly string[]
 async function readVerdictTail(sender: RallarBlackBoxTestRecipe, observation: object): Promise<boolean> {
     const from = sender.commands.findIndex((command) => command.kind === 'messages.observe');
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: observation } : undefined
+        commandRunner: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: observation } : undefined
     });
     const tail = { ...sender, commands: sender.commands.slice(from, -1) };
     return (await runtime.run({ kind: 'recipe.run', recipe: tail })).ok;

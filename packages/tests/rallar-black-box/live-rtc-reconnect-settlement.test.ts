@@ -65,7 +65,7 @@ it('drains a pending C command before reconnect failure allows finalization', as
     });
     const identity = { runId: 'run', agentId: 'C' };
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: async (command) =>
+        commandRunner: async (command) =>
             command.kind === 'formation.readiness'
                 ? { status: 'ok', value: (await originalC).result?.value }
                 : undefined

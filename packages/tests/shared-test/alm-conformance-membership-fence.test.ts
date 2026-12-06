@@ -181,7 +181,7 @@ describe('fenced-delivery', () => {
         const recipientB = requireRecipientB(findScenario(toConformanceInput('rtc'), 'fenced-delivery'));
         const run = async (rosterVersion: number) => {
             const runtime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) =>
+                commandRunner: (command) =>
                     command.kind === 'http.request'
                         ? { status: 'ok', value: { status: 200, body: { group: { rosterVersion: 4 } } } }
                         : undefined
@@ -434,7 +434,7 @@ describe('fenced-rejection', () => {
         const from = sender.commands.findIndex((command) => command.commandId === `${sender.recipeId}-observe-rejected-1`);
         const readTail = async (reason: string) => {
             const runtime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) =>
+                commandRunner: (command) =>
                     command.kind === 'messages.observe'
                         ? {
                             status: 'ok',

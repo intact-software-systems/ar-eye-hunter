@@ -158,7 +158,7 @@ describe('the publisher\'s commands after the setup-complete barrier, run by the
                 now += ms;
             },
             readAlmUsage: async () => toPublisherAlmUsage(stageCounts),
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 const answer = toPublisherWindowAnswer(command, droppedSends);
                 if (answer !== undefined) {
                     return { status: 'ok', value: answer, nextStatus: context.state().status };

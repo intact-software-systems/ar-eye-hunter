@@ -22,7 +22,7 @@ describe('explicit durable command result release', () => {
     it('requires exact durable evidence, preserves counts, and never repeats released side effects', async () => {
         let effects = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async () => {
+            commandRunner: async () => {
                 effects += 1;
                 return { status: 'ok', value: { large: 'payload'.repeat(100) } };
             }
@@ -105,7 +105,7 @@ it('preserves telemetry appended during receipt verification and cumulative fail
     let now = 10;
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         now: () => now++,
-        commandExecutor: async () => ({ status: 'failed', error: { code: 'EXPECTED', message: 'Failure evidence' } })
+        commandRunner: async () => ({ status: 'failed', error: { code: 'EXPECTED', message: 'Failure evidence' } })
     });
     const result = await runtime.run({ kind: 'health', commandId: 'failed' }, identity);
     const receipt = (await computeResultCaptureReceipt(result, identity))!;
@@ -122,7 +122,7 @@ it('defers active work and owned recipe leases, rejects reset receipts, and fail
     const held = Promise.withResolvers<void>();
     const entered = Promise.withResolvers<void>();
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: async (command) => {
+        commandRunner: async (command) => {
             if (command.commandId === 'held') {
                 entered.resolve();
                 await held.promise;
@@ -173,7 +173,7 @@ it('defers active work and owned recipe leases, rejects reset receipts, and fail
 
 it('fails a messages.control whose recipient names a released result explicitly', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: async () => undefined
+        commandRunner: async () => undefined
     });
     const first = await runtime.run({ kind: 'health', commandId: 'first' }, identity);
     const receipt = (await computeResultCaptureReceipt(first, identity))!;
@@ -196,7 +196,7 @@ it('fails a messages.control whose recipient names a released result explicitly'
 
 it('rejects digest budget failures explicitly and retains original payloads', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: () => ({ status: 'ok', value: 'x'.repeat(RESULT_CAPTURE_LIMITS.stringCharacters + 1) })
+        commandRunner: () => ({ status: 'ok', value: 'x'.repeat(RESULT_CAPTURE_LIMITS.stringCharacters + 1) })
     });
     const result = await runtime.run({ kind: 'health', commandId: 'large' }, identity);
     const release = await runtime.releaseResults({
@@ -300,7 +300,7 @@ it.each(['events', 'recentEvents', 'state.events'])(
     'refuses released %s comparison payloads while preserving marker metadata and application events',
     async (root) => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: ['one'] } : undefined
+            commandRunner: (command) => command.kind === 'health' ? { status: 'ok', value: ['one'] } : undefined
         });
         const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
         runtime.recordEvent({
@@ -369,7 +369,7 @@ it.each(['events', 'recentEvents', 'state.events'])(
     async (root) => {
         let effects = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: ['one', String(++effects)] } : undefined
+            commandRunner: (command) => command.kind === 'health' ? { status: 'ok', value: ['one', String(++effects)] } : undefined
         });
         const captured = await runtime.run({ kind: 'health', commandId: 'reused' }, identity);
         const source = `${root}.0.payload.value`;
@@ -449,7 +449,7 @@ it.each(['resultCache.$.captured.value', 'resultCache.payload.captured.value', '
     'protects a canonical comparison reference %s after release',
     async (comparisonSource) => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: ['one'] } : undefined
+            commandRunner: (command) => command.kind === 'health' ? { status: 'ok', value: ['one'] } : undefined
         });
         const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
         runtime.recordEvent({ kind: 'message', topic: 'application', payload: { values: ['one'] } });
@@ -472,7 +472,7 @@ it.each([
 ])('does not substitute released evidence for wait payload query %j', async (query) => {
     for (const absent of [false, true]) {
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: { answer: 'kept' } } : undefined
+            commandRunner: (command) => command.kind === 'health' ? { status: 'ok', value: { answer: 'kept' } } : undefined
         });
         const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
         const receipt = (await computeResultCaptureReceipt(captured, identity))!;
@@ -490,7 +490,7 @@ it.each([
 
 it('preserves event presence, release metadata, actual application matches and routing/window exclusions', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: { answer: 'kept' } } : undefined
+        commandRunner: (command) => command.kind === 'health' ? { status: 'ok', value: { answer: 'kept' } } : undefined
     });
     const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
     const capturedAt = runtime.state().events[0].atEpochMs;

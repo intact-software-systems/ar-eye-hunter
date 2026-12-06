@@ -28,7 +28,7 @@ function createTransitionRuntime(recoveryAtMs: number | undefined): LayoutTransi
         sleep: async (ms) => {
             now += ms;
         },
-        commandExecutor: (command) => {
+        commandRunner: (command) => {
             if (command.kind !== 'formation.readiness') {
                 return undefined;
             }
@@ -65,7 +65,7 @@ function createHeldReshapeRuntime(
         sleep: async (ms) => {
             now += ms;
         },
-        commandExecutor: (command) => {
+        commandRunner: (command) => {
             if (command.kind !== 'formation.readiness') {
                 return undefined;
             }

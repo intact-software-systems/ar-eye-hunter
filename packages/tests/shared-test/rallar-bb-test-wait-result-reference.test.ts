@@ -11,7 +11,7 @@ function createRuntimeWithSentMessage() {
         sleep: async (ms) => {
             now += ms;
         },
-        commandExecutor: (command) =>
+        commandRunner: (command) =>
             command.kind === 'messages.send'
                 ? { status: 'ok', value: { handleId: 'send-2', msgId: 'msg-2', carrier: 'ws', status: 'queued', sequence: 4 } }
                 : undefined

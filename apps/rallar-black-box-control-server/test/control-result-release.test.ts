@@ -141,7 +141,7 @@ test('receipt selection keeps reused root IDs scoped to the latest reset generat
 test('a 50-agent result above the retention node budget is certified and released end to end', async () => {
     const storageDir = await mkdtemp(join(tmpdir(), 'rallar-black-box-'));
     const identity = { runId: 'fifty-agent', agentId: 'director' };
-    const runtime = createDefaultRallarBlackBoxTestRuntime({ commandExecutor: () => ({ status: 'ok', value: createFiftyAgentDirectorValue() }) });
+    const runtime = createDefaultRallarBlackBoxTestRuntime({ commandRunner: () => ({ status: 'ok', value: createFiftyAgentDirectorValue() }) });
     const recorder = new ControlArtifactRecorder({
         timers: createDefaultTimers(),
         config: DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG,
@@ -172,7 +172,7 @@ test('a result beyond its capture budget is persisted in full but never certifie
     const storageDir = await mkdtemp(join(tmpdir(), 'rallar-black-box-'));
     const identity = { runId: 'large', agentId: 'agent' };
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: () => ({ status: 'ok', value: 'x'.repeat(RESULT_CAPTURE_LIMITS.stringCharacters + 1) })
+        commandRunner: () => ({ status: 'ok', value: 'x'.repeat(RESULT_CAPTURE_LIMITS.stringCharacters + 1) })
     });
     const recorder = new ControlArtifactRecorder({
         timers: createDefaultTimers(),

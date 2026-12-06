@@ -119,7 +119,7 @@ describe('ALM durable reload specimens', () => {
             ]
         ) {
             const invalidRuntime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) =>
+                commandRunner: (command) =>
                     command.kind === 'messages.observe'
                         ? { status: 'ok', value: observation }
                         : command.kind === 'storage.counters'
@@ -131,7 +131,7 @@ describe('ALM durable reload specimens', () => {
         }
         for (const byKind of [{ read: 2 }, { write: 0, 'work-write': 1 }]) {
             const storageRuntime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) =>
+                commandRunner: (command) =>
                     command.kind === 'messages.observe'
                         ? { status: 'ok', value: { state: 'accepted', enqueued: true, submitted: false } }
                         : command.kind === 'storage.counters'
@@ -145,7 +145,7 @@ describe('ALM durable reload specimens', () => {
         const suffixEvidence = sender.commands.slice(reloadIndex + 1).filter((command) => command.kind === 'messages.observe' || command.kind === 'assert');
         for (const state of ['queued', 'unobservable']) {
             const restoredRuntime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: { state } } : undefined
+                commandRunner: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: { state } } : undefined
             });
             expect((await restoredRuntime.run({ kind: 'recipe.run', recipe: { ...sender, commands: suffixEvidence } })).ok).toBe(state === 'unobservable');
         }

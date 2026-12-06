@@ -177,7 +177,7 @@ for (const reference of [false, true]) {
         });
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             now: () => 1_000,
-            commandExecutor: (command) =>
+            commandRunner: (command) =>
                 command.kind === 'rtc.connect'
                     ? { status: 'ok', value: { connection: command.connection, rtcCapture: APPLIED_OFF_RECEIPT } }
                     : undefined
@@ -307,7 +307,7 @@ test('nested inline recipe selection remains admissible with omitted outer inten
     service.receiveClientEnvelope(toRegisterEnvelope({ agentId: 'capture-agent' }));
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         now: () => 1_000,
-        commandExecutor: (command) =>
+        commandRunner: (command) =>
             command.kind === 'rtc.connect'
                 ? { status: 'ok', value: { connection: command.connection, rtcCapture: APPLIED_OFF_RECEIPT } }
                 : undefined
@@ -504,7 +504,7 @@ async function toRuntimeCaptureExecution(command: RallarBlackBoxTestCommand): Pr
     expect(takeAgentDispatchableCommands(service, 'run-1', 'capture-agent').length).toEqual(1);
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         now: () => 1_000,
-        commandExecutor: (command) =>
+        commandRunner: (command) =>
             command.kind === 'rtc.connect'
                 ? { status: 'ok', value: { connection: command.connection, rtcCapture: APPLIED_OFF_RECEIPT } }
                 : undefined
@@ -537,7 +537,7 @@ for (const scenario of ['wrong parent', 'wrong path', 'wrong source path', 'wron
         takeAgentDispatchableCommands(service, 'run-1', 'capture-agent');
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             now: () => 1_000,
-            commandExecutor: (command) => command.kind === 'rtc.connect' ? { status: 'ok', value: { rtcCapture: APPLIED_OFF_RECEIPT } } : undefined
+            commandRunner: (command) => command.kind === 'rtc.connect' ? { status: 'ok', value: { rtcCapture: APPLIED_OFF_RECEIPT } } : undefined
         });
         const result = await runtime.run({ ...queued.command, commandId: queued.commandId });
         assert(result.ok);
@@ -943,7 +943,7 @@ test('ordinary omitted intent compaction reports descendant retention limits wit
     }));
     takeAgentDispatchableCommands(service, 'run-1', 'capture-agent');
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: (command) =>
+        commandRunner: (command) =>
             command.kind === 'rtc.connect' ? { status: 'ok', value: { rtcCapture: APPLIED_OFF_RECEIPT, arbitraryPayload: 'x'.repeat(100) } } : undefined
     });
     const result = await runtime.run({ ...queued.command, commandId: queued.commandId });

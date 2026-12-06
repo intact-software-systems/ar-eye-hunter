@@ -60,7 +60,7 @@ async function readTail(recipe: RallarBlackBoxTestRecipe, from: string, observat
     const following = recipe.commands.slice(start + 1);
     const end = following.findIndex((command) => command.kind !== 'assert');
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: (command) =>
+        commandRunner: (command) =>
             command.kind === 'messages.observe' || command.kind === 'messages.receipts'
                 ? { status: 'ok', value: observation }
                 : undefined

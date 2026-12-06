@@ -19,7 +19,7 @@ function decode(command: object): RallarBlackBoxTestCommand {
 function captureRuntime() {
     const observations: RallarBlackBoxTestCommandContext[] = [];
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: async (command, context) => {
+        commandRunner: async (command, context) => {
             if (command.kind === 'rtc.connect') {
                 observations.push(context);
                 return { status: 'ok', value: { connected: true } };
@@ -149,7 +149,7 @@ describe('recipe invocation capture authority', () => {
         const release = Promise.withResolvers<void>();
         const observed: RallarBlackBoxTestCommandContext[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind === 'health') {
                     entered.resolve();
                     await release.promise;
@@ -222,7 +222,7 @@ describe('recipe invocation capture authority', () => {
         ])('rejects later $position capture before any child effect', async ({ invalid }) => {
             const effects: string[] = [];
             const runtime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: async (command) => {
+                commandRunner: async (command) => {
                     if (command.kind === 'loop' || command.kind === 'parallel') {
                         return undefined;
                     }
@@ -244,7 +244,7 @@ describe('recipe invocation capture authority', () => {
             const opaque = kind === 'loop' ? { application: lookalike } : new Map([['application', lookalike]]);
             const received: RallarBlackBoxTestCommand[] = [];
             const runtime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: async (command) => {
+                commandRunner: async (command) => {
                     if (command.kind === 'ws.send') {
                         received.push(command);
                         return { status: 'ok' };

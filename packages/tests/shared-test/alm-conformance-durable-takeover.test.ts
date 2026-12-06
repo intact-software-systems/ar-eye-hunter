@@ -165,7 +165,7 @@ describe('durable-takeover conformance scenario', () => {
         let reads = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             sleep: async () => {},
-            commandExecutor: (command) => {
+            commandRunner: (command) => {
                 if (command.kind !== 'messages.receipts') {
                     return undefined;
                 }

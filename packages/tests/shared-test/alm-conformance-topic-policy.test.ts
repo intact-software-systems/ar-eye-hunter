@@ -41,7 +41,7 @@ function toCommandNames(recipe: RallarBlackBoxTestRecipe): readonly string[] {
 async function runVerdict(recipe: RallarBlackBoxTestRecipe, answer: object): Promise<boolean> {
     const body = recipe.commands.filter((command) => command.kind === 'messages.observe' || command.kind === 'assert');
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: answer } : undefined
+        commandRunner: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: answer } : undefined
     });
     return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands: body } })).ok;
 }

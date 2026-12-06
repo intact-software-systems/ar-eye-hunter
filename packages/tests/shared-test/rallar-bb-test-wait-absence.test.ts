@@ -510,7 +510,7 @@ describe('rallar-bb-test wait timeout counted from an earlier epoch', () => {
                 clock.sleptDurations.push(ms);
                 clock.now += ms;
             },
-            commandExecutor: (command) =>
+            commandRunner: (command) =>
                 command.kind === 'formation.readiness'
                     ? {
                         status: 'ok',

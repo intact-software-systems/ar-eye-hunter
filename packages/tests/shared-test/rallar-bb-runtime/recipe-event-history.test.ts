@@ -442,7 +442,7 @@ describe('recipe event history admission', () => {
         const entered = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command) => {
+            commandRunner: async (command) => {
                 if (command.commandId === 'held-A') {
                     entered.resolve();
                     await release.promise;
@@ -503,7 +503,7 @@ describe('recipe event history admission', () => {
         };
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             eventHistory: { mode: 'recent', maxEvents: 2 },
-            commandExecutor: async (command) => {
+            commandRunner: async (command) => {
                 if (command.kind === 'close') {
                     await hold();
                     return { status: 'ok', value: { closed: true } };

@@ -22,7 +22,7 @@ describe('accepted recipe capture structure', () => {
         const recipe = { schemaVersion: 1 as const, recipeId: 'same', rtcCaptureMode: 'signaling' as const, commands };
         const observed: RallarBlackBoxTestCommand[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command) => {
+            commandRunner: async (command) => {
                 observed.push(command);
                 return { status: 'ok' };
             }
@@ -40,7 +40,7 @@ describe('accepted recipe capture structure', () => {
     it('retains original body and invocation attribution on replay and distinguishes a new body with the same ID', async () => {
         let effects = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async () => {
+            commandRunner: async () => {
                 effects += 1;
                 return { status: 'ok' };
             }
@@ -63,7 +63,7 @@ describe('accepted recipe capture structure', () => {
         const rallar = { rtcCaptureMode: 'off' };
         const observed: RallarBlackBoxTestCommandContext[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind === 'health') {
                     entered.resolve();
                     await release.promise;
@@ -121,7 +121,7 @@ describe('accepted recipe capture structure', () => {
                     onId(prefix);
                     return `${prefix}-${++sequence}`;
                 },
-                commandExecutor: async (command, context) => {
+                commandRunner: async (command, context) => {
                     if (command.kind === 'rtc.connect') {
                         effects.push(command.connection ?? 'missing');
                         observed.push(context);
@@ -191,7 +191,7 @@ describe('accepted recipe capture structure', () => {
     it('captures a nested reference body at its own admission after earlier children change the load', async () => {
         const effects: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command) => {
+            commandRunner: async (command) => {
                 if (command.kind === 'rtc.connect') {
                     effects.push(command.connection ?? 'missing');
                 }
@@ -249,7 +249,7 @@ describe('accepted recipe capture structure', () => {
                     }
                     return `${prefix}-${++sequence}`;
                 },
-                commandExecutor: async (command, context) => {
+                commandRunner: async (command, context) => {
                     if (command.kind === 'rtc.connect') {
                         effects.push(command.connection ?? 'missing');
                         observed.push(context);
@@ -318,7 +318,7 @@ describe('accepted recipe capture structure', () => {
                 }
                 return `${prefix}-${++sequence}`;
             },
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind === 'rtc.connect') {
                     effects.push(command.connection ?? 'missing');
                     observed.push(context);
@@ -364,7 +364,7 @@ describe('accepted recipe capture structure', () => {
                 }
                 return `${prefix}-${++sequence}`;
             },
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind === 'rtc.connect') {
                     effects.push(command.connection ?? 'missing');
                     observed.push(context);

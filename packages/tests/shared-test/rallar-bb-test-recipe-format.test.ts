@@ -102,7 +102,7 @@ describe('recipe field admission', () => {
             }
             const effects: string[] = [];
             const runtime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: async (child) => {
+                commandRunner: async (child) => {
                     effects.push(child.kind);
                     return undefined;
                 }
@@ -147,7 +147,7 @@ describe('recipe field admission', () => {
         }
         const effects: RallarBlackBoxTestRtcSendCommand['send'][] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command) => {
+            commandRunner: async (command) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }

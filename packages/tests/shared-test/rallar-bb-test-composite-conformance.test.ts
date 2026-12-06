@@ -49,7 +49,7 @@ function createDeterministicConformanceRuntime(): RallarBlackBoxTestRuntime {
         sleep: async (ms) => {
             now += ms;
         },
-        commandExecutor: (command, context) => {
+        commandRunner: (command, context) => {
             const result = toDeterministicConformanceCommandResult(command);
             if (result === undefined) {
                 return undefined;

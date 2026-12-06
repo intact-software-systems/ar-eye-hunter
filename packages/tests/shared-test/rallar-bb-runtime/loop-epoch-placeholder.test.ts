@@ -40,7 +40,7 @@ function createCapturingRuntime(readClock: () => number, afterSend: () => void):
     const sentCommands: RallarBlackBoxTestRtcSendCommand[] = [];
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         now: readClock,
-        commandExecutor: (command, context) => {
+        commandRunner: (command, context) => {
             if (command.kind !== 'rtc.send') {
                 return undefined;
             }

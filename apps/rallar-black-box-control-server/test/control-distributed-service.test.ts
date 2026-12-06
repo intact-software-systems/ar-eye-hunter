@@ -60,12 +60,12 @@ function createCaptureIntentTestRuntime(options: CreateRallarBlackBoxTestRuntime
         cleanup: options.cleanup,
         readAlmUsage: options.readAlmUsage,
         readCongestionCounters: options.readCongestionCounters,
-        commandExecutor: (command, context) => {
+        commandRunner: (command, context) => {
             if (command.kind === 'rtc.connect') {
                 const capture = resolveRtcCaptureConfiguration({ ...context.rtcCapture, sinkAvailable: false });
                 captureConsumptions.push(capture);
             }
-            return options.commandExecutor?.(command, context);
+            return options.commandRunner?.(command, context);
         }
     });
     Object.defineProperty(runtime, 'rtcCaptureSupport', {
@@ -92,7 +92,7 @@ test('distributed run Off reaches both role invocations but an intent-only execu
         const connections: RallarBlackBoxTestCommandContext[] = [];
         const runtime = createCaptureIntentTestRuntime({
             now: () => 1_000,
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind === 'rtc.connect') {
                     connections.push(context);
                     return { status: 'ok', value: { connected: true } };
@@ -246,7 +246,7 @@ for (
             const connections: RallarBlackBoxTestCommandContext[] = [];
             const runtime = createCaptureIntentTestRuntime({
                 now: () => now,
-                commandExecutor: (command, context) => {
+                commandRunner: (command, context) => {
                     if (command.kind === 'rtc.connect') {
                         connections.push(context);
                         return { status: 'ok', value: { connected: true } };

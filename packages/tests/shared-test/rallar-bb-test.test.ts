@@ -124,7 +124,7 @@ describe('runtime construction', () => {
                 sleptMs.push(ms);
             },
             idFactory: (prefix: string) => `${prefix}-initial-${sequence++}`,
-            commandExecutor: (command: RallarBlackBoxTestCommand) =>
+            commandRunner: (command: RallarBlackBoxTestCommand) =>
                 command.kind === 'rtc.send'
                     ? { status: 'ok' as const, value: { owner: 'initial' } }
                     : undefined,
@@ -140,7 +140,7 @@ describe('runtime construction', () => {
             sleptMs.push(-1);
         };
         input.idFactory = (prefix) => `${prefix}-replacement`;
-        input.commandExecutor = () => ({ status: 'ok', value: { owner: 'replacement' } });
+        input.commandRunner = () => ({ status: 'ok', value: { owner: 'replacement' } });
         input.cleanup = async () => {
             resources.push('replacement');
         };
@@ -359,10 +359,10 @@ describe('rallar-bb runtime core', () => {
         expect(toRallarBlackBoxDiagnostics(state).some((event) => event.topic === 'rallar.bb.configured')).toBe(true);
     });
 
-    it('passes raw config to command executors while keeping runtime state redacted', async () => {
+    it('passes raw config to command runners while keeping runtime state redacted', async () => {
         let capturedPassword: string | undefined;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (_command, context) => {
+            commandRunner: (_command, context) => {
                 const password = context.config()?.rallar?.password;
                 capturedPassword = typeof password === 'string' ? password : undefined;
                 return {
@@ -535,7 +535,7 @@ describe('rallar-bb runtime core', () => {
     it('re-executes recipe children with the same IDs across separate recipe runs', async () => {
         let sendCount = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }

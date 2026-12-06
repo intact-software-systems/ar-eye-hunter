@@ -15,7 +15,7 @@ describe('rallar-bb runtime composite', () => {
         let activeCommands = 0;
         let maxActiveCommands = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -101,7 +101,7 @@ describe('rallar-bb runtime composite', () => {
     it('runs later parallel groups after failures when failFast is disabled', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -162,7 +162,7 @@ describe('rallar-bb runtime composite', () => {
     it('stops scheduling later parallel groups after failure by default', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -216,7 +216,7 @@ describe('rallar-bb runtime composite', () => {
     it('keeps scheduling later parallel groups when a child reports cancelled without a runtime cancellation', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -259,7 +259,7 @@ describe('rallar-bb runtime composite', () => {
     it('continues within parallel groups and reports ok when continueOnFailure is enabled', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -357,7 +357,7 @@ describe('rallar-bb runtime composite', () => {
     it('stops scheduling parallel groups after the parent timeout is reached', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command, context) => {
+            commandRunner: async (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -413,7 +413,7 @@ describe('rallar-bb runtime composite', () => {
                 let sequence = 1;
                 return (prefix: string) => `${prefix}-${sequence++}`;
             })(),
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -497,7 +497,7 @@ describe('rallar-bb runtime composite', () => {
     it('stops loop execution on child failure unless continueOnFailure is true', async () => {
         let sendCount = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -542,7 +542,7 @@ describe('rallar-bb runtime composite', () => {
     it('continues loop execution after child failure when continueOnFailure is enabled', async () => {
         let sendCount = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -609,7 +609,7 @@ describe('rallar-bb runtime composite', () => {
     it('waits the configured interval between loop iterations', async () => {
         const sendCallEpochMs: number[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -646,7 +646,7 @@ describe('rallar-bb runtime composite', () => {
             sleep: async (ms) => {
                 now += ms;
             },
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -736,7 +736,7 @@ describe('rallar-bb runtime composite', () => {
             sleep: async (ms) => {
                 now += ms;
             },
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -784,7 +784,7 @@ describe('rallar-bb runtime composite', () => {
         let sendCount = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             now: () => now,
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -817,7 +817,7 @@ describe('rallar-bb runtime composite', () => {
     it('rejects loops that exceed the configured child command count limit', async () => {
         const executedCommandIds: string[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }

@@ -165,7 +165,7 @@ describe('ALM lifecycle recipe evidence', () => {
         expect(observe).toBeDefined();
         expect(assertion).toBeDefined();
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command) =>
+            commandRunner: async (command) =>
                 command.kind === 'messages.observe'
                     ? { status: 'ok', value: { state: 'failed' } }
                     : undefined
@@ -188,7 +188,7 @@ async function runSubmissionReceipts(
     );
     expect(submission).toHaveLength(9);
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: async (command) => command.kind === 'assert' ? undefined : { status: 'ok', value: evidence }
+        commandRunner: async (command) => command.kind === 'assert' ? undefined : { status: 'ok', value: evidence }
     });
     const results = [];
     for (const command of submission) {

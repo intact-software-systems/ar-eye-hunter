@@ -1109,7 +1109,7 @@ describe('shared rallar black-box control client', () => {
         const sockets: FakeControlSocket[] = [];
         const releases: ((label: string) => void)[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command) =>
+            commandRunner: (command) =>
                 command.kind === 'health'
                     ? new Promise((resolve) => {
                         releases.push((label) => resolve({ status: 'ok', value: { label } }));

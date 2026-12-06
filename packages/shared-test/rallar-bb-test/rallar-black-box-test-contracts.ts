@@ -1126,7 +1126,7 @@ export interface RallarBlackBoxTestCommandOutcome {
 }
 
 export interface RallarBlackBoxTestCommandContext {
-    /** Absent for an executor invoked outside an owned runtime sequence. */
+    /** Absent for a command runner invoked outside an owned runtime sequence. */
     readonly rtcCapture?: RecipeCaptureSequence.Selection;
     state(): RallarBlackBoxTestState;
     config(): RallarBlackBoxTestConfig | undefined;
@@ -1135,7 +1135,7 @@ export interface RallarBlackBoxTestCommandContext {
     updateStats(commandId?: string): Promise<RallarBlackBoxTestStatsSnapshot>;
 }
 
-export type RallarBlackBoxTestCommandExecutor = (
+export type RallarBlackBoxTestCommandRunner = (
     command: RallarBlackBoxTestCommand & Readonly<{ commandId: string; }>,
     context: RallarBlackBoxTestCommandContext
 ) =>
@@ -1161,26 +1161,26 @@ export type RallarBlackBoxTestRuntimeCleanup = (
     context: RallarBlackBoxTestCommandContext
 ) => void | Promise<void>;
 
-/** Installed executor support, declared by its construction owner; this never certifies an applied SDK receipt. */
+/** Installed runner support, declared by its construction owner; this never certifies an applied SDK receipt. */
 export interface RallarBlackBoxRtcCaptureSupport {
     readonly configurationVersion: 1;
     readonly modes: readonly RtcSignalingDiagnostics.CaptureMode[];
 }
 
 /** Optional third-argument facts for one owned recipe admission; snapshotted before registration and effects. */
-export interface RallarBlackBoxTestExecutionInput {
+export interface RallarBlackBoxTestRunInput {
     readonly eventHistorySelection?: RecipeEventHistorySelection;
     readonly recipeExecution?: ControlCommandEnvelope['recipeExecution'];
 }
 
 export interface RallarBlackBoxTestRuntime {
-    /** Absent for simulated, missing or unverified executors. Immutable for this runtime's lifetime. */
+    /** Absent for simulated, missing or unverified command runners. Immutable for this runtime's lifetime. */
     readonly rtcCaptureSupport?: RallarBlackBoxRtcCaptureSupport;
     /** The optional second argument scopes result caching; the third carries owned recipe facts. Both are snapshotted before callbacks. */
     run(
         command: RallarBlackBoxTestCommand,
         controlIdentity?: ControlClientIdentity,
-        input?: RallarBlackBoxTestExecutionInput
+        input?: RallarBlackBoxTestRunInput
     ): Promise<RallarBlackBoxTestResult>;
     /** Releases only this assignment's settled outer execution, including a terminal page replacement. */
     releaseResults(request: ResultReleaseRequest): Promise<ResultReleaseOutcome>;

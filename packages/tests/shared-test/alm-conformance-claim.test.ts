@@ -79,7 +79,7 @@ async function readTail(recipe: RallarBlackBoxTestRecipe, from: string, observat
         return false;
     }
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: (command) =>
+        commandRunner: (command) =>
             command.kind === 'messages.observe' || command.kind === 'messages.receipts'
                 ? { status: 'ok', value: observation }
                 : undefined

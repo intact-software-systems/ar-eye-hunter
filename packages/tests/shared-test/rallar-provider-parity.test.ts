@@ -226,7 +226,7 @@ describe('rallar provider parity helpers', () => {
         });
         const executedCommands: RallarBlackBoxTestCommand[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 executedCommands.push(command);
                 if (command.kind === 'rtc.send') {
                     context.recordEvent({

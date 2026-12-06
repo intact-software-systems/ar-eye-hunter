@@ -60,7 +60,7 @@ it.each([
         throw new Error('Missing newest-N scenario.');
     }
     const runtime = createDefaultRallarBlackBoxTestRuntime({
-        commandExecutor: async (command) =>
+        commandRunner: async (command) =>
             command.kind === 'messages.observe'
                 ? { status: 'ok', value: { state: command.state?.[0], attempts, reason: 'The publication stage displaced it before its opportunity.' } }
                 : undefined

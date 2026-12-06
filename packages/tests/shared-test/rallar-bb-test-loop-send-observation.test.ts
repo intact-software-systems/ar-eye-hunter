@@ -5,7 +5,7 @@ describe('loop send evidence', () => {
     it('preserves current simulated transport without inferring obsolete diagnostic statuses', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             now: () => 100,
-            commandExecutor: (command) =>
+            commandRunner: (command) =>
                 command.kind === 'rtc.send'
                     ? {
                         status: 'ok',
@@ -41,7 +41,7 @@ describe('loop send evidence', () => {
     it('projects explicit send observations and generic WS identity independently', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             now: () => 100,
-            commandExecutor: (command) =>
+            commandRunner: (command) =>
                 command.kind === 'ws.send'
                     ? {
                         status: 'ok',

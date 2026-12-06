@@ -181,7 +181,7 @@ async function runNestedCompositeResult(): Promise<RallarBlackBoxTestResult> {
     let now = 1_000;
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         now: () => now++,
-        commandExecutor: toSyntheticSendOutcome
+        commandRunner: toSyntheticSendOutcome
     });
 
     await runtime.run({
@@ -249,7 +249,7 @@ describe('rallar-bb-test composite result helpers', () => {
     it('focuses first failure on the failed child when the composite parent also fails', async () => {
         let sendCount = 0;
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }

@@ -152,7 +152,7 @@ class RallarBlackBoxRuntimeStore {
         else {
             this.runtime = createDefaultRallarBlackBoxTestRuntime({
                 eventHistory: this.bootstrapConfig.eventHistory,
-                commandExecutor: runSimulatedProviderCommand
+                commandRunner: runSimulatedProviderCommand
             });
         }
         this.snapshot = {
