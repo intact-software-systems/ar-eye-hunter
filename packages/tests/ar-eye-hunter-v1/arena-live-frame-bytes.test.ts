@@ -1,4 +1,8 @@
-import { computeRoomEnvelopeSize, RoomEnvelopeCapture } from '../shared-web/messages/room-envelope-capture.ts';
+import {
+    computeRoomEnvelopeSize,
+    RoomEnvelopeCapture,
+    toRtcDirectCopy
+} from '../shared-web/messages/room-envelope-capture.ts';
 // After the envelope capture: its facade mocks must be registered before the modules they replace load.
 import { PUBLICATION_WORKLOAD_GAME_FRAME_BYTES } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames/publication-workload-game-frame-bytes.ts';
 import { BrowserDirectorOutputChannels } from '@shared-web/browser/director/browser-director-output-channels.ts';
@@ -238,8 +242,9 @@ class DirectorRelayFixture {
     }
 
     /**
-     * The match's `publishLive` over its live channel's real publication stage: a value that finds its lane idle is
-     * admitted at once. The fixture's capture is given a real queue engine for the stage to run on.
+     * A copy of `RallarGameLiveChannelRuntime`'s send, not the runtime itself: its channel declaration and send options
+     * restated over the real publication stage, where a value that finds its lane idle is admitted at once. The
+     * fixture's capture is given a real queue engine for the stage to run on.
      */
     public async sendLive(frame: ArenaDirectorPoseFrame): Promise<ALMessage> {
         const sent = this.capture.rtc.length;
@@ -457,7 +462,7 @@ describe('AR Eye Hunter live frame bytes', () => {
         expect(computeRoomEnvelopeSize(pickup)).toEqual(FIGURES.pickupEvent);
     });
 
-    it('publishes six players\' poses as one director pose frame a tick on the live channel', async () => {
+    it('publishes six players\' poses as one director pose frame a tick on the live channel, larger on each RTC copy', async () => {
         const director = new DirectorRelayFixture(DIRECTOR, 8);
         const frame = toArenaDirectorPoseFrame(toAcceptedPoses(6), NOW);
 
@@ -465,6 +470,8 @@ describe('AR Eye Hunter live frame bytes', () => {
 
         expect(frame.poses).toHaveLength(6);
         expect(computeRoomEnvelopeSize(sent)).toEqual(FIGURES.directorPoseFrame);
+        expect(computeRoomEnvelopeSize(toRtcDirectCopy(sent, DIRECTOR, SESSION_IDS.slice(0, 8))).envelopeBytes).toBe(9_726);
+        expect(computeRoomEnvelopeSize(toRtcDirectCopy(sent, DIRECTOR, SESSION_IDS)).envelopeBytes).toBe(10_350);
     });
 
     it('sends a shot with no fresh director to every peer on the combat lane', () => {

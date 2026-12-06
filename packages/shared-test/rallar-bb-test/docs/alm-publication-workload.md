@@ -1186,8 +1186,10 @@ With these limits:
   in a test; none is read from a running match. Ids are UUIDs, timestamps 13 digits, usernames 3 to
   13 characters, coordinates the full-precision doubles the games send unrounded.
 - **An ALM envelope is the origin's, before RTC freezes it.** Each RTC copy adds its frozen
-  audience and visited set, about 78 bytes a room member: the retired pose event's copy was 3,779
-  bytes in a room of eight and 4,403 in a room of sixteen. A relay's copy grows the visited set further.
+  audience and visited set, the same bytes whatever the payload: 721 in a room of eight and 1,345
+  in a room of sixteen, 78 bytes for each further member. The six-player pose frame's copy is 9,726
+  bytes in a room of eight and 10,350 in a room of sixteen, under 8 % of 128 KiB; the retired pose
+  event's copies were 3,779 and 4,403. A relay's copy grows the visited set further.
 - **The edge-order position is 1 or 2 in the fixtures**, where a match's runs to thousands: a
   director event of a real match is a few bytes larger.
 - **The snapshot maxima are lower bounds.** The simulated match reached 2 eye attacks and 14
