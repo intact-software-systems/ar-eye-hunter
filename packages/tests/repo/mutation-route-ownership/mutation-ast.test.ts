@@ -1,7 +1,17 @@
 import { parse } from '@babel/parser';
 import { describe, expect, it } from 'vitest';
 
-import { decodeMutationAstNode } from './mutation-ast.ts';
+import {
+    asMutationAstNode,
+    asMutationAstNodes,
+    decodeMutationAstNode,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstName,
+    readMutationAstSlots,
+    readMutationAstString,
+    walkMutationAst,
+    type MutationAstNode
+} from './mutation-ast.ts';
 
 describe('Mutation AST parse boundary', () => {
     it('decodes the program Babel parses', () => {
@@ -24,5 +34,112 @@ describe('Mutation AST parse boundary', () => {
         expect(decodeMutationAstNode('Program')).toBeUndefined();
         expect(decodeMutationAstNode(1)).toBeUndefined();
         expect(decodeMutationAstNode([{ type: 'Program' }])).toBeUndefined();
+    });
+});
+
+describe('Mutation AST node guards', () => {
+    it('accepts any single record, with or without a type', () => {
+        const node: MutationAstNode = { type: 'Identifier', name: 'value' };
+        const record = { cooked: 'text' };
+
+        expect(asMutationAstNode(node)).toBe(node);
+        expect(asMutationAstNode(record)).toBe(record);
+    });
+
+    it('rejects lists, scalars and empty fields', () => {
+        expect(asMutationAstNode([{ type: 'Identifier' }])).toBeUndefined();
+        expect(asMutationAstNode('Identifier')).toBeUndefined();
+        expect(asMutationAstNode(0)).toBeUndefined();
+        expect(asMutationAstNode(0n)).toBeUndefined();
+        expect(asMutationAstNode(false)).toBeUndefined();
+        expect(asMutationAstNode(null)).toBeUndefined();
+        expect(asMutationAstNode(undefined)).toBeUndefined();
+    });
+
+    it('keeps the records of a list and drops its holes and scalars', () => {
+        const first: MutationAstNode = { type: 'Identifier', name: 'first' };
+        const second: MutationAstNode = { type: 'Identifier', name: 'second' };
+
+        expect(asMutationAstNodes([first, null, 'text', [second], second])).toEqual([first, second]);
+        expect(asMutationAstNodes(first)).toEqual([]);
+        expect(asMutationAstNodes(undefined)).toEqual([]);
+    });
+
+    it('keeps every slot of a list so argument positions survive holes', () => {
+        // `call(a, , b)` parses to an argument list with a null hole in the middle.
+        const first: MutationAstNode = { type: 'Identifier', name: 'first' };
+        const last: MutationAstNode = { type: 'Identifier', name: 'last' };
+
+        expect(readMutationAstSlots([first, null, last])).toEqual([first, undefined, last]);
+        expect(readMutationAstSlots(first)).toEqual([]);
+    });
+});
+
+describe('Mutation AST readers', () => {
+    it('reads a name and falls back to the empty string', () => {
+        expect(readMutationAstName({ type: 'Identifier', name: 'value' })).toBe('value');
+        expect(readMutationAstName({ type: 'StringLiteral', value: 'value' })).toBe('');
+        expect(readMutationAstName({ type: 'Identifier', name: 1 })).toBe('');
+        expect(readMutationAstName(undefined)).toBe('');
+    });
+
+    it('reads a string value and reports its absence as undefined', () => {
+        expect(readMutationAstString({ type: 'StringLiteral', value: 'value' })).toBe('value');
+        expect(readMutationAstString({ type: 'StringLiteral', value: '' })).toBe('');
+        expect(readMutationAstString({ type: 'NumericLiteral', value: 1 })).toBeUndefined();
+        expect(readMutationAstString({ type: 'Identifier', name: 'value' })).toBeUndefined();
+        expect(readMutationAstString('value')).toBeUndefined();
+    });
+});
+
+describe('Mutation AST walk', () => {
+    it('visits every typed node depth first in field order', () => {
+        const program = decodeMutationAstNode(
+            parse('first(second); third;', { sourceType: 'module' }).program
+        );
+        const visited: string[] = [];
+
+        walkMutationAst(program, (node) => {
+            visited.push(typeof node.name === 'string' ? `${node.type}:${node.name}` : node.type);
+        });
+
+        expect(visited).toEqual([
+            'Program',
+            'ExpressionStatement',
+            'CallExpression',
+            'Identifier:first',
+            'Identifier:second',
+            'ExpressionStatement',
+            'Identifier:third'
+        ]);
+    });
+
+    it('descends through untyped records and nested lists without visiting them', () => {
+        const inner: MutationAstNode = { type: 'Identifier', name: 'inner' };
+        const visited: MutationAstNode[] = [];
+
+        walkMutationAst({ wrapper: { items: [[inner]] } }, (node) => visited.push(node));
+
+        expect(visited).toEqual([inner]);
+    });
+
+    it('skips the metadata fields Babel attaches to nodes', () => {
+        // Comments and tokens hold typed records that are not part of the program's structure.
+        const comment: MutationAstNode = { type: 'CommentLine', value: 'note' };
+        const node: MutationAstNode = {
+            type: 'Identifier',
+            loc: { start: { type: 'Position' } },
+            start: 0,
+            end: 1,
+            comments: [comment],
+            tokens: [comment],
+            leadingComments: [comment]
+        };
+        const visited: string[] = [];
+
+        walkMutationAst(node, (visitedNode) => visited.push(visitedNode.type));
+
+        expect([...MUTATION_AST_METADATA_KEYS]).toEqual(['loc', 'start', 'end', 'comments', 'tokens']);
+        expect(visited).toEqual(['Identifier', 'CommentLine']);
     });
 });

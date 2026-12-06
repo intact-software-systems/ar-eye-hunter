@@ -1,7 +1,7 @@
 import { parse } from '@babel/parser';
 
 import { evaluateStaticTruth } from '../../execution/mutation-static-semantics.ts';
-import { decodeMutationAstNode } from '../../mutation-ast.ts';
+import { asMutationAstNode as asNode, decodeMutationAstNode, walkMutationAst as walk } from '../../mutation-ast.ts';
 import { createMutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
 import {
     capabilityExpressionKey,
@@ -9,7 +9,6 @@ import {
     readDirectCapabilityMethod,
     type CapabilityBindingAnalysis
 } from './mutation-boundary-capability-access.ts';
-import { asCapabilityNode as asNode, walkCapabilityAst as walk } from './mutation-boundary-capability-ast.ts';
 import { findFlowSensitiveCapabilityCalls } from './mutation-boundary-capability-flow.ts';
 import { bindCapabilityNode } from './mutation-boundary-capability-provenance.ts';
 import { createCapabilityTypeResolver } from './mutation-boundary-capability-types.ts';

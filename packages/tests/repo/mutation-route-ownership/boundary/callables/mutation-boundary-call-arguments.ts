@@ -1,10 +1,11 @@
 import { evaluateStaticTruth, resolveStaticValues } from '../../execution/mutation-static-semantics.ts';
 import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from '../capabilities/mutation-boundary-capability-ast.ts';
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    readMutationAstSlots,
+    type MutationAstNode as AstNode
+} from '../../mutation-ast.ts';
+import { unwrapCapabilityExpression as unwrap } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import {
     absentArgumentSlot,
@@ -37,7 +38,7 @@ export function resolveInvocationArguments(
     resolving: Set<string>
 ): ResolvedInvocationArguments {
     const family = readCallFamily(call, context.access);
-    const rawArguments = rawNodes(call.arguments);
+    const rawArguments = readMutationAstSlots(call.arguments);
     if (family === 'apply') {
         return resolveArgumentSequence(rawArguments[1], call, context, resolving);
     }
@@ -144,7 +145,7 @@ function resolveArgumentSequence(
         return { slots: [], unresolved: true };
     }
     if (node.type === 'ArrayExpression' || node.type === 'TupleExpression') {
-        return resolveDirectArguments(rawNodes(node.elements), call, context, resolving);
+        return resolveDirectArguments(readMutationAstSlots(node.elements), call, context, resolving);
     }
     if (node.type === 'Identifier') {
         const key = context.access.expressionKey(node);
@@ -260,10 +261,6 @@ function resolveArgumentValue(
     return exactArgumentSlot(
         resolveCallable(value, readPosition(call), context, new Set(resolving))
     );
-}
-
-function rawNodes(value: unknown): readonly (AstNode | undefined)[] {
-    return Array.isArray(value) ? value.map(asNode) : [];
 }
 
 function readPosition(node: AstNode): number {

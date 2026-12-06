@@ -1,8 +1,5 @@
-import {
-    asCapabilityNode as asNode,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from '../capabilities/mutation-boundary-capability-ast.ts';
+import { asMutationAstNode as asNode, type MutationAstNode as AstNode } from '../../mutation-ast.ts';
+import { unwrapCapabilityExpression as unwrap } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { MutationBoundaryLexicalValues } from './mutation-boundary-lexical-values.ts';
 
 export interface InvocationPositionContext {

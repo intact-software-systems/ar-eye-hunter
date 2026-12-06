@@ -2,7 +2,13 @@ import { parse } from '@babel/parser';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { decodeMutationAstNode, type MutationAstValue } from '../mutation-ast.ts';
+import {
+    asMutationAstNodes,
+    decodeMutationAstNode,
+    readMutationAstString,
+    walkMutationAst,
+    type MutationAstValue
+} from '../mutation-ast.ts';
 import type { MutationBoundaryViolation } from './mutation-boundary-analysis.ts';
 
 const PRODUCTION_ROOTS = [
@@ -95,12 +101,12 @@ function readRuntimeImportSources(
     );
     const imports = new Map<string, 'import' | 'export'>();
 
-    walk(program, (node) => {
+    walkMutationAst(program, (node) => {
         if (node.type === 'ImportDeclaration') {
             if (node.importKind === 'type') {
                 return;
             }
-            const specifiers = asNodeArray(node.specifiers);
+            const specifiers = asMutationAstNodes(node.specifiers);
             if (specifiers.length > 0 && specifiers.every((item) => item.importKind === 'type')) {
                 return;
             }
@@ -162,53 +168,15 @@ function isExplicitFixtureSource(filePath: string, roots: readonly string[]): bo
     return roots.some((root) => filePath.startsWith(`${path.dirname(normalizePath(root))}/`));
 }
 
-interface AstNode {
-    readonly type: string;
-    readonly [key: string]: MutationAstValue;
-}
-
-function walk(value: unknown, visit: (node: AstNode) => void): void {
-    if (!value || typeof value !== 'object') {
-        return;
-    }
-    if (Array.isArray(value)) {
-        for (const item of value) {
-            walk(item, visit);
-        }
-        return;
-    }
-    const node = value as AstNode;
-    if (typeof node.type === 'string') {
-        visit(node);
-    }
-    for (const [key, child] of Object.entries(node)) {
-        if (!['loc', 'start', 'end', 'comments', 'tokens'].includes(key)) {
-            walk(child, visit);
-        }
-    }
-}
-
 function addStringLiteral(
     target: Map<string, 'import' | 'export'>,
-    value: unknown,
+    value: MutationAstValue,
     kind: 'import' | 'export'
 ): void {
-    const node = asNode(value);
-    if (node && typeof node.value === 'string') {
-        target.set(node.value, kind);
+    const source = readMutationAstString(value);
+    if (source !== undefined) {
+        target.set(source, kind);
     }
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
-}
-
-function asNodeArray(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
 }
 
 function normalizePath(value: string): string {

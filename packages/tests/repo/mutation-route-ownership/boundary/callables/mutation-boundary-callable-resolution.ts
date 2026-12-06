@@ -1,11 +1,11 @@
 import type { ExecutionBranch } from '../../execution/mutation-boundary-execution-walk.ts';
 import { executionWriteScenarios } from '../../execution/mutation-execution-branches.ts';
 import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from '../capabilities/mutation-boundary-capability-ast.ts';
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    type MutationAstNode as AstNode
+} from '../../mutation-ast.ts';
+import { unwrapCapabilityExpression as unwrap } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { InvocationArgumentSlot } from './mutation-boundary-call-arguments.ts';
 import { projectCallableResolution } from './mutation-boundary-callable-storage.ts';

@@ -1,10 +1,9 @@
-import type { MutationBoundaryCapabilityAstNode as AstNode } from '../boundary/capabilities/mutation-boundary-capability-ast.ts';
-
 import {
     mutationBoundaryLexicalValuesEqual,
     withExecutedMutationBoundaryLexicalWrite,
     type MutationBoundaryLexicalValues
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
+import type { MutationAstNode as AstNode } from '../mutation-ast.ts';
 import { executeMutationPaths } from './mutation-execution-outcomes.ts';
 import type { ExecutionBranch } from './mutation-execution-path-state.ts';
 

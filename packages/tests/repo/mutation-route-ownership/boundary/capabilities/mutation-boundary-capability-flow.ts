@@ -1,9 +1,6 @@
 import { walkReachableAst } from '../../execution/mutation-boundary-execution-walk.ts';
-import {
-    asCapabilityNode as asNode,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from './mutation-boundary-capability-ast.ts';
+import { asMutationAstNode as asNode, type MutationAstNode as AstNode } from '../../mutation-ast.ts';
+import { unwrapCapabilityExpression as unwrap } from './mutation-boundary-capability-ast.ts';
 import {
     isCapturedFlowWrite,
     readFlowPatternWrites,

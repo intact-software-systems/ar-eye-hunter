@@ -1,7 +1,14 @@
 import { parse } from '@babel/parser';
 
-import { decodeMutationAstNode } from '../mutation-ast.ts';
-import type { MutationRoutingAstNode } from '../routing/mutation-routing-call-graph.ts';
+import {
+    asMutationAstNode,
+    asMutationAstNodes,
+    decodeMutationAstNode,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstString,
+    type MutationAstNode,
+    type MutationAstValue
+} from '../mutation-ast.ts';
 import { findCapabilityMutationCalls } from './capabilities/mutation-boundary-capabilities.ts';
 import { findMutationBoundaryViolationsFromRootFiles } from './mutation-boundary-traversal.ts';
 
@@ -113,7 +120,7 @@ export function analyzeMutationBoundarySource(
             return;
         }
         if (node.type === 'ImportExpression') {
-            const sourceValue = decodeAstStringLiteral(node.source);
+            const sourceValue = readMutationAstString(node.source);
             if (sourceValue && isForbiddenImportSource(sourceValue)) {
                 mutatingImports.add(sourceValue);
             }
@@ -126,7 +133,7 @@ export function analyzeMutationBoundarySource(
         if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') {
             return;
         }
-        const callee = decodeMutationAstNode(node.callee);
+        const callee = asMutationAstNode(node.callee);
         const callName = readCallName(callee, directAliases);
         if (callName && FORBIDDEN_DIRECT_MUTATORS.has(callName) && !isKnownAppInboxCall(callee)) {
             directMutatorCalls.add(callName);
@@ -141,21 +148,21 @@ export function analyzeMutationBoundarySource(
 }
 
 function readImportDeclaration(
-    node: MutationRoutingAstNode,
+    node: MutationAstNode,
     mutatingImports: Set<string>,
     directAliases: Map<string, string>
 ): void {
     if (node.importKind === 'type') {
         return;
     }
-    const source = decodeAstStringLiteral(node.source) ?? '';
+    const source = readMutationAstString(node.source) ?? '';
     const forbiddenSource = isForbiddenImportSource(source);
-    for (const rawSpecifier of decodeAstNodes(node.specifiers)) {
+    for (const rawSpecifier of asMutationAstNodes(node.specifiers)) {
         if (rawSpecifier.importKind === 'type') {
             continue;
         }
-        const imported = decodeAstName(rawSpecifier.imported);
-        const local = decodeAstName(rawSpecifier.local);
+        const imported = readAstName(rawSpecifier.imported);
+        const local = readAstName(rawSpecifier.local);
         if (FORBIDDEN_MUTATING_IMPORTS.has(imported)) {
             mutatingImports.add(imported);
         }
@@ -172,61 +179,61 @@ function readImportDeclaration(
     }
 }
 
-function readDirectAliases(node: MutationRoutingAstNode, aliases: Map<string, string>): void {
-    const id = decodeMutationAstNode(node.id);
-    const init = decodeMutationAstNode(node.init);
+function readDirectAliases(node: MutationAstNode, aliases: Map<string, string>): void {
+    const id = asMutationAstNode(node.id);
+    const init = asMutationAstNode(node.init);
     if (!id || !init) {
         return;
     }
     if (id.type === 'Identifier') {
         const memberName = readMemberName(init);
         if (memberName && FORBIDDEN_DIRECT_MUTATORS.has(memberName)) {
-            aliases.set(decodeAstName(id), memberName);
+            aliases.set(readAstName(id), memberName);
         }
         return;
     }
     if (id.type !== 'ObjectPattern') {
         return;
     }
-    for (const property of decodeAstNodes(id.properties)) {
-        const importedName = decodeAstName(property.key);
+    for (const property of asMutationAstNodes(id.properties)) {
+        const importedName = readAstName(property.key);
         if (!FORBIDDEN_DIRECT_MUTATORS.has(importedName)) {
             continue;
         }
-        const local = decodeMutationAstNode(property.value);
-        const localName = local?.type === 'AssignmentPattern' ? decodeAstName(decodeMutationAstNode(local.left)) : decodeAstName(local);
+        const local = asMutationAstNode(property.value);
+        const localName = local?.type === 'AssignmentPattern' ? readAstName(asMutationAstNode(local.left)) : readAstName(local);
         if (localName) {
             aliases.set(localName, importedName);
         }
     }
 }
 
-function readCallName(node: MutationRoutingAstNode | undefined, aliases: Map<string, string>): string {
+function readCallName(node: MutationAstNode | undefined, aliases: Map<string, string>): string {
     if (!node) {
         return '';
     }
     if (node.type === 'Identifier') {
-        const name = decodeAstName(node);
+        const name = readAstName(node);
         return aliases.get(name) ?? name;
     }
     return readMemberName(node);
 }
 
-function readMemberName(node: MutationRoutingAstNode): string {
+function readMemberName(node: MutationAstNode): string {
     if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
         return '';
     }
-    return decodeAstName(node.property);
+    return readAstName(node.property);
 }
 
-function isKnownAppInboxCall(callee: MutationRoutingAstNode | undefined): boolean {
+function isKnownAppInboxCall(callee: MutationAstNode | undefined): boolean {
     if (
         !callee ||
         (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression')
     ) {
         return false;
     }
-    const receiver = decodeMutationAstNode(callee.object);
+    const receiver = asMutationAstNode(callee.object);
     const receiverPath = readMemberPath(receiver);
     if (
         [...EXACT_APP_INBOX_RECEIVERS].some(
@@ -241,22 +248,22 @@ function isKnownAppInboxCall(callee: MutationRoutingAstNode | undefined): boolea
     ) {
         return false;
     }
-    const factory = decodeMutationAstNode(receiver.callee);
+    const factory = asMutationAstNode(receiver.callee);
     return factory !== undefined && APP_INBOX_RECEIVER_FACTORIES.has(readMemberName(factory));
 }
 
-function readMemberPath(node: MutationRoutingAstNode | undefined): string {
+function readMemberPath(node: MutationAstNode | undefined): string {
     if (!node) {
         return '';
     }
     if (node.type === 'Identifier') {
-        return decodeAstName(node);
+        return readAstName(node);
     }
     if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
         return '';
     }
-    const object = readMemberPath(decodeMutationAstNode(node.object));
-    const property = decodeAstName(node.property);
+    const object = readMemberPath(asMutationAstNode(node.object));
+    const property = readAstName(node.property);
     return object && property ? `${object}.${property}` : '';
 }
 
@@ -265,41 +272,22 @@ function isForbiddenImportSource(source: string): boolean {
     return FORBIDDEN_IMPORT_STEMS.some((stem) => fileName.includes(stem));
 }
 
-function walk(node: MutationRoutingAstNode, visit: (node: MutationRoutingAstNode) => void): void {
+function walk(node: MutationAstNode, visit: (node: MutationAstNode) => void): void {
     if (typeof node.type === 'string') {
         visit(node);
     }
     for (const [key, child] of Object.entries(node)) {
-        if (['loc', 'start', 'end', 'comments', 'tokens'].includes(key)) {
+        if (MUTATION_AST_METADATA_KEYS.has(key)) {
             continue;
         }
-        const childNode = decodeMutationAstNode(child);
-        for (const descendant of childNode === undefined ? decodeAstNodes(child) : [childNode]) {
+        const childNode = asMutationAstNode(child);
+        for (const descendant of childNode === undefined ? asMutationAstNodes(child) : [childNode]) {
             walk(descendant, visit);
         }
     }
 }
 
-function decodeAstName(value: unknown): string {
-    const node = decodeMutationAstNode(value);
-    if (!node) {
-        return '';
-    }
-    return typeof node.name === 'string'
-        ? node.name
-        : typeof node.value === 'string'
-        ? node.value
-        : '';
-}
-
-function decodeAstStringLiteral(value: unknown): string | undefined {
-    const node = decodeMutationAstNode(value);
-    return node && typeof node.value === 'string' ? node.value : undefined;
-}
-
-function decodeAstNodes(value: unknown): readonly MutationRoutingAstNode[] {
-    if (typeof value !== 'object' || value === null || !Array.isArray(value)) {
-        return [];
-    }
-    return value.map(decodeMutationAstNode).filter((node): node is MutationRoutingAstNode => node !== undefined);
+function readAstName(value: MutationAstValue): string {
+    const node = asMutationAstNode(value);
+    return typeof node?.name === 'string' ? node.name : readMutationAstString(node) ?? '';
 }

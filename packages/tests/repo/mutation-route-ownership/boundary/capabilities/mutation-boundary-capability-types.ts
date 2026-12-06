@@ -2,10 +2,16 @@ import { parse } from '@babel/parser';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { decodeMutationAstNode, type MutationAstValue } from '../../mutation-ast.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    decodeMutationAstNode,
+    readMutationAstName as readName,
+    readMutationAstString as readString,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
 import { readCapabilityExports } from './mutation-boundary-capability-exports.ts';
-
-type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
 
 export interface CapabilityTypeShape {
     readonly capability?: string;
@@ -28,8 +34,8 @@ interface ModuleTypes {
 }
 
 export interface CapabilityTypeResolver {
-    resolveType(value: unknown): CapabilityTypeShape | undefined;
-    resolveExpression(value: unknown): CapabilityTypeShape | undefined;
+    resolveType(value: MutationAstValue): CapabilityTypeShape | undefined;
+    resolveExpression(value: MutationAstValue): CapabilityTypeShape | undefined;
     resolveImportedCallable(
         source: string,
         imported: string
@@ -92,7 +98,7 @@ export function createCapabilityTypeResolver(
     };
 
     const resolveType = (
-        value: unknown,
+        value: MutationAstValue,
         module: ModuleTypes
     ): CapabilityTypeShape | undefined => {
         let node = asNode(value);
@@ -144,7 +150,7 @@ export function createCapabilityTypeResolver(
     };
 
     const readObjectMembers = (
-        value: unknown,
+        value: MutationAstValue,
         module: ModuleTypes
     ): CapabilityTypeShape | undefined => {
         const node = asNode(value);
@@ -163,7 +169,7 @@ export function createCapabilityTypeResolver(
     };
 
     const resolveExpression = (
-        value: unknown,
+        value: MutationAstValue,
         module: ModuleTypes
     ): CapabilityTypeShape | undefined => {
         const node = asNode(value);
@@ -234,7 +240,7 @@ function readModuleTypes(program: AstNode, filePath: string): ModuleTypes {
         if (statement.type !== 'ImportDeclaration') {
             continue;
         }
-        const source = readString(statement.source);
+        const source = readString(statement.source) ?? '';
         for (const specifier of asNodes(statement.specifiers)) {
             const local = readName(specifier.local);
             if (specifier.type === 'ImportNamespaceSpecifier') {
@@ -324,33 +330,11 @@ function mergeShapes(
     };
 }
 
-function readPropertyName(value: unknown): string {
+function readPropertyName(value: MutationAstValue): string {
     const node = asNode(value);
-    return readName(node) || readString(node);
+    return readName(node) || (readString(node) ?? '');
 }
 
 function normalizePath(value: string): string {
     return value.split(path.sep).join('/').replace(/^\.\//u, '');
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function readString(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.value === 'string' ? node.value : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
 }

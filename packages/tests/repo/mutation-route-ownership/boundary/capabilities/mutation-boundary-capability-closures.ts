@@ -1,10 +1,11 @@
-import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
 import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from './mutation-boundary-capability-ast.ts';
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
+import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
+import { unwrapCapabilityExpression as unwrap } from './mutation-boundary-capability-ast.ts';
 
 export type FlowCapabilityMethod = Readonly<{
     capability: string;
@@ -12,19 +13,19 @@ export type FlowCapabilityMethod = Readonly<{
 }>;
 
 export interface CapabilityFlowAccess {
-    definitionKey(value: unknown): string;
-    directMethod(value: unknown): FlowCapabilityMethod | undefined;
-    expressionKey(value: unknown): string;
+    definitionKey(value: MutationAstValue): string;
+    directMethod(value: MutationAstValue): FlowCapabilityMethod | undefined;
+    expressionKey(value: MutationAstValue): string;
     fallbackMethod(key: string): FlowCapabilityMethod | undefined;
-    functionKey(value: unknown): string;
+    functionKey(value: MutationAstValue): string;
     memberMethod(
         sourceKey: string,
         property: string
     ): FlowCapabilityMethod | undefined;
-    ownerFunctionKey(value: unknown): string;
-    propertyName(value: unknown, computed: boolean): string;
+    ownerFunctionKey(value: MutationAstValue): string;
+    propertyName(value: MutationAstValue, computed: boolean): string;
     readonly lexical: MutationBoundaryLexicalValues;
-    staticTruth(value: unknown): boolean | undefined;
+    staticTruth(value: MutationAstValue): boolean | undefined;
 }
 
 export interface FlowMethodSource {

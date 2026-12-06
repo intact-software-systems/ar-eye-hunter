@@ -1,13 +1,16 @@
 import { readExactStaticString } from '../../execution/mutation-static-semantics.ts';
+import {
+    asMutationAstNode as asNode,
+    readMutationAstName as readName,
+    readMutationAstString as readString,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
 import type { MutationBoundaryLexicalBindings } from '../lexical/mutation-boundary-lexical-bindings.ts';
 import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
 import {
-    asCapabilityNode as asNode,
     readCapabilityLiteralString as readLiteralString,
-    readCapabilityName as readName,
-    readCapabilityString as readString,
-    unwrapCapabilityExpression as unwrapExpression,
-    type MutationBoundaryCapabilityAstNode as AstNode
+    unwrapCapabilityExpression as unwrapExpression
 } from './mutation-boundary-capability-ast.ts';
 import type { FlowCapabilityMethod } from './mutation-boundary-capability-flow.ts';
 import type { CapabilityTypeResolver, CapabilityTypeShape } from './mutation-boundary-capability-types.ts';
@@ -25,7 +28,7 @@ export interface CapabilityBindingAnalysis {
 }
 
 export function readDirectCapabilityMethod(
-    value: unknown,
+    value: MutationAstValue,
     analysis: CapabilityBindingAnalysis
 ): FlowCapabilityMethod | undefined {
     const node = unwrapExpression(asNode(value));
@@ -47,7 +50,7 @@ export function readDirectCapabilityMethod(
 }
 
 export function readCapabilityMethod(
-    value: unknown,
+    value: MutationAstValue,
     analysis: CapabilityBindingAnalysis
 ): FlowCapabilityMethod | undefined {
     const node = unwrapExpression(asNode(value));
@@ -78,7 +81,7 @@ export function readCapabilityMethod(
 }
 
 export function capabilityExpressionKey(
-    value: unknown,
+    value: MutationAstValue,
     analysis: CapabilityBindingAnalysis
 ): string {
     const node = unwrapExpression(asNode(value));
@@ -107,7 +110,7 @@ export function capabilityExpressionKey(
 }
 
 export function readCapabilityPropertyName(
-    value: unknown,
+    value: MutationAstValue,
     computed: boolean,
     analysis: CapabilityBindingAnalysis
 ): string {
@@ -116,7 +119,7 @@ export function readCapabilityPropertyName(
         return '';
     }
     if (node.type === 'StringLiteral') {
-        return readString(node);
+        return readString(node) ?? '';
     }
     if (node.type === 'NumericLiteral' && typeof node.value === 'number') {
         return String(node.value);

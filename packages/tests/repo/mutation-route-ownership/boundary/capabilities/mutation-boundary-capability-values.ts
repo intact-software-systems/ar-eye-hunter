@@ -1,12 +1,19 @@
 import { resolveStaticPropertyKeys } from '../../execution/mutation-static-semantics.ts';
-import type { MutationAstValue } from '../../mutation-ast.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    MUTATION_AST_METADATA_KEYS,
+    readMutationAstName as readName,
+    readMutationAstString as readString,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
 import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
+import { unwrapCapabilityExpression as unwrap } from './mutation-boundary-capability-ast.ts';
 import { type CapabilityTypeResolver, type CapabilityTypeShape } from './mutation-boundary-capability-types.ts';
 
-type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
-
 export interface CapabilityValueResolver {
-    resolve(value: unknown): CapabilityTypeShape | undefined;
+    resolve(value: MutationAstValue): CapabilityTypeShape | undefined;
 }
 
 export function createCapabilityValueResolver(
@@ -17,7 +24,7 @@ export function createCapabilityValueResolver(
     const memo = new WeakMap<object, CapabilityTypeShape | null>();
     const resolving = new Set<object>();
 
-    const resolve = (value: unknown): CapabilityTypeShape | undefined => {
+    const resolve = (value: MutationAstValue): CapabilityTypeShape | undefined => {
         const raw = asNode(value);
         if (
             raw?.type === 'TSAsExpression' ||
@@ -162,7 +169,7 @@ export function createCapabilityValueResolver(
     return { resolve };
 }
 
-function readReturns(value: unknown): readonly AstNode[] {
+function readReturns(value: MutationAstValue): readonly AstNode[] {
     const returned: AstNode[] = [];
     visit(value, (node) => {
         if (node.type === 'ReturnStatement') {
@@ -257,7 +264,7 @@ function mergeMemberShapes(
     return mergeShapes(shapes);
 }
 
-function visit(value: unknown, visitor: (node: AstNode) => void): void {
+function visit(value: MutationAstValue, visitor: (node: AstNode) => void): void {
     const node = asNode(value);
     if (!node) {
         return;
@@ -267,7 +274,7 @@ function visit(value: unknown, visitor: (node: AstNode) => void): void {
         return;
     }
     for (const [key, child] of Object.entries(node)) {
-        if (!IGNORED_KEYS.has(key)) {
+        if (!MUTATION_AST_METADATA_KEYS.has(key)) {
             if (Array.isArray(child)) {
                 for (const item of child) {
                     visit(item, visitor);
@@ -288,40 +295,3 @@ function isFunction(node: AstNode): boolean {
         'ObjectMethod'
     ].includes(node.type);
 }
-
-function unwrap(value: AstNode | undefined): AstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' ||
-        value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' ||
-        value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrap(asNode(value.expression));
-    }
-    return value;
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function readString(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.value === 'string' ? node.value : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
-}
-
-const IGNORED_KEYS = new Set(['loc', 'start', 'end', 'comments', 'tokens']);

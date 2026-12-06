@@ -1,4 +1,11 @@
 import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    readMutationAstName as readName,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
+import {
     capabilityExpressionKey,
     isCapabilityFunction,
     readCapabilityMethod,
@@ -7,13 +14,7 @@ import {
     setCapabilityMethod,
     type CapabilityBindingAnalysis
 } from './mutation-boundary-capability-access.ts';
-import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    readCapabilityLiteralString as readLiteralString,
-    readCapabilityName as readName,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from './mutation-boundary-capability-ast.ts';
+import { readCapabilityLiteralString as readLiteralString } from './mutation-boundary-capability-ast.ts';
 import type { CapabilityTypeShape } from './mutation-boundary-capability-types.ts';
 
 export function bindCapabilityNode(
@@ -103,7 +104,7 @@ function bindClassProperty(
 
 function bindPattern(
     pattern: AstNode | undefined,
-    typeAnnotation: unknown,
+    typeAnnotation: MutationAstValue,
     value: AstNode | undefined,
     analysis: CapabilityBindingAnalysis
 ): boolean {

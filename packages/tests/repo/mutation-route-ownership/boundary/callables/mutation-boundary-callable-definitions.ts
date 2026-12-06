@@ -1,9 +1,11 @@
 import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from '../capabilities/mutation-boundary-capability-ast.ts';
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    MUTATION_AST_METADATA_KEYS,
+    type MutationAstNode as AstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
+import { unwrapCapabilityExpression as unwrap } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { LocalCallableDefinition } from './mutation-boundary-callable-resolution.ts';
 
@@ -13,7 +15,7 @@ export function discoverLocalCallables(
     access: CapabilityFlowAccess
 ): readonly LocalCallableDefinition[] {
     const definitions = new Map<string, LocalCallableDefinition>();
-    const scan = (value: unknown, parentFunctionKey: string): void => {
+    const scan = (value: MutationAstValue, parentFunctionKey: string): void => {
         if (!value || typeof value !== 'object') {
             return;
         }
@@ -55,14 +57,14 @@ export function discoverLocalCallables(
                 access
             );
             for (const [key, child] of Object.entries(node)) {
-                if (!IGNORED_KEYS.has(key)) {
+                if (!MUTATION_AST_METADATA_KEYS.has(key)) {
                     scan(child, functionKey);
                 }
             }
             return;
         }
         for (const [key, child] of Object.entries(node)) {
-            if (!IGNORED_KEYS.has(key)) {
+            if (!MUTATION_AST_METADATA_KEYS.has(key)) {
                 scan(child, parentFunctionKey);
             }
         }
@@ -149,5 +151,3 @@ function isFunction(node: AstNode | undefined): boolean {
 function readPosition(node: AstNode): number {
     return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
 }
-
-const IGNORED_KEYS = new Set(['loc', 'start', 'end', 'comments', 'tokens']);

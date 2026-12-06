@@ -1,4 +1,9 @@
 import { isCall, readPosition, walkExecution, walkReachableAst } from '../../execution/mutation-boundary-execution-walk.ts';
+import {
+    asMutationAstNode as asNode,
+    asMutationAstNodes as asNodes,
+    type MutationAstNode as AstNode
+} from '../../mutation-ast.ts';
 import { readCallFamily, resolveArgumentSlot, resolveInvocationArguments, unwrapCallableParameter } from '../callables/mutation-boundary-call-arguments.ts';
 import type { InvocationArgumentSlot } from '../callables/mutation-boundary-call-arguments.ts';
 import { bindCallableResolution, callableArrayResolution, collectCallableTargets } from '../callables/mutation-boundary-callable-collections.ts';
@@ -15,12 +20,7 @@ import {
 } from '../callables/mutation-boundary-callable-resolution.ts';
 import { isCapturedCallableWrite, projectCallableResolution, readCallablePatternWrites } from '../callables/mutation-boundary-callable-storage.ts';
 import { readInvocationCallablePosition } from '../lexical/mutation-boundary-invocation-position.ts';
-import {
-    asCapabilityNode as asNode,
-    asCapabilityNodes as asNodes,
-    unwrapCapabilityExpression as unwrap,
-    type MutationBoundaryCapabilityAstNode as AstNode
-} from './mutation-boundary-capability-ast.ts';
+import { unwrapCapabilityExpression as unwrap } from './mutation-boundary-capability-ast.ts';
 import { isCapturedFlowWrite, readFlowPatternWrites, type CapabilityFlowAccess, type ClosureExecutionWrite } from './mutation-boundary-capability-closures.ts';
 
 interface InvocationContext extends CallableResolutionContext {
