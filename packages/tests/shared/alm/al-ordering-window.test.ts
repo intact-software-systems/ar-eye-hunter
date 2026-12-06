@@ -11,7 +11,15 @@ import {
 } from 'vitest';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
-const AS_RECIPIENT = { role: 'recipient', selfPeerId: 'receiver', bufferedPriorSeqs: {}, evictedTrack: false, latestWins: false, repairsGaps: true } as const;
+const AS_RECIPIENT = {
+    role: 'recipient',
+    observer: 'addressed',
+    selfPeerId: 'receiver',
+    bufferedPriorSeqs: {},
+    evictedTrack: false,
+    latestWins: false,
+    repairsGaps: true
+} as const;
 
 describe('AL ordering repair window', () => {
     it('requests resynchronization for a maximum-safe-integer initial sequence without expanding its gap', () => {
@@ -451,6 +459,7 @@ function observe(input: ObserveInput): ALOrderingAcceptance {
         trackTtlMs: 60_000,
         apply: true,
         role: input.role ?? 'recipient',
+        observer: 'addressed',
         selfPeerId: 'receiver',
         bufferedPriorSeqs: input.bufferedPriorSeqs ?? {},
         evictedTrack: input.evictedTrack ?? false,

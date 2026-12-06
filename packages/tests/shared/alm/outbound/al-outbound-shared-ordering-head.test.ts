@@ -40,8 +40,8 @@ import {
     type RtcOriginOverlayFixture
 } from '../../multicast/rtc-origin-overlay-fixture.ts';
 import {
+    createFirstServerReceipt,
     createOutboundTestRuntimeFor,
-    createServerReceipt,
     createSharedHeadCarrierStores,
     createWsClientMintingPlanner,
     readOutboundTestAdmission,
@@ -161,7 +161,9 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         const fallback = createRoomBroadcast('fallback-1', 'all-logical-recipients');
         expect(await enqueueMintedSeq(ws, fallback)).toBe(1);
         // The server sent the WS leg to b and c only: d was outside the room audience it routed.
-        expect(await ws.acceptReceipt(createServerReceipt(fallback, 'admitted', ['b', 'c']))).toEqual({ kind: 'committed' });
+        expect(await ws.acceptReceipt(createFirstServerReceipt({ message: fallback, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }))).toEqual({
+            kind: 'committed'
+        });
 
         await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-2'), 'hand-over');
         await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
@@ -183,7 +185,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(1));
         const fallback = createRoomBroadcast('fallback-2', 'all-logical-recipients');
         expect(await enqueueMintedSeq(ws, fallback)).toBe(2);
-        await ws.acceptReceipt(createServerReceipt(fallback, 'admitted', ['b', 'c']));
+        await ws.acceptReceipt(createFirstServerReceipt({ message: fallback, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
 
         await origin.manager.enqueueLegIfAbsent(createRoomMulticast('rtc-3'), 'hand-over');
         await vi.waitFor(() => expect(origin.channels.b!.sent).toHaveLength(2));
@@ -201,7 +203,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
         expect(await enqueueMintedSeq(ws, createRoomBroadcast('unreceipted-2', 'none'))).toBe(2);
         const receipted = createRoomBroadcast('receipted-3', 'all-logical-recipients');
         expect(await enqueueMintedSeq(ws, receipted)).toBe(3);
-        await ws.acceptReceipt(createServerReceipt(receipted, 'admitted', ['b', 'c']));
+        await ws.acceptReceipt(createFirstServerReceipt({ message: receipted, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
 
         const fourth = await sendOnRtc(origin, 'rtc-4', 2);
 
@@ -223,7 +225,7 @@ describe('one ordering head per session track, whichever carrier mints on it', (
             sends.set(seq, send);
         }
         for (const seq of receipted) {
-            await ws.acceptReceipt(createServerReceipt(sends.get(seq)!, 'admitted', ['b', 'c']));
+            await ws.acceptReceipt(createFirstServerReceipt({ message: sends.get(seq)!, phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'] }));
         }
 
         const fourth = await sendOnRtc(origin, 'rtc-4', 2);
@@ -327,6 +329,7 @@ function observeAtRecipient(message: ALMessage, selfPeerId: string, lastContiguo
         trackTtlMs: 60_000,
         apply: true,
         role: 'recipient',
+        observer: 'addressed',
         selfPeerId,
         bufferedPriorSeqs: {},
         evictedTrack: false,

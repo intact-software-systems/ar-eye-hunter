@@ -1,4 +1,5 @@
 import type {
+    AdminOperationBaseResponse,
     AdminOperationsAlmInboundLosses,
     AdminOperationsAlmReceiptDiagnostics,
     AdminOperationsAlmReceiptLosses,
@@ -28,9 +29,14 @@ export namespace ReadAdminRealtime {
         /** The pending admissions the WS server's inbound runtime lost in this process. */
         readonly readAlmInboundLosses: () => AdminOperationsAlmInboundLosses;
         readonly readCacheSizes: () => AdminOperationsCacheSizes;
+        /** The outbox rows that exhausted their attempts in this process, by type. */
+        readonly readAppOutboxExhaustedRows: () => Readonly<Record<string, number>>;
         /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
         readonly readAlmDeliveredMarkers: () => Promise<number>;
     }
+
+    /** The parts of the read that this process's own metric owners answer. */
+    export type ProcessLocalMetrics = Omit<AdminOperationsRealtimeResponse, keyof AdminOperationBaseResponse | 'alm'>;
 }
 
 export class ReadAdminRealtime {
@@ -41,7 +47,7 @@ export class ReadAdminRealtime {
     }
 
     /** Reads the process-local metrics at once, so a failing one throws before the store's marker count is read. */
-    execute(input: AdminOperationReadRequest): Promise<AdminOperationsRealtimeResponse> {
+    run(input: AdminOperationReadRequest): Promise<AdminOperationsRealtimeResponse> {
         const processLocal = {
             ...createAdminOperationBaseResponse({
                 nowEpochMs: this.options.nowEpochMs,
@@ -55,6 +61,16 @@ export class ReadAdminRealtime {
                     }
                 ]
             }),
+            ...this.readProcessLocalMetrics()
+        };
+        return this.options.readAlmDeliveredMarkers().then((deliveredMarkers) => ({
+            ...processLocal,
+            alm: { deliveredMarkers, processLocal: false }
+        }));
+    }
+
+    private readProcessLocalMetrics(): ReadAdminRealtime.ProcessLocalMetrics {
+        return {
             websocket: toAdminWebSocketReading(this.options.readWebSocketStatus()),
             rtcTopology: {
                 metrics: this.options.readRtcTopologyMetrics(),
@@ -80,12 +96,12 @@ export class ReadAdminRealtime {
             caches: {
                 ...this.options.readCacheSizes(),
                 processLocal: true
+            },
+            appOutbox: {
+                exhaustedRowsByType: this.options.readAppOutboxExhaustedRows(),
+                processLocal: true
             }
         };
-        return this.options.readAlmDeliveredMarkers().then((deliveredMarkers) => ({
-            ...processLocal,
-            alm: { deliveredMarkers, processLocal: false }
-        }));
     }
 }
 

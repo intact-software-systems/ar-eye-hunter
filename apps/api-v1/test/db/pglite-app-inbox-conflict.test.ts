@@ -7,7 +7,7 @@ import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postg
 import {
     AppInboxReservationConflictError,
     AppInboxType,
-    type AppInboxExecutionMetadata
+    type AppInboxAttemptMetadata
 } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { classifyAppInboxError } from '@shared-server/rallar-system/app-inbox/app-inbox-error-classification.ts';
 import {
@@ -71,7 +71,7 @@ for (const owner of ['handler', 'retry-finalizer'] as const) {
             } as const;
             const completion = computeAppInboxCompletion(completionInput);
             assert.deepEqual(validateAppInboxCompletion(completionInput, completion), []);
-            const context: AppInboxExecutionMetadata = {
+            const context: AppInboxAttemptMetadata = {
                 enqueue,
                 entry,
                 message: decodePersistedALMessage(entry.resource),
@@ -112,7 +112,7 @@ for (const owner of ['handler', 'retry-finalizer'] as const) {
                 : () =>
                     createAppInboxRetryFinalizer({ finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, database: sql })({
                         entry,
-                        processingAttempts: 1,
+                        maxAttempts: 1,
                         reservationAttempt: 2,
                         lane: Reservator.FINALIZATION,
                         classification: 'retryable',

@@ -230,7 +230,8 @@ function toFirstHopExhaustedFact<TPrepared>(
             mode: live.mode,
             expectedPeerIds: [],
             ackedPeerIds: [],
-            outsideAudiencePeerIds: []
+            outsideAudiencePeerIds: [],
+            refusedPeers: []
         },
         exhaustion: { cause: 'budget' },
         detail: `The first hop did not answer after ${wait.attempts} of ${wait.maxAttempts} retries.`,

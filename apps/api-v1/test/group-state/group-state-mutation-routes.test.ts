@@ -276,7 +276,7 @@ test('group mutation response retains snapshot identity', () => {
 test('group mutation routes hand the request trace to the AppInbox enqueue and refuse a body trace', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: captureGroupStateRouteWrite(enqueued, createGroupStateRouteSnapshot('room-1'))
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, createGroupStateRouteSnapshot('room-1'))
     });
     const requestCreate = (requestId: string, headers: Record<string, string>, body: object) =>
         runtime.app.request(`${API_BASE}/requests/${requestId}`, {
@@ -296,7 +296,7 @@ test('group mutation routes hand the request trace to the AppInbox enqueue and r
 test('releasing a private seat acknowledges the target without returning its roster', async () => {
     const snapshot = createGroupStateRouteSnapshot('room-1');
     const runtime = createGroupStateRouteTestRuntime({
-        processGroupAppInbox: captureGroupStateRouteWrite([], snapshot)
+        writeGroupAppInbox: captureGroupStateRouteWrite([], snapshot)
     });
     const response = await runtime.app.request(API_BASE + '/room-1/requests/private-seat-release-request', {
         method: 'PUT', headers: { 'content-type': 'application/json' },
@@ -311,7 +311,7 @@ test('group aggregate routes retain their AppInbox envelopes', async () => {
     const snapshot = createGroupStateRouteSnapshot('room-1');
     const runtime = createGroupStateRouteTestRuntime({
         groupService: { readSnapshot: () => Promise.resolve(snapshot) },
-        processGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
     });
     const responses = [
         await postGroupStateMutation(runtime.app, API_BASE, {
@@ -347,7 +347,7 @@ test(
         const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
         const snapshot = createGroupStateRouteSnapshot('room-1');
         const runtime = createGroupStateRouteTestRuntime({
-            processGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
+            writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
         });
         const strictPath = `${API_BASE}/requests/group-route-strict-request`;
         const bodyIdentity = await runtime.app.request(strictPath, {
@@ -399,7 +399,7 @@ test(
         let enqueued = 0;
         const snapshot = createGroupStateRouteSnapshot('room-1');
         const runtime = createGroupStateRouteTestRuntime({
-            processGroupAppInbox: (_authority, _entry) =>
+            writeGroupAppInbox: (_authority, _entry) =>
                 new Promise((resolve) => {
                     enqueued += 1;
                     resolveCompletion = () => resolve(toGroupStateWritten(snapshot));
@@ -427,7 +427,7 @@ test(
         const runtime = createGroupStateRouteTestRuntime({
             installStateAuthentication: false,
             requireApiAuthSession: () => Promise.reject(authenticationRequired('Unauthorized: route authentication failed')),
-            processGroupAppInbox: () => {
+            writeGroupAppInbox: () => {
                 enqueued += 1;
                 return Promise.reject(new Error('Unexpected AppInbox call after authentication failure'));
             }
@@ -464,7 +464,7 @@ test(
             details: { groupId: 'room-1' }
         });
         const runtime = createGroupStateRouteTestRuntime({
-            processGroupAppInbox: () => Promise.reject(failure)
+            writeGroupAppInbox: () => Promise.reject(failure)
         });
         const response = await postGroupStateMutation(runtime.app, API_BASE, {
             groupId: 'room-1',
@@ -488,7 +488,7 @@ test(
     'all non-presence group REST mutations reject malformed bodies before inbox ' +
         'enqueue',
     async () => {
-        const processCalls: AuthenticatedGroupMutationEnqueue[] = [];
+        const writeCalls: AuthenticatedGroupMutationEnqueue[] = [];
         const snapshot = createOwnerGroupStateRouteSnapshot('room-1', ['alice']);
         const ownerSnapshot = {
             ...snapshot,
@@ -499,8 +499,8 @@ test(
             groupService: {
                 readSnapshot: () => Promise.resolve(ownerSnapshot)
             },
-            processGroupAppInbox: (_authority, input) => {
-                processCalls.push(input);
+            writeGroupAppInbox: (_authority, input) => {
+                writeCalls.push(input);
                 return Promise.reject(new Error('Malformed request reached group inbox'));
             }
         });
@@ -519,6 +519,6 @@ test(
             assert.equal(response.status, 400, `${testCase.method} ${testCase.path}`);
             assert.ok(decodeApiMutationFailure(await response.json()));
         }
-        assert.equal(processCalls.length, 0);
+        assert.equal(writeCalls.length, 0);
     }
 );

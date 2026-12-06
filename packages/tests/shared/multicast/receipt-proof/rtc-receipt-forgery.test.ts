@@ -219,10 +219,10 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
         ]);
     });
 
-    it('a retained control\'s replay verifies again from the cache', async () => {
+    it('a control whose commit a concurrent one took commits on its next attempt under the proof it verified once', async () => {
         const subtle = createCountingSubtleCrypto();
         const { chain, origin } = await createStarOrigin(subtle);
-        const message = await sendReceipted(origin, 'retained-replay');
+        const message = await sendReceipted(origin, 'retried-in-call');
         const [fromB, fromC] = await signOwnAcks(chain, message, ['b', 'c']);
 
         const release = subtle.holdNextVerify();
@@ -230,21 +230,43 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
         await drainUntil(() => subtle.counts.verify === 1);
         expect(await origin.manager.acceptControlMessage(fromC!)).toEqual({ kind: 'committed' });
         release();
-        expect(await held).toEqual({ kind: 'pending-control' });
-        const digestsBeforeReplay = subtle.counts.digest;
-        await drainUntil(async () => (await readReceipt(origin, message)) === undefined);
+        expect(await held).toEqual({ kind: 'committed' });
 
         expect(await readReceipt(origin, message)).toBeUndefined();
         expect(origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1)).toMatchObject({
             confirmedRecipientPeerIds: ['b', 'c'],
             complete: true
         });
+        expect(readControlOutcomes(origin, fromB!)).toEqual(['committed']);
+        // One verify each: the held ACK's second attempt reused the verdict its arrival read.
         expect(subtle.counts.verify).toBe(2);
-        // The replay judged the proof again: one digest of its signed bytes looked the verdict up, and no verify ran.
-        expect(subtle.counts.digest).toBe(digestsBeforeReplay + 1);
     });
 
-    it('the fence decides the race', async () => {
+    it('refuses a control whose next attempt finds the message ended by the refusal of the last peer the receipt owed', async () => {
+        const subtle = createCountingSubtleCrypto();
+        const { chain, origin } = await createStarOrigin(subtle);
+        const message = await sendReceipted(origin, 'ended-race');
+        const [fromB, fromC] = await signOwnAcks(chain, message, ['b', 'c']);
+        expect(await origin.manager.acceptControlMessage(fromB!)).toEqual({ kind: 'committed' });
+        const terminal = await signTestALReceiptControl(
+            chain.keys.c!,
+            toNackControl({ msgId: message.id.msgId, fromPeerId: 'c', logicalRecipientPeerId: 'c', reason: 'expired' })
+        );
+
+        const release = subtle.holdNextVerify();
+        const held = origin.manager.acceptControlMessage(fromC!);
+        await drainUntil(() => subtle.counts.verify === 2);
+        expect(await origin.manager.acceptControlMessage(toControlMessage(terminal, 'terminal'))).toEqual({ kind: 'committed' });
+        release();
+        expect((await held).kind).toBe('rejected');
+
+        expect(readControlOutcomes(origin, fromC!)).toEqual(['rejected']);
+        // The refusal's commit ended the message and kept the row as its final snapshot, which the late ACK cannot move.
+        expect(await readReceipt(origin, message)).toMatchObject({ ackedPeerIds: ['b'], refusedPeers: [{ peerId: 'c', reason: 'expired' }] });
+        expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(1);
+    });
+
+    it('counts a control whose next attempt follows a refusal that ended only its refuser\'s part of the receipt, and ends the receipt at its commit', async () => {
         const subtle = createCountingSubtleCrypto();
         const { chain, origin } = await createStarOrigin(subtle);
         const message = await sendReceipted(origin, 'fenced-race');
@@ -259,12 +281,14 @@ describe('a true receipt control at an RTC origin (S8-R5, S8-R7)', () => {
         await drainUntil(() => subtle.counts.verify === 1);
         expect(await origin.manager.acceptControlMessage(toControlMessage(terminal, 'terminal'))).toEqual({ kind: 'committed' });
         release();
-        expect(await held).toEqual({ kind: 'pending-control' });
-        await drainUntil(() => readControlOutcomes(origin, fromC!).length === 2);
+        expect(await held).toEqual({ kind: 'committed' });
 
-        expect(readControlOutcomes(origin, fromC!)).toEqual(['pending-control', 'rejected']);
-        expect(await readReceipt(origin, message)).toBeUndefined();
-        expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toHaveLength(1);
+        expect(readControlOutcomes(origin, fromC!)).toEqual(['committed']);
+        expect((await readReceipt(origin, message))?.ackedPeerIds).toEqual(['c']);
+        // With `c` confirmed and `b` refused the receipt owes nobody, so the counted ACK's commit ends it.
+        expect(origin.settlements.filter((settlement) => settlement.kind === 'receipt-exhausted')).toEqual([
+            expect.objectContaining({ cause: 'hop-refused', confirmedPeerIds: ['c'], refusals: [{ peerId: 'b', reason: 'expired' }] })
+        ]);
         expect(subtle.counts.verify).toBe(2);
     });
 

@@ -414,7 +414,6 @@ bun run packages/shared-rtc-bench/workloads/signaling/rtc-peer-connection-diagno
 bun run packages/shared-rtc-bench/workloads/signaling/rtc-ice-candidate-queue-bench.ts --candidates=25000 --runs=5 --out=tmp/perf/results/rtc-ice-candidate-queue.json
 bun run packages/shared-rtc-bench/workloads/data-channel/rtc-data-channel-replace-key-bench.ts --queue-size=5000 --replacements=25000 --runs=5 --out=tmp/perf/results/rtc-data-channel-replace-key.json
 bun run packages/shared-rtc-bench/workloads/group-coordination/webrtc-heartbeat-callback-churn-bench.ts --channels=10000 --runs=5 --out=tmp/perf/results/webrtc-heartbeat-callback-churn.json
-bun run packages/shared-rtc-bench/workloads/group-coordination/webrtc-group-manager-state-bench.ts --clients=5000 --desired=1000 --lookups=20 --runs=5 --out=tmp/perf/results/webrtc-group-manager-state.json
 bun run packages/shared-rtc-bench/workloads/topology/rtc-room-graph-rtt-bench.ts --sessions=600 --runs=5 --out=tmp/perf/results/rtc-room-graph-rtt.json
 node packages/shared-rtc-bench/workloads/browser-lifecycle/rtc-data-channel-browser-soak.mjs
 ```

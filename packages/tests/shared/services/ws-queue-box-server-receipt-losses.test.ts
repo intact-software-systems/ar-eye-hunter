@@ -82,6 +82,7 @@ function pendingPublicationRow(nowMs: number): ALOutboundPendingAckSnapshot {
         expectedPeerIds: ['b', 'c'],
         ackedPeerIds: [],
         outsideAudiencePeerIds: ['c'],
+        refusedPeers: [],
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,

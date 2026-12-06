@@ -9,13 +9,13 @@ import {
 } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALAckControlMessage, type ALPendingAckSnapshot } from '@shared/al-contracts/al-control.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
-import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
@@ -97,17 +97,100 @@ describe('inbound control whose outbound store cannot persist it', () => {
     });
 });
 
+describe('a retained control\'s replay', () => {
+    it('states the verdict its replay reached after the pending its ingress stated', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+        vi.spyOn(stores.admissionStore, 'commitBundle')
+            .mockResolvedValueOnce('conflict')
+            .mockImplementation(commitBundle);
+        const { runtime, diagnostics } = createRuntime(stores, async () => undefined);
+
+        await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
+        expect(toAdmissionOutcomes(diagnostics)).toEqual([
+            { outcome: 'pending', reason: 'pending-admission', fromPeerId: 'peer-2' },
+            { outcome: 'committed', reason: 'control', fromPeerId: null }
+        ]);
+    });
+
+    it('states the storage failure of a replay whose hand-over could not persist it', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+        vi.spyOn(stores.admissionStore, 'commitBundle')
+            .mockResolvedValueOnce('conflict')
+            .mockImplementation(commitBundle);
+        const { runtime, diagnostics } = createRuntime(stores, async () => UNPERSISTED);
+
+        await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['RETRY']);
+        expect(toAdmissionOutcomes(diagnostics)).toEqual([
+            { outcome: 'pending', reason: 'pending-admission', fromPeerId: 'peer-2' },
+            { outcome: 'not-handled', reason: 'storage-unavailable: quota', fromPeerId: null }
+        ]);
+    });
+
+    it('states a replay that finds the control past its deadline rejected, expired', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        let runtimeClockAheadMs = 0;
+        const commitBundle = stores.admissionStore.commitBundle.bind(stores.admissionStore);
+        // The runtime's clock passes the control's deadline once its ingress commit lost, before the replay reads it.
+        vi.spyOn(stores.admissionStore, 'commitBundle')
+            .mockImplementationOnce(async () => {
+                runtimeClockAheadMs = 3_600_000;
+                return 'conflict';
+            })
+            .mockImplementation(commitBundle);
+        const { runtime, diagnostics } = createRuntime(stores, async () => undefined, () => Date.now() + runtimeClockAheadMs);
+
+        await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
+        expect(toAdmissionOutcomes(diagnostics)).toEqual([
+            { outcome: 'pending', reason: 'pending-admission', fromPeerId: 'peer-2' },
+            { outcome: 'rejected', reason: 'expired', fromPeerId: null }
+        ]);
+    });
+});
+
+function toAdmissionOutcomes(
+    diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[]
+): readonly Readonly<{ outcome: string; reason: string; fromPeerId: string | null; }>[] {
+    return diagnostics.flatMap((event) =>
+        event.kind === 'admission-outcome'
+            ? [{ outcome: event.outcome, reason: event.reason, fromPeerId: event.fromPeerId }]
+            : []
+    );
+}
+
 interface InboundControlRuntime {
     readonly runtime: ALInboundMessageRuntime;
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
 }
 
+/** `nowMs` is the runtime's own clock; the stores and their work queue keep reading `Date.now`. */
 function createRuntime(
     stores: ALInboundRuntimeStores,
-    onControlMessage: ALInboundMessageRuntime.Dependencies['onControlMessage']
+    onControlMessage: ALInboundMessageRuntime.Dependencies['onControlMessage'],
+    nowMs: () => number = Date.now
 ): InboundControlRuntime {
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
-    const runtime = createDefaultALInboundMessageRuntime({
+    const runtime = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'self',
+            nowMs,
+            workNowMs: Date.now,
+            stores,
+            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -115,8 +198,6 @@ function createRuntime(
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
         carrier: 'ws',
-        selfPeerId: 'self',
-        stores,
         planIncomingMessage: (msg, source, observations) =>
             planALMessageHandling(msg, {
                 selfPeerId: 'self',
@@ -126,7 +207,6 @@ function createRuntime(
                 overlayNeighborPeerIds: ['peer-2'],
                 ...observations
             }),
-        toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
         dispatchInboxEntry: async () => {},
         sendControlMessages: async () => {},
         onControlMessage,
@@ -171,25 +251,14 @@ async function seedPendingAcknowledgement(stores: ALInboundRuntimeStores): Promi
         observations: read.observations,
         mutations: [{
             kind: 'set-msg-owner',
-            value: { msgId: 'acked-msg', senderId: 'peer-1', source, supersedenceKey: null, deliveredLocally: true, originAuthenticated: false },
+            value: { msgId: 'acked-msg', senderId: 'peer-1', source, supersedenceKey: null, deliveredLocally: true },
             expireAtTimestamp
         }, {
             kind: 'set-control-pending',
             msgId: 'acked-msg',
             senderId: 'peer-1',
             expireAtTimestamp,
-            value: {
-                kind: 'pending',
-                value: {
-                    toPeerId: 'peer-1',
-                    status: 'subtree-complete',
-                    localReady: false,
-                    expectedFromPeerIds: ['peer-2'],
-                    ackedFromPeerIds: [],
-                    outsideAudiencePeerIds: [],
-                    carrier: 'ws'
-                }
-            }
+            value: { kind: 'pending', value: createAwaitedAcknowledgement() }
         }, {
             kind: 'set-control-owners',
             msgId: 'acked-msg',
@@ -198,6 +267,19 @@ async function seedPendingAcknowledgement(stores: ALInboundRuntimeStores): Promi
         }],
         durableEffects: []
     });
+}
+
+/** The receiver's row toward `peer-1`, still waiting on `peer-2`'s acknowledgement. */
+function createAwaitedAcknowledgement(): ALPendingAckSnapshot {
+    return {
+        toPeerId: 'peer-1',
+        status: 'subtree-complete',
+        localReady: false,
+        expectedFromPeerIds: ['peer-2'],
+        ackedFromPeerIds: [],
+        outsideAudiencePeerIds: [],
+        carrier: 'ws'
+    };
 }
 
 function createRelayedMessage(): ALMessage {

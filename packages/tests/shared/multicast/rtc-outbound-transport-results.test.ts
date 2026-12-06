@@ -24,7 +24,7 @@ import {
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { RtcOutboundSubmission } from '@shared/multicast/rtc-outbound-submission.ts';
 import { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';

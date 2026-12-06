@@ -58,7 +58,7 @@ export function PrimaryNavigation({
         onNavigate(RECIPE_CONSOLE_NAVIGATION[index].view);
     };
 
-    const handleKeyDown = (
+    const onNavigationItemKeyDown = (
         event: KeyboardEvent<HTMLButtonElement>,
         index: number
     ): void => {
@@ -94,7 +94,7 @@ export function PrimaryNavigation({
                     className={styles.navigationItem}
                     key={item.view}
                     onClick={() => activate(index)}
-                    onKeyDown={(event) => handleKeyDown(event, index)}
+                    onKeyDown={(event) => onNavigationItemKeyDown(event, index)}
                     ref={(button) => {
                         itemRefs.current[index] = button;
                     }}

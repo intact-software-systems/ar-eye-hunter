@@ -243,7 +243,7 @@ describe('AdminPrunePageWorker', () => {
             appData: null
         });
 
-        await expect(work.processReservedEntry(entry)).rejects.toThrow(/reservation/i);
+        await expect(work.writeReservedEntry(entry)).rejects.toThrow(/reservation/i);
         expect(repository.deleted).toEqual([]);
         expect(repository.writtenEntries).toEqual([]);
     });
@@ -273,7 +273,7 @@ describe('AdminPrunePageWorker', () => {
             appData: null
         });
 
-        await expect(work.processReservedEntry(entry)).rejects.toThrow('Admin prune page changed before delete');
+        await expect(work.writeReservedEntry(entry)).rejects.toThrow('Admin prune page changed before delete');
         expect(repository.deleted).toEqual([]);
         expect(repository.progressWrites).toBe(0);
         expect(repository.writtenEntries).toEqual([]);
@@ -295,7 +295,7 @@ describe('AdminPrunePageWorker', () => {
             }
         });
 
-        await expect(work.processReservedEntry(createReservedEntry({
+        await expect(work.writeReservedEntry(createReservedEntry({
             kind: 'page',
             jobId: 'prune-denied',
             category: 'runtime-state',
@@ -365,7 +365,7 @@ describe('AdminPrunePageWorker', () => {
             }
         });
 
-        await expect(work.processReservedEntry(createReservedEntry({
+        await expect(work.writeReservedEntry(createReservedEntry({
             kind: 'page',
             jobId: 'prune-outbox-collision',
             category: 'runtime-state',
@@ -400,7 +400,7 @@ describe('AdminPrunePageWorker', () => {
             }
         });
 
-        await expect(work.processReservedEntry(createReservedEntry({
+        await expect(work.writeReservedEntry(createReservedEntry({
             kind: 'page',
             jobId: 'prune-commit-failure',
             category: 'runtime-state',
@@ -446,10 +446,10 @@ describe('AdminPrunePageWorker', () => {
             appData: null
         });
 
-        await expect(work.processReservedEntry(entry)).rejects.toMatchObject({
+        await expect(work.writeReservedEntry(entry)).rejects.toMatchObject({
             code: 'admin-prune-progress-conflict'
         });
-        await work.processReservedEntry(entry);
+        await work.writeReservedEntry(entry);
 
         expect(repository.readPageCalls).toBe(2);
         expect(repository.readAggregateCalls).toBe(2);
@@ -484,7 +484,7 @@ describe('AdminPrunePageWorker', () => {
             appData: null
         });
 
-        await work.processReservedEntry(entry);
+        await work.writeReservedEntry(entry);
 
         expect(repository.writtenEntries).toHaveLength(1);
         expect(wakeCount).toBe(1);

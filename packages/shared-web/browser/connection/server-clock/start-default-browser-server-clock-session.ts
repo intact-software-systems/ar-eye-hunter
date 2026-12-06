@@ -12,6 +12,7 @@ export interface StartDefaultBrowserServerClockSessionInput {
     readonly serverPeerId: string;
     readonly readSocket: ReadSocketClockSampleInput['readSocket'];
     readonly signal: AbortSignal | undefined;
+    readonly renewalDiagnostics: BrowserServerClockSession.RenewalFailureSink;
 }
 
 /** A connection is usable only within these explicit clock-rate and monotonic precision assumptions. */
@@ -29,33 +30,7 @@ export async function startDefaultBrowserServerClockSession(
     input: StartDefaultBrowserServerClockSessionInput
 ): Promise<BrowserServerClockSession> {
     input.signal?.throwIfAborted();
-    const clock = new BrowserServerClock({
-        ...BROWSER_SERVER_CLOCK_DEFAULTS,
-        baseUrl: input.baseUrl,
-        expectedServerPeerId: input.serverPeerId
-    }, {
-        fetch: globalThis.fetch.bind(globalThis),
-        nowMonotonicMs: () => globalThis.performance.now()
-    });
-    const session = new BrowserServerClockSession({
-        clock,
-        page: readBrowserPageLifecycle(),
-        timers: createDefaultBackgroundTimers(),
-        // Leave ten seconds of the existing validity budget for a delayed timer, a timeout and a retry.
-        refreshIntervalMs: BROWSER_SERVER_CLOCK_DEFAULTS.policy.maxAgeMs - 10_000,
-        // A tab whose socket was replaced by another tab of the same session keeps its clock over HTTP.
-        renewClock: () =>
-            input.readSocket()?.readyState === 1
-                ? clock.refresh((signal, nowMonotonicMs) =>
-                    readSocketClockSample({
-                        readSocket: input.readSocket,
-                        expectedServerPeerId: input.serverPeerId,
-                        signal,
-                        nowMonotonicMs
-                    })
-                )
-                : clock.refresh()
-    });
+    const session = createDefaultBrowserServerClockSession(input);
     const signal = input.signal;
     if (signal) {
         const cancel = (): void => {
@@ -76,4 +51,40 @@ export async function startDefaultBrowserServerClockSession(
         await session.close(toError(caught));
         throw caught;
     }
+}
+
+function createDefaultBrowserServerClockSession(
+    input: StartDefaultBrowserServerClockSessionInput
+): BrowserServerClockSession {
+    const clock = new BrowserServerClock({
+        ...BROWSER_SERVER_CLOCK_DEFAULTS,
+        baseUrl: input.baseUrl,
+        expectedServerPeerId: input.serverPeerId
+    }, {
+        fetch: globalThis.fetch.bind(globalThis),
+        nowMonotonicMs: () => globalThis.performance.now()
+    });
+    return new BrowserServerClockSession({
+        clock,
+        page: readBrowserPageLifecycle(),
+        timers: createDefaultBackgroundTimers(),
+        // Renewing at half the maximum age leaves 15 s of validity for a delayed timer and the timed-out or imprecise
+        // renewals this backoff retries before the observation expires; a page starved for longer still loses its clock.
+        refreshIntervalMs: BROWSER_SERVER_CLOCK_DEFAULTS.policy.maxAgeMs / 2,
+        retryBackoff: { baseMs: 500, maxMs: 2_000 },
+        acquisitionAttempts: 4,
+        renewalDiagnostics: input.renewalDiagnostics,
+        // A tab whose socket was replaced by another tab of the same session keeps its clock over HTTP.
+        renewClock: () =>
+            input.readSocket()?.readyState === 1
+                ? clock.refresh((signal, nowMonotonicMs) =>
+                    readSocketClockSample({
+                        readSocket: input.readSocket,
+                        expectedServerPeerId: input.serverPeerId,
+                        signal,
+                        nowMonotonicMs
+                    })
+                )
+                : clock.refresh()
+    });
 }

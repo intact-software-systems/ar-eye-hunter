@@ -111,11 +111,10 @@ async function seedPeerOwnerGroups(
     connectionService: WebRtcConnectionService
 ): Promise<SeededPeerOwnerGroups> {
     const groupCache = new LatestRepository<string, GroupSnapshot>();
-    const clientCache = new LatestRepository<string, ClientInfo>();
     const acceptedOverlayCache = new LatestRepository<string, OverlayInfo>();
     const groupPeerLedger = new WebRtcGroupPeerLedger({
         localSessionId: connectionService.input.sessionId,
-        repositories: { groupCache, clientCache, acceptedOverlayCache },
+        repositories: { groupCache, acceptedOverlayCache },
         maxPeerConnections: DEFAULT_WEBRTC_MAX_PEER_CONNECTIONS,
         overlayTransitionGraceMs: DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS,
         nowEpochMs: () => Date.now()

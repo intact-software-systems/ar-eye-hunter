@@ -6,6 +6,7 @@ import type { ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { afterEach, expect, it, vi } from 'vitest';
+import { createManualTimers } from '../../resilience/manual-timers.ts';
 import { captureOutboundWorkRunnable } from '../outbound-runtime-test-fixture.ts';
 import { newWorkEntry, toTestALWorkReadySelection } from './al-work-test-entries.ts';
 
@@ -66,6 +67,7 @@ function createGatedCommitBatches(failures: BatchFailureCase = {}): GatedCommitB
     });
     let selectNext = false;
     const handler = new ALWorkHandler({
+        timers: createManualTimers(0),
         workerId: 'al-outbound:commit-completion',
         port,
         queueEngine: engine,

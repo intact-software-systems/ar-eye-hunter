@@ -53,7 +53,7 @@ export function registerAdminOperationMutationRoutes(
                 context,
                 dependencies,
                 (input) =>
-                    dependencies.operations.topologyRecompute.execute({
+                    dependencies.operations.topologyRecompute.run({
                         ...input,
                         request: readTopologyRecomputeRequest(input.request)
                     })
@@ -66,7 +66,7 @@ export function registerAdminOperationMutationRoutes(
                 context,
                 dependencies,
                 (input) =>
-                    dependencies.operations.prune.execute({
+                    dependencies.operations.prune.run({
                         ...input,
                         request: readAdminPruneExpiredRequest(input.request)
                     })
@@ -78,7 +78,7 @@ export function registerAdminOperationMutationRoutes(
             withAdminMutationJson(
                 context,
                 dependencies,
-                (input) => dependencies.operations.crdtCompact.execute(input)
+                (input) => dependencies.operations.crdtCompact.run(input)
             )
     );
     app.post(
@@ -87,7 +87,7 @@ export function registerAdminOperationMutationRoutes(
             withAdminMutationJson(
                 context,
                 dependencies,
-                (input) => dependencies.operations.crdtLifecycle.execute(input)
+                (input) => dependencies.operations.crdtLifecycle.run(input)
             )
     );
     app.post(
@@ -96,7 +96,7 @@ export function registerAdminOperationMutationRoutes(
             withAdminMutationJson(
                 context,
                 dependencies,
-                (input) => dependencies.operations.crdtErase.execute(input)
+                (input) => dependencies.operations.crdtErase.run(input)
             )
     );
 }
@@ -104,7 +104,7 @@ export function registerAdminOperationMutationRoutes(
 async function withAdminMutationJson<TResult>(
     context: Context,
     dependencies: AdminOperationMutationRouteDependencies,
-    execute: (input: AdminOperationMutationRequest<JsonWireValue>) => Promise<TResult>
+    run: (input: AdminOperationMutationRequest<JsonWireValue>) => Promise<TResult>
 ): Promise<Response> {
     try {
         const adminSession = await requireAdminSession(context, dependencies);
@@ -115,7 +115,7 @@ async function withAdminMutationJson<TResult>(
             mutationBody: request
         });
         return context.json(
-            await execute({ adminSession, requestId, traceId: readApiRequestTraceId(context), request })
+            await run({ adminSession, requestId, traceId: readApiRequestTraceId(context), request })
         );
     }
     catch (error) {

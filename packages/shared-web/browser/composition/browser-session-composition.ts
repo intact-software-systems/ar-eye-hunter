@@ -22,6 +22,10 @@ import {
     type ALPublicationStageLimits
 } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import {
+    AL_ORDERED_TRACK_RATE_LIMITS,
+    type ALOrderedTrackRateLimits
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import {
     AL_VOLATILE_SESSION_LIMITS,
@@ -29,7 +33,6 @@ import {
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { readSession } from '@shared/api/auth.ts';
 import { defaultRepositoryManager } from '@shared/cache/defaultRepositoryManager.ts';
-import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 
@@ -53,13 +56,15 @@ export interface BrowserCrdtComposition {
     readonly crdt: RallarCrdtFacade;
 }
 
-/** What a composition root decides for its sessions: the application's QoS inputs and the two limit read ports. */
+/** What a composition root decides for its sessions: the application's QoS inputs and the three limit read ports. */
 export interface BrowserSessionQosInputs {
     readonly qosProvider: ALQosInputProvider;
     /** Read once per session initialisation (D74). */
     readonly readVolatileSessionLimits: () => ALVolatileSessionLimits;
     /** Read once per session initialisation (D477). */
     readonly readPublicationStageLimits: () => ALPublicationStageLimits;
+    /** Read once per session initialisation (R1); the figures are configuration, so no connect option sets them. */
+    readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
 }
 
 export interface CreateBrowserSessionCoreCompositionInput extends BrowserSessionQosInputs {
@@ -68,7 +73,6 @@ export interface CreateBrowserSessionCoreCompositionInput extends BrowserSession
     readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
     readonly foundation: BrowserRuntimeFoundation;
     readonly state: BrowserStateComposition;
-    readonly grantedTopics: RtcGrantedTopicReader;
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
     readonly publicationVerifier: RtcPublicationProofVerifierPort;
 }
@@ -85,12 +89,13 @@ export interface CreateBrowserCrdtCompositionInput {
     readonly messaging: BrowserMessagingComposition;
 }
 
-/** The product's inputs: no application QoS, the shipped volatile bound and publication stage limits. */
+/** The product's inputs: no application QoS, the shipped volatile bound, publication stage and track rate limits. */
 export function createDefaultBrowserSessionQosInputs(): BrowserSessionQosInputs {
     return {
         qosProvider: {},
         readVolatileSessionLimits: () => AL_VOLATILE_SESSION_LIMITS,
-        readPublicationStageLimits: () => AL_PUBLICATION_STAGE_LIMITS
+        readPublicationStageLimits: () => AL_PUBLICATION_STAGE_LIMITS,
+        readOrderedTrackRateLimits: () => AL_ORDERED_TRACK_RATE_LIMITS
     };
 }
 
@@ -106,6 +111,7 @@ export function createBrowserSessionCoreComposition(
         qosProvider: input.qosProvider,
         readVolatileSessionLimits: input.readVolatileSessionLimits,
         readPublicationStageLimits: input.readPublicationStageLimits,
+        readOrderedTrackRateLimits: input.readOrderedTrackRateLimits,
         sessionDeliveries: input.sessionDeliveries,
         onResyncRequired: input.onResyncRequired,
         connectionRuntime: input.foundation.connectionRuntime,
@@ -116,7 +122,6 @@ export function createBrowserSessionCoreComposition(
         subtle: input.foundation.subtle,
         publicationKeyStore: input.foundation.publicationKeyStore,
         publicationVerifier: input.publicationVerifier,
-        grantedTopics: input.grantedTopics,
         topicSubscriptions: input.topicSubscriptions,
         emitState: () => input.state.stateStore.emit(),
         closeDataScopes: async (authSession) => {

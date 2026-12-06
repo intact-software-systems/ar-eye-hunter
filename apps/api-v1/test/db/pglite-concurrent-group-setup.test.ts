@@ -229,17 +229,17 @@ function createGroupSetupApp(mutation: ApiV1MutationRuntime, groupInbox: GroupSt
         readLobbyOccupancy: (rooms, now) => mutation.groupsRepository.readLobbyOccupancy(rooms, now),
         rtcRttRepository: new RtcRttRepository(mutation.runtimeStateRepository),
         requireApiAuthSession: (request) => requireApiAuthSession(request, mutation.authSessionRepository),
-        processGroupAppInbox: async (authority, enqueue) => {
+        writeGroupAppInbox: async (authority, enqueue) => {
             assert.ok(enqueue.resourceId);
             assert.ok(enqueue.topicId);
             assert.ok(enqueue.contextId);
             requestKeys.set(enqueue.resourceId, toAuthenticatedGroupMutationQueueKey(enqueue));
-            const result = await groupInbox.processAuthenticatedGroupEntryUntilCompletion(enqueue, authority);
+            const result = await groupInbox.writeAuthenticatedGroupEntryUntilCompletion(enqueue, authority);
             return result.fold((failure) => {
                 throw toApiMutationRouteFailure(failure);
             }, (value) => value);
         },
-        processGroupMove: (input, authority) => groupInbox.processGroupMoveUntilCompletion(input, authority),
+        writeGroupMove: (input, authority) => groupInbox.writeGroupMoveUntilCompletion(input, authority),
         listGroupMoves: (scope, principalId) => mutation.groupStateService.move.listForPrincipal(scope, principalId),
         isTemporaryGroupAvailable: (group, now) => mutation.groupsRepository.isTemporaryGroupAvailable(group, now),
         guestTransferWindowMsByApplication: {},
@@ -247,10 +247,10 @@ function createGroupSetupApp(mutation: ApiV1MutationRuntime, groupInbox: GroupSt
         guestEventPolicies: {},
         createGuestEvent: { submit: async () => { throw new Error('Unexpected guest event creation'); } },
         temporaryRoomPolicies: {},
-        processGuestBooking: input => groupInbox.processGuestBookingUntilCompletion(input),
-        processTemporaryRoomCreation: input => groupInbox.processTemporaryGroupCreationUntilCompletion(input),
-        processGuestAdmission: input => groupInbox.processGuestAdmissionUntilCompletion(input),
-        processQuickJoin: (input, authority) => groupInbox.processQuickJoinUntilCompletion(input, authority),
+        writeGuestBooking: input => groupInbox.writeGuestBookingUntilCompletion(input),
+        writeTemporaryRoomCreation: input => groupInbox.writeTemporaryGroupCreationUntilCompletion(input),
+        writeGuestAdmission: input => groupInbox.writeGuestAdmissionUntilCompletion(input),
+        writeQuickJoin: (input, authority) => groupInbox.writeQuickJoinUntilCompletion(input, authority),
         groupAdmissionQuota: createGroupAdmissionQuota(defaults.group.admission),
         strictReadAuthorization: true,
         groupDefaultMaxMembers: defaults.group.defaultMaxMembers,

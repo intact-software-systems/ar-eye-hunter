@@ -13,7 +13,7 @@ import type { GroupMoveRejection } from './compute-group-move.ts';
 import type { GroupMoveRepository } from './group-move-repository.ts';
 
 const SOURCE_CLAIMS_NAMESPACE = 'group_move_source_claims';
-const PARTICIPANT_CLAIMS_NAMESPACE = 'group_move_participant_claims';
+export const GROUP_MOVE_PARTICIPANT_CLAIMS_NAMESPACE = 'group_move_participant_claims';
 export const GROUP_MOVE_PARTICIPANT_LOOKUP_NAMESPACE = 'group_move_participant_lookup';
 
 function selectedClaims(
@@ -98,7 +98,7 @@ export function groupMoveClaimSlots(
         ...principals.map((principalId) => ({
             kind: 'participant' as const,
             principalId,
-            namespace: PARTICIPANT_CLAIMS_NAMESPACE,
+            namespace: GROUP_MOVE_PARTICIPANT_CLAIMS_NAMESPACE,
             key: groupMovePrincipalKey(identity.source, principalId)
         })),
         ...principals.map((principalId) => ({

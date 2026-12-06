@@ -84,6 +84,9 @@ const V1_SIGNING_INPUT = '["rallar-alm-publication-proof-v1",4,"message-1",17000
     'null,null,null,null,null,null,null,null,{"algo":"limit","opts":{"limit":2}},null,{"algo":"volatile"},null,' +
     '"chat.message.v1","application/json","{\\"text\\":\\"hello\\"}"]';
 
+/** The multicast its origin froze as a granted publication: the mark is signed only when present. */
+const MARKED: ALMessage = withMulticastTargets(MULTICAST, { granted: true });
+
 const UNICAST: ALMessage = {
     ...MULTICAST,
     targets: { mode: 'unicast', toPeerId: 'session-b', groupRef: GROUP_REF }
@@ -114,6 +117,8 @@ const SIGNED_FIELD_CHANGES: readonly ALPublicationProofFieldChange[] = [
     { field: 'targets.snapshotVersion', signed: MULTICAST, change: (message) => withMulticastTargets(message, { snapshotVersion: 6 }) },
     { field: 'targets.minSnapshotVersion', signed: MULTICAST, change: (message) => withMulticastTargets(message, { minSnapshotVersion: 4 }) },
     { field: 'targets.rosterVersion', signed: MULTICAST, change: (message) => withMulticastTargets(message, { rosterVersion: 5 }) },
+    { field: 'targets.granted added', signed: MULTICAST, change: (message) => withMulticastTargets(message, { granted: true }) },
+    { field: 'targets.granted removed', signed: MARKED, change: (message) => withMulticastTargets(message, { granted: undefined }) },
     {
         field: 'targets.toPeerId',
         signed: UNICAST,
@@ -191,7 +196,15 @@ const EXCLUDED_FIELD_CHANGES: readonly ALPublicationProofFieldChange[] = [
     { field: 'constraints.ttlHops', signed: MULTICAST, change: (message) => ({ ...message, constraints: { ...message.constraints, ttlHops: 2 } }) },
     { field: 'diagnostics', signed: MULTICAST, change: (message) => ({ ...message, diagnostics: { visitedPeerIds: ['session-a', 'session-b'] } }) },
     { field: 'id.traceId', signed: MULTICAST, change: (message) => ({ ...message, id: { ...message.id, traceId: 'trace-other' } }) },
-    { field: 'audit', signed: MULTICAST, change: (message) => ({ ...message, audit: undefined }) }
+    { field: 'audit', signed: MULTICAST, change: (message) => ({ ...message, audit: undefined }) },
+    {
+        field: 'ordering.originPriorSeqByRecipient and ordering.carrierPriorSeq',
+        signed: RECORDED,
+        change: (message) => ({
+            ...message,
+            ordering: { ...message.ordering, originPriorSeqByRecipient: { 'session-c': 4 }, carrierPriorSeq: 3 }
+        })
+    }
 ];
 
 async function createKeyPair(): Promise<SigningKeyPair> {
@@ -249,6 +262,10 @@ describe('ALM publication proof signing input', () => {
         expect(toALPublicationProofSigningInput(RECORDED)).toBe(
             `${V1_SIGNING_INPUT.slice(0, -1)},["ordering.priorSeqByRecipient",{"session-c":4}]]`
         );
+    });
+
+    it('appends the granted mark after every v1 slot when present, so an unmarked frame keeps the v1 bytes (Q5)', () => {
+        expect(toALPublicationProofSigningInput(MARKED)).toBe(`${V1_SIGNING_INPUT.slice(0, -1)},["targets.granted",true]]`);
     });
 
     it('is byte-stable for the same message and for a copy whose group ref carries extra members', () => {
@@ -316,6 +333,10 @@ describe('ALM publication proof signing input', () => {
         });
         expect(classes.id.traceId).toBe('excluded');
         expect(classes.ordering.priorSeqByRecipient).toBe('signed-when-present');
+        // The origin's word to the WS server on a WS leg: an RTC copy's signing input never covers it.
+        expect(classes.ordering.originPriorSeqByRecipient).toBe('excluded');
+        expect(classes.ordering.carrierPriorSeq).toBe('excluded');
+        expect(classes.targets.granted).toBe('signed-when-present');
         expect(classes.constraints.ttlHops).toBe('excluded');
     });
 });

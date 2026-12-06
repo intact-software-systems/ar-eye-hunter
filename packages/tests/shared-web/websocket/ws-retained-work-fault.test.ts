@@ -12,6 +12,7 @@ import { toBrowserSessionALInboundRuntimeStoreId } from '@shared-web/browser/al-
 import {
     configureBrowserALRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
+    createBrowserALVolatileOutboundStores,
     resolveBrowserSessionALInboundRuntimeStores
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
@@ -25,6 +26,7 @@ import { createPassThroughALStorageEventSink } from '@shared/alm/storage/al-stor
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
 import * as auth from '@shared/api/auth.ts';
 import { configureGroupStateSnapshotRepository, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
@@ -33,6 +35,7 @@ import '../../setup-browser-indexeddb.ts';
 import { captureOutboundWorkRunnable } from '../../shared/alm/outbound-runtime-test-fixture.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
+import { createDefaultOrderedTrackRate } from '../default-ordered-track-rate.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
 
 describe('WS retained-work faults', () => {
@@ -69,6 +72,7 @@ describe('WS retained-work faults', () => {
         const engine = new InboxOutboxEngine();
         const drain = captureOutboundWorkRunnable(engine);
         const registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: Date.now,
             maxEntries: 10,
             retainTerminalMs: 60_000,
@@ -92,7 +96,9 @@ describe('WS retained-work faults', () => {
                 createDefaultVolatileSessionBudget(),
                 { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
             ),
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            outboundVolatileStores:
+                createBrowserALVolatileOutboundStores(sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).wsClient,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs: 0
         });
@@ -216,7 +222,9 @@ describe('WS retained-work faults', () => {
                 createDefaultVolatileSessionBudget(),
                 { storage: createPassThroughALStorageEventSink(), nowMs: Date.now, workNowMs: Date.now }
             ),
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            outboundVolatileStores:
+                createBrowserALVolatileOutboundStores(sessionId, createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).wsClient,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores(sessionId, ALWAYS_OWNED_AL_DURABLE_WORK).wsClient,
             connectTimeoutMs: 0
         });

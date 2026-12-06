@@ -98,7 +98,7 @@ export function OverlaySheet({
         });
     }
 
-    function handleKeyDown(event: ReactKeyboardEvent<HTMLElement>): void {
+    function onSheetKeyDown(event: ReactKeyboardEvent<HTMLElement>): void {
         if (!modal) {
             return;
         }
@@ -148,7 +148,7 @@ export function OverlaySheet({
                 className={styles.overlaySheet}
                 data-inspector-host
                 data-mode={mode}
-                onKeyDown={handleKeyDown}
+                onKeyDown={onSheetKeyDown}
                 ref={hostRef}
                 role={modal ? 'dialog' : 'complementary'}
             >

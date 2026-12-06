@@ -1,6 +1,7 @@
 import { expect, type Page, type Request } from '@playwright/test';
 import { observeBrowserWebGlContexts } from '../../../packages/shared-test/observe-browser-web-gl-contexts.ts';
 import { roomBrowserTest } from '../room-browser-fixture.ts';
+import { joinRelicHuntersWithKeeper } from '../room-player-journey.ts';
 import { registerRelicHunter, waitForExpeditionScene } from './relic-browser-room-workflow.ts';
 
 roomBrowserTest(
@@ -423,8 +424,6 @@ async function joinTwoHunters(host: Page, guest: Page): Promise<string> {
     await guest.getByLabel('Room reference', { exact: true }).fill(roomId);
     await guest.getByRole('button', { name: 'Enter room', exact: true }).click();
     await waitForExpeditionScene(guest);
-    await host.getByRole('button', { name: /Join as/ }).click();
-    await guest.getByRole('button', { name: /Join as/ }).click();
-    await expect(host.locator('.lobby-party-row')).toHaveCount(2);
+    await joinRelicHuntersWithKeeper(host, guest);
     return link;
 }

@@ -93,7 +93,7 @@ construction
   domain inbox service constructor
     -> createAppInboxHandlerRuntime
     -> AppInboxTransactionWriter
-    -> AppInboxHandlerExecutor
+    -> AppInboxHandlerRunner
     -> AppInboxHandlerRegistry
     -> AppInboxHandlerRegistry.registerHandler
     -> InboxQueueReader.onInboxMessageDo
@@ -107,7 +107,7 @@ runtime
     -> AppInboxCommandClient waits for ordinary command completion
     -> QueueBox application-inbox task
     -> InboxQueueReader invokes the registered callback once per reserved attempt
-    -> AppInboxHandlerExecutor.execute
+    -> AppInboxHandlerRunner.run
     -> validateAppInboxCommandIdentity
     -> registration.decodeCommand(JsonWireValue)
     -> domain handler read/compute/validate
@@ -240,7 +240,7 @@ committed group/config/RTT mutation
 replay startup, poll, notification, or local-commit wake
   -> RtcTopologyReplayService single-flight turn
   -> RtcTopologyReplayDrain bounded pages
-  -> RtcTopologyReplayPageProcessor
+  -> RtcTopologyReplayPageStep
   -> validate durable entry
   -> reload current topology when publication is relevant
   -> WebSocket delivery or current-state hydration

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { computeRemoteClockWindow } from '@shared/resilience/remote-clock.ts';
+import { computeRemoteClockRemainingAgeMs, computeRemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 
 const observation = {
     remoteEpochMs: 1_800_000_000_000,
@@ -58,5 +58,22 @@ describe('remote-clock uncertainty', () => {
     ])('refuses %s rather than claiming current time', (_name, changes) => {
         expect(computeRemoteClockWindow({ observation, policy, nowMonotonicMs: 120, ...changes }).left)
             .toBeDefined();
+    });
+});
+
+describe('remote-clock remaining age', () => {
+    // Each of the two monotonic readings may be off by the error bound, so the age left is 2 x 2 ms short.
+    const errorPolicy = { ...policy, maxMonotonicErrorMs: 2 };
+
+    it.each(
+        [
+            ['positive at the response', 120, 29_996],
+            ['zero at the last valid instant', 30_116, 0],
+            ['below zero once expired', 30_117, -1]
+        ] as const
+    )('is %s', (_name, nowMonotonicMs, remainingAgeMs) => {
+        const input = { observation, policy: errorPolicy, nowMonotonicMs };
+        expect(computeRemoteClockRemainingAgeMs(input)).toBe(remainingAgeMs);
+        expect(computeRemoteClockWindow(input).right !== undefined).toBe(remainingAgeMs >= 0);
     });
 });

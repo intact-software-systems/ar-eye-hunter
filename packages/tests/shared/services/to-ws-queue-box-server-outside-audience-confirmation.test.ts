@@ -26,6 +26,7 @@ const PENDING: ALOutboundPendingAckSnapshot = {
     expectedPeerIds: ['a', 'b', 'c'],
     ackedPeerIds: [],
     outsideAudiencePeerIds: [],
+    refusedPeers: [],
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 0,

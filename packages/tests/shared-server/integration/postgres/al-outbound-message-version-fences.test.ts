@@ -1,5 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PSqlAdmissionWorkBackend } from '@shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
@@ -35,6 +35,8 @@ interface GateHolder {
     readonly pid: number;
 }
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('Postgres outbound message version fences under concurrent transactions', () => {
     // A bundle that rewrites a message's pending acknowledgement fences on the message's version and the sender version;
     // a control of the message fences on the message's version alone. No row is locked explicitly: the bundle writes
@@ -58,6 +60,19 @@ describe('Postgres outbound message version fences under concurrent transactions
 
             const gate = holdRowGate(storage.sql);
             await gate.held;
+            const writeOutcomes: string[] = [];
+            const write = store.backend.write.bind(store.backend);
+            vi.spyOn(store.backend, 'write').mockImplementation(async (operation, executionExpiresAtMs) => {
+                try {
+                    const committed = await write(operation, executionExpiresAtMs);
+                    writeOutcomes.push('committed');
+                    return committed;
+                }
+                catch (error) {
+                    writeOutcomes.push('lost');
+                    throw error;
+                }
+            });
             const committing = settle(store.commitBundle(bundle));
             await expect.poll(() => readWaitingBehindGate(storage.sql, gate), WAIT_POLL).toBe(1);
             const acknowledging = settle(control.admit(toDeliveredAck(message, 'peer-1'), 'peer'));
@@ -66,7 +81,10 @@ describe('Postgres outbound message version fences under concurrent transactions
             await gate.closed;
 
             expect(await committing).toEqual({ status: 'fulfilled', value: 'committed' });
-            expect(await acknowledging).toEqual({ status: 'fulfilled', value: { kind: 'pending-control' } });
+            // The acknowledgement's first write lost the version to the bundle as a typed conflict; its next in-call
+            // attempt read the new version and committed: the bundle's write, then the lost one, then that one.
+            expect(await acknowledging).toEqual({ status: 'fulfilled', value: { kind: 'committed' } });
+            expect([...writeOutcomes].sort()).toEqual(['committed', 'committed', 'lost']);
         }
         finally {
             await storage.close();
@@ -259,6 +277,7 @@ function toPendingAck(
             expectedPeerIds: ['peer-1', 'peer-2'],
             ackedPeerIds: [],
             outsideAudiencePeerIds: [],
+            refusedPeers: [],
             timeoutMs: 2_000,
             maxAttempts: 3,
             attempts,

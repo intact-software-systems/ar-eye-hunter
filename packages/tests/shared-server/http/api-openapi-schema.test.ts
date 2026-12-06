@@ -7,6 +7,7 @@ import { expect, it } from 'vitest';
 import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import { toApiV1PublicConfiguration } from '../../../../apps/api-v1/src/configuration/to-api-v1-public-configuration.ts';
+import { NO_DECLARATIONS } from '../../shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 
 const document = requireRecord(load(readFileSync('apps/api-v1/resources/api-v1-openapi.yaml', 'utf8')), 'OpenAPI');
 const components = requireRecord(document.components, 'components');
@@ -84,7 +85,8 @@ it('requires the replaced-layout overlap on the body api-v1 serves at /api/confi
             wsBaseUrl: 'wss://api.example.test',
             rtcReplacedLayoutOverlapMs: 7_000
         }),
-        serverPeerId: 'default-qbox-server'
+        serverPeerId: 'default-qbox-server',
+        wsTopicPolicy: NO_DECLARATIONS
     };
     const { rtcReplacedLayoutOverlapMs: _rtcReplacedLayoutOverlapMs, ...olderServer } = served;
 
@@ -92,4 +94,51 @@ it('requires the replaced-layout overlap on the body api-v1 serves at /api/confi
     expect(validate(olderServer)).toBe(false);
     expect(validate({ ...served, rtcReplacedLayoutOverlapMs: MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS + 1 })).toBe(false);
     expect(validate({ ...served, rtcReplacedLayoutOverlapMs: -1 })).toBe(false);
+});
+
+it('describes the WS topic policy on /api/config exactly as the server states it', () => {
+    const validate = addFormats(new Ajv({ allErrors: true, strict: false, formats: { int64: true } })).compile({
+        $ref: '#/components/schemas/ApiConfig',
+        components
+    });
+    const wsTopicPolicy = {
+        ...NO_DECLARATIONS,
+        topics: [
+            { topicId: 'app.chat', participation: 'members', fanout: 'none' },
+            { topicId: 'room.feed', typeId: 'feed.v1', participation: 'granted', fanout: 'outbox' }
+        ],
+        proxyRoutes: [
+            { from: { typeId: 'move.v1' }, fanout: 'outbox', suppressDefaultFanout: false },
+            { from: { topicId: 'app.chat' }, suppressDefaultFanout: true }
+        ]
+    };
+    const served = {
+        ...toApiV1PublicConfiguration({
+            apiBaseUrl: 'https://api.example.test',
+            wsBaseUrl: 'wss://api.example.test',
+            rtcReplacedLayoutOverlapMs: 7_000
+        }),
+        serverPeerId: 'default-qbox-server',
+        wsTopicPolicy
+    };
+    const { wsTopicPolicy: _wsTopicPolicy, ...olderServer } = served;
+    const [topic] = wsTopicPolicy.topics;
+    const [route] = wsTopicPolicy.proxyRoutes;
+    const withPolicy = (policy: object) => validate({ ...served, wsTopicPolicy: policy });
+
+    expect(validate(served), JSON.stringify(validate.errors)).toBe(true);
+    expect(validate(olderServer)).toBe(false);
+    // The server accepts an empty selector field and an empty declared type id, and never matches either.
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, typeId: '' }] })).toBe(true);
+    expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ ...route, from: { topicId: '', typeId: 'move.v1' } }] }))
+        .toBe(true);
+    expect(withPolicy({ ...wsTopicPolicy, defaultFanout: 'stored' })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, allowImplicitUserTopics: 'true' })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, participation: 'all' }] })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, fanout: undefined }] })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, maxPayloadBytes: 1_024 }] })).toBe(true);
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, maxPayloadBytes: '1024' }] })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, topics: [{ ...topic, scope: 'room' }] })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ ...route, from: {} }] })).toBe(false);
+    expect(withPolicy({ ...wsTopicPolicy, proxyRoutes: [{ from: route.from }] })).toBe(false);
 });

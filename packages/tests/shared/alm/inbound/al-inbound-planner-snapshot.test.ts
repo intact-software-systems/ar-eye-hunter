@@ -55,7 +55,7 @@ describe('computeALInboundPlanningObservations: a copy of a live message id', ()
 
         expect(read.dedupExpiresAt).toBeUndefined();
         expect(read.observations.messageOwner).toBeDefined();
-        expect(computeALInboundPlanningObservations(read, false)).toMatchObject({ dedupSeen: true, duplicateCause: 'live-id' });
+        expect(computeALInboundPlanningObservations(read)).toMatchObject({ dedupSeen: true, duplicateCause: 'live-id' });
     });
 
     it('is a duplicate under its own key past that key\'s window while the owner row lives', async () => {
@@ -65,7 +65,7 @@ describe('computeALInboundPlanningObservations: a copy of a live message id', ()
         const read = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(SEMANTIC_K1));
 
         expect(read.dedupExpiresAt).toBeUndefined();
-        expect(computeALInboundPlanningObservations(read, false).dedupSeen).toBe(true);
+        expect(computeALInboundPlanningObservations(read).dedupSeen).toBe(true);
     });
 
     it('is not a duplicate under another dedup key once the owner row expired', async () => {
@@ -77,29 +77,13 @@ describe('computeALInboundPlanningObservations: a copy of a live message id', ()
         vi.setSystemTime(admittedAtMs + MSG_OWNER_TTL_MS);
         const expired = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(SEMANTIC_K2));
 
-        expect(computeALInboundPlanningObservations(live, false).dedupSeen).toBe(true);
+        expect(computeALInboundPlanningObservations(live).dedupSeen).toBe(true);
         expect(expired.observations.messageOwner).toBeUndefined();
-        expect(computeALInboundPlanningObservations(expired, false).dedupSeen).toBe(false);
-    });
-
-    // D756: an origin-authenticated readmission over a first admission that was not is admitted as new, whatever the
-    // dedup row or the owner row says.
-    it.each(
-        [
-            ['its own key', SEMANTIC_K1],
-            ['another key', SEMANTIC_K2]
-        ] as const
-    )('is not a duplicate under %s when it is the origin-authenticated readmission', async (_, second) => {
-        const receiver = await admitFirstCopy(SEMANTIC_K1);
-
-        const read = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(second));
-
-        expect(read.observations.messageOwner).toMatchObject({ originAuthenticated: false });
-        expect(computeALInboundPlanningObservations(read, true).dedupSeen).toBe(false);
+        expect(computeALInboundPlanningObservations(expired).dedupSeen).toBe(false);
     });
 });
 
-/** One durable receiver that admitted the first copy, unsigned, over RTC. */
+/** One durable receiver that admitted the first copy over RTC. */
 async function admitFirstCopy(dedup: Dedup): Promise<InboundTestRuntime> {
     const receiver = createInboundTestRuntime({
         carrier: 'rtc',

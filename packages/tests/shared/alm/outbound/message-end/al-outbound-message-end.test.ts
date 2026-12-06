@@ -203,9 +203,14 @@ describe('a terminal settlement ends its message', () => {
         const second = fixture.messages[1]!;
         const receipt = { originPeerId: second.id.senderId, msgId: second.id.msgId };
         await advanceTo(fixture, 50);
-        const timedOut = createServerReceipt(second, 'timed-out', RECEIVERS, {
-            controlMsgId: `receipt-timed-out-${second.id.msgId}`,
-            confirmedRecipientPeerIds: ['peer-1']
+        const timedOut = createServerReceipt({
+            message: second,
+            phase: 'timed-out',
+            expectedRecipientPeerIds: RECEIVERS,
+            answer: {
+                controlMsgId: `receipt-timed-out-${second.id.msgId}`,
+                confirmedRecipientPeerIds: ['peer-1']
+            }
         });
         expect(await fixture.runtime.acceptReceipt(timedOut)).toEqual({ kind: 'committed' });
         const kept = await fixture.stores.admissionStore.readReceiptState(receipt);
@@ -268,10 +273,10 @@ describe('a terminal settlement ends its message', () => {
         expect((await fixture.stores.admissionStore.readStoredMessage(first.id.msgId))?.ended).toBe(false);
         const secondFrames = framesOf(fixture, 2);
 
-        expect(await requestGap(fixture, { peer: 'peer-1', number: 2, from: 1 })).toEqual({ kind: 'committed' });
+        expect(await requestGap(fixture, { peer: 'peer-1', number: 1, from: 1 })).toEqual({ kind: 'committed' });
         await advanceTo(fixture, 1_425);
 
-        expect(framesOf(fixture, 1)).toEqual(['first-send', 'gap-repair(peer-1#2)']);
+        expect(framesOf(fixture, 1)).toEqual(['first-send', 'gap-repair(peer-1#1)']);
         expect((await readRepairAttempt(fixture, first))?.attemptsByRequester).toEqual({
             [toALOutboundRepairRequesterKey({ requestedByPeerId: 'peer-1' })]: 1
         });
@@ -430,9 +435,14 @@ async function keepTimedOutReceiptOverSupersededTimers(
     await advanceTo(fixture, 100);
     expect(await pendingWorkOf(fixture, 2)).toEqual(['ack-timeout', 'ack-timeout', 'ack-timeout']);
     expect(
-        await fixture.runtime.acceptReceipt(createServerReceipt(second, 'timed-out', RECEIVERS, {
-            controlMsgId: `receipt-timed-out-${second.id.msgId}`,
-            confirmedRecipientPeerIds: ['peer-1']
+        await fixture.runtime.acceptReceipt(createServerReceipt({
+            message: second,
+            phase: 'timed-out',
+            expectedRecipientPeerIds: RECEIVERS,
+            answer: {
+                controlMsgId: `receipt-timed-out-${second.id.msgId}`,
+                confirmedRecipientPeerIds: ['peer-1']
+            }
         }))
     ).toEqual({ kind: 'committed' });
     expect(await pendingWorkOf(fixture, 2)).toEqual(['ack-timeout', 'ack-timeout']);

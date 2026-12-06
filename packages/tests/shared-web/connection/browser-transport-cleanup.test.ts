@@ -25,12 +25,12 @@ import { toALDurableOwnerLockName, type ALBrowserLockOptions } from '@shared/alm
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
@@ -80,7 +80,6 @@ describe('Browser transport cleanup', () => {
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
             transportRuntime,
@@ -150,7 +149,6 @@ describe('Browser transport cleanup', () => {
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
             transportRuntime,
@@ -193,7 +191,6 @@ describe('Browser transport cleanup', () => {
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
             transportRuntime,
@@ -245,7 +242,6 @@ describe('Browser transport cleanup', () => {
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: new BrowserFacadeRuntimeState(transportRuntime),
             transportRuntime,
@@ -383,7 +379,6 @@ describe('Browser transport cleanup', () => {
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
             transportRuntime,
@@ -444,7 +439,6 @@ describe('Browser transport cleanup', () => {
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
             transportRuntime,
@@ -503,7 +497,6 @@ describe('Browser transport cleanup', () => {
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
             transportRuntime,
@@ -558,7 +551,6 @@ describe('Browser transport cleanup', () => {
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
             transportRuntime,
@@ -622,7 +614,6 @@ describe('Browser transport cleanup', () => {
             onResyncRequired: () => {},
             publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS
         });
         transportRuntime.shutdown();
@@ -711,7 +702,6 @@ describe('Browser transport cleanup', () => {
             subtle: undefined,
             publicationKeyStore: new InMemoryPublicationKeyStore(),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
             transportRuntime,
@@ -774,7 +764,6 @@ describe('Browser transport cleanup', () => {
             subtle: undefined,
             publicationKeyStore: new InMemoryPublicationKeyStore(),
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: runtime,
             transportRuntime,
@@ -831,15 +820,16 @@ describe('the session limit seams', () => {
         onTestFinished(() => transportRuntime.shutdown());
         const readVolatileSessionLimits = () => ({ ...AL_VOLATILE_SESSION_LIMITS, maxAdmissions: 3, maxBytes: 4_096 });
         const readPublicationStageLimits = () => ({ ...AL_PUBLICATION_STAGE_LIMITS, maxStagedValues: 2 });
+        const readOrderedTrackRateLimits = () => ({ sendsPerSecond: 1, burst: 1 });
         const connection = new BrowserSessionConnectionLifecycle({
             qosProvider: {},
             readVolatileSessionLimits,
             readPublicationStageLimits,
+            readOrderedTrackRateLimits,
             sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
             onResyncRequired: () => {},
             publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            grantedTopics: NO_RTC_GRANTED_TOPICS,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             connectionRuntime: new BrowserFacadeRuntimeState(transportRuntime),
             transportRuntime,
@@ -852,6 +842,7 @@ describe('the session limit seams', () => {
         const initOptions = mocks.initialiseMiddleware.mock.calls.at(-1)?.[2];
         expect(initOptions?.readVolatileSessionLimits).toBe(readVolatileSessionLimits);
         expect(initOptions?.readPublicationStageLimits).toBe(readPublicationStageLimits);
+        expect(initOptions?.readOrderedTrackRateLimits).toBe(readOrderedTrackRateLimits);
     });
 });
 
@@ -1011,7 +1002,6 @@ function toInitOptions(): BrowserTransportInitOptions {
         onResyncRequired: () => {},
         publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-        grantedTopics: NO_RTC_GRANTED_TOPICS,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS
     };
 }
@@ -1036,6 +1026,7 @@ interface DeliveryObservationFixture {
 
 function createDeliveryObservation(transport: BrowserTransportRuntime): DeliveryObservationFixture {
     const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 512,

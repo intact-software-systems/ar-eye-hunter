@@ -15,7 +15,7 @@ import type {
     ALOutboundRuntimeDiagnosticsEvent,
     ALOutboundSettledSendResult
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundDequeueResilience } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
 import {
     ALOutboundMessageRuntime,
@@ -69,6 +69,7 @@ describe('ALOutboundMessageRuntime', () => {
             storageRecovery: undefined,
             volatileStores: undefined,
             checkpointStores: undefined,
+            orderedTrackRate: undefined,
             dequeue: { types: new Set<string>(), resilience: createDefaultALOutboundDequeueResilience() },
             effectWorkerId: 'injected-outbound-worker',
             clock: { nowMs: () => nowMs },
@@ -76,6 +77,7 @@ describe('ALOutboundMessageRuntime', () => {
             queueEngine,
             ownsQueueEngine: false,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            sharesDurableWork: false,
             random: () => 0,
             diagnostics: undefined,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),
@@ -612,6 +614,39 @@ describe('ALOutboundMessageRuntime', () => {
                 msgId: newer.id.msgId
             }
         });
+    });
+
+    // A relay (the WS server on its durable lane, or an RTC relay) enqueues other senders' messages. Ruled 2026-12-02,
+    // "Scope outbound too (Recommended)": its latest-wins row is keyed by the relayed message's sender, so peer-b's value
+    // naming peer-a's key, stamped a minute ahead, never supersedes peer-a's later value; peer-a's own older value still
+    // is.
+    it('keeps each relayed sender\'s latest-wins stream to itself at the relay\'s outbound store', async () => {
+        const runtime = createDefaultOutboundTestRuntime({
+            outbox: new InMemoryQueueBox(new Map()),
+            sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true }),
+            planOutgoingMessage: (msg) => ({
+                msg: msg,
+                dropReasonCode: undefined,
+                lane: 'durable',
+                preparedMessages: [],
+                supersedenceTracking: { enabled: true, algo: 'latest-wins', key: 'pose:peer-a' }
+            })
+        });
+        const nowMs = Date.now();
+
+        const verdicts = [];
+        for (
+            const [senderId, resourceId, ts] of [
+                ['peer-a', 'a-1', nowMs],
+                ['peer-b', 'b-1', nowMs + 60_000],
+                ['peer-a', 'a-2', nowMs + 1_000],
+                ['peer-a', 'a-0', nowMs - 1_000]
+            ] as const
+        ) {
+            verdicts.push((await runtime.enqueueIfAbsent(createRelayedStreamValue(senderId, resourceId, ts))).verdict.kind);
+        }
+
+        expect(verdicts).toEqual(['admitted', 'admitted', 'admitted', 'superseded']);
     });
 
     it('triggers repair dispatches after acknowledgement timeouts', async () => {
@@ -1295,7 +1330,8 @@ describe('ALOutboundMessageRuntime', () => {
 
         const enqueue = enqueueOutboundOrThrow(runtime, msg);
         await sendStarted.promise;
-        await runtime.acceptControlMessage(
+        // The running batch admits the ACK in its turn once the send's claim settled.
+        const acknowledged = runtime.acceptControlMessage(
             newALAckControlMessage(
                 { v: 4, msgId: 'control-inflight-ack', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-message-runtime' },
                 toTestALAckPayload({
@@ -1313,6 +1349,7 @@ describe('ALOutboundMessageRuntime', () => {
         );
         sendCompleted.resolve();
         await enqueue;
+        expect(await acknowledged).toEqual({ kind: 'committed' });
         await vi.advanceTimersByTimeAsync(200);
 
         expect(sent).toEqual([
@@ -1404,3 +1441,13 @@ describe('ALOutboundMessageRuntime', () => {
         expect(await reserveOutbox(outbox)).toEqual([]);
     });
 });
+
+/** A value of peer-a's latest-wins stream as a relay enqueues it, from whichever sender wrote it, stamped `ts`. */
+function createRelayedStreamValue(senderId: string, resourceId: string, ts: number): ALMessage {
+    const message = createOutboundMessage(resourceId);
+    return {
+        ...message,
+        id: { ...message.id, senderId, ts },
+        audit: { ...message.audit, createdBy: senderId, createdTs: ts }
+    };
+}

@@ -19,6 +19,7 @@ import {
 } from '../alm-conformance-scenario-definition.ts';
 import { ALM_CARRIER_MATRIX } from '../carrier-matrix/alm-carrier-matrix.ts';
 import { resolveAlmCarrierMatrixCellCarriers } from '../carrier-matrix/resolve-alm-carrier-matrix-cell-carriers.ts';
+import { toOrderedTrackRefillPause } from '../to-ordered-track-rate-commands.ts';
 import { toSettledStateCommands } from '../to-settled-state-commands.ts';
 
 /** Who refuses the gapped send on each carrier, and why: the hop that orders the track there. */
@@ -56,12 +57,15 @@ function toOrderingResyncSenderCommands(
 /**
  * The gap opens only once the receiver acknowledged seq 1, so it holds a position when seq 300 arrives: a receiver
  * with none enters the track at seq 300. The hold of seq 299 is never released, since a late copy would be an
- * omission; the frame expires held.
+ * omission; the frame expires held. Seq 299 and seq 300 follow a refill of the track's bucket at the shipped ordered
+ * track rate, so the rate refuses neither; they already wait for the receiver's acknowledgement, so how soon they follow
+ * seq 1 is not what the cell proves.
  */
 function toPriorGapSenderCommands(sender: AlmConformanceStepInput): readonly RallarBlackBoxTestCommand[] {
     return [
         ...toOrderedSendCommands(sender, 1),
         ...toSettledStateCommands({ ...sender, index: 1 }, 'acknowledged'),
+        toOrderedTrackRefillPause(sender, 'held-gap'),
         ...toHeldSendCommands({ ...sender, index: RESYNC_PRIOR_SEQ }, toOrderedSendCommands(sender, RESYNC_PRIOR_SEQ)),
         ...toOrderedSendCommands(sender, RESYNC_GAP_SEQ)
     ];

@@ -19,7 +19,7 @@ import {
     createAuthorityHarness,
     createResilience,
     createRoom,
-    processAuthenticated,
+    writeAuthenticated,
     SCOPE,
     waitForQueueEntry,
     type AuthorityHarness
@@ -43,10 +43,10 @@ function createQuickJoinService(
 
 async function quickJoin(
     harness: AuthorityHarness,
-    request: Parameters<GroupStateInboxService['processQuickJoinUntilCompletion']>[0],
+    request: Parameters<GroupStateInboxService['writeQuickJoinUntilCompletion']>[0],
     principalId = 'bob'
 ) {
-    const pending = harness.service.processQuickJoinUntilCompletion(request, harness.sessions[principalId]);
+    const pending = harness.service.writeQuickJoinUntilCompletion(request, harness.sessions[principalId]);
     await waitForQueueEntry(harness.queue);
     await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
     return (await pending).fold((error) => {
@@ -55,7 +55,7 @@ async function quickJoin(
 }
 
 async function seedCandidate(harness: AuthorityHarness, request: Partial<CreateGroupRequest> & { groupId: string; }) {
-    const result = await processAuthenticated({
+    const result = await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions.owner,
@@ -121,7 +121,7 @@ async function seedOnlineSessions(harness: AuthorityHarness, groupId: string, pr
 
 async function joinCandidate(harness: AuthorityHarness, groupId: string, principalId: string) {
     const requestId = `join-${groupId}-${principalId}`;
-    const joined = await processAuthenticated({
+    const joined = await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions[principalId],
@@ -152,7 +152,7 @@ describe('Quick Join through AppInbox', () => {
         if (deadline === undefined) throw new Error('Expected provisional owner seat');
         expect(await counts(deadline)).toEqual({ playerCount: 0, onlinePlayerCount: 0 });
         expect((await quickJoin(harness, request)).status).toBe('unavailable');
-        const release = await processAuthenticated({
+        const release = await writeAuthenticated({
             service: harness.service, reader: harness.reader, authority: harness.sessions.owner,
             input: { traceId: 'release', type: AppInboxType.GROUP_UPDATE, resourceId: 'release', contextId: 'release',
                 data: { scope: SCOPE, groupId: 'court', request: { requestId: 'release', roomLobby: { operation: 'release' } } } }
@@ -170,7 +170,7 @@ describe('Quick Join through AppInbox', () => {
             roomLobby: { claimWindowMs: 60000, returnWindowMs: 120000 } });
         await seedCandidate(harness, { groupId: 'a-unmanaged' });
         await seedOnlineSessions(harness, 'z-managed', ['owner']);
-        const release = await processAuthenticated({
+        const release = await writeAuthenticated({
             service: harness.service, reader: harness.reader, authority: harness.sessions.owner,
             input: { traceId: 'release', type: AppInboxType.GROUP_UPDATE, resourceId: 'release', contextId: 'release',
                 data: { scope: SCOPE, groupId: 'z-managed', request: { requestId: 'release', roomLobby: { operation: 'release' } } } }
@@ -231,7 +231,7 @@ describe('Quick Join through AppInbox', () => {
 
     it('returns unavailable without parking an approval request', async () => {
         const harness = await createAuthorityHarness(['owner', 'bob']);
-        const created = await processAuthenticated({
+        const created = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.owner,
@@ -337,7 +337,7 @@ describe('Quick Join through AppInbox', () => {
                 admission: { mode: 'manager-approval' }
             }
         });
-        const manual = await processAuthenticated({
+        const manual = await writeAuthenticated({
             service: harness.service,
             reader: harness.reader,
             authority: harness.sessions.bob,
@@ -441,7 +441,7 @@ describe('Quick Join through AppInbox', () => {
         expect(first).toEqual({ status: 'unavailable' });
         await seedOnlineSessions(harness, 'empty', ['owner']);
 
-        const replay = await harness.service.processQuickJoinUntilCompletion(input, harness.sessions.bob);
+        const replay = await harness.service.writeQuickJoinUntilCompletion(input, harness.sessions.bob);
 
         expect(replay.right).toEqual(first);
         expect((await harness.repository.readSnapshot({ ...SCOPE, groupId: 'empty' }))?.group.activeMemberCount).toBe(1);
@@ -456,9 +456,9 @@ describe('Quick Join through AppInbox', () => {
         const renewed = { ...harness.sessions.bob, sessionId: 'bob-renewed', accessToken: 'bob-renewed-token' };
         await harness.authSessions.putSession(renewed);
 
-        const replay = await harness.service.processQuickJoinUntilCompletion(input, renewed);
+        const replay = await harness.service.writeQuickJoinUntilCompletion(input, renewed);
         expect(replay.right).toEqual(first);
-        await expect(harness.service.processQuickJoinUntilCompletion({
+        await expect(harness.service.writeQuickJoinUntilCompletion({
             ...input,
             request: { ...input.request, kind: 'room' }
         }, renewed)).rejects.toMatchObject({ status: 409 });
@@ -471,7 +471,7 @@ describe('Quick Join through AppInbox', () => {
         const timings: RallarTimingEvent[] = [];
         const harness = await createAuthorityHarness(['owner', 'bob'], { timing: (event) => timings.push(event) });
         await createRoom(harness, 'revoked', 'AR Eye Hunter');
-        const pending = harness.service.processQuickJoinUntilCompletion({
+        const pending = harness.service.writeQuickJoinUntilCompletion({
             traceId: 'trace-test-fixture',
             scope: SCOPE,
             request: { requestId: 'revoked-join', includeEmpty: true }
@@ -515,7 +515,7 @@ describe('Quick Join through AppInbox', () => {
             resource: JSON.stringify({ status: 'joined', snapshot })
         });
 
-        const replay = await harness.service.processQuickJoinUntilCompletion(input, harness.sessions.bob);
+        const replay = await harness.service.writeQuickJoinUntilCompletion(input, harness.sessions.bob);
 
         expect(replay.right).toBeUndefined();
         expect(replay.left).toMatchObject({ code: 'app-inbox-result-corrupt', status: 500 });

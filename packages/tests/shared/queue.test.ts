@@ -95,14 +95,14 @@ describe('enqueue and dequeue', () => {
         expect(reserveFinalizations).toHaveBeenCalledWith(
             new Set(['APP_INBOX']),
             {
-                processingAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 1,
                 staleAfterMs: 5 * 60 * 1000
             }
         );
         expect(recoverFinalization).toHaveBeenCalledWith(expect.objectContaining({
             entry: exhausted,
-            processingAttempts: 20,
+            maxAttempts: 20,
             reservationAttempt: 21,
             lane: 'FINALIZATION',
             failure: { source: 'finalization-recovery' },

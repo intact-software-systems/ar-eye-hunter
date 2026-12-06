@@ -55,8 +55,8 @@ function createStatusRuntime(session: AuthSession, snapshots: readonly GroupSnap
             findGroupSnapshotByRef: (roomRef) => snapshots.find((snapshot) => snapshot.group.groupId === roomRef.groupId),
             wasGroupSnapshotObserved: () => true,
             findFirstGroupRefForSession: () => snapshots[0].group,
-            readClientSnapshots: () => [],
-            findClientSnapshot: () => undefined
+            readClientViews: () => [],
+            findClientView: () => undefined
         }
     });
     return new BrowserDirectorStatusRuntime({

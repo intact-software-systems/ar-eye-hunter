@@ -13,6 +13,7 @@ import { toBrowserSessionALInboundRuntimeStoreId } from '@shared-web/browser/al-
 import {
     configureBrowserALRuntimeStores,
     createBrowserALVolatileInboundRuntimeStores,
+    createBrowserALVolatileOutboundStores,
     resolveBrowserSessionALInboundRuntimeStores
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
@@ -36,6 +37,10 @@ import {
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import {
+    AL_ORDERED_TRACK_RATE_LIMITS,
+    ALOrderedTrackRate
+} from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import {
     AL_VOLATILE_SESSION_LIMITS,
     ALVolatileSessionBudget
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
@@ -43,9 +48,9 @@ import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-o
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
@@ -70,10 +75,15 @@ import {
     installNativeRtcRuntime,
     type NativeRtcRuntime
 } from '../../shared/native-rtc-connection-fixture.ts';
-import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
+import {
+    ROOM_PUBLICATION_CRYPTO,
+    ROOM_PUBLICATION_KEY,
+    UNAVAILABLE_PUBLICATION_CRYPTO
+} from '../../shared/signature/publication-crypto-fixtures.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../../shared/ungated-test-peer-admission.ts';
 import { createTestGroupPeerLedger } from '../../shared/web-rtc-group-manager-test-fixture.ts';
 import { createAcceptedGroupSnapshotFixture, createAcceptedOverlayFixture } from '../authoritative-group-fixtures.ts';
+import { createDefaultOrderedTrackRate } from '../default-ordered-track-rate.ts';
 import { createDefaultVolatileSessionBudget } from '../default-volatile-session-budget.ts';
 
 const diagnosticsPorts = toRallarDiagnosticsPorts(undefined);
@@ -204,7 +214,7 @@ describe('browser RTC runtime composition', () => {
         onTestFinished(() => {
             vi.useRealTimers();
         });
-        const group = createAcceptedGroupSnapshotFixture(['self', 'receiver']);
+        const group = createKeyedRoomSnapshot(['self', 'receiver']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(group.group), createAcceptedOverlayFixture(group, 1, ['receiver']));
         const nativeRuntime = installNativeRtcRuntime();
@@ -241,6 +251,7 @@ describe('browser RTC runtime composition', () => {
         const qboxEngine = new InboxOutboxEngine();
         const drain = captureOutboundWorkRunnable(qboxEngine);
         const registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: Date.now,
             maxEntries: 10,
             retainTerminalMs: 60_000,
@@ -253,13 +264,15 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores:
+                createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: (event) => registry.record(event),
             webRtcConnectionService: fixture.service,
             qboxEngine,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
@@ -319,7 +332,7 @@ describe('browser RTC runtime composition', () => {
     });
 
     it('routes multicast traffic through accepted rather than conflicting planned next hops', async () => {
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer', 'planned-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer', 'planned-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         const overlayId = toScopedOverlayId(group.group);
         overlaysRepository.setPlannedOverlayById(overlayId, createAcceptedOverlayFixture(group, 2, ['planned-peer']));
@@ -364,13 +377,15 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores:
+                createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
             qboxEngine,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
@@ -416,7 +431,7 @@ describe('browser RTC runtime composition', () => {
     it.each([-20_000, 20_000])('uses server time for RTC admission and native delivery with device offset %i', async (offsetMs) => {
         const createdAt = Date.now();
         let serverNow = createdAt;
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(
             toScopedOverlayId(group.group),
@@ -434,13 +449,17 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: createDefaultVolatileSessionBudget(),
+            volatileStores: createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), {
+                nowMs: () => serverNow,
+                workNowMs: () => serverNow
+            }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
             qboxEngine: engine,
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: 'self'
@@ -516,7 +535,7 @@ describe('browser RTC runtime composition', () => {
     });
 
     it('counts a volatile send against the session budget the overlay is handed (C3)', async () => {
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(
             toScopedOverlayId(group.group),
@@ -556,13 +575,14 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: budget,
+            volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
             qboxEngine: new InboxOutboxEngine(),
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
@@ -588,7 +608,7 @@ describe('browser RTC runtime composition', () => {
     });
 
     it('admits a local-checkpoint send to the checkpoint pair it is handed, outside the volatile budget', async () => {
-        const group = createAcceptedGroupSnapshotFixture(['self', 'accepted-peer']);
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         overlaysRepository.setAcceptedOverlayById(
             toScopedOverlayId(group.group),
@@ -604,13 +624,14 @@ describe('browser RTC runtime composition', () => {
             replacedLayoutOverlapMs: 15_000,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             qosProvider: {},
-            volatileBudget: budget,
+            volatileStores: createBrowserALVolatileOutboundStores('self', budget, { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: createDefaultOrderedTrackRate(),
             checkpointStores,
             outboundSettlements: () => {},
             webRtcConnectionService: fixture.service,
             qboxEngine: new InboxOutboxEngine(),
             grantedTopics: NO_RTC_GRANTED_TOPICS,
-            publicationCrypto: UNAVAILABLE_PUBLICATION_CRYPTO,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
             publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
             topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
             selfPrincipalId: fixture.service.input.sessionId
@@ -635,7 +656,71 @@ describe('browser RTC runtime composition', () => {
         expect(await checkpointStores.admissionStore.hasSentMessageAdmission(result.message.id.msgId)).toBe(true);
         expect(budget.readReport(Date.now()).usage.admissions).toBe(0);
     });
+
+    it('charges its own ordered room sends to the ledger it is handed, refusing the third of one burst (R1)', async () => {
+        const group = createKeyedRoomSnapshot(['self', 'accepted-peer']);
+        groupStateSnapshotsRepository.setGroupStateSnapshot(group);
+        overlaysRepository.setAcceptedOverlayById(
+            toScopedOverlayId(group.group),
+            createAcceptedOverlayFixture(group, 1, ['accepted-peer'])
+        );
+        const fixture = openConnectedPeer('accepted-peer');
+        const manager = initialiseRtcOverlayMulticastManager({
+            nowEpochMs: Date.now,
+            workNowEpochMs: Date.now,
+            faultPort: createPassThroughTransportFaultPort(),
+            replacedLayoutOverlapMs: 15_000,
+            durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
+            qosProvider: {},
+            volatileStores:
+                createBrowserALVolatileOutboundStores('self', createDefaultVolatileSessionBudget(), { nowMs: Date.now, workNowMs: Date.now }).rtcOverlay,
+            orderedTrackRate: new ALOrderedTrackRate(AL_ORDERED_TRACK_RATE_LIMITS),
+            checkpointStores: resolveBrowserALCheckpointStores('self', ALWAYS_OWNED_AL_DURABLE_WORK).rtcOverlay,
+            outboundSettlements: () => {},
+            webRtcConnectionService: fixture.service,
+            qboxEngine: new InboxOutboxEngine(),
+            grantedTopics: NO_RTC_GRANTED_TOPICS,
+            publicationCrypto: ROOM_PUBLICATION_CRYPTO,
+            publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
+            topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
+            selfPrincipalId: fixture.service.input.sessionId
+        });
+        onTestFinished(() => manager.dispose());
+
+        const verdicts = [];
+        for (const resourceId of ['ordered-1', 'ordered-2', 'ordered-3']) {
+            const result = await manager.enqueueIfAbsent(
+                newALMulticastMessage(
+                    {
+                        createdAtEpochMs: Date.now(),
+                        senderId: 'self',
+                        route: { topicId: 'chat', resourceId, contextId: group.group.groupId },
+                        groupRef: group.group,
+                        typeId: 'chat.message.v1',
+                        resource: { text: resourceId },
+                        options: { ttlMs: 30_000, orderingKey: 'chat' }
+                    }
+                )
+            );
+            verdicts.push(result.verdict);
+        }
+
+        expect(verdicts).toMatchObject([
+            { kind: 'admitted' },
+            { kind: 'admitted' },
+            { kind: 'refused', reason: 'capacity', limit: 'ordered-track-rate' }
+        ]);
+    });
 });
+
+/** An accepted room whose every session registered the page key its origin signs room sends with. */
+function createKeyedRoomSnapshot(sessionIds: readonly string[]): GroupSnapshot {
+    const snapshot = createAcceptedGroupSnapshotFixture(sessionIds);
+    return {
+        ...snapshot,
+        activeSessions: snapshot.activeSessions.map((session) => ({ ...session, publicationKey: ROOM_PUBLICATION_KEY }))
+    };
+}
 
 const IGNORED_HELD_OFFER_RELEASES: Pick<WebRtcGroupManagerOptions, 'onOverlayAdopted' | 'onReconcilePassEnded'> = {
     onOverlayAdopted: async () => {},
@@ -729,7 +814,6 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
 function createStartupGroupPeerLedger(): WebRtcGroupPeerLedger {
     return createTestGroupPeerLedger('self', {
         groupCache: groupStateSnapshotsRepository.readableGroupStateSnapshotCache(),
-        clientCache: clientStateSnapshotsRepository.readableClientStateSnapshotCache(),
         plannedOverlayCache: overlaysRepository.readablePlannedOverlayCache(),
         acceptedOverlayCache: overlaysRepository.readableAcceptedOverlayCache()
     });

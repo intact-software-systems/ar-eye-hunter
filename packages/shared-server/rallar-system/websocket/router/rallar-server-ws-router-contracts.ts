@@ -4,9 +4,15 @@ import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-deliver
 import type { ClientPrincipalRef } from '@shared/api/client-types.ts';
 import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import type {
+    RallarServerWsFanout,
+    RallarServerWsSelector,
+    RallarServerWsTopicParticipation
+} from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 import type {
+    WsDeliveryDiagnosticsSink,
     WsServerLiveSendFailure,
     WsServerResolvedRecipient
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -16,8 +22,6 @@ import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { LiveWsNoticeTransport } from '../../queue-pubsub/live-ws-notice.ts';
 import type { RoomPublicationAdmission } from '../room-publication/compute-room-publication-admission.ts';
 import type { WsGrantedTopicSet } from '../room-publication/ws-granted-topic-set.ts';
-
-export type RallarServerWsFanout = 'live-only' | 'outbox' | 'none';
 
 export interface RallarServerWsPublishInputDto {
     readonly message: ALMessage;
@@ -77,11 +81,6 @@ export type RallarServerWsTopicScope = 'app' | 'room' | 'world';
  */
 export type RallarServerWsPayload = JsonWireValue | object;
 
-export interface RallarServerWsSelector {
-    readonly topicId?: string;
-    readonly typeId?: string;
-}
-
 export interface RallarServerWsMessage<T extends RallarServerWsPayload> {
     readonly payload: T;
     readonly raw: ALMessage;
@@ -106,7 +105,10 @@ export type RallarServerWsAuthorizer<T extends RallarServerWsPayload> = (
  */
 export type RallarServerWsTopicAccess =
     | Readonly<{ participation: 'members'; }>
-    | Readonly<{ participation: 'granted' | 'server'; serverProducerIds: readonly string[]; }>;
+    | Readonly<{
+        participation: Exclude<RallarServerWsTopicParticipation, 'members'>;
+        serverProducerIds: readonly string[];
+    }>;
 
 export type RallarServerWsTopicMetadata =
     & Readonly<{
@@ -242,6 +244,8 @@ export interface RallarServerWsRouterOptions {
          * unicast is published before it is written here.
          */
         readonly readConnectionCurrentness?: (connection: ConnectionContext) => Promise<boolean>;
+        /** The server's WS delivery diagnostics; a composition that keeps none passes none, as to its WS service. */
+        readonly deliveryDiagnostics?: WsDeliveryDiagnosticsSink;
     };
 }
 

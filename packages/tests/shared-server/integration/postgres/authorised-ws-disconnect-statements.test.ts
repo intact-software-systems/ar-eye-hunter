@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
-import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import type { ClientAuthorisedWsSessionConnectAppInboxPayload } from '@shared-server/rallar-system/client-state/inbox/app-client-inbox-contracts.ts';
 import { toAuthorisedWsClientConnection } from '@shared-server/rallar-system/client-state/inbox/authorised-ws-client-app-inbox.ts';
+import {
+    CLIENT_STATE_SESSIONS_NAMESPACE,
+    CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE
+} from '@shared-server/rallar-system/client-state/persistence/client-state-runtime-namespaces.ts';
+import { WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE } from '@shared-server/rallar-system/websocket/ws-session-generation-computation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 
 import { putAuthorisedWsTestTicket } from '../../rallar-system/client-state/authorised-ws-test-ticket.ts';
@@ -19,7 +24,8 @@ import {
 } from './test-support/delete-postgres-run-rows.ts';
 import {
     createPostgresAppInboxWorkerRuntime,
-    createPostgresAppInboxWorkerTrace
+    createPostgresAppInboxWorkerTrace,
+    type PostgresAppInboxWorkerRuntime
 } from './test-support/postgres-app-inbox-worker-runtime.ts';
 import { readPostgresHeldGenerations } from './test-support/read-postgres-held-generations.ts';
 import {
@@ -27,10 +33,10 @@ import {
     type PostgresStatementLog,
     type RecordedPostgresStatement
 } from './test-support/record-postgres-statements.ts';
+import { toPostgresRunAuthSession } from './test-support/to-postgres-run-auth-session.ts';
+import { waitForPostgresRunRowStatus } from './test-support/wait-for-postgres-run-row-status.ts';
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
-const HOLDERS_NAMESPACE = 'client-state:ws-connection-holders';
-const CLOSE_HIGH_WATER_NAMESPACE = 'ws-session-close-high-water';
 /** What a disconnect of an active session issued before it released a holder record: its reads, and its transaction. */
 const UNRECORDED_DISCONNECT_RUNTIME_STATE_READS = 6;
 const UNRECORDED_DISCONNECT_TRANSACTION_STATEMENTS = 9;
@@ -65,7 +71,42 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
         atEpochMs: Date.now(),
         trace: createPostgresAppInboxWorkerTrace()
     });
-    const authSession = toAuthSession(runId);
+    const connection = await connectMeasuredSocket(runtime, scope, runId);
+    expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([connection.generationId]);
+    log.statements.length = 0;
+
+    await runtime.client.enqueueAuthorisedWsClientDisconnect({
+        connection,
+        disconnectedAtEpochMs: Date.now(),
+        reason: 'socket-closed'
+    });
+    await runtime.dequeueUntilSettled(waitForPostgresRunRowStatus({
+        sql: setupSql,
+        namespace: CLIENT_STATE_SESSIONS_NAMESPACE,
+        keyFragment: runId,
+        status: 'disconnected',
+        generationId: connection.generationId
+    }));
+
+    const transaction = requireDisconnectTransaction(log);
+    const reads = log.statements.slice(0, log.statements.indexOf(transaction[0]!)).filter((statement) =>
+        statement.transaction === null && statement.text.includes('runtime_state_store')
+    );
+    expect(reads.filter((statement) => namesValue(statement, CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE))).toHaveLength(1);
+    expect(transaction.filter((statement) => namesValue(statement, CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE)).map(({ text }) => text.split(' ', 1)[0]))
+        .toEqual(['delete']);
+    expect(reads.length).toBe(UNRECORDED_DISCONNECT_RUNTIME_STATE_READS + 1);
+    expect(transaction.length).toBe(UNRECORDED_DISCONNECT_TRANSACTION_STATEMENTS + 1);
+    expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([]);
+}
+
+/** Bob's socket, connected through the runtime's worker before the measured disconnect. */
+async function connectMeasuredSocket(
+    runtime: PostgresAppInboxWorkerRuntime,
+    scope: StateScope,
+    runId: string
+): Promise<ClientAuthorisedWsSessionConnectAppInboxPayload> {
+    const authSession = toPostgresRunAuthSession('bob', runId, Date.now());
     await runtime.authSessions.putSession(authSession);
     const input = { ...scope, clientInstanceId: 'browser', connectedAtEpochMs: Date.now() };
     const connection = toAuthorisedWsClientConnection({ authSession, generationId: `${runId}-generation`, input });
@@ -80,43 +121,12 @@ async function measureDisconnect(setupSql: PSqlSql, sql: PSqlSql, runId: string)
         })
     );
     expect(connected.right?.status).toBe('ok');
-    expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([connection.generationId]);
-    log.statements.length = 0;
-
-    await runtime.client.enqueueAuthorisedWsClientDisconnect({
-        connection,
-        disconnectedAtEpochMs: Date.now(),
-        reason: 'socket-closed'
-    });
-    await runtime.dequeueUntilSettled(waitUntilReleased(setupSql, runId));
-
-    const transaction = requireDisconnectTransaction(log);
-    const reads = log.statements.slice(0, log.statements.indexOf(transaction[0]!)).filter((statement) =>
-        statement.transaction === null && statement.text.includes('runtime_state_store')
-    );
-    expect(reads.filter((statement) => namesValue(statement, HOLDERS_NAMESPACE))).toHaveLength(1);
-    expect(transaction.filter((statement) => namesValue(statement, HOLDERS_NAMESPACE)).map(({ text }) => text.split(' ', 1)[0]))
-        .toEqual(['delete']);
-    expect(reads.length).toBe(UNRECORDED_DISCONNECT_RUNTIME_STATE_READS + 1);
-    expect(transaction.length).toBe(UNRECORDED_DISCONNECT_TRANSACTION_STATEMENTS + 1);
-    expect(await readPostgresHeldGenerations(setupSql, runId)).toEqual([]);
-}
-
-function toAuthSession(runId: string): IssuedAuthSession {
-    const nowEpochMs = Date.now();
-    return {
-        clientId: 'bob',
-        username: 'bob',
-        sessionId: `bob-${runId}`,
-        accessToken: 'bob-disconnect-statements-token',
-        issuedAtEpochMs: nowEpochMs - 1_000,
-        expiresAtEpochMs: nowEpochMs + 60 * 60 * 1_000
-    };
+    return connection;
 }
 
 /** The disconnect's transaction is the one that writes the generation's close high-water row. */
 function requireDisconnectTransaction(log: PostgresStatementLog): readonly RecordedPostgresStatement[] {
-    const closeWrite = log.statements.find((statement) => statement.transaction !== null && namesValue(statement, CLOSE_HIGH_WATER_NAMESPACE));
+    const closeWrite = log.statements.find((statement) => statement.transaction !== null && namesValue(statement, WS_SESSION_CLOSE_HIGH_WATER_NAMESPACE));
     if (closeWrite === undefined) {
         throw new Error('The disconnect wrote no close high-water row inside a transaction');
     }
@@ -125,19 +135,4 @@ function requireDisconnectTransaction(log: PostgresStatementLog): readonly Recor
 
 function namesValue(statement: RecordedPostgresStatement, value: string): boolean {
     return JSON.stringify(statement.values).includes(value);
-}
-
-async function waitUntilReleased(sql: PSqlSql, runId: string): Promise<void> {
-    for (let attempt = 0; attempt < 2_000; attempt += 1) {
-        const [row] = await sql<Array<{ status: string | null; }>>`
-            select store_value::jsonb ->> 'status' as status
-            from runtime_state_store
-            where store_namespace = 'client-state:sessions' and store_key like ${`%bob-${runId}%`}
-        `;
-        if (row?.status === 'disconnected') {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error('The disconnect did not complete');
 }

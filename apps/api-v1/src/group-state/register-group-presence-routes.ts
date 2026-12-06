@@ -43,7 +43,7 @@ function registerConnectGroupPresenceRoute(
 ): void {
     app.put(
         `${GROUP_PRESENCE_PATH}/requests/:requestId`,
-        (context) => handleConnectGroupPresenceRoute(context, dependencies, authorization)
+        (context) => writeGroupPresenceConnect(context, dependencies, authorization)
     );
 }
 
@@ -54,7 +54,7 @@ function registerHeartbeatGroupPresenceRoute(
 ): void {
     app.post(
         `${GROUP_PRESENCE_PATH}/heartbeat/requests/:requestId`,
-        (context) => handleHeartbeatGroupPresenceRoute(context, dependencies, authorization)
+        (context) => writeGroupPresenceHeartbeat(context, dependencies, authorization)
     );
 }
 
@@ -65,7 +65,7 @@ function registerDrainGroupPresenceRoute(
 ): void {
     app.post(
         `${GROUP_PRESENCE_PATH}/drain/requests/:requestId`,
-        (context) => handleDrainGroupPresenceRoute(context, dependencies, authorization)
+        (context) => writeGroupPresenceDrain(context, dependencies, authorization)
     );
 }
 
@@ -76,7 +76,7 @@ function registerDisconnectGroupPresenceRoute(
 ): void {
     app.post(
         `${GROUP_PRESENCE_PATH}/disconnect/requests/:requestId`,
-        (context) => handleDisconnectGroupPresenceRoute(context, dependencies, authorization)
+        (context) => writeGroupPresenceDisconnect(context, dependencies, authorization)
     );
 }
 
@@ -88,7 +88,7 @@ interface GroupPresenceRouteTarget {
     readonly sessionId: string;
 }
 
-async function handleConnectGroupPresenceRoute(
+async function writeGroupPresenceConnect(
     context: Context,
     dependencies: GroupStateRouteDependencies,
     authorization: GroupStateRouteAuthorization
@@ -101,7 +101,7 @@ async function handleConnectGroupPresenceRoute(
             principalId: authSession.clientId
         });
         authorization.assertSelfSession(authSession, sessionId);
-        const receipt = await dependencies.processGroupAppInbox(
+        const receipt = await dependencies.writeGroupAppInbox(
             authSession,
             toGroupStateCommand({
                 operation: 'connect-group-presence',
@@ -120,7 +120,7 @@ async function handleConnectGroupPresenceRoute(
     }
 }
 
-async function handleHeartbeatGroupPresenceRoute(
+async function writeGroupPresenceHeartbeat(
     context: Context,
     dependencies: GroupStateRouteDependencies,
     authorization: GroupStateRouteAuthorization
@@ -128,7 +128,7 @@ async function handleHeartbeatGroupPresenceRoute(
     try {
         const { authSession, scope, groupId, sessionId } = await readGroupPresenceRouteTarget(context, dependencies);
         authorization.assertSelfSession(authSession, sessionId);
-        const receipt = await dependencies.processGroupAppInbox(
+        const receipt = await dependencies.writeGroupAppInbox(
             authSession,
             toGroupStateCommand({
                 operation: 'heartbeat-group-presence',
@@ -147,7 +147,7 @@ async function handleHeartbeatGroupPresenceRoute(
     }
 }
 
-async function handleDrainGroupPresenceRoute(
+async function writeGroupPresenceDrain(
     context: Context,
     dependencies: GroupStateRouteDependencies,
     authorization: GroupStateRouteAuthorization
@@ -155,7 +155,7 @@ async function handleDrainGroupPresenceRoute(
     try {
         const { authSession, scope, groupId, sessionId } = await readGroupPresenceRouteTarget(context, dependencies);
         authorization.assertSelfSession(authSession, sessionId);
-        const receipt = await dependencies.processGroupAppInbox(
+        const receipt = await dependencies.writeGroupAppInbox(
             authSession,
             toGroupStateCommand({
                 operation: 'drain-group-presence',
@@ -174,7 +174,7 @@ async function handleDrainGroupPresenceRoute(
     }
 }
 
-async function handleDisconnectGroupPresenceRoute(
+async function writeGroupPresenceDisconnect(
     context: Context,
     dependencies: GroupStateRouteDependencies,
     authorization: GroupStateRouteAuthorization
@@ -182,7 +182,7 @@ async function handleDisconnectGroupPresenceRoute(
     try {
         const { authSession, scope, groupId, sessionId } = await readGroupPresenceRouteTarget(context, dependencies);
         authorization.assertSelfSession(authSession, sessionId);
-        const receipt = await dependencies.processGroupAppInbox(
+        const receipt = await dependencies.writeGroupAppInbox(
             authSession,
             toGroupStateCommand({
                 operation: 'disconnect-group-presence',

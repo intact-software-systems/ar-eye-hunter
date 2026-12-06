@@ -20,7 +20,8 @@ const RELAYED_BY_REASON = {
     unsupported: false,
     'no-publish-grant': false,
     'not-subscribed': true,
-    'before-entry': true
+    'before-entry': true,
+    'identity-conflict': false
 } satisfies Record<ALNackReason, boolean>;
 
 describe('a NACK a relay forwards toward the origin for the recipient it names', () => {

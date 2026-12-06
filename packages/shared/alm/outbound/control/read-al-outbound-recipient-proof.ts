@@ -10,6 +10,7 @@ import {
 } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import type { GroupPresencePublicationKey } from '../../../api/group-types.ts';
+import type { ALControlIdentityConflict } from '../../delivery/al-control-identity-conflict.ts';
 import { isALCountedRecipient } from '../../delivery/resolve-al-counted-recipient-peer-ids.ts';
 import type { ALStorageUnavailable } from '../../storage/al-storage-unavailable.ts';
 import type { ALStoredOutboundMessage } from '../admission/al-outbound-admission-validation.ts';
@@ -27,6 +28,8 @@ export type ALOutboundControlAdmissionResult =
         reason: string;
         /** Present exactly when a proof was refused. */
         proofRefusal?: ALReceiptProofRefusal;
+        /** Present exactly when a parked control of other content holds this control's identity. */
+        senderNack?: ALControlIdentityConflict['senderNack'];
     }>
     /** Every issue repeats what the receipt already holds: an honest repeat, refused without a write. */
     | Readonly<{ kind: 'duplicate'; reason: string; }>

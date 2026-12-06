@@ -120,7 +120,7 @@ export class WriteBehindObservableLatestRepository<K, V> implements PushKeyedVal
         }
 
         const apply = () =>
-            this.applyMirror(event).catch((error) => this.handlePersistenceError(toError(error), event));
+            this.applyMirror(event).catch((error) => this.reportPersistenceError(toError(error), event));
         this.writeChain = this.writeChain.then(apply, apply);
     }
 
@@ -147,7 +147,7 @@ export class WriteBehindObservableLatestRepository<K, V> implements PushKeyedVal
         });
     }
 
-    private async handlePersistenceError(
+    private async reportPersistenceError(
         error: Error,
         event: ObservableKeyedValueEvent<K, V>
     ): Promise<void> {
@@ -155,10 +155,10 @@ export class WriteBehindObservableLatestRepository<K, V> implements PushKeyedVal
             try {
                 await this.onPersistenceError(error, event);
             }
-            catch (handlerError) {
+            catch (callbackError) {
                 console.error(
                     'Error handling persistent repository failure',
-                    handlerError
+                    callbackError
                 );
             }
             return;

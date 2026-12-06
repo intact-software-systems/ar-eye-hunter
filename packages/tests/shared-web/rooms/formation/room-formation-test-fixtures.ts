@@ -74,6 +74,7 @@ export function createFormationView(groupRef: GroupRef, overrides: Partial<Group
         layoutStale: false,
         pending: null,
         heldReshape: null,
+        pendingPresenceSummaryWorkCount: 0,
         maxFormationAttempts: 2,
         condition: 'inactive',
         remediation: 'none',

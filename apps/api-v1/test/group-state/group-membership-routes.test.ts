@@ -185,7 +185,7 @@ test(
         const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
         const snapshot = createGroupStateRouteSnapshot('room-1', ['alice', 'bob']);
         const runtime = createGroupStateRouteTestRuntime({
-            processGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
+            writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, snapshot)
         });
 
         const responses = [
@@ -243,7 +243,7 @@ async function verifyGroupGovernanceRoutes(): Promise<void> {
     const { app } = createRejectingGroupStateRouteTestRuntime({
         session: createLiveGroupStateRouteAuthSession('alice'),
         groupService: {},
-        processGroupAppInbox: (_authority, input) => {
+        writeGroupAppInbox: (_authority, input) => {
             enqueued.push(input);
             return Promise.resolve(toGroupStateWritten(snapshot));
         }

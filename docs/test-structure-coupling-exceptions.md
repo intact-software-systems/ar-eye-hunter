@@ -606,21 +606,6 @@ moved or changed test.
       }
     },
     {
-      "id": "alm-outbound-control-conflict-single-write",
-      "domain": "ALM outbound control admission conflict retention",
-      "owner": "Rallar shared maintainers",
-      "summary": "A control admission that loses its conditional write spends one backend attempt and retains replayable admit-control work instead of retrying inside the owner. Executable assertion: “answers pending-control for a backend conflict without an inner retry”.",
-      "semanticCoverage": "packages/tests/shared/alm/al-outbound-control-admission.test.ts#answers pending-control for a backend conflict without an inner retry",
-      "coverageRelation": "The test drives the real control owner over an in-memory admission backend whose write raises the typed conflict, then decodes the work row the owner retained through its queue port.",
-      "interactionRequirement": {
-        "interactionKind": "count",
-        "ownedPort": "ALAdmissionWorkBackend.write called by ALOutboundControlAdmission.admit",
-        "observableEffect": "Each write submits one conditional control-history commit to the authoritative admission backend.",
-        "requiredConstraint": "One admit call spends exactly one backend write; a lost conditional write becomes retained admit-control work rather than an inner retry.",
-        "failureRationale": "The pending-control answer and the retained row are produced identically by an owner that silently retried its write first, so only the count excludes a hidden inner retry that would re-apply an accepted control under a stale fence."
-      }
-    },
-    {
       "id": "alm-outbound-control-write-free-no-batch",
       "domain": "ALM outbound control admission work wake",
       "owner": "Rallar shared maintainers",
@@ -875,6 +860,100 @@ moved or changed test.
         "observableEffect": "Each match end reaches the room as one at-least-once output with one logical receipt.",
         "requiredConstraint": "Exactly one match-end publication occurs for one active-to-complete transition of a match.",
         "failureRationale": "A repeated publication would ask every frozen recipient for a second receipt of the same end and replace the tracked match delivery with a duplicate."
+      }
+    },
+    {
+      "id": "ar-arena-pose-frame-per-accepted-intent",
+      "sharedCoverageGroup": "ar-arena-pose-frame-publication-port",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "The director publishes one live pose frame for each accepted pose intent, holding every recent accepted pose. Executable assertion: “publishes one live pose frame per accepted pose intent, and no pose event”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#publishes one live pose frame per accepted pose intent, and no pose event",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handlers and observes the named external port, which carries the only copy of the director's pose record that leaves the director.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match publishLive",
+        "observableEffect": "Every room member receives the director's pose frame on the live channel after each accepted pose intent, with each recent player's latest pose.",
+        "requiredConstraint": "Exactly one live pose frame is handed to the match per accepted pose intent, and it holds every pose accepted inside the frame window.",
+        "failureRationale": "A missing frame leaves remote players frozen until the next intent, and an extra frame spends the director's own send budget that the live channel is sized against."
+      }
+    },
+    {
+      "id": "ar-arena-pose-frame-no-pose-event",
+      "sharedCoverageGroup": "ar-arena-pose-frame-publication-port",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "An accepted pose intent is never published as a director event; the live frame is the only director pose path. Executable assertion: “publishes one live pose frame per accepted pose intent, and no pose event”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#publishes one live pose frame per accepted pose intent, and no pose event",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handlers and observes the named external port, which carries the only copy of the director's pose record that leaves the director.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game match publishEvent",
+        "observableEffect": "No reliable director event carrying a pose reaches the room when the director accepts a pose intent.",
+        "requiredConstraint": "No event publication occurs for an accepted pose intent.",
+        "failureRationale": "A per-pose reliable event would bring back the retired per-pose send that the frame replaced, asking every recipient for a receipt per pose and exhausting the director's send budget."
+      }
+    },
+    {
+      "id": "ar-arena-pose-frame-keeps-newer-pose",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A late, older pose intent does not displace a newer accepted pose in the director's next frame. Executable assertion: “keeps the newer pose in the frame when an older pose intent arrives late”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#keeps the newer pose in the frame when an older pose intent arrives late",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handlers and observes the named external port, which carries the only copy of the director's pose record that leaves the director.",
+      "interactionRequirement": {
+        "interactionKind": "order",
+        "ownedPort": "Rallar Game match publishLive",
+        "observableEffect": "The latest frame the room receives carries the player's newest pose, whatever order the intents arrived in.",
+        "requiredConstraint": "The last live frame published after an older intent still holds the newer accepted seq for that player.",
+        "failureRationale": "A frame that regressed to the older pose would move every remote view of that player backwards; receivers skip it only because their held seq is newer, so a late joiner would show the stale pose."
+      }
+    },
+    {
+      "id": "ar-arena-pose-frame-restarted-seq",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "A restarted pose seq replaces a recorded pose that has left the frame window, so the next frame carries it. Executable assertion: “puts a restarted pose seq in the next frame once the higher recorded pose is older than the frame window”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#puts a restarted pose seq in the next frame once the higher recorded pose is older than the frame window",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handlers and observes the named external port, which carries the only copy of the director's pose record that leaves the director.",
+      "interactionRequirement": {
+        "interactionKind": "order",
+        "ownedPort": "Rallar Game match publishLive",
+        "observableEffect": "After a player's seq restarts, the room's next frame carries the player's restarted pose rather than nothing.",
+        "requiredConstraint": "The last live frame published after the restarted intent holds the restarted seq once the higher recorded pose is older than the frame window.",
+        "failureRationale": "If the old higher seq kept its record, a player who restarted would vanish from every frame for the rest of the match."
+      }
+    },
+    {
+      "id": "ar-arena-accepted-shot-event",
+      "sharedCoverageGroup": "ar-arena-accepted-shot-publication-port",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "The director publishes an accepted shot as exactly one director event. Executable assertion: “still publishes an accepted shot as a director event, not on the live channel”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#still publishes an accepted shot as a director event, not on the live channel",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handler and observes the named external port; the director's local state does not show which port carried the shot.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Rallar Game match publishEvent",
+        "observableEffect": "Every room member receives the accepted shot once as a reliable director event.",
+        "requiredConstraint": "Exactly one event publication carrying the shot occurs for one accepted shot intent.",
+        "failureRationale": "A shot is a discrete outcome that must arrive reliably once; a lost or repeated shot event changes hits and scores on the receivers."
+      }
+    },
+    {
+      "id": "ar-arena-accepted-shot-not-live",
+      "sharedCoverageGroup": "ar-arena-accepted-shot-publication-port",
+      "domain": "AR Eye Hunter director pose frames",
+      "owner": "AR Eye Hunter maintainers",
+      "summary": "An accepted shot never goes out on the live channel. Executable assertion: “still publishes an accepted shot as a director event, not on the live channel”.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#still publishes an accepted shot as a director event, not on the live channel",
+      "coverageRelation": "The assertion operates the real arena hook through the match config's intent handler and observes the named external port; the director's local state does not show which port carried the shot.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Rallar Game match publishLive",
+        "observableEffect": "No live frame reaches the room because of an accepted shot.",
+        "requiredConstraint": "No live publication occurs for an accepted shot intent.",
+        "failureRationale": "The live channel keeps only the newest message and may drop it, so a shot sent there could be lost silently, and receivers accept only pose frames on it."
       }
     },
     {
@@ -2242,8 +2321,8 @@ moved or changed test.
       "domain": "RTC topology replay live delivery",
       "owner": "Rallar server maintainers",
       "summary": "A corrupt delivery-log entry sends nothing: corruption propagates to the replay consumer without reaching the socket. Executable assertion: “propagates corruption for a missing unexpired durable reference”.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#propagates corruption for a missing unexpired durable reference",
-      "coverageRelation": "The named assertion executes the replay entry handler on a corrupt entry and observes the owned live-send port; the absence of a send is the constraint that invalid history never reaches members.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#propagates corruption for a missing unexpired durable reference",
+      "coverageRelation": "The named assertion executes the replay entry step on a corrupt entry and observes the owned live-send port; the absence of a send is the constraint that invalid history never reaches members.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "WS queue-box live sender (sendToTargetsWithResult)",
@@ -2257,8 +2336,8 @@ moved or changed test.
       "domain": "Server canonical queue and replay admission",
       "owner": "Rallar server maintainers",
       "summary": "A publication missing its final durable page rejects as corruption before any page reaches the sender. Executable assertion: “rejects a missing final durable page before sending any part of the publication”.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#rejects a missing final durable page before sending any part of the publication",
-      "coverageRelation": "The test removes the final persisted page from a multi-page publication, calls the real handler and checks the owned send port remained empty. This differs from the existing missing-whole-reference test by catching streaming before complete-page validation.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#rejects a missing final durable page before sending any part of the publication",
+      "coverageRelation": "The test removes the final persisted page from a multi-page publication, calls the real entry step and checks the owned send port remained empty. This differs from the existing missing-whole-reference test by catching streaming before complete-page validation.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "RtcTopologyReplayLiveSender.sendToTargetsWithResult",
@@ -2271,15 +2350,15 @@ moved or changed test.
       "id": "rtc-topology-replay-single-live-send",
       "domain": "RTC topology replay live delivery",
       "owner": "Rallar server maintainers",
-      "summary": "One handler invocation for the current single-page publication sends its immutable durable outbox message once. Executable assertion: “delivers the exact immutable outbox message when the publication is current”.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#delivers the exact immutable outbox message when the publication is current",
-      "coverageRelation": "The named assertion invokes the real replay handler once with a current single-page publication and observes its owned live-send port. The count requires delivery without duplicate submission within this handler attempt; it does not constrain multi-page publications or later retry attempts.",
+      "summary": "One entry step replay for the current single-page publication sends its immutable durable outbox message once. Executable assertion: “delivers the exact immutable outbox message when the publication is current”.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#delivers the exact immutable outbox message when the publication is current",
+      "coverageRelation": "The named assertion invokes the real replay entry step once with a current single-page publication and observes its owned live-send port. The count requires delivery without duplicate submission within this entry step replay; it does not constrain multi-page publications or later retry attempts.",
       "interactionRequirement": {
         "interactionKind": "count",
         "ownedPort": "WS queue-box live sender (sendToTargetsWithResult)",
-        "observableEffect": "The single-page fixture produces one live sender invocation carrying the immutable durable outbox message during this handler attempt.",
-        "requiredConstraint": "Exactly one live send in this invocation for this single-page publication. Multi-page publications send their required pages, and later handler retries may resend.",
-        "failureRationale": "Zero sends would silently omit the current page while reporting delivery; duplicate submission within the same successful handler attempt would emit redundant live traffic. This assertion makes no exactly-once or at-most-once delivery claim across retries."
+        "observableEffect": "The single-page fixture produces one live sender invocation carrying the immutable durable outbox message during this entry step replay.",
+        "requiredConstraint": "Exactly one live send in this invocation for this single-page publication. Multi-page publications send their required pages, and later entry step retries may resend.",
+        "failureRationale": "Zero sends would silently omit the current page while reporting delivery; duplicate submission within the same successful entry step replay would emit redundant live traffic. This assertion makes no exactly-once or at-most-once delivery claim across retries."
       }
     },
     {
@@ -2287,7 +2366,7 @@ moved or changed test.
       "domain": "RTC topology replay live delivery",
       "owner": "Rallar server maintainers",
       "summary": "A later page failure ends this replay send attempt and returns send-failed without further page sends.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#does not advance the replay predecessor when a later page send fails",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#does not advance the replay predecessor when a later page send fails",
       "coverageRelation": "The owned sender succeeds once then refuses the next page; exactly two calls together with send-failed proves no subsequent page escaped after refusal.",
       "interactionRequirement": {
         "interactionKind": "count",
@@ -2302,8 +2381,8 @@ moved or changed test.
       "domain": "RTC topology replay live delivery",
       "owner": "Rallar server maintainers",
       "summary": "An expired delivery-log entry sends nothing: a retention gap is a typed result the consumer handles, never a stale delivery. Executable assertion: “returns a typed retention gap without attempting a send”.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#returns a typed retention gap without attempting a send",
-      "coverageRelation": "The named assertion executes the replay entry handler on an expired entry and observes the owned live-send port; the absence of a send is the constraint that expired history never reaches members.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#returns a typed retention gap without attempting a send",
+      "coverageRelation": "The named assertion executes the replay entry step on an expired entry and observes the owned live-send port; the absence of a send is the constraint that expired history never reaches members.",
       "interactionRequirement": {
         "interactionKind": "absence",
         "ownedPort": "WS queue-box live sender (sendToTargetsWithResult)",
@@ -4631,7 +4710,7 @@ moved or changed test.
       "coverageRelation": "The test claims ten pending connects of one group as one page through the real worker on PGlite, proves ten committed deltas, and counts the summary computation across the page's expansions and their validation.",
       "interactionRequirement": {
         "interactionKind": "count",
-        "ownedPort": "computeGroupPresenceSummary within GroupPresenceSummaryWork.processReservedEntry for one claimed page",
+        "ownedPort": "computeGroupPresenceSummary within GroupPresenceSummaryWork.writeReservedEntry for one claimed page",
         "observableEffect": "API main-thread CPU on every presence-summary claim: recomputing the summary and snapshot per expansion and again per validation made a page of N rows cost O(N squared) in member assembly.",
         "requiredConstraint": "Exactly two summary computations per page, one computing the shared state and one checking it, independent of the page's row count.",
         "failureRationale": "Recomputing the shared state per expansion yields the same deltas and summary, so only the call count distinguishes the per-page computation from the per-row one."
@@ -4967,21 +5046,6 @@ moved or changed test.
         "observableEffect": "The engine schedules its next pass at the readiness the stage last handed it, or falls back to its idle ceiling once that readiness is cleared.",
         "requiredConstraint": "The last wakeAt of each pass names the minimum next opportunity over the stage's lanes, and undefined once no lane is scheduled.",
         "failureRationale": "The engine keeps task readiness privately, and readLane already reports the right next opportunity per lane, so only the last readiness handed to the port shows a stage that computed its schedule but stalled a lane until the idle ceiling or kept an idle engine waking."
-      }
-    },
-    {
-      "id": "alm-publication-stage-absorbs-submit-failure",
-      "domain": "ALM outbound publication stage failure ownership",
-      "owner": "Rallar shared maintainers",
-      "summary": "A submit port that rejects settles each value of that opportunity as an admission failure and is never rethrown into the session engine as a task failure.",
-      "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#settles each selected value failed when submit throws and keeps the engine task healthy",
-      "coverageRelation": "The test stages one value against a submit that rejects, runs a real engine pass, reads the admission failed settlement of that value, and observes the engine's task failure reporter.",
-      "interactionRequirement": {
-        "interactionKind": "absence",
-        "ownedPort": "InboxOutboxEngine.Dependencies reportTaskFailure for the al-outbound-publication-stage task",
-        "observableEffect": "A rejected runnable is reported once as an owned task failure, which production logs as a failed queue task.",
-        "requiredConstraint": "No task failure is reported for an opportunity whose submit rejected, because the stage already settled each selected value.",
-        "failureRationale": "A stage that settled each value and then rethrew would still produce the expected admission failed settlement; only the absent reporter call shows the failure stayed with the stage."
       }
     },
     {
@@ -6866,6 +6930,72 @@ moved or changed test.
       "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#fences replaced reports and releases delivery listeners on replacement and network end"
     },
     {
+      "id": "test-structure-coupling-b678d117d52d9872",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-pose-frame-per-accepted-intent",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The live port's call list is the only witness that each accepted intent produced one frame holding both recent poses; the arena snapshot shows the poses but not what left the director.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#publishes one live pose frame per accepted pose intent, and no pose event"
+    },
+    {
+      "id": "test-structure-coupling-f9ab25b90585e09d",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-pose-frame-no-pose-event",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The unused event port proves the retired per-pose event is gone, which neither the frame nor the arena state can show.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#publishes one live pose frame per accepted pose intent, and no pose event"
+    },
+    {
+      "id": "test-structure-coupling-a172eeb2a836a55f",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-pose-frame-keeps-newer-pose",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The latest live call carries the director's private pose record, the only place the newer seq surviving a late intent is visible.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#keeps the newer pose in the frame when an older pose intent arrives late"
+    },
+    {
+      "id": "test-structure-coupling-1f01eae5616db5b2",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-pose-frame-restarted-seq",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The latest live call carries the director's private pose record, the only place a restarted seq replacing an expired record is visible.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#puts a restarted pose seq in the next frame once the higher recorded pose is older than the frame window"
+    },
+    {
+      "id": "test-structure-coupling-19d76755cc254a68",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-accepted-shot-event",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The event port's call list proves the accepted shot left the director once and reliably, which the director's own arena state cannot show.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#still publishes an accepted shot as a director event, not on the live channel"
+    },
+    {
+      "id": "test-structure-coupling-d00eb9612276ab42",
+      "path": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "ar-arena-accepted-shot-not-live",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "AR Eye Hunter maintainers",
+      "rationale": "The unused live port proves the shot was not also sent on the lossy live channel, which no state on the director shows.",
+      "semanticCoverage": "packages/tests/ar-eye-hunter-v1/arena-director-delivery.test.ts#still publishes an accepted shot as a director event, not on the live channel"
+    },
+    {
       "id": "test-structure-coupling-03187bba1898faa6",
       "path": "packages/tests/ar-eye-hunter-v1/arena-game-realtime.test.ts",
       "kind": "mock-invocation-count-or-order",
@@ -8648,59 +8778,59 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.test.ts#does not dispatch an expired notice for a later incarnation at the same physical key"
     },
     {
-      "id": "test-structure-coupling-3eb669e36287726d",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-08b531278f164122",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-missing-page-no-send",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
-      "rationale": "The test removes the final persisted page from a multi-page publication, calls the real handler and checks the owned send port remained empty. This differs from the existing missing-whole-reference test by catching streaming before complete-page validation.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#rejects a missing final durable page before sending any part of the publication"
+      "rationale": "The test removes the final persisted page from a multi-page publication, calls the real entry step and checks the owned send port remained empty. This differs from the existing missing-whole-reference test by catching streaming before complete-page validation.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#rejects a missing final durable page before sending any part of the publication"
     },
     {
-      "id": "test-structure-coupling-5b530e925eb450cb",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-b17c2e884a3ad557",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-single-live-send",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
-      "rationale": "This count observes the owned live sender during one handler invocation for the single-page fixture. It excludes omitted or duplicate submission within this successful attempt, without restricting multi-page publications or subsequent retries.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#delivers the exact immutable outbox message when the publication is current"
+      "rationale": "This count observes the owned live sender during one entry step replay for the single-page fixture. It excludes omitted or duplicate submission within this successful attempt, without restricting multi-page publications or subsequent retries.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#delivers the exact immutable outbox message when the publication is current"
     },
     {
-      "id": "test-structure-coupling-7694279a835a985d",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-60b796d1e27d8c16",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-corruption-suppressed-send",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
       "rationale": "The send-absence assertion directly proves that corruption for a missing durable reference propagates without any live delivery.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#propagates corruption for a missing unexpired durable reference"
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#propagates corruption for a missing unexpired durable reference"
     },
     {
-      "id": "test-structure-coupling-dcca6b53e9abe70a",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-b72a3463a2d8fd19",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-stop-after-page-failure",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
       "rationale": "The owned sender succeeds once then refuses the next page; exactly two calls together with send-failed proves no subsequent page escaped after refusal.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#does not advance the replay predecessor when a later page send fails"
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#does not advance the replay predecessor when a later page send fails"
     },
     {
-      "id": "test-structure-coupling-f34d70bf4a6739c1",
-      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts",
+      "id": "test-structure-coupling-adaf0767a0fffaff",
+      "path": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "rtc-topology-replay-suppressed-send",
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Rallar server maintainers",
       "rationale": "The send-absence assertion directly proves that an expired entry resolves to a typed retention gap without any live delivery.",
-      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-handler.test.ts#returns a typed retention gap without attempting a send"
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-entry-step.test.ts#returns a typed retention gap without attempting a send"
     },
     {
       "id": "test-structure-coupling-2d06815d8f4515a0",
@@ -9625,17 +9755,6 @@ moved or changed test.
       "owner": "Rallar shared maintainers",
       "rationale": "The absent reservation is the only witness that a write-free control started no batch; the queue contents and the admission result are identical either way.",
       "semanticCoverage": "packages/tests/shared/alm/al-outbound-control-admission.test.ts#starts a work batch only for a control admission that wrote"
-    },
-    {
-      "id": "test-structure-coupling-d58f46e97b581e00",
-      "path": "packages/tests/shared/alm/al-outbound-control-admission.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "alm-outbound-control-conflict-single-write",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Rallar shared maintainers",
-      "rationale": "The single write invocation is what forbids an inner optimistic retry; the pending-control answer and the retained work row both hold either way.",
-      "semanticCoverage": "packages/tests/shared/alm/al-outbound-control-admission.test.ts#answers pending-control for a backend conflict without an inner retry"
     },
     {
       "id": "test-structure-coupling-1dca6ab0819a3459",
@@ -11825,17 +11944,6 @@ moved or changed test.
       "owner": "Rallar shared maintainers",
       "rationale": "With every lane idle the stage must clear its engine readiness with undefined, the D470 rule that an idle stage asks the engine for no pacing work.",
       "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#wakes the engine at the earliest next opportunity and not at all once every lane is idle"
-    },
-    {
-      "id": "test-structure-coupling-43b0cad5b4b1283b",
-      "path": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts",
-      "kind": "mock-invocation-count-or-order",
-      "contract": "alm-publication-stage-absorbs-submit-failure",
-      "disposition": "durable-boundary",
-      "boundary": "interaction",
-      "owner": "Rallar shared maintainers",
-      "rationale": "The absent task failure report is the witness that the rejected submit stayed with the stage after it settled the value failed.",
-      "semanticCoverage": "packages/tests/shared/alm/outbound/publication/al-outbound-publication-stage.test.ts#settles each selected value failed when submit throws and keeps the engine task healthy"
     },
     {
       "id": "test-structure-coupling-ff2b94d5e880ebcb",

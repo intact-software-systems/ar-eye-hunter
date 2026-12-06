@@ -88,7 +88,9 @@ function toReceiptExhausted(exhaustion: ALDeliveryReceiptExhaustion): ALDelivery
         atMs: AT_MS,
         mode: 'receiver',
         confirmedPeerIds: ['b'],
-        unconfirmedPeerIds: ['c'],
+        ...(exhaustion.cause === 'hop-refused'
+            ? { refusedPeerIds: exhaustion.refusals.map((refusal) => refusal.peerId), unconfirmedPeerIds: [] }
+            : { refusedPeerIds: [], unconfirmedPeerIds: ['c'] }),
         outsideAudiencePeerIds: [],
         ...exhaustion,
         detail: 'The receipt ended.',
@@ -258,14 +260,30 @@ const FAILURE_CASES: readonly FailureCase[] = [
         meaning: 'a tracked hop that refused the message for good',
         settlements: [
             ADMITTED,
-            toReceiptExhausted({ cause: 'hop-refused', hopPeerId: 'relay-1', nackReason: 'stale' })
+            toReceiptExhausted({ cause: 'hop-refused', refusals: [{ peerId: 'relay-1', reason: 'stale' }] })
         ],
         state: 'failed',
         failure: {
             kind: 'receipt-exhausted',
             cause: 'hop-refused',
-            hopPeerId: 'relay-1',
-            nackReason: 'stale'
+            refusals: [{ peerId: 'relay-1', reason: 'stale' }]
+        },
+        reason: 'The receipt ended.'
+    },
+    {
+        meaning: 'two recipients that refused the message for good, each named in the order admitted',
+        settlements: [
+            ADMITTED,
+            toReceiptExhausted({
+                cause: 'hop-refused',
+                refusals: [{ peerId: 'c', reason: 'expired' }, { peerId: 'd', reason: 'membership-fenced' }]
+            })
+        ],
+        state: 'failed',
+        failure: {
+            kind: 'receipt-exhausted',
+            cause: 'hop-refused',
+            refusals: [{ peerId: 'c', reason: 'expired' }, { peerId: 'd', reason: 'membership-fenced' }]
         },
         reason: 'The receipt ended.'
     },

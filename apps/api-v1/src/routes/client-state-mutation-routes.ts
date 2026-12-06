@@ -40,7 +40,7 @@ const CLIENT_PRINCIPAL_PATH = '/api/state/apps/:applicationId/workspaces/:worksp
 const CLIENT_INSTANCE_PATH = `${CLIENT_PRINCIPAL_PATH}/instances/:clientInstanceId`;
 const CLIENT_SESSION_PATH = `${CLIENT_INSTANCE_PATH}/sessions/:sessionId`;
 
-export type ProcessClientAppInbox = (
+export type WriteClientAppInbox = (
     enqueue: AppInboxEnqueueInput,
     authority: IssuedAuthSession
 ) => Promise<Either<AppInboxFailure, ClientStateWritten>>;
@@ -54,7 +54,7 @@ export interface ClientStateMutationRouteDependencies {
     readonly hydrateStateSyncSnapshotCaches: (
         input: StateSyncCacheHydrationInput
     ) => Promise<StateSyncCacheHydrationResult>;
-    readonly processClientAppInbox: ProcessClientAppInbox;
+    readonly writeClientAppInbox: WriteClientAppInbox;
 }
 
 export function registerClientStateMutationRoutes(
@@ -63,27 +63,27 @@ export function registerClientStateMutationRoutes(
 ): void {
     app.put(
         `${CLIENT_PRINCIPAL_PATH}/principal/requests/:requestId`,
-        (context) => handleClientPrincipalUpsert(context, dependencies)
+        (context) => writeClientPrincipalUpsert(context, dependencies)
     );
     app.put(
         `${CLIENT_INSTANCE_PATH}/requests/:requestId`,
-        (context) => handleClientInstanceUpsert(context, dependencies)
+        (context) => writeClientInstanceUpsert(context, dependencies)
     );
     app.put(
         `${CLIENT_SESSION_PATH}/requests/:requestId`,
-        (context) => handleClientSessionConnect(context, dependencies)
+        (context) => writeClientSessionConnect(context, dependencies)
     );
     app.post(
         `${CLIENT_SESSION_PATH}/heartbeat/requests/:requestId`,
-        (context) => handleClientSessionHeartbeat(context, dependencies)
+        (context) => writeClientSessionHeartbeat(context, dependencies)
     );
     app.post(
         `${CLIENT_SESSION_PATH}/disconnect/requests/:requestId`,
-        (context) => handleClientSessionDisconnect(context, dependencies)
+        (context) => writeClientSessionDisconnect(context, dependencies)
     );
 }
 
-async function handleClientPrincipalUpsert(
+async function writeClientPrincipalUpsert(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {
@@ -95,7 +95,7 @@ async function handleClientPrincipalUpsert(
         const requestBody = await readRequestWithRequestId(context);
         validateClientMutationRequest('upsertPrincipal', requestBody);
         const request = withActor(requestBody, authSession);
-        return await processClientMutation(
+        return await writeClientRouteMutation(
             context,
             {
                 dependencies,
@@ -127,7 +127,7 @@ async function handleClientPrincipalUpsert(
     }
 }
 
-async function handleClientInstanceUpsert(
+async function writeClientInstanceUpsert(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {
@@ -140,7 +140,7 @@ async function handleClientInstanceUpsert(
         const requestBody = await readRequestWithRequestId(context);
         validateClientMutationRequest('upsertInstance', requestBody);
         const request = withActor(requestBody, authSession);
-        return await processClientMutation(
+        return await writeClientRouteMutation(
             context,
             {
                 dependencies,
@@ -177,7 +177,7 @@ async function handleClientInstanceUpsert(
     }
 }
 
-async function handleClientSessionConnect(
+async function writeClientSessionConnect(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {
@@ -189,7 +189,7 @@ async function handleClientSessionConnect(
         const requestBody = await readRequestWithRequestId(context);
         validateClientMutationRequest('connectSession', requestBody);
         const request = withActor(requestBody, authSession);
-        return await processClientMutation(
+        return await writeClientRouteMutation(
             context,
             {
                 dependencies,
@@ -211,7 +211,7 @@ async function handleClientSessionConnect(
     }
 }
 
-async function handleClientSessionHeartbeat(
+async function writeClientSessionHeartbeat(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {
@@ -223,7 +223,7 @@ async function handleClientSessionHeartbeat(
         const requestBody = await readRequestWithRequestId(context);
         validateClientMutationRequest('heartbeatSession', requestBody);
         const request = withActor(requestBody, authSession);
-        return await processClientMutation(
+        return await writeClientRouteMutation(
             context,
             {
                 dependencies,
@@ -245,7 +245,7 @@ async function handleClientSessionHeartbeat(
     }
 }
 
-async function handleClientSessionDisconnect(
+async function writeClientSessionDisconnect(
     context: Context,
     dependencies: ClientStateMutationRouteDependencies
 ): Promise<Response> {
@@ -257,7 +257,7 @@ async function handleClientSessionDisconnect(
         const requestBody = await readRequestWithRequestId(context);
         validateClientMutationRequest('disconnectSession', requestBody);
         const request = withActor(requestBody, authSession);
-        return await processClientMutation(
+        return await writeClientRouteMutation(
             context,
             {
                 dependencies,
@@ -348,17 +348,17 @@ function toClientSessionCommandLabel(type: ClientSessionAppInboxType): string {
             return 'Client session disconnect AppInbox command';
     }
 }
-interface ProcessClientMutationInput {
+interface WriteClientRouteMutationInput {
     readonly dependencies: ClientStateMutationRouteDependencies;
     readonly authority: IssuedAuthSession;
     readonly enqueue: AppInboxEnqueue;
 }
 
-async function processClientMutation(
+async function writeClientRouteMutation(
     context: Context,
-    input: ProcessClientMutationInput
+    input: WriteClientRouteMutationInput
 ): Promise<Response> {
-    const result = await input.dependencies.processClientAppInbox(
+    const result = await input.dependencies.writeClientAppInbox(
         { ...input.enqueue, traceId: readApiRequestTraceId(context) },
         input.authority
     );

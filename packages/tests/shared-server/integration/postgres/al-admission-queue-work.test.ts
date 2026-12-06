@@ -20,7 +20,10 @@ import {
     type ALOutboundEffectSnapshot
 } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundCanonicalKey, toALOutboundIdentityKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
-import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import {
+    ALOutboundMessageRuntime,
+    type ALOutboundRuntimeStores
+} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     decodeALOutboundTransportMessage,
     toALOutboundTransportMessage,
@@ -28,9 +31,8 @@ import {
 } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch, type ALOutboundComputedDto } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
-import { createDefaultALOutboundMessageRuntime } from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+import { createDefaultALOutboundRuntimeResources } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALWorkClaim, ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
-import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import {
     createDefaultResourceInboxDequeuer,
     NonRetryableException,
@@ -46,6 +48,7 @@ import {
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
+import { createOutboundTestDequeueDependencies } from '../../../shared/alm/create-outbound-test-dequeue-dependencies.ts';
 import { peekOutboundWorkReadyAt } from '../../../shared/alm/outbound-runtime-test-fixture.ts';
 import {
     createRuntimeStatePostgresSql,
@@ -287,7 +290,7 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
             .toEqual(new Map());
         expect(
             await other.workQueue.reserveRetryExhaustionFinalizations(types, {
-                processingAttempts: 20,
+                maxAttempts: 20,
                 maxToReserve: 1,
                 staleAfterMs: 0
             })
@@ -344,7 +347,8 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
         expect(accepted).toEqual(['captured immutable facts']);
     });
 
-    postgresIt('rejects a cross-sender decision computed before another connection fills its shared slot', async () => {
+    // A latest-wins row is keyed by its sender (ruled 2026-12-02), so the slot two connections share is one sender's.
+    postgresIt('rejects a sender\'s stale decision computed before another connection fills its shared slot', async () => {
         const { backend, other, entry, ownedKeys } = await createStorage();
         const settings = {
             nowMs: Date.now,
@@ -364,7 +368,7 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
             backend: other
         });
         const older = createSupersedingMessage('sender-a', 1);
-        const newer = createSupersedingMessage('sender-b', 2);
+        const newer = createSupersedingMessage('sender-a', 2);
         const oldDecision = await readSupersedenceDecision({ store: first, message: older, nowMs: Date.now });
         const newDecision = await readSupersedenceDecision({ store: second, message: newer, nowMs: Date.now });
         ownedKeys.push(
@@ -416,7 +420,7 @@ describe('Postgres atomic AL admission and QueueBox work', () => {
         const observed = await backend.workQueue.getItem(entry.key);
         const observedUnrelated = await backend.workQueue.getItem(unrelated.key);
         const finalized = await other.workQueue.reserveRetryExhaustionFinalizations(new Set([entry.typeId]), {
-            processingAttempts: 20,
+            maxAttempts: 20,
             maxToReserve: 2,
             staleAfterMs: 10_000
         });
@@ -591,15 +595,21 @@ function createOutboundWork(stores: ALOutboundRuntimeStores<ALOutboundTransportM
 async function runOutboundWorkBatch(
     stores: ALOutboundRuntimeStores<ALOutboundTransportMessage>
 ): Promise<void> {
-    const runtime = createDefaultALOutboundMessageRuntime({
+    const planOutgoingMessage: ALOutboundMessageRuntime.Dependencies<ALOutboundTransportMessage>['planOutgoingMessage'] = (
+        msg
+    ) => ({ msg, dropReasonCode: undefined, lane: 'volatile', preparedMessages: [] });
+    const runtime = new ALOutboundMessageRuntime({
+        ...createDefaultALOutboundRuntimeResources({
+            stores,
+            decodePrepared: decodeALOutboundTransportMessage
+        }),
+        ...createOutboundTestDequeueDependencies(planOutgoingMessage),
         carrier: 'ws',
         recipientAuthentication: { kind: 'carrier' },
-        stores,
-        outbox: new InMemoryQueueBox(new Map()),
         decodePreparedMessage: decodeALOutboundTransportMessage,
         toOutboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'outbox', Temporal.Now.instant()),
         readMessageFromEntry: (entry) => decodePersistedALMessage(entry.resource),
-        planOutgoingMessage: (msg) => ({ msg, dropReasonCode: undefined, lane: 'volatile', preparedMessages: [] }),
+        planOutgoingMessage,
         sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true })
     });
     try {

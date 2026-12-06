@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { NO_DECLARATIONS } from '../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import { FULL_STACK_CONTROL_WS_URL, FULL_STACK_SPA_ORIGIN } from './full-stack-helpers.ts';
 
 type BrowserAuthSession = Readonly<{
@@ -45,7 +46,8 @@ test.describe('rallar-black-box agent tab session tickets', () => {
                             createWs: `${API_BASE_URL}/api/ws`
                         },
                         serverPeerId: 'server',
-                        rtcReplacedLayoutOverlapMs: 15_000
+                        rtcReplacedLayoutOverlapMs: 15_000,
+                        wsTopicPolicy: NO_DECLARATIONS
                     }
                 });
                 return;

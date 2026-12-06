@@ -25,7 +25,7 @@ import {
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { DEFAULT_RESOURCE_INBOX_RETRY_HORIZON_MS, RESOURCE_INBOX_RETRY_PROCESSING_MARGIN_MS } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
+import { DEFAULT_RESOURCE_INBOX_RETRY_HORIZON_MS, RESOURCE_INBOX_RETRY_EXPIRY_MARGIN_MS } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../app-inbox/test-support/test-app-inbox-finished-retention.ts';
 
@@ -55,7 +55,7 @@ describe('CRDT append and administration result invariants', () => {
         expect(command.commandId).toBe('semantic-update');
         expect(command).toMatchObject({ deliveryId: 'transport-delivery-1' });
         expect(command.expireAtEpochMs).toBe(
-            capturedAtEpochMs + DEFAULT_RESOURCE_INBOX_RETRY_HORIZON_MS + RESOURCE_INBOX_RETRY_PROCESSING_MARGIN_MS
+            capturedAtEpochMs + DEFAULT_RESOURCE_INBOX_RETRY_HORIZON_MS + RESOURCE_INBOX_RETRY_EXPIRY_MARGIN_MS
         );
     });
 

@@ -80,7 +80,7 @@ export type ResourceInboxFairnessReservationInput =
 export interface ResourceInboxFinalizationReservationOptions {
     /** Absent permits every topic; an empty set permits none. */
     readonly allowedTopicIds?: ReadonlySet<string>;
-    readonly processingAttempts: number;
+    readonly maxAttempts: number;
     readonly maxToReserve: number;
     readonly staleAfterMs: number;
 }
@@ -308,8 +308,8 @@ export function toSaturatedResourceInboxFairnessScanBudget(
 export function toResourceInboxFinalizationReservationOptions(
     input: ResourceInboxFinalizationReservationOptions
 ): ResourceInboxFinalizationReservationOptions {
-    if (!Number.isSafeInteger(input.processingAttempts) || input.processingAttempts < 1) {
-        throw new Error('processingAttempts must be a positive safe integer');
+    if (!Number.isSafeInteger(input.maxAttempts) || input.maxAttempts < 1) {
+        throw new Error('maxAttempts must be a positive safe integer');
     }
     if (!Number.isSafeInteger(input.maxToReserve) || input.maxToReserve < 0) {
         throw new Error('maxToReserve must be a non-negative safe integer');
@@ -472,4 +472,11 @@ export interface QueueBoxResourceEntryRepository
      * the price of one contract.
      */
     readWorkPages(requests: readonly ResourceInboxWorkPage.Request[]): Promise<readonly ResourceInboxWorkPage[]>;
+
+    /**
+     * Whether the clock this queue's own expiry removes rows on has reached `expiryTs`, so a row expiring then may be
+     * gone while the caller's clock still reads it live. SQL answers from the database's clock, the one its expiry
+     * sweep deletes on, in one autocommit statement; the other stores answer from the clock they evict on.
+     */
+    readExpiryReached(expiryTs: Temporal.Instant): Promise<boolean>;
 }

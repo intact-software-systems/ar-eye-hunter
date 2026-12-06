@@ -8,6 +8,7 @@ import {
     type RallarGameMatchHandle,
     type RallarGameRallarFacade
 } from '@shared-web/game/mod.ts';
+import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { RtcDataChannelLaneConfig } from '@shared/services/web-rtc-connection-service.ts';
 
 import { GAME_PROTOCOL, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
@@ -17,6 +18,7 @@ import {
     GAME_DIRECTOR_TOPIC_ID,
     GAME_FX_LANE_ID,
     GAME_MOTION_LANE_ID,
+    type ArenaDirectorPoseFrame,
     type GameRealtimeMessage
 } from './arena-contracts.ts';
 
@@ -42,11 +44,20 @@ export const ARENA_RALLAR_GAME_DATA_CHANNEL_LANES: readonly RtcDataChannelLaneCo
     })
 ];
 
+/** One pose frame a tick: the newest replaces one not yet sent, and one frame leaves at a time. */
+export const ARENA_POSE_FRAME_PUBLICATION: ALPublicationPolicy = {
+    cadenceMs: 100,
+    retainNewest: 1,
+    drain: { messages: 1, bytes: 65_536 }
+};
+
 export type ArenaRallarGameMatchHandle = RallarGameMatchHandle<
     GameRealtimeMessage,
     GameRealtimeMessage,
     ArenaSnapshot,
-    GameRealtimeMessage
+    GameRealtimeMessage,
+    GameRealtimeMessage,
+    ArenaDirectorPoseFrame
 >;
 
 export interface ArenaRallarGameMatchConfig {
@@ -58,13 +69,21 @@ export interface ArenaRallarGameMatchConfig {
     readonly onIntent?: RallarGameEnvelopeHandler<GameRealtimeMessage>;
     readonly onSnapshot?: RallarGameEnvelopeHandler<ArenaSnapshot>;
     readonly onEvent?: RallarGameEnvelopeHandler<GameRealtimeMessage>;
+    readonly onLive?: RallarGameEnvelopeHandler<ArenaDirectorPoseFrame>;
     readonly onSyncRequest?: RallarGameEnvelopeHandler<object>;
 }
 
 export function createArenaRallarGameMatch(
     config: ArenaRallarGameMatchConfig
 ): ArenaRallarGameMatchHandle {
-    return createRallarGameMatch<GameRealtimeMessage, GameRealtimeMessage, ArenaSnapshot, GameRealtimeMessage>({
+    return createRallarGameMatch<
+        GameRealtimeMessage,
+        GameRealtimeMessage,
+        ArenaSnapshot,
+        GameRealtimeMessage,
+        GameRealtimeMessage,
+        ArenaDirectorPoseFrame
+    >({
         rallar: config.rallar,
         protocol: GAME_PROTOCOL,
         topicId: GAME_DIRECTOR_TOPIC_ID,
@@ -79,6 +98,8 @@ export function createArenaRallarGameMatch(
         onIntent: config.onIntent,
         onSnapshot: config.onSnapshot,
         onEvent: config.onEvent,
+        livePublication: ARENA_POSE_FRAME_PUBLICATION,
+        onLive: config.onLive,
         onSyncRequest: config.onSyncRequest
     });
 }

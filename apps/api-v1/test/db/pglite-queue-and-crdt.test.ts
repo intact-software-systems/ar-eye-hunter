@@ -317,7 +317,7 @@ test(
             assert.equal(locked.size, 1);
             assert.equal([...locked.values()][0].key.resourceId, 'active-1');
 
-            const reserved = await inbox.reservations.startProcessingEntity(active);
+            const reserved = await inbox.reservations.reserveEntry(active);
             assert.equal(reserved.right?.status, EntityStatus.RESERVED);
             assert.equal(reserved.right?.dequeueAudit.attempts, 1);
             assert.equal(await inbox.entries.writeIfAbsentOrMatch(active), 'matched');
@@ -380,8 +380,8 @@ test(
             });
             await inbox.entries.write(batchFirst);
             await inbox.entries.write(batchSecond);
-            const firstReservation = await inbox.reservations.startProcessingEntity(batchFirst);
-            const secondReservation = await inbox.reservations.startProcessingEntity(batchSecond);
+            const firstReservation = await inbox.reservations.reserveEntry(batchFirst);
+            const secondReservation = await inbox.reservations.reserveEntry(batchSecond);
             const firstReserved = firstReservation.right;
             const secondReserved = secondReservation.right;
             assert.ok(firstReserved);

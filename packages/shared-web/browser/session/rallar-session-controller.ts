@@ -25,13 +25,13 @@ import { SessionPublicationCrypto } from '@shared-web/browser/session/session-pu
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
 import type { ALInboundResyncRequired } from '@shared/alm/inbound/al-inbound-resync-required.ts';
+import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type { ALStorageEventSink } from '@shared/alm/storage/al-storage-event.ts';
 import type { ALVolatileSessionLimits } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
 import type { GroupPresencePublicationKey } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import type { RtcGrantedTopicReader } from '@shared/multicast/publication/rtc-granted-topic-reader.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import type { PublicationKeyStore } from '@shared/signature/publication-key-store.ts';
@@ -40,6 +40,7 @@ export interface CreateRallarSessionControllerOptions {
     readonly qosProvider: ALQosInputProvider;
     readonly readVolatileSessionLimits: () => ALVolatileSessionLimits;
     readonly readPublicationStageLimits: () => ALPublicationStageLimits;
+    readonly readOrderedTrackRateLimits: () => ALOrderedTrackRateLimits;
     readonly sessionDeliveries: BrowserSessionDeliveries;
     readonly onResyncRequired: (resync: ALInboundResyncRequired, storage: ALStorageEventSink) => void;
     readonly connectionRuntime: RallarConnectionRuntimePort;
@@ -52,7 +53,6 @@ export interface CreateRallarSessionControllerOptions {
     /** Where the pages of a session share its key pair. */
     readonly publicationKeyStore: PublicationKeyStore;
     readonly publicationVerifier: RtcPublicationProofVerifierPort;
-    readonly grantedTopics: RtcGrantedTopicReader;
     readonly topicSubscriptions: RtcTopicSubscriptionReader;
     readonly emitState: () => void;
     readonly closeDataScopes: (session: AuthSession) => Promise<void>;
@@ -93,6 +93,7 @@ export function createRallarSessionController(
         qosProvider: options.qosProvider,
         readVolatileSessionLimits: options.readVolatileSessionLimits,
         readPublicationStageLimits: options.readPublicationStageLimits,
+        readOrderedTrackRateLimits: options.readOrderedTrackRateLimits,
         sessionDeliveries: options.sessionDeliveries,
         onResyncRequired: options.onResyncRequired,
         connectionRuntime: options.connectionRuntime,
@@ -100,7 +101,6 @@ export function createRallarSessionController(
         lifecycle: options.lifecycle,
         publicationCrypto,
         publicationVerifier: options.publicationVerifier,
-        grantedTopics: options.grantedTopics,
         topicSubscriptions: options.topicSubscriptions,
         clearCurrentRoom: options.stateRuntime.clearCurrentRoom
     });

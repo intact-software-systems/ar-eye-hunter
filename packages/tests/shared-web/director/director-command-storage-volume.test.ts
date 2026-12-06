@@ -12,14 +12,13 @@ import type {
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { resolveALOutboundStoreDurability } from '@shared/al-contracts/al-policy.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
-import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import {
     createCountingIndexedDbOperationObserver,
     type IndexedDbOperationCounts
 } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { describe, expect, it, vi } from 'vitest';
 
-import { BrowserGrantedTopics } from '@shared-web/browser/messages/publication/browser-granted-topics.ts';
 import {
     createDefaultOutboundTestRuntime,
     createIndexedDbOutboundTestStores
@@ -58,7 +57,7 @@ describe('director command browser storage volume (D60, D87)', () => {
             stores: createIndexedDbOutboundTestStores({ observer, namespace: 'director-command-volume' }),
             volatileStores: createVolatileALOutboundRuntimeStores(
                 { decodePrepared: decodeOutboundTestPayload },
-                undefined
+                createVolatileALOutboundMemory({}, undefined)
             ),
             carrier: 'rtc',
             planOutgoingMessage: (msg) => ({
@@ -118,7 +117,6 @@ function createCommandTransport(sender: BrowserRallarMessageSender): BrowserDire
                 throw new Error('No channel in this test subscribes.');
             }
         },
-        grantedTopics: new BrowserGrantedTopics({ findGroupSnapshot: () => undefined }),
         edgeOrder: { declareEdgeOrder: () => {} }
     });
     return new BrowserDirectorRelayTransport({
@@ -164,6 +162,7 @@ function recordDirectorReceipt(
         expectedRecipientPeerIds: ['director'],
         confirmedRecipientPeerIds: ['director'],
         unconfirmedRecipientPeerIds: [],
+        refusedRecipientPeerIds: [],
         outsideAudienceRecipientPeerIds: [],
         complete: true,
         traceId: 'trace-director-command-storage-volume'

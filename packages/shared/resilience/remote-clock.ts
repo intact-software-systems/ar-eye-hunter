@@ -51,6 +51,13 @@ export function computeRemoteClockWindow(
     return Either.ofRight({ earliestEpochMs, latestEpochMs });
 }
 
+/** The validity an observation has left at `nowMonotonicMs`; below zero once it has expired. */
+export function computeRemoteClockRemainingAgeMs(input: ComputeRemoteClockWindowInput): number {
+    const { observation, policy, nowMonotonicMs } = input;
+    return policy.maxAgeMs - (nowMonotonicMs - observation.responseReceivedAtMonotonicMs) -
+        policy.maxMonotonicErrorMs * 2;
+}
+
 function validateRemoteClockObservation(input: ComputeRemoteClockWindowInput): readonly string[] {
     const { observation, policy, nowMonotonicMs } = input;
     const issues: string[] = [];
@@ -80,7 +87,7 @@ function validateRemoteClockObservation(input: ComputeRemoteClockWindowInput): r
     ) {
         issues.push('Remote clock request exceeds the allowed round-trip time.');
     }
-    if (nowMonotonicMs - observation.responseReceivedAtMonotonicMs + intervalErrorMs > policy.maxAgeMs) {
+    if (computeRemoteClockRemainingAgeMs(input) < 0) {
         issues.push('Remote clock observation has expired.');
     }
     return issues;

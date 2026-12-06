@@ -5,7 +5,7 @@ import type { AuthenticatedGroupMutationEnqueue } from '@shared-server/rallar-sy
 import { toAuthenticatedGroupMutationQueueKey } from '@shared-server/rallar-system/group-state/inbox/to-authenticated-group-mutation-queue-key.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 
-import { createAuthorityHarness, processAuthenticated, SCOPE } from './group-state-inbox-test-runtime.ts';
+import { createAuthorityHarness, SCOPE, writeAuthenticated } from './group-state-inbox-test-runtime.ts';
 
 /** Past the strict queue identity's 128-character resource and context bounds, so both are hashed. */
 const LONG_SUFFIX = 'x'.repeat(140);
@@ -36,7 +36,7 @@ describe('authenticated group mutation queue key', () => {
             }
         };
 
-        const created = await processAuthenticated({ service: harness.service, reader: harness.reader, authority: owner, input });
+        const created = await writeAuthenticated({ service: harness.service, reader: harness.reader, authority: owner, input });
 
         expect(created.left).toBeUndefined();
         const key = toAuthenticatedGroupMutationQueueKey(input);

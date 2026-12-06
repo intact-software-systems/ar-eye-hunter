@@ -60,7 +60,7 @@ test('operator directory uses bounded PostgreSQL pages and isolates corrupt payl
         }
         await assert.rejects(() =>
             new PSqlAdminStateReader(sql, { nowEpochMs: () => 1_700_000_000_000 })
-                .execute({ scope, adminSession: createAdminSession() })
+                .run({ scope, adminSession: createAdminSession() })
         );
     });
 });

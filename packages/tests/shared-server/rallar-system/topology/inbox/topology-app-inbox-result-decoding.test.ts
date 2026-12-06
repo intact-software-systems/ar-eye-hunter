@@ -41,7 +41,7 @@ describe('topology inbox result decoding', () => {
             },
             { finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, serviceId: 'topology-result-decoding' }
         );
-        const pending = service.processAuthenticatedEntryUntilCompletion(
+        const pending = service.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: 'trace-test-fixture',
                 type: AppInboxType.TOPOLOGY_CONFIG_PUT,

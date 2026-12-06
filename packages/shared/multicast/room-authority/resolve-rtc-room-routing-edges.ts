@@ -1,7 +1,10 @@
 import type { ALOverlayLayout } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
 import type { OverlayInfo } from '../../api/api-config.ts';
 import type { GroupRef } from '../../api/group-types.ts';
-import { isRoomLayoutOverlay } from '../../repository/is-accepted-room-layout-overlay.ts';
+import {
+    isPlannedLayoutAheadOfAccepted,
+    isRoomLayoutOverlay
+} from '../../repository/is-accepted-room-layout-overlay.ts';
 import {
     isLayoutTransitionInsideWindow,
     isLayoutTransitionReplacedBy,
@@ -38,8 +41,9 @@ export interface RtcRoomRoutingEdges {
      */
     readonly admittedEdgePeerIds: readonly string[];
     /**
-     * The planned layout's authorized neighbours that are not admitted: a receiver awaits its own promotion of that
-     * layout before it judges their copies. Nothing is delivered, forwarded or sent on the strength of this set.
+     * The authorized neighbours, not admitted, of a planned layout that dominates the accepted one: a receiver awaits
+     * its own promotion of that layout before it judges their copies. A planned layout the accepted one has passed
+     * names nobody. Nothing is delivered, forwarded or sent on the strength of this set.
      */
     readonly awaitedEdgePeerIds: readonly string[];
 }
@@ -68,7 +72,7 @@ function resolvePlannedLayoutNeighbors(
     authorizedPeerIdSet: ReadonlySet<string>
 ): readonly string[] {
     const planned = input.layoutChanges.planned ?? undefined;
-    return isRoomLayoutOverlay(planned, input.roomRef)
+    return isRoomLayoutOverlay(planned, input.roomRef) && isPlannedLayoutAheadOfAccepted(planned, input.accepted)
         ? toAuthorizedNeighborPeerIds(planned, authorizedPeerIdSet)
         : [];
 }

@@ -2,8 +2,12 @@ import { isNotReadyException } from '../../../queuebox/resource-inbox/not-ready-
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
 import type { ALWorkAttemptResult, ALWorkClaimRun } from '../../work/al-work-handler.ts';
 import type { ALWorkClaim } from '../../work/al-work-queue-port.ts';
-import type { ALOutboundDurableEffect } from '../admission/al-outbound-admission-store.ts';
+import type {
+    ALOutboundDurableEffect,
+    ALOutboundEffectSnapshot
+} from '../admission/al-outbound-admission-store.ts';
 import type { ALOutboundDequeuedAdmission } from './al-outbound-dequeued-admission.ts';
+import { toALOutboundHeldSend, type ALOutboundHeldSend } from './al-outbound-held-send-deadlines.ts';
 import type { ALOutboundReceiptWorkEvidence } from './al-outbound-receipt-observation.ts';
 import { recordALOutboundDequeueTiming } from './record-al-outbound-dequeue-timing.ts';
 
@@ -12,6 +16,8 @@ export interface ALOutboundClaimObservation {
     evidence: ALOutboundReceiptWorkEvidence | undefined;
     /** The effect the claimed row held, once its work decoded. */
     work: ALOutboundClaimWork | undefined;
+    /** The message work whose deadline the lane watches if the claim settles `not-ready`; none for other work. */
+    heldSend: ALOutboundHeldSend | undefined;
     timing?: ALOutboundDequeuedAdmission.TimingSink;
     terminalReason?: string;
     verdict?: ALDeliveryAdmissionVerdict['kind'];
@@ -66,11 +72,20 @@ export function createALOutboundClaimObservation(
     timing: ALOutboundDequeuedAdmission.TimingSink | undefined,
     dequeueTypes: ReadonlySet<string>
 ): ALOutboundClaimObservation {
-    const observed: ALOutboundClaimObservation = { evidence: undefined, work: undefined };
+    const observed: ALOutboundClaimObservation = { evidence: undefined, work: undefined, heldSend: undefined };
     if (timing !== undefined && dequeueTypes.has(claim.entry.typeId)) {
         observed.timing = timing;
     }
     return observed;
+}
+
+/** What the claim's decoded work is, for its run and for the lane's watch of a held send. */
+export function recordALOutboundClaimWork<TPrepared>(
+    observed: ALOutboundClaimObservation,
+    work: ALOutboundEffectSnapshot<TPrepared>
+): void {
+    observed.work = { effectId: work.effectId, payloadKind: work.payload.kind };
+    observed.heldSend = toALOutboundHeldSend(work);
 }
 
 export function recordALOutboundClaimTerminalReason(

@@ -47,14 +47,14 @@ test('failed admin commit assertion joins its held transaction and request befor
                 (caught) => toError(caught)
             );
             assert.strictEqual(failure, primary);
-            assert.equal(fixture.state.processingCompleted, true, 'Admin assertion escaped before its held real transaction completed');
+            assert.equal(fixture.state.inboxDequeueCompleted, true, 'Admin assertion escaped before its held real transaction completed');
             assert.equal(fixture.state.commitReleased, true);
             assert.equal(fixture.state.pendingCompleted, true);
         }
         finally {
             // The outer RED test always frees the real database even when the tested owner fails.
             fixture.releaseCommit();
-            await Promise.allSettled([fixture.processing, fixture.pending]);
+            await Promise.allSettled([fixture.inboxDequeue, fixture.pending]);
         }
     });
 });
@@ -70,10 +70,10 @@ interface DeferredAdminCommitFixture {
     readonly outbox: OutboxQueueReader;
     readonly gate: DeferredAdminCommitGate;
     readonly pending: ReturnType<ReturnType<typeof createApiAdminInboxService>['pruneExpired']>;
-    processing: ReturnType<InboxQueueReader['dequeueInbox']> | undefined;
+    inboxDequeue: ReturnType<InboxQueueReader['dequeueInbox']> | undefined;
     readonly state: {
         wakeCount: number;
-        processingCompleted: boolean;
+        inboxDequeueCompleted: boolean;
         pendingCompleted: boolean;
         commitReleased: boolean;
     };
@@ -86,7 +86,7 @@ async function createDeferredAdminCommitFixture(sql: PGliteSql): Promise<Deferre
     const inbox = new InboxQueueReader(queue, { newLaneConcurrency: 1 });
     const outbox = new OutboxQueueReader(queue);
     const now = await readPGliteDatabaseEpochMs(sql);
-    const state = { wakeCount: 0, processingCompleted: false, pendingCompleted: false, commitReleased: false };
+    const state = { wakeCount: 0, inboxDequeueCompleted: false, pendingCompleted: false, commitReleased: false };
     const gate: DeferredAdminCommitGate = { written: Promise.withResolvers<void>(), released: Promise.withResolvers<void>() };
     const appAdmin = createApiAdminInboxService({
         finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
@@ -134,7 +134,7 @@ async function createDeferredAdminCommitFixture(sql: PGliteSql): Promise<Deferre
         outbox,
         gate,
         pending,
-        processing: undefined,
+        inboxDequeue: undefined,
         state,
         releaseCommit: () => {
             state.commitReleased = true;
@@ -168,16 +168,16 @@ async function assertDeferredAdminCommit(fixture: DeferredAdminCommitFixture, as
         await waitForPGliteQueueRow(fixture.sql, 'APP_INBOX', 'NEW');
         await waitForWakeCount(() => fixture.state.wakeCount, 1);
         fixture.state.wakeCount = 0;
-        fixture.processing = fixture.inbox.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
-        fixture.processing.then(() => {
-            fixture.state.processingCompleted = true;
+        fixture.inboxDequeue = fixture.inbox.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
+        fixture.inboxDequeue.then(() => {
+            fixture.state.inboxDequeueCompleted = true;
         }, () => {
-            fixture.state.processingCompleted = true;
+            fixture.state.inboxDequeueCompleted = true;
         });
         await fixture.gate.written.promise;
         assertBeforeCommit();
         fixture.releaseCommit();
-        await fixture.processing;
+        await fixture.inboxDequeue;
         assert.equal(fixture.state.wakeCount, 1);
         await waitForPGliteQueueRow(fixture.sql, 'APP_OUTBOX', 'NEW');
         await fixture.outbox.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
@@ -187,7 +187,7 @@ async function assertDeferredAdminCommit(fixture: DeferredAdminCommitFixture, as
         primaryFailure = toError(caught);
     }
     fixture.releaseCommit();
-    const outcomes = await Promise.allSettled([fixture.processing, fixture.pending]);
+    const outcomes = await Promise.allSettled([fixture.inboxDequeue, fixture.pending]);
     const failures = outcomes.flatMap((outcome) => outcome.status === 'rejected' ? [toError(outcome.reason)] : []);
     if (primaryFailure) {
         if (failures.length > 0) {

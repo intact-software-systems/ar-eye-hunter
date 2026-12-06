@@ -8,7 +8,7 @@ separate application evidence.
 
 ## Construction and registration
 
-[`createDefaultALInboundRuntimeResources`](./create-default-al-inbound-message-runtime.ts)
+[`createDefaultALInboundRuntimeResources`](./create-default-al-inbound-runtime-resources.ts)
 assembles the store, clock, entry construction port, worker identity, and existing
 QueueBox engine. The WS client and server construct the runtime in
 [`WsQueueBoxClientService`](../../services/ws-queue-box-client-service.ts) and
@@ -178,17 +178,11 @@ receipted: the WS copy meets the first admission in the shared session store, is
 `not-handled`/`duplicate`, and, since the message-owner row records the RTC admission, the receiver sends
 its own ACK again over WS, a relay as well as a leaf (R-S3b-1, R-S3b-21, see the duplicate answers below)
 -- the receipt the WS leg needs from every member of the frozen audience.
-The message-owner row also records whether its admission was origin-authenticated (`originAuthenticated`, stored
-only when true, so a row written before the field existed reads as not authenticated): the copy's publisher proof
-verified here, or the WS server delivered it. A room copy that asks a `receiver` or `leader` receipt and is
-origin-authenticated is admitted as new over an admission without that mark
-([`isALInboundOriginAuthenticatedReadmission`](./admission/is-al-inbound-origin-authenticated-readmission.ts), D758):
-a member's forged unreceipted copy under the origin's id cannot make the origin's own copy a confirmed duplicate. The
-application then receives the forged content and afterwards the origin's, each once; the readmission waits while the
-first delivery is still queued. Every other second copy is a duplicate as before: an unreceipted, `hop` or `subtree`
-copy, a unicast, and any copy that meets an authenticated admission. A readmission whose ordering sequence the
-forged copy already released is dropped `ordering-rejected` and answered nothing, and a relay delivers a readmitted
-copy locally and forwards nothing, since its stored canonical row is an immutable fact.
+The first admission of a message id owns it, whichever carrier brought it, so no member can admit a copy under
+another session's id first: every RTC room send carries its origin's verified publisher proof, and any other RTC copy,
+a unicast included, must name its channel peer as its sender
+([`readALInboundMessageAuthorization`](./read-al-inbound-message-authorization.ts), Q6). An owner row an older build
+wrote with `originAuthenticated` fails to decode until its message's retention expires.
 The message-owner row records whether the recipient delivers the message, at once or on its ordered release
 (`deliveredLocally`; a row written
 before the field existed reads as delivered), so a WS copy that meets the RTC admission of a frozen recipient that
@@ -206,8 +200,7 @@ delivered them.
 
 An admitted message writes one dedup row, whose expiry
 [`computeALInboundDedupExpiryMs`](./admission/al-inbound-delivery-mutations.ts) computes; a copy that meets it is
-`duplicate`, is never delivered again, and is answered as the duplicate answers below describe, except the
-origin-authenticated readmission above. Identity dedup
+`duplicate`, is never delivered again, and is answered as the duplicate answers below describe. Identity dedup
 (`msg-id`, `msg-id+sender`) keeps the row for the longer of the dedup window (60 s by default, at most 5 min) and
 the message's own deadline plus the 30 s receipt grace, so a replay inside the deadline meets its first admission
 (D125). The deadline term is capped at the message-owner lifetime (`msgOwnerTtlMs`,
@@ -225,16 +218,15 @@ long a copy under the same key with another id, or from another sender, is dropp
 `msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane. There the sweep reclaims
 an unreceipted message's owner row early, so the admission also writes a live-id marker of its id and sender
 ([`al-inbound-live-id-marker.ts`](./lane/al-inbound-live-id-marker.ts), ruled 2026-12-02, "Keep a small id marker"): a
-key and the two facts a later copy reads from the owner row, whether the first admission was origin-authenticated (the
-readmission above) and whether it delivered the message here (a repeated own ACK), in the lane's memory, never in a
-database, and nothing the sweep decodes. It is kept until the deadline plus the 30 s receipt grace and at most
-`msgOwnerTtlMs`; the lane's expiry sweep removes it then, so the markers are bounded by their lifetime: a receiver holds
+key and the one fact a later copy reads from the owner row, whether the first admission delivered the message here (a
+repeated own ACK), in the lane's memory, never in a database, and nothing the sweep decodes. It is kept until the
+deadline plus the 30 s receipt grace and at most `msgOwnerTtlMs`; the lane's expiry sweep removes it then, so the markers are bounded by their lifetime: a receiver holds
 about (deadline + 30 s) × rate of them, 90 per unreceipted message a second for a 60 s deadline and at most 3,600 (the
 hour cap) for one that names no deadline or a longer one. An entry costs about 200 bytes (its key, its row object and its
 map slot), not the few tens of bytes the ruling's option text said; the count bound stands. The planning reads the owner
 row and, on the volatile lane, the marker in the same read session as the dedup row, on every carrier, and the commit's
-guard reads the marker again. Such a copy writes the duplicate path's rows and gets its
-answers, as a same-key duplicate does; the origin-authenticated readmission above is unchanged.
+guard reads the marker again. Such a copy writes the duplicate path's rows and gets its answers, as a same-key
+duplicate does.
 
 What is partitioned per carrier is which QueueBox work rows a runtime may
 claim. [`toALInboundWorkType`](./al-inbound-work-entry.ts) types a work row
@@ -335,6 +327,24 @@ unicast holds no scope, so an ACK its validator admits is proven against the row
 is counted as a no-op, not refused (outbound README, "Server receipts on WS"). The
 inbound authority does not keep a control message for admission while its room view
 is behind; the production authorizer authorizes every control.
+
+**A parked control (R1b, ruled 2026-11-29).** A control whose commit lost is retained as `admit-control` work under
+`toALInboundPendingControlId` (sender and control id), which holds one control. A repeat of the parked control,
+compared without the per-copy transport fields a relay or outbox rewrites (`toALMessageWithoutTransport`), waits on it
+and writes nothing; a control of other content under that key is refused `rejected` with
+`senderNack: 'identity-conflict'`, writes nothing, and is not handed to `onControlMessage`. The runtime answers its
+sender with an `identity-conflict` NACK about the control's own id, over `sendControlMessages`, and does the same when
+the outbound owner it handed a control to refuses it that way, at arrival or on the lane's replay. The NACK is
+best-effort: a hand-off its carrier refuses is logged and counted, and the admission keeps its decided result. On the
+WS server that NACK is sent live only: with no socket of the sender on the instance it is dropped and counted
+(`almInbound.losses.droppedIdentityConflictNacks`), and no row is written for it. A parked row that does not decode fails closed with `ALAdmissionCorruptionError`. Each replay
+asks the receiver's checks that read changing state again, before the store admission
+([`readALInboundControlReplayRejection`](./control/read-al-inbound-control-replay-rejection.ts)): on the `ws` carrier,
+`readRelayedAckRejection` for a session's ACK relayed for another origin, judged in the scope the acknowledged message
+was admitted in, and `readRelayedRepairRequestRejection` for its NACK or repair. The runtime builds its receiver once
+and hands it to each lane. A replay they refuse completes its row, is stated as an `admission-outcome`, and hands
+nothing over. The checks that read only the control, and the socket's own (its live connection and scope proof), stay
+with the first admission.
 
 Every control carries its subject's trace. The commit bundle stamps the ACK, NACK and repair controls
 it writes with the admitted message's `id.traceId`. The WS server's inbound-authority NACK takes the
@@ -743,14 +753,14 @@ Web and API deploy together.
 
 ## Admission and invocation paths
 
-| Entry                           | Decision and durable result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Subsequent execution                                                                                                                                                                                                                                                                   |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Data ingress                    | `ALInboundMessageAdmission.attempt` reads observations, computes the admission bundle, validates it, then calls `commitBundle`. The store compares the original message, ordering, supersedence, receipt, and delivery observations before writing state and work together.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | A commit that wrote work announces it; one that wrote none leaves that round unannounced — every engine pass walks the rotation either way.                                                                                                                                            |
-| Initial data admission conflict | An admission whose write is lost reads and decides again at once, in the same call, three attempts in all with no wait (`retryALInboundLostWrite`): the winner has committed, so the next read sees it. The message is retained as `admit-message` in the same inbound QueueBox namespace, with its source and original deadline, only when all three writes lose, or when it is a readmission that waits for its first delivery (`waiting`, which wrote nothing and is not attempted again), whether its plan admitted or dropped it: a bundle that writes nothing never meets the fence, so the rolled-back one carried rows or effects (a drop's NACK among them) that the replay plans afresh against the winner. Retention checks exact content and identity on reuse. | The caller receives `pending-admission`; the worker later calls `replay`, which makes up to three fresh attempts in its claim, each asking the replay's authority again. Pending storage earns no ACK and, on the WS server, no receipt: the replay that admits the message starts it. |
-| Control ingress                 | [`ALInboundControlAdmission`](./control/al-inbound-control-admission.ts) reads the tracked message and expected control peer, then [`computeALInboundControlAdmission`](./control/compute-al-inbound-control-admission.ts) and [`validateALInboundControlAdmission`](./control/validate-al-inbound-control-admission.ts) decide the candidate before a conditional commit of its state and effects. Unknown controls cannot create a pending data message.                                                                                                                                                                                                                                                                                                                  | A commit that wrote work announces it, and the configured control callback receives the acceptance. A commit conflict retains `admit-control` work, answers `pending-admission`, and the worker's replay reports the acceptance through the same callback.                             |
-| Admitted delivery               | `ALInboundAdmittedDelivery` decides on the surface its eligibility read carried, and reads that surface itself — the retained message and its stored planning state, from one session — for a claim that carries none. It then re-checks expiry and ordering before it dispatches locally or forwards through the supplied port.                                                                                                                                                                                                                                                                                                                                                                                                                                            | The worker completes or reschedules the claimed QueueBox entry.                                                                                                                                                                                                                        |
-| Buffered release                | [`ALInboundOrderedDelivery`](./al-inbound-ordered-delivery.ts) reads progress and buffered work, computes a permitted release or resynchronization result, and commits the observed transition. A held copy is released after a layout change or its relay's departure too ("Room authority and the membership fence"). A release whose write is lost reads the slot and the progress and decides again in the same claim, three attempts in all with no wait; only when all three lose does it hand its work back (`retry`).                                                                                                                                                                                                                                               | Local dispatch occurs only after the required release decision; the batch that completes it hands on the track's next delivery, a release or a dispatch (D190, D785), and later work becomes eligible through the same worker.                                                         |
-| Gap renewal                     | A `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK and `missing-seq` request for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
+| Entry                           | Decision and durable result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Subsequent execution                                                                                                                                                                                                                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Data ingress                    | `ALInboundMessageAdmission.attempt` reads observations, computes the admission bundle, validates it, then calls `commitBundle`. The store compares the original message, ordering, supersedence, receipt, and delivery observations before writing state and work together.                                                                                                                                                                                                                                                                                                                                                                      | A commit that wrote work announces it; one that wrote none leaves that round unannounced — every engine pass walks the rotation either way.                                                                                                                                            |
+| Initial data admission conflict | An admission whose write is lost reads and decides again at once, in the same call, three attempts in all with no wait (`retryALInboundLostWrite`): the winner has committed, so the next read sees it. The message is retained as `admit-message` in the same inbound QueueBox namespace, with its source and original deadline, only when all three writes lose, whether its plan admitted or dropped it: a bundle that writes nothing never meets the fence, so the rolled-back one carried rows or effects (a drop's NACK among them) that the replay plans afresh against the winner. Retention checks exact content and identity on reuse. | The caller receives `pending-admission`; the worker later calls `replay`, which makes up to three fresh attempts in its claim, each asking the replay's authority again. Pending storage earns no ACK and, on the WS server, no receipt: the replay that admits the message starts it. |
+| Control ingress                 | [`ALInboundControlAdmission`](./control/al-inbound-control-admission.ts) reads the tracked message and expected control peer, then [`computeALInboundControlAdmission`](./control/compute-al-inbound-control-admission.ts) and [`validateALInboundControlAdmission`](./control/validate-al-inbound-control-admission.ts) decide the candidate before a conditional commit of its state and effects. Unknown controls cannot create a pending data message.                                                                                                                                                                                       | A commit that wrote work announces it, and the configured control callback receives the acceptance. A commit conflict retains `admit-control` work, answers `pending-admission`, and the worker's replay reports the acceptance through the same callback.                             |
+| Admitted delivery               | `ALInboundAdmittedDelivery` decides on the surface its eligibility read carried, and reads that surface itself — the retained message and its stored planning state, from one session — for a claim that carries none. It then re-checks expiry and ordering before it dispatches locally or forwards through the supplied port.                                                                                                                                                                                                                                                                                                                 | The worker completes or reschedules the claimed QueueBox entry.                                                                                                                                                                                                                        |
+| Buffered release                | [`ALInboundOrderedDelivery`](./al-inbound-ordered-delivery.ts) reads progress and buffered work, computes a permitted release or resynchronization result, and commits the observed transition. A held copy is released after a layout change or its relay's departure too ("Room authority and the membership fence"). A release whose write is lost reads the slot and the progress and decides again in the same claim, three attempts in all with no wait; only when all three lose does it hand its work back (`retry`).                                                                                                                    | Local dispatch occurs only after the required release decision; the batch that completes it hands on the track's next delivery, a release or a dispatch (D190, D785), and later work becomes eligible through the same worker.                                                         |
+| Gap renewal                     | A `renew-gap` row comes due: [`ALInboundGapRenewal`](./gap-renewal/al-inbound-gap-renewal.ts) reads the track's ordering snapshot and, while part of its range is still missing, retains the gap NACK and `missing-seq` request for that part under the row's number and the next number's timer.                                                                                                                                                                                                                                                                                                                                                | The claim completes; the retained controls are sent as any `send-control` row is, and the next timer comes due later.                                                                                                                                                                  |
 
 **A delivery's completion.** After the application is handed an ordered message, its completion moves the track's
 delivery progress and deletes the slot in one write guarded on its position and its slot alone
@@ -893,6 +903,7 @@ bound and 0.72 and 0.86 s before it (two runs each, not told apart), against 0.4
 arriving on that lane waits for the track's batch; the code before the hand-on read 1.38 and 0.70 s, not told apart from
 either. How the code stood before, and the changes not built with what is known of each, are in `plans/backlog.md`
 ("What stays of the limit of one ordered track").
+The figure measured on `main` as merged, about 2 a second at +5 ms, and the browser's refusal of a faster track are in [ALM Limits, Ordering](../../../../docs/rallar-alm-limits.md#ordering).
 
 `validateALInboundControlAdmission` returns every reason an acknowledgement is
 inadmissible; the caller joins them into one rejection reason. Only an absent pending
@@ -1008,10 +1019,26 @@ below `seq`, within the repair window (`p` at most 256). It then treats the copy
 copy and asks the gap `1` to `p` through the gap NACK, renewal and release path above. The record speaks only for the
 copy's frozen audience, so a copy whose audience does not name the recipient enters as it always did: the WS server,
 ordering hop of every track, is never in an RTC copy's frozen audience, so the RTC admission's message a client hands
-over to it after admission enters there. A copy of a client's own WS send carries no frozen audience (the server keeps
-the audience it freezes at ingress beside the message, not in it), and neither does a unicast copy, so a WS client
-enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its frozen multicast verbatim, so a WS
-client that audience names takes the rule on the server's copy, with the server's own record for it. Any
+over to it after admission enters there, unless the client states a carrier prior on it. A browser origin's WS-leg copy
+that states `carrierPriorSeq` above `0` owes the WS server the start instead: the server opens the track at `0`,
+buffers the copy and asks for that one WS send alone, since the sequences between went over RTC, or over WS where the
+server's receipt already answered for them or the origin can no longer write them again
+([`toALOrderingTrackStartSeq`](./admission/is-al-ordering-track-start-owed.ts) starts the held start range there),
+under the same plan and eviction rules and the same bounded hold; the WS send it waits for follows its own carrier
+prior, so `0` there delivers it at once. The origin states the carrier prior again at each send of a copy, from reads
+alone, so a copy sent again to answer the gap NACK names the WS send still outstanding then, not the one its admission
+named. That reaches the server only where it reads the arriving copy: a server that already parks the message as a
+pending admission keeps the first copy's `carrierPriorSeq` in that row
+([`al-inbound-message-admission.ts`](./al-inbound-message-admission.ts), `retainPending`), takes a re-sent copy that
+differs from it by the origin's word alone as the same message, and replays the parked copy. A copy that follows no
+WS send the server may still be waiting for states `0`, and a server that lost the track
+(a restart, another instance) enters at it; one that names a send takes one gap round per lower WS send the origin can
+still write and has no confirmation of (an `ack: 'none'` send stays named while it is servable), within the bounded
+hold. A copy of a client's own WS send carries no
+frozen audience (the server keeps the audience it freezes at ingress beside the message, not in it), and neither does a
+unicast copy, so a WS client enters at such a copy; but an RTC leg handed over to WS after its freeze keeps its
+frozen multicast verbatim, so a WS client that audience names takes the rule on the server's copy, with the server's
+own record for it. Any
 other recipient with no snapshot enters a recorded track at its copy (`entered`); one whose position `L` the copy's
 prior meets, with the sequence past `L + 1`, delivers it `omitted`; a
 prior ahead of `L` is a gap that ends at the prior; a prior behind `L`, `0` on a held track, or a copy without a
@@ -1200,8 +1227,8 @@ edge were judged when it arrived. The sender's verdict, the room topology's own 
 audience, expiry and supersedence are judged again (the planner is told which copy it plans,
 `ALInboundPlanningObservations.copy`, and every other plan states `arriving`). So a copy a relay handed
 over while it was an authorized neighbour is delivered after that relay left the room or was removed or
-expelled. For a send that carries no publisher proof, that relay is the only witness of the content it
-handed over. The WS server applies the same two floors and fences a sender with no
+expelled; the copy carries its origin's publisher proof, so the relay vouches only for when it handed it over. The
+WS server applies the same two floors and fences a sender with no
 live session or no active member at its admission and its dispatch-time re-authorization
 ([`ws-topic-room-authorizer.ts`](../../../shared-server/rallar-system/websocket/ws-topic-room-authorizer.ts)); the
 receiving WS client trusts it. Behind either floor at its admission the WS server retains the
@@ -1336,13 +1363,18 @@ delete-if-revision guard per written key, while the store-level re-read of the o
 runs before the transaction opens and fences nothing by itself. The arbitration rests on what the
 three share: every key the two writers of the stale-read then sequential-commit schedule arbitrate
 on — the dedup key, the supersedence latest, the ordering track, the message owner, and on the
-outbound side the supersedence latest and the sender version — is one both writers write, so the
-written-key guard decides the schedule alike on all three. The schedule module
+outbound side the sender version — is one both writers write, so the written-key guard decides the
+schedule alike on all three. The schedule module
 [`al-shared-key-arbitration.test.ts`](../../../tests/shared/alm/al-shared-key-arbitration.test.ts)
 is the proof: it runs that schedule over memory, IndexedDB and pglite for both stores and names,
 per case, the written key whose guard decides it — the dedup key, the supersedence latest, the
-ordering track, the outbound supersedence latest and the outbound sender version, which two messages of one sender,
-each on its own ordering track, share and nothing else; the same-message
+ordering track and the outbound sender version, which two messages of one sender, each on its own ordering track,
+share and nothing else. A supersedence latest is one sender's row (below), so its two writers are one sender's
+messages. On the outbound side every commit that writes a latest row fences its sender's version and moves it, so the
+version decides two writers of one key before the latest row's own guard is read; that guard decides one case alone,
+a latest row that expires between a decision's read and its commit, which moves no version
+([`outbound-supersedence-concurrency.test.ts`](../../../tests/shared/alm/outbound-supersedence-concurrency.test.ts)).
+The same-message
 case of
 [`inbound-supersedence-concurrency.test.ts`](../../../tests/shared/alm/inbound-supersedence-concurrency.test.ts)
 covers the message owner on the same three backends. An admission, send, or ACK against a different
@@ -1361,6 +1393,27 @@ outlive the owned work the same bundle writes; a bundle whose provenance expires
 rejected. For the fresh volatile pair alone, `retainUntilMs` is an upper bound: its existing
 maintenance turn can remove the full envelope earlier once no live direct work, buffered
 slot or owed child-forwarding receipt requires it. Owner and receipt facts remain held.
+
+A latest-wins message keys its supersedence rows by its sender
+([`compute-al-supersedence-observation.ts`](../compute-al-supersedence-observation.ts), the one pair of key builders
+both admission stores use): the stream's latest row is
+`<namespace>:supersedence:latest:<senderId>:<supersedenceKey>` and a replaced message's row is
+`<namespace>:supersedence:replacement:<senderId>:<msgId>`, with `msg.id.senderId` the sender, so another sender naming
+the same key, or a `replacesMsgId` naming another sender's message, writes rows of its own sender alone. The plan, the
+owner row, the wire `qos.supersedence` and diagnostics keep the key the application named. At the WS server the sender
+is the one the origin check proved; at a browser over WS, the one the server proved; over RTC, a room send's by the
+publication proof every hop verifies, and any other copy's by the channel it must arrive over. The sender id and the application's key are joined by `:`, so a sender id holding
+`:` could meet another sender's key; a session id is server-minted and fixed-format, with no `:`: `session-` and 24
+base64url characters
+([`derive-auth-mutation-id.ts`](../../../shared-server/rallar-system/auth/mutation/derive-auth-mutation-id.ts)), or
+`guest-session-` and 64 hex digits
+([`room-guest-credential.ts`](../../../shared-server/rallar-system/auth/credentials/room-guest-credential.ts)). Of the
+earlier key shapes, `supersedence:latest:<supersedenceKey>` and `supersedence:replacement:<msgId>`, rows of the old
+shapes are not migrated; one whose key begins with a sender id and `:` can be read as that sender's row until it
+expires (one 5-minute TTL). A stream's first value after the change is judged against no latest row of the new shape. The maintainer ruled the stream per sender on
+2026-11-30 ("Own streams only (Recommended)") and the row shapes on 2026-12-02 ("Re-key in approved stores
+(Recommended)", "At the store row key (Recommended)", "msg.id.senderId (Recommended)", "Key it by sender
+(Recommended)").
 
 ## Replay authority and deadlines
 
@@ -1402,8 +1455,7 @@ authority reads. Changed policy, restart, and retry cannot extend it. Conditiona
 write conflicts are attempted again at once, three attempts in a claim, and each fresh attempt
 asks the authority and checks the deadline again; a replay whose every write lost goes back
 as `retry` and consumes an ordinary processing attempt, under QueueBox's bounded retry policy.
-A readmission that waits for its first delivery answers `waiting`: it wrote nothing, is not
-attempted again, and stays retained. An arrival's fresh attempts run inside the one call its
+An arrival's fresh attempts run inside the one call its
 carrier authorized and do not ask the carrier's authority again: on the WS server the socket's
 scope and the frozen room audience are read above the inbound runtime, before the call. A
 resynchronization NACK whose write is lost, which ends a track, answers `retry` and is not
@@ -1609,8 +1661,7 @@ them does not by itself prove native RTC connection readiness.
 ## Replies and their diagnostics
 
 A message whose `actions.replyToMsgId` is set is a reply. The inbound runtime admits and deduplicates it like any
-message: a copy that meets the first admission's dedup row is never delivered (the origin-authenticated readmission
-apart), so a cross-carrier duplicate or a retransmission of one reply reaches a consumer once. Matching a reply to its request is not inbound-runtime work.
+message: a copy that meets the first admission's dedup row is never delivered, so a cross-carrier duplicate or a retransmission of one reply reaches a consumer once. Matching a reply to its request is not inbound-runtime work.
 In the browser, [`BrowserMessageReplyInbox`](../../../shared-web/browser/messages/reply/browser-message-reply-inbox.ts)
 is a handler of the WS any-message inbox (`message-replies`, order 15), and the messaging subscriptions skip replies,
 so a reply never reaches an `onMessage` subscriber of its type. The inbox hands the reply to the delivery registry,

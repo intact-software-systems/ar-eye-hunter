@@ -82,9 +82,9 @@ export function createBenchmarkAuthSession(
 }
 
 export interface StateWriteWorkloadRuntime {
-    readonly client: Pick<AppClientInboxService, 'processAuthenticatedEntryUntilCompletion'>;
-    readonly group: Pick<GroupStateInboxService, 'processAuthenticatedGroupEntryUntilCompletion'>;
-    readonly topology: Pick<TopologyInboxService, 'processAuthenticatedEntryUntilCompletion'>;
+    readonly client: Pick<AppClientInboxService, 'writeAuthenticatedEntryUntilCompletion'>;
+    readonly group: Pick<GroupStateInboxService, 'writeAuthenticatedGroupEntryUntilCompletion'>;
+    readonly topology: Pick<TopologyInboxService, 'writeAuthenticatedEntryUntilCompletion'>;
     readonly inbox: Pick<InboxQueueReader, 'dequeueInbox'>;
     readonly resilience: ResourceInboxResilience;
 }
@@ -133,7 +133,7 @@ interface MeasureCommandInput {
     readonly capture: StateWriteCommandCapture | undefined;
 }
 
-export async function executeMeasuredWorkload(
+export async function runMeasuredWorkload(
     { commands, runtimes, scope, concurrency, capture }: MeasuredWorkloadInput
 ): Promise<StateWriteBenchmarkCommand[]> {
     const rawCommands: StateWriteBenchmarkCommand[] = [];
@@ -165,7 +165,7 @@ async function measureCommandWithOwnedPump({
 }: MeasureCommandInput): Promise<StateWriteBenchmarkCommand> {
     const commandId = commandIdentifier(scope, command);
     const commandStartedAt = performance.now();
-    const operation = executeMeasuredCommand({ runtime, scope, command, requestId: commandId }).then(
+    const operation = runMeasuredCommand({ runtime, scope, command, requestId: commandId }).then(
         () => {
             const commandEndedAt = performance.now();
             const result: StateWriteBenchmarkCommand = {
@@ -195,19 +195,19 @@ async function measureCommandWithOwnedPump({
     return await operation;
 }
 
-interface ExecuteMeasuredCommandInput {
+interface RunMeasuredCommandInput {
     readonly runtime: StateWriteWorkloadRuntime;
     readonly scope: StateScope;
     readonly command: MutationCommand;
     readonly requestId: string;
 }
 
-async function executeMeasuredCommand({
+async function runMeasuredCommand({
     runtime,
     scope,
     command,
     requestId
-}: ExecuteMeasuredCommandInput): Promise<void> {
+}: RunMeasuredCommandInput): Promise<void> {
     const prepared = {
         requestId,
         principalId: `client-${command.clientIndex}`,
@@ -231,7 +231,7 @@ async function executeMeasuredCommand({
         sessionId: prepared.clientAuthority.sessionId,
         generationId: `${prepared.clientAuthority.sessionId}:generation-1`
     };
-    await executeMutation({
+    await runMeasuredMutation({
         runtime,
         scope,
         kind: command.kind,
@@ -239,7 +239,7 @@ async function executeMeasuredCommand({
     });
 }
 
-interface ExecuteMutationInput {
+interface RunMeasuredMutationInput {
     readonly runtime: StateWriteWorkloadRuntime;
     readonly scope: StateScope;
     readonly kind: (typeof MUTATION_MIX)[number];
@@ -257,12 +257,12 @@ interface ExecuteMutationInput {
     }>;
 }
 
-interface RoutedBenchmarkMutation extends ExecuteMutationInput {
+interface RoutedBenchmarkMutation extends RunMeasuredMutationInput {
     readonly clientContextId: string;
     readonly groupContextId: string;
 }
 
-async function executeMutation(input: ExecuteMutationInput): Promise<void> {
+async function runMeasuredMutation(input: RunMeasuredMutationInput): Promise<void> {
     const { scope, command } = input;
     const routed: RoutedBenchmarkMutation = {
         ...input,
@@ -305,7 +305,7 @@ async function runMeasuredProfileMutation(
 ): Promise<void> {
     const { runtime, scope, command, clientContextId } = input;
     requireAppInboxSuccess(
-        await runtime.client.processAuthenticatedEntryUntilCompletion(
+        await runtime.client.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: newALTraceId(),
                 type: AppInboxType.CLIENT_PRINCIPAL_UPSERT,
@@ -335,7 +335,7 @@ async function runMeasuredInstanceMutation(
 ): Promise<void> {
     const { runtime, scope, command, clientContextId } = input;
     requireAppInboxSuccess(
-        await runtime.client.processAuthenticatedEntryUntilCompletion(
+        await runtime.client.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: newALTraceId(),
                 type: AppInboxType.CLIENT_INSTANCE_UPSERT,
@@ -367,7 +367,7 @@ async function runMeasuredMembershipMutation(
 ): Promise<void> {
     const { runtime, scope, command, groupContextId } = input;
     requireAppInboxSuccess(
-        await runtime.group.processAuthenticatedGroupEntryUntilCompletion(
+        await runtime.group.writeAuthenticatedGroupEntryUntilCompletion(
             {
                 traceId: newALTraceId(),
                 type: AppInboxType.GROUP_MEMBER_UPSERT,
@@ -467,7 +467,7 @@ async function runMeasuredConfigMutation(
 ): Promise<void> {
     const { runtime, scope, command, groupContextId } = input;
     requireAppInboxSuccess(
-        await runtime.group.processAuthenticatedGroupEntryUntilCompletion(
+        await runtime.group.writeAuthenticatedGroupEntryUntilCompletion(
             {
                 traceId: newALTraceId(),
                 type: AppInboxType.GROUP_UPDATE,
@@ -514,7 +514,7 @@ async function runMeasuredTopologyMutation(
         }
     });
     requireAppInboxSuccess(
-        await runtime.topology.processAuthenticatedEntryUntilCompletion(
+        await runtime.topology.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: newALTraceId(),
                 type: AppInboxType.TOPOLOGY_CONFIG_PUT,
@@ -531,7 +531,7 @@ async function runMeasuredTopologyMutation(
 
 interface RunGroupPresenceMutationInputBase {
     readonly runtime: StateWriteWorkloadRuntime;
-    readonly command: ExecuteMutationInput['command'];
+    readonly command: RunMeasuredMutationInput['command'];
     readonly scope: StateScope;
     readonly contextId: string;
 }
@@ -557,7 +557,7 @@ async function runGroupPresenceMutation(
     input: RunGroupPresenceMutationInput
 ): Promise<void> {
     requireAppInboxSuccess(
-        await input.runtime.group.processAuthenticatedGroupEntryUntilCompletion(
+        await input.runtime.group.writeAuthenticatedGroupEntryUntilCompletion(
             toGroupPresenceEnqueue(input),
             input.command.clientAuthority
         )

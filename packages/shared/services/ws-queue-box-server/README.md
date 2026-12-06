@@ -106,6 +106,17 @@ as `Handoff.judgedDrops` and every other instance's send as the notice's
 A dequeue that passed the captured audience through (no filters wired, a session
 invalidation, a row admitted to no audience) hands no judgement: the authority's
 `audienceJudged` carries that one decision from `readCurrentAudience`.
+The planner reads the same decision (`ALOutboundPlanningAuthority.audienceJudged`,
+and `RepairRequest.audienceJudged` on a repair). With no cluster publisher, a
+dequeue of a frozen-audience row whose audience no re-check judged at that
+attempt plans nobody: the row completes having sent nothing and opens no receipt
+wait, and when it was admitted to a non-empty audience it is reported
+`no-current-recipient`; only the awaited-connection hold, which re-checks its one
+session, can still deliver it. That includes a row whose authority was read for
+another row (a canonical row that won). With a cluster publisher the dequeue
+sends nobody itself and each instance's send re-checks, as before. A repair of a
+frozen-audience row whose audience no re-check judged resends to nobody, with or
+without a cluster publisher, and reports nothing.
 
 ## Private receipt evidence
 
@@ -502,6 +513,15 @@ the row exists, and a message whose park a later call saves (the sender's retry,
 or the next retention of a lost admission) was counted once for each call that
 failed. A park refused because a different message holds its slot fails closed
 and is not counted.
+
+The same counter holds the `identity-conflict` NACKs the server dropped. The
+inbound runtime sends one to the sender of a control refused because a parked
+control of other content holds its identity. `WsQueueBoxServerControlDelivery`
+sends it live only, ruled 2026-11-29 ("Live only, no row"): with no socket of
+the sender on this instance it is dropped and counted, never handed to the
+cluster outbox, so it writes no row. A hand-off that fails is counted the same
+way, and the refusal stands. The admin realtime read reports it as
+`almInbound.losses.droppedIdentityConflictNacks`.
 
 ## Two steps before a final outbox row
 

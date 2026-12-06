@@ -132,13 +132,24 @@ authorised socket generation. Its owner is
   presence on its new socket.
 - **Stated limits:** presence declared without a socket ends by the lease its
   client named, 24 h when it named none; a pushed change whose queued work the
-  lost server had claimed can lag by the outbox lease, five minutes; a delayed
-  presence of a generation stamped between a survivor's close at the lapse and a
-  later-dated clean close of that generation is not refused, and presence
-  expiry removes it; when the whole host sleeps or its virtual machine is
-  paused, the process's monotonic clock can stop with it, and the process then
-  fences at its first refused renewal after it runs again, not at its local
-  deadline; the client-state row's 30-day lease stays as a backstop.
+  lost server had claimed can lag by the outbox lease, five minutes; once a
+  socket's close is recorded, a delayed presence naming its generation that the
+  generation policy admits is refused whatever its stamp (D793), and a replay of
+  an already-recorded command or a no-op of that generation completes `inactive`
+  (the same `200` and snapshot; the stored result and the metric differ), as the
+  time rule already does at or before the close; three cases stay open, each
+  ended by presence expiry: a presence naming the generation, stamped after the
+  close's instant, that commits before the close is recorded, since the close's
+  cleanup ends only presence connected and last heartbeated at or before that
+  instant and a survivor enqueues, within 90 s, a close dated at the lapse,
+  recorded when it runs; a presence the generation policy admits, stamped after
+  the recorded close, naming a generation older than the one the session's close
+  row records, as when two sockets of one session close newer first, as after a
+  later socket of the session has closed too; and a presence naming a generation
+  whose close row has been removed; when the whole host sleeps or its virtual
+  machine is paused, the process's monotonic clock can stop with it, and the
+  process then fences at its first refused renewal after it runs again, not at
+  its local deadline; the client-state row's 30-day lease stays as a backstop.
 - **Second close:** two survivors' closes of one record share their keys and
   are one entry each; a clean close and a survivor's close of one generation
   are two. Whichever runs first ends the rows and closes the guards. A close of
@@ -203,7 +214,7 @@ have separate owners:
 - `AppInboxResultWaiter` polls completion state and decodes the typed durable
   result;
 - `AppInboxHandlerRegistry` registers exact command decoders and handlers;
-- `AppInboxHandlerExecutor` invokes registered handlers and classifies
+- `AppInboxHandlerRunner` invokes registered handlers and classifies
   retryable versus terminal failures;
 - the domain handler owns its read, compute, validate, and transaction-bound
   write;
@@ -231,7 +242,7 @@ never commits twice, but a handler that writes its result outside its own
 transaction may run again and replace that result. The work of one delivery must
 therefore stay below the lease: long maintenance such as admin prune, CRDT
 compaction and expired-session sweeps must run in bounded pages, one page per
-delivery. `AppInboxHandlerExecutor` gives each attempt a deadline the
+delivery. `AppInboxHandlerRunner` gives each attempt a deadline the
 configured margin below what remains of its claim's lease, counted from the
 claim's selection on the dequeue clock (`attemptDeadlineMarginMs`, default
 `DEFAULT_APP_INBOX_ATTEMPT_DEADLINE_MARGIN_MS`), so an entry that waited behind
@@ -344,13 +355,37 @@ silent alternate path.
 `RtcTopologyReplayService` is single-flight. Startup, one-second anti-entropy
 polls, database notifications, and local commits only request work; they do not
 process entries inline. Each turn uses bounded pages through
-`RtcTopologyReplayDrain` and `RtcTopologyReplayPageProcessor`.
+`RtcTopologyReplayDrain` and `RtcTopologyReplayPageStep`.
 
 For each publisher, replay reads from the consumer cursor toward current HEAD,
 validates contiguous sequence and exact payload shape, invokes the entry
-handler, and advances the cursor transactionally. An entry handler validates
+step, and advances the cursor transactionally. An entry step validates
 the immutable publication but reloads current topology before delivery, so an
 old publication never becomes current authority.
+
+A capture answers `released` when, since the consumer's discovery, stream
+maintenance on any server released its cursor on a lapsed publisher that
+retains nothing, or retired that publisher. The turn skips the publisher, and
+the next discovery gives a kept stream its cursor again. An absent cursor on any
+other publisher is corruption. A cursor insert, at start or in discovery, reads
+the publisher streams before its statement-end foreign-key check, so a
+retirement that commits in between refuses it with a violation of
+`rtc_topology_replay_cursor_publisher_fk`. On that violation alone the
+repository reruns at once, up to three attempts: at start the insert statement,
+in discovery its whole transaction (lease check, insert and cursor read). A
+violation that outlasts them refuses with the database's own error.
+
+A failure in the first turn rejects the service's start. A later turn that fails
+logs a warning with the error and the publisher stream it was reading, or says
+it failed before reading one, and writes nothing; the next wake or poll runs the
+next turn. An entry step that throws, and so stalls its publisher, logs the
+same kind of line naming that publisher. Turns run on the one-second poll and on
+every notification and local-commit wake, so a stream stuck on one entry fails
+many times a minute: each publisher stream, and discovery on its own, logs its
+first failure at once and then at most one line a minute while it keeps failing.
+That note is in memory only and bounded; a turn in which the publisher succeeds
+clears it, so the next failure logs at once. A turn cut short by shutdown logs
+nothing. A lost lease stops the service instead, through the health failure.
 
 ### Gaps and reconnects
 
@@ -399,6 +434,14 @@ AppInbox reservation lease, as it does when the loss bound above is exceeded.
   is storage maintenance rather than liveness authority.
 - ResourceInbox maintenance deletes expired entries every 15 seconds. Active
   reservation and retry queries also exclude expired rows.
+- ResourceInbox reads drop expired rows on the instance's clock, but the
+  maintenance sweep deletes on the database's
+  (`expire_ts <= now() at time zone 'UTC'`), so with that clock ahead a read can
+  find gone a row its own clock still reads as live. A reader that must tell such
+  a row from a lost one asks `readExpiryReached`, the sweep's predicate on one
+  instant in one autocommit statement, and only on that path; the ALM outbound
+  canonical reads do (`packages/shared/alm/outbound/README.md`, "Canonical
+  message storage").
 - App-data stores may derive `expireAt` from a fixed TTL or current typed value;
   optimistic revision guards protect refreshes from stale expiry writes.
 - CRDT retention and quota policy are owned under `rallar-system/crdt/`, not by

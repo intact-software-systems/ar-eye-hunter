@@ -1,6 +1,6 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 
-import { createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 
@@ -71,7 +71,7 @@ it('releases an outbound claim after authority time ends during its transport at
         workNowMs: () => epochMs,
         decodePrepared: decodeOutboundTestPayload,
         namespace: 'retiring-outbound'
-    }, undefined);
+    }, createVolatileALOutboundMemory({ nowMs, workNowMs: () => epochMs }, undefined));
     const queue = volatileStores.workQueue;
     if (!(queue instanceof InMemoryQueueBox)) {
         throw new Error('Volatile work must use its memory queue');

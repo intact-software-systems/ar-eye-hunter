@@ -1,5 +1,5 @@
 import type {
-    RtcTopologyReplayEntryHandler,
+    RtcTopologyReplayEntryStep,
     RtcTopologyReplayPort
 } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-contracts.ts';
 import type { RtcTopologyReplayDiagnosticsSink } from '@shared-server/rallar-system/topology/replay/consumer/rtc-topology-replay-diagnostics.ts';
@@ -21,7 +21,7 @@ interface ApiRtcTopologyReplayStartupOptions {
 }
 
 interface ApiRtcTopologyReplayAttachment {
-    readonly entryHandler: RtcTopologyReplayEntryHandler;
+    readonly entryStep: RtcTopologyReplayEntryStep;
     readonly hydrateGap: (signal: AbortSignal) => Promise<void>;
 }
 
@@ -72,7 +72,7 @@ export function startApiRtcTopologyReplay(
             service = new RtcTopologyReplayService({
                 consumerStreamId: options.consumerStreamId,
                 repository: options.repository,
-                entryHandler: attachment.entryHandler,
+                entryStep: attachment.entryStep,
                 hydrateGap: attachment.hydrateGap,
                 policy: {
                     antiEntropyIntervalMs: options.configuration.antiEntropyIntervalMs,

@@ -278,7 +278,7 @@ async function runClientMutation(
         request: input.request
     };
     const result = await runtime.runUntilCompletion(() =>
-        runtime.client.processAuthenticatedEntryUntilCompletion(
+        runtime.client.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: 'trace-test-fixture',
                 type,
@@ -454,7 +454,7 @@ async function runGroupMutation(
         throw new TypeError(`Authenticated group mutation type is required: ${enqueue.type}`);
     }
     runtime.armBarrier();
-    const result = await runtime.runUntilCompletion(() => runtime.group.processAuthenticatedGroupEntryUntilCompletion(enqueue, authority));
+    const result = await runtime.runUntilCompletion(() => runtime.group.writeAuthenticatedGroupEntryUntilCompletion(enqueue, authority));
     const durableResult = result.fold(
         (error) => {
             throw new Error(error.message);
@@ -552,7 +552,7 @@ async function runTopologyMutation(
     });
     runtime.armBarrier();
     const result = await runtime.runUntilCompletion(() =>
-        runtime.topology.processAuthenticatedEntryUntilCompletion(
+        runtime.topology.writeAuthenticatedEntryUntilCompletion(
             {
                 traceId: 'trace-test-fixture',
                 type: input.command === 'topology-config-put'

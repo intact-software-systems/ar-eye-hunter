@@ -37,7 +37,7 @@ describe('Postgres group delta atomic provenance', () => {
                 })
             );
             try {
-                const result = producer.worker.processReservedEntry(producer.message, producer.entry);
+                const result = producer.worker.writeReservedEntry(producer.message, producer.entry);
                 if (outcome === 'rollback') {
                     await expect(result).rejects.toThrow('Injected commit failure');
                 }

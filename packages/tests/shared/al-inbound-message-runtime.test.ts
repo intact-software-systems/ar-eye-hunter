@@ -16,10 +16,11 @@ import {
     type ALAdmissionMemoryState
 } from '@shared/alm/al-admission-backend.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import {
     ALAdmissionCorruptionError,
+    ALInboundMessageRuntime,
     createALInboundAdmissionStore,
     createDefaultInMemoryALInboundRuntimeStores,
     newALAckControlMessage,
@@ -29,7 +30,6 @@ import {
     planALMessageHandling,
     QueueBoxUtilities,
     type ALControlAcceptance,
-    type ALInboundMessageRuntime,
     type ALInboundRuntimeStores,
     type ALMessage,
     type ALMessageHandlingPlan,
@@ -382,8 +382,7 @@ describe('ALInboundMessageRuntime', () => {
                     senderId: 'peer-1',
                     source: { kind: 'ws-client', peerId: 'peer-1', authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' } },
                     supersedenceKey: null,
-                    deliveredLocally: true,
-                    originAuthenticated: false
+                    deliveredLocally: true
                 },
                 expireAtTimestamp
             }, {
@@ -1058,7 +1057,12 @@ function createInboundHarness(
     const forwardedIds: string[] = [];
     const controlAcceptances: ALControlAcceptance[] = [];
 
-    const runtime = createDefaultALInboundMessageRuntime({
+    const runtime = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'self',
+            stores,
+            toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -1066,9 +1070,6 @@ function createInboundHarness(
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
         carrier: 'ws',
-        selfPeerId: 'self',
-
-        stores,
         planIncomingMessage: (msg, source, observations) =>
             planALMessageHandling(msg, {
                 selfPeerId: 'self',
@@ -1078,7 +1079,6 @@ function createInboundHarness(
                 overlayNeighborPeerIds: ['peer-2'],
                 ...observations
             }),
-        toInboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'inbox', Temporal.Now.instant()),
         dispatchInboxEntry: overrides.dispatchInboxEntry ?? (async (
             entry: ResourceEntry,
             _plan?: ALMessageHandlingPlan

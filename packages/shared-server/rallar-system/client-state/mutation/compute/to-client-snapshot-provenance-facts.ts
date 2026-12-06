@@ -1,6 +1,8 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AppTopics } from '@shared/api/api-config.ts';
 import type { ClientPrincipalRef } from '@shared/api/client-types.ts';
 
+import type { PrincipalStateSyncAudience } from '../../../state-sync/state-sync-principal-audience.ts';
 import type {
     WsOutboxProvenanceFacts,
     WsOutboxScopedPrincipalBroadcastTarget,
@@ -10,15 +12,18 @@ import type {
 export interface ToClientSnapshotProvenanceFactsInput {
     readonly message: ALMessage;
     readonly principalRef: ClientPrincipalRef;
-    readonly principalAudienceSessionIds: readonly string[];
+    readonly audience: PrincipalStateSyncAudience;
     readonly expiresAtMs: number;
 }
 
-/** A state-sync row's proof: a unicast names its peer, a principal broadcast its audience; any other row has none. */
+/**
+ * A state-sync row's proof: a unicast names its peer; a principal broadcast names the co-member sessions for the
+ * co-member view and the principal's own sessions for anything else; any other row has none.
+ */
 export function toClientSnapshotProvenanceFacts(
     input: ToClientSnapshotProvenanceFactsInput
 ): WsOutboxProvenanceFacts | null {
-    const { message, principalRef, principalAudienceSessionIds, expiresAtMs } = input;
+    const { message, principalRef, audience, expiresAtMs } = input;
     const targets = message.targets;
     if (targets?.mode !== 'unicast' && !(targets?.mode === 'broadcast' && targets.scope === 'principal')) {
         return null;
@@ -38,7 +43,12 @@ export function toClientSnapshotProvenanceFacts(
         expiresAtMs,
         target: targets.mode === 'unicast'
             ? toScopedUnicastTarget(targets.toPeerId, principalRef)
-            : toScopedPrincipalBroadcastTarget(principalRef, principalAudienceSessionIds)
+            : toScopedPrincipalBroadcastTarget(
+                principalRef,
+                message.route.topicId === AppTopics.clientStateCoMemberView
+                    ? audience.coMemberSessionIds
+                    : audience.ownSessionIds
+            )
     };
 }
 
@@ -56,7 +66,7 @@ function toScopedUnicastTarget(peerId: string, principalRef: ClientPrincipalRef)
 
 function toScopedPrincipalBroadcastTarget(
     principalRef: ClientPrincipalRef,
-    principalAudienceSessionIds: readonly string[]
+    admittedAudience: readonly string[]
 ): WsOutboxScopedPrincipalBroadcastTarget {
     return {
         kind: 'scoped-principal-broadcast',
@@ -65,6 +75,6 @@ function toScopedPrincipalBroadcastTarget(
             workspaceId: principalRef.workspaceId,
             principalId: principalRef.principalId
         },
-        admittedAudience: principalAudienceSessionIds
+        admittedAudience
     };
 }

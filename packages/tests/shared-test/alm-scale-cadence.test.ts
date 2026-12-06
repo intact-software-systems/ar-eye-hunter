@@ -13,6 +13,7 @@ import type {
     BlackBoxBrowserMessagesDependency,
     BlackBoxBrowserRallarRuntimeDependency
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/browser-rallar-runtime-composition.ts';
+import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
 import { requireBlackBoxRallarInput } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-command-input.ts';
@@ -59,6 +60,7 @@ import { toIdleALOutboundCongestionEpisodeFigures } from '@shared/alm/outbound/c
 import { toIdleALOutboundPublicationStageReport } from '@shared/alm/outbound/publication/al-outbound-publication-stage.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createBrowserRallarRequiredMethodsTestDouble } from './browser-rallar-required-methods-test-double.ts';
 import { IDLE_RALLAR_EDGE_ORDER_USAGE } from './idle-rallar-edge-order-usage.ts';
@@ -129,6 +131,7 @@ function openShot(payload: ScaleWirePayload, starts: ShotStart[]): RallarMessage
             expectedRecipientPeerIds: ['director-session'],
             confirmedRecipientPeerIds: ['director-session'],
             unconfirmedRecipientPeerIds: [],
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: true,
             traceId: 'trace-alm-scale-cadence'
@@ -270,6 +273,7 @@ class ScaleActor {
     readonly role: 'director' | 'player';
     readonly session: AuthSession;
     readonly registry = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
         nowMs: Date.now,
         retainTerminalMs: 60_000,
         maxEntries: 1_000,
@@ -331,6 +335,7 @@ class ScaleActor {
             },
             volatileLimits: new BlackBoxRallarVolatileLimits(),
             publicationLimits: new BlackBoxRallarPublicationLimits(),
+            orderedTrackRate: new BlackBoxRallarOrderedTrackRate(),
             targetWindow: {},
             clock: { now: Date.now },
             readDocument: () => ({ timeOrigin: 1_000, origin: 'https://scale.example.test' }),
@@ -791,6 +796,7 @@ class ScaleCohort {
             expectedRecipientPeerIds: expected,
             confirmedRecipientPeerIds: confirmed,
             unconfirmedRecipientPeerIds: unconfirmed,
+            refusedRecipientPeerIds: [],
             outsideAudienceRecipientPeerIds: [],
             complete: unconfirmed.length === 0,
             traceId: 'trace-alm-scale-cadence'
@@ -1022,6 +1028,7 @@ it.each([
                 expectedRecipientPeerIds: ['director-session'],
                 confirmedRecipientPeerIds: ['director-session'],
                 unconfirmedRecipientPeerIds: [],
+                refusedRecipientPeerIds: [],
                 outsideAudienceRecipientPeerIds: [],
                 complete: true,
                 traceId: 'trace-alm-scale-cadence'

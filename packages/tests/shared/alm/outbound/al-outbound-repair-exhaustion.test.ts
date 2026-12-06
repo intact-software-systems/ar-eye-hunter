@@ -437,7 +437,7 @@ describe('the repair budget runs out', () => {
         expect(await readRepairAttempts(stores, [first, second], 'peer-3')).toEqual([0, 0]);
 
         const signed = await runtime.acceptControlMessage(
-            await toSignedRelayedGapNack(relayed('relayed-signed', 3), ROOM_PUBLICATION_CRYPTO),
+            await toSignedRelayedGapNack(relayed('relayed-signed', 1), ROOM_PUBLICATION_CRYPTO),
             'peer'
         );
         await waitForOutboundWorkDrained(stores);

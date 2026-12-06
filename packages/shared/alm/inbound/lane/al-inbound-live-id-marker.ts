@@ -10,10 +10,10 @@ import { toALInboundMessageOwnerKey, type ALInboundMessageRowsRead } from '../al
 
 /**
  * The volatile lane's marker of an unreceipted message's id and sender, which outlives the owner row its sweep reclaims
- * (ruled 2026-12-02, "Keep a small id marker"). It keeps the two facts a later copy reads from the owner row: whether the
- * first admission was origin-authenticated (D756) and whether it delivered the message here.
+ * (ruled 2026-12-02, "Keep a small id marker"). It keeps the one fact a later copy reads from the owner row: whether the
+ * first admission delivered the message here.
  */
-export type ALInboundLiveIdMarker = Pick<ALInboundMessageOwner, 'originAuthenticated' | 'deliveredLocally'>;
+export type ALInboundLiveIdMarker = Pick<ALInboundMessageOwner, 'deliveredLocally'>;
 
 /** The marker as an admission observed it: `held` is undefined when none lives. */
 export type ALInboundLiveIdMarkerRead = Readonly<{ held: ALInboundLiveIdMarker | undefined; }>;
@@ -44,14 +44,11 @@ export async function readALInboundLiveIdMarker(
     read: ALInboundMessageRowsRead
 ): Promise<ALInboundLiveIdMarker | undefined> {
     return await read.database.read(toALInboundLiveIdMarkerKey(read.namespace, read.msgId, read.senderId), (value) => {
-        const { originAuthenticated, deliveredLocally } = decodeALAdmissionRecord(value, [
-            'originAuthenticated',
-            'deliveredLocally'
-        ]);
-        if (typeof originAuthenticated !== 'boolean' || typeof deliveredLocally !== 'boolean') {
+        const { deliveredLocally } = decodeALAdmissionRecord(value, ['deliveredLocally']);
+        if (typeof deliveredLocally !== 'boolean') {
             throw new TypeError('Stored live-id marker is invalid');
         }
-        return { originAuthenticated, deliveredLocally };
+        return { deliveredLocally };
     });
 }
 

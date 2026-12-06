@@ -355,9 +355,12 @@ a missing proof, an invalid signature, an unbound target, a publisher without
 `publish` or no readable snapshot drop it `unauthorized` with no NACK and no
 forward, and an unknown key or a newer authority drop it `not-yet-in-sync`
 after one refresh. Relays need membership only; a session delivers only with
-`subscribe` and an active token (D515, D516). A topic is granted at a page when
-its typed channel declares it or its cached snapshot grants it, so a raw
-`messages.rtc.send` on it obeys the same rules (D517). A frozen recipient
+`subscribe` and an active token (D515, D516). A topic is granted at a page
+exactly when the server declares it granted: the page reads the server's topic
+policy in `/api/config` at each connect (A7, which replaces D517's two
+inferences), so a raw `messages.rtc.send` on it obeys the same rules, and a
+grant on a topic the server does not declare granted restricts nothing on
+either carrier. A frozen recipient
 without `subscribe` or an active token forwards, delivers nothing and answers a
 `not-subscribed` NACK for itself, which relays carry to the origin per logical
 recipient; the receipt records it outside the audience, neither confirmed nor
@@ -643,9 +646,11 @@ best-effort, latest-wins publication on a topic whose effective fanout is
 `outbox` (the topic's own, or a matching proxy rule's) at ingress with code
 `unsupported` and the NACK reason `unsupported`, terminal, and never enqueues
 it; a live handle keeps `transport-accepted` and names the refusal in
-`evidence.relayRejection` (D482). **Limit:** the browser cannot refuse that
-send earlier, since it does not know a topic's effective fanout. The ingress
-reads proxy rules from their declarations, so it under- or over-refuses when a
+`evidence.relayRejection` (D482). The page refuses that send earlier, at its
+origin and on every carrier, from the topic policy the server advertises in
+`/api/config` (A7): the handle ends `rejected`, `refused` `unsupported`, with
+no attempt, and the server's refusal answers a page that holds an older
+policy. The ingress and the page read proxy rules from their declarations, so it under- or over-refuses when a
 rule would skip at runtime; the product declares no proxy rule and no client
 topic with an `outbox` fanout, so neither case is reachable today.
 
@@ -874,19 +879,19 @@ per message and shared: the first receiver to NACK a sequence spends it, the
 others fall back to receipt retries when the publication keeps a receipt; exhausted repair settles
 `skipped`/`repair-exhausted` once (D141, D153). Sequences follow commit order,
 so under contention two publications of one track can commit out of publish
-order (a first-in-first-out mint per track is a follow-up), and since a
-receiver's ordering-track TTL defaults to the repository TTL (60 minutes), the
-lifetime of the server's head, a track silent for over an hour restarts at `seq`
-1 on both sides. One receiver's `resync-required` NACK settles the publication
-`relay-rejected` and removes its whole pending receipt (D155). The receiver's
-recovery owner is the typed channel's, as for a browser sender. The WS server
-fixture, the shared-key schedule over memory, IndexedDB and pglite with the
-gated PostgreSQL two-connection case, and the api-v1 end-to-end test prove it.
-The `server-originated` conformance cell exercises a server-originated send,
-though not its ordering, in the local lane: the receiver's ACK of a
-receiver-receipted group-state delta, caused by an HTTP membership write under
-its `x-request-id`, records the receipt entry the admin realtime read lists
-under that trace.
+order (a first-in-first-out mint per track would remove it; none is
+planned), and since a receiver's ordering-track TTL defaults to the repository
+TTL (60 minutes), the lifetime of the server's head, a track silent for over an
+hour restarts at `seq` 1 on both sides. One receiver's `resync-required` NACK
+settles the publication `relay-rejected` and removes its whole pending receipt
+(D155). The receiver's recovery owner is the typed channel's, as for a browser
+sender. The WS server fixture, the shared-key schedule over memory, IndexedDB
+and pglite with the gated PostgreSQL two-connection case, and the api-v1
+end-to-end test prove it. The `server-originated` conformance cell exercises a
+server-originated send, though not its ordering, in the local lane: the
+receiver's ACK of a receiver-receipted group-state delta, caused by an HTTP
+membership write under its `x-request-id`, records the receipt entry the admin
+realtime read lists under that trace.
 
 **CURRENT — S4-i, ordered subscription entry:** A browser room send that names
 its ordering key without a sequence is sequenced by its own outbound, on the
@@ -967,11 +972,15 @@ semantic-key dedup keeps the window alone.
 
 **CURRENT — R1, shared arbitration proof:** Both admission stores re-read the
 dedup and supersedence observations inside the write transaction and return
-`conflict` when they changed, so two stale cross-sender reads cannot both win.
+`conflict` when they changed, so two stale reads of one shared row cannot both
+win: a semantic dedup key across senders, and a supersedence latest within one
+sender, whose row is that sender's alone (#1019). Two senders naming one
+supersedence key write two rows and both commit.
 [`al-shared-key-arbitration.test.ts`](../../packages/tests/shared/alm/al-shared-key-arbitration.test.ts)
 runs the A/B stale-read then sequential-commit schedule over memory, IndexedDB
 and pglite for both stores and names, per case, the written key whose guard
-decides it (D137); the gated real-PostgreSQL suite adds the outbound
+decides it (D137); on the outbound side the sender version decides two writers
+of one latest row. The gated real-PostgreSQL suite adds the outbound
 supersedence case over two connections. PostgreSQL fences written keys only: a
 key a writer only reads is checked by the store's re-read before the transaction
 opens, which is not atomic with the commit (D138). Every arbitrated key of the
@@ -1420,7 +1429,9 @@ its deadline and 30 s after its arrival, and it never opens a counted track; a
 message whose sender named no deadline is not counted. A send that would pass a
 limit is refused `capacity` with the `limit` it would pass (`admissions`,
 `bytes`, `age` or `tracks`), and a received message is counted, never refused
-(D74, D78). A best-effort RTC room send that the RTC carrier's congestion drop
+(D74, D78). Apart from the bound, a hop-ordered send past its track's rate, 2 a
+second with a burst of 2, is refused `capacity` with the limit
+`ordered-track-rate`, on every carrier and whatever its lane (R1). A best-effort RTC room send that the RTC carrier's congestion drop
 sheds while the session would refuse its next own send at the count or byte limit is refused
 `capacity` with no `limit`. The bound is shared with the platform's own state sync received on
 the volatile pair: a lane agent that leaves and rejoins a room holds about
@@ -1651,11 +1662,10 @@ by release.
 
    **Partial.** Evidenced: one envelope decoder with the resource ceilings at every ingress
    (`decodeALMessageValue`), the control decoder (`decodeALControlMessage`) and the
-   persisted-envelope decoders on every stored row. Not evidenced: the origin of an RTC room
-   send that asks no logical receipt. It is unsigned, so a room member can deliver content
-   under another session's id (D759, limit 1). Decision 3 of
-   `plans/active/alm-v1-production-readiness.md` ruled on 2026-11-27 that every ordinary RTC
-   room send is signed for 1.0; #1005 (open) builds it.
+   persisted-envelope decoders on every stored row, and the origin of every RTC room send:
+   each carries its origin's publisher proof, which every hop verifies before it forwards or
+   delivers, and an RTC copy that is no room send must come from its sender's own channel
+   (D791, #1005).
 3. At-least-once cannot be selected without an effective receipt strategy, and
    data-channel drops cannot be reported as successful sends. Partial progress
    and non-delivery uncertainty remain visible, including after cancellation.

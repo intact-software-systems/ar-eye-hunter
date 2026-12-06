@@ -12,6 +12,7 @@ import type { BlackBoxRallarConnectionConfig } from '../black-box-rallar-operati
 import type { BlackBoxBrowserRallarRuntimeDependency } from '../browser-rallar-runtime-composition.ts';
 import { toBlackBoxRallarDefaults } from './black-box-rallar-connection-policy.ts';
 import type { BlackBoxRallarConnectionState } from './black-box-rallar-connection-state.ts';
+import type { BlackBoxRallarOrderedTrackRate } from './black-box-rallar-ordered-track-rate.ts';
 import type { BlackBoxRallarPublicationLimits } from './black-box-rallar-publication-limits.ts';
 import type { BlackBoxRallarVolatileLimits } from './black-box-rallar-volatile-limits.ts';
 
@@ -20,6 +21,7 @@ export interface ConfigureBlackBoxRallarConnectionInput {
     readonly diagnostics: BlackBoxRallarRuntimeDiagnostics;
     readonly volatileLimits: BlackBoxRallarVolatileLimits;
     readonly publicationLimits: BlackBoxRallarPublicationLimits;
+    readonly orderedTrackRate: BlackBoxRallarOrderedTrackRate;
     readonly config: BlackBoxRallarConnectionConfig;
     readonly connectionState: BlackBoxRallarConnectionState;
 }
@@ -31,12 +33,13 @@ export interface ConfiguredBlackBoxRallarConnection {
 
 /**
  * An unscoped connection inherits no application defaults. Explicit host capture settings independently carry
- * diagnostics ports; omission carries neither. Volatile and publication limits reach only the session initialised next.
+ * diagnostics ports; omission carries neither. Volatile and publication limits and the ordered track rate reach only the
+ * session initialised next.
  */
 export function configureBlackBoxRallarConnection(
     input: ConfigureBlackBoxRallarConnectionInput
 ): ConfiguredBlackBoxRallarConnection {
-    const { rallar, diagnostics, volatileLimits, publicationLimits, config, connectionState } = input;
+    const { rallar, diagnostics, volatileLimits, publicationLimits, orderedTrackRate, config, connectionState } = input;
     const almDiagnostics = config.rallar.almDiagnostics ?? true;
     if (rallar.status() !== 'idle') {
         const current = connectionState.verifiedConfiguration();
@@ -61,6 +64,7 @@ export function configureBlackBoxRallarConnection(
     rallar.setDefaults(defaults === undefined ? undefined : { ...defaults, diagnosticsPorts });
     volatileLimits.set(config);
     publicationLimits.set(config);
+    orderedTrackRate.set(config);
     connectionState.recordConfiguration({
         config,
         defaults,

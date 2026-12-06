@@ -50,6 +50,10 @@ export interface AppInboxWsCloseHarness {
     readonly groupState: GroupStateService;
     readonly clients: ClientStateRepository;
     readonly groups: GroupStateRepository;
+    /** The runtime rows every service of the harness reads and writes. */
+    readonly runtimeRepository: FakeRuntimeStateRepository;
+    /** The outbox rows the committed AppInbox transactions stored, by key. */
+    readonly outboxEntries: ReadonlyMap<string, ResourceEntry>;
     /** Deletes the harness auth session, as a logout or an auth expiry does while its socket is still open. */
     revokeAuthSession(): Promise<void>;
     /** Starts an upgrade's connect with a fresh ticket; it waits for its result while the test drives the queue. */
@@ -143,6 +147,8 @@ export async function createAppInboxWsCloseHarness(
         groupState,
         clients: createTestClientStateRepository(runtimeRepository),
         groups: createTestGroupStateRepository(runtimeRepository, database.groupEventStore),
+        runtimeRepository,
+        outboxEntries: database.outboxEntries,
         revokeAuthSession: async () => await authSessions.deleteSession(authSession),
         startAuthorisedWsConnect: async (input) => {
             const ticketDigest = await putAuthorisedWsTestTicket(authSessions, input.authSession, `${input.generationId}-ticket`);

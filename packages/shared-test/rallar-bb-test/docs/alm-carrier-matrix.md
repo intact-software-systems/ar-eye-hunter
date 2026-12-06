@@ -46,7 +46,9 @@ states is decided by two conditions:
 - **Does the send hold a receipt row?** The origin states an admitted NACK as a rejection by that
   relay. But a `membership-fenced` NACK, and the trusted server's `unauthorized` or `no-leader`, is a
   rejection only while the send has no receipt row. With one, an admitted `membership-fenced` or
-  `unauthorized` NACK ends the send's receipt instead: `receipt-exhausted`, cause `hop-refused`.
+  `unauthorized` NACK ends its sender's part of the send's receipt instead. The receipt ends
+  `receipt-exhausted`, cause `hop-refused`, at the commit that leaves it owing nobody but peers that
+  refused, and names every refusal.
 
 Where a send is handed to WS (`at`):
 

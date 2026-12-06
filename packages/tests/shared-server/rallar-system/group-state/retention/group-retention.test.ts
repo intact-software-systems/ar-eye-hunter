@@ -16,7 +16,7 @@ import { createTestGroupStateRuntime } from '../group-state-test-runtime.ts';
 import { presenceConnectEnqueue } from '../inbox/group-state-inbox-presence-fixtures.ts';
 import {
     createAuthorityHarness,
-    processAuthenticated,
+    writeAuthenticated,
     SCOPE,
     type AuthorityHarness
 } from '../inbox/group-state-inbox-test-runtime.ts';
@@ -104,7 +104,7 @@ describe('temporary room retention decisions', () => {
         expect(await runtime.maintenance.expireExpiredPresenceSessions(fixture.nowEpochMs)).toHaveLength(1);
         const returning = presenceConnectEnqueue(REF.groupId, 'owner', fixture.nowEpochMs);
         if (returning.type !== AppInboxType.GROUP_PRESENCE_CONNECT) throw new Error('Expected presence entry');
-        const result = await processAuthenticated({
+        const result = await writeAuthenticated({
             service, reader, authority: sessions.owner,
             input: {
                 ...returning, resourceId: 'return-to-court',
@@ -365,7 +365,7 @@ async function createFixture(temporary = true, pausedTimelineRetentionMs?: numbe
         finishedRetentionMs: 60000,
         serviceId: 'retention-service'
     });
-    const result = await processAuthenticated({
+    const result = await writeAuthenticated({
         service: harness.service,
         reader: harness.reader,
         authority: harness.sessions.owner,
@@ -413,7 +413,7 @@ async function group(fixture: RetentionFixture): Promise<Group> {
 async function connectOwner(fixture: RetentionFixture, leaseMs = 60_000): Promise<void> {
     const enqueue = presenceConnectEnqueue(REF.groupId, 'owner', fixture.harness.nowEpochMs);
     if (enqueue.type !== AppInboxType.GROUP_PRESENCE_CONNECT) throw new Error('Expected presence entry');
-    const result = await processAuthenticated({
+    const result = await writeAuthenticated({
         service: fixture.harness.service,
         reader: fixture.harness.reader,
         authority: fixture.harness.sessions.owner,
@@ -423,7 +423,7 @@ async function connectOwner(fixture: RetentionFixture, leaseMs = 60_000): Promis
 }
 
 async function disconnectOwner(fixture: RetentionFixture, disconnectedAtEpochMs = fixture.harness.nowEpochMs): Promise<void> {
-    const result = await processAuthenticated({
+    const result = await writeAuthenticated({
         service: fixture.harness.service,
         reader: fixture.harness.reader,
         authority: fixture.harness.sessions.owner,

@@ -1,5 +1,5 @@
-import { SessionViewObservers } from './session-view-observers.ts';
 import { Temporal } from '@js-temporal/polyfill';
+import { SessionViewObservers } from './session-view-observers.ts';
 
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '../../al-contracts/al-carrier-capabilities.ts';
 import {
@@ -25,6 +25,7 @@ import {
 import { isALWorldBroadcast } from '../../al-contracts/is-al-world-broadcast.ts';
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundPendingAckSnapshot } from '../../alm/al-runtime-state-stores.ts';
+import { isALControlIdentityConflict } from '../../alm/delivery/al-control-identity-conflict.ts';
 import type { ALDeliverySettlementSink } from '../../alm/delivery/al-delivery-lifecycle.ts';
 import {
     ALInboundMessageRuntime,
@@ -32,7 +33,7 @@ import {
     type ALVolatileInboundRuntimeStores
 } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsSink } from '../../alm/inbound/al-inbound-runtime-diagnostics.ts';
-import { createDefaultALInboundRuntimeResources } from '../../alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '../../alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { ALInboundParkLosses } from '../../alm/inbound/lane/al-inbound-park-losses.ts';
 import type { ALOutboundPlanningAuthority } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
@@ -49,7 +50,7 @@ import { reconstructALOutboundTransportMessage } from '../../alm/outbound/al-out
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '../../alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '../../alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALOutboundDequeuedAdmission } from '../../alm/outbound/lane/al-outbound-dequeued-admission.ts';
 import {
     createALOutboundReceiptWorkEvidence,
@@ -426,7 +427,8 @@ export class WsQueueBoxServerService {
         const controlDelivery = new WsQueueBoxServerControlDelivery({
             liveDelivery: this.liveDelivery,
             clusterPublication: this.clusterPublication,
-            outbound: this.outboundRuntime
+            outbound: this.outboundRuntime,
+            inboundLosses: dependencies.parkLosses
         });
         return { receipts, controlDelivery };
     }
@@ -517,6 +519,8 @@ export class WsQueueBoxServerService {
         return new ALOutboundMessageRuntime<WsQueueBoxServerPreparedMessage>({
             decodePreparedMessage: decodeWsQueueBoxServerPreparedMessage,
             ...dependencies.outboundRuntime,
+            // The server charges no ordered track: a browser refuses its own fast track before it sends (R1).
+            orderedTrackRate: undefined,
             carrier: 'ws',
             recipientAuthentication: { kind: 'carrier' },
             dequeue: {
@@ -630,7 +634,11 @@ export class WsQueueBoxServerService {
             toRepairOutsideDrops(audience.dropped, narrowed),
             'durable'
         );
-        return this.outboundPlanning.planRepairMessage(message, { ...narrowed, admittedAudience: audience.eligible });
+        return this.outboundPlanning.planRepairMessage(message, {
+            ...narrowed,
+            admittedAudience: audience.eligible,
+            audienceJudged: audience.judged
+        });
     }
 
     /**
@@ -658,6 +666,7 @@ export class WsQueueBoxServerService {
             clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
+            audienceJudged: authority?.audienceJudged === true,
             recipientScope: authority?.recipientScope,
             principalTargetId: authority?.principalTargetId,
             sessionInvalidation: authority?.sessionInvalidation,
@@ -683,7 +692,8 @@ export class WsQueueBoxServerService {
             dispatchInboxEntry: (entry, plan, source) => this.inboundDelivery.dispatchInboxEntry(entry, plan, source),
             sendControlMessages: (messages) => this.controlDelivery.sendControlMessages(messages),
             onControlMessage: async (message) => {
-                await this.receipts.acceptControlMessage(message);
+                const admitted = await this.receipts.acceptControlMessage(message);
+                return admitted !== undefined && isALControlIdentityConflict(admitted) ? admitted : undefined;
             },
             onReplayAdmitted: async (replayed) => {
                 const admitted = toWsQueueBoxServerReplayedAdmittedMessage(replayed);
@@ -878,6 +888,7 @@ export class WsQueueBoxServerService {
             clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
+            audienceJudged: false,
             recipientScope: authority?.recipientScope
         });
         const outgoingMessage = dispatchPlan.lane !== 'volatile'
@@ -1185,7 +1196,8 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
         decodePrepared: decodeWsQueueBoxServerPreparedMessage,
         canonicalQueue: input.outbox,
         stores: input.outboundStores,
-        queueEngine: input.queueEngine
+        queueEngine: input.queueEngine,
+        sharesDurableWork: true
     });
     return new WsQueueBoxServerService({
         creationNow,

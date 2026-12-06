@@ -63,7 +63,7 @@ interface DequeueEntryInput<K, V, T> {
     readonly value: V;
     readonly computer: (key: K, value: V) => Promise<T>;
     readonly log: Pick<Console, 'error'>;
-    readonly purpose: 'processing' | 'finalization-recovery';
+    readonly purpose: 'compute' | 'finalization-recovery';
 }
 
 /**
@@ -121,7 +121,7 @@ export class DequeueLaneFlight<K, V, T> {
         return this.firstError !== undefined;
     }
 
-    /** A reservation or preprocessing error stops further claims like a release error; only the first one is kept. */
+    /** A reservation or reserved-entries selector error stops further claims like a release error; only the first one is kept. */
     stop(error: Error): void {
         this.firstError ??= error;
     }
@@ -167,7 +167,7 @@ export class DequeueLaneFlight<K, V, T> {
                         value,
                         computer: work.computer,
                         log: work.log,
-                        purpose: 'processing'
+                        purpose: 'compute'
                     })
             )
             .then((computed) => releaseDequeueEntry(computed, work.release));

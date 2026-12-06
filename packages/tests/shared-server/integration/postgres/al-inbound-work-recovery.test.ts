@@ -15,10 +15,10 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
 import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
-import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { computeALInboundPlanningObservations } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
 import { toALInboundWorkKey, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { createDefaultALInboundMessageRuntime } from '@shared/alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
 import { EntityStatus, NOT_COMPLETED_RETRYABLE_STATUSES } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
@@ -244,7 +244,12 @@ async function createStores(): Promise<readonly [ALInboundRuntimeStores, ALInbou
 }
 
 function createRuntime(stores: ALInboundRuntimeStores, received: string[], controls: ALMessage[] = []) {
-    const runtime = createDefaultALInboundMessageRuntime({
+    const runtime = new ALInboundMessageRuntime({
+        ...createDefaultALInboundRuntimeResources({
+            selfPeerId: 'receiver',
+            stores,
+            toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'inbox', Temporal.Now.instant())
+        }),
         readUpstreamPeerId: () => undefined,
         readGapNackRelayHops: () => AL_GAP_NACK_RELAY_HOP_LIMIT,
         isRoutedPeerReady: () => false,
@@ -252,16 +257,12 @@ function createRuntime(stores: ALInboundRuntimeStores, received: string[], contr
         receiptProofs: { kind: 'carrier-authenticated' },
         orderingObserver: 'addressed',
         carrier: 'ws',
-        selfPeerId: 'receiver',
-        stores,
-
         planIncomingMessage: (message, source, observations) =>
             planALMessageHandling(message, {
                 selfPeerId: 'receiver',
                 fromPeerId: source.kind === 'trusted-server' ? undefined : source.peerId,
                 ...observations
             }),
-        toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'inbox', Temporal.Now.instant()),
         dispatchInboxEntry: async (entry) => {
             received.push(decodePersistedALMessage(entry.resource).route.resourceId);
         },
@@ -298,7 +299,7 @@ async function admit(store: ALInboundAdmissionStore, message: ALMessage): Promis
     const plan = planALMessageHandling(message, {
         selfPeerId: 'receiver',
         fromPeerId: 'sender',
-        ...computeALInboundPlanningObservations(read, false)
+        ...computeALInboundPlanningObservations(read)
     });
     const facts = readALInboundEffectFacts(nowMs, {
         selfPeerId: 'receiver',
@@ -308,8 +309,6 @@ async function admit(store: ALInboundAdmissionStore, message: ALMessage): Promis
     expect(
         await store.commitBundle(
             computeALInboundAdmission({
-                originAuthenticated: false,
-                readmission: false,
                 read,
                 plan,
                 facts,

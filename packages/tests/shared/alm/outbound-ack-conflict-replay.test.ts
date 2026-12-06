@@ -25,9 +25,11 @@ import type {
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
+import { AL_OUTBOUND_COMMIT_ATTEMPTS } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import type { ALOutboundClaimRun } from '@shared/alm/outbound/lane/settle-al-outbound-claim.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
@@ -72,6 +74,7 @@ it.each(
         });
         const message = createTrackedMessage();
         const registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: clock,
             retainTerminalMs: 60_000,
             maxEntries: 10,
@@ -105,13 +108,9 @@ it.each(
         await runOutboundWorkTask(runtime);
         expect(handle.lifecycle().state).toBe('transport-accepted');
 
-        // The repair commits after the ACK's read but before its CAS. Both use production writes.
-        const repairBundle = await readRepairBundle(admissionStore, message, { attemptIdentity: 'initial-conflict', creationNow: Temporal.Now.instant });
-        const write = backend.write.bind(backend);
-        vi.spyOn(backend, 'write').mockImplementationOnce(async (operation, deadline) => {
-            expect(await admissionStore.commitBundle(repairBundle)).toBe('committed');
-            return await write(operation, deadline);
-        });
+        // A repair commits after each of the ACK's reads but before its CAS. Both use production writes.
+        const repairs = competeWithRepairs(backend, admissionStore, message);
+        repairs.lose(AL_OUTBOUND_COMMIT_ATTEMPTS, 'initial-conflict');
         // What is pinned is the conflict replay, not the proof: the ACK's speaker is taken as its carrier authenticates it.
         const control = createTestALOutboundControlAdmission({
             admissionStore,
@@ -155,14 +154,7 @@ it.each(
         expect(handle.lifecycle().state).toBe('transport-accepted');
 
         nowMs = 10_001;
-        const competingReplayRepair = await readRepairBundle(admissionStore, message, {
-            attemptIdentity: 'replay-conflict',
-            creationNow: Temporal.Now.instant
-        });
-        vi.spyOn(backend, 'write').mockImplementationOnce(async (operation, deadline) => {
-            expect(await admissionStore.commitBundle(competingReplayRepair)).toBe('committed');
-            return await write(operation, deadline);
-        });
+        repairs.lose(AL_OUTBOUND_COMMIT_ATTEMPTS, 'replay-conflict');
         await runOutboundWorkTask(runtime);
         expect(await workQueue.getItem(pending[0]!.key)).toMatchObject({
             status: EntityStatus.RETRY,
@@ -195,13 +187,13 @@ it.each(
     }
 );
 
-// A peer ACK parks on its first lost commit and a server receipt on its third; each further one is a replay's in the batch.
+// A peer ACK and a server receipt each park on their third lost commit; each further one is a replay's in the batch.
 it.each(
     [
-        { path: 'peer ACK', lostCommits: 1, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1] },
-        { path: 'peer ACK', lostCommits: 3, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1, 2, 3] },
-        // Its three runs spent, the replay's retry waits for the batch's release.
-        { path: 'peer ACK', lostCommits: 4, state: 'transport-accepted', confirmed: [], replayRuns: [1, 2, 3] },
+        { path: 'peer ACK', lostCommits: 3, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1] },
+        { path: 'peer ACK', lostCommits: 7, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1, 2] },
+        // Its three runs of three attempts spent, the replay's retry waits for the batch's release.
+        { path: 'peer ACK', lostCommits: 12, state: 'transport-accepted', confirmed: [], replayRuns: [1, 2, 3] },
         { path: 'server receipt', lostCommits: 3, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1] },
         { path: 'server receipt', lostCommits: 5, state: 'acknowledged', confirmed: ['receiver'], replayRuns: [1] },
         // Each run makes three attempts: the first replay loses all of its own and the batch runs it again.
@@ -227,6 +219,7 @@ it.each(
         const message = createTrackedMessage();
         const held = { ...createTrackedMessage(), id: { ...message.id, msgId: 'held' } };
         const registry = new BrowserRallarDeliveryRegistry({
+            timers: createDefaultTimers(),
             nowMs: clock,
             retainTerminalMs: 60_000,
             maxEntries: 10,
@@ -273,33 +266,20 @@ it.each(
         await runtime.enqueueIfAbsent(held);
         await waitUntil(() => gates.has('first'));
         // Each lost commit is a competing repair committed after the ACK's read and before its write.
-        const write = backend.write.bind(backend);
-        let competingRepairs = 0;
-        let competing = false;
-        vi.spyOn(backend, 'write').mockImplementation(async (operation, deadline) => {
-            if (!competing && competingRepairs < lostCommits) {
-                competing = true;
-                competingRepairs += 1;
-                const repairBundle = await readRepairBundle(admissionStore, message, {
-                    attemptIdentity: `in-flight-conflict-${competingRepairs}`,
-                    creationNow: Temporal.Now.instant
-                });
-                expect(await admissionStore.commitBundle(repairBundle)).toBe('committed');
-                competing = false;
-            }
-            return await write(operation, deadline);
-        });
+        const repairs = competeWithRepairs(backend, admissionStore, message);
+        repairs.lose(lostCommits, 'in-flight-conflict');
+        // The control arrives while the batch's first claim is in flight; the batch admits it in its turn after that
+        // claim, where it loses its commits and parks, and replays it before the claim queued behind.
         const parked = path === 'peer ACK'
             ? runtime.acceptControlMessage(toDeliveredAck(message, nowMs), 'peer')
             : runtime.acceptReceipt(toCompleteServerReceipt(message, nowMs));
+        gates.get('first')!();
         expect(await parked).toEqual({ kind: 'pending-control' });
         expect(handle.lifecycle().state).toBe('transport-accepted');
-
-        gates.get('first')!();
         await waitUntil(() => gates.has('second'));
 
         expect(handle.lifecycle()).toMatchObject({ state, evidence: { confirmedRecipientPeerIds: confirmed } });
-        expect(competingRepairs).toBe(lostCommits);
+        expect(repairs.committed()).toBe(lostCommits);
         gates.get('second')!();
         await waitUntil(() => diagnostics.some((event) => event.kind === 'effect-drain' && event.claims.some(isReplay)));
         const drainIndex = diagnostics.findIndex((event) => event.kind === 'effect-drain' && event.claims.some(isReplay));
@@ -318,6 +298,46 @@ it.each(
         ]);
     }
 );
+
+interface CompetingRepairs {
+    /** The next `count` writes each lose to a repair of the message committed just before them. */
+    lose(count: number, attemptIdentity: string): void;
+    committed(): number;
+}
+
+/** Repairs of `message` that commit between a control's read and its write, as a concurrent repair would. */
+function competeWithRepairs(
+    backend: InMemoryAdmissionBackend,
+    admissionStore: ALOutboundAdmissionStore<OutboundTestPayload>,
+    message: ALMessage
+): CompetingRepairs {
+    const write = backend.write.bind(backend);
+    let owed = 0;
+    let committed = 0;
+    let identity = '';
+    let competing = false;
+    vi.spyOn(backend, 'write').mockImplementation(async (operation, deadline) => {
+        if (!competing && owed > 0) {
+            competing = true;
+            owed -= 1;
+            committed += 1;
+            const repairBundle = await readRepairBundle(admissionStore, message, {
+                attemptIdentity: `${identity}-${committed}`,
+                creationNow: Temporal.Now.instant
+            });
+            expect(await admissionStore.commitBundle(repairBundle)).toBe('committed');
+            competing = false;
+        }
+        return await write(operation, deadline);
+    });
+    return {
+        lose: (count, attemptIdentity) => {
+            owed += count;
+            identity = attemptIdentity;
+        },
+        committed: () => committed
+    };
+}
 
 function isReplay(claim: ALOutboundClaimRun): boolean {
     return claim.payloadKind === 'admit-control';

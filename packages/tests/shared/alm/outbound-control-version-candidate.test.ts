@@ -140,6 +140,7 @@ describe('outbound control version candidate', () => {
                 expectedPeerIds: ['peer-1'],
                 ackedPeerIds: [],
                 outsideAudiencePeerIds: [],
+                refusedPeers: [],
                 timeoutMs: 2_000,
                 maxAttempts: 3,
                 attempts: 3,
@@ -211,11 +212,16 @@ describe('outbound control version candidate', () => {
             injected = true;
             return await write(apply);
         });
-        // The changed version is a conflict, so the admission retains replayable work instead of committing.
-        expect(await controlAdmission.admit(control, 'peer')).toEqual({ kind: 'pending-control' });
-        expect(injected).toBe(true);
-        expect(await backend.read(`${namespace}:control:nacks:${message.id.msgId}`, (value) => value)).toBeUndefined();
+        // The changed version is a conflict that writes nothing; the next in-call attempt reads it afresh and commits.
+        const historyBeforeWrite: boolean[] = [];
+        vi.spyOn(backend, 'write').mockImplementation(async (apply, deadline) => {
+            historyBeforeWrite.push(await backend.read(`${namespace}:control:nacks:${message.id.msgId}`, (value) => value) !== undefined);
+            return await write(apply, deadline);
+        });
         expect(await controlAdmission.admit(control, 'peer')).toEqual({ kind: 'committed' });
+        expect(injected).toBe(true);
+        // Before the attempt that committed, the lost one had written no NACK history.
+        expect(historyBeforeWrite).toEqual([false]);
         expect(
             await backend.read(toALOutboundOriginMessageKey({ row: 'msg-version', namespace, originPeerId: 'self', msgId: message.id.msgId }), (value) => value)
         )

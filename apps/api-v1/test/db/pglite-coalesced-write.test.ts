@@ -66,7 +66,7 @@ for (const terminal of [false, true]) {
                 const successor = { ...next, key: { ...next.key, resourceId: `${next.key.resourceId}:successor` } };
                 const computed = computeCoalescedAppOutboxWork(expected, next, successor);
                 if (miss) {
-                    const reserved = (await repository.reservations.startProcessingEntity(expected)).right;
+                    const reserved = (await repository.reservations.reserveEntry(expected)).right;
                     assert.ok(reserved);
                     assert.equal(reserved.status, EntityStatus.RESERVED);
                     assert.equal(reserved.dequeueAudit.attempts, 3);

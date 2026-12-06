@@ -15,10 +15,10 @@ import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persis
 import type {
     RallarServerWsMessage,
     RallarServerWsMessageContext,
-    RallarServerWsSelector,
     RallarServerWsTopicDefinition
 } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import type { RallarServerWsSelector } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { RelicInitialStateFactory } from './relic-expedition-ai.ts';
 
 export interface RelicHunterServer {
@@ -48,7 +48,7 @@ export namespace RelicHunterGameService {
 
     export interface Options {
         readonly mode: RelicGameMutationService.PlayerCommand['authorization'];
-        readonly inbox: Pick<RelicGameInboxService, 'execute' | 'enqueue'>;
+        readonly inbox: Pick<RelicGameInboxService, 'writeCommandUntilCompletion' | 'enqueue'>;
         readonly mutations: Pick<RelicGameMutationService, 'readCurrentSnapshot'>;
         readonly createInitialState: RelicInitialStateFactory;
         readonly readSession: (sessionId: string) => Promise<Session | undefined>;
@@ -81,7 +81,7 @@ export class RelicHunterGameService {
     }
 
     async ensureSnapshot(gameId: string, request: RelicHunterGameService.RestRequest): Promise<RelicPublicSnapshot> {
-        return await this.execute({
+        return await this.writeCommandUntilCompletion({
             operation: 'ensure',
             gameId,
             move: null,
@@ -93,7 +93,7 @@ export class RelicHunterGameService {
     }
 
     async applyCommand(move: RelicCommand, request: RelicHunterGameService.RestRequest): Promise<RelicPublicSnapshot> {
-        return await this.execute({
+        return await this.writeCommandUntilCompletion({
             operation: 'command',
             gameId: move.gameId,
             requestId: request.requestId,
@@ -105,7 +105,7 @@ export class RelicHunterGameService {
     }
 
     async reset(gameId: string, request: RelicHunterGameService.RestRequest): Promise<RelicPublicSnapshot> {
-        return await this.execute({
+        return await this.writeCommandUntilCompletion({
             operation: 'reset',
             gameId,
             requestId: request.requestId,
@@ -151,8 +151,10 @@ export class RelicHunterGameService {
         });
     }
 
-    private async execute(command: RelicGameMutationService.CommandInput): Promise<RelicPublicSnapshot> {
-        const result = await this.options.inbox.execute(
+    private async writeCommandUntilCompletion(
+        command: RelicGameMutationService.CommandInput
+    ): Promise<RelicPublicSnapshot> {
+        const result = await this.options.inbox.writeCommandUntilCompletion(
             command,
             () => this.options.createInitialState(command.gameId, command.operation)
         );

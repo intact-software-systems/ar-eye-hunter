@@ -17,6 +17,7 @@ import {
     type ALQosInputProvider
 } from '../al-contracts/al-policy.ts';
 import { toALMessageTrace } from '../al-contracts/trace/to-al-message-trace.ts';
+import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliverySettlementSink
@@ -32,7 +33,9 @@ import {
     type ALInboundConsumerInvocation,
     type ALInboundRuntimeDiagnosticsSink
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
-import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-message-runtime.ts';
+import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
+import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
+import type { ALOrderedTrackRate } from '../alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to-al-outbound-minting-plan.ts';
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
@@ -55,7 +58,7 @@ import {
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '../alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '../alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { ALDurableWorkOwnership } from '../alm/work/al-durable-work-ownership.ts';
 import { AppTopics, EnqueuedType } from '../api/api-config.ts';
 import { decodeViewInvalidationMessage } from '../api/views/view-invalidation.ts';
@@ -154,6 +157,8 @@ export namespace WsQueueBoxClientService {
         readonly outboundVolatileStores?: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
         /** The memory pair a `local-checkpoint` admission goes to; absent, this client has no checkpoint lane. */
         readonly outboundCheckpointStores?: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
+        /** The browser session's per-track rate this client's own ordered sends are charged to; absent, none is. */
+        readonly outboundOrderedTrackRate?: ALOrderedTrackRate;
         readonly outboundDiagnostics?: ALOutboundRuntimeDiagnosticsSink;
         readonly outboundSettlements?: ALDeliverySettlementSink;
         readonly inboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
@@ -258,18 +263,24 @@ export class WsQueueBoxClientService {
                 afterDequeueAdmission: undefined,
                 planRepairMessage: undefined,
                 hopPeerIds: this.serverPeerId === undefined ? undefined : [this.serverPeerId],
-                sendPreparedMessage: async (prepared, _phase, lifecycle) => {
-                    const msg = reconstructALOutboundTransportMessage(prepared, lifecycle.canonicalMessage);
-                    return await this.dispatchOutboxEntry(
-                        QueueBoxUtilities.toResourceEntryFromMsg(
-                            msg,
-                            WsQueueBoxClientService.OUTBOX_ENQUEUE_TYPE,
-                            this.dependencies.creationNow()
-                        ),
-                        lifecycle
-                    );
-                }
+                sendPreparedMessage: async (prepared, _phase, lifecycle) =>
+                    await this.sendPreparedMessage(prepared, lifecycle)
             }
+        );
+    }
+
+    private async sendPreparedMessage(
+        prepared: ALOutboundTransportMessage,
+        lifecycle: ALOutboundMessageRuntime.SendLifecycle
+    ): Promise<ALOutboundSettledSendResult> {
+        const msg = reconstructALOutboundTransportMessage(prepared, lifecycle.canonicalMessage);
+        return await this.dispatchOutboxEntry(
+            QueueBoxUtilities.toResourceEntryFromMsg(
+                msg,
+                WsQueueBoxClientService.OUTBOX_ENQUEUE_TYPE,
+                this.dependencies.creationNow()
+            ),
+            lifecycle
         );
     }
 
@@ -288,7 +299,9 @@ export class WsQueueBoxClientService {
                 },
                 onControlMessage: async (msg) => {
                     const admitted = await acceptWsQueueBoxClientControlMessage(this.outboundRuntime, msg);
-                    return admitted.kind === 'storage-unavailable' ? admitted : undefined;
+                    return admitted.kind === 'storage-unavailable' || isALControlIdentityConflict(admitted)
+                        ? admitted
+                        : undefined;
                 },
                 onResyncRequired: this.dependencies.onResyncRequired,
                 readUpstreamPeerId: () => undefined,
@@ -336,7 +349,7 @@ export class WsQueueBoxClientService {
         source: ALInboundMessageRuntime.Source,
         observations: ALMessagePlanningObservations
     ): ALMessageHandlingPlan {
-        const fromPeerId = source.kind === 'trusted-server' ? msg.id.senderId : source.peerId;
+        const fromPeerId = toALInboundSourcePeerId(source, msg);
         const normalizationInput = resolveALQosNormalizationInput(
             msg,
             { direction: 'inbound', selfPeerId: this.sessionId, fromPeerId, connectedPeerIds: [this.sessionId] },
@@ -625,6 +638,25 @@ export class WsQueueBoxClientService {
         const wildcard = plan.ownership.exclusive
             ? undefined
             : this.onInboxMessageCallbacks.get(WsQueueBoxClientService.ALL_IN);
+        if (await this.dispatchSharedInboxConsumers(message, entry, wildcard) === 'retry') {
+            return 'retry';
+        }
+
+        if (
+            selected === undefined &&
+            wildcard === undefined &&
+            this.onAnyInboxMessageCallbacks.size === 0
+        ) {
+            return 'retry';
+        }
+    }
+
+    /** The wildcard consumer, then every any-message consumer; the first that asks for a retry ends the pass. */
+    private async dispatchSharedInboxConsumers(
+        message: ALMessage,
+        entry: ResourceEntry,
+        wildcard: OnInboxMessageCallback | undefined
+    ): Promise<'retry' | undefined> {
         if (wildcard !== undefined) {
             this.requireInboxDeliveryTime(entry, message);
             const wildcardResult = await wildcard.onMessage(message, entry);
@@ -643,14 +675,7 @@ export class WsQueueBoxClientService {
                 return 'retry';
             }
         }
-
-        if (
-            selected === undefined &&
-            wildcard === undefined &&
-            this.onAnyInboxMessageCallbacks.size === 0
-        ) {
-            return 'retry';
-        }
+        return undefined;
     }
 
     private async dispatchWithoutExactConsumer(
@@ -810,17 +835,7 @@ export function createDefaultWsQueueBoxClientService(input: WsQueueBoxClientServ
         sessionId: input.sessionId,
         serverPeerId: input.serverPeerId,
         qosProvider: toALCarrierQosInputProvider(AL_WS_CLIENT_CAPABILITIES, input.qosProvider),
-        inboundRuntime: createDefaultALInboundRuntimeResources({
-            nowMs: input.nowEpochMs,
-            workNowMs: input.workNowEpochMs,
-            stores: input.inboundStores,
-            volatileStores: input.inboundVolatileStores,
-            queueEngine: input.queueEngine,
-            selfPeerId: input.sessionId,
-            toInboxEntry: (message) =>
-                QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_INBOX, creationNow()),
-            durableWorkOwnership: input.durableWorkOwnership
-        }),
+        inboundRuntime: createDefaultWsClientInboundResources(input, creationNow),
         outboundRuntime: createDefaultALOutboundRuntimeResources({
             nowMs: input.nowEpochMs,
             workNowMs: input.workNowEpochMs,
@@ -829,6 +844,7 @@ export function createDefaultWsQueueBoxClientService(input: WsQueueBoxClientServ
             stores: input.outboundStores,
             volatileStores: input.outboundVolatileStores,
             checkpointStores: input.outboundCheckpointStores,
+            orderedTrackRate: input.outboundOrderedTrackRate,
             queueEngine: input.queueEngine,
             durableWorkOwnership: input.durableWorkOwnership
         }),
@@ -839,6 +855,23 @@ export function createDefaultWsQueueBoxClientService(input: WsQueueBoxClientServ
         onResyncRequired: input.onResyncRequired,
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: input.reconnect ?? DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS
+    });
+}
+
+function createDefaultWsClientInboundResources(
+    input: WsQueueBoxClientService.Input,
+    creationNow: () => Temporal.Instant
+): ALInboundMessageRuntime.Resources {
+    return createDefaultALInboundRuntimeResources({
+        nowMs: input.nowEpochMs,
+        workNowMs: input.workNowEpochMs,
+        stores: input.inboundStores,
+        volatileStores: input.inboundVolatileStores,
+        queueEngine: input.queueEngine,
+        selfPeerId: input.sessionId,
+        toInboxEntry: (message) =>
+            QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_INBOX, creationNow()),
+        durableWorkOwnership: input.durableWorkOwnership
     });
 }
 

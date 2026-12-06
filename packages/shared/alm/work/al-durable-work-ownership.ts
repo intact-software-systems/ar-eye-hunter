@@ -2,7 +2,11 @@ import { ObservableLatestValue } from '../../cache/observable/observable-latest-
 import type { ObservableValue } from '../../cache/RepositoryInterfaces.ts';
 import type { ALWorkCommittedRows } from './al-work-readiness-memory.ts';
 
-/** The rows one runtime of a session committed to a durable work type, for the runtime that drains it. */
+/**
+ * The rows one runtime of a session committed to a durable work type, for the runtime that drains it. A browser
+ * announces it to the session's other tabs undecoded: a change of its shape bumps the envelope version in
+ * `packages/shared-web/browser/al-runtime/browser-al-session-channel.ts`.
+ */
 export interface ALDurableWorkCommit {
     /** One store namespace and carrier name the same work type in every runtime of the session. */
     readonly workType: string;

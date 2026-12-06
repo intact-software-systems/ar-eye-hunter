@@ -11,6 +11,7 @@ import { newALAckControlMessage, type ALAckStatus, type ALNackPayload } from '@s
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALQosInputProvider } from '@shared/al-contracts/al-policy.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
     ALOutboundEnqueueResult,
     ALOutboundMessageRuntime,
@@ -25,7 +26,7 @@ import {
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
 import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -96,6 +97,8 @@ export interface RtcOriginOverlayFixtureInput {
     /** Numerical epoch domain of the supplied limiter; absent, the fixture's Date clock. */
     readonly quotaNow?: () => number;
     readonly snapshot: GroupSnapshot;
+    /** The page's room cache, which the fixture seeds with `snapshot`; absent, a cache of its own. */
+    readonly groups?: LatestRepository<string, GroupSnapshot>;
     /** The overlay next hops of the origin, each with an open channel. */
     readonly nextHopPeerIds: readonly string[];
     /** The accepted layout's whole adjacency; absent, the overlay carries none, as a bootstrap overlay does. */
@@ -119,6 +122,8 @@ export interface RtcOriginOverlayFixtureInput {
     readonly grantedTopics?: RtcGrantedTopicReader;
     /** The page's key; absent, the key every room session of the fixture registers. */
     readonly publicationCrypto?: PublicationCrypto;
+    /** The session's ordered-track ledger, which a browser session shares with its WS client; absent, none charges. */
+    readonly orderedTrackRate?: ALOrderedTrackRate;
 }
 
 export interface OriginAcknowledgementInput {
@@ -146,7 +151,7 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
     const ready = { peerIds: input.nextHopPeerIds };
     const channels = Object.fromEntries(CHANNEL_PEER_IDS.map((peerId) => [peerId, createOpenChannel(peerId)]));
     const connection = createConnectionService(ready, channels);
-    const groups = new LatestRepository<string, GroupSnapshot>();
+    const groups = input.groups ?? new LatestRepository<string, GroupSnapshot>();
     groups.accept('room', input.snapshot);
     const overlays = new LatestRepository<string, OverlayInfo>();
     const initialOverlay = createOriginOverlay(input.nextHopPeerIds, input.nextHopsBySessionId);
@@ -158,7 +163,8 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
     const resources = createDefaultALOutboundRuntimeResources({
         decodePrepared: decodeALOutboundTransportMessage,
         stores: input.stores,
-        volatileStores: input.volatileStores
+        volatileStores: input.volatileStores,
+        orderedTrackRate: input.orderedTrackRate
     });
     const settlements: ALDeliverySettlement[] = [];
     const diagnostics: ALOutboundRuntimeDiagnosticsEvent[] = [];
@@ -274,6 +280,11 @@ export function useFakeClock(): void {
 
 export function toOriginFrozenTargets(recipientPeerIds: readonly string[], snapshotVersion: number): ALTargets {
     return { mode: 'multicast', groupRef: ORIGIN_ROOM, recipientPeerIds, snapshotVersion };
+}
+
+/** The targets an origin freezes a granted publication to: its frozen audience and the granted mark (Q5). */
+export function toOriginGrantedTargets(recipientPeerIds: readonly string[], snapshotVersion: number): ALTargets {
+    return { mode: 'multicast', groupRef: ORIGIN_ROOM, recipientPeerIds, snapshotVersion, granted: true };
 }
 
 export function readSentTargets(captured: CapturedChannel): readonly (ALTargets | undefined)[] {

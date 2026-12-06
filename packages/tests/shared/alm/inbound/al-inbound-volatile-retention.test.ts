@@ -375,7 +375,7 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
 
         const read = await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'));
         expect(read.observations.messageOwner).toBeUndefined();
-        expect(read.observations.liveIdMarker).toEqual({ held: { originAuthenticated: false, deliveredLocally: true } });
+        expect(read.observations.liveIdMarker).toEqual({ held: { deliveredLocally: true } });
     });
 
     it('lives until the deadline plus the receipt grace, and not a millisecond longer', async () => {
@@ -415,7 +415,7 @@ describe('the live-id marker as a fenced observation', () => {
             .toBe('committed');
         volatile.evictExpired();
         expect((await readInboundTestDecisionSurface(volatile.admissionStore, ownerOnly('K2'))).observations)
-            .toMatchObject({ messageOwner: undefined, liveIdMarker: { held: { originAuthenticated: false } } });
+            .toMatchObject({ messageOwner: undefined, liveIdMarker: { held: { deliveredLocally: false } } });
 
         expect(await volatile.admissionStore.commitBundle(staleB)).toBe('conflict');
     });
@@ -452,7 +452,7 @@ describe('the live-id marker stays in memory', () => {
             kind: 'mark-terminal-volatile-msg-owner',
             msgId: 'persisted',
             senderId: INBOUND_TEST_SENDER_PEER_ID,
-            liveIdMarker: { originAuthenticated: false, deliveredLocally: true },
+            liveIdMarker: { deliveredLocally: true },
             liveIdMarkerExpireAtTimestamp: Date.now() + 60_000
         })).rejects.toThrow(TypeError);
         expect(writes).toEqual([]);
@@ -672,7 +672,7 @@ async function seedRelayRow(
         observations: (await readInboundTestDecisionSurface(store, message)).observations,
         mutations: [{
             kind: 'set-msg-owner',
-            value: { msgId, senderId, source: INBOUND_TEST_SOURCE, supersedenceKey: null, deliveredLocally: true, originAuthenticated: false },
+            value: { msgId, senderId, source: INBOUND_TEST_SOURCE, supersedenceKey: null, deliveredLocally: true },
             expireAtTimestamp: rowExpiresAtMs + AL_RECEIPT_DEADLINE_GRACE_MS
         }, {
             kind: 'set-control-pending',

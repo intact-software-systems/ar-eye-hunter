@@ -12,7 +12,6 @@ import { startDefaultBrowserServerClockSession } from '@shared-web/browser/conne
 import type { ALCheckpointPort } from '@shared/alm/checkpoint/al-checkpoint.ts';
 import type { ALBrowserLocks } from '@shared/alm/storage/al-browser-locks.ts';
 
-import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
@@ -101,7 +100,8 @@ describe('the page lifecycle of a connected browser transport', () => {
                 baseUrl: 'https://test',
                 readSocket: () => undefined,
                 serverPeerId: 'server',
-                signal: options.signal
+                signal: options.signal,
+                renewalDiagnostics: () => {}
             })
         }));
         const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
@@ -143,7 +143,8 @@ describe('the page lifecycle of a connected browser transport', () => {
                 baseUrl: 'https://test',
                 readSocket: () => undefined,
                 serverPeerId: 'server',
-                signal: options.signal
+                signal: options.signal,
+                renewalDiagnostics: () => {}
             })
         }));
         const transport = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
@@ -175,7 +176,8 @@ describe('the page lifecycle of a connected browser transport', () => {
             baseUrl: 'https://test',
             readSocket: () => undefined,
             serverPeerId: 'server',
-            signal: undefined
+            signal: undefined,
+            renewalDiagnostics: () => {}
         });
         const middleware = createDefaultApiMiddlewareTestDouble();
         const flushes: string[] = [];
@@ -336,7 +338,6 @@ function toInitOptions(): BrowserTransportInitOptions {
         onResyncRequired: () => {},
         publicationCrypto: Promise.resolve(UNAVAILABLE_PUBLICATION_CRYPTO),
         publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-        grantedTopics: NO_RTC_GRANTED_TOPICS,
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS
     };
 }

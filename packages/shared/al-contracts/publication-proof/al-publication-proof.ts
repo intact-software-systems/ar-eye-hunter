@@ -83,7 +83,8 @@ export const AL_PUBLICATION_PROOF_FIELD_CLASSES = {
         minSnapshotVersion: 'signed',
         rosterVersion: 'signed',
         exceptPeerIds: 'signed',
-        principalRef: 'signed'
+        principalRef: 'signed',
+        granted: 'signed-when-present'
     } as const satisfies Record<UnionKeys<ALTargets>, SignedFieldClass>,
     constraints: {
         ttlHops: 'excluded',
@@ -93,7 +94,9 @@ export const AL_PUBLICATION_PROOF_FIELD_CLASSES = {
         orderingKey: 'signed',
         epoch: 'signed',
         seq: 'signed',
-        priorSeqByRecipient: 'signed-when-present'
+        priorSeqByRecipient: 'signed-when-present',
+        originPriorSeqByRecipient: 'excluded',
+        carrierPriorSeq: 'excluded'
     } as const satisfies Record<keyof ALOrdering, SignedFieldClass>,
     delivery: {
         ownership: 'signed',

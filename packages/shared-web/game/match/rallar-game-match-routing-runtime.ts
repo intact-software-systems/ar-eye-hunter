@@ -140,7 +140,7 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
         }
     }
 
-    async handleRealtimeInputOrPresence(
+    async routeRealtimeInputOrPresence(
         message: RallarRealtimeMessage<RallarMessagePayload>
     ): Promise<void> {
         const envelope = message.data;
@@ -149,7 +149,7 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
         }
 
         if (envelope.kind === 'presence') {
-            await this.handleRealtimePresence(
+            await this.routeRealtimePresence(
                 message.peerId,
                 envelope as RallarGameEnvelope<TPresence>
             );
@@ -172,7 +172,7 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
         await this.input.config.onInput?.(envelope as RallarGameEnvelope<TInput>);
     }
 
-    async handleRealtimeSnapshot(
+    async routeRealtimeSnapshot(
         message: RallarRealtimeMessage<RallarMessagePayload>
     ): Promise<void> {
         const status = this.input.status.current;
@@ -200,7 +200,7 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
         await this.input.config.onSnapshot?.(envelope as RallarGameEnvelope<TSnapshot>);
     }
 
-    async handleRelayEnvelope<T>(
+    async routeRelayEnvelope<T>(
         input: RallarGameDirectorRelayRuntime.EnvelopeInput<T>
     ): Promise<void> {
         if (
@@ -224,7 +224,7 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
         return this.presenceNotifications.subscribe(handler).unsubscribe;
     }
 
-    private async handleRealtimePresence(
+    private async routeRealtimePresence(
         peerId: string,
         envelope: RallarGameEnvelope<TPresence>
     ): Promise<void> {

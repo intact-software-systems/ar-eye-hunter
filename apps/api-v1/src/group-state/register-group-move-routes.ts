@@ -37,7 +37,7 @@ export function registerGroupMoveRoutes(app: Hono, dependencies: GroupStateRoute
                     principalId: authority.clientId
                 });
             }
-            const result = await dependencies.processGroupMove(
+            const result = await dependencies.writeGroupMove(
                 { request, traceId: readApiRequestTraceId(context) },
                 authority
             );

@@ -151,7 +151,7 @@ describe('client mutation service timing', () => {
             recordMutationTiming: true
         });
 
-        await fixture.handler.processCommand(
+        await fixture.handler.writeQueuedCommand(
             fixture.context,
             toUpsertClientPrincipalMutationInput({
                 scope: SCOPE,

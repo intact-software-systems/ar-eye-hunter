@@ -27,6 +27,7 @@ import { browserDeliveryComposition } from '@shared-web/browser/composition/brow
 import * as browserMiddleware from '@shared-web/browser/connection/initialise-browser-middleware.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { createRallarFacade } from '@shared-web/browser/rallar.ts';
+import { configureClientCoMemberViewRepository } from '@shared-web/browser/state-cache/client-co-member-views-repository.ts';
 import { acceptAuthoritativeGroupStateSnapshot } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
 import { readStateGroupSnapshot } from '@shared-web/browser/state-read/point-read.ts';
 import { RtcGroupSnapshotRefresh } from '@shared-web/browser/state-read/rtc-group-snapshot-refresh.ts';
@@ -43,7 +44,7 @@ import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbou
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
-} from '@shared/alm/outbound/create-default-al-outbound-message-runtime.ts';
+} from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import * as auth from '@shared/api/auth.ts';
@@ -71,6 +72,7 @@ import {
 } from '@shared/transport-faults/transport-fault-port.ts';
 
 import { requireMessageSendHandle } from '../../shared-test/rallar-browser-runtime/require-message-send-handle.ts';
+import { drainUntil } from '../../shared/advance-until.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createRoomPublicationVerifier } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -213,10 +215,12 @@ describe('RTC room authority recovery', () => {
 
         expect(findGroupStateSnapshotByRef(room)).toBeUndefined();
         expect(await sender.multicast.enqueueIfAbsent(message)).toMatchObject({ verdict: { kind: 'admitted' } });
-        await vi.advanceTimersByTimeAsync(0);
+        // The sender signs its room send with real WebCrypto, which fake time alone does not wait for.
+        await drainUntil(() => sender.hasSent(message.id.msgId));
         expect(sender.messages().map((entry) => entry.id.msgId)).toEqual([message.id.msgId]);
         const receiving = sender.transferTo(receiver);
-        await vi.advanceTimersByTimeAsync(0);
+        // The receiver verifies the signed room send with real WebCrypto, which fake time alone does not wait for.
+        await drainUntil(() => receiver.hasAdmissionOutcome(message.id.msgId));
         expect(receiver.delivered).toEqual([]);
         expect(findGroupStateSnapshotByRef(room)).toBeUndefined();
         expect(receiver.admissions).toContainEqual(expect.objectContaining({
@@ -249,7 +253,7 @@ describe('RTC room authority recovery', () => {
             duplicateAdmissions.push(sender.transferTo(receiver));
         }
         if (scenario === 'coalesced-higher-floor') {
-            higherFloorMessage = newALMulticastMessage(
+            const higherFloor = newALMulticastMessage(
                 {
                     createdAtEpochMs: Date.now(),
                     senderId: 'sender',
@@ -260,10 +264,12 @@ describe('RTC room authority recovery', () => {
                     options: { ttlMs: 30_000, minSnapshotVersion: 2 }
                 }
             );
-            expect(await sender.multicast.enqueueIfAbsent(higherFloorMessage)).toMatchObject({ verdict: { kind: 'admitted' } });
-            await vi.advanceTimersByTimeAsync(0);
-            expect(sender.messages().map((sent) => sent.id.msgId)).toContain(higherFloorMessage.id.msgId);
+            higherFloorMessage = higherFloor;
+            expect(await sender.multicast.enqueueIfAbsent(higherFloor)).toMatchObject({ verdict: { kind: 'admitted' } });
+            await drainUntil(() => sender.hasSent(higherFloor.id.msgId));
+            expect(sender.messages().map((sent) => sent.id.msgId)).toContain(higherFloor.id.msgId);
             duplicateAdmissions.push(sender.transferTo(receiver));
+            await drainUntil(() => receiver.hasAdmissionOutcome(higherFloor.id.msgId));
         }
         const currentSnapshot = scenario === 'newer-authority'
             ? {
@@ -427,8 +433,7 @@ describe('the roster fence at an RTC receiver', () => {
             expect.objectContaining({
                 msgId: message.id.msgId,
                 cause: 'hop-refused',
-                hopPeerId: 'receiver',
-                nackReason: 'membership-fenced'
+                refusals: [{ peerId: 'receiver', reason: 'membership-fenced' }]
             })
         ]);
     });
@@ -945,8 +950,10 @@ describe('authoritative room observation freshness', () => {
                 vi.setSystemTime(92_000);
             }
             const admission = await sender.multicast.enqueueIfAbsent(message);
-            await vi.advanceTimersByTimeAsync(0);
+            // Signing and verifying the room send run on real WebCrypto, which fake time alone does not wait for.
+            await drainUntil(() => sender.hasSent(message.id.msgId));
             await sender.transferTo(receiver);
+            await drainUntil(() => receiver.delivered.some((received) => received.id.msgId === message.id.msgId));
 
             const permitsNativeSend = scenario === 'authoritative-refresh' || scenario === 'first-authoritative-read' ||
                 [
@@ -1006,6 +1013,8 @@ function assembleLeaseObservation(snapshot: GroupSnapshot, lastHeartbeatAtEpochM
 async function refreshNormalRoom(): Promise<void> {
     const clients = configureClientStateSnapshotRepository({ ttlMs: 60_000 });
     onTestFinished(() => clients.dispose());
+    const coMembers = configureClientCoMemberViewRepository({ ttlMs: 60_000 });
+    onTestFinished(() => coMembers.dispose());
     configureOverlayRepositories({ plannedOverlays: { ttlMs: 60_000 }, acceptedOverlays: { ttlMs: 60_000 }, nowEpochMs: Date.now });
     const context = createDefaultApiMiddlewareTestDouble({
         session: { clientId: 'sender', sessionId: 'sender', username: 'sender', expiresAtEpochMs: 300_000 },
@@ -1162,6 +1171,14 @@ class NativeAuthorityEndpoint {
             }
         });
         this.streamer.addPeer(this.connection.service.readPeer(input.peerId)!);
+    }
+
+    hasSent(msgId: string): boolean {
+        return this.messages().some((sent) => sent.id.msgId === msgId);
+    }
+
+    hasAdmissionOutcome(msgId: string): boolean {
+        return this.admissions.some((event) => event.kind === 'admission-outcome' && event.msgId === msgId);
     }
 
     messages(): readonly ALMessage[] {

@@ -396,13 +396,13 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
         expect(await gap.relay.readSentControls('a')).toEqual([]);
     });
 
-    it('admits a ready room neighbour\'s gap NACK for a room send that froze no audience, and leaves a peer that is no ready neighbour\'s unhandled', async () => {
+    it('admits a ready room neighbour\'s gap NACK for a room broadcast its origin froze, and leaves a peer that is no ready neighbour\'s unhandled', async () => {
         const { origin } = await createOriginRelayChain(GRANTS);
         const sentBefore = origin.channels.r!.sent.length;
-        const [missing, message] = await publishUnfrozenFrames(origin);
-        const toUnfrozenGapNack = (fromPeerId: string): ALMessage =>
+        const [missing, message] = await publishRoomBroadcastFrames(origin);
+        const toRoomBroadcastGapNack = (fromPeerId: string): ALMessage =>
             newALNackControlMessage(
-                { v: 4, msgId: `unfrozen-gap-${fromPeerId}`, ts: Date.now(), senderId: fromPeerId, traceId: message.id.traceId },
+                { v: 4, msgId: `broadcast-gap-${fromPeerId}`, ts: Date.now(), senderId: fromPeerId, traceId: message.id.traceId },
                 toTestALNackPayload({
                     msgId: message.id.msgId,
                     fromPeerId,
@@ -417,19 +417,19 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
                 })
             );
 
-        const fromNoNeighbour = await origin.manager.acceptControlMessage(toUnfrozenGapNack('c'));
-        const fromNeighbour = await origin.manager.acceptControlMessage(toUnfrozenGapNack('r'));
+        const fromNoNeighbour = await origin.manager.acceptControlMessage(toRoomBroadcastGapNack('c'));
+        const fromNeighbour = await origin.manager.acceptControlMessage(toRoomBroadcastGapNack('r'));
         await drainUntil(async () => (await readRepairRequesters(origin, missing)).length > 0);
 
-        expect(origin.channels.r!.sent[sentBefore]?.targets).toMatchObject({ mode: 'broadcast', scope: 'room' });
+        expect(origin.channels.r!.sent[sentBefore]?.targets).toMatchObject({ mode: 'multicast', recipientPeerIds: ['r', 'c'] });
         expect([fromNoNeighbour.kind, fromNeighbour.kind]).toEqual(['not-handled', 'committed']);
         expect(origin.channels.c!.sent).toEqual([]);
         expect(await readRepairRequesters(origin, missing)).toEqual(['r']);
     });
 
-    it('admits the relay\'s gap NACK for a room send that froze no audience only under its recipient\'s key the room holds now (ruling 19)', async () => {
+    it('admits the relay\'s gap NACK for a room broadcast its origin froze only under its recipient\'s key the room holds now (ruling 19)', async () => {
         const { origin, keys, snapshot } = await createOriginRelayChain(GRANTS);
-        const [missing, message] = await publishUnfrozenFrames(origin);
+        const [missing, message] = await publishRoomBroadcastFrames(origin);
         const relayed = async (controlMsgId: string, gapRequestNumber: number, signed: boolean) => {
             const nack = {
                 type: 'nack',
@@ -468,7 +468,7 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
         expect(await readRepairRequesters(origin, missing)).toEqual(['c']);
     });
 
-    it('repairs a leaf two relays below the origin on a room broadcast that froze no audience: each relay passes the gap NACK on (ruling 20)', async () => {
+    it('repairs a leaf two relays below the origin on a room broadcast its origin froze: each relay passes the gap NACK on (ruling 20)', async () => {
         const tree = LEAF_BELOW_B_BELOW_R_ALONE;
         const gap = await createGapChain({
             ack: 'none',
@@ -479,7 +479,7 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
             leaf: { neighbourPeerIds: ['b'], initialOverlay: createOriginOverlay(tree.c!, tree) }
         });
         const b = gap.secondRelay!;
-        const frames = await publishUnfrozenTrack(gap.chain.origin, [1, 2, 3]);
+        const frames = await publishRoomBroadcastTrack(gap.chain.origin, [1, 2, 3]);
         await deliverEach(frames, gap.relay, 'a');
         await passDown({ from: gap.relay, toPeerId: 'b', to: b, fromPeerId: 'r', count: frames.length });
         await drainUntil(async () => (await b.readSent('c')).length >= frames.length);
@@ -525,17 +525,17 @@ describe('a gap below a publish-only RTC relay on an unreceipted ordered granted
     });
 });
 
-/** The origin's seq 2 and 3 of a room broadcast that asks for no receipt and froze no audience, each sent `r`. */
-async function publishUnfrozenFrames(origin: RtcOriginOverlayFixture): Promise<readonly [ALMessage, ALMessage]> {
-    const frames = [toUnfrozenFrame(2), toUnfrozenFrame(3)] as const;
+/** The origin's seq 2 and 3 of a room broadcast that asks for no receipt, which it freezes and signs, each sent `r`. */
+async function publishRoomBroadcastFrames(origin: RtcOriginOverlayFixture): Promise<readonly [ALMessage, ALMessage]> {
+    const frames = [toRoomBroadcastFrame(2), toRoomBroadcastFrame(3)] as const;
     await publishEachToRelay(origin, frames);
     return frames;
 }
 
-/** The origin's `seqs` of a room broadcast that asks for no receipt and froze no audience, each sent `r`, as sent. */
-async function publishUnfrozenTrack(origin: RtcOriginOverlayFixture, seqs: readonly number[]): Promise<readonly ALMessage[]> {
+/** The origin's `seqs` of a room broadcast that asks for no receipt, frozen and signed, each sent `r`, as sent. */
+async function publishRoomBroadcastTrack(origin: RtcOriginOverlayFixture, seqs: readonly number[]): Promise<readonly ALMessage[]> {
     const sentBefore = origin.channels.r!.sent.length;
-    await publishEachToRelay(origin, seqs.map(toUnfrozenFrame));
+    await publishEachToRelay(origin, seqs.map(toRoomBroadcastFrame));
     return origin.channels.r!.sent.slice(sentBefore);
 }
 
@@ -547,14 +547,14 @@ async function publishEachToRelay(origin: RtcOriginOverlayFixture, frames: reado
     }
 }
 
-function toUnfrozenFrame(seq: number): ALMessage {
+function toRoomBroadcastFrame(seq: number): ALMessage {
     return newALBroadcastMessage({
         scope: 'room',
         createdAtEpochMs: Date.now(),
         senderId: 'a',
-        route: { topicId: 'room.chat', resourceId: `unfrozen-${seq}`, contextId: ORIGIN_ROOM.groupId },
+        route: { topicId: 'room.chat', resourceId: `room-broadcast-${seq}`, contextId: ORIGIN_ROOM.groupId },
         typeId: 'room.chat.v1',
-        resource: { text: `unfrozen ${seq}` },
+        resource: { text: `room broadcast ${seq}` },
         options: {
             groupRef: ORIGIN_ROOM,
             ack: 'none',

@@ -55,7 +55,7 @@ export interface CrdtAdminRouteDependencies {
     ) => Promise<RallarCrdtCatchUpAuthorizationDecision>;
 }
 
-interface ProcessCrdtAdminMutationInput {
+interface WriteCrdtAdminRouteMutationInput {
     readonly adminSession: AuthSession;
     readonly dependencies: CrdtAdminRouteDependencies;
     readonly operation: CrdtAdminMutationOperation;
@@ -179,7 +179,7 @@ function registerCrdtAdminMutationRoutes(
                     idempotencyKey: context.req.header('idempotency-key'),
                     mutationBody: request
                 });
-                const result = await processCrdtAdminMutation({
+                const result = await writeCrdtAdminRouteMutation({
                     adminSession,
                     dependencies,
                     operation: route.operation,
@@ -210,8 +210,8 @@ async function exportCrdtDebugBundle(
     });
 }
 
-async function processCrdtAdminMutation(
-    input: ProcessCrdtAdminMutationInput
+async function writeCrdtAdminRouteMutation(
+    input: WriteCrdtAdminRouteMutationInput
 ) {
     return await input.dependencies.crdtAdminMutations.writeCrdtAdminMutation({
         operation: input.operation,
@@ -260,10 +260,10 @@ function forbidden(message: string): Error {
 
 async function withAdminError<TResult>(
     context: Context,
-    execute: () => Promise<TResult>
+    run: () => Promise<TResult>
 ): Promise<Response> {
     try {
-        const result = await execute();
+        const result = await run();
         return context.json({ ok: true, result });
     }
     catch (caught) {

@@ -253,6 +253,7 @@
               }
             },
             "groupFormationMetrics": {
+              "wsRoomPublicationNoRecipientCount": "integer",
               "wsLiveResend": {
                 "republished": "integer",
                 "recipientsResent": "integer",
@@ -375,13 +376,18 @@
           "almInbound": {
             "processLocal": true,
             "losses": {
-              "lostParks": "integer"
+              "lostParks": "integer",
+              "droppedIdentityConflictNacks": "integer"
             }
           },
           "caches": {
             "processLocal": true,
             "groupAudienceSnapshots": "integer",
             "groupAudienceMemberships": "integer"
+          },
+          "appOutbox": {
+            "processLocal": true,
+            "exhaustedRowsByType": {}
           },
           "alm": {
             "processLocal": false,
@@ -471,6 +477,7 @@
           "groupFormation": {
             "processLocal": true,
             "metrics": {
+              "wsRoomPublicationNoRecipientCount": "integer",
               "wsLiveResend": {
                 "republished": "integer",
                 "recipientsResent": "integer",
