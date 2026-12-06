@@ -402,7 +402,7 @@ function createFixture(recheck: WsCapturedRecipientEligibilityFilter): OrderingR
         outboundStores: stores,
         queueEngine: engine,
         targetResolver: {
-            requiresFrozenAudience: () => true,
+            requiresFrozenAudience: (message) => message.route.topicId === 'app.message',
             resolveBroadcastRecipients: () => [
                 { peerId: 'origin', connectionId: 'origin' },
                 { peerId: 'peer', connectionId: 'peer' }

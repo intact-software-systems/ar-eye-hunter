@@ -367,7 +367,9 @@ describe('one ordering head per session track, whichever carrier mints on it', (
 
         const droppedReport = ws.acceptServerControl(createServerOrderingReport(dropped, ['b', 'c']));
         await vi.waitFor(() => expect(commits.held).toBe(true));
-        expect(await ws.acceptServerControl(createServerOrderingReport(kept, ['b', 'c']))).toEqual({ kind: 'committed' });
+        // The later report is admitted by another runtime of the store: this runtime's own arrivals take turns.
+        expect(await createCarrierRuntime(stores.ws).acceptServerControl(createServerOrderingReport(kept, ['b', 'c'])))
+            .toEqual({ kind: 'committed' });
         commits.release();
         await droppedReport;
 
@@ -388,7 +390,9 @@ describe('one ordering head per session track, whichever carrier mints on it', (
 
         const firstReport = ws.acceptServerControl(createServerOrderingReport(first, ['b', 'c']));
         await vi.waitFor(() => expect(commits.held).toBe(true));
-        expect(await ws.acceptServerControl(createServerOrderingReport(second, ['b', 'c']))).toEqual({ kind: 'committed' });
+        // The later report is admitted by another runtime of the store: this runtime's own arrivals take turns.
+        expect(await createCarrierRuntime(stores.ws).acceptServerControl(createServerOrderingReport(second, ['b', 'c'])))
+            .toEqual({ kind: 'committed' });
         commits.release();
         await firstReport;
 
