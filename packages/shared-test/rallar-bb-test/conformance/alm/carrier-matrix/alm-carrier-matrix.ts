@@ -319,6 +319,16 @@ const PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH = {
         'A send whose payload is over the `maxPayloadBytes` of the declaration its topic and type meet ends `rejected` `oversized` with no attempt and admits on neither carrier, whichever carrier it starts on.'
 } as const satisfies AlmCarrierProof;
 
+/** A7 payload limit: the WS server's own limit binds every carrier at the origin on a topic it carries and no declaration limits. */
+const PAYLOAD_OVER_ROUTER_LIMIT_DISPATCH = {
+    kind: 'unit-test',
+    testFile: BROWSER_TOPIC_POLICY_DISPATCH_TEST,
+    testName:
+        'refuses a send over the WS server\'s own limit on a topic that declares none, as oversized, on every carrier, with no hand-over',
+    because:
+        'A send on a topic the server carries that no declaration limits, with a payload over the `maxPayloadBytes` the server advertises, ends `rejected` `oversized` with no attempt and admits on neither carrier, whichever carrier it starts on. The lane cannot stage it, since its server\'s own limit is the page\'s own 64 KiB.'
+} as const satisfies AlmCarrierProof;
+
 /** A7 row 5: the page refuses a WS leg on a topic the WS server does not carry, and an RTC leg carries it. */
 const TOPIC_WS_DOES_NOT_CARRY_DISPATCH = {
     kind: 'unit-test',
@@ -1361,6 +1371,27 @@ export const ALM_CARRIER_MATRIX = {
                     { kind: 'lane-cell', scenarioKey: 'payload-over-declared-topic-limit' },
                     PAYLOAD_OVER_DECLARED_TOPIC_LIMIT_DISPATCH
                 ]
+            }
+        }
+    },
+    'payload-over-router-limit': {
+        statement:
+            'A send over the WS server\'s own payload limit, on a topic the server carries that no declaration limits, is refused by the sender\'s page before any carrier takes it.',
+        cells: {
+            ws: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [PAYLOAD_OVER_ROUTER_LIMIT_DISPATCH]
+            },
+            rtc: {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [PAYLOAD_OVER_ROUTER_LIMIT_DISPATCH]
+            },
+            'rtc-with-ws-fallback': {
+                kind: 'stated',
+                outcome: { kind: 'refused', by: 'origin', reason: 'oversized' },
+                proofs: [PAYLOAD_OVER_ROUTER_LIMIT_DISPATCH]
             }
         }
     },

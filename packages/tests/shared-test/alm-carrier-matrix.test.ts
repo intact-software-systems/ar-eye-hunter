@@ -374,6 +374,11 @@ const EXPECTED_OUTCOMES = {
         rtc: toRefusedBy('origin', 'oversized'),
         'rtc-with-ws-fallback': toRefusedBy('origin', 'oversized')
     },
+    'payload-over-router-limit': {
+        ws: toRefusedBy('origin', 'oversized'),
+        rtc: toRefusedBy('origin', 'oversized'),
+        'rtc-with-ws-fallback': toRefusedBy('origin', 'oversized')
+    },
     'topic-ws-does-not-carry': {
         ws: toRefusedBy('origin', 'unsupported'),
         rtc: DELIVERED,
