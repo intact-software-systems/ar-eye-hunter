@@ -749,13 +749,13 @@ function createFixture(files: Readonly<Record<string, string>>): string {
 }
 
 function runChecker(fixtureRoot: string, ...extraArgs: string[]): string {
-    const result = executeChecker(fixtureRoot, ...extraArgs);
+    const result = spawnChecker(fixtureRoot, ...extraArgs);
 
     expect(result.status, result.stderr).toBe(0);
     return `${result.stdout}${result.stderr}`;
 }
 
-function executeChecker(fixtureRoot: string, ...extraArgs: string[]) {
+function spawnChecker(fixtureRoot: string, ...extraArgs: string[]) {
     return spawnSync(process.execPath, [checkerPath, '--root', fixtureRoot, ...extraArgs], {
         cwd: repoRoot,
         encoding: 'utf8'

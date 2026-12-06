@@ -8,6 +8,7 @@ import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-con
 import {
     AL_CONTROL_ACK_TYPE_ID,
     AL_CONTROL_NACK_TYPE_ID,
+    AL_CONTROL_ORDERING_REPORT_TYPE_ID,
     AL_CONTROL_RECEIPT_TYPE_ID,
     AL_CONTROL_REPAIR_TYPE_ID,
     isALControlTypeId
@@ -15,15 +16,17 @@ import {
 import { decodeALNackPayload, decodeALRepairPayload } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     decodeALControlMessage,
+    decodeALPeerControlMessage,
     newALAckControlMessage,
     newALNackControlMessage,
-    newALReceiptControlMessage,
     newALRepairControlMessage,
+    newALServerControlMessage,
     parseALControlMessage,
     prepareALNackControlMessage,
     type ALAckPayload,
     type ALControlPayload,
     type ALNackPayload,
+    type ALOrderingReportPayload,
     type ALReceiptPayload,
     type ALRepairPayload
 } from '@shared/al-contracts/al-control.ts';
@@ -76,6 +79,15 @@ const receipt: ALReceiptPayload = {
     phase: 'complete',
     observedAtEpochMs: 15
 };
+const orderingReport: ALOrderingReportPayload = {
+    msgId: 'msg-1',
+    originPeerId: 'origin',
+    orderingKey: 'track',
+    seq: 4,
+    audiencePeerIds: ['recipient-b', 'recipient-c', 'recipient-d'],
+    droppedPeerIds: ['recipient-d'],
+    observedAtEpochMs: 16
+};
 const controlId: ALMessage['id'] = {
     v: 4,
     msgId: 'control-1',
@@ -112,11 +124,17 @@ const MISSING_SEQ_FIELDS: ALRepairPayload = {
 };
 
 describe('AL control message codec', () => {
-    it('names the v3 acknowledgement, the v5 NACK, the v3 repair and the v1 receipt as the four supported control ids', () => {
+    it('names the v3 acknowledgement, the v5 NACK, the v3 repair, the v1 receipt and the v1 ordering report as the five supported control ids', () => {
         expect(AL_CONTROL_ACK_TYPE_ID).toBe('al.control.ack.v3');
         expect(AL_CONTROL_RECEIPT_TYPE_ID).toBe('al.control.receipt.v1');
-        expect(['al.control.ack.v3', 'al.control.nack.v5', 'al.control.repair.v3', 'al.control.receipt.v1']
-            .every(isALControlTypeId)).toBe(true);
+        expect(AL_CONTROL_ORDERING_REPORT_TYPE_ID).toBe('al.control.ordering-report.v1');
+        expect([
+            'al.control.ack.v3',
+            'al.control.nack.v5',
+            'al.control.repair.v3',
+            'al.control.receipt.v1',
+            'al.control.ordering-report.v1'
+        ].every(isALControlTypeId)).toBe(true);
         expect(['al.control.ack.v1', 'al.control.nack.v1', 'al.control.repair.v1', 'al.control.ack.v2', 'al.control.nack.v2']
             .some(isALControlTypeId)).toBe(false);
     });
@@ -296,7 +314,7 @@ describe('AL control message codec', () => {
     });
 
     it('round-trips a receipt addressed and routed to its origin', () => {
-        const message = newALReceiptControlMessage({ ...controlId, senderId: 'server' }, receipt);
+        const message = newALServerControlMessage({ ...controlId, senderId: 'server' }, { type: 'receipt', payload: receipt });
         expect(message.payload.typeId).toBe('al.control.receipt.v1');
         expect(message.targets).toEqual({ mode: 'unicast', toPeerId: 'origin' });
         expect(message.route).toMatchObject({ topicId: 'al-control', resourceId: 'msg-1', contextId: 'origin' });
@@ -319,9 +337,36 @@ describe('AL control message codec', () => {
     });
 
     it('refuses a receipt whose unicast target is not its origin', () => {
-        const valid = newALReceiptControlMessage(controlId, receipt);
+        const valid = newALServerControlMessage(controlId, { type: 'receipt', payload: receipt });
         expect(decodeALControlMessage({ ...valid, targets: { mode: 'unicast', toPeerId: 'other' } }).left)
             .toMatchObject({ code: 'malformed' });
+    });
+
+    it('round-trips an ordering report addressed and routed to its origin', () => {
+        const message = newALServerControlMessage({ ...controlId, senderId: 'server' }, { type: 'ordering-report', payload: orderingReport });
+
+        expect(message.payload.typeId).toBe('al.control.ordering-report.v1');
+        expect(message.targets).toEqual({ mode: 'unicast', toPeerId: 'origin' });
+        expect(message.route).toMatchObject({ topicId: 'al-control', resourceId: 'msg-1', contextId: 'origin' });
+        expect(decodeALControlMessage(message).right).toEqual({ type: 'ordering-report', payload: orderingReport });
+    });
+
+    it.each([
+        ['missing field', JSON.stringify({ ...orderingReport, droppedPeerIds: undefined })],
+        ['extra field', JSON.stringify({ ...orderingReport, extra: true })],
+        ['sequence of 0', JSON.stringify({ ...orderingReport, seq: 0 })],
+        ['empty ordering key', JSON.stringify({ ...orderingReport, orderingKey: '' })],
+        ['non-identifier audience member', JSON.stringify({ ...orderingReport, audiencePeerIds: [''] })],
+        ['dropped session outside its audience', JSON.stringify({ ...orderingReport, droppedPeerIds: ['recipient-e'] })]
+    ])('rejects an ordering report with %s', (_label, resource) => {
+        expect(() => parseALControlMessage(controlMessageWithResource(AL_CONTROL_ORDERING_REPORT_TYPE_ID, resource)))
+            .toThrow(TypeError);
+    });
+
+    it('refuses an ordering report as a peer control: it is the server\'s word and travels apart', () => {
+        const message = newALServerControlMessage({ ...controlId, senderId: 'server' }, { type: 'ordering-report', payload: orderingReport });
+
+        expect(decodeALPeerControlMessage(message).left).toMatchObject({ code: 'unsupported' });
     });
 
     it('round-trips bounded payloads through the shared decoder', () => {

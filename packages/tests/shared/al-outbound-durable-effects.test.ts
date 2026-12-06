@@ -24,7 +24,7 @@ import {
     InMemoryQueueBox,
     newALAckControlMessage,
     newALNackControlMessage,
-    newALReceiptControlMessage,
+    newALServerControlMessage,
     type ResourceEntry
 } from '@shared/mod.ts';
 
@@ -737,19 +737,21 @@ describe('AL outbound durable effect lifecycle', () => {
             }
             else if (entry === 'receipt') {
                 expect(
-                    await runtime.acceptReceipt(newALReceiptControlMessage(
-                        { v: 4, msgId: 'late-receipt', ts: 1, senderId: 'server', traceId: 'trace-al-outbound-durable-effects' },
-                        {
-                            msgId: message.id.msgId,
-                            originPeerId: 'self',
-                            expectedRecipientPeerIds: ['peer'],
-                            confirmedRecipientPeerIds: ['peer'],
-                            outsideAudienceRecipientPeerIds: [],
-                            snapshotVersion: 1,
-                            phase: 'complete',
-                            observedAtEpochMs: 1
-                        }
-                    ))
+                    await runtime.acceptServerControl(
+                        newALServerControlMessage({ v: 4, msgId: 'late-receipt', ts: 1, senderId: 'server', traceId: 'trace-al-outbound-durable-effects' }, {
+                            type: 'receipt',
+                            payload: {
+                                msgId: message.id.msgId,
+                                originPeerId: 'self',
+                                expectedRecipientPeerIds: ['peer'],
+                                confirmedRecipientPeerIds: ['peer'],
+                                outsideAudienceRecipientPeerIds: [],
+                                snapshotVersion: 1,
+                                phase: 'complete',
+                                observedAtEpochMs: 1
+                            }
+                        })
+                    )
                 ).toEqual({ kind: 'not-handled' });
             }
             else if (entry === 'retransmission') {
@@ -790,9 +792,15 @@ describe('AL outbound durable effect lifecycle', () => {
                 preparedMessages: []
             })
         });
-        const message = newALReceiptControlMessage(
-            { v: 4, msgId: 'overlapping-receipt', ts: 1, senderId: 'server', traceId: 'trace-al-outbound-durable-effects' },
-            {
+        const message = newALServerControlMessage({
+            v: 4,
+            msgId: 'overlapping-receipt',
+            ts: 1,
+            senderId: 'server',
+            traceId: 'trace-al-outbound-durable-effects'
+        }, {
+            type: 'receipt',
+            payload: {
                 msgId: 'pending-message',
                 originPeerId: 'self',
                 expectedRecipientPeerIds: ['peer'],
@@ -802,8 +810,8 @@ describe('AL outbound durable effect lifecycle', () => {
                 phase: 'complete',
                 observedAtEpochMs: 1
             }
-        );
-        const admission = entry === 'receipt' ? runtime.acceptReceipt(message) : runtime.acceptControlMessage(message, 'trusted-server');
+        });
+        const admission = entry === 'receipt' ? runtime.acceptServerControl(message) : runtime.acceptControlMessage(message, 'trusted-server');
         const closing = runtime.dispose();
         onTestFinished(async () => {
             opening.resolve();

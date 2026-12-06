@@ -212,7 +212,7 @@ describe('a terminal settlement ends its message', () => {
                 confirmedRecipientPeerIds: ['peer-1']
             }
         });
-        expect(await fixture.runtime.acceptReceipt(timedOut)).toEqual({ kind: 'committed' });
+        expect(await fixture.runtime.acceptServerControl(timedOut)).toEqual({ kind: 'committed' });
         const kept = await fixture.stores.admissionStore.readReceiptState(receipt);
 
         await advanceTo(fixture, 30_000);
@@ -435,7 +435,7 @@ async function keepTimedOutReceiptOverSupersededTimers(
     await advanceTo(fixture, 100);
     expect(await pendingWorkOf(fixture, 2)).toEqual(['ack-timeout', 'ack-timeout', 'ack-timeout']);
     expect(
-        await fixture.runtime.acceptReceipt(createServerReceipt({
+        await fixture.runtime.acceptServerControl(createServerReceipt({
             message: second,
             phase: 'timed-out',
             expectedRecipientPeerIds: RECEIVERS,

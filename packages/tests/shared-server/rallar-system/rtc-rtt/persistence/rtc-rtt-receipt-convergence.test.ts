@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import {
     createRttGroupSnapshot,
-    executeRtcRttMutation
+    writeTestRtcRttMutation
 } from './rtc-rtt-persistence-test-fixtures.ts';
 
 describe('RTC RTT receipt convergence', () => {
@@ -37,8 +37,8 @@ describe('RTC RTT receipt convergence', () => {
         const commandReader = {
             current: undefined as (() => typeof command) | undefined
         };
-        const execute = (nextCommand = command) =>
-            executeRtcRttMutation({
+        const write = (nextCommand = command) =>
+            writeTestRtcRttMutation({
                 repository,
                 runtime: runtimeRepository,
                 command: nextCommand,
@@ -47,7 +47,7 @@ describe('RTC RTT receipt convergence', () => {
                 attemptCount: 1
             });
 
-        await expect(execute()).resolves.toMatchObject({
+        await expect(write()).resolves.toMatchObject({
             updated: true,
             computed: { outcome: 'write' }
         });
@@ -81,18 +81,18 @@ describe('RTC RTT receipt convergence', () => {
         commandReader.current = policyReads;
         readFacts = lifecycleReads;
         now = 12;
-        await expect(execute()).resolves.toMatchObject({
+        await expect(write()).resolves.toMatchObject({
             updated: false,
             computed: { outcome: 'replay', reason: 'accepted' }
         });
         await expect(
-            execute({
+            write({
                 ...command,
                 rtt: { ...command.rtt, rttMs: 2 }
             })
         ).rejects.toMatchObject({ code: 'rtc-rtt-idempotency-conflict' });
         await expect(
-            execute({
+            write({
                 ...command,
                 alSenderId: 'session-b'
             })
@@ -135,8 +135,8 @@ describe('RTC RTT receipt convergence', () => {
             }
             return values;
         });
-        const execute = (attemptCount: number) =>
-            executeRtcRttMutation({
+        const write = (attemptCount: number) =>
+            writeTestRtcRttMutation({
                 repository,
                 runtime: runtimeRepository,
                 command,
@@ -147,7 +147,7 @@ describe('RTC RTT receipt convergence', () => {
                 attemptCount
             });
 
-        const firstAttempts = await Promise.allSettled([execute(1), execute(1)]);
+        const firstAttempts = await Promise.allSettled([write(1), write(1)]);
 
         expect(firstAttempts.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
         expect(firstAttempts.filter((result) => result.status === 'rejected')).toHaveLength(1);
@@ -155,7 +155,7 @@ describe('RTC RTT receipt convergence', () => {
             status: 'rejected',
             reason: expect.any(RuntimeStateWriteConflictError)
         });
-        await expect(execute(2)).resolves.toMatchObject({
+        await expect(write(2)).resolves.toMatchObject({
             updated: false,
             computed: { outcome: 'replay', reason: 'accepted' }
         });

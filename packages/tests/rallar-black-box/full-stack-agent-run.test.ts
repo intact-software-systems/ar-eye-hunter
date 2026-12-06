@@ -107,6 +107,8 @@ describe('ALM run on an agent per role', () => {
                 'paced-isolation-lists',
                 ...fallbackScenarioKeys,
                 'hand-over-mid-stream',
+                'hand-over-left-out',
+                'hand-over-late-joiner',
                 'leader-confirms',
                 'claim-first-wins',
                 'room-rtc-missing-proof'

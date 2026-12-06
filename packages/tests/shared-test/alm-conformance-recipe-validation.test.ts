@@ -253,6 +253,8 @@ const CARRIER_SCENARIO_IDS = {
         'backpressure-hands-over',
         ...Array.from({ length: 5 }, () => 'receipted-audience' as const),
         'hand-over-mid-stream',
+        'hand-over-left-out',
+        'hand-over-late-joiner',
         'principal-delivery',
         'fixed-list-delivery',
         'edge-order-audiences',

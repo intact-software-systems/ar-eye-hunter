@@ -5,7 +5,7 @@ import {
     onTestFinished
 } from 'vitest';
 
-import { newALReceiptControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
@@ -48,9 +48,15 @@ it.each(['enabled', 'absent', 'construction-throws', 'batch-construction-throws'
             transportReleaseStatuses.push(getWorkStatuses(queue, resources.admissionStore.namespace));
         }
         const receipt = {
-            ...newALReceiptControlMessage(
-                { v: 4, msgId: 'complete-receipt', senderId: 'server', ts: Date.now(), traceId: 'trace-al-outbound-receipt-observation' },
-                {
+            ...newALServerControlMessage({
+                v: 4,
+                msgId: 'complete-receipt',
+                senderId: 'server',
+                ts: Date.now(),
+                traceId: 'trace-al-outbound-receipt-observation'
+            }, {
+                type: 'receipt',
+                payload: {
                     msgId: 'subject',
                     originPeerId: 'origin',
                     phase: 'complete',
@@ -60,7 +66,7 @@ it.each(['enabled', 'absent', 'construction-throws', 'batch-construction-throws'
                     snapshotVersion: 7,
                     observedAtEpochMs: 1000
                 }
-            ),
+            }),
             constraints: { expiresAtMs: Date.now() + 30_000 }
         };
         const plan = () => ({

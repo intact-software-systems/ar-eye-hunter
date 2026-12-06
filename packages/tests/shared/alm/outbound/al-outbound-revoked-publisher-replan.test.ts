@@ -319,7 +319,7 @@ async function admitServerReceipt(
             throw new Error('The receipt runtime sends nothing');
         }
     });
-    await receiver.acceptReceipt(createFirstServerReceipt({ message, phase: 'admitted', expectedRecipientPeerIds: ['peer-1'] }));
+    await receiver.acceptServerControl(createFirstServerReceipt({ message, phase: 'admitted', expectedRecipientPeerIds: ['peer-1'] }));
 }
 
 /**

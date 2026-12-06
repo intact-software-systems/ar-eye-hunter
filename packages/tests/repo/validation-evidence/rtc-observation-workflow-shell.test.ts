@@ -30,7 +30,7 @@ describe('RTC observation workflow shell', () => {
     it('invokes the verifier once with the exact index row for every archive', () => {
         const fixture = createFixture();
 
-        executeVerification(fixture, fixture.archivePaths);
+        runVerification(fixture, fixture.archivePaths);
 
         expect(readCalls(fixture.callLog)).toEqual(
             fixture.archivePaths.map((archivePath) => ({
@@ -50,7 +50,7 @@ describe('RTC observation workflow shell', () => {
     it('fails before verification when selection supplies no archives', () => {
         const fixture = createFixture();
 
-        expect(() => executeVerification(fixture, [])).toThrow();
+        expect(() => runVerification(fixture, [])).toThrow();
         expect(() => readFileSync(fixture.callLog, 'utf8')).toThrow();
     });
 });
@@ -76,7 +76,7 @@ function createFixture() {
     return { root, archivePaths, indexPath, executableRoot, callLog: path.join(root, 'calls.jsonl') };
 }
 
-function executeVerification(fixture: ReturnType<typeof createFixture>, archivePaths: readonly string[]) {
+function runVerification(fixture: ReturnType<typeof createFixture>, archivePaths: readonly string[]) {
     execFileSync('bash', ['-e', '-o', 'pipefail', '-c', verificationRun()], {
         cwd: fixture.root,
         env: {

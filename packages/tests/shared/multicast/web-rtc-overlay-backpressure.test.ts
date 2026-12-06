@@ -9,7 +9,7 @@ import {
 } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALNackControlMessage, newALReceiptControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALNackControlMessage, newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
@@ -298,9 +298,9 @@ describe('what never reads backpressure (D184)', () => {
         holdAtHighWatermark(fixture.channels.b!);
         holdAtHighWatermark(fixture.channels.c!);
         const receipt: ALMessage = {
-            ...newALReceiptControlMessage(
-                { v: 4, msgId: 'receipt-to-the-room', senderId: 'a', ts: Date.now(), traceId: 'trace-web-rtc-overlay-backpressure' },
-                {
+            ...newALServerControlMessage({ v: 4, msgId: 'receipt-to-the-room', senderId: 'a', ts: Date.now(), traceId: 'trace-web-rtc-overlay-backpressure' }, {
+                type: 'receipt',
+                payload: {
                     msgId: 'origin-send',
                     originPeerId: 'a',
                     expectedRecipientPeerIds: ['b', 'c'],
@@ -310,7 +310,7 @@ describe('what never reads backpressure (D184)', () => {
                     phase: 'complete',
                     observedAtEpochMs: Date.now()
                 }
-            ),
+            }),
             targets: toOriginFrozenTargets(['b', 'c'], 4)
         };
 

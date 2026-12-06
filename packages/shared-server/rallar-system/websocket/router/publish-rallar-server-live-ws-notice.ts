@@ -81,9 +81,22 @@ export async function publishRallarServerLiveWsNotice(
             return failedLivePublication(input, notice.left);
         }
         const parts = toEncodedLiveWsNotices(notice.right!);
-        return parts.left === undefined
-            ? await publishLocalFirstOrLiveWsNotice({ input, publication, notice: notice.right!, parts: parts.right! })
-            : failedLivePublication(input, parts.left);
+        if (parts.left !== undefined) {
+            return failedLivePublication(input, parts.left);
+        }
+        const published = await publishLocalFirstOrLiveWsNotice({
+            input,
+            publication,
+            notice: notice.right!,
+            parts: parts.right!
+        });
+        // A live publication is the WS leg's one send, so the ingress instance, which holds the origin's socket, reports it.
+        input.service.sendOrderingReport(
+            input.message,
+            'recipientSessionIds' in audience ? audience.recipientSessionIds : undefined,
+            []
+        );
+        return published;
     }
     catch (error) {
         return failedLivePublication(input, toError(error).message);

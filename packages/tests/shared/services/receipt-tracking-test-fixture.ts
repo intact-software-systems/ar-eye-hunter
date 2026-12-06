@@ -1,7 +1,7 @@
 import { onTestFinished, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { newALReceiptControlMessage, type ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
+import { newALServerControlMessage, type ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALDeliverySettlement, ALDeliverySettlementSink } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type {
@@ -88,9 +88,9 @@ export function receiptMessage(
     confirmedRecipientPeerIds: readonly string[],
     input: ReceiptMessageInput = { msgId: 'room-message-1', expectedRecipientPeerIds: ['b', 'c'] }
 ): ALMessage {
-    return newALReceiptControlMessage(
-        { v: 4, msgId: `receipt-${phase}`, senderId: 'server', ts: Date.now(), traceId: 'trace-receipt-tracking-test-fixture' },
-        {
+    return newALServerControlMessage({ v: 4, msgId: `receipt-${phase}`, senderId: 'server', ts: Date.now(), traceId: 'trace-receipt-tracking-test-fixture' }, {
+        type: 'receipt',
+        payload: {
             msgId: input.msgId,
             originPeerId: 'self',
             expectedRecipientPeerIds: input.expectedRecipientPeerIds,
@@ -100,5 +100,5 @@ export function receiptMessage(
             phase,
             observedAtEpochMs: Date.now()
         }
-    );
+    });
 }

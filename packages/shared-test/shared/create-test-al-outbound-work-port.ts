@@ -10,6 +10,7 @@ import {
 import type { ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
 import { ALOutboundReceiptAdmission } from '@shared/alm/outbound/control/al-outbound-receipt-admission.ts';
 import type { ALOutboundRecipientAuthentication } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
+import { ALOutboundOrderingReportAdmission } from '@shared/alm/outbound/server-control/al-outbound-ordering-report-admission.ts';
 import { createLimitedALWorkLeaseRecovery } from '@shared/alm/work/al-work-lease-recovery.ts';
 import { createALWorkQueuePort, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 
@@ -78,6 +79,18 @@ export function createTestALOutboundReceiptAdmission<TPrepared>(
         admissionStore: input.admissionStore,
         clock: { nowMs: input.nowMs },
         settlements: input.settlements ?? (() => {}),
+        diagnostics: undefined,
+        pendingControls: createTestALOutboundControlAdmission(input)
+    });
+}
+
+/** Ordering reports admitted over the store as another runtime of it admits them, as `createTestALOutboundReceiptAdmission`. */
+export function createTestALOutboundOrderingReportAdmission<TPrepared>(
+    input: TestALOutboundControlAdmissionInput<TPrepared>
+): ALOutboundOrderingReportAdmission<TPrepared> {
+    return new ALOutboundOrderingReportAdmission({
+        admissionStore: input.admissionStore,
+        clock: { nowMs: input.nowMs },
         diagnostics: undefined,
         pendingControls: createTestALOutboundControlAdmission(input)
     });

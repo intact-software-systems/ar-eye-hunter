@@ -224,6 +224,18 @@ export class WsQueueBoxServerSocketIngress {
             acceptance: admitted.right,
             neverSentRecipientPeerIds: []
         });
+        // Only the track's own refusal says the copy is behind the server's position: a storage refusal says nothing.
+        if (
+            admitted.right?.kind === 'not-admitted' && admitted.right.dropReasonCode === 'ordering-rejected' &&
+            message.ordering?.reportAudience === true
+        ) {
+            this.#receipts.answerStaleCopy({
+                message,
+                originPeerId: fromPeerId,
+                roomAudience: authorization.roomAudience,
+                snapshot: await this.#inboundRuntime.readOrderingSnapshot(message)
+            });
+        }
         return admitted;
     }
 

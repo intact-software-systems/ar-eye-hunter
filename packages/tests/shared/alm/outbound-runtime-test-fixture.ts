@@ -12,7 +12,7 @@ import {
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     newALAckControlMessage,
-    newALReceiptControlMessage,
+    newALServerControlMessage,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -559,9 +559,9 @@ export function createFirstServerReceipt(input: Omit<CreateServerReceiptInput, '
 /** The WS server's receipt to the origin of `message` under a stated control id, naming the audience it routed and whom it counted. */
 export function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
     const { message, phase, expectedRecipientPeerIds, answer } = input;
-    return newALReceiptControlMessage(
-        { v: 4, msgId: answer.controlMsgId, senderId: 'server', ts: Date.now(), traceId: 'trace-server-receipt' },
-        {
+    return newALServerControlMessage({ v: 4, msgId: answer.controlMsgId, senderId: 'server', ts: Date.now(), traceId: 'trace-server-receipt' }, {
+        type: 'receipt',
+        payload: {
             msgId: message.id.msgId,
             originPeerId: message.id.senderId,
             expectedRecipientPeerIds,
@@ -571,7 +571,27 @@ export function createServerReceipt(input: CreateServerReceiptInput): ALMessage 
             phase,
             observedAtEpochMs: Date.now()
         }
-    );
+    });
+}
+
+/** The WS server's ordering report of a WS-leg send: whom it routed the sequence to, and whom its dequeue dropped. */
+export function createServerOrderingReport(
+    message: ALMessage,
+    audiencePeerIds: readonly string[],
+    droppedPeerIds: readonly string[] = []
+): ALMessage {
+    return newALServerControlMessage({ v: 4, msgId: `report-${message.id.msgId}`, senderId: 'server', ts: Date.now(), traceId: 'trace-server-report' }, {
+        type: 'ordering-report',
+        payload: {
+            msgId: message.id.msgId,
+            originPeerId: message.id.senderId,
+            orderingKey: message.ordering!.orderingKey!,
+            seq: message.ordering!.seq!,
+            audiencePeerIds,
+            droppedPeerIds,
+            observedAtEpochMs: Date.now()
+        }
+    });
 }
 
 /** Holds claims until the supplied real fixture owners have completed all work they started. */

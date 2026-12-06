@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     beforeEach,
     expect,
@@ -350,6 +351,7 @@ class RtcRecoveryOwner {
         this.observe(['receiver']);
         this.manager = new WebRtcOverlayMulticastManager({
             quotaNow: Date.now,
+            timers: createDefaultTimers(),
             creationNow: Temporal.Now.instant,
             connectionService: this.connection,
             groupCache: this.groups,
