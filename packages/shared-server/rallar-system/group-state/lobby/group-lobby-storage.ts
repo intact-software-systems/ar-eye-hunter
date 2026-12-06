@@ -18,6 +18,8 @@ export const GROUP_LOBBIES_NAMESPACE = 'group-state:room-lobbies';
 export const GROUP_LOBBY_COMMITMENTS_NAMESPACE = 'group-state:room-lobby-commitments';
 
 export interface GroupLobbyRead {
+    /** A cross-room acceptance exchanges this account slot in the destination's guarded write. */
+    readonly exchangingPrincipalId?: string;
     readonly lobby: RuntimeStateEntryValue<RoomLobby> | null;
     readonly sessions: readonly GroupPresenceSession[];
     readonly candidateMembers: readonly GroupMember[];
@@ -88,7 +90,7 @@ export async function readGroupLobbyCommitments(
 
 /** Commit the room CAS and only the account projections or storage lifetimes that changed. */
 interface ComputeGroupLobbyEffectsInput {
-    readonly read: Pick<GroupLobbyRead, 'lobby' | 'accounts'>;
+    readonly read: Pick<GroupLobbyRead, 'lobby' | 'accounts' | 'exchangingPrincipalId'>;
     readonly after: RoomLobby | null;
     readonly roomRef: GroupRef;
     readonly mode?: 'active' | 'expired';
@@ -113,6 +115,7 @@ export function computeGroupLobbyEffects(
     const accounts = new Map(read.accounts.map(account => [account.principalId, account]));
     const scope = { applicationId: roomRef.applicationId, workspaceId: roomRef.workspaceId };
     for (const principalId of new Set([...previousSeats.keys(), ...nextSeats.keys()])) {
+        if (principalId === read.exchangingPrincipalId) continue;
         const previous = previousSeats.get(principalId);
         const next = nextSeats.get(principalId);
         const expiry = after?.expiresAtEpochMs ?? NEVER_EXPIRE_AT_TIMESTAMP;

@@ -64,6 +64,13 @@ describe('scheduled session timing', () => {
 });
 
 describe('scheduled gameplay start gate', () => {
+    it('requires accepted host start before gameplay in a live standby session', () => {
+        const schedule = { liveStandby: true, revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null };
+        expect(groupSessionStartRefusal({ rallarSessionSchedule: schedule }, 3_600_001)).toMatchObject({ code: 'session-not-started' });
+        expect(groupSessionStartRefusal({ rallarSessionSchedule: { ...schedule, startedAtEpochMs: 3_600_001 } }, 3_600_002)).toBeNull();
+        expect(() => readGroupSessionSchedule({ rallarSessionSchedule: { ...schedule, startedAtEpochMs: 42 } })).toThrow(TypeError);
+    });
+
     it('keeps unscheduled games unchanged and refuses early or cancelled scheduled starts', () => {
         const metadata = { rallarSessionSchedule: { revision: 1, startsAtEpochMs: 3_600_000, cancelledAtEpochMs: null } };
         expect(groupSessionStartRefusal({}, 1_000)).toBeNull();

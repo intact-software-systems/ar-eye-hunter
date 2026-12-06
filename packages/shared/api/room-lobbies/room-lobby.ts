@@ -65,7 +65,8 @@ export namespace RoomLobby {
     export type Command =
         | ({ readonly kind: 'set-registration-cutoff'; } & RegistrationCutoff)
         | ({ readonly kind: 'close-registration'; } & ReturnWindow)
-        | { readonly kind: 'reserve' | 'arrive' | 'away' | 'release'; readonly principalId: string; }
+        | { readonly kind: 'reserve'; readonly principalId: string; readonly scheduledAdmission?: true; }
+        | { readonly kind: 'arrive' | 'away' | 'release'; readonly principalId: string; }
         | { readonly kind: 'limit'; readonly principalId: string; readonly eligibleUntilEpochMs: number; }
         | { readonly kind: 'wait'; readonly principalId: string; readonly eligibleUntilEpochMs: number | null; }
         | ({ readonly kind: 'expire'; } & ReturnWindow);
@@ -93,7 +94,7 @@ export interface RoomLobbyAccountView {
     readonly principalId: string;
     readonly seat: {
         readonly roomRef: GroupRef;
-        readonly status: 'waiting' | 'offered' | 'arriving' | 'present' | 'away';
+        readonly status: 'waiting' | 'offered' | 'arriving' | 'present' | 'away' | 'standby-accepted';
         readonly deadlineEpochMs: number | null;
     } | null;
 }
@@ -208,10 +209,10 @@ export function decodeRoomLobbyAccountView(value: unknown): RoomLobbyAccountView
     requireExactKeys(seat, ['roomRef', 'status', 'deadlineEpochMs'], 'Private lobby seat');
     const roomRef = decodeExactGroupRef(seat.roomRef, 'Private lobby seat');
     if (!isSameGroupScope(roomRef, scope)) throw new TypeError('Lobby seat is outside account scope');
-    const status = requireOneOf(seat.status, ['present', 'arriving', 'away', 'waiting', 'offered'], 'Lobby seat status');
+    const status = requireOneOf(seat.status, ['present', 'arriving', 'away', 'waiting', 'offered', 'standby-accepted'], 'Lobby seat status');
     const deadlineEpochMs = seat.deadlineEpochMs;
     if (deadlineEpochMs !== null) requireEpoch(deadlineEpochMs, 'Lobby seat deadline');
-    if (((status === 'present' || status === 'waiting') && deadlineEpochMs !== null) || ((status === 'arriving' || status === 'offered') && deadlineEpochMs === null)) {
+    if (((status === 'present' || status === 'waiting') && deadlineEpochMs !== null) || ((status === 'arriving' || status === 'offered' || status === 'standby-accepted') && deadlineEpochMs === null)) {
         throw new TypeError('Invalid deadline for lobby seat status');
     }
     return { scope, principalId: view.principalId, seat: { roomRef, status, deadlineEpochMs } };

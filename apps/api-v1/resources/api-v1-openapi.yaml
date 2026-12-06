@@ -1931,10 +1931,12 @@ paths:
               required: [guestSecret, action, expectedScheduleRevision]
               properties:
                 guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
-                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
+                action: { type: string, enum: [reserve, withdraw, wait, accept-offer, confirm-standby, accept-standby, start-session, reconfirm, enable-seat-alerts, disable-seat-alerts, claim, issue-transfer, cancel-transfer, redeem-transfer] }
                 transferCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{12}$', writeOnly: true }
                 subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
-                offerRevision: { type: integer, minimum: 1, description: Required only for accept-offer. }
+                offerRevision: { type: integer, minimum: 1, description: Required for accepting the displayed scheduled or live offer. }
+                previousSeatRoom: { $ref: '#/components/schemas/GroupRef' }
+                previousStandbyRoom: { $ref: '#/components/schemas/GroupRef' }
                 expectedScheduleRevision: { type: integer, minimum: 1 }
       responses:
         '200':
@@ -5943,7 +5945,7 @@ components:
               required: [roomRef, status, deadlineEpochMs]
               properties:
                 roomRef: { $ref: '#/components/schemas/GroupRef' }
-                status: { enum: [waiting, offered, arriving, present, away] }
+                status: { enum: [waiting, offered, arriving, present, away, standby-accepted] }
                 deadlineEpochMs: { type: [integer, 'null'], minimum: 0 }
     MatchmakingSnapshot:
       type: object
@@ -9589,6 +9591,8 @@ components:
           additionalProperties: false
           properties:
             temporaryManager: { type: boolean, const: true }
+            bookingSessionId: { type: string, pattern: '^guest-session-[0-9a-f]{64}$' }
+            courtSessionId: { type: string, pattern: '^guest-session-[0-9a-f]{64}$' }
             displayName: { type: string, minLength: 1, maxLength: 64 }
             admittedAtEpochMs: { type: integer, minimum: 0 }
             expiresAtEpochMs: { type: integer, minimum: 1 }
@@ -10338,6 +10342,8 @@ components:
       additionalProperties: false
       required: [revision, startsAtEpochMs, cancelledAtEpochMs]
       properties:
+        startedAtEpochMs: { type: integer, minimum: 0, description: Actual host start of a standby-enabled session. }
+        liveStandby: { const: true, description: Waiters may confirm live standby when the lobby opens. }
         guestBooking: { const: true, description: The organizer enabled browser-bound guest reservations. }
         seriesId: { type: string }
         seriesHostId: { type: string }
@@ -10359,9 +10365,11 @@ components:
       properties:
         action:
           type: string
-          enum: [reserve, withdraw, wait, accept-offer, reconfirm, enable-seat-alerts, disable-seat-alerts, reschedule, cancel]
+          enum: [reserve, withdraw, wait, accept-offer, confirm-standby, accept-standby, reconfirm, enable-seat-alerts, disable-seat-alerts, start-session, reschedule, cancel]
         subscription: { $ref: '#/components/schemas/ScheduledPushSubscription' }
-        offerRevision: { type: integer, minimum: 1, description: Required only for accept-offer. }
+        offerRevision: { type: integer, minimum: 1, description: Required for accepting the displayed scheduled or live offer. }
+        previousSeatRoom: { $ref: '#/components/schemas/GroupRef' }
+        previousStandbyRoom: { $ref: '#/components/schemas/GroupRef' }
         expectedScheduleRevision:
           type: integer
           minimum: 1
@@ -10439,6 +10447,7 @@ components:
           properties:
             action:
               const: publish
+            liveStandby: { const: true }
             schedule:
               $ref: '#/components/schemas/WeeklySeriesSchedule'
             capacity:
@@ -10526,6 +10535,7 @@ components:
         - schedule
         - occurrences
       properties:
+        liveStandby: { const: true }
         seriesId:
           type: string
         revision:
@@ -10685,7 +10695,7 @@ components:
           maximum: 64
         participation:
           type: string
-          enum: [none, reserved, admitted, waiting, offered, offer-expired, needs-confirmation, transferred]
+          enum: [none, reserved, admitted, waiting, offered, offer-expired, needs-confirmation, transferred, standby-waiting, standby-offered, standby-accepted]
         offer:
           type: object
           required: [revision, expiresAtEpochMs]
@@ -10693,6 +10703,21 @@ components:
             revision: { type: integer, minimum: 1 }
             expiresAtEpochMs: { type: integer, format: int64 }
         reconfirmByEpochMs: { type: integer, format: int64 }
+        standbyOpen: { type: boolean }
+        entryByEpochMs: { type: integer, format: int64 }
+        previousSeatRoom: { $ref: '#/components/schemas/GroupRef' }
+        previousStandbyRoom: { $ref: '#/components/schemas/GroupRef' }
+        attendance:
+          type: object
+          additionalProperties: false
+          description: Current host's aggregate attendance for this occurrence.
+          required: [checkedIn, awaitingEntry, offered, waiting, nextDeadlineEpochMs]
+          properties:
+            checkedIn: { type: integer, minimum: 0 }
+            awaitingEntry: { type: integer, minimum: 0 }
+            offered: { type: integer, minimum: 0 }
+            waiting: { type: integer, minimum: 0 }
+            nextDeadlineEpochMs: { type: [integer, 'null'], format: int64 }
         isOrganizer:
           type: boolean
         canReserve:
@@ -10746,6 +10771,9 @@ components:
           description: Listing intent, independent of admission credentials. Unlisted rooms are excluded from discovery and Quick Join; scoped entry still uses normal admission. The setting is returned in metadata.rallarDirectoryListing.
         retention:
           $ref: '#/components/schemas/GroupRetentionIntent'
+        liveStandby:
+          type: boolean
+          description: Allow live standby at lobby opening for this scheduled room.
         guestBooking:
           type: boolean
           description: Enable browser-bound guest reservations for this scheduled room when the application permits guest booking.

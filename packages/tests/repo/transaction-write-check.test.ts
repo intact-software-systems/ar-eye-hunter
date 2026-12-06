@@ -405,6 +405,46 @@ describe('transaction write purity', () => {
         expect(findings).toEqual([]);
     });
 
+    it('follows recursive writes without rebinding the caller’s argument to the callee', () => {
+        const findings = analyzeFixture(`
+            interface PSqlSql {
+                select(): Promise<Branch>;
+                update(value: number): Promise<void>;
+            }
+            interface Branch { revision: number; child?: Branch }
+            function revision(branch: Branch) { return Number(branch.revision); }
+            export async function writeMutation(transaction: PSqlSql, branch: Branch): Promise<number> {
+                if (branch.child) await writeMutation(transaction, branch.child);
+                const current = await transaction.select();
+                await transaction.update(revision(current));
+                await transaction.update(revision(branch));
+                return branch.revision;
+            }
+        `);
+
+        expect(findings.map(finding => [finding.rule, finding.operation])).toEqual([
+            ['transaction.precomputable-work', 'revision']
+        ]);
+    });
+
+    it.each([
+        { source: 'current', expected: [] },
+        { source: 'candidate', expected: ['revision', 'child', 'child'] }
+    ])('tracks $source through nested calls to the same projection', ({ source, expected }) => {
+        const findings = analyzeFixture(`
+            interface Branch { value: number; child: Branch }
+            interface PSqlSql { select(): Promise<Branch>; update(value: number): Promise<void>; }
+            function child(branch: Branch) { return branch.child; }
+            function revision(branch: Branch) { return Number(branch.value); }
+            export async function writeMutation(transaction: PSqlSql, candidate: Branch): Promise<void> {
+                const current = await transaction.select();
+                await transaction.update(revision(child(child(${source}))));
+            }
+        `);
+
+        expect(findings.map(finding => finding.operation)).toEqual(expected);
+    });
+
     it('allows database results returned through authored PostgreSQL and IndexedDB readers', () => {
         const findings = analyzeFixture(`
             interface PSqlSql {

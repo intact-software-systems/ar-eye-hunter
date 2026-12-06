@@ -536,13 +536,13 @@ function referencesPreTransactionInputThroughDeclarations(expression, root, visi
     );
 }
 
-function referencesDatabaseResult(expression, project) {
+function referencesDatabaseResult(expression, project, parameterBindings = new Map()) {
     return isDatabaseDerivedExpression({
         expression,
         project,
         visited: new Set(),
         visitedCallables: new Set(),
-        parameterValues: new Map()
+        parameterBindings
     });
 }
 
@@ -552,7 +552,7 @@ function referencesDatabaseResult(expression, project) {
  * @property {import('ts-morph').Project} project
  * @property {Set<import('ts-morph').Node>} visited
  * @property {Set<string>} visitedCallables
- * @property {Map<import('ts-morph').Node, import('ts-morph').Node>} parameterValues
+ * @property {Map<import('ts-morph').Node, DatabaseDerivedExpressionInput>} parameterBindings
  */
 
 /** @param {DatabaseDerivedExpressionInput} input */
@@ -576,11 +576,11 @@ function isDatabaseDerivedExpression(input) {
 
 /** @param {DatabaseDerivedExpressionInput} input */
 function isDatabaseDerivedIdentifier(input) {
-    const { expression, visited, parameterValues } = input;
+    const { expression, visited, parameterBindings } = input;
     return resolvedDeclarations(expression).some((declaration) => {
-        const parameterValue = parameterValues.get(declaration);
-        if (parameterValue) {
-            return isDatabaseDerivedExpression({ ...input, expression: parameterValue });
+        const argument = parameterBindings.get(declaration);
+        if (argument) {
+            return isDatabaseDerivedExpression(argument);
         }
         if (visited.has(declaration)) {
             return false;
@@ -589,14 +589,13 @@ function isDatabaseDerivedIdentifier(input) {
         if (!initializer) {
             return false;
         }
-        visited.add(declaration);
-        return isDatabaseDerivedExpression({ ...input, expression: initializer });
+        return isDatabaseDerivedExpression({ ...input, expression: initializer, visited: new Set(visited).add(declaration) });
     });
 }
 
 /** @param {DatabaseDerivedExpressionInput} input */
 function isDatabaseDerivedCall(input) {
-    const { expression, project, visited, visitedCallables, parameterValues } = input;
+    const { expression, project, visited, visitedCallables, parameterBindings } = input;
     if (isDirectDatabaseResultCall(expression)) {
         return true;
     }
@@ -608,7 +607,7 @@ function isDatabaseDerivedCall(input) {
             project,
             visited,
             visitedCallables,
-            parameterValues
+            parameterBindings
         });
     }
     return !targets.unresolved &&
@@ -618,21 +617,14 @@ function isDatabaseDerivedCall(input) {
 }
 
 function callReturnsDatabaseResult(input) {
-    const { call, targets, project, visited, visitedCallables, parameterValues } = input;
+    const { call, targets, project, visited, visitedCallables, parameterBindings } = input;
     for (const target of targets) {
         const identity = `${target.getSourceFile().getFilePath()}:${target.getStart()}`;
         if (visitedCallables.has(identity)) {
             continue;
         }
         const targetCallables = new Set(visitedCallables).add(identity);
-        const targetValues = new Map(parameterValues);
-        const arguments_ = call.getArguments();
-        target.getParameters().forEach((parameter, index) => {
-            const argument = arguments_[index];
-            if (argument) {
-                targetValues.set(parameter, argument);
-            }
-        });
+        const targetValues = bindDatabaseArguments(call, target, { project, visited, visitedCallables, parameterBindings });
         if (
             returnExpressions(target).some((returned) =>
                 isDatabaseDerivedExpression({
@@ -640,7 +632,7 @@ function callReturnsDatabaseResult(input) {
                     project,
                     visited: new Set(visited),
                     visitedCallables: targetCallables,
-                    parameterValues: targetValues
+                    parameterBindings: targetValues
                 })
             )
         ) {
@@ -648,6 +640,18 @@ function callReturnsDatabaseResult(input) {
         }
     }
     return false;
+}
+
+// Arguments are evaluated in their caller. A recursive call can refer to the same
+// parameter declaration in two frames without binding that parameter to itself.
+function bindDatabaseArguments(call, target, caller) {
+    const bindings = new Map(caller.parameterBindings);
+    const arguments_ = call.getArguments();
+    target.getParameters().forEach((parameter, index) => {
+        const argument = arguments_[index];
+        if (argument) bindings.set(parameter, { ...caller, expression: argument });
+    });
+    return bindings;
 }
 
 function directValueExpressions(value) {
@@ -737,16 +741,12 @@ function isPersistedAuthoredHelperResult(call, root, project) {
 function authoredHelperContainsCandidateTransformation(input) {
     const { call, targets, root, project } = input;
     for (const target of targets) {
-        const parameterValues = new Map();
-        target.getParameters().forEach((parameter, index) => {
-            const argument = call.getArguments()[index];
-            if (argument) {
-                parameterValues.set(parameter, argument);
-            }
+        const parameterBindings = bindDatabaseArguments(call, target, {
+            project, visited: new Set(), visitedCallables: new Set(), parameterBindings: new Map()
         });
         if (
             returnExpressions(target).some((expression) =>
-                hasMappedCandidateTransformation({ expression, root, project, parameterValues })
+                hasMappedCandidateTransformation({ expression, root, project, parameterBindings })
             )
         ) {
             return true;
@@ -756,37 +756,31 @@ function authoredHelperContainsCandidateTransformation(input) {
 }
 
 function hasMappedCandidateTransformation(input) {
-    const { expression, root, project, parameterValues } = input;
-    if (isMappedDirectPreparedProjection(expression, root, parameterValues)) {
+    const { expression, root, project, parameterBindings } = input;
+    if (isMappedDirectPreparedProjection(expression, root, parameterBindings)) {
         return false;
     }
     const referencesCandidate = referencesPreTransactionInputMapped({
         expression,
         root,
-        parameterValues,
+        parameterBindings,
         visited: new Set()
     });
-    const referencesDatabase = isDatabaseDerivedExpression({
-        expression,
-        project,
-        visited: new Set(),
-        visitedCallables: new Set(),
-        parameterValues
-    });
+    const referencesDatabase = referencesDatabaseResult(expression, project, parameterBindings);
     if (referencesCandidate && !referencesDatabase) {
         return true;
     }
     return directValueExpressions(expression).some((child) =>
-        hasMappedCandidateTransformation({ expression: child, root, project, parameterValues })
+        hasMappedCandidateTransformation({ expression: child, root, project, parameterBindings })
     );
 }
 
 function referencesPreTransactionInputMapped(input) {
-    const { expression, root, parameterValues, visited } = input;
+    const { expression, root, parameterBindings, visited } = input;
     const value = unwrapValueExpression(expression);
     if (Node.isIdentifier(value)) {
         return resolvedDeclarations(value).some((declaration) => {
-            const parameterValue = parameterValues.get(declaration);
+            const parameterValue = parameterBindings.get(declaration)?.expression;
             if (parameterValue) {
                 return referencesPreTransactionInput(parameterValue, root);
             }
@@ -799,7 +793,7 @@ function referencesPreTransactionInputMapped(input) {
                 referencesPreTransactionInputMapped({
                     expression: initializer,
                     root,
-                    parameterValues,
+                    parameterBindings,
                     visited
                 });
         });
@@ -808,7 +802,7 @@ function referencesPreTransactionInputMapped(input) {
         return referencesPreTransactionInputMapped({
             expression: value.getExpression(),
             root,
-            parameterValues,
+            parameterBindings,
             visited
         });
     }
@@ -816,13 +810,13 @@ function referencesPreTransactionInputMapped(input) {
         referencesPreTransactionInputMapped({
             expression: child,
             root,
-            parameterValues,
+            parameterBindings,
             visited
         })
     );
 }
 
-function isMappedDirectPreparedProjection(expression, root, parameterValues) {
+function isMappedDirectPreparedProjection(expression, root, parameterBindings) {
     let current = unwrapValueExpression(expression);
     while (Node.isPropertyAccessExpression(current) || Node.isElementAccessExpression(current)) {
         current = current.getExpression();
@@ -831,7 +825,7 @@ function isMappedDirectPreparedProjection(expression, root, parameterValues) {
         return false;
     }
     return resolvedDeclarations(current).some((declaration) => {
-        const parameterValue = parameterValues.get(declaration);
+        const parameterValue = parameterBindings.get(declaration)?.expression;
         return parameterValue !== undefined && isDirectPreparedProjection(parameterValue, root);
     });
 }

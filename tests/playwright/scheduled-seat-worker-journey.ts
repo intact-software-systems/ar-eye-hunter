@@ -15,19 +15,34 @@ export async function scheduledSeatWorkerJourney(browser: Browser): Promise<void
         const guest = await context.newPage();
         const origin = 'http://127.0.0.1:5186';
         const room = { applicationId: 'ar-eye-hunter', workspaceId: 'default', groupId: 'worker-notice' };
-        const message = { type: 'rallar-seat-ready', room, offerRevision: 5, tag: 'd'.repeat(32) };
-        const schedule = { startsAtEpochMs: Date.now() + 3_600_000, revision: 1, cancelledAtEpochMs: null, guestBooking: true };
-        let expired = false;
+        const offer = { type: 'rallar-seat-ready', room, offerRevision: 5, tag: 'd'.repeat(32) };
+        const opening = { type: 'rallar-standby-open', room, tag: 'e'.repeat(32) };
+        const cases = [
+            { participation: 'offered', standby: false, message: offer, button: 'Accept seat offer' },
+            { participation: 'offer-expired', standby: false, message: offer, status: 'Your earlier seat offer expired.' },
+            { participation: 'waiting', standby: true, message: opening, button: 'Confirm standby' },
+            { participation: 'none', standby: false, message: opening, status: 'Standby is closed.' },
+            { participation: 'standby-offered', standby: true, message: offer, button: 'Accept seat' },
+            { participation: 'offer-expired', standby: true, message: offer, button: 'Rejoin standby' }
+        ];
+        let current = cases[0]!;
         let previews = 0;
         let mutations = 0;
         await context.route('**/session/guest/preview', route => {
             previews++;
+            const now = Date.now();
+            const live = current.message.type === 'rallar-standby-open' || current.standby;
+            const startsAtEpochMs = live ? now - 2_000 : now + 3_600_000;
+            const schedule = { startsAtEpochMs, revision: 1, cancelledAtEpochMs: null, guestBooking: true,
+                ...(live && { liveStandby: true }), ...(live && !current.standby && { startedAtEpochMs: now - 1_000 }) };
             return route.fulfill({ json: {
-                roomRef: room, displayName: 'Worker offer', schedule, serverNowEpochMs: Date.now(), maxPlayers: 2, availableSeats: 0,
-                timing: { phase: 'upcoming', lobbyOpensAtEpochMs: schedule.startsAtEpochMs - 600_000, startsAtEpochMs: schedule.startsAtEpochMs,
+                roomRef: room, displayName: 'Worker offer', schedule, serverNowEpochMs: now, maxPlayers: 2, availableSeats: 0,
+                timing: { phase: live ? 'start-ready' : 'upcoming', lobbyOpensAtEpochMs: schedule.startsAtEpochMs - 600_000, startsAtEpochMs: schedule.startsAtEpochMs,
                     reservationsExpireAtEpochMs: schedule.startsAtEpochMs + 600_000 }, isOrganizer: false, canReserve: false, canEnter: false,
-                admissionDenial: 'group-full', participation: expired ? 'offer-expired' : 'offered',
-                ...(!expired && { offer: { revision: 5, expiresAtEpochMs: Date.now() + 60_000 } })
+                admissionDenial: 'group-full', participation: current.participation,
+                ...(live && { standbyOpen: current.standby }),
+                ...((current.participation === 'offered' || current.participation === 'standby-offered') &&
+                    { offer: { revision: 5, expiresAtEpochMs: now + 60_000 } })
             } });
         });
         context.on('request', request => { if (request.url().includes('/session/guest/requests/')) mutations++; });
@@ -40,8 +55,9 @@ export async function scheduledSeatWorkerJourney(browser: Browser): Promise<void
         const worker = context.serviceWorkers().find(candidate => candidate.url().endsWith('/seat-alert-worker.js'));
         expect(worker).toBeDefined();
         await guest.close();
-        for (const stale of [false, true]) {
-            expired = stale;
+        for (const scenario of cases) {
+            current = scenario;
+            const message = current.message;
             const before = previews;
             await worker!.evaluate(async payload => {
                 const registration = self.registration;
@@ -51,7 +67,8 @@ export async function scheduledSeatWorkerJourney(browser: Browser): Promise<void
                 self.dispatchEvent(push);
                 await completion;
                 const [notification] = await registration.getNotifications({ tag: payload.tag });
-                if (notification?.title !== 'Your seat offer is ready') throw new Error('The service worker did not display the seat offer.');
+                const title = payload.type === 'rallar-standby-open' ? 'Standby is open' : 'Your seat offer is ready';
+                if (notification?.title !== title) throw new Error('The service worker did not display the expected notification.');
             }, message);
             // Chromium grants clients.openWindow activation only for a trusted OS click. Capture that call and
             // perform the requested navigation in a new browser window after dispatching its synthetic counterpart.
@@ -80,10 +97,12 @@ export async function scheduledSeatWorkerJourney(browser: Browser): Promise<void
             await page.goto(launch);
             await openArenaOperations(page);
             const panel = page.getByRole('region', { name: 'Guest reservation' });
-            if (stale) {
-                await expect(panel).toContainText('Your earlier seat offer expired.');
-                await expect(panel.getByRole('button', { name: 'Accept seat offer' })).toHaveCount(0);
-            } else await expect(panel.getByRole('button', { name: 'Accept seat offer' })).toBeEnabled();
+            if (current.button) await expect(panel.getByRole('button', { name: current.button, exact: true })).toBeEnabled();
+            if (current.status) await expect(panel).toContainText(current.status);
+            if (current.participation === 'offer-expired' || current.participation === 'none') {
+                await expect(panel.getByRole('button', { name: /^Accept seat/ })).toHaveCount(0);
+                await expect(panel.getByRole('button', { name: 'Confirm standby' })).toHaveCount(0);
+            }
             expect(previews).toBeGreaterThan(before);
             expect(mutations).toBe(0);
             await page.close();

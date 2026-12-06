@@ -27,7 +27,7 @@ function occurrence({ series, ordinal, time, now }: OccurrenceInput): SeriesOccu
 }
 
 export function publishWeeklySeries(ref: GroupRef, command: Extract<SeriesCommand, { action: 'publish' }>, now: number): SeriesView {
-    return { seriesId: ref.groupId, revision: 1, capacity: command.capacity, displayName: command.displayName,
+    return { seriesId: ref.groupId, revision: 1, ...(command.liveStandby && { liveStandby: true }), capacity: command.capacity, displayName: command.displayName,
         schedule: command.schedule, occurrences: expandWeeklySeries(command.schedule).map((time, index) => occurrence({ series: ref, ordinal: index + 1, time, now })) };
 }
 
