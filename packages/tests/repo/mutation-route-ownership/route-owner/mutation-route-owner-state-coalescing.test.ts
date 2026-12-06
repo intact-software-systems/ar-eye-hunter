@@ -10,6 +10,7 @@ import {
     type MutationExecutionAstNode as AstNode,
     type MutationExecutionPath
 } from '../execution/mutation-execution-path-state.ts';
+import { decodeMutationAstNode } from '../mutation-ast.ts';
 import { collectRoutingExecutionPaths, type RoutingExecutionPath } from '../routing/mutation-routing-execution-paths.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { knownRegistrationTypes, unknownRegistrationTypes, type RegistrationTypeCollection } from '../routing/mutation-routing-registration-predicate.ts';
@@ -188,10 +189,12 @@ function registrationTypeCollectionsEqual(
 }
 
 function parseFunction(body: string): Readonly<{ program: AstNode; root: AstNode; }> {
-    const program = parse(`function inspect(flag: boolean) { ${body} }`, {
-        sourceType: 'module',
-        plugins: ['typescript']
-    }).program as unknown as AstNode;
+    const program = decodeMutationAstNode(
+        parse(`function inspect(flag: boolean) { ${body} }`, {
+            sourceType: 'module',
+            plugins: ['typescript']
+        }).program
+    )!;
     const root = (program.body as readonly AstNode[])[0]!;
     return { program, root };
 }

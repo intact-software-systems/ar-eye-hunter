@@ -1,6 +1,7 @@
+import type { MutationAstValue } from '../../mutation-ast.ts';
 import { createMutationBoundaryLexicalBindings, type MutationBoundaryLexicalBindings } from './mutation-boundary-lexical-bindings.ts';
 
-type AstNode = { readonly type: string; readonly [key: string]: unknown; };
+type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
 
 interface LexicalWrite {
     readonly position: number;

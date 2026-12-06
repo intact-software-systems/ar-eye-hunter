@@ -2,6 +2,7 @@ import { parse } from '@babel/parser';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { decodeMutationAstNode, type MutationAstValue } from '../mutation-ast.ts';
 import type { MutationBoundaryViolation } from './mutation-boundary-analysis.ts';
 
 const PRODUCTION_ROOTS = [
@@ -84,12 +85,14 @@ function readRuntimeImportSources(
     source: string,
     filePath: string
 ): readonly RuntimeImportSource[] {
-    const program = parse(source, {
-        sourceType: 'module',
-        sourceFilename: filePath,
-        createImportExpressions: true,
-        plugins: ['typescript']
-    }).program;
+    const program = decodeMutationAstNode(
+        parse(source, {
+            sourceType: 'module',
+            sourceFilename: filePath,
+            createImportExpressions: true,
+            plugins: ['typescript']
+        }).program
+    );
     const imports = new Map<string, 'import' | 'export'>();
 
     walk(program, (node) => {
@@ -161,7 +164,7 @@ function isExplicitFixtureSource(filePath: string, roots: readonly string[]): bo
 
 interface AstNode {
     readonly type: string;
-    readonly [key: string]: unknown;
+    readonly [key: string]: MutationAstValue;
 }
 
 function walk(value: unknown, visit: (node: AstNode) => void): void {

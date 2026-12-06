@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
 import type { MutationExecutionAstNode as AstNode } from '../execution/mutation-execution-path-state.ts';
+import { decodeMutationAstNode } from '../mutation-ast.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { readGroupOwnerAnchors } from './mutation-route-owner-anchors.ts';
 
@@ -236,8 +237,7 @@ function executeSource(body: string): Readonly<{
     calls: readonly string[];
     completions: readonly string[];
 }> {
-    const root = parse(`function inspect() { ${body} }`, { sourceType: 'module' }).program
-        .body[0] as AstNode;
+    const root = decodeMutationAstNode(parse(`function inspect() { ${body} }`, { sourceType: 'module' }).program.body[0])!;
     const calls: string[] = [];
     const paths = executeMutationPaths(root, [undefined], {
         lexical: () => undefined,

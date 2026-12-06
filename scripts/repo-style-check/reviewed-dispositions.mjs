@@ -663,14 +663,8 @@ export const reviewedDispositions = Object.freeze([
         maximumMagnitude: 1
     }),
     // Babel parser fields remain raw until object/array/type and consumed scalar
-    // checks normalize them. These are the five exact reviewed traversal owners;
-    // undefined identifies the current AST index field, not named-owner immunity.
+    // checks normalize them. These are the four exact reviewed traversal owners.
     // Every future touched use still needs validation and propagation review.
-    Object.freeze({
-        path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-call-graph.ts',
-        rule: 'boundary.unknown',
-        symbol: undefined
-    }),
     Object.freeze({
         path: 'packages/tests/repo/mutation-route-ownership/routing/mutation-routing-call-graph.ts',
         rule: 'boundary.unknown',

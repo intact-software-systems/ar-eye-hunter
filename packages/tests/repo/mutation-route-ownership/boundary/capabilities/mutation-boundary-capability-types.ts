@@ -2,9 +2,10 @@ import { parse } from '@babel/parser';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { decodeMutationAstNode, type MutationAstValue } from '../../mutation-ast.ts';
 import { readCapabilityExports } from './mutation-boundary-capability-exports.ts';
 
-type AstNode = { readonly type: string; readonly [key: string]: unknown; };
+type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
 
 export interface CapabilityTypeShape {
     readonly capability?: string;
@@ -264,7 +265,7 @@ function loadModule(
     if (cached) {
         return cached;
     }
-    const program = asNode(
+    const program = decodeMutationAstNode(
         parse(readFileSync(resolved, 'utf8'), {
             sourceType: 'module',
             sourceFilename: resolved,

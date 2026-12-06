@@ -1,7 +1,8 @@
 import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
+import type { MutationAstValue } from '../mutation-ast.ts';
 import { resolveStaticValues } from './mutation-static-semantics.ts';
 
-type AstNode = { readonly type: string; readonly [key: string]: unknown; };
+type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
 
 export interface SwitchEntryResolution {
     readonly entryIndices: readonly number[];

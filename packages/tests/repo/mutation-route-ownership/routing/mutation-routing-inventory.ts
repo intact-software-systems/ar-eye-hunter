@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
+import { decodeMutationAstNode } from '../mutation-ast.ts';
 import { MutationRouteResultMemo, type MutationRouteResult } from './mutation-route-result-memo.ts';
 import { findAstNode, type MutationRoutingAstNode } from './mutation-routing-call-graph.ts';
 import { hasExactGroupRegistrationRoot } from './mutation-routing-group-registration.ts';
@@ -351,13 +352,16 @@ function createSourceReader(
             }
             try {
                 const source = sourceOverrides.get(filePath) ?? readFileSync(filePath, 'utf8');
-                const program: MutationRoutingAstNode = {
-                    ...parse(source, {
+                const program = decodeMutationAstNode(
+                    parse(source, {
                         sourceType: 'module',
                         sourceFilename: filePath,
                         plugins: ['typescript']
                     }).program
-                };
+                );
+                if (!program) {
+                    return Either.ofLeft<SourceReadFailure, MutationRoutingAstNode>({ filePath });
+                }
                 programs.set(filePath, program);
                 return Either.ofRight<SourceReadFailure, MutationRoutingAstNode>(program);
             }

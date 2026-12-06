@@ -1,6 +1,8 @@
+import type { MutationAstValue } from '../../mutation-ast.ts';
+
 export type MutationBoundaryCapabilityAstNode = {
     readonly type: string;
-    readonly [key: string]: unknown;
+    readonly [key: string]: MutationAstValue;
 };
 
 export function unwrapCapabilityExpression(

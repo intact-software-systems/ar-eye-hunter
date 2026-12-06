@@ -1,8 +1,9 @@
 import { resolveStaticPropertyKeys } from '../../execution/mutation-static-semantics.ts';
+import type { MutationAstValue } from '../../mutation-ast.ts';
 import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
 import { type CapabilityTypeResolver, type CapabilityTypeShape } from './mutation-boundary-capability-types.ts';
 
-type AstNode = { readonly type: string; readonly [key: string]: unknown; };
+type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
 
 export interface CapabilityValueResolver {
     resolve(value: unknown): CapabilityTypeShape | undefined;

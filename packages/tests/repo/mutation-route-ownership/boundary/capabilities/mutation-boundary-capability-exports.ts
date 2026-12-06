@@ -2,7 +2,9 @@ import { parse } from '@babel/parser';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-type AstNode = { readonly type: string; readonly [key: string]: unknown; };
+import { decodeMutationAstNode, type MutationAstValue } from '../../mutation-ast.ts';
+
+type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
 const capabilityExports = new Map<string, ReadonlySet<string>>();
 
 export function readCapabilityExports(specifier: string): ReadonlySet<string> {
@@ -27,10 +29,15 @@ function readCapabilityExportsFromFile(
         return new Set();
     }
     visiting.add(normalized);
-    const program = parse(readFileSync(normalized, 'utf8'), {
-        sourceType: 'module',
-        plugins: ['typescript']
-    }).program;
+    const program = decodeMutationAstNode(
+        parse(readFileSync(normalized, 'utf8'), {
+            sourceType: 'module',
+            plugins: ['typescript']
+        }).program
+    );
+    if (!program) {
+        throw new TypeError(`${normalized} parsed without a program`);
+    }
     const exports = new Set<string>();
     for (const statement of program.body as AstNode[]) {
         const declaration = asNode(statement.declaration);

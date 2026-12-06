@@ -1,6 +1,7 @@
 import { parse } from '@babel/parser';
 
 import { evaluateStaticTruth } from '../../execution/mutation-static-semantics.ts';
+import { decodeMutationAstNode } from '../../mutation-ast.ts';
 import { createMutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
 import {
     capabilityExpressionKey,
@@ -42,7 +43,7 @@ export function findCapabilityMutationCalls(
     source: string,
     filePath: string
 ): readonly string[] {
-    const program = asNode(
+    const program = decodeMutationAstNode(
         parse(source, {
             sourceType: 'module',
             sourceFilename: filePath,

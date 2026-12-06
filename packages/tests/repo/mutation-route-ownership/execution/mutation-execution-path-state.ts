@@ -1,9 +1,10 @@
 import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
+import type { MutationAstValue } from '../mutation-ast.ts';
 import { evaluateStaticTruth } from './mutation-static-semantics.ts';
 
 export type MutationExecutionAstNode = {
     readonly type: string;
-    readonly [key: string]: unknown;
+    readonly [key: string]: MutationAstValue;
 };
 
 export type ExecutionCompletion =

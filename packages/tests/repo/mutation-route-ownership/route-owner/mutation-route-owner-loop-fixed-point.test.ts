@@ -11,6 +11,7 @@ import {
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
 import type { MutationExecutionAstNode as AstNode } from '../execution/mutation-execution-path-state.ts';
+import { decodeMutationAstNode } from '../mutation-ast.ts';
 import { MUTATION_ROUTE_INVENTORY, validateMutationRouteInventory } from '../routing/mutation-routing-inventory.ts';
 import { readGroupOwnerAnchors } from './mutation-route-owner-anchors.ts';
 
@@ -206,8 +207,7 @@ describe('Mutation route owner loop fixed-point contracts', () => {
     });
 
     it('does not coalesce different lexical candidate multisets', () => {
-        const program = parse('let active = true;', { sourceType: 'module' })
-            .program as unknown as AstNode;
+        const program = decodeMutationAstNode(parse('let active = true;', { sourceType: 'module' }).program)!;
         const lexical = createMutationBoundaryLexicalValues(program);
         const exactTrue: AstNode = { type: 'BooleanLiteral', value: true };
         const left = withMutationBoundaryLexicalOverrides(
@@ -238,12 +238,14 @@ function executeSource(body: string): Readonly<{
     calls: readonly string[];
     completions: readonly string[];
 }> {
-    const program = parse(
-        `function inspect(initiallyActive: boolean, chooseExit: boolean) {
+    const program = decodeMutationAstNode(
+        parse(
+            `function inspect(initiallyActive: boolean, chooseExit: boolean) {
     ${body}
   }`,
-        { sourceType: 'module', plugins: ['typescript'] }
-    ).program as unknown as AstNode;
+            { sourceType: 'module', plugins: ['typescript'] }
+        ).program
+    )!;
     const root = (program.body as readonly AstNode[])[0]!;
     const calls: string[] = [];
     const paths = executeMutationPaths(

@@ -87,7 +87,7 @@ export function withRoutingLexicalOverrides(
 function withLoopValue<Value>(
     path: RoutingExecutionPath<Value>,
     left: unknown,
-    values: readonly ({ readonly type: string; readonly [key: string]: unknown; } | undefined)[],
+    values: readonly (AstNode | undefined)[],
     unresolved: boolean
 ): RoutingExecutionPath<Value> {
     const identifier = readLoopIdentifier(left);

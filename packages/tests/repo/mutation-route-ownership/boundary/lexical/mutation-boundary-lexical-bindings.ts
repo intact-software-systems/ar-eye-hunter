@@ -1,4 +1,6 @@
-type AstNode = { readonly type: string; readonly [key: string]: unknown; };
+import type { MutationAstValue } from '../../mutation-ast.ts';
+
+type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
 
 interface Scope {
     readonly id: number;

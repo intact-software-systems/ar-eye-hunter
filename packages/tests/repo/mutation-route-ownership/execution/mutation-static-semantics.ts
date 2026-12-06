@@ -1,6 +1,7 @@
 import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
+import type { MutationAstValue } from '../mutation-ast.ts';
 
-type AstNode = { readonly type: string; readonly [key: string]: unknown; };
+type AstNode = { readonly type: string; readonly [key: string]: MutationAstValue; };
 type StaticPrimitive = boolean | null | number | string | undefined;
 
 export interface StaticValueResolution {
