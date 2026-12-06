@@ -65,7 +65,7 @@ Every figure of this section is read in the code.
 - **The director republishes every accepted intent, one send each.** `acceptArenaMatchInput`
   upserts the pose into its snapshot and calls `publishEvent` with `director-player-state`, whose
   payload is the same `PlayerPose` the lane carries
-  (`arena-runtime/match/handlers/accept-arena-match-input.ts`). Nothing coalesces, throttles or
+  (`arena-runtime/match/acceptance/accept-arena-match-input.ts`). Nothing coalesces, throttles or
   supersedes: the channel's purpose is `notification`, not `live`, so no publication stage paces
   it, and an edge-ordered send carries no supersedence key.
 - **One pose event is 1,867 bytes of payload in a 3,058-byte envelope**
@@ -137,7 +137,7 @@ lost is only a WS copy that arrives after a later RTC copy of the same stream.
 - **Between direct peers the pose event is a second copy.** It carries the same `PlayerPose`, and
   on a player's page it writes the same remote-player map the data-channel `player-pose` writes,
   under the same sequence guard (`messages/arena-director-peer-message.ts`,
-  `messages/use-arena-peer-message-handlers.ts`). It also writes the pose into the page's copy of
+  `messages/use-arena-peer-message-acceptance.ts`). It also writes the pose into the page's copy of
   the snapshot, which the director's snapshot replaces at most once a second. So in a room below
   five, where every pair has a channel, a lost pose event changes little (read; not run with
   events withheld).
