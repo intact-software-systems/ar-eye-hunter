@@ -3,12 +3,14 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import {
     asTypedMutationAstNode,
     asTypedMutationAstNodes,
+    isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
     readMutationAstName,
     readMutationAstString,
     type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
+import { readCallName, readMemberPath } from './mutation-routing-call-graph.ts';
 import { hasExactCrdtAdminRouteDefinition } from './mutation-routing-http-registration.ts';
 import type { MutationRouteInventoryEntry } from './mutation-routing-inventory.ts';
 import type { MutationRoutingProgramLoader } from './mutation-routing-live-registration.ts';
@@ -289,7 +291,7 @@ function readObjectFunctionProperty(
         return property;
     }
     const value = property?.type === 'ObjectProperty' ? asTypedMutationAstNode(property.value) : undefined;
-    return value && isFunctionNode(value) ? value : undefined;
+    return value && isMutationAstFunction(value) ? value : undefined;
 }
 
 function readLexicalBinding(
@@ -329,7 +331,7 @@ function readScopeBindings(
     bindingName: string
 ): readonly LexicalBinding[] {
     const bindings: LexicalBinding[] = [];
-    if (isFunctionNode(scope)) {
+    if (isMutationAstFunction(scope)) {
         appendFunctionBindings(bindings, scope, bindingName);
     }
     if (scope.type === 'CatchClause') {
@@ -473,7 +475,7 @@ function isLexicalScopeNode(node: MutationAstNode): boolean {
         node.type === 'ForInStatement' ||
         node.type === 'ForOfStatement' ||
         node.type === 'SwitchStatement' ||
-        isFunctionNode(node)
+        isMutationAstFunction(node)
     );
 }
 
@@ -794,7 +796,7 @@ function visitLiveExpression(
     if (!node) {
         return;
     }
-    if (isFunctionNode(node)) {
+    if (isMutationAstFunction(node)) {
         visitLiveFunction(node, facts);
         return;
     }
@@ -838,7 +840,7 @@ function visitLiveExpressionChildren(
             continue;
         }
         for (const node of Array.isArray(child) ? asTypedMutationAstNodes(child) : [asTypedMutationAstNode(child)]) {
-            if (node && !isFunctionNode(node)) {
+            if (node && !isMutationAstFunction(node)) {
                 visitLiveExpression(node, facts);
             }
         }
@@ -913,17 +915,6 @@ function isCallNamed(node: MutationAstNode, name: string): boolean {
     return readCallName(asTypedMutationAstNode(node.callee)) === name;
 }
 
-function isFunctionNode(node: MutationAstNode): boolean {
-    return [
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ArrowFunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
-}
-
 function unwrapExpression(
     node: MutationAstNode | undefined
 ): MutationAstNode | undefined {
@@ -936,31 +927,6 @@ function unwrapExpression(
         return unwrapExpression(asTypedMutationAstNode(node.argument ?? node.expression));
     }
     return node;
-}
-
-function readMemberPath(node: MutationAstNode | undefined): string {
-    if (!node) {
-        return '';
-    }
-    if (node.type === 'Identifier') {
-        return readMutationAstName(node);
-    }
-    if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
-        return '';
-    }
-    const object = readMemberPath(asTypedMutationAstNode(node.object));
-    const property = readMutationAstName(asTypedMutationAstNode(node.property));
-    return object && property ? `${object}.${property}` : '';
-}
-
-function readCallName(node: MutationAstNode | undefined): string {
-    return readMutationAstName(node) || readMemberName(node);
-}
-
-function readMemberName(node: MutationAstNode | undefined): string {
-    return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? readMutationAstName(asTypedMutationAstNode(node.property))
-        : '';
 }
 
 function readBoolean(node: MutationAstNode | undefined): boolean | undefined {

@@ -1,5 +1,4 @@
 import {
-    asMutationAstNode,
     readMutationAstName,
     walkMutationAst,
     type MutationAstNode,
@@ -21,26 +20,6 @@ export function containsNode(value: MutationAstValue, expected: MutationAstNode)
     return findAstNode(value, (node) => node === expected) !== undefined;
 }
 
-export function unwrap(value: MutationAstNode | undefined): MutationAstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' ||
-        value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' ||
-        value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrap(asMutationAstNode(value.expression));
-    }
-    return value;
-}
-
 export function isFunction(node: MutationAstNode): boolean {
     return ['ArrowFunctionExpression', 'FunctionExpression'].includes(node.type);
-}
-
-export function readMemberName(node: MutationAstNode | undefined): string {
-    return node?.type === 'MemberExpression' ||
-            node?.type === 'OptionalMemberExpression'
-        ? readMutationAstName(node.property)
-        : '';
 }

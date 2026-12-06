@@ -5,10 +5,10 @@ import {
     asMutationAstNodes,
     readMutationAstName,
     readMutationAstNumber,
+    unwrapMutationAstExpression,
     type MutationAstNode
 } from '../mutation-ast.ts';
 import { isProvenGlobalBuiltin } from './mutation-routing-lexical-evaluation.ts';
-import { unwrap } from './mutation-routing-live-ast.ts';
 import { knownRegistrationTypes, UNKNOWN_REGISTRATION_TYPES, type RegistrationTypeCollection } from './mutation-routing-registration-predicate.ts';
 
 type RegistrationCollectionEvaluator = (
@@ -90,7 +90,7 @@ function resolveMap(
     evaluate: RegistrationCollectionEvaluator,
     resolving: Set<string>
 ): readonly MapAlternative[] | null | undefined {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (node?.type === 'Identifier') {
         const key = lexical.bindings.identifierKey(node);
         if (resolving.has(key)) {
@@ -148,7 +148,7 @@ function resolveEntryAlternatives(
     evaluate: RegistrationCollectionEvaluator,
     resolving: Set<string>
 ): readonly MapAlternative[] | null {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (node?.type === 'Identifier') {
         const key = lexical.bindings.identifierKey(node);
         if (resolving.has(key)) {
@@ -165,7 +165,7 @@ function resolveEntryAlternatives(
             : null;
     }
     if (node?.type === 'ConditionalExpression') {
-        const test = unwrap(asMutationAstNode(node.test));
+        const test = unwrapMutationAstExpression(asMutationAstNode(node.test));
         if (test?.type === 'BooleanLiteral') {
             return resolveEntryAlternatives(
                 asMutationAstNode(test.value === true ? node.consequent : node.alternate),
@@ -193,7 +193,7 @@ function resolveEntryAlternatives(
     }
     const entries = new Map<string, MapEntry>();
     for (const candidate of asMutationAstNodes(node.elements)) {
-        const tuple = unwrap(candidate);
+        const tuple = unwrapMutationAstExpression(candidate);
         if (
             tuple?.type !== 'ArrayExpression' &&
             tuple?.type !== 'TupleExpression'
@@ -248,7 +248,7 @@ function projectAlternatives(
 function readSpreadEntriesCall(
     value: MutationAstNode | undefined
 ): MutationAstNode | undefined {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (node?.type !== 'ArrayExpression') {
         return undefined;
     }
@@ -256,7 +256,7 @@ function readSpreadEntriesCall(
     if (elements.length !== 1 || elements[0]?.type !== 'SpreadElement') {
         return undefined;
     }
-    const call = unwrap(asMutationAstNode(elements[0].argument));
+    const call = unwrapMutationAstExpression(asMutationAstNode(elements[0].argument));
     if (
         call?.type !== 'CallExpression' &&
         call?.type !== 'OptionalCallExpression'
@@ -301,13 +301,13 @@ function readEntryProjection(callback: MutationAstNode | undefined): 0 | 1 | und
 }
 
 function readCallbackBody(value: MutationAstNode | undefined): MutationAstNode | undefined {
-    const body = unwrap(value);
+    const body = unwrapMutationAstExpression(value);
     if (body?.type !== 'BlockStatement') {
         return body;
     }
     const statements = asMutationAstNodes(body.body);
     return statements.length === 1 && statements[0]?.type === 'ReturnStatement'
-        ? unwrap(asMutationAstNode(statements[0].argument))
+        ? unwrapMutationAstExpression(asMutationAstNode(statements[0].argument))
         : undefined;
 }
 

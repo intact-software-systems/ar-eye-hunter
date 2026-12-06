@@ -1,11 +1,6 @@
 import type { ExecutionBranch } from '../../execution/mutation-boundary-execution-walk.ts';
 import { executionWriteScenarios } from '../../execution/mutation-execution-branches.ts';
-import {
-    asMutationAstNode,
-    asMutationAstNodes,
-    type MutationAstNode
-} from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression } from '../capabilities/mutation-boundary-capability-ast.ts';
+import { asMutationAstNode, asMutationAstNodes, isMutationAstFunction, unwrapMutationAstExpression, type MutationAstNode } from '../../mutation-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { InvocationArgumentSlot } from './mutation-boundary-call-arguments.ts';
 import { projectCallableResolution } from './mutation-boundary-callable-storage.ts';
@@ -61,11 +56,11 @@ export function resolveCallable(
     context: CallableResolutionContext,
     resolving: Set<string>
 ): CallableResolution {
-    const node = unwrapCapabilityExpression(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return emptyResolution(false);
     }
-    if (isFunction(node)) {
+    if (isMutationAstFunction(node)) {
         return resolveFunction(node, context);
     }
     if (node.type === 'ObjectExpression') {
@@ -392,18 +387,4 @@ function emptyResolution(localProvenance: boolean): CallableResolution {
         targets: new Map(),
         unresolved: localProvenance
     };
-}
-
-function isFunction(node: MutationAstNode | undefined): boolean {
-    return (
-        !!node &&
-        [
-            'ArrowFunctionExpression',
-            'FunctionDeclaration',
-            'FunctionExpression',
-            'ObjectMethod',
-            'ClassMethod',
-            'ClassPrivateMethod'
-        ].includes(node.type)
-    );
 }

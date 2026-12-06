@@ -1,11 +1,13 @@
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
+    readMutationAstPosition,
+    unwrapMutationAstExpression,
     type MutationAstNode,
     type MutationAstValue
 } from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { LocalCallableDefinition } from './mutation-boundary-callable-resolution.ts';
 
@@ -28,22 +30,22 @@ export function discoverLocalCallables(
         const node = value as MutationAstNode;
         if (node.type === 'VariableDeclarator') {
             const reference = access.expressionKey(node.id);
-            const init = unwrapCapabilityExpression(asMutationAstNode(node.init));
-            if (init && isFunction(init)) {
-                recordFunction(init, reference, readPosition(node), parentFunctionKey, definitions, access);
+            const init = unwrapMutationAstExpression(asMutationAstNode(node.init));
+            if (init && isMutationAstFunction(init)) {
+                recordFunction(init, reference, readMutationAstPosition(node), parentFunctionKey, definitions, access);
             }
             else if (init?.type === 'ObjectExpression') {
                 recordObjectFunctions(
                     init,
                     reference,
-                    readPosition(node),
+                    readMutationAstPosition(node),
                     parentFunctionKey,
                     definitions,
                     access
                 );
             }
         }
-        if (isFunction(node)) {
+        if (isMutationAstFunction(node)) {
             const functionKey = access.functionKey(node);
             const reference = node.type === 'FunctionDeclaration'
                 ? access.expressionKey(node.id)
@@ -51,7 +53,7 @@ export function discoverLocalCallables(
             recordFunction(
                 node,
                 reference,
-                node.type === 'FunctionDeclaration' ? Number.NEGATIVE_INFINITY : readPosition(node),
+                node.type === 'FunctionDeclaration' ? Number.NEGATIVE_INFINITY : readMutationAstPosition(node),
                 parentFunctionKey,
                 definitions,
                 access
@@ -100,8 +102,8 @@ function recordObjectFunctions(
     }
     for (const property of asMutationAstNodes(object.properties)) {
         const name = access.propertyName(property.key, property.computed === true);
-        const value = property.type === 'ObjectMethod' ? property : unwrapCapabilityExpression(asMutationAstNode(property.value));
-        if (!name || !value || !isFunction(value)) {
+        const value = property.type === 'ObjectMethod' ? property : unwrapMutationAstExpression(asMutationAstNode(property.value));
+        if (!name || !value || !isMutationAstFunction(value)) {
             continue;
         }
         recordFunction(
@@ -135,19 +137,4 @@ function recordFunction(
         parentFunctionKey: current?.parentFunctionKey ?? parentFunctionKey,
         references
     });
-}
-
-function isFunction(node: MutationAstNode | undefined): boolean {
-    return !!node && [
-        'ArrowFunctionExpression',
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
-}
-
-function readPosition(node: MutationAstNode): number {
-    return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
 }

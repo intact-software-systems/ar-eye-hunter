@@ -5,12 +5,13 @@ import { createMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    readMutationAstMemberName,
     readMutationAstName,
     readMutationAstString,
+    unwrapMutationAstExpression,
     type MutationAstNode
 } from '../mutation-ast.ts';
 import { findAstNode } from './mutation-routing-call-graph.ts';
-import { readMemberName, unwrap } from './mutation-routing-live-ast.ts';
 import { UNKNOWN_REGISTRATION_TYPES, type RegistrationTypeCollection } from './mutation-routing-registration-predicate.ts';
 
 export type MutationRoutingProgramLoader = (
@@ -81,7 +82,7 @@ export function evaluateLexicalMember(
     resolving: Set<string>
 ): RegistrationTypeCollection {
     const property = readMutationAstName(node.property) || (readMutationAstString(node.property) ?? '');
-    const object = unwrap(asMutationAstNode(node.object));
+    const object = unwrapMutationAstExpression(asMutationAstNode(node.object));
     if (object?.type !== 'Identifier') {
         return UNKNOWN_REGISTRATION_TYPES;
     }
@@ -89,7 +90,7 @@ export function evaluateLexicalMember(
     if (resolved.unresolved || resolved.values.length !== 1) {
         return UNKNOWN_REGISTRATION_TYPES;
     }
-    const initializer = unwrap(resolved.values[0]);
+    const initializer = unwrapMutationAstExpression(resolved.values[0]);
     if (initializer?.type !== 'ObjectExpression') {
         return UNKNOWN_REGISTRATION_TYPES;
     }
@@ -108,7 +109,7 @@ export function evaluateLexicalMember(
 }
 
 export function readAppInboxType(value: MutationAstNode | undefined): string {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (
         node?.type !== 'MemberExpression' &&
         node?.type !== 'OptionalMemberExpression'
@@ -122,7 +123,7 @@ export function isStaticObjectEntries(
     value: MutationAstNode | undefined,
     lexical: MutationBoundaryLexicalValues
 ): boolean {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (
         node?.type !== 'CallExpression' &&
         node?.type !== 'OptionalCallExpression'
@@ -131,7 +132,7 @@ export function isStaticObjectEntries(
     }
     const callee = asMutationAstNode(node.callee);
     return (
-        readMemberName(callee) === 'entries' &&
+        readMutationAstMemberName(callee) === 'entries' &&
         isProvenGlobalBuiltin(asMutationAstNode(callee?.object), 'Object', lexical)
     );
 }
@@ -142,7 +143,7 @@ export function isProvenGlobalBuiltin(
     lexical: MutationBoundaryLexicalValues,
     resolving = new Set<string>()
 ): boolean {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return false;
     }

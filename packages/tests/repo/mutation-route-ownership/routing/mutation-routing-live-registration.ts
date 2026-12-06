@@ -2,7 +2,9 @@ import { createMutationBoundaryLexicalValues, type MutationBoundaryLexicalValues
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    readMutationAstMemberName,
     readMutationAstName,
+    unwrapMutationAstExpression,
     type MutationAstNode
 } from '../mutation-ast.ts';
 import { findAstNode } from './mutation-routing-call-graph.ts';
@@ -15,7 +17,7 @@ import {
     readAppInboxType,
     type MutationRoutingProgramLoader
 } from './mutation-routing-lexical-evaluation.ts';
-import { containsNode, isFunction, readBoundNames, readMemberName, unwrap } from './mutation-routing-live-ast.ts';
+import { containsNode, isFunction, readBoundNames } from './mutation-routing-live-ast.ts';
 import { evaluateMapEntriesProjection, evaluateMapProjection, readStaticCollectionMethod } from './mutation-routing-map-collection.ts';
 import { evaluateObjectEntriesMap, evaluateStaticObjectCollection } from './mutation-routing-object-collection.ts';
 import {
@@ -73,7 +75,7 @@ export function hasLiveAppInboxRegistration(
     const iteration = findAstNode(program, (node) => {
         if (
             node.type !== 'CallExpression' ||
-            readMemberName(asMutationAstNode(node.callee)) !== 'forEach'
+            readMutationAstMemberName(asMutationAstNode(node.callee)) !== 'forEach'
         ) {
             return false;
         }
@@ -108,7 +110,7 @@ function evaluateTypes(
     lexical: MutationBoundaryLexicalValues,
     resolving = new Set<string>()
 ): RegistrationTypeCollection {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return UNKNOWN_REGISTRATION_TYPES;
     }
@@ -229,7 +231,7 @@ function evaluateTypes(
         return UNKNOWN_REGISTRATION_TYPES;
     }
     const callee = asMutationAstNode(node.callee);
-    const method = readStaticCollectionMethod(callee, lexical) || readMemberName(callee);
+    const method = readStaticCollectionMethod(callee, lexical) || readMutationAstMemberName(callee);
     const collectionMethod = method &&
         ['filter', 'map', 'flatMap', 'values', 'keys', 'entries'].includes(method);
     const staticObjectCollection = ['values', 'keys', 'entries'].includes(method) &&

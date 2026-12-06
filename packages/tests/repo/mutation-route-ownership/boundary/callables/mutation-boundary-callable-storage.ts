@@ -1,9 +1,4 @@
-import {
-    asMutationAstNode,
-    asMutationAstNodes,
-    type MutationAstNode
-} from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression } from '../capabilities/mutation-boundary-capability-ast.ts';
+import { asMutationAstNode, asMutationAstNodes, unwrapMutationAstExpression, type MutationAstNode } from '../../mutation-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { CallableAliasWrite, CallableResolution } from './mutation-boundary-callable-resolution.ts';
 
@@ -20,7 +15,7 @@ export function readCallablePatternWrites(
     access: CapabilityFlowAccess,
     projection: readonly string[] = []
 ): readonly CallablePatternWrite[] {
-    const node = unwrapCapabilityExpression(pattern);
+    const node = unwrapMutationAstExpression(pattern);
     if (!node) {
         return [];
     }
@@ -130,7 +125,7 @@ export function projectCallableResolution(
 }
 
 function rootIdentifier(value: MutationAstNode): MutationAstNode | undefined {
-    const node = unwrapCapabilityExpression(value);
+    const node = unwrapMutationAstExpression(value);
     if (node?.type === 'Identifier') {
         return node;
     }

@@ -18,11 +18,12 @@ import {
     asMutationAstNodes,
     readMutationAstName,
     readMutationAstSlots,
+    unwrapMutationAstExpression,
     walkMutationAst,
     type MutationAstNode
 } from '../mutation-ast.ts';
 import { collectRoutingExecutionPaths, withRoutingLexicalOverrides, type RoutingExecutionPath } from './mutation-routing-execution-paths.ts';
-import { containsNode, unwrap } from './mutation-routing-live-ast.ts';
+import { containsNode } from './mutation-routing-live-ast.ts';
 
 type RoutingArgumentSlot = ArgumentSlot<MutationAstNode>;
 
@@ -64,7 +65,7 @@ function appendInvocation(
     if (family === 'bind') {
         return path;
     }
-    const callee = unwrap(asMutationAstNode(call.callee));
+    const callee = unwrapMutationAstExpression(asMutationAstNode(call.callee));
     const target = family === 'call' || family === 'apply' ? asMutationAstNode(callee?.object) : callee;
     const references = resolveCallableReferences(target, callable, path.lexical, new Set());
     if (references.length === 0) {
@@ -81,7 +82,7 @@ function resolveCallableReferences(
     lexical: MutationBoundaryLexicalValues,
     resolving: Set<string>
 ): readonly CallableReference[] {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (node === expected || matchesFunctionIdentifier(node, expected, lexical)) {
         return [{ boundSlots: [] }];
     }
@@ -164,7 +165,7 @@ function resolveArgumentSequence(
     lexical: MutationBoundaryLexicalValues,
     resolving: Set<string>
 ): readonly RoutingArgumentSlot[] {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return [unknownArgumentSlot()];
     }
@@ -234,7 +235,7 @@ function readCallFamily(
     call: MutationAstNode,
     lexical: MutationBoundaryLexicalValues
 ): 'apply' | 'bind' | 'call' | 'direct' {
-    const callee = unwrap(asMutationAstNode(call.callee));
+    const callee = unwrapMutationAstExpression(asMutationAstNode(call.callee));
     if (callee?.type !== 'MemberExpression' && callee?.type !== 'OptionalMemberExpression') {
         return 'direct';
     }

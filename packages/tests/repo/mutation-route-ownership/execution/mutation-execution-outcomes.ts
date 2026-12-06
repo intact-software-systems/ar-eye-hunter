@@ -1,17 +1,13 @@
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
     readMutationAstValues,
     type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
-import {
-    isExecutionFunction,
-    isExecutionLoop,
-    readExactExecutionIterable,
-    readExecutionName
-} from './mutation-execution-ast.ts';
+import { isExecutionLoop, readExactExecutionIterable, readExecutionName } from './mutation-execution-ast.ts';
 import {
     bindExecutionLoopPath,
     classifyExecutionLoopTest,
@@ -41,7 +37,7 @@ export function executeMutationPaths<State>(
         conditional: false,
         state
     }));
-    const rootFunction = isExecutionFunction(root) ? root : undefined;
+    const rootFunction = isMutationAstFunction(root) ? root : undefined;
     return executeNode(rootFunction ? rootFunction.body : root, paths, adapter, rootFunction);
 }
 
@@ -59,7 +55,7 @@ function executeNode<State>(
         return executeSequence(value, paths, adapter, rootFunction);
     }
     const node = value as MutationAstNode;
-    if (isExecutionFunction(node) && node !== rootFunction) {
+    if (isMutationAstFunction(node) && node !== rootFunction) {
         if (adapter.nestedFunctions === 'skip') {
             return paths;
         }

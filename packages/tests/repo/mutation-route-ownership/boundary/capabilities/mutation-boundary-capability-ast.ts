@@ -2,22 +2,8 @@ import {
     asMutationAstNode,
     asMutationAstNodes,
     readMutationAstString,
-    type MutationAstNode,
     type MutationAstValue
 } from '../../mutation-ast.ts';
-
-export function unwrapCapabilityExpression(
-    value: MutationAstNode | undefined
-): MutationAstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' || value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' || value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrapCapabilityExpression(asMutationAstNode(value.expression));
-    }
-    return value;
-}
 
 export function readCapabilityLiteralString(value: MutationAstValue): string {
     const node = asMutationAstNode(value);

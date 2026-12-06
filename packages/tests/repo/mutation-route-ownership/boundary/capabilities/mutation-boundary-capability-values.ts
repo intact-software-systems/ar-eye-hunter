@@ -5,11 +5,11 @@ import {
     MUTATION_AST_METADATA_KEYS,
     readMutationAstName,
     readMutationAstString,
+    unwrapMutationAstExpression,
     type MutationAstNode,
     type MutationAstValue
 } from '../../mutation-ast.ts';
 import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
-import { unwrapCapabilityExpression } from './mutation-boundary-capability-ast.ts';
 import { type CapabilityTypeResolver, type CapabilityTypeShape } from './mutation-boundary-capability-types.ts';
 
 export interface CapabilityValueResolver {
@@ -33,7 +33,7 @@ export function createCapabilityValueResolver(
         ) {
             return types.resolveExpression(raw) ?? resolve(raw.expression);
         }
-        const node = unwrapCapabilityExpression(raw);
+        const node = unwrapMutationAstExpression(raw);
         if (!node) {
             return undefined;
         }
@@ -119,7 +119,7 @@ export function createCapabilityValueResolver(
             node.type === 'OptionalMemberExpression'
         ) {
             const property = readMemberKeys(node, lexical);
-            const object = unwrapCapabilityExpression(asMutationAstNode(node.object));
+            const object = unwrapMutationAstExpression(asMutationAstNode(node.object));
             if (object?.type === 'Identifier') {
                 const imported = lexical.importBinding(object);
                 if (imported?.namespace) {
@@ -147,7 +147,7 @@ export function createCapabilityValueResolver(
             node.type === 'CallExpression' ||
             node.type === 'OptionalCallExpression'
         ) {
-            const callee = unwrapCapabilityExpression(asMutationAstNode(node.callee));
+            const callee = unwrapMutationAstExpression(asMutationAstNode(node.callee));
             if (
                 callee?.type === 'MemberExpression' ||
                 callee?.type === 'OptionalMemberExpression'

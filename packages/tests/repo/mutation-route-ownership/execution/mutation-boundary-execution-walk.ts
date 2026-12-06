@@ -47,7 +47,3 @@ export function walkReachableAst(
 export function isCall(node: MutationAstNode): boolean {
     return node.type === 'CallExpression' || node.type === 'OptionalCallExpression';
 }
-
-export function readPosition(node: MutationAstNode): number {
-    return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
-}

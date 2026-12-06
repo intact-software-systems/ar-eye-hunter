@@ -3,15 +3,16 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
+    readMutationAstMemberName,
     readMutationAstName,
     type MutationAstNode
 } from '../mutation-ast.ts';
-import { findAstNode, hasReachableAstNode } from './mutation-routing-call-graph.ts';
+import { findAstNode, hasReachableAstNode, readCallName } from './mutation-routing-call-graph.ts';
 import { isCrdtAdminOperationRoute, isExactCrdtAdminRouteOperation } from './mutation-routing-crdt-operation.ts';
 import { findExactHttpRouteHandler, isExactGroupStateRouteOperation } from './mutation-routing-http-registration.ts';
 import type { MutationRouteInventoryEntry } from './mutation-routing-inventory.ts';
-import { readMemberName } from './mutation-routing-live-ast.ts';
 import { hasLiveAppInboxRegistration, type MutationRoutingProgramLoader } from './mutation-routing-live-registration.ts';
 
 interface MutationRouteReachabilityInput {
@@ -116,7 +117,7 @@ function hasAuthCommandDiscriminator(
                 method,
                 (node) =>
                     node.type === 'CallExpression' &&
-                    readMemberName(asMutationAstNode(node.callee)) === 'reserveAuthIntent'
+                    readMutationAstMemberName(asMutationAstNode(node.callee)) === 'reserveAuthIntent'
             ).some((call) => {
                 const arguments_ = asMutationAstNodes(call.arguments);
                 const identity = arguments_[0];
@@ -209,7 +210,7 @@ function findMaintenanceHandlers({
             readMutationAstName(node.key) === item.registrationMarker
     );
     const registrationCallbacks = registration
-        ? findAll(asMutationAstNode(registration.value), isFunction)
+        ? findAll(asMutationAstNode(registration.value), isMutationAstFunction)
         : [];
     return registrationCallbacks;
 }
@@ -324,7 +325,7 @@ function hasOwnerDispatch({
             return false;
         }
         const callee = asMutationAstNode(node.callee);
-        return application ? readMemberPath(callee).endsWith('.appInbox.register') : readMemberName(callee) === 'registerHandler';
+        return application ? readMemberPath(callee).endsWith('.appInbox.register') : readMutationAstMemberName(callee) === 'registerHandler';
     });
     return calls.some((call) => {
         const registration = asMutationAstNodes(call.arguments)[0];
@@ -461,7 +462,7 @@ function findCall(
         program,
         (node) =>
             node.type === 'CallExpression' &&
-            readMemberName(asMutationAstNode(node.callee)) === name &&
+            readMutationAstMemberName(asMutationAstNode(node.callee)) === name &&
             predicate(node)
     );
 }
@@ -510,17 +511,4 @@ function readMemberPath(node: MutationAstNode | undefined): string {
     const prefix = object ? readMemberPath(object) : '';
     const property = readMutationAstName(node.property);
     return property ? (prefix ? `${prefix}.${property}` : property) : '';
-}
-
-const readCallName = (node: MutationAstNode | undefined): string => readMutationAstName(node) || readMemberName(node);
-
-function isFunction(node: MutationAstNode): boolean {
-    return [
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ArrowFunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
 }

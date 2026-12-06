@@ -3,9 +3,9 @@ import {
     asMutationAstNodes,
     readMutationAstName,
     readMutationAstNumber,
+    unwrapMutationAstExpression,
     type MutationAstNode
 } from '../mutation-ast.ts';
-import { unwrap } from './mutation-routing-live-ast.ts';
 import {
     knownRegistrationTypes,
     UNKNOWN_REGISTRATION_TYPES,
@@ -47,7 +47,7 @@ function evaluateObjectProjection(
     projection: 0 | 1,
     evaluate: RegistrationCollectionEvaluator
 ): RegistrationTypeCollection {
-    const object = unwrap(source);
+    const object = unwrapMutationAstExpression(source);
     if (object?.type !== 'ObjectExpression') {
         return UNKNOWN_REGISTRATION_TYPES;
     }
@@ -98,13 +98,13 @@ function readEntryProjection(callback: MutationAstNode | undefined): 0 | 1 | und
 }
 
 function readCallbackBody(value: MutationAstNode | undefined): MutationAstNode | undefined {
-    const body = unwrap(value);
+    const body = unwrapMutationAstExpression(value);
     if (body?.type !== 'BlockStatement') {
         return body;
     }
     const statements = asMutationAstNodes(body.body);
     return statements.length === 1 && statements[0]?.type === 'ReturnStatement'
-        ? unwrap(asMutationAstNode(statements[0].argument))
+        ? unwrapMutationAstExpression(asMutationAstNode(statements[0].argument))
         : undefined;
 }
 

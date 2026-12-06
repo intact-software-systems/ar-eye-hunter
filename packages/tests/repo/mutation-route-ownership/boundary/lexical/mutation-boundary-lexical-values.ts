@@ -1,6 +1,7 @@
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
     readMutationAstName,
     readMutationAstString,
@@ -108,7 +109,7 @@ export function createMutationBoundaryLexicalValues(
                 append
             );
         }
-        else if (isFunction(node)) {
+        else if (isMutationAstFunction(node)) {
             appendDefaultParameters(node, conditional, append);
         }
         for (const [name, child] of Object.entries(node)) {
@@ -352,17 +353,6 @@ function isConditionalChild(node: MutationAstNode, name: string): boolean {
             'DoWhileStatement'
         ].includes(node.type) && name === 'body'
     );
-}
-
-function isFunction(node: MutationAstNode): boolean {
-    return [
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ArrowFunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
 }
 
 function deduplicate(values: readonly MutationAstNode[]): readonly MutationAstNode[] {

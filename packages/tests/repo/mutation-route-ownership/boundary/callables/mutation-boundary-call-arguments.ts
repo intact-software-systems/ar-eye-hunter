@@ -2,10 +2,11 @@ import { evaluateStaticTruth, resolveStaticValues } from '../../execution/mutati
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    readMutationAstPosition,
     readMutationAstSlots,
+    unwrapMutationAstExpression,
     type MutationAstNode
 } from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression } from '../capabilities/mutation-boundary-capability-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import {
     absentArgumentSlot,
@@ -76,7 +77,7 @@ export function resolveDefaultParameter(
     resolving: Set<string>
 ): CallableResolution {
     const value = parameter.type === 'AssignmentPattern' ? asMutationAstNode(parameter.right) : undefined;
-    return resolveCallable(value, readPosition(call), context, new Set(resolving));
+    return resolveCallable(value, readMutationAstPosition(call), context, new Set(resolving));
 }
 
 export function unwrapCallableParameter(
@@ -98,7 +99,7 @@ export function readCallFamily(
     call: MutationAstNode,
     access: CapabilityFlowAccess
 ): 'apply' | 'bind' | 'call' | 'direct' {
-    const callee = unwrapCapabilityExpression(asMutationAstNode(call.callee));
+    const callee = unwrapMutationAstExpression(asMutationAstNode(call.callee));
     if (
         callee?.type !== 'MemberExpression' &&
         callee?.type !== 'OptionalMemberExpression'
@@ -140,7 +141,7 @@ function resolveArgumentSequence(
     context: CallableResolutionContext,
     resolving: Set<string>
 ): ArgumentSequence {
-    const node = unwrapCapabilityExpression(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return { slots: [], unresolved: true };
     }
@@ -152,7 +153,7 @@ function resolveArgumentSequence(
         if (!key || resolving.has(key)) {
             return resolveStoredSequence(node, call, context, resolving);
         }
-        const resolved = context.access.lexical.resolveIdentifier(node, readPosition(call));
+        const resolved = context.access.lexical.resolveIdentifier(node, readMutationAstPosition(call));
         if (resolved.values.length > 0) {
             const alternatives = resolved.values.map((candidate) =>
                 resolveArgumentSequence(
@@ -197,7 +198,7 @@ function resolveStoredSequence(
 ): ArgumentSequence {
     const collection = resolveCallable(
         node,
-        readPosition(call),
+        readMutationAstPosition(call),
         context,
         new Set(resolving)
     );
@@ -259,10 +260,6 @@ function resolveArgumentValue(
         return undefinedArgumentSlot();
     }
     return exactArgumentSlot(
-        resolveCallable(value, readPosition(call), context, new Set(resolving))
+        resolveCallable(value, readMutationAstPosition(call), context, new Set(resolving))
     );
-}
-
-function readPosition(node: MutationAstNode): number {
-    return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
 }

@@ -1,6 +1,5 @@
 import { walkReachableAst } from '../../execution/mutation-boundary-execution-walk.ts';
-import { asMutationAstNode, type MutationAstNode } from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression } from './mutation-boundary-capability-ast.ts';
+import { asMutationAstNode, readMutationAstPosition, unwrapMutationAstExpression, type MutationAstNode } from '../../mutation-ast.ts';
 import {
     isCapturedFlowWrite,
     readFlowPatternWrites,
@@ -49,7 +48,7 @@ export function findFlowSensitiveCapabilityCalls(
             addWrite(
                 write.targetKey,
                 write.source,
-                readPosition(node),
+                readMutationAstPosition(node),
                 conditionalNodes.has(node),
                 nextOrder++,
                 writes
@@ -79,7 +78,7 @@ export function findFlowSensitiveCapabilityCalls(
         if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') {
             return;
         }
-        const position = readPosition(node);
+        const position = readMutationAstPosition(node);
         for (const method of resolveCallee(asMutationAstNode(node.callee), position, writes, access)) {
             calls.set(methodKey(method), method);
         }
@@ -109,7 +108,7 @@ function resolveCallee(
     writes: ReadonlyMap<string, readonly MethodWrite[]>,
     access: CapabilityFlowAccess
 ): ReadonlySet<FlowCapabilityMethod> {
-    const node = unwrapCapabilityExpression(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return new Set();
     }
@@ -181,10 +180,6 @@ function findConditionalNodes(
         }
     }, { lexical: access.lexical });
     return conditional;
-}
-
-function readPosition(node: MutationAstNode): number {
-    return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
 }
 
 function methodKey(method: FlowCapabilityMethod): string {

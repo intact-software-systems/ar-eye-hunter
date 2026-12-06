@@ -3,6 +3,7 @@ import {
     asMutationAstNode,
     asMutationAstNodes,
     readMutationAstName,
+    unwrapMutationAstExpression,
     type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
@@ -29,7 +30,7 @@ export function resolveStaticValues(
     lexical?: MutationBoundaryLexicalValues,
     resolving = new Set<string>()
 ): StaticValueResolution {
-    const node = unwrap(asMutationAstNode(value));
+    const node = unwrapMutationAstExpression(asMutationAstNode(value));
     if (!node) {
         return unknownResolution();
     }
@@ -282,15 +283,4 @@ function isUnbound(
     lexical: MutationBoundaryLexicalValues | undefined
 ): boolean {
     return !lexical || lexical.bindings.identifierKey(node) === `unbound:${readMutationAstName(node)}`;
-}
-
-function unwrap(value: MutationAstNode | undefined): MutationAstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' || value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' || value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrap(asMutationAstNode(value.expression));
-    }
-    return value;
 }

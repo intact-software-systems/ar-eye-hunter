@@ -1,11 +1,11 @@
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    readMutationAstMemberName,
     readMutationAstName,
+    unwrapMutationAstExpression,
     type MutationAstNode
 } from '../mutation-ast.ts';
-import { readMemberName, unwrap } from './mutation-routing-live-ast.ts';
-
 export type RegistrationTypeCollection =
     | Readonly<{ kind: 'known'; types: ReadonlySet<string>; }>
     | Readonly<{ kind: 'unknown'; types: ReadonlySet<string>; }>;
@@ -102,11 +102,11 @@ function readCallback(value: MutationAstNode | undefined): RegistrationCallback 
         return undefined;
     }
     const parameter = readMutationAstName(asMutationAstNodes(value.params)[0]);
-    let body = unwrap(asMutationAstNode(value.body));
+    let body = unwrapMutationAstExpression(asMutationAstNode(value.body));
     if (body?.type === 'BlockStatement') {
         const statements = asMutationAstNodes(body.body);
         body = statements.length === 1 && statements[0]?.type === 'ReturnStatement'
-            ? unwrap(asMutationAstNode(statements[0].argument))
+            ? unwrapMutationAstExpression(asMutationAstNode(statements[0].argument))
             : undefined;
     }
     return body ? { parameter, body } : undefined;
@@ -118,7 +118,7 @@ function evaluateBoolean(
     candidate: string,
     evaluateCollection: RegistrationCollectionEvaluator
 ): boolean | undefined {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return undefined;
     }
@@ -176,7 +176,7 @@ function evaluateBoolean(
         return undefined;
     }
     const callee = asMutationAstNode(node.callee);
-    if (readMemberName(callee) !== 'includes') {
+    if (readMutationAstMemberName(callee) !== 'includes') {
         return undefined;
     }
     const sought = readTypeValue(asMutationAstNodes(node.arguments)[0], parameter, candidate);
@@ -196,7 +196,7 @@ function evaluateMappedValue(
     candidate: string,
     evaluateCollection: RegistrationCollectionEvaluator
 ): RegistrationTypeCollection {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return UNKNOWN_REGISTRATION_TYPES;
     }
@@ -242,7 +242,7 @@ function readTypeValue(
     parameter: string,
     candidate: string
 ): string | undefined {
-    const node = unwrap(value);
+    const node = unwrapMutationAstExpression(value);
     if (node?.type === 'Identifier' && readMutationAstName(node) === parameter) {
         return candidate;
     }

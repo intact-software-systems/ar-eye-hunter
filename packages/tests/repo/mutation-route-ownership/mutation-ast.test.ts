@@ -7,12 +7,16 @@ import {
     asTypedMutationAstNode,
     asTypedMutationAstNodes,
     decodeMutationAstNode,
+    isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
+    readMutationAstMemberName,
     readMutationAstName,
     readMutationAstNumber,
+    readMutationAstPosition,
     readMutationAstSlots,
     readMutationAstString,
     readMutationAstValues,
+    unwrapMutationAstExpression,
     walkMutationAst,
     type MutationAstNode
 } from './mutation-ast.ts';
@@ -128,6 +132,75 @@ describe('Mutation AST readers', () => {
         expect(readMutationAstNumber({ type: 'StringLiteral', value: '2' })).toBeUndefined();
         expect(readMutationAstNumber({ type: 'BigIntLiteral', value: 2n })).toBeUndefined();
         expect(readMutationAstNumber(2)).toBeUndefined();
+    });
+});
+
+describe('Mutation AST expressions', () => {
+    function readExpression(source: string): MutationAstNode | undefined {
+        const program = decodeMutationAstNode(parse(source, { sourceType: 'module', plugins: ['typescript'] }).program);
+        const statement = asMutationAstNodes(program?.body)[0];
+        return asMutationAstNode(statement?.expression);
+    }
+
+    it('unwraps type assertions, non-null assertions and parentheses down to the inner expression', () => {
+        const expression = readExpression('((target as Repository)!);');
+
+        expect(unwrapMutationAstExpression(expression)).toMatchObject({ type: 'Identifier', name: 'target' });
+    });
+
+    it('keeps every other expression, and an absent one, as it is', () => {
+        // An awaited value is a different runtime value, so the unwrap must not look through it.
+        const awaited = readExpression('async () => await target;');
+        const call = readExpression('call(target);');
+
+        expect(unwrapMutationAstExpression(call)).toBe(call);
+        expect(unwrapMutationAstExpression(asMutationAstNode(awaited?.body))?.type).toBe('AwaitExpression');
+        expect(unwrapMutationAstExpression(undefined)).toBeUndefined();
+    });
+
+    it('reads a member property name and nothing for any other node', () => {
+        expect(readMutationAstMemberName(readExpression('repository.save;'))).toBe('save');
+        expect(readMutationAstMemberName(readExpression('repository?.save;'))).toBe('save');
+        expect(readMutationAstMemberName(readExpression('save;'))).toBe('');
+        expect(readMutationAstMemberName(undefined)).toBe('');
+    });
+
+    it('recognizes every function form a body can belong to', () => {
+        const functions = [
+            'function named() {}',
+            '(function () {});',
+            '(() => undefined);',
+            '({ method() {} });',
+            'class Owner { method() {} }',
+            'class Owner { #hidden() {} }'
+        ];
+        const found: string[] = [];
+        for (const source of functions) {
+            const program = decodeMutationAstNode(parse(source, { sourceType: 'module' }).program);
+            walkMutationAst(program, (node) => {
+                if (isMutationAstFunction(node)) {
+                    found.push(node.type);
+                }
+            });
+        }
+
+        expect(found).toEqual([
+            'FunctionDeclaration',
+            'FunctionExpression',
+            'ArrowFunctionExpression',
+            'ObjectMethod',
+            'ClassMethod',
+            'ClassPrivateMethod'
+        ]);
+        expect(isMutationAstFunction(readExpression('call(target);'))).toBe(false);
+        expect(isMutationAstFunction(undefined)).toBe(false);
+    });
+
+    it('reads a node source position and sorts a node without one last', () => {
+        const expression = readExpression('first; second;');
+
+        expect(readMutationAstPosition(expression!)).toBe(0);
+        expect(readMutationAstPosition({ type: 'Identifier', name: 'synthetic' })).toBe(Number.MAX_SAFE_INTEGER);
     });
 });
 

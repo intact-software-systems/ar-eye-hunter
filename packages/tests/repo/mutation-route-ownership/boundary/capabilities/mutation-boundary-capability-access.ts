@@ -1,17 +1,8 @@
 import { readExactStaticString } from '../../execution/mutation-static-semantics.ts';
-import {
-    asMutationAstNode,
-    readMutationAstName,
-    readMutationAstString,
-    type MutationAstNode,
-    type MutationAstValue
-} from '../../mutation-ast.ts';
+import { asMutationAstNode, readMutationAstName, readMutationAstString, unwrapMutationAstExpression, type MutationAstValue } from '../../mutation-ast.ts';
 import type { MutationBoundaryLexicalBindings } from '../lexical/mutation-boundary-lexical-bindings.ts';
 import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
-import {
-    readCapabilityLiteralString,
-    unwrapCapabilityExpression
-} from './mutation-boundary-capability-ast.ts';
+import { readCapabilityLiteralString } from './mutation-boundary-capability-ast.ts';
 import type { FlowCapabilityMethod } from './mutation-boundary-capability-flow.ts';
 import type { CapabilityTypeResolver, CapabilityTypeShape } from './mutation-boundary-capability-types.ts';
 import type { CapabilityValueResolver } from './mutation-boundary-capability-values.ts';
@@ -31,7 +22,7 @@ export function readDirectCapabilityMethod(
     value: MutationAstValue,
     analysis: CapabilityBindingAnalysis
 ): FlowCapabilityMethod | undefined {
-    const node = unwrapCapabilityExpression(asMutationAstNode(value));
+    const node = unwrapMutationAstExpression(asMutationAstNode(value));
     if (
         node?.type !== 'MemberExpression' &&
         node?.type !== 'OptionalMemberExpression'
@@ -53,7 +44,7 @@ export function readCapabilityMethod(
     value: MutationAstValue,
     analysis: CapabilityBindingAnalysis
 ): FlowCapabilityMethod | undefined {
-    const node = unwrapCapabilityExpression(asMutationAstNode(value));
+    const node = unwrapMutationAstExpression(asMutationAstNode(value));
     if (!node) {
         return undefined;
     }
@@ -84,7 +75,7 @@ export function capabilityExpressionKey(
     value: MutationAstValue,
     analysis: CapabilityBindingAnalysis
 ): string {
-    const node = unwrapCapabilityExpression(asMutationAstNode(value));
+    const node = unwrapMutationAstExpression(asMutationAstNode(value));
     if (!node) {
         return '';
     }
@@ -131,17 +122,6 @@ export function readCapabilityPropertyName(
         return computed ? readExactStaticString(node, analysis.lexical) : readMutationAstName(node);
     }
     return computed ? readExactStaticString(node, analysis.lexical) : readCapabilityLiteralString(node);
-}
-
-export function isCapabilityFunction(node: MutationAstNode): boolean {
-    return [
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ArrowFunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
 }
 
 export function setCapability(

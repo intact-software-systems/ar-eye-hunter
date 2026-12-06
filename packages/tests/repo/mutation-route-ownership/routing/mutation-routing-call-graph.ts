@@ -1,7 +1,9 @@
 import {
     asTypedMutationAstNode,
     asTypedMutationAstNodes,
+    isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
+    readMutationAstMemberName,
     readMutationAstName,
     readMutationAstString,
     type MutationAstNode,
@@ -26,7 +28,7 @@ export function findRouteRegistration(
         const callee = asTypedMutationAstNode(node.callee);
         const arguments_ = asTypedMutationAstNodes(node.arguments);
         return (
-            readMemberName(callee) === method && resolveModuleString(program, arguments_[0]) === routePath
+            readMutationAstMemberName(callee) === method && resolveModuleString(program, arguments_[0]) === routePath
         );
     });
 }
@@ -100,7 +102,7 @@ function scanExecutedNodes(
     const callbacks: MutationAstNode[] = [];
     const pending = [root];
     for (let node = pending.shift(); node !== undefined; node = pending.shift()) {
-        if (node !== root && isFunctionNode(node)) {
+        if (node !== root && isMutationAstFunction(node)) {
             continue;
         }
         if (typeof node.type === 'string' && predicate(node)) {
@@ -112,31 +114,20 @@ function scanExecutedNodes(
             if (name) {
                 callNames.add(name);
             }
-            if (callee && isFunctionNode(callee)) {
+            if (callee && isMutationAstFunction(callee)) {
                 callbacks.push(callee);
             }
-            callbacks.push(...asTypedMutationAstNodes(node.arguments).filter(isFunctionNode));
+            callbacks.push(...asTypedMutationAstNodes(node.arguments).filter(isMutationAstFunction));
         }
         else if (node.type === 'ReturnStatement') {
             const returned = asTypedMutationAstNode(node.argument);
-            if (returned && isFunctionNode(returned)) {
+            if (returned && isMutationAstFunction(returned)) {
                 callbacks.push(returned);
             }
         }
         pending.push(...readAstChildren(node));
     }
     return { matched: false, callNames, callbacks };
-}
-
-function isFunctionNode(node: MutationAstNode): boolean {
-    return [
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ArrowFunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
 }
 
 export function findAstNode(
@@ -288,14 +279,23 @@ function readAstChildren(node: MutationAstNode): readonly MutationAstNode[] {
     return children;
 }
 
-function readCallName(node: MutationAstNode | undefined): string {
-    return readMutationAstName(node) || readMemberName(node);
+export function readCallName(node: MutationAstNode | undefined): string {
+    return readMutationAstName(node) || readMutationAstMemberName(node);
 }
 
-function readMemberName(node: MutationAstNode | undefined): string {
-    return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? readMutationAstName(asTypedMutationAstNode(node.property))
-        : '';
+export function readMemberPath(node: MutationAstNode | undefined): string {
+    if (!node) {
+        return '';
+    }
+    if (node.type === 'Identifier') {
+        return readMutationAstName(node);
+    }
+    if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
+        return '';
+    }
+    const object = readMemberPath(asTypedMutationAstNode(node.object));
+    const property = readMutationAstName(asTypedMutationAstNode(node.property));
+    return object && property ? `${object}.${property}` : '';
 }
 
 function readTemplateElement(node: MutationAstNode | undefined): string | undefined {

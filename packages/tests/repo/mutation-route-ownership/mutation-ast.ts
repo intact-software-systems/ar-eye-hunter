@@ -18,6 +18,23 @@ export interface MutationAstNode extends MutationAstRecord {
 
 export const MUTATION_AST_METADATA_KEYS: ReadonlySet<string> = new Set(['loc', 'start', 'end', 'comments', 'tokens']);
 
+const MUTATION_AST_EXPRESSION_WRAPPERS: ReadonlySet<string> = new Set([
+    'TSAsExpression',
+    'TSTypeAssertion',
+    'TypeCastExpression',
+    'TSNonNullExpression',
+    'ParenthesizedExpression'
+]);
+
+const MUTATION_AST_FUNCTION_TYPES: ReadonlySet<string> = new Set([
+    'FunctionDeclaration',
+    'FunctionExpression',
+    'ArrowFunctionExpression',
+    'ObjectMethod',
+    'ClassMethod',
+    'ClassPrivateMethod'
+]);
+
 export function decodeMutationAstNode(value: unknown): MutationAstNode | undefined {
     return typeof value === 'object' ? asMutationAstNode(value as MutationAstValue) : undefined;
 }
@@ -62,6 +79,26 @@ export function readMutationAstString(value: MutationAstValue): string | undefin
 export function readMutationAstNumber(value: MutationAstValue): number | undefined {
     const node = asMutationAstNode(value);
     return node?.type === 'NumericLiteral' && typeof node.value === 'number' ? node.value : undefined;
+}
+
+export function readMutationAstMemberName(node: MutationAstNode | undefined): string {
+    return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
+        ? readMutationAstName(node.property)
+        : '';
+}
+
+export function readMutationAstPosition(node: MutationAstNode): number {
+    return typeof node.start === 'number' ? node.start : Number.MAX_SAFE_INTEGER;
+}
+
+export function unwrapMutationAstExpression(node: MutationAstNode | undefined): MutationAstNode | undefined {
+    return MUTATION_AST_EXPRESSION_WRAPPERS.has(node?.type ?? '')
+        ? unwrapMutationAstExpression(asMutationAstNode(node?.expression))
+        : node;
+}
+
+export function isMutationAstFunction(node: MutationAstNode | undefined): boolean {
+    return node !== undefined && MUTATION_AST_FUNCTION_TYPES.has(node.type);
 }
 
 export function walkMutationAst(value: MutationAstValue, visit: (node: MutationAstNode) => void): void {

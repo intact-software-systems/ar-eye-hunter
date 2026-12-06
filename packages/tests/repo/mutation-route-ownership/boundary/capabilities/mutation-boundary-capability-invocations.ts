@@ -1,9 +1,5 @@
-import { isCall, readPosition, walkExecution, walkReachableAst } from '../../execution/mutation-boundary-execution-walk.ts';
-import {
-    asMutationAstNode,
-    asMutationAstNodes,
-    type MutationAstNode
-} from '../../mutation-ast.ts';
+import { isCall, walkExecution, walkReachableAst } from '../../execution/mutation-boundary-execution-walk.ts';
+import { asMutationAstNode, asMutationAstNodes, readMutationAstPosition, unwrapMutationAstExpression, type MutationAstNode } from '../../mutation-ast.ts';
 import { readCallFamily, resolveArgumentSlot, resolveInvocationArguments, unwrapCallableParameter } from '../callables/mutation-boundary-call-arguments.ts';
 import type { InvocationArgumentSlot } from '../callables/mutation-boundary-call-arguments.ts';
 import { bindCallableResolution, callableArrayResolution, collectCallableTargets } from '../callables/mutation-boundary-callable-collections.ts';
@@ -20,7 +16,6 @@ import {
 } from '../callables/mutation-boundary-callable-resolution.ts';
 import { isCapturedCallableWrite, projectCallableResolution, readCallablePatternWrites } from '../callables/mutation-boundary-callable-storage.ts';
 import { readInvocationCallablePosition } from '../lexical/mutation-boundary-invocation-position.ts';
-import { unwrapCapabilityExpression } from './mutation-boundary-capability-ast.ts';
 import { isCapturedFlowWrite, readFlowPatternWrites, type CapabilityFlowAccess, type ClosureExecutionWrite } from './mutation-boundary-capability-closures.ts';
 
 interface InvocationContext extends CallableResolutionContext {
@@ -84,12 +79,12 @@ export function collectClosureExecutionWrites(
                 if (effect.kind === 'store') {
                     appendInvocationAlias(context, effect.write.targetKey, {
                         ...effect.write,
-                        position: readPosition(node),
+                        position: readMutationAstPosition(node),
                         source: undefined
                     });
                 }
                 else {
-                    writes.push({ ...effect.write, position: readPosition(node) });
+                    writes.push({ ...effect.write, position: readMutationAstPosition(node) });
                 }
             }
         }, { lexical: access.lexical });
@@ -111,7 +106,7 @@ function collectCallableAliases(program: MutationAstNode, context: InvocationCon
             : undefined;
         const sourceResolution = resolveCallable(
             source,
-            readPosition(node),
+            readMutationAstPosition(node),
             context,
             new Set()
         );
@@ -119,7 +114,7 @@ function collectCallableAliases(program: MutationAstNode, context: InvocationCon
             unionStoredAliases(target, source, context, {
                 branches: execution.branches,
                 conditional: execution.conditional,
-                position: readPosition(node)
+                position: readMutationAstPosition(node)
             });
         }
         for (const write of readCallablePatternWrites(target, source, context.access)) {
@@ -129,7 +124,7 @@ function collectCallableAliases(program: MutationAstNode, context: InvocationCon
             appendInvocationAlias(context, write.targetKey, {
                 branches: execution.branches,
                 conditional: execution.conditional,
-                position: readPosition(node),
+                position: readMutationAstPosition(node),
                 projection: write.projection,
                 source: write.source
             });
@@ -147,7 +142,7 @@ function summarizeInvocations(
     }
     const callPosition = readInvocationCallablePosition(
         asMutationAstNode(call.callee),
-        readPosition(call),
+        readMutationAstPosition(call),
         {
             activeFunctionKey: context.activeFunctionKey,
             invocationPosition: context.invocationPosition,
@@ -172,7 +167,7 @@ function summarizeInvocations(
                 ),
                 activeFunctions,
                 context.isConditional(call) || target.conditional || resolution.unresolved,
-                readPosition(call)
+                readMutationAstPosition(call)
             )
         );
     }
@@ -180,7 +175,7 @@ function summarizeInvocations(
         return effects;
     }
     for (const argument of asMutationAstNodes(call.arguments)) {
-        const passed = resolveCallable(argument, readPosition(call), context, new Set());
+        const passed = resolveCallable(argument, readMutationAstPosition(call), context, new Set());
         if (!passed.localProvenance) {
             continue;
         }
@@ -194,7 +189,7 @@ function summarizeInvocations(
                     context,
                     activeFunctions,
                     true,
-                    readPosition(call)
+                    readMutationAstPosition(call)
                 )
             );
         }
@@ -244,7 +239,7 @@ function resolveReturnedCallable(
     resolving: Set<string>
 ): CallableResolution {
     const context = baseContext as InvocationContext;
-    const rawCallee = unwrapCapabilityExpression(asMutationAstNode(call.callee));
+    const rawCallee = unwrapMutationAstExpression(asMutationAstNode(call.callee));
     if (
         (rawCallee?.type === 'MemberExpression' || rawCallee?.type === 'OptionalMemberExpression') &&
         context.access.propertyName(rawCallee.property, rawCallee.computed === true) === 'bind'
@@ -270,9 +265,9 @@ function resolveReturnedCallable(
             target.boundUnknown,
             nextResolving
         );
-        const body = unwrapCapabilityExpression(asMutationAstNode(target.definition.node.body));
+        const body = unwrapMutationAstExpression(asMutationAstNode(target.definition.node.body));
         if (body?.type !== 'BlockStatement') {
-            const position = readPosition(body ?? target.definition.node);
+            const position = readMutationAstPosition(body ?? target.definition.node);
             returns.push(resolveCallable(body, position, targetContext, nextResolving));
             continue;
         }
@@ -281,7 +276,7 @@ function resolveReturnedCallable(
                 return;
             }
             returns.push(
-                resolveCallable(asMutationAstNode(node.argument), readPosition(node), targetContext, nextResolving)
+                resolveCallable(asMutationAstNode(node.argument), readMutationAstPosition(node), targetContext, nextResolving)
             );
         }, { lexical: context.access.lexical });
     }
@@ -339,7 +334,7 @@ function summarizeFunction(
             if (!isCapturedCallableWrite(write.owner, node, context.access)) {
                 continue;
             }
-            let resolution = resolveCallable(write.source, readPosition(node), localContext, new Set());
+            let resolution = resolveCallable(write.source, readMutationAstPosition(node), localContext, new Set());
             resolution = projectCallableResolution(resolution, write.projection);
             if (!resolution.localProvenance) {
                 continue;
@@ -353,7 +348,7 @@ function summarizeFunction(
             effects.push({ kind: 'store', write: effect });
             appendInvocationAlias(localContext, write.targetKey, {
                 ...effect,
-                position: readPosition(node),
+                position: readMutationAstPosition(node),
                 source: undefined
             });
         }
@@ -370,7 +365,7 @@ function summarizeFunction(
                 effects.push({ kind: 'store', write });
                 appendInvocationAlias(localContext, write.targetKey, {
                     ...write,
-                    position: readPosition(node),
+                    position: readMutationAstPosition(node),
                     source: undefined
                 });
             }

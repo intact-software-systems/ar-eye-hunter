@@ -3,14 +3,16 @@ import { evaluateStaticTruth } from '../execution/mutation-static-semantics.ts';
 import {
     asTypedMutationAstNode,
     asTypedMutationAstNodes,
+    isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
+    readMutationAstMemberName,
     readMutationAstName,
     readMutationAstString,
     walkMutationAst,
     type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
-import { findRouteRegistration } from './mutation-routing-call-graph.ts';
+import { findRouteRegistration, readCallName, readMemberPath } from './mutation-routing-call-graph.ts';
 import { findDirectGroupRouteHandler } from './mutation-routing-group-registration.ts';
 
 interface FindHttpRouteHandlerInput {
@@ -90,7 +92,7 @@ function findCollectionRouteHandler(
         }
         const arguments_ = asTypedMutationAstNodes(node.arguments);
         return (
-            readMemberName(asTypedMutationAstNode(node.callee)) === method &&
+            readMutationAstMemberName(asTypedMutationAstNode(node.callee)) === method &&
             isCrdtAdminMutationRouteTemplate(arguments_[0])
         );
     });
@@ -182,7 +184,7 @@ function hasExactGroupRouteSubmission(handler: MutationAstNode, operation: strin
         return false;
     }
     const submissions = calls.filter(
-        (call) => readMemberName(asTypedMutationAstNode(call.callee)) === 'writeGroupAppInbox'
+        (call) => readMutationAstMemberName(asTypedMutationAstNode(call.callee)) === 'writeGroupAppInbox'
     );
     if (submissions.length !== 1) {
         return false;
@@ -349,7 +351,7 @@ function visitOutsideFunctions(value: MutationAstValue, visitor: (node: Mutation
             return;
         }
         const node = asTypedMutationAstNode(current);
-        if (node === undefined || !isRoot && isFunctionNode(node)) {
+        if (node === undefined || !isRoot && isMutationAstFunction(node)) {
             return;
         }
         visitor(node);
@@ -408,40 +410,4 @@ function readTopLevelDeclaration(statement: MutationAstNode): MutationAstNode | 
 
 function readBlockStatements(block: MutationAstNode | undefined): readonly MutationAstNode[] {
     return block?.type === 'BlockStatement' ? asTypedMutationAstNodes(block.body) : [];
-}
-
-function readMemberPath(node: MutationAstNode | undefined): string {
-    if (!node) {
-        return '';
-    }
-    if (node.type === 'Identifier') {
-        return readMutationAstName(node);
-    }
-    if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') {
-        return '';
-    }
-    const object = readMemberPath(asTypedMutationAstNode(node.object));
-    const property = readMutationAstName(asTypedMutationAstNode(node.property));
-    return object && property ? `${object}.${property}` : '';
-}
-
-function readCallName(node: MutationAstNode | undefined): string {
-    return readMutationAstName(node) || readMemberName(node);
-}
-
-function readMemberName(node: MutationAstNode | undefined): string {
-    return node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
-        ? readMutationAstName(asTypedMutationAstNode(node.property))
-        : '';
-}
-
-function isFunctionNode(node: MutationAstNode): boolean {
-    return [
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ArrowFunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
 }

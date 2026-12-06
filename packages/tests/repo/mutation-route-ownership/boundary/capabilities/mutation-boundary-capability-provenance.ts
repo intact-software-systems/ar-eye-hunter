@@ -1,13 +1,13 @@
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    isMutationAstFunction,
     readMutationAstName,
     type MutationAstNode,
     type MutationAstValue
 } from '../../mutation-ast.ts';
 import {
     capabilityExpressionKey,
-    isCapabilityFunction,
     readCapabilityMethod,
     readCapabilityPropertyName,
     setCapability,
@@ -37,7 +37,7 @@ export function bindCapabilityNode(
             analysis
         );
     }
-    if (isCapabilityFunction(node)) {
+    if (isMutationAstFunction(node)) {
         return bindFunctionParameters(node, analysis);
     }
     if (

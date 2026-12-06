@@ -1,6 +1,7 @@
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
     readMutationAstName,
     type MutationAstNode,
@@ -163,7 +164,7 @@ export function createMutationBoundaryLexicalBindings(
         }
         const node = value as MutationAstNode;
         nodeScopes.set(node, scope);
-        if (isFunction(node)) {
+        if (isMutationAstFunction(node)) {
             scanFunction(node, scope);
             return;
         }
@@ -260,15 +261,4 @@ export function createMutationBoundaryLexicalBindings(
             return '';
         }
     };
-}
-
-function isFunction(node: MutationAstNode): boolean {
-    return [
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ArrowFunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
 }

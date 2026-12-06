@@ -1,7 +1,6 @@
 import type { ExecutionBranch } from '../../execution/mutation-boundary-execution-walk.ts';
 import { executionWriteScenarios } from '../../execution/mutation-execution-branches.ts';
-import { asMutationAstNode, type MutationAstNode } from '../../mutation-ast.ts';
-import { unwrapCapabilityExpression } from '../capabilities/mutation-boundary-capability-ast.ts';
+import { asMutationAstNode, unwrapMutationAstExpression, type MutationAstNode } from '../../mutation-ast.ts';
 import type { CapabilityFlowAccess } from '../capabilities/mutation-boundary-capability-closures.ts';
 import type { CallableAliasWrite } from './mutation-boundary-callable-resolution.ts';
 import { appendCallableAlias } from './mutation-boundary-callable-storage.ts';
@@ -25,20 +24,20 @@ export function unionStoredAliases(
     context: CallableHeapContext,
     write: Omit<CallableHeapAliasWrite, 'sourceKeys'>
 ): boolean {
-    const left = unwrapCapabilityExpression(target);
+    const left = unwrapMutationAstExpression(target);
     if (!left) {
         return false;
     }
     if (left.type === 'AssignmentPattern') {
         return unionStoredAliases(
-            unwrapCapabilityExpression(asMutationAstNode(left.left)),
-            source ?? unwrapCapabilityExpression(asMutationAstNode(left.right)),
+            unwrapMutationAstExpression(asMutationAstNode(left.left)),
+            source ?? unwrapMutationAstExpression(asMutationAstNode(left.right)),
             context,
             write
         );
     }
     if (left.type === 'RestElement') {
-        return unionStoredAliases(unwrapCapabilityExpression(asMutationAstNode(left.argument)), source, context, write);
+        return unionStoredAliases(unwrapMutationAstExpression(asMutationAstNode(left.argument)), source, context, write);
     }
     if (left.type === 'ObjectPattern') {
         return unionObjectPattern(left, source, context, write);
@@ -122,7 +121,7 @@ function unionObjectPattern(
     let changed = false;
     const properties = Array.isArray(pattern.properties) ? pattern.properties : [];
     for (const rawProperty of properties) {
-        const property = unwrapCapabilityExpression(rawProperty as MutationAstNode);
+        const property = unwrapMutationAstExpression(rawProperty as MutationAstNode);
         if (property?.type !== 'ObjectProperty') {
             continue;
         }
@@ -131,7 +130,7 @@ function unionObjectPattern(
             continue;
         }
         changed = unionStoredAliases(
-            unwrapCapabilityExpression(asMutationAstNode(property.value)),
+            unwrapMutationAstExpression(asMutationAstNode(property.value)),
             referenceNode(`${sourceKey}.${name}`),
             context,
             write
@@ -154,7 +153,7 @@ function unionArrayPattern(
     let changed = false;
     const elements = Array.isArray(pattern.elements) ? pattern.elements : [];
     for (const [index, rawElement] of elements.entries()) {
-        const element = unwrapCapabilityExpression(rawElement as MutationAstNode);
+        const element = unwrapMutationAstExpression(rawElement as MutationAstNode);
         if (!element) {
             continue;
         }
@@ -173,7 +172,7 @@ function resolveStoredReferences(
     context: CallableHeapContext,
     position: number
 ): ReadonlySet<string> {
-    const node = unwrapCapabilityExpression(value);
+    const node = unwrapMutationAstExpression(value);
     if (!node) {
         return new Set();
     }
@@ -181,20 +180,20 @@ function resolveStoredReferences(
         const truth = context.access.staticTruth(node.test);
         if (truth !== undefined) {
             return resolveStoredReferences(
-                unwrapCapabilityExpression(asMutationAstNode(truth ? node.consequent : node.alternate)),
+                unwrapMutationAstExpression(asMutationAstNode(truth ? node.consequent : node.alternate)),
                 context,
                 position
             );
         }
         return new Set([
-            ...resolveStoredReferences(unwrapCapabilityExpression(asMutationAstNode(node.consequent)), context, position),
-            ...resolveStoredReferences(unwrapCapabilityExpression(asMutationAstNode(node.alternate)), context, position)
+            ...resolveStoredReferences(unwrapMutationAstExpression(asMutationAstNode(node.consequent)), context, position),
+            ...resolveStoredReferences(unwrapMutationAstExpression(asMutationAstNode(node.alternate)), context, position)
         ]);
     }
     if (node.type === 'SequenceExpression') {
         const expressions = Array.isArray(node.expressions) ? node.expressions : [];
         return resolveStoredReferences(
-            unwrapCapabilityExpression(expressions.at(-1) as MutationAstNode),
+            unwrapMutationAstExpression(expressions.at(-1) as MutationAstNode),
             context,
             position
         );

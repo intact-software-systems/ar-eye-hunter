@@ -1,12 +1,5 @@
-import {
-    asMutationAstNode,
-    asMutationAstNodes,
-    type MutationAstNode,
-    type MutationAstValue
-} from '../../mutation-ast.ts';
+import { asMutationAstNode, asMutationAstNodes, unwrapMutationAstExpression, type MutationAstNode, type MutationAstValue } from '../../mutation-ast.ts';
 import type { MutationBoundaryLexicalValues } from '../lexical/mutation-boundary-lexical-values.ts';
-import { unwrapCapabilityExpression } from './mutation-boundary-capability-ast.ts';
-
 export type FlowCapabilityMethod = Readonly<{
     capability: string;
     method: string;
@@ -77,7 +70,7 @@ export function readFlowPatternWrites(
                 targetKey
             }
         ];
-        const object = unwrapCapabilityExpression(value);
+        const object = unwrapMutationAstExpression(value);
         if (object?.type === 'ObjectExpression') {
             for (const property of asMutationAstNodes(object.properties)) {
                 const name = access.propertyName(
@@ -174,7 +167,7 @@ function readSource(
 }
 
 function rootIdentifier(value: MutationAstNode): MutationAstNode | undefined {
-    const node = unwrapCapabilityExpression(value);
+    const node = unwrapMutationAstExpression(value);
     if (node?.type === 'Identifier') {
         return node;
     }
