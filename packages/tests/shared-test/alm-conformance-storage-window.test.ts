@@ -34,7 +34,7 @@ async function runStorageWindow(
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandExecutor: (command) => command.kind === 'storage.counters' ? { status: 'ok', value: window } : undefined
     });
-    return (await runtime.execute({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
+    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands } })).ok;
 }
 
 describe('storage counter window', () => {

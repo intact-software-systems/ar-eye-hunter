@@ -33,7 +33,7 @@ function captureRuntime() {
 describe('recipe invocation capture authority', () => {
     it('decodes run and recipe selection and keeps run authority across Configure', async () => {
         const { runtime, observations } = captureRuntime();
-        const result = await runtime.execute(decode({
+        const result = await runtime.run(decode({
             kind: 'recipe.run',
             rtcCaptureMode: 'off',
             recipe: {
@@ -57,7 +57,7 @@ describe('recipe invocation capture authority', () => {
 
     it('keeps parallel Configure state in its own sequence and nested runs retain outer authority', async () => {
         const { runtime, observations } = captureRuntime();
-        const result = await runtime.execute(decode({
+        const result = await runtime.run(decode({
             kind: 'recipe.run',
             rtcCaptureMode: 'off',
             recipe: {
@@ -101,13 +101,13 @@ describe('recipe invocation capture authority', () => {
                 ]
             }
         };
-        const result = await runtime.execute(JSON.parse(JSON.stringify(command)));
+        const result = await runtime.run(JSON.parse(JSON.stringify(command)));
         expect(result.ok).toBe(false);
         expect(observations).toEqual([]);
     });
     it('does not carry a completed recipe Configure into an independent invocation', async () => {
         const { runtime, observations } = captureRuntime();
-        await runtime.execute(decode({
+        await runtime.run(decode({
             kind: 'recipe.run',
             recipe: {
                 schemaVersion: 1,
@@ -118,7 +118,7 @@ describe('recipe invocation capture authority', () => {
                 ]
             }
         }));
-        await runtime.execute(
+        await runtime.run(
             decode({ kind: 'recipe.run', recipe: { schemaVersion: 1, recipeId: 'two', rtcCaptureMode: 'off', commands: [{ kind: 'rtc.connect' }] } })
         );
         expect(observations.at(-1)).toMatchObject({ rtcCapture: { run: undefined, recipe: 'off', step: undefined } });
@@ -162,7 +162,7 @@ describe('recipe invocation capture authority', () => {
                 return undefined;
             }
         });
-        const first = runtime.execute(decode({
+        const first = runtime.run(decode({
             kind: 'recipe.run',
             rtcCaptureMode: 'off',
             recipe: {
@@ -177,7 +177,7 @@ describe('recipe invocation capture authority', () => {
         }));
         try {
             await entered.promise;
-            await runtime.execute(decode({
+            await runtime.run(decode({
                 kind: 'recipe.run',
                 rtcCaptureMode: 'native',
                 recipe: {
@@ -234,7 +234,7 @@ describe('recipe invocation capture authority', () => {
             const command = kind === 'loop'
                 ? { kind, count: 1, commands: [first, invalid] }
                 : { kind, groups: [{ commands: [first] }, { commands: [{ kind: 'loop', count: 1, commands: [invalid] }] }] };
-            const result = await runtime.execute(JSON.parse(JSON.stringify(command)));
+            const result = await runtime.run(JSON.parse(JSON.stringify(command)));
             expect(result.ok).toBe(false);
             expect(effects).toEqual([]);
         });
@@ -256,7 +256,7 @@ describe('recipe invocation capture authority', () => {
             const command: RallarBlackBoxTestCommand = kind === 'loop'
                 ? { kind, count: 1, commands: [child] }
                 : { kind, groups: [{ commands: [child] }] };
-            expect((await runtime.execute(command)).ok).toBe(true);
+            expect((await runtime.run(command)).ok).toBe(true);
             expect(received).toHaveLength(1);
             const payload = received[0].kind === 'ws.send' && received[0].data;
             expect(payload).toEqual(opaque);

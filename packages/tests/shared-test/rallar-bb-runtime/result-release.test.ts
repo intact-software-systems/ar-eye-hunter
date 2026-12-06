@@ -27,7 +27,7 @@ describe('explicit durable command result release', () => {
                 return { status: 'ok', value: { large: 'payload'.repeat(100) } };
             }
         });
-        const result = await runtime.execute({ kind: 'health', commandId: 'once' }, identity);
+        const result = await runtime.run({ kind: 'health', commandId: 'once' }, identity);
         const receipt = await computeResultCaptureReceipt(result, identity);
         expect(receipt).toBeDefined();
         const request = { ...identity, requestId: 'release-1', receipts: [receipt!] };
@@ -42,16 +42,16 @@ describe('explicit durable command result release', () => {
         expect(runtime.state().resultHistory.totalCommands).toBe(1);
         expect(runtime.state().resultHistory.releasedResults).toBe(1);
         expect((await runtime.releaseResults(request)).status).toBe('released');
-        const replay = await runtime.execute({ kind: 'health', commandId: 'once' }, identity);
+        const replay = await runtime.run({ kind: 'health', commandId: 'once' }, identity);
         expect(replay.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
         expect(effects).toBe(1);
     });
 
     it('protects active execution and rejects receipts from an old assignment or reset', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const result = await runtime.execute({ kind: 'health', commandId: 'old' }, identity);
+        const result = await runtime.run({ kind: 'health', commandId: 'old' }, identity);
         const receipt = (await computeResultCaptureReceipt(result, identity))!;
-        await runtime.execute({ kind: 'health', commandId: 'current' }, { ...identity, runId: 'next' });
+        await runtime.run({ kind: 'health', commandId: 'current' }, { ...identity, runId: 'next' });
         expect((await runtime.releaseResults({ ...identity, requestId: 'stale', receipts: [receipt] })).status)
             .toBe('rejected');
         expect(runtime.state().resultCache.current).toBeDefined();
@@ -61,7 +61,7 @@ describe('explicit durable command result release', () => {
 it('releases nested loop results together and keeps full payloads bounded over a long sequence', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime({ eventHistory: { mode: 'recent', maxEvents: 10 } });
     for (let index = 0; index < 60; index += 1) {
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: `loop-${index}`,
             count: 2,
@@ -82,8 +82,8 @@ it('releases nested loop results together and keeps full payloads bounded over a
 
 it('scope separates reused roots and a lookalike application payload is preserved', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    await runtime.execute({ kind: 'health', commandId: 'same-root' }, { ...identity, runId: 'old-run' });
-    const current = await runtime.execute({ kind: 'health', commandId: 'same-root' }, identity);
+    await runtime.run({ kind: 'health', commandId: 'same-root' }, { ...identity, runId: 'old-run' });
+    const current = await runtime.run({ kind: 'health', commandId: 'same-root' }, identity);
     const lookalike = { commandId: current.commandId, ok: true, capture: current.capture, applicationValue: 'native-event' };
     runtime.recordEvent({ kind: 'message', topic: 'app.native', payload: lookalike });
     const receipt = (await computeResultCaptureReceipt(current, identity))!;
@@ -93,7 +93,7 @@ it('scope separates reused roots and a lookalike application payload is preserve
 
 it('rejects a forged command identity and contradictory duplicate receipts', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const result = await runtime.execute({ kind: 'health', commandId: 'original' }, identity);
+    const result = await runtime.run({ kind: 'health', commandId: 'original' }, identity);
     const receipt = (await computeResultCaptureReceipt(result, identity))!;
     const request = { ...identity, requestId: 'forged', receipts: [{ ...receipt, commandId: 'other' }] };
     expect((await runtime.releaseResults(request)).status).toBe('rejected');
@@ -107,7 +107,7 @@ it('preserves telemetry appended during receipt verification and cumulative fail
         now: () => now++,
         commandExecutor: async () => ({ status: 'failed', error: { code: 'EXPECTED', message: 'Failure evidence' } })
     });
-    const result = await runtime.execute({ kind: 'health', commandId: 'failed' }, identity);
+    const result = await runtime.run({ kind: 'health', commandId: 'failed' }, identity);
     const receipt = (await computeResultCaptureReceipt(result, identity))!;
     const releasing = runtime.releaseResults({ ...identity, requestId: 'interleaved', receipts: [receipt] });
     runtime.recordEvent({ kind: 'message', topic: 'native-rtc', payload: { native: 'preserved' } });
@@ -130,15 +130,15 @@ it('defers active work and owned recipe leases, rejects reset receipts, and fail
             return undefined;
         }
     });
-    const first = await runtime.execute({ kind: 'health', commandId: 'first' }, identity);
+    const first = await runtime.run({ kind: 'health', commandId: 'first' }, identity);
     const receipt = (await computeResultCaptureReceipt(first, identity))!;
     const request = { ...identity, requestId: 'active', receipts: [receipt] };
-    const executing = runtime.execute({ kind: 'health', commandId: 'held' }, identity);
+    const executing = runtime.run({ kind: 'health', commandId: 'held' }, identity);
     await entered.promise;
     expect((await runtime.releaseResults(request)).status).toBe('deferred');
     held.resolve();
     await executing;
-    await runtime.execute(
+    await runtime.run(
         {
             kind: 'recipe.run',
             commandId: 'segment',
@@ -152,22 +152,22 @@ it('defers active work and owned recipe leases, rejects reset receipts, and fail
     expect((await runtime.releaseResults(request)).status).toBe('deferred');
     runtime.releaseRecipeExecution('leased', identity);
     expect((await runtime.releaseResults(request)).status).toBe('released');
-    const reference = await runtime.execute({ kind: 'assert', commandId: 'reference', source: 'resultCache.first.value', operator: 'exists' }, identity);
+    const reference = await runtime.run({ kind: 'assert', commandId: 'reference', source: 'resultCache.first.value', operator: 'exists' }, identity);
     expect(reference.ok).toBe(false);
     expect(reference.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
-    const absent = await runtime.execute(
+    const absent = await runtime.run(
         { kind: 'assert', commandId: 'absent', source: 'state.resultCache.first.value', operator: 'exists', expected: false },
         identity
     );
     expect(absent.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
-    const wait = await runtime.execute({ kind: 'wait', commandId: 'wait-released', match: { contains: '{resultCache.first.value}' } }, identity);
+    const wait = await runtime.run({ kind: 'wait', commandId: 'wait-released', match: { contains: '{resultCache.first.value}' } }, identity);
     expect(wait.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
-    const floor = await runtime.execute(
+    const floor = await runtime.run(
         { kind: 'wait', commandId: 'floor-released', match: { payloadMinimums: { revision: '{resultCache.first.value.revision}' } } },
         identity
     );
     expect(floor.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
-    await runtime.execute({ kind: 'reset', commandId: 'reset' }, identity);
+    await runtime.run({ kind: 'reset', commandId: 'reset' }, identity);
     expect((await runtime.releaseResults(request)).status).toBe('rejected');
 });
 
@@ -175,12 +175,12 @@ it('fails a messages.control whose recipient names a released result explicitly'
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandExecutor: async () => undefined
     });
-    const first = await runtime.execute({ kind: 'health', commandId: 'first' }, identity);
+    const first = await runtime.run({ kind: 'health', commandId: 'first' }, identity);
     const receipt = (await computeResultCaptureReceipt(first, identity))!;
     expect((await runtime.releaseResults({ ...identity, requestId: 'release-recipient', receipts: [receipt] })).status)
         .toBe('released');
 
-    const control = await runtime.execute({
+    const control = await runtime.run({
         kind: 'messages.control',
         commandId: 'control',
         carrier: 'rtc',
@@ -198,7 +198,7 @@ it('rejects digest budget failures explicitly and retains original payloads', as
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandExecutor: () => ({ status: 'ok', value: 'x'.repeat(RESULT_CAPTURE_LIMITS.stringCharacters + 1) })
     });
-    const result = await runtime.execute({ kind: 'health', commandId: 'large' }, identity);
+    const result = await runtime.run({ kind: 'health', commandId: 'large' }, identity);
     const release = await runtime.releaseResults({
         ...identity,
         requestId: 'large',
@@ -254,19 +254,19 @@ it('fails closed on values the standard control frame does not bound', () => {
 
 it('history aliases cannot fabricate assertions after releasing the latest result', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    await runtime.execute({ kind: 'health', commandId: 'older' }, identity);
-    const latest = await runtime.execute({ kind: 'health', commandId: 'latest' }, identity);
+    await runtime.run({ kind: 'health', commandId: 'older' }, identity);
+    const latest = await runtime.run({ kind: 'health', commandId: 'latest' }, identity);
     const receipt = (await computeResultCaptureReceipt(latest, identity))!;
     await runtime.releaseResults({ ...identity, requestId: 'latest', receipts: [receipt] });
     for (const source of ['lastResult.value', 'state.commandHistory.length', 'state.results.0', 'failures.length']) {
-        const result = await runtime.execute({ kind: 'assert', source, operator: 'notEquals', expected: 'absent' }, identity);
+        const result = await runtime.run({ kind: 'assert', source, operator: 'notEquals', expected: 'absent' }, identity);
         expect(result.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
     }
 });
 
 it('preserves protected native events that own an exact captured result and refuses incomplete release', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const result = await runtime.execute({ kind: 'health', commandId: 'native-owner' }, identity);
+    const result = await runtime.run({ kind: 'health', commandId: 'native-owner' }, identity);
     runtime.recordEvent({ kind: 'message', topic: 'app.native', payload: result });
     const receipt = (await computeResultCaptureReceipt(result, identity))!;
     const before = runtime.state().events;
@@ -284,14 +284,14 @@ it.each([
     'events.$.0.payload.value'
 ])('refuses released payload absence through %s after acknowledged capture', async (source) => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const captured = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+    const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
     expect(captured.value).toBeDefined();
-    const before = await runtime.execute({ kind: 'assert', source, operator: 'exists', expected: false }, identity);
+    const before = await runtime.run({ kind: 'assert', source, operator: 'exists', expected: false }, identity);
     expect(before.error?.code).toBe('RALLAR_BLACK_BOX_ASSERT_FAILED');
     const receipt = (await computeResultCaptureReceipt(captured, identity))!;
     expect((await runtime.releaseResults({ ...identity, requestId: 'event-alias', receipts: [receipt] })).status).toBe('released');
 
-    const after = await runtime.execute({ kind: 'assert', source, operator: 'exists', expected: false }, identity);
+    const after = await runtime.run({ kind: 'assert', source, operator: 'exists', expected: false }, identity);
     expect(after.ok).toBe(false);
     expect(after.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
 });
@@ -302,7 +302,7 @@ it.each(['events', 'recentEvents', 'state.events'])(
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: ['one'] } : undefined
         });
-        const captured = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+        const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
         runtime.recordEvent({
             kind: 'message',
             topic: 'application',
@@ -320,11 +320,11 @@ it.each(['events', 'recentEvents', 'state.events'])(
             operator: 'sameUniqueStringSet',
             comparisonSource: `${root}.0.payload.value`
         } as const;
-        expect((await runtime.execute(command, identity)).ok).toBe(true);
+        expect((await runtime.run(command, identity)).ok).toBe(true);
         const receipt = (await computeResultCaptureReceipt(captured, identity))!;
         expect((await runtime.releaseResults({ ...identity, requestId: 'comparison', receipts: [receipt] })).status).toBe('released');
 
-        expect((await runtime.execute(command, identity)).error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
+        expect((await runtime.run(command, identity)).error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
         for (
             const [path, expected] of [
                 ['0.payload.commandId', 'captured'],
@@ -333,13 +333,13 @@ it.each(['events', 'recentEvents', 'state.events'])(
                 ['1.payload.applicationValue', 'application']
             ] as const
         ) {
-            expect((await runtime.execute({ kind: 'assert', source: `${root}.${path}`, operator: 'equals', expected }, identity)).ok).toBe(true);
+            expect((await runtime.run({ kind: 'assert', source: `${root}.${path}`, operator: 'equals', expected }, identity)).ok).toBe(true);
         }
-        expect((await runtime.execute({ kind: 'assert', source: `${root}.0.payload.capture.absent`, operator: 'exists', expected: false }, identity)).ok).toBe(
+        expect((await runtime.run({ kind: 'assert', source: `${root}.0.payload.capture.absent`, operator: 'exists', expected: false }, identity)).ok).toBe(
             true
         );
-        expect((await runtime.execute({ kind: 'assert', source: `${root}.1.payload.absent`, operator: 'exists', expected: false }, identity)).ok).toBe(true);
-        expect((await runtime.execute({ kind: 'assert', source: `${root}.0.payload`, operator: 'exists' }, identity)).ok).toBe(true);
+        expect((await runtime.run({ kind: 'assert', source: `${root}.1.payload.absent`, operator: 'exists', expected: false }, identity)).ok).toBe(true);
+        expect((await runtime.run({ kind: 'assert', source: `${root}.0.payload`, operator: 'exists' }, identity)).ok).toBe(true);
         expect(runtime.state().events[0].payload).toEqual({
             resultUnavailable: 'released-after-durable-capture',
             commandId: 'captured',
@@ -354,12 +354,12 @@ it('resolves released recentEvents payloads in the twenty-event view rather than
         for (let index = 0; index < 22; index += 1) {
             runtime.recordEvent({ kind: 'message', topic: 'application', payload: { index } });
         }
-        const captured = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+        const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
         if (released) {
             const receipt = (await computeResultCaptureReceipt(captured, identity))!;
             expect((await runtime.releaseResults({ ...identity, requestId: 'recent-window', receipts: [receipt] })).status).toBe('released');
         }
-        const assertion = await runtime.execute({ kind: 'assert', source: 'recentEvents.19.payload.value', operator: 'exists', expected: false }, identity);
+        const assertion = await runtime.run({ kind: 'assert', source: 'recentEvents.19.payload.value', operator: 'exists', expected: false }, identity);
         expect(assertion.error?.code).toBe(released ? 'RALLAR_BLACK_BOX_RESULT_RELEASED' : 'RALLAR_BLACK_BOX_ASSERT_FAILED');
     }
 });
@@ -371,9 +371,9 @@ it.each(['events', 'recentEvents', 'state.events'])(
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: ['one', String(++effects)] } : undefined
         });
-        const captured = await runtime.execute({ kind: 'health', commandId: 'reused' }, identity);
+        const captured = await runtime.run({ kind: 'health', commandId: 'reused' }, identity);
         const source = `${root}.0.payload.value`;
-        expect((await runtime.execute({ kind: 'assert', source, operator: 'exists', expected: false }, identity)).error?.code).toBe(
+        expect((await runtime.run({ kind: 'assert', source, operator: 'exists', expected: false }, identity)).error?.code).toBe(
             'RALLAR_BLACK_BOX_ASSERT_FAILED'
         );
         const receipt = (await computeResultCaptureReceipt(captured, identity))!;
@@ -383,17 +383,17 @@ it.each(['events', 'recentEvents', 'state.events'])(
         runtime.recordEvent({ kind: 'result', topic: 'rallar.bb.command.result', commandId: 'reused', payload: marker });
         const nextIdentity = { ...identity, runId: 'next-assignment' };
 
-        const after = await runtime.execute({ kind: 'assert', source, operator: 'exists', expected: false }, nextIdentity);
+        const after = await runtime.run({ kind: 'assert', source, operator: 'exists', expected: false }, nextIdentity);
         expect(after.ok).toBe(false);
         expect(after.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
-        const comparison = await runtime.execute({
+        const comparison = await runtime.run({
             kind: 'assert',
             source: `${root}.0.payload.commandId`,
             operator: 'sameUniqueStringSet',
             comparisonSource: source
         }, nextIdentity);
         expect(comparison.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
-        const equalsComparison = await runtime.execute({
+        const equalsComparison = await runtime.run({
             kind: 'assert',
             source: `${root}.0.payload.commandId`,
             operator: 'equals',
@@ -401,22 +401,22 @@ it.each(['events', 'recentEvents', 'state.events'])(
         }, nextIdentity);
         expect(equalsComparison.error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
         for (const index of [2, 3]) {
-            expect((await runtime.execute({ kind: 'assert', source: `${root}.${index}.payload.value`, operator: 'exists', expected: false }, nextIdentity)).ok)
+            expect((await runtime.run({ kind: 'assert', source: `${root}.${index}.payload.value`, operator: 'exists', expected: false }, nextIdentity)).ok)
                 .toBe(true);
         }
         expect(
-            (await runtime.execute({
+            (await runtime.run({
                 kind: 'assert',
                 source: `${root}.0.payload.capture.assignment`,
                 operator: 'equals',
                 expected: captured.capture!.assignment
             }, nextIdentity)).ok
         ).toBe(true);
-        const replacement = await runtime.execute({ kind: 'health', commandId: 'reused' }, nextIdentity);
+        const replacement = await runtime.run({ kind: 'health', commandId: 'reused' }, nextIdentity);
         expect(replacement.ok).toBe(true);
         expect(replacement.value).toEqual(['one', '2']);
         expect(effects).toBe(2);
-        expect((await runtime.execute({ kind: 'assert', source, operator: 'exists', expected: false }, nextIdentity)).error?.code).toBe(
+        expect((await runtime.run({ kind: 'assert', source, operator: 'exists', expected: false }, nextIdentity)).error?.code).toBe(
             'RALLAR_BLACK_BOX_RESULT_RELEASED'
         );
     }
@@ -434,13 +434,13 @@ it.each([
     'state.$.failures.length'
 ])('uses canonical source grammar for released %s values', async (source) => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const captured = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
-    expect((await runtime.execute({ kind: 'assert', source, operator: 'exists', expected: false }, identity)).error?.code).toBe(
+    const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
+    expect((await runtime.run({ kind: 'assert', source, operator: 'exists', expected: false }, identity)).error?.code).toBe(
         'RALLAR_BLACK_BOX_ASSERT_FAILED'
     );
     const receipt = (await computeResultCaptureReceipt(captured, identity))!;
     expect((await runtime.releaseResults({ ...identity, requestId: 'prefixed', receipts: [receipt] })).status).toBe('released');
-    expect((await runtime.execute({ kind: 'assert', source, operator: 'exists', expected: false }, identity)).error?.code).toBe(
+    expect((await runtime.run({ kind: 'assert', source, operator: 'exists', expected: false }, identity)).error?.code).toBe(
         'RALLAR_BLACK_BOX_RESULT_RELEASED'
     );
 });
@@ -451,13 +451,13 @@ it.each(['resultCache.$.captured.value', 'resultCache.payload.captured.value', '
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: ['one'] } : undefined
         });
-        const captured = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+        const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
         runtime.recordEvent({ kind: 'message', topic: 'application', payload: { values: ['one'] } });
         const command = { kind: 'assert', source: 'events.1.payload.values', operator: 'sameUniqueStringSet', comparisonSource } as const;
-        expect((await runtime.execute(command, identity)).ok).toBe(true);
+        expect((await runtime.run(command, identity)).ok).toBe(true);
         const receipt = (await computeResultCaptureReceipt(captured, identity))!;
         expect((await runtime.releaseResults({ ...identity, requestId: 'comparison-prefix', receipts: [receipt] })).status).toBe('released');
-        expect((await runtime.execute(command, identity)).error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
+        expect((await runtime.run(command, identity)).error?.code).toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
     }
 );
 
@@ -474,10 +474,10 @@ it.each([
         const runtime = createDefaultRallarBlackBoxTestRuntime({
             commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: { answer: 'kept' } } : undefined
         });
-        const captured = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+        const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
         const receipt = (await computeResultCaptureReceipt(captured, identity))!;
         expect((await runtime.releaseResults({ ...identity, requestId: 'wait-payload', receipts: [receipt] })).status).toBe('released');
-        const waited = await runtime.execute({
+        const waited = await runtime.run({
             kind: 'wait',
             commandId: 'query',
             timeoutMs: 0,
@@ -492,7 +492,7 @@ it('preserves event presence, release metadata, actual application matches and r
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandExecutor: (command) => command.kind === 'health' ? { status: 'ok', value: { answer: 'kept' } } : undefined
     });
-    const captured = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+    const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
     const capturedAt = runtime.state().events[0].atEpochMs;
     const receipt = (await computeResultCaptureReceipt(captured, identity))!;
     expect((await runtime.releaseResults({ ...identity, requestId: 'wait-metadata', receipts: [receipt] })).status).toBe('released');
@@ -505,14 +505,14 @@ it('preserves event presence, release metadata, actual application matches and r
             { payloadPath: 'capture.absent', exists: false }
         ]
     ) {
-        expect((await runtime.execute({ kind: 'wait', timeoutMs: 0, match: { kind: 'result', commandId: 'captured', ...query } }, identity)).ok).toBe(true);
+        expect((await runtime.run({ kind: 'wait', timeoutMs: 0, match: { kind: 'result', commandId: 'captured', ...query } }, identity)).ok).toBe(true);
     }
     runtime.recordEvent({ kind: 'message', topic: 'application', payload: { value: 'known' } });
-    expect((await runtime.execute({ kind: 'wait', timeoutMs: 0, match: { payloadPath: 'value', equals: 'known' } }, identity)).ok).toBe(true);
+    expect((await runtime.run({ kind: 'wait', timeoutMs: 0, match: { payloadPath: 'value', equals: 'known' } }, identity)).ok).toBe(true);
     const marker = runtime.state().events[0].payload;
     runtime.recordEvent({ kind: 'result', topic: 'rallar.bb.command.result', commandId: 'application', payload: marker });
     expect(
-        (await runtime.execute(
+        (await runtime.run(
             { kind: 'wait', timeoutMs: 0, match: { kind: 'result', commandId: 'application', payloadPath: 'value', exists: false } },
             identity
         )).ok
@@ -529,7 +529,7 @@ it('preserves event presence, release metadata, actual application matches and r
         ]
     ) {
         expect(
-            (await runtime.execute({
+            (await runtime.run({
                 kind: 'wait',
                 timeoutMs: 0,
                 absent: true,
@@ -538,16 +538,16 @@ it('preserves event presence, release metadata, actual application matches and r
         )
             .toBe(true);
     }
-    expect((await runtime.execute({ kind: 'wait', timeoutMs: 0, absent: true, match: { payloadPath: 'value.answer', exists: true } }, identity)).error?.code)
+    expect((await runtime.run({ kind: 'wait', timeoutMs: 0, absent: true, match: { payloadPath: 'value.answer', exists: true } }, identity)).error?.code)
         .toBe('RALLAR_BLACK_BOX_RESULT_RELEASED');
 });
 
 it('defers release while a wait owns a future event window and admits release only after it settles', async () => {
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const captured = await runtime.execute({ kind: 'health', commandId: 'captured' }, identity);
+    const captured = await runtime.run({ kind: 'health', commandId: 'captured' }, identity);
     const receipt = (await computeResultCaptureReceipt(captured, identity))!;
     const request = { ...identity, requestId: 'pending-wait', receipts: [receipt] };
-    const pending = runtime.execute({
+    const pending = runtime.run({
         kind: 'wait',
         commandId: 'future',
         timeoutMs: 1_000,
@@ -558,7 +558,7 @@ it('defers release while a wait owns a future event window and admits release on
     runtime.recordEvent({ kind: 'message', topic: 'future', payload: { value: 'known' } });
     expect((await pending).ok).toBe(true);
     expect((await runtime.releaseResults(request)).status).toBe('released');
-    const after = await runtime.execute({
+    const after = await runtime.run({
         kind: 'wait',
         timeoutMs: 0,
         match: { kind: 'result', commandId: 'captured', payloadPath: 'value', exists: false }

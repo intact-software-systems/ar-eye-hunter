@@ -379,8 +379,8 @@ class RallarBlackBoxRuntimeStore {
         config: RallarBlackBoxTestConfig,
         runNumber: number
     ): Promise<Either<string, RallarBlackBoxTestConfig>> {
-        await this.runtime.execute({ kind: 'reset', commandId: `reset-control-${runNumber}` });
-        await this.runtime.execute({ kind: 'configure', commandId: `configure-control-${runNumber}`, config });
+        await this.runtime.run({ kind: 'reset', commandId: `reset-control-${runNumber}` });
+        await this.runtime.run({ kind: 'configure', commandId: `configure-control-${runNumber}`, config });
         return recordValidatedProviderConfig(this.runtime, config);
     }
 
@@ -437,7 +437,7 @@ class RallarBlackBoxRuntimeStore {
         this.emit();
 
         try {
-            const result = await this.runtime.execute({
+            const result = await this.runtime.run({
                 kind: 'recipe.run',
                 commandId: `recipe-run-local-${runNumber}`,
                 ...(rtcCaptureMode === undefined ? {} : { rtcCaptureMode })
@@ -514,7 +514,7 @@ class RallarBlackBoxRuntimeStore {
         try {
             let failed: RallarBlackBoxTestResult | undefined;
             for (const command of commands) {
-                const result = await this.runtime.execute(command);
+                const result = await this.runtime.run(command);
                 if (!result.ok && !failed) {
                     failed = result;
                 }
@@ -551,7 +551,7 @@ class RallarBlackBoxRuntimeStore {
         };
         this.emit();
 
-        const result = await this.runtime.execute({
+        const result = await this.runtime.run({
             kind: 'recipe.cancel',
             commandId: `recipe-cancel-local-${this.runSequence++}`,
             reason: 'cancelled from local workbench'
@@ -604,7 +604,7 @@ class RallarBlackBoxRuntimeStore {
         };
         this.emit();
 
-        await this.runtime.execute({
+        await this.runtime.run({
             kind: 'reset',
             commandId: `reset-local-${runNumber}`
         });
@@ -642,7 +642,7 @@ class RallarBlackBoxRuntimeStore {
             },
             fleet: toRallarBlackBoxFleetConfig(this.bootstrapConfig)
         };
-        await this.runtime.execute({
+        await this.runtime.run({
             kind: 'configure',
             commandId: `configure-local-${runNumber}`,
             config
@@ -665,7 +665,7 @@ class RallarBlackBoxRuntimeStore {
         };
         this.emit();
 
-        const result = await this.runtime.execute({
+        const result = await this.runtime.run({
             kind: 'recipe.load',
             commandId: `recipe-load-local-${loadNumber}`,
             recipe

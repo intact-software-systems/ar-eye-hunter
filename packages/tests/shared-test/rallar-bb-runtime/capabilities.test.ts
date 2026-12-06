@@ -76,7 +76,7 @@ describe('rallar-bb runtime capabilities', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-browser',
             config: {
@@ -89,12 +89,12 @@ describe('rallar-bb runtime capabilities', () => {
                 }
             }
         });
-        const connectResult = await runtime.execute({
+        const connectResult = await runtime.run({
             kind: 'rtc.connect',
             commandId: 'connect-browser',
             connection: 'aliceRtc'
         });
-        const sendResult = await runtime.execute({
+        const sendResult = await runtime.run({
             kind: 'rtc.send',
             commandId: 'send-browser',
             connection: 'aliceRtc',
@@ -115,11 +115,11 @@ describe('rallar-bb runtime capabilities', () => {
                 text: 'from browser'
             }
         });
-        const healthResult = await runtime.execute({
+        const healthResult = await runtime.run({
             kind: 'health',
             commandId: 'health-browser'
         });
-        const closeResult = await runtime.execute({
+        const closeResult = await runtime.run({
             kind: 'close',
             commandId: 'close-browser'
         });
@@ -205,7 +205,7 @@ describe('rallar-bb runtime capabilities', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-crdt',
             config: {
@@ -218,7 +218,7 @@ describe('rallar-bb runtime capabilities', () => {
                 }
             }
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'crdt.open',
             commandId: 'open-crdt',
             handle: 'doc',
@@ -226,7 +226,7 @@ describe('rallar-bb runtime capabilities', () => {
             transport: 'ws',
             durableCatchUp: 'http'
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'crdt.apply',
             commandId: 'apply-crdt',
             handle: 'doc',
@@ -241,10 +241,10 @@ describe('rallar-bb runtime capabilities', () => {
                 ]
             }
         });
-        await runtime.execute({ kind: 'crdt.read', commandId: 'read-crdt', handle: 'doc' });
-        await runtime.execute({ kind: 'crdt.sync', commandId: 'sync-crdt', handle: 'doc', transport: 'ws' });
-        await runtime.execute({ kind: 'crdt.health', commandId: 'health-crdt', handle: 'doc' });
-        await runtime.execute({
+        await runtime.run({ kind: 'crdt.read', commandId: 'read-crdt', handle: 'doc' });
+        await runtime.run({ kind: 'crdt.sync', commandId: 'sync-crdt', handle: 'doc', transport: 'ws' });
+        await runtime.run({ kind: 'crdt.health', commandId: 'health-crdt', handle: 'doc' });
+        await runtime.run({
             kind: 'crdt.wait',
             commandId: 'wait-crdt',
             handle: 'doc',
@@ -269,7 +269,7 @@ describe('rallar-bb runtime capabilities', () => {
                 }
             ]
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'crdt.undo',
             commandId: 'undo-crdt',
             handle: 'doc',
@@ -282,7 +282,7 @@ describe('rallar-bb runtime capabilities', () => {
                 }
             ]
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'crdt.redo',
             commandId: 'redo-crdt',
             handle: 'doc',
@@ -295,8 +295,8 @@ describe('rallar-bb runtime capabilities', () => {
                 }
             ]
         });
-        await runtime.execute({ kind: 'crdt.close', commandId: 'close-crdt', handle: 'doc' });
-        await runtime.execute({ kind: 'crdt.destroy', commandId: 'destroy-crdt', handle: 'doc' });
+        await runtime.run({ kind: 'crdt.close', commandId: 'close-crdt', handle: 'doc' });
+        await runtime.run({ kind: 'crdt.destroy', commandId: 'destroy-crdt', handle: 'doc' });
 
         expect(calls.map((call) => call.name)).toEqual([
             'open',
@@ -369,7 +369,7 @@ describe('rallar-bb runtime capabilities', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-director',
             config: {
@@ -385,17 +385,17 @@ describe('rallar-bb runtime capabilities', () => {
                 }
             }
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'director.appoint',
             commandId: 'appoint-director',
             heartbeatTtlMs: 1_200
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'director.status',
             commandId: 'status-director',
             refresh: true
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'director.relay.start',
             commandId: 'start-director',
             handle: 'relay-1',
@@ -405,7 +405,7 @@ describe('rallar-bb runtime capabilities', () => {
             heartbeatIntervalMs: 300,
             snapshotIntervalMs: 500
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'director.intent',
             commandId: 'intent-director',
             handle: 'relay-1',
@@ -413,7 +413,7 @@ describe('rallar-bb runtime capabilities', () => {
                 intentId: 'intent-1'
             }
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'director.sync.request',
             commandId: 'sync-director',
             handle: 'relay-1',
@@ -421,12 +421,12 @@ describe('rallar-bb runtime capabilities', () => {
                 reason: 'unit-test'
             }
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'director.relay.stop',
             commandId: 'stop-director',
             handle: 'relay-1'
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'director.resign',
             commandId: 'resign-director'
         });
@@ -476,7 +476,7 @@ describe('rallar-bb runtime capabilities', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'crdt.read',
             commandId: 'read-crdt-unsupported',
             handle: 'missing'
@@ -502,7 +502,7 @@ describe('rallar-bb runtime capabilities', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'director.status',
             commandId: 'director-status-unsupported',
             roomId: 'room-1'
@@ -533,7 +533,7 @@ describe('rallar-bb runtime capabilities', () => {
         });
 
         const startedAtEpochMs = Date.now();
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.send',
             commandId: 'delayed-send',
             metadata: {
@@ -568,7 +568,7 @@ describe('rallar-bb runtime capabilities', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.stream',
             commandId: 'stream-position',
             connection: 'rtc',
@@ -624,7 +624,7 @@ describe('rallar-bb runtime capabilities', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.stream',
             commandId: 'stream-saturated',
             count: 5,
@@ -675,7 +675,7 @@ describe('rallar-bb runtime capabilities', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'rtc.stream',
             commandId: 'stream-sampled',
             count: 6,
@@ -724,14 +724,14 @@ describe('rallar-bb runtime capabilities', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-http',
             config: {
                 apiBaseUrl: 'https://api.example.test/root/'
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'http.request',
             commandId: 'http-1',
             request: {
@@ -820,9 +820,9 @@ it('capture dependency fix1 consumes explicit browser session, request ID, clock
     };
     const runtime = createRallarBlackBoxBrowserTestRuntime(input);
     try {
-        const configured = await runtime.execute({ kind: 'configure', config: { apiBaseUrl: 'https://api.example.test' } });
+        const configured = await runtime.run({ kind: 'configure', config: { apiBaseUrl: 'https://api.example.test' } });
         expect(configured.commandId).toMatch(/^owned-command-/);
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'ws.open',
             metadata: { localDelayMs: 7 },
             url: '{config.wsBaseUrl}/api/ws/{auth.sessionId}?ticket={auth.wsTicket}'
@@ -836,7 +836,7 @@ it('capture dependency fix1 consumes explicit browser session, request ID, clock
         expect(runtime.rtcCaptureSupport).toBeUndefined();
     }
     finally {
-        await runtime.execute({ kind: 'close' });
+        await runtime.run({ kind: 'close' });
     }
 });
 
@@ -861,7 +861,7 @@ it('capture dependency fix1 keeps explicit unavailable fetch unavailable despite
     };
     try {
         const runtime = createRallarBlackBoxBrowserTestRuntime(input);
-        const result = await runtime.execute({ kind: 'http.request', request: { url: 'https://api.example.test/health' } });
+        const result = await runtime.run({ kind: 'http.request', request: { url: 'https://api.example.test/health' } });
         expect(ambientFetch).not.toHaveBeenCalled();
         expect(result.ok).toBe(false);
         expect(result.error?.message).toContain('fetch is not available');

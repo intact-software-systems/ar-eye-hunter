@@ -349,7 +349,7 @@ describe('rallar provider parity helpers', () => {
 
     it('forwards only text actors and rooms and a finite minimum snapshot version, reading past null request fields', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const runtimeCommands = vi.spyOn(runtime, 'execute');
+        const runtimeCommands = vi.spyOn(runtime, 'run');
         const requests = [
             {
                 name: 'alice',

@@ -162,7 +162,7 @@ export interface SerializedControllerExecution {
     readonly wire: string;
 }
 
-export async function executeSerializedControllerCommand(
+export async function runSerializedControllerCommand(
     runtime: RallarBlackBoxBrowserTestRuntime,
     dispatch: ControlCommandEnvelope
 ): Promise<SerializedControllerExecution> {
@@ -173,7 +173,7 @@ export async function executeSerializedControllerCommand(
     if (!decoded.ok) {
         throw new Error(decoded.error);
     }
-    const result = await runtime.execute({ ...decoded.envelope.command, commandId: decoded.envelope.commandId });
+    const result = await runtime.run({ ...decoded.envelope.command, commandId: decoded.envelope.commandId });
     const wire = JSON.stringify({
         kind: 'result',
         protocolVersion: 1,
@@ -209,7 +209,7 @@ export function readSocketResult(socket: SimulatedWebSocket, commandId: string):
     return undefined;
 }
 
-export async function executeSocketCommand(socket: SimulatedWebSocket, dispatch: ControlCommandEnvelope): Promise<ControlResultEnvelope> {
+export async function runSocketCommand(socket: SimulatedWebSocket, dispatch: ControlCommandEnvelope): Promise<ControlResultEnvelope> {
     await socket.receive(JSON.stringify(dispatch));
     await vi.waitFor(() => expect(readSocketResult(socket, dispatch.commandId)).toBeDefined());
     const result = readSocketResult(socket, dispatch.commandId);

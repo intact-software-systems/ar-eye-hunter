@@ -112,7 +112,7 @@ test('distributed HTTP admission retains explicit Off through actual results and
                     try {
                         const decoded = parseControlServerMessage(event.data, { runId: 'api-capture-control', agentId: 'agent-a' });
                         assert(decoded.ok);
-                        const result = await runtime.execute({ ...decoded.envelope.command, commandId: decoded.envelope.commandId });
+                        const result = await runtime.run({ ...decoded.envelope.command, commandId: decoded.envelope.commandId });
                         expect(result.ok).toEqual(true);
                         agentSocket.send(JSON.stringify({
                             kind: 'result',

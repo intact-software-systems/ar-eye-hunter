@@ -69,7 +69,7 @@ describe('rallar-bb runtime loop epoch placeholder', () => {
             now += SEND_DURATION_MS;
         });
 
-        const result = await runtime.execute(STAMPED_SEND_LOOP);
+        const result = await runtime.run(STAMPED_SEND_LOOP);
 
         expect(result.ok).toBe(true);
         expect(sentCommands.map((command) => command.send)).toEqual([
@@ -84,7 +84,7 @@ describe('rallar-bb runtime loop epoch placeholder', () => {
         // Every read moves this clock, so a stamp and an elapsed time taken from two reads would disagree.
         const { runtime, sentCommands } = createCapturingRuntime(() => now++, () => undefined);
 
-        const result = await runtime.execute(STAMPED_SEND_LOOP);
+        const result = await runtime.run(STAMPED_SEND_LOOP);
 
         expect(result.ok).toBe(true);
         expect(sentCommands).toHaveLength(3);

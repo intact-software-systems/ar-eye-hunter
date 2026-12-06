@@ -31,7 +31,7 @@ import { createDeterministicRuntime } from './rallar-bb-runtime/create-determini
 describe('runtime construction', () => {
     it('constructs a default runtime through the public entry', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const result = await runtime.execute({ kind: 'health' });
+        const result = await runtime.run({ kind: 'health' });
         expect(result.ok).toBe(true);
     });
 
@@ -40,7 +40,7 @@ describe('runtime construction', () => {
         const b = createDefaultRallarBlackBoxTestRuntime();
         a.recordEvent({ kind: 'event', topic: 'construction.first' });
         const firstA = a.state().events[0];
-        const healthA = await a.execute({ kind: 'health' });
+        const healthA = await a.run({ kind: 'health' });
         b.recordEvent({ kind: 'event', topic: 'construction.first' });
         const firstB = b.state().events[0];
         expect(firstA.eventId).toBe('event-1');
@@ -77,14 +77,14 @@ describe('runtime construction', () => {
             const ids = createDefaultRallarBlackBoxTestRuntime({ idFactory: (prefix) => `${prefix}-supplied` });
             ids.recordEvent({ kind: 'event', topic: 'ids' });
             expect(ids.state().events[0]).toMatchObject({ eventId: 'event-supplied', atEpochMs: 2_000 });
-            expect((await ids.execute({ kind: 'health' })).commandId).toBe('command-supplied');
+            expect((await ids.run({ kind: 'health' })).commandId).toBe('command-supplied');
             const sleptMs: number[] = [];
             const sleeper = createDefaultRallarBlackBoxTestRuntime({
                 sleep: async (ms) => {
                     sleptMs.push(ms);
                 }
             });
-            const loop = await sleeper.execute({ kind: 'loop', count: 2, intervalMs: 10, commands: [{ kind: 'health' }] });
+            const loop = await sleeper.run({ kind: 'loop', count: 2, intervalMs: 10, commands: [{ kind: 'health' }] });
             expect(sleptMs).toEqual([10]);
             expect(loop).toMatchObject({ ok: true, value: { iterations: 2, passed: 2 } });
             expect(sleeper.state().events[0].atEpochMs).toBe(2_000);
@@ -148,14 +148,14 @@ describe('runtime construction', () => {
         input.readCongestionCounters = async () => ({ dropped: 99, deferred: 99, handedOver: 99, rateLimited: 0, circuitOpen: 0, queuedBytesHighWater: 0 });
         runtime.recordEvent({ kind: 'event', topic: 'snapshot' });
         expect(runtime.state().events[0]).toMatchObject({ atEpochMs: 1_000, eventId: expect.stringMatching(/^event-initial-/) });
-        expect((await runtime.execute({ kind: 'health' })).commandId).toMatch(/^command-initial-/);
-        const loop = await runtime.execute({ kind: 'loop', commandId: 'loop', count: 2, intervalMs: 10, commands: [{ kind: 'health' }] });
+        expect((await runtime.run({ kind: 'health' })).commandId).toMatch(/^command-initial-/);
+        const loop = await runtime.run({ kind: 'loop', commandId: 'loop', count: 2, intervalMs: 10, commands: [{ kind: 'health' }] });
         expect(loop).toMatchObject({ ok: true, value: { iterations: 2, passed: 2 } });
         expect(sleptMs).toEqual([10]);
-        expect((await runtime.execute({ kind: 'rtc.send', commandId: 'send', send: {} })).value).toEqual({ owner: 'initial' });
-        const stats = await runtime.execute({ kind: 'stats', commandId: 'stats' });
+        expect((await runtime.run({ kind: 'rtc.send', commandId: 'send', send: {} })).value).toEqual({ owner: 'initial' });
+        const stats = await runtime.run({ kind: 'stats', commandId: 'stats' });
         expect(stats.value).toMatchObject({ rallar: { alm: initialLedger, congestion: initialCongestion } });
-        await runtime.execute({ kind: 'recipe.cancel', commandId: 'cleanup' });
+        await runtime.run({ kind: 'recipe.cancel', commandId: 'cleanup' });
         expect(resources).toEqual(['initial']);
     });
 
@@ -165,7 +165,7 @@ describe('runtime construction', () => {
     ])('keeps absent optional capabilities absent: $name', async ({ create }) => {
         let sequence = 1;
         const runtime = create({ eventHistory: { mode: 'full' }, now: () => 1_000, sleep: sleepWithAbort, idFactory: (prefix) => `${prefix}-${sequence++}` });
-        const stats = await runtime.execute({ kind: 'stats' });
+        const stats = await runtime.run({ kind: 'stats' });
         expect(stats.ok).toBe(true);
         expect(stats.value).not.toHaveProperty('rallar.alm');
         expect(stats.value).not.toHaveProperty('rallar.congestion');
@@ -176,7 +176,7 @@ describe('runtime construction', () => {
         vi.setSystemTime(1_000);
         try {
             const runtime = createDefaultRallarBlackBoxTestRuntime();
-            const pending = runtime.execute({ kind: 'loop', count: 2, intervalMs: 10, commands: [{ kind: 'health' }] });
+            const pending = runtime.run({ kind: 'loop', count: 2, intervalMs: 10, commands: [{ kind: 'health' }] });
             try {
                 await vi.advanceTimersByTimeAsync(0);
                 expect(runtime.state().commandHistory.filter((result) => result.kind === 'health')).toHaveLength(1);
@@ -184,7 +184,7 @@ describe('runtime construction', () => {
                 await vi.advanceTimersByTimeAsync(9);
                 expect(runtime.state().commandHistory.filter((result) => result.kind === 'health')).toHaveLength(1);
                 if (settlement === 'cancel') {
-                    await runtime.execute({ kind: 'recipe.cancel' });
+                    await runtime.run({ kind: 'recipe.cancel' });
                     expect((await pending).status).toBe('cancelled');
                 }
                 else {
@@ -194,7 +194,7 @@ describe('runtime construction', () => {
                 expect(vi.getTimerCount()).toBe(0);
             }
             finally {
-                await runtime.execute({ kind: 'recipe.cancel' });
+                await runtime.run({ kind: 'recipe.cancel' });
                 await pending;
             }
         }
@@ -323,7 +323,7 @@ describe('rallar-bb runtime core', () => {
     it('configures the runtime and exposes UI selectors with redacted config', async () => {
         const runtime = createDeterministicRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'configure',
             commandId: 'configure-1',
             config: {
@@ -375,9 +375,9 @@ describe('rallar-bb runtime core', () => {
             }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
-            commandId: 'configure-raw-executor-config',
+            commandId: 'configure-raw-runner-config',
             config: {
                 rallar: {
                     username: 'alice',
@@ -385,9 +385,9 @@ describe('rallar-bb runtime core', () => {
                 }
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'health',
-            commandId: 'health-raw-executor-config'
+            commandId: 'health-raw-runner-config'
         });
 
         expect(capturedPassword).toBe('secret');
@@ -403,7 +403,7 @@ describe('rallar-bb runtime core', () => {
     it('uses configured redaction rules for later runtime events', async () => {
         const runtime = createDeterministicRuntime();
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-redaction',
             config: {
@@ -412,7 +412,7 @@ describe('rallar-bb runtime core', () => {
                 }
             }
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'rtc.send',
             commandId: 'send-secret',
             send: {
@@ -473,12 +473,12 @@ describe('rallar-bb runtime core', () => {
             ]
         };
 
-        const loadResult = await runtime.execute({
+        const loadResult = await runtime.run({
             kind: 'recipe.load',
             commandId: 'load-1',
             recipe
         });
-        const runResult = await runtime.execute({
+        const runResult = await runtime.run({
             kind: 'recipe.run',
             commandId: 'run-1'
         });
@@ -496,7 +496,7 @@ describe('rallar-bb runtime core', () => {
     it('records validation failures for invalid recipes', async () => {
         const runtime = createDeterministicRuntime();
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.load',
             commandId: 'load-invalid',
             recipe: {
@@ -521,8 +521,8 @@ describe('rallar-bb runtime core', () => {
             commandId: 'health-1'
         };
 
-        const first = await runtime.execute(command);
-        const second = await runtime.execute(command);
+        const first = await runtime.run(command);
+        const second = await runtime.run(command);
 
         expect(first.ok).toBe(true);
         expect(second.ok).toBe(true);
@@ -573,12 +573,12 @@ describe('rallar-bb runtime core', () => {
             ]
         };
 
-        const first = await runtime.execute({
+        const first = await runtime.run({
             kind: 'recipe.run',
             commandId: 'run-repeatable-1',
             recipe
         });
-        const second = await runtime.execute({
+        const second = await runtime.run({
             kind: 'recipe.run',
             commandId: 'run-repeatable-2',
             recipe
@@ -608,7 +608,7 @@ describe('rallar-bb runtime core', () => {
 
         const parsedCommand: RallarBlackBoxTestJsonValue = JSON.parse(JSON.stringify(command));
         expect(validateRallarBlackBoxTestCommand(parsedCommand)).toEqual({ ok: true });
-        const result = await runtime.execute(parsedCommand as RallarBlackBoxTestCommand);
+        const result = await runtime.run(parsedCommand as RallarBlackBoxTestCommand);
         const parsedResult = JSON.parse(JSON.stringify(result));
 
         expect(parsedResult).toEqual(result);

@@ -42,7 +42,7 @@ it.each([
     }
     // Execute the authored receiver evidence, excluding only external connection setup and final stats.
     const commands = scenario.receiver.commands.filter((command) => command.kind === 'wait' || command.kind === 'messages.received');
-    const result = runtime.execute({ kind: 'recipe.run', recipe: { ...scenario.receiver, commands } });
+    const result = runtime.run({ kind: 'recipe.run', recipe: { ...scenario.receiver, commands } });
     await vi.runAllTimersAsync();
     expect((await result).ok, JSON.stringify(runtime.state().failures)).toBe(passes);
 });
@@ -77,7 +77,7 @@ it.each([
     const figuresIndex = scenario.sender.commands.findIndex((command, index) => index > burstIndex && command.kind === 'stats');
     expect(figuresIndex).toBeGreaterThan(burstIndex);
     const commands = scenario.sender.commands.slice(burstIndex + 1, figuresIndex);
-    const result = runtime.execute({ kind: 'recipe.run', recipe: { ...scenario.sender, commands } });
+    const result = runtime.run({ kind: 'recipe.run', recipe: { ...scenario.sender, commands } });
     await vi.runAllTimersAsync();
     expect((await result).ok).toBe(passes);
 });

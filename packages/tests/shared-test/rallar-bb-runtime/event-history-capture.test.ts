@@ -102,8 +102,8 @@ describe('black-box recent history capture', () => {
             }
             expect(runtime.state().eventHistory.capture).toMatchObject({ status: 'gap', reason: 'unsent-events-evicted' });
             connect(client, socket);
-            await runtime.execute({ kind: 'reset', commandId: 'reset' });
-            const health = await runtime.execute({ kind: 'health', commandId: 'health' });
+            await runtime.run({ kind: 'reset', commandId: 'reset' });
+            const health = await runtime.run({ kind: 'health', commandId: 'health' });
             expect(health.value).toMatchObject({ eventHistory: { capture: { status: 'gap', reason: 'unsent-events-evicted' } } });
             connect(client, socket, 'fresh-run');
             expect(runtime.state().eventHistory.capture).toMatchObject({ status: 'continuous', identity: { runId: 'fresh-run' } });

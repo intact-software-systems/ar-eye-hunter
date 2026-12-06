@@ -19,7 +19,7 @@ import {
     toControlServiceInput,
     toRegisterEnvelope
 } from './support/control-service-test-fixtures.ts';
-import { executeControlRuntimeCommand } from './support/execute-control-runtime-command.ts';
+import { runControlRuntimeCommand } from './support/run-control-runtime-command.ts';
 import { takeAgentDispatchableCommands } from './support/take-agent-dispatchable-commands.ts';
 
 const PAIR = {
@@ -128,7 +128,7 @@ function toRootEnvelope(role: 'sender' | 'receiver', recipe: RallarBlackBoxTestR
 }
 
 async function runSegment(service: RallarBlackBoxControlService, runtime: RallarBlackBoxTestRuntime, command: ControlCommandEnvelope): Promise<void> {
-    const result = await executeControlRuntimeCommand(runtime, command);
+    const result = await runControlRuntimeCommand(runtime, command);
     expect(result.ok).toEqual(true);
     expect(
         service.receiveClientEnvelope({
@@ -206,14 +206,14 @@ for (const bounds of [1, 1_000]) {
                 entered.resolve();
             }
         });
-        const pending = executeControlRuntimeCommand(runtime, absence);
+        const pending = runControlRuntimeCommand(runtime, absence);
         await entered.promise;
         try {
             assertRight(service.enqueueCommand({ runId: 'run-1', agentId: 'sender', commandId: 'stop-pair', command: { kind: 'recipe.cancel' } }));
             const [cleanup] = takeAgentDispatchableCommands(service, 'run-1', 'receiver');
             assert(cleanup.command.kind === 'recipe.cancel');
             expect(cleanup.command.targetCommandId).toEqual(absence.commandId);
-            const cancellation = await executeControlRuntimeCommand(runtime, cleanup);
+            const cancellation = await runControlRuntimeCommand(runtime, cleanup);
             expect(cancellation.value).toEqual({ cancelRequested: true, reason: 'Paired reload stopped.', targetCommandId: absence.commandId });
             expect((await pending).status).toEqual('cancelled');
             expect(
@@ -242,7 +242,7 @@ for (const bounds of [1, 1_000]) {
             }
         }
         finally {
-            await runtime.execute({ kind: 'recipe.cancel' });
+            await runtime.run({ kind: 'recipe.cancel' });
             await pending;
             unsubscribe();
         }
@@ -340,7 +340,7 @@ test('only the exact complete receiver absence result unlocks sender reload', as
     await runSegment(service, runtime, takeAgentDispatchableCommands(service, 'run-1', 'receiver')[0]);
     await runSegment(service, runtime, takeAgentDispatchableCommands(service, 'run-1', 'sender')[0]);
     const [absence] = takeAgentDispatchableCommands(service, 'run-1', 'receiver');
-    const result = await executeControlRuntimeCommand(runtime, absence);
+    const result = await runControlRuntimeCommand(runtime, absence);
     expect(result.ok).toEqual(true);
     const actual = {
         kind: 'result' as const,
@@ -403,12 +403,12 @@ for (const restrictedBy of ['allowlist', 'rate'] as const) {
                 entered.resolve();
             }
         });
-        const running = executeControlRuntimeCommand(senderRuntime, prefix);
+        const running = runControlRuntimeCommand(senderRuntime, prefix);
         await entered.promise;
         try {
             receiverRuntime.recordEvent({ kind: 'event', topic: 'unexpected' });
             const [ready] = takeAgentDispatchableCommands(service, 'run-1', 'receiver');
-            const failure = await executeControlRuntimeCommand(receiverRuntime, ready);
+            const failure = await runControlRuntimeCommand(receiverRuntime, ready);
             expect(failure.ok).toEqual(false);
             expect(
                 service.receiveClientEnvelope({
@@ -431,7 +431,7 @@ for (const restrictedBy of ['allowlist', 'rate'] as const) {
             expect(senderRuntime.state().status).toEqual('running');
         }
         finally {
-            await senderRuntime.execute({ kind: 'recipe.cancel' });
+            await senderRuntime.run({ kind: 'recipe.cancel' });
             expect((await running).status).toEqual('cancelled');
             unsubscribe();
         }
@@ -451,7 +451,7 @@ test('failed actual receiver absence closes the successful sender prefix instead
     await runSegment(service, senderRuntime, prefix);
     const [absence] = takeAgentDispatchableCommands(service, 'run-1', 'receiver');
     receiverRuntime.recordEvent({ kind: 'event', topic: 'original' });
-    const failure = await executeControlRuntimeCommand(receiverRuntime, absence);
+    const failure = await runControlRuntimeCommand(receiverRuntime, absence);
     expect(failure.ok).toEqual(false);
     expect(
         service.receiveClientEnvelope({
@@ -467,7 +467,7 @@ test('failed actual receiver absence closes the successful sender prefix instead
     const [cleanup] = takeAgentDispatchableCommands(service, 'run-1', 'sender');
     assert(cleanup.command.kind === 'close');
     expect(cleanup.command.targetCommandId).toEqual(prefix.commandId);
-    const closed = await executeControlRuntimeCommand(senderRuntime, cleanup);
+    const closed = await runControlRuntimeCommand(senderRuntime, cleanup);
     expect(closed.value).toEqual({ closed: true });
     expect(
         service.receiveClientEnvelope({
@@ -505,7 +505,7 @@ test('actual finish between cancel queue and execution permits exactly one guard
             entered.resolve();
         }
     });
-    const running = executeControlRuntimeCommand(runtime, prefix);
+    const running = runControlRuntimeCommand(runtime, prefix);
     await entered.promise;
     try {
         assertRight(service.enqueueCommand({ runId: 'run-1', agentId: 'receiver', commandId: 'stop', command: { kind: 'recipe.cancel' } }));
@@ -525,7 +525,7 @@ test('actual finish between cancel queue and execution permits exactly one guard
                 result: finished
             }).accepted
         ).toEqual(false);
-        const refused = await executeControlRuntimeCommand(runtime, cancellation);
+        const refused = await runControlRuntimeCommand(runtime, cancellation);
         expect(refused.value).toEqual({ cancelRequested: false, targetCommandId: prefix.commandId, reason: 'target-not-exclusively-active' });
         const refusal = {
             kind: 'result' as const,
@@ -545,7 +545,7 @@ test('actual finish between cancel queue and execution permits exactly one guard
         expect(close.command.targetCommandId).toEqual(prefix.commandId);
         expect(close.deadlineEpochMs).toEqual(cancellation.deadlineEpochMs);
         expect(service.receiveClientEnvelope(refusal).accepted).toEqual(false);
-        const closed = await executeControlRuntimeCommand(runtime, close);
+        const closed = await runControlRuntimeCommand(runtime, close);
         expect(closed.value).toEqual({ closed: true });
         expect(
             service.receiveClientEnvelope({
@@ -562,7 +562,7 @@ test('actual finish between cancel queue and execution permits exactly one guard
         expect(service.snapshotForPersistence({ commands: 1, results: 1 }).runs[0].results.length).toEqual(1);
     }
     finally {
-        await runtime.execute({ kind: 'recipe.cancel' });
+        await runtime.run({ kind: 'recipe.cancel' });
         await running;
         unsubscribe();
     }
@@ -659,7 +659,7 @@ test('a stale targeted external cancellation cannot terminalize the current pair
         })
     );
     const [cancel] = takeAgentDispatchableCommands(service, 'run-1', 'sender');
-    const refusal = await executeControlRuntimeCommand(runtime, cancel);
+    const refusal = await runControlRuntimeCommand(runtime, cancel);
     expect(refusal.value).toEqual({ cancelRequested: false, targetCommandId: 'old-unrelated-root', reason: 'target-not-exclusively-active' });
     service.receiveClientEnvelope({
         kind: 'result',

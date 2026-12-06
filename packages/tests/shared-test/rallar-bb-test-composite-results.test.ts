@@ -184,7 +184,7 @@ async function runNestedCompositeResult(): Promise<RallarBlackBoxTestResult> {
         commandExecutor: toSyntheticSendOutcome
     });
 
-    await runtime.execute({
+    await runtime.run({
         kind: 'configure',
         commandId: 'configure-redaction',
         config: {
@@ -201,7 +201,7 @@ async function runNestedCompositeResult(): Promise<RallarBlackBoxTestResult> {
         }
     });
 
-    return await runtime.execute(NESTED_COMPOSITE_COMMAND);
+    return await runtime.run(NESTED_COMPOSITE_COMMAND);
 }
 
 describe('rallar-bb-test composite result helpers', () => {
@@ -273,7 +273,7 @@ describe('rallar-bb-test composite result helpers', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'loop',
             commandId: 'fail-fast-loop',
             count: 3,

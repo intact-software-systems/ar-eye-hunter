@@ -116,7 +116,7 @@ async function readPollFailures({ commandExecutor, before, poll }: PollJudgement
     const runtime = createDefaultRallarBlackBoxTestRuntime({ commandExecutor });
     const attempt = toFirstAttempt(poll);
     for (const command of [...before, ...attempt.filter((child) => child.kind !== 'assert')]) {
-        expect((await runtime.execute(command)).status, command.commandId).toBe('ok');
+        expect((await runtime.run(command)).status, command.commandId).toBe('ok');
     }
     return attempt.flatMap((command) => {
         if (command.kind !== 'assert') {

@@ -103,7 +103,7 @@ function stableLayoutCommand() {
 describe('RTC layout stability before a measured send', () => {
     it('does not admit traffic when authority removes the ready layout without a planned-layout event', async () => {
         const fixture = createTransitionRuntime(undefined);
-        const result = await fixture.runtime.execute(stableLayoutCommand());
+        const result = await fixture.runtime.run(stableLayoutCommand());
 
         expect(result.status).toBe('failed');
         expect(fixture.observations.length).toBeGreaterThan(1);
@@ -111,7 +111,7 @@ describe('RTC layout stability before a measured send', () => {
 
     it('observes recovery and a complete quiet window on the replacement before admitting traffic', async () => {
         const fixture = createTransitionRuntime(12_000);
-        const result = await fixture.runtime.execute(stableLayoutCommand());
+        const result = await fixture.runtime.run(stableLayoutCommand());
 
         expect(result.status).toBe('ok');
         expect(fixture.now()).toBeGreaterThanOrEqual(15_500);
@@ -126,7 +126,7 @@ describe('a held reshape before a measured send', () => {
             now < releasedAtMs
                 ? { reading: 'held', readAtEpochMs: 10_000, wantedReasons: ['kind-change'], opensAtEpochMs: releasedAtMs }
                 : { reading: 'none', readAtEpochMs: now });
-        const result = await fixture.runtime.execute(stableLayoutCommand());
+        const result = await fixture.runtime.run(stableLayoutCommand());
 
         expect(result.status).toBe('ok');
         expect(fixture.now()).toBeGreaterThanOrEqual(releasedAtMs + 3_500);
@@ -142,7 +142,7 @@ describe('a held reshape before a measured send', () => {
             }
             return now < replacedAtMs ? { reading: 'layout-stale', readAtEpochMs: now } : { reading: 'none', readAtEpochMs: now };
         });
-        const result = await fixture.runtime.execute(stableLayoutCommand());
+        const result = await fixture.runtime.run(stableLayoutCommand());
 
         expect(result.status).toBe('ok');
         expect(fixture.now()).toBeGreaterThanOrEqual(replacedAtMs + 3_500);
@@ -155,7 +155,7 @@ describe('a held reshape before a measured send', () => {
             wantedReasons: ['leader-rooting'],
             opensAtEpochMs: 5_000
         }));
-        const result = await fixture.runtime.execute(stableLayoutCommand());
+        const result = await fixture.runtime.run(stableLayoutCommand());
 
         expect(result.status).toBe('failed');
         // It kept observing to its limit: the 10 s settle allowance and one hold of the upper bound.
@@ -169,7 +169,7 @@ describe('a held reshape before a measured send', () => {
             because: 'view-read-failed',
             message: 'Formation view read timed out'
         }));
-        const result = await fixture.runtime.execute(stableLayoutCommand());
+        const result = await fixture.runtime.run(stableLayoutCommand());
 
         expect(result.status).toBe('failed');
         expect(fixture.observations.at(-1)! - 10_000).toBeGreaterThanOrEqual(69_000);

@@ -7,12 +7,12 @@ import type {
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
 /** Execute actual selected ranges at the test agent boundary; these fixtures use matching Full replacement defaults. */
-export function executeControlRuntimeCommand(
+export function runControlRuntimeCommand(
     runtime: RallarBlackBoxTestRuntime,
     envelope: ControlCommandEnvelope
 ): Promise<RallarBlackBoxTestResult> {
     assert(envelope.agentId !== undefined);
-    return runtime.execute(
+    return runtime.run(
         {
             ...envelope.command,
             commandId: envelope.commandId,

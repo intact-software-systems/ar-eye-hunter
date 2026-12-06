@@ -51,7 +51,7 @@ describe('fresh browser recording selection', () => {
             if (!runtime) {
                 throw new Error('The control client must receive the constructed runtime.');
             }
-            const health = await runtime.execute({ kind: 'health', commandId: 'shared-health' });
+            const health = await runtime.run({ kind: 'health', commandId: 'shared-health' });
             expect(health).toMatchObject({
                 ok: true,
                 value: {

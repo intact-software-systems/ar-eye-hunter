@@ -329,7 +329,7 @@ async function configureAgentForServerCommands(
 ): Promise<string> {
     const commandId = `configure-server-${input.agent.prefix.toLowerCase()}-${input.suffix}`;
     const apiBaseUrl = readLiveRtcAgentApiUrls(runtime.apiBaseUrl)[input.agent.prefix];
-    await input.control.executeOk({
+    await input.control.runOk({
         runId: input.runId,
         agentId: input.agent.agentId,
         commandId,
@@ -375,7 +375,7 @@ async function runWebSocketOpenSendCloseMatrix(
         const sendCommandId = `ws-send-${agent.prefix.toLowerCase()}-${input.suffix}`;
         const closeCommandId = `ws-close-${agent.prefix.toLowerCase()}-${input.suffix}`;
         commandIds.push(openCommandId, sendCommandId, closeCommandId);
-        await input.control.executeOk({
+        await input.control.runOk({
             runId: input.runId,
             agentId: agent.agentId,
             commandId: openCommandId,
@@ -386,13 +386,13 @@ async function runWebSocketOpenSendCloseMatrix(
                 timeoutMs: WS_OPEN_TIMEOUT_MS
             }
         });
-        await input.control.executeOk({
+        await input.control.runOk({
             runId: input.runId,
             agentId: agent.agentId,
             commandId: sendCommandId,
             command: toWebSocketMatrixSendCommand(runtime, input, agent)
         });
-        await input.control.executeOk({
+        await input.control.runOk({
             runId: input.runId,
             agentId: agent.agentId,
             commandId: closeCommandId,
@@ -412,7 +412,7 @@ async function sendMatrixPayload(
     input: SendMatrixPayloadInput
 ): Promise<string> {
     const commandId = `send-${input.matrixId}`;
-    await input.control.executeOk({
+    await input.control.runOk({
         runId: input.runId,
         agentId: input.sender.agentId,
         commandId,
@@ -551,7 +551,7 @@ async function runNackProbe(
     try {
         await startNackWireObservation(input.agent);
         stage = 'send';
-        const result = await input.control.executeOk({
+        const result = await input.control.runOk({
             runId: input.runId,
             agentId: input.agent.agentId,
             commandId,
@@ -672,7 +672,7 @@ async function expectClosedTransportFailure(
     input: RtcFailureProbeInput
 ): Promise<readonly string[]> {
     const closeCommandId = `close-before-stale-send-${input.agent.prefix.toLowerCase()}-${input.suffix}`;
-    await input.control.executeOk({
+    await input.control.runOk({
         runId: input.runId,
         agentId: input.agent.agentId,
         commandId: closeCommandId,
@@ -681,7 +681,7 @@ async function expectClosedTransportFailure(
     });
 
     const staleSendCommandId = `stale-send-${input.agent.prefix.toLowerCase()}-${input.suffix}`;
-    const staleResult = await input.control.executeResult({
+    const staleResult = await input.control.runResult({
         runId: input.runId,
         agentId: input.agent.agentId,
         commandId: staleSendCommandId,
@@ -719,14 +719,14 @@ async function closeAndResetAgents(
         const closeCommandId = `close-${agent.prefix.toLowerCase()}-${input.suffix}`;
         const resetCommandId = `reset-${agent.prefix.toLowerCase()}-${input.suffix}`;
         commandIds.push(closeCommandId, resetCommandId);
-        await input.control.executeResult({
+        await input.control.runResult({
             runId: input.runId,
             agentId: agent.agentId,
             commandId: closeCommandId,
             command: { kind: 'close' },
             timeoutMs: LIVE_RTC_CLOSE_RESULT_POLL_TIMEOUT_MS
         });
-        await input.control.executeResult({
+        await input.control.runResult({
             runId: input.runId,
             agentId: agent.agentId,
             commandId: resetCommandId,
@@ -747,14 +747,14 @@ async function closeAndResetSettledAgentTrio(
         const closeCommandId = `close-${agent.prefix.toLowerCase()}-${input.suffix}`;
         const resetCommandId = `reset-${agent.prefix.toLowerCase()}-${input.suffix}`;
         commandIds.push(closeCommandId, resetCommandId);
-        await input.control.executeOk({
+        await input.control.runOk({
             runId: input.runId,
             agentId: agent.agentId,
             commandId: closeCommandId,
             command: { kind: 'close' },
             timeoutMs: LIVE_RTC_CLOSE_RESULT_POLL_TIMEOUT_MS
         });
-        await input.control.executeOk({
+        await input.control.runOk({
             runId: input.runId,
             agentId: agent.agentId,
             commandId: resetCommandId,
@@ -847,7 +847,7 @@ async function assertRealtimeSenderReadiness(
     input: RunDeliveryMatrixInput,
     sessions: Readonly<Record<AgentPrefix, string>>
 ): Promise<void> {
-    const health = await input.control.executeOk({
+    const health = await input.control.runOk({
         runId: input.runId,
         agentId: input.agents[0].agentId,
         commandId: `health-a-${input.suffix}`,

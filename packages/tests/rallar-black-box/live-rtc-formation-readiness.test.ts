@@ -134,7 +134,7 @@ describe('exact formation peer readiness', () => {
     it('preserves a terminal wait failure even when its control result arrives after the readiness deadline', async () => {
         const fixture = createReadinessFixture([]);
         const failure = new Error('canonical room wait timed out');
-        fixture.input.control.executeOk = async () => {
+        fixture.input.control.runOk = async () => {
             await new Promise((resolve) => setTimeout(resolve, 1_001));
             throw failure;
         };
@@ -153,11 +153,11 @@ interface ReadinessObservation {
 
 function createReadinessFixture(observations: readonly (ReadinessObservation | Error)[], refreshMs = 0) {
     vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
-    const commands: LiveRtcControlClient.ExecuteInput[] = [];
+    const commands: LiveRtcControlClient.RunInput[] = [];
     const refreshes: number[] = [];
     const input = {
         control: {
-            executeOk: async (command: LiveRtcControlClient.ExecuteInput): Promise<LiveRtcControlClient.Result> => {
+            runOk: async (command: LiveRtcControlClient.RunInput): Promise<LiveRtcControlClient.Result> => {
                 commands.push(command);
                 const observation = observations[Math.min(commands.length - 1, observations.length - 1)];
                 if (observation instanceof Error) {
@@ -190,7 +190,7 @@ function createReadinessFixture(observations: readonly (ReadinessObservation | E
     return { operations: createLiveRtcFormationOperations(), input, commands, refreshes };
 }
 
-function toReadinessResult(command: LiveRtcControlClient.ExecuteInput, observation: ReadinessObservation): LiveRtcControlClient.Result {
+function toReadinessResult(command: LiveRtcControlClient.RunInput, observation: ReadinessObservation): LiveRtcControlClient.Result {
     return {
         commandId: command.commandId,
         agentId: command.agentId,

@@ -21,7 +21,7 @@ async function evaluateAssert(
     runtime: RallarBlackBoxTestRuntime,
     assert: Omit<Extract<RallarBlackBoxTestAssertCommand, { comparisonSource?: never; }>, 'kind'>
 ): Promise<RallarBlackBoxTestResult> {
-    return runtime.execute({
+    return runtime.run({
         kind: 'assert',
         ...assert
     });
@@ -45,7 +45,7 @@ describe('rallar-bb-test extended assert operators', () => {
             topic: 'audience',
             payload: { expected: ['player-a', 'player-b'], confirmed: ['player-b', 'player-a'] }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'assert',
             commandId: 'audience-set',
             source: 'messages.0.payload.confirmed',
@@ -62,7 +62,7 @@ describe('rallar-bb-test extended assert operators', () => {
             passed: true
         });
         expect(
-            (await runtime.execute({
+            (await runtime.run({
                 kind: 'assert',
                 commandId: 'audience-missing',
                 source: 'messages.0.payload.confirmed',
@@ -79,7 +79,7 @@ describe('rallar-bb-test extended assert operators', () => {
             payload: { first: { groupRevision: 7, presenceRevision: 2 }, second: { groupRevision: 7, presenceRevision: 2 }, later: 8 }
         });
 
-        const same = await runtime.execute({
+        const same = await runtime.run({
             kind: 'assert',
             commandId: 'revisions-same',
             source: 'messages.0.payload.first',
@@ -96,7 +96,7 @@ describe('rallar-bb-test extended assert operators', () => {
             passed: true
         });
 
-        const different = await runtime.execute({
+        const different = await runtime.run({
             kind: 'assert',
             commandId: 'revisions-different',
             source: 'messages.0.payload.first.groupRevision',
@@ -118,7 +118,7 @@ describe('rallar-bb-test extended assert operators', () => {
                 ['both', 'messages.0.payload.absent', 'messages.0.payload.alsoAbsent']
             ] as const
         ) {
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'assert',
                 commandId: `missing-${name}`,
                 source,
@@ -134,7 +134,7 @@ describe('rallar-bb-test extended assert operators', () => {
         const runtime = createDeterministicRuntime();
         runtime.recordEvent({ kind: 'message', topic: 'revision', payload: { head: 7, later: 8, same: 7, earlier: 6 } });
         const atOrAfterHead = (commandId: string, source: string) =>
-            runtime.execute({ kind: 'assert', commandId, source, operator: 'gte', comparisonSource: 'messages.0.payload.head' });
+            runtime.run({ kind: 'assert', commandId, source, operator: 'gte', comparisonSource: 'messages.0.payload.head' });
 
         const later = await atOrAfterHead('revision-later', 'messages.0.payload.later');
         expect(later.ok).toBe(true);
@@ -165,7 +165,7 @@ describe('rallar-bb-test extended assert operators', () => {
                 ['missing comparison', 'messages.0.payload.number', 'messages.0.payload.absent', 7, undefined, true, false]
             ] as const
         ) {
-            const result = await runtime.execute({ kind: 'assert', commandId: `gte-${name.replace(' ', '-')}`, source, operator: 'gte', comparisonSource });
+            const result = await runtime.run({ kind: 'assert', commandId: `gte-${name.replace(' ', '-')}`, source, operator: 'gte', comparisonSource });
             expect(result.ok, name).toBe(false);
             expect(result.error?.code, name).toBe('RALLAR_BLACK_BOX_ASSERT_FAILED');
             expect(result.value, name).toEqual({ operator: 'gte', actual, comparisonActual, exists, comparisonExists, passed: false });
@@ -213,7 +213,7 @@ describe('rallar-bb-test extended assert operators', () => {
         const outcomes = [];
         for (const command of unadmitted) {
             expect(validateRallarBlackBoxTestCommand(command).ok).toBe(false);
-            const result = await runtime.execute(command as RallarBlackBoxTestCommand);
+            const result = await runtime.run(command as RallarBlackBoxTestCommand);
             outcomes.push({ ok: result.ok, code: result.error?.code, value: result.value });
         }
 
@@ -400,7 +400,7 @@ describe('rallar-bb-test extended assert operators', () => {
 
     it('evaluates shape operators on lastResult and resultCache roots', async () => {
         const runtime = createDeterministicRuntime();
-        await runtime.execute({
+        await runtime.run({
             kind: 'http.request',
             commandId: 'shape-source-http',
             request: { url: 'https://api.example.test' }
@@ -483,7 +483,7 @@ describe('rallar-bb-test extended assert operators', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'assert',
             commandId: 'assert-secret-shape',
             source: 'messages.0.payload.data',

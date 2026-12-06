@@ -302,7 +302,7 @@ describe('rallar-bb-test composite conformance matrix', () => {
 
         for (const entry of entries) {
             const runtime = createDeterministicConformanceRuntime();
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'recipe.run',
                 commandId: `run-${entry.caseId}`,
                 recipe: entry.recipe
@@ -356,7 +356,7 @@ describe('rallar-bb-test composite conformance matrix', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             commandId: 'run-browser-loop-conformance',
             recipe: entry.recipe
@@ -394,7 +394,7 @@ describe('rallar-bb-test composite conformance matrix', () => {
             recipeSettings: RALLAR_BLACK_BOX_COMPOSITE_CONFORMANCE_DEFAULT_RECIPE_SETTINGS
         });
         const runtime = createDeterministicConformanceRuntime();
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             commandId: 'run-negative-no-peer',
             recipe: entry.recipe

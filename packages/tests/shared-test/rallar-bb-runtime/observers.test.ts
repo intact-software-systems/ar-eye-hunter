@@ -37,7 +37,7 @@ describe('runtime state observer isolation', () => {
                 snapshots.push(state);
             });
             expect(snapshots[0].status).toBe('idle');
-            const result = await runtime.execute({ kind: 'health', commandId: 'observed' });
+            const result = await runtime.run({ kind: 'health', commandId: 'observed' });
             expect(result.status).toBe('ok');
             expect(snapshots.at(-1)?.commandHistory).toContainEqual(result);
             expect(failingSnapshots.at(-1)?.commandHistory).toContainEqual(result);
@@ -48,7 +48,7 @@ describe('runtime state observer isolation', () => {
             unsubscribeHealthy();
             const afterUnsubscribe = [...snapshots];
             const failingAfterUnsubscribe = [...failingSnapshots];
-            await runtime.execute({ kind: 'health', commandId: 'unobserved' });
+            await runtime.run({ kind: 'health', commandId: 'unobserved' });
             expect(snapshots).toEqual(afterUnsubscribe);
             expect(failingSnapshots).toEqual(failingAfterUnsubscribe);
         }
@@ -63,7 +63,7 @@ describe('runtime state observer isolation', () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
         const unsubscribe = runtime.subscribe(() => pending.promise);
         try {
-            const result = await runtime.execute({ kind: 'health' });
+            const result = await runtime.run({ kind: 'health' });
             expect(result.status).toBe('ok');
             expect(runtime.state().commandHistory).toContainEqual(result);
         }

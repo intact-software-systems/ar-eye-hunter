@@ -239,7 +239,7 @@ describe('the live RTC building blocks wait what their derivations count', () =>
 
     it('admits each agent\'s browser recording within the admission\'s bounded waits', async () => {
         const recording = new LiveRtcBrowserRecording({
-            executeOk: async (input) => {
+            runOk: async (input) => {
                 await spendBoundedWait(computeEnqueuedCommandWaitMs(resolveLiveRtcResultPollTimeoutMs(input)));
                 return {
                     ok: true,

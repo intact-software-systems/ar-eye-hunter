@@ -153,7 +153,7 @@ async function verifyGroupStateReadback(
     const groupSegment = encodeURIComponent(input.groupId);
     const readCommandId = `group-read-${input.suffix}`;
     const eventsCommandId = `group-events-${input.suffix}`;
-    const readResult = await input.control.executeOk({
+    const readResult = await input.control.runOk({
         runId: input.runId,
         agentId: input.owner.agentId,
         commandId: readCommandId,
@@ -175,7 +175,7 @@ async function verifyGroupStateReadback(
     });
     expect(input.control.resultValue(readResult).status).toBe(200);
 
-    const eventsResult = await input.control.executeOk({
+    const eventsResult = await input.control.runOk({
         runId: input.runId,
         agentId: input.owner.agentId,
         commandId: eventsCommandId,
@@ -297,7 +297,7 @@ async function captureLiveRtcAttemptFailureHealth(
 async function closeLiveRtcAttemptResources(input: FinalizeLiveRtcAttemptInput): Promise<Error[]> {
     const commandResults = await Promise.allSettled(
         input.agents.map(async (agent) => {
-            const result = await input.control.executeResult({
+            const result = await input.control.runResult({
                 runId: input.runId,
                 agentId: agent.agentId,
                 commandId: `best-effort-close-${agent.prefix.toLowerCase()}-${input.suffix}`,
@@ -1202,7 +1202,7 @@ test.describe('full-stack live three-browser RTC matrix', () => {
                 await runRetentionPhase(
                     `retention-100 cycle ${cycle}: close peer C`,
                     async () => {
-                        await control.executeOk({
+                        await control.runOk({
                             runId,
                             agentId: agents[2].agentId,
                             commandId: closeCommandId,

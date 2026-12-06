@@ -53,7 +53,7 @@ import {
     toRegisterEnvelope,
     toUnconfiguredAgentIdentity
 } from './support/control-service-test-fixtures.ts';
-import { executeControlRuntimeCommand } from './support/execute-control-runtime-command.ts';
+import { runControlRuntimeCommand } from './support/run-control-runtime-command.ts';
 import { takeAgentDispatchableCommands } from './support/take-agent-dispatchable-commands.ts';
 
 const AGENTS = ['controller-01', 'controller-02'] as const;
@@ -247,10 +247,10 @@ test('an expired reload readiness is judged by the deadline sweep without any ag
         expect(response.status).toEqual(202);
         await response.json();
         const prefix = await frames.nextCommand();
-        socket.send(JSON.stringify(await executeSocketCommand(prefix)));
+        socket.send(JSON.stringify(await runSocketCommand(prefix)));
         const reload = await frames.nextCommand();
         expect(reload.command.kind).toEqual('agent.reload');
-        socket.send(JSON.stringify(await executeSocketCommand(reload)));
+        socket.send(JSON.stringify(await runSocketCommand(reload)));
 
         // A run read judges pending reloads itself, so this test reads the persisted snapshot, which does not.
         const judged = await waitForPersistedRun(
@@ -450,10 +450,10 @@ function toAgentIdentity(agentId: string): RallarBlackBoxControlAgentIdentity {
     return toUnconfiguredAgentIdentity(agentId, Date.now());
 }
 
-async function executeSocketCommand(command: ControlCommandEnvelope): Promise<ControlResultEnvelope> {
+async function runSocketCommand(command: ControlCommandEnvelope): Promise<ControlResultEnvelope> {
     const result = command.command.kind === 'agent.reload'
         ? toAgentReloadResult({ commandId: command.commandId, readyTimeoutMs: command.command.readyTimeoutMs, written: 'written', atEpochMs: Date.now() })
-        : await executeControlRuntimeCommand(createDefaultRallarBlackBoxTestRuntime(), command);
+        : await runControlRuntimeCommand(createDefaultRallarBlackBoxTestRuntime(), command);
     return {
         kind: 'result',
         protocolVersion: 1,

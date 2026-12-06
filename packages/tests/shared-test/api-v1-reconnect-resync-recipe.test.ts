@@ -14,8 +14,8 @@ import {
     ALICE,
     BOB,
     createRecipeHttpPort,
-    executeRecipeSegment,
     GROUP_PATH,
+    runRecipeSegment,
     toGroupSnapshot,
     toTopology,
     type RecipeHttpPort
@@ -55,7 +55,7 @@ describe('API-v1 reconnect causal prerequisite', () => {
 });
 
 function executeReconnect(fetch: BlackBoxFetch): ReturnType<typeof executeBlackBox> {
-    return executeRecipeSegment({
+    return runRecipeSegment({
         recipe: 'api-v1-group-state-reconnect-resync',
         start: 'restoreAlphaPresenceBeforeSocketHydration',
         end: 'createAlphaWsTicketSecond',

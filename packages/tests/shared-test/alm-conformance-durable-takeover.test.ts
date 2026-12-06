@@ -181,7 +181,7 @@ describe('durable-takeover conformance scenario', () => {
             }
         });
 
-        const result = await runtime.execute(poll?.kind === 'loop' ? { ...poll, count: stages.length } : { kind: 'health' });
+        const result = await runtime.run(poll?.kind === 'loop' ? { ...poll, count: stages.length } : { kind: 'health' });
 
         expect(result.ok).toBe(passes);
         expect(reads).toBe(expectedReads);

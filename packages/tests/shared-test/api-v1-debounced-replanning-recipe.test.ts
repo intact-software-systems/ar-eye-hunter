@@ -14,8 +14,8 @@ import {
     AUTH_OUTPUTS,
     BOB,
     createRecipeHttpPort,
-    executeRecipeSegment,
     GROUP_PATH,
+    runRecipeSegment,
     toGroupSnapshot,
     type RecipeHttpPort
 } from './api-v1-recipe-causal-prerequisite-fixture.ts';
@@ -34,7 +34,7 @@ afterEach(() => vi.useRealTimers());
 describe('API-v1 debounce causal prerequisite', () => {
     it('keeps four mutations at the original cadence and waits for all six exact sessions', async () => {
         const http = createDebounceHttpPort();
-        const pending = executeRecipeSegment({
+        const pending = runRecipeSegment({
             recipe: 'api-v1-debounced-replanning',
             start: 'replacingSessions',
             end: undefined,
@@ -70,7 +70,7 @@ describe('API-v1 debounce causal prerequisite', () => {
         'extra topology session'
     ])('never treats %s as the whole burst', async (invalid) => {
         const http = createDebounceHttpPort(invalid);
-        const pending = executeRecipeSegment({
+        const pending = runRecipeSegment({
             recipe: 'api-v1-debounced-replanning',
             start: 'replacingSessions',
             end: undefined,

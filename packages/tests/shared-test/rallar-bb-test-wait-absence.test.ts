@@ -98,7 +98,7 @@ describe('rallar-bb-test wait absence', () => {
         });
         now = 2_000;
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'wait',
             commandId: 'wait-since-cursor',
             timeoutMs: 20,
@@ -127,7 +127,7 @@ describe('rallar-bb-test wait absence', () => {
             payload: { data: { stage: 'dormant' } }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'wait',
             commandId: 'wait-since-cursor-inclusive',
             timeoutMs: 20,
@@ -172,7 +172,7 @@ describe('rallar-bb-test wait absence', () => {
             payload: { data: { topic: 'room.allowed' } }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'wait',
             commandId: 'absence-holds',
             absent: true,
@@ -206,7 +206,7 @@ describe('rallar-bb-test wait absence', () => {
             payload: { data: { marker: 'leaked-before-wait' } }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'wait',
             commandId: 'absence-violated-buffered',
             absent: true,
@@ -238,7 +238,7 @@ describe('rallar-bb-test wait absence', () => {
                 })
         });
 
-        const pending = runtime.execute({
+        const pending = runtime.run({
             kind: 'wait',
             commandId: 'absence-violated-during-window',
             absent: true,
@@ -276,7 +276,7 @@ describe('rallar-bb-test wait absence', () => {
 
     it('cancels an absence hold when recipe cancellation is requested', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const pending = runtime.execute({
+        const pending = runtime.run({
             kind: 'wait',
             commandId: 'absence-cancelled',
             absent: true,
@@ -288,7 +288,7 @@ describe('rallar-bb-test wait absence', () => {
         });
 
         await sleepMs(10);
-        await runtime.execute({
+        await runtime.run({
             kind: 'recipe.cancel',
             commandId: 'cancel-absence-hold',
             reason: 'operator requested stop'
@@ -331,7 +331,7 @@ describe('rallar-bb-test wait absence', () => {
 
     it('rejects absent values other than true at the runtime boundary', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'wait',
             commandId: 'absence-invalid-flag',
             // @ts-expect-error Deliberately exercise an invalid JavaScript absence flag.
@@ -424,7 +424,7 @@ describe('rallar-bb-test wait history from a command prefix', () => {
         runtime.recordEvent({ ...FORBIDDEN, commandId: 'cell-a:send' });
         runtime.recordEvent({ kind: 'event', topic: 'cell.started', commandId: 'cell-b:start' });
 
-        const result = await runtime.execute(toPrefixedAbsence('cell-b:quiet', 'cell-b:'));
+        const result = await runtime.run(toPrefixedAbsence('cell-b:quiet', 'cell-b:'));
 
         expect(result.status).toBe('ok');
         expect(result.value).toEqual({ matched: false, absent: true });
@@ -436,7 +436,7 @@ describe('rallar-bb-test wait history from a command prefix', () => {
         runtime.recordEvent({ kind: 'event', topic: 'cell.started', commandId: 'cell-b:start' });
         runtime.recordEvent({ ...FORBIDDEN, commandId: 'cell-a:late', payload: { marker: 'after' } });
 
-        const result = await runtime.execute(toPrefixedAbsence('cell-b:quiet', 'cell-b:'));
+        const result = await runtime.run(toPrefixedAbsence('cell-b:quiet', 'cell-b:'));
 
         expect(result.error?.code).toBe('RALLAR_BLACK_BOX_WAIT_ABSENCE_VIOLATED');
         expect(result.value).toHaveProperty('event.payload.marker', 'after');
@@ -446,7 +446,7 @@ describe('rallar-bb-test wait history from a command prefix', () => {
         const runtime = createClockedRuntime();
         runtime.recordEvent({ ...FORBIDDEN, commandId: 'cell-a:send' });
 
-        const result = await runtime.execute(toPrefixedAbsence('cell-b:quiet', 'cell-b:'));
+        const result = await runtime.run(toPrefixedAbsence('cell-b:quiet', 'cell-b:'));
 
         expect(result.status).toBe('ok');
     });
@@ -459,7 +459,7 @@ describe('rallar-bb-test wait history from a command prefix', () => {
         runtime.recordEvent({ ...FORBIDDEN, commandId: 'cell-a:late' });
         runtime.recordEvent({ kind: 'event', topic: 'cell.sent', commandId: 'cell-b:send' });
 
-        const result = await runtime.execute(toPrefixedAbsence('cell-b:quiet', 'cell-b:'));
+        const result = await runtime.run(toPrefixedAbsence('cell-b:quiet', 'cell-b:'));
 
         expect(result.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_UNAVAILABLE');
     });
@@ -533,7 +533,7 @@ describe('rallar-bb-test wait timeout counted from an earlier epoch', () => {
     }
 
     async function readAcceptedLayout(runtime: ReturnType<typeof createRuntimeWithAcceptedLayout>['runtime']) {
-        await runtime.execute({ kind: 'formation.readiness', commandId: 'readiness', timeoutMs: 1_000 });
+        await runtime.run({ kind: 'formation.readiness', commandId: 'readiness', timeoutMs: 1_000 });
     }
 
     // A layout accepted 1.2 s ago has already been quiet that long, so only the rest of the window is held.
@@ -541,7 +541,7 @@ describe('rallar-bb-test wait timeout counted from an earlier epoch', () => {
         const { runtime, clock } = createRuntimeWithAcceptedLayout(8_800);
         await readAcceptedLayout(runtime);
 
-        const result = await runtime.execute(toQuietWait('quiet-rest', ACCEPTED_AT_REFERENCE));
+        const result = await runtime.run(toQuietWait('quiet-rest', ACCEPTED_AT_REFERENCE));
 
         expect(result.status).toBe('ok');
         expect(result.value).toEqual({ matched: false, absent: true });
@@ -551,12 +551,12 @@ describe('rallar-bb-test wait timeout counted from an earlier epoch', () => {
     it('closes at once when the window ended before the wait, yet still fails on a buffered match', async () => {
         const settled = createRuntimeWithAcceptedLayout(1_000);
         await readAcceptedLayout(settled.runtime);
-        const quiet = await settled.runtime.execute(toQuietWait('quiet-settled', ACCEPTED_AT_REFERENCE));
+        const quiet = await settled.runtime.run(toQuietWait('quiet-settled', ACCEPTED_AT_REFERENCE));
 
         const replanned = createRuntimeWithAcceptedLayout(1_000);
         await readAcceptedLayout(replanned.runtime);
         replanned.runtime.recordEvent({ kind: 'diagnostic', topic: 'rallar.browser.formation.layout' });
-        const violated = await replanned.runtime.execute(toQuietWait('quiet-replanned', ACCEPTED_AT_REFERENCE));
+        const violated = await replanned.runtime.run(toQuietWait('quiet-replanned', ACCEPTED_AT_REFERENCE));
 
         expect(quiet.status).toBe('ok');
         expect(settled.clock.sleptDurations).toEqual([0]);
@@ -569,7 +569,7 @@ describe('rallar-bb-test wait timeout counted from an earlier epoch', () => {
         const { runtime, clock } = createRuntimeWithAcceptedLayout(10_400);
         await readAcceptedLayout(runtime);
 
-        const result = await runtime.execute(toQuietWait('quiet-ahead', ACCEPTED_AT_REFERENCE));
+        const result = await runtime.run(toQuietWait('quiet-ahead', ACCEPTED_AT_REFERENCE));
 
         expect(result.status).toBe('ok');
         expect(clock.sleptDurations).toEqual([3_500]);
@@ -579,10 +579,10 @@ describe('rallar-bb-test wait timeout counted from an earlier epoch', () => {
         const { runtime } = createRuntimeWithAcceptedLayout(8_800);
         await readAcceptedLayout(runtime);
 
-        const missing = await runtime.execute(
+        const missing = await runtime.run(
             toQuietWait('quiet-missing', '{resultCache.readiness.value.formation.planned.overlay.updatedAtEpochMs}')
         );
-        const textual = await runtime.execute(toQuietWait('quiet-text', 'at {resultCache.readiness.value.formation}'));
+        const textual = await runtime.run(toQuietWait('quiet-text', 'at {resultCache.readiness.value.formation}'));
 
         expect(missing.error).toMatchObject({
             code: 'RALLAR_BLACK_BOX_WAIT_INVALID',

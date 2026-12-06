@@ -43,7 +43,7 @@ async function runVerdict(recipe: RallarBlackBoxTestRecipe, answer: object): Pro
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandExecutor: (command) => command.kind === 'messages.observe' ? { status: 'ok', value: answer } : undefined
     });
-    return (await runtime.execute({ kind: 'recipe.run', recipe: { ...recipe, commands: body } })).ok;
+    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands: body } })).ok;
 }
 
 function requireSend(recipe: RallarBlackBoxTestRecipe): Extract<RallarBlackBoxTestCommand, { kind: 'messages.send'; }> {

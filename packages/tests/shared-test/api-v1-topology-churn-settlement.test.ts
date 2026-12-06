@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRecipeHttpPort, executeRecipeSegment } from './api-v1-recipe-causal-prerequisite-fixture.ts';
+import { createRecipeHttpPort, runRecipeSegment } from './api-v1-recipe-causal-prerequisite-fixture.ts';
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -25,7 +25,7 @@ describe('topology churn final reconnect settlement', () => {
                     causalRevision: { groupRevision: 18, presenceRevision: missing ? 32 : 33 }
                 });
             });
-            const pending = executeRecipeSegment({
+            const pending = runRecipeSegment({
                 recipe: 'api-v1-state-topology-churn',
                 start: 'deriveLatestChurnObservation',
                 end: 'readChurnGroupThroughPrimary',

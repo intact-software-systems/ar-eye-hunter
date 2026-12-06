@@ -1177,7 +1177,7 @@ export interface RallarBlackBoxTestRuntime {
     /** Absent for simulated, missing or unverified executors. Immutable for this runtime's lifetime. */
     readonly rtcCaptureSupport?: RallarBlackBoxRtcCaptureSupport;
     /** The optional second argument scopes result caching; the third carries owned recipe facts. Both are snapshotted before callbacks. */
-    execute(
+    run(
         command: RallarBlackBoxTestCommand,
         controlIdentity?: ControlClientIdentity,
         input?: RallarBlackBoxTestExecutionInput

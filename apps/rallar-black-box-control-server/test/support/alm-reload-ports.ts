@@ -486,7 +486,7 @@ export class AlmReloadPorts {
     private async releaseBarrier(role: PortRole, barrierId: string): Promise<RallarBlackBoxTestCommandOutcome> {
         if (role === 'sender') {
             for (const fault of this.receiverBarrierFaults.get(barrierId) ?? []) {
-                const result = await this.receiver.execute(fault);
+                const result = await this.receiver.run(fault);
                 assert(result.ok);
             }
         }

@@ -18,8 +18,8 @@ import { takeAgentDispatchableCommands } from '../../../../apps/rallar-black-box
 import {
     createCaptureApplicationRuntime,
     createCaptureController,
-    executeSerializedControllerCommand,
-    installCaptureApplicationTestEnvironment
+    installCaptureApplicationTestEnvironment,
+    runSerializedControllerCommand
 } from './capture-application-test-runtime.ts';
 
 installCaptureApplicationTestEnvironment();
@@ -70,7 +70,7 @@ describe('actual SDK capture receipt provenance', () => {
                 expect(queued.left).toBeUndefined();
                 const [dispatch] = takeAgentDispatchableCommands(service, 'sdk-receipt-run', 'sdk-agent');
                 expect(dispatch?.commandId).toBe('sdk-recipe-root');
-                const { result, envelope } = await executeSerializedControllerCommand(runtime, dispatch);
+                const { result, envelope } = await runSerializedControllerCommand(runtime, dispatch);
                 expect(result).toMatchObject({ commandId: 'sdk-recipe-root', status: 'ok', ok: true });
                 const connect = toRallarBlackBoxCompositeResultFlatEntries([result])
                     .find((entry) => entry.commandId === 'sdk-connect')?.result;
@@ -211,12 +211,12 @@ describe('actual SDK capture receipt provenance', () => {
                 expect(service.stageDistributedRun('sdk-distributed').left).toBeUndefined();
                 const [stage] = takeAgentDispatchableCommands(service, 'sdk-path-run', 'sdk-agent');
                 expect(stage?.command.kind).toBe('recipe.load');
-                const { envelope: stageEnvelope } = await executeSerializedControllerCommand(runtime, stage);
+                const { envelope: stageEnvelope } = await runSerializedControllerCommand(runtime, stage);
                 expect(service.receiveClientEnvelope(stageEnvelope).accepted).toBe(true);
                 expect(service.startDistributedRun('sdk-distributed').left).toBeUndefined();
                 const [start] = takeAgentDispatchableCommands(service, 'sdk-path-run', 'sdk-agent');
                 expect(start?.command.kind).toBe('recipe.run');
-                const { result } = await executeSerializedControllerCommand(runtime, start);
+                const { result } = await runSerializedControllerCommand(runtime, start);
                 expect(result.ok).toBe(true);
                 const original = toRallarBlackBoxCompositeResultFlatEntries([result]);
                 const connections = original.filter((entry) => entry.kind === 'rtc.connect');
@@ -236,7 +236,7 @@ describe('actual SDK capture receipt provenance', () => {
                     await page.close();
                     expect(facade.isConnected()).toBe(false);
                 }
-                const { result: replay, envelope: replayEnvelope, wire } = await executeSerializedControllerCommand(runtime, start);
+                const { result: replay, envelope: replayEnvelope, wire } = await runSerializedControllerCommand(runtime, start);
                 expect(replay.replayed).toBe(true);
                 expect(replay.value).toEqual(result.value);
                 expect(events.filter((event) => event.topic === 'rallar.browser.connect_completed')).toEqual(originalEffects);

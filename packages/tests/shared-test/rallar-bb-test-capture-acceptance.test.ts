@@ -27,10 +27,10 @@ describe('accepted recipe capture structure', () => {
                 return { status: 'ok' };
             }
         });
-        await runtime.execute({ kind: 'recipe.load', recipe });
+        await runtime.run({ kind: 'recipe.load', recipe });
         step.rallar.rtcCaptureMode = 'native';
         commands.pop();
-        await runtime.execute({ kind: 'recipe.run' });
+        await runtime.run({ kind: 'recipe.run' });
         expect(observed).toHaveLength(2);
         expect(observed[0]).toMatchObject({ rallar: { rtcCaptureMode: 'off' } });
         expect(observed[1]).toMatchObject({ data: opaque });
@@ -46,11 +46,11 @@ describe('accepted recipe capture structure', () => {
             }
         });
         const recipe: RallarBlackBoxTestRecipe = { schemaVersion: 1, recipeId: 'same', commands: [{ kind: 'rtc.connect', commandId: 'child' }] };
-        await runtime.execute({ kind: 'recipe.load', recipe });
-        const first = await runtime.execute({ kind: 'recipe.run', commandId: 'run-one', rtcCaptureMode: 'off' });
-        await runtime.execute({ kind: 'recipe.load', recipe: { ...recipe, rtcCaptureMode: 'native' } });
-        const replay = await runtime.execute({ kind: 'recipe.run', commandId: 'run-one', rtcCaptureMode: 'native' });
-        const second = await runtime.execute({ kind: 'recipe.run', commandId: 'run-two' });
+        await runtime.run({ kind: 'recipe.load', recipe });
+        const first = await runtime.run({ kind: 'recipe.run', commandId: 'run-one', rtcCaptureMode: 'off' });
+        await runtime.run({ kind: 'recipe.load', recipe: { ...recipe, rtcCaptureMode: 'native' } });
+        const replay = await runtime.run({ kind: 'recipe.run', commandId: 'run-one', rtcCaptureMode: 'native' });
+        const second = await runtime.run({ kind: 'recipe.run', commandId: 'run-two' });
         expect(first.value).toMatchObject({ invocation: { invocationId: expect.any(String), recipeBodyId: expect.any(String), run: 'off' } });
         expect(replay).toMatchObject({ value: first.value, replayed: true });
         expect(second.value).toMatchObject({ invocation: { recipe: 'native' } });
@@ -74,7 +74,7 @@ describe('accepted recipe capture structure', () => {
                 return command.kind === 'configure' ? undefined : { status: 'ok' };
             }
         });
-        const running = runtime.execute({
+        const running = runtime.run({
             kind: 'recipe.run',
             recipe: {
                 schemaVersion: 1,
@@ -96,14 +96,14 @@ describe('accepted recipe capture structure', () => {
     it('keeps each accepted body identity when a load notification accepts another recipe', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
         let replaced = false;
-        let second: ReturnType<typeof runtime.execute> | undefined;
+        let second: ReturnType<typeof runtime.run> | undefined;
         runtime.subscribe((state) => {
             if (state.loadedRecipe?.recipeId === 'first' && !replaced) {
                 replaced = true;
-                second = runtime.execute({ kind: 'recipe.load', recipe: { schemaVersion: 1, recipeId: 'second', commands: [{ kind: 'health' }] } });
+                second = runtime.run({ kind: 'recipe.load', recipe: { schemaVersion: 1, recipeId: 'second', commands: [{ kind: 'health' }] } });
             }
         });
-        const first = await runtime.execute({ kind: 'recipe.load', recipe: { schemaVersion: 1, recipeId: 'first', commands: [{ kind: 'health' }] } });
+        const first = await runtime.run({ kind: 'recipe.load', recipe: { schemaVersion: 1, recipeId: 'first', commands: [{ kind: 'health' }] } });
         const other = await second;
         expect(first.value).toMatchObject({ recipeId: 'first', recipeBodyId: expect.any(String) });
         expect(other?.value).toMatchObject({ recipeId: 'second', recipeBodyId: expect.any(String) });
@@ -129,7 +129,7 @@ describe('accepted recipe capture structure', () => {
                     return { status: 'ok' };
                 }
             });
-            const loaded = await runtime.execute({
+            const loaded = await runtime.run({
                 kind: 'recipe.load',
                 recipe: {
                     schemaVersion: 1,
@@ -139,13 +139,13 @@ describe('accepted recipe capture structure', () => {
                 }
             });
             let replaced = false;
-            let replacement: ReturnType<typeof runtime.execute> | undefined;
+            let replacement: ReturnType<typeof runtime.run> | undefined;
             const replace = (): void => {
                 if (replaced) {
                     return;
                 }
                 replaced = true;
-                replacement = runtime.execute({
+                replacement = runtime.run({
                     kind: 'recipe.load',
                     recipe: {
                         schemaVersion: 1,
@@ -165,7 +165,7 @@ describe('accepted recipe capture structure', () => {
                     replace();
                 }
             };
-            const first = await runtime.execute({ kind: 'recipe.run' });
+            const first = await runtime.run({ kind: 'recipe.run' });
             const replacementLoad = await replacement;
             expect(first.value).toMatchObject({
                 recipeId: 'first',
@@ -176,7 +176,7 @@ describe('accepted recipe capture structure', () => {
             });
             expect(effects).toEqual(['first']);
             expect(observed[0].rtcCapture?.recipe).toBe('off');
-            const later = await runtime.execute({ kind: 'recipe.run' });
+            const later = await runtime.run({ kind: 'recipe.run' });
             expect(later.value).toMatchObject({
                 recipeId: 'replacement',
                 invocation: {
@@ -198,19 +198,19 @@ describe('accepted recipe capture structure', () => {
                 return command.kind === 'rtc.connect' ? { status: 'ok' } : undefined;
             }
         });
-        await runtime.execute({ kind: 'recipe.load', recipe: { schemaVersion: 1, recipeId: 'old', commands: [{ kind: 'rtc.connect', connection: 'old' }] } });
+        await runtime.run({ kind: 'recipe.load', recipe: { schemaVersion: 1, recipeId: 'old', commands: [{ kind: 'rtc.connect', connection: 'old' }] } });
         let replaced = false;
         let thirdLoad: Promise<RallarBlackBoxTestResult> | undefined;
         runtime.subscribe((state) => {
             if (!replaced && state.status === 'running' && state.activeCommand?.commandId === 'nested') {
                 replaced = true;
-                thirdLoad = runtime.execute({
+                thirdLoad = runtime.run({
                     kind: 'recipe.load',
                     recipe: { schemaVersion: 1, recipeId: 'third', commands: [{ kind: 'rtc.connect', connection: 'third' }] }
                 });
             }
         });
-        const outer = await runtime.execute({
+        const outer = await runtime.run({
             kind: 'recipe.run',
             recipe: {
                 schemaVersion: 1,
@@ -231,7 +231,7 @@ describe('accepted recipe capture structure', () => {
             recipeId: 'second',
             invocation: { recipe: 'off' }
         });
-        await runtime.execute({ kind: 'recipe.run' });
+        await runtime.run({ kind: 'recipe.run' });
         expect(effects).toEqual(['second', 'third']);
     });
 
@@ -258,8 +258,8 @@ describe('accepted recipe capture structure', () => {
                     return { status: 'ok' };
                 }
             });
-            await runtime.execute({ kind: 'configure', commandId: 'initial-config', config: { rallar: { rtcCaptureMode: 'off' } } }, CONTROL_A);
-            const reentered: ReturnType<typeof runtime.execute>[] = [];
+            await runtime.run({ kind: 'configure', commandId: 'initial-config', config: { rallar: { rtcCaptureMode: 'off' } } }, CONTROL_A);
+            const reentered: ReturnType<typeof runtime.run>[] = [];
             const current = owner === 'other' ? CONTROL_B : CONTROL_A;
             let armed = true;
             onCommandId = () => {
@@ -269,12 +269,12 @@ describe('accepted recipe capture structure', () => {
                 armed = false;
                 if (owner === 'other') {
                     reentered.push(
-                        runtime.execute({ kind: 'configure', commandId: 'callback-config', config: { rallar: { rtcCaptureMode: 'native' } } }, current)
+                        runtime.run({ kind: 'configure', commandId: 'callback-config', config: { rallar: { rtcCaptureMode: 'native' } } }, current)
                     );
                 }
-                reentered.push(runtime.execute({ kind: 'rtc.connect', commandId: 'callback-connect', connection: 'callback' }, current));
+                reentered.push(runtime.run({ kind: 'rtc.connect', commandId: 'callback-connect', connection: 'callback' }, current));
             };
-            const outer = await runtime.execute({ kind: 'rtc.connect', connection: 'outer' }, CONTROL_A);
+            const outer = await runtime.run({ kind: 'rtc.connect', connection: 'outer' }, CONTROL_A);
             const callbackResults = await Promise.all(reentered);
             const state = runtime.state();
             const outerEvents = state.events.filter((event) => event.commandId === outer.commandId);
@@ -300,7 +300,7 @@ describe('accepted recipe capture structure', () => {
                 const callbackEvent = state.events.find((event) => event.topic === 'callback');
                 expect(callbackEvent?.control).toEqual({ ...current, rootCommandId: 'callback-connect' });
             }
-            const later = await runtime.execute({ kind: 'rtc.connect', commandId: 'later-connect', connection: 'later' }, current);
+            const later = await runtime.run({ kind: 'rtc.connect', commandId: 'later-connect', connection: 'later' }, current);
             expect(later.ok).toBe(true);
             expect(observed.at(-1)?.rtcCapture?.step).toBe(owner === 'other' ? 'native' : 'off');
         }
@@ -326,19 +326,19 @@ describe('accepted recipe capture structure', () => {
                 return { status: 'ok' };
             }
         });
-        await runtime.execute({ kind: 'configure', commandId: 'initial-defaults', config: { rallar: { rtcCaptureMode: 'off' } } }, CONTROL_A);
-        let reconfigured: ReturnType<typeof runtime.execute> | undefined;
+        await runtime.run({ kind: 'configure', commandId: 'initial-defaults', config: { rallar: { rtcCaptureMode: 'off' } } }, CONTROL_A);
+        let reconfigured: ReturnType<typeof runtime.run> | undefined;
         onCommandId = () => {
             if (callback && !reconfigured) {
-                reconfigured = runtime.execute(
+                reconfigured = runtime.run(
                     { kind: 'configure', commandId: 'callback-defaults', config: { rallar: { rtcCaptureMode: 'native' } } },
                     CONTROL_A
                 );
             }
         };
-        const outer = await runtime.execute({ kind: 'rtc.connect', connection: 'first' }, CONTROL_A);
+        const outer = await runtime.run({ kind: 'rtc.connect', connection: 'first' }, CONTROL_A);
         const configured = await reconfigured;
-        const later = await runtime.execute({ kind: 'rtc.connect', commandId: 'later-defaults', connection: 'later' }, CONTROL_A);
+        const later = await runtime.run({ kind: 'rtc.connect', commandId: 'later-defaults', connection: 'later' }, CONTROL_A);
         expect(outer.ok).toBe(true);
         expect(later.ok).toBe(true);
         expect(effects).toEqual(['first', 'later']);
@@ -379,16 +379,16 @@ describe('accepted recipe capture structure', () => {
                 return { status: 'ok' };
             }
         });
-        await runtime.execute({ kind: 'configure', commandId: 'event-A-config', config: { rallar: { rtcCaptureMode: 'off' } } }, CONTROL_A);
+        await runtime.run({ kind: 'configure', commandId: 'event-A-config', config: { rallar: { rtcCaptureMode: 'off' } } }, CONTROL_A);
         onEventId = () => {
             if (reassigned) {
                 reentered.push(
-                    runtime.execute({ kind: 'configure', commandId: 'event-B-config', config: { rallar: { rtcCaptureMode: 'native' } } }, CONTROL_B)
+                    runtime.run({ kind: 'configure', commandId: 'event-B-config', config: { rallar: { rtcCaptureMode: 'native' } } }, CONTROL_B)
                 );
-                reentered.push(runtime.execute({ kind: 'rtc.connect', commandId: 'event-B-connect', connection: 'event-B' }, CONTROL_B));
+                reentered.push(runtime.run({ kind: 'rtc.connect', commandId: 'event-B-connect', connection: 'event-B' }, CONTROL_B));
             }
         };
-        const outer = await runtime.execute({ kind: 'rtc.connect', commandId: 'event-A-connect', connection: 'event-A' }, CONTROL_A);
+        const outer = await runtime.run({ kind: 'rtc.connect', commandId: 'event-A-connect', connection: 'event-A' }, CONTROL_A);
         const callbackResults = await Promise.all(reentered);
         const state = runtime.state();
         const owned = state.events.filter((event) => event.topic === 'owned-A-event');

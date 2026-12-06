@@ -499,7 +499,7 @@ export class RallarBlackBoxControlClient implements RallarBlackBoxAgentControlCl
 
         const atEpochMs = this.options.now();
         const result: RallarBlackBoxTestResult = history.error === undefined
-            ? await this.options.runtime.execute(
+            ? await this.options.runtime.run(
                 command,
                 identity,
                 { eventHistorySelection: history.selection, recipeExecution: envelope.recipeExecution }

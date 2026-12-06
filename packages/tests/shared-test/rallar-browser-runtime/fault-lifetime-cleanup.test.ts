@@ -42,10 +42,10 @@ it.each(['close', 'reset', 'failed-recipe', 'recipe.cancel'] as const)(
     'releases indefinite holds on %s while successful commands preserve them',
     async (cleanup) => {
         const { runtime, frame } = await createHeldFaultRuntime();
-        await runtime.execute({ kind: 'health' });
+        await runtime.run({ kind: 'health' });
         expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(frame)).toBe('not-ready');
         if (cleanup === 'failed-recipe') {
-            const failed = await runtime.execute({
+            const failed = await runtime.run({
                 kind: 'recipe.run',
                 recipe: {
                     schemaVersion: 1,
@@ -59,7 +59,7 @@ it.each(['close', 'reset', 'failed-recipe', 'recipe.cancel'] as const)(
             expect(failed.ok).toBe(false);
         }
         else {
-            expect((await runtime.execute({ kind: cleanup })).ok).toBe(true);
+            expect((await runtime.run({ kind: cleanup })).ok).toBe(true);
         }
         expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(frame)).toBe('ready');
     }
@@ -74,7 +74,7 @@ it('targeted active recipe cleanup releases its real fault even when disconnect 
             started.resolve();
         }
     });
-    const running = runtime.execute({
+    const running = runtime.run({
         kind: 'recipe.run',
         commandId: 'held-root',
         recipe: {
@@ -87,7 +87,7 @@ it('targeted active recipe cleanup releases its real fault even when disconnect 
     await started.promise;
     try {
         expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(frame)).toBe('not-ready');
-        const cancellation = await runtime.execute({ kind: 'recipe.cancel', targetCommandId: 'held-root' });
+        const cancellation = await runtime.run({ kind: 'recipe.cancel', targetCommandId: 'held-root' });
         expect(cancellation.value).toMatchObject({ cancelRequested: true, targetCommandId: 'held-root' });
         expect((await running).status).toBe('cancelled');
         expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(frame)).toBe('ready');
@@ -101,7 +101,7 @@ it('targeted active recipe cleanup releases its real fault even when disconnect 
 
 it('releases an indefinite storage hold on close', async () => {
     const { runtime } = await createHeldFaultRuntime();
-    const injected = await runtime.execute({
+    const injected = await runtime.run({
         kind: 'fault.inject',
         commandId: 'storage-hold',
         faultId: 'storage-hold',
@@ -114,7 +114,7 @@ it('releases an indefinite storage hold on close', async () => {
     const failed = facade.rallar.diagnostics.storageFaults.observe({ owner: 'al-admission', kind: 'read' });
     await expect(failed).rejects.toMatchObject({ name: 'UnknownError' });
 
-    expect((await runtime.execute({ kind: 'close' })).ok).toBe(true);
+    expect((await runtime.run({ kind: 'close' })).ok).toBe(true);
 
     expect(facade.rallar.diagnostics.storageFaults.observe({ owner: 'al-admission', kind: 'read' })).toBeUndefined();
 });
@@ -122,7 +122,7 @@ it('releases an indefinite storage hold on close', async () => {
 it('closes the exact idle successful prefix through its existing close operation', async () => {
     const { runtime, frame } = await createHeldFaultRuntime();
     const close = { kind: 'close' as const, targetCommandId: 'hold-prefix' };
-    expect((await runtime.execute(close)).value).toMatchObject({ closed: true });
+    expect((await runtime.run(close)).value).toMatchObject({ closed: true });
     expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(frame)).toBe('ready');
 });
 
@@ -143,9 +143,9 @@ it.each(['idle-close', 'active-cancel', 'standalone-cancel'] as const)(
             }
         });
         const active = mode === 'standalone-cancel'
-            ? runtime.execute({ kind: 'wait', commandId: 'active-owner', match: { topic: 'never' }, timeoutMs: 1_000 })
+            ? runtime.run({ kind: 'wait', commandId: 'active-owner', match: { topic: 'never' }, timeoutMs: 1_000 })
             : mode === 'active-cancel'
-            ? runtime.execute({
+            ? runtime.run({
                 kind: 'recipe.run',
                 commandId: 'active-owner',
                 recipe: {
@@ -160,11 +160,11 @@ it.each(['idle-close', 'active-cancel', 'standalone-cancel'] as const)(
             await waitEntered.promise;
         }
         const cleanup = mode === 'idle-close'
-            ? runtime.execute({ kind: 'close', targetCommandId: 'hold-prefix' } as const)
-            : runtime.execute({ kind: 'recipe.cancel', targetCommandId: 'active-owner' });
+            ? runtime.run({ kind: 'close', targetCommandId: 'hold-prefix' } as const)
+            : runtime.run({ kind: 'recipe.cancel', targetCommandId: 'active-owner' });
         await disconnectEntered.promise;
         try {
-            const incoming = await runtime.execute({
+            const incoming = await runtime.run({
                 kind: 'fault.inject',
                 commandId: 'new-resource',
                 faultId: 'new-hold',
@@ -177,10 +177,10 @@ it.each(['idle-close', 'active-cancel', 'standalone-cancel'] as const)(
             expect(incoming.ok).toBe(false);
             expect(incoming.error?.code).toBe('RALLAR_BLACK_BOX_CLEANUP_IN_PROGRESS');
             const connectionCount = facade.records.connectionAttempts.length;
-            const connection = await runtime.execute({ kind: 'rtc.connect', commandId: 'fenced-connect', ...CONNECTION });
+            const connection = await runtime.run({ kind: 'rtc.connect', commandId: 'fenced-connect', ...CONNECTION });
             expect(connection.error?.code).toBe('RALLAR_BLACK_BOX_CLEANUP_IN_PROGRESS');
             expect(facade.records.connectionAttempts.length).toBe(connectionCount);
-            expect((await runtime.execute({ kind: 'recipe.run', commandId: 'hold-prefix' })).replayed).toBe(true);
+            expect((await runtime.run({ kind: 'recipe.run', commandId: 'hold-prefix' })).replayed).toBe(true);
         }
         finally {
             disconnectFinished.resolve();
@@ -188,9 +188,9 @@ it.each(['idle-close', 'active-cancel', 'standalone-cancel'] as const)(
             await active;
             unsubscribe();
             try {
-                expect((await runtime.execute({ kind: 'rtc.connect', commandId: 'fresh-connect', ...CONNECTION })).ok).toBe(true);
+                expect((await runtime.run({ kind: 'rtc.connect', commandId: 'fresh-connect', ...CONNECTION })).ok).toBe(true);
                 expect(
-                    (await runtime.execute({
+                    (await runtime.run({
                         kind: 'fault.inject',
                         commandId: 'fresh-fault',
                         faultId: 'fresh-hold',
@@ -203,7 +203,7 @@ it.each(['idle-close', 'active-cancel', 'standalone-cancel'] as const)(
                 expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(toTestFrame('new-held'))).toBe('not-ready');
             }
             finally {
-                await runtime.execute({ kind: 'close' });
+                await runtime.run({ kind: 'close' });
             }
         }
     }
@@ -219,7 +219,7 @@ async function createHeldFaultRuntime(): Promise<HeldFaultRuntime> {
     await pageRuntime.connect(CONNECTION);
     vi.stubGlobal('window', { __blackBoxRallar: pageRuntime });
     const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({ readSession: () => undefined, rallarRuntime: createSpaBrowserRallarRuntime() });
-    const injected = await runtime.execute({
+    const injected = await runtime.run({
         kind: 'recipe.run',
         commandId: 'hold-prefix',
         recipe: {
@@ -261,7 +261,7 @@ function toTestFrame(typeId: string): string {
 it.each(['close', 'recipe.cancel'] as const)('refuses nested targeted %s without transferring cleanup ownership', async (kind) => {
     const { runtime, frame } = await createHeldFaultRuntime();
     try {
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             commandId: 'nested-owner',
             recipe: {
@@ -276,46 +276,46 @@ it.each(['close', 'recipe.cancel'] as const)('refuses nested targeted %s without
         expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(frame)).toBe('not-ready');
     }
     finally {
-        await runtime.execute({ kind: 'close' });
+        await runtime.run({ kind: 'close' });
     }
 });
 
 it('keeps idle ownership across refused cleanup and closes after an actual active-cancel refusal', async () => {
     const { runtime, frame } = await createHeldFaultRuntime();
     try {
-        const refused = await runtime.execute({ kind: 'recipe.cancel', commandId: 'late-cancel', targetCommandId: 'hold-prefix' });
+        const refused = await runtime.run({ kind: 'recipe.cancel', commandId: 'late-cancel', targetCommandId: 'hold-prefix' });
         expect(refused.value).toMatchObject({ cancelRequested: false });
-        expect((await runtime.execute({ kind: 'close', commandId: 'wrong-close', targetCommandId: 'wrong-owner' })).value).toMatchObject({ closed: false });
-        expect((await runtime.execute({ kind: 'close', targetCommandId: 'wrong-close' })).value).toMatchObject({ closed: false });
-        expect((await runtime.execute({ kind: 'close', targetCommandId: 'late-cancel' })).value).toMatchObject({ closed: false });
+        expect((await runtime.run({ kind: 'close', commandId: 'wrong-close', targetCommandId: 'wrong-owner' })).value).toMatchObject({ closed: false });
+        expect((await runtime.run({ kind: 'close', targetCommandId: 'wrong-close' })).value).toMatchObject({ closed: false });
+        expect((await runtime.run({ kind: 'close', targetCommandId: 'late-cancel' })).value).toMatchObject({ closed: false });
         expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(frame)).toBe('not-ready');
-        expect((await runtime.execute({ kind: 'close', targetCommandId: 'hold-prefix' })).value).toMatchObject({ closed: true });
+        expect((await runtime.run({ kind: 'close', targetCommandId: 'hold-prefix' })).value).toMatchObject({ closed: true });
         expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(frame)).toBe('ready');
     }
     finally {
-        await runtime.execute({ kind: 'close' });
+        await runtime.run({ kind: 'close' });
     }
 });
 
 it('consumes failed idle cleanup ownership and releases its admission fence', async () => {
     const { runtime } = await createHeldFaultRuntime();
     facade.behavior.disconnect.mockRejectedValueOnce(new Error('Close rejected.'));
-    const failure = await runtime.execute({ kind: 'close', targetCommandId: 'hold-prefix' });
+    const failure = await runtime.run({ kind: 'close', targetCommandId: 'hold-prefix' });
     expect(failure.ok).toBe(false);
-    expect((await runtime.execute({ kind: 'close', targetCommandId: 'hold-prefix' })).value).toMatchObject({ closed: false });
-    expect((await runtime.execute({ kind: 'stats', commandId: 'later-work' })).ok).toBe(true);
+    expect((await runtime.run({ kind: 'close', targetCommandId: 'hold-prefix' })).value).toMatchObject({ closed: false });
+    expect((await runtime.run({ kind: 'stats', commandId: 'later-work' })).ok).toBe(true);
 });
 
 it('refuses a stale idle prefix after later successful work takes ownership', async () => {
     const { runtime, frame } = await createHeldFaultRuntime();
     try {
-        await runtime.execute({ kind: 'health', commandId: 'later-owner' });
-        const stale = await runtime.execute({ kind: 'close', targetCommandId: 'hold-prefix' });
+        await runtime.run({ kind: 'health', commandId: 'later-owner' });
+        const stale = await runtime.run({ kind: 'close', targetCommandId: 'hold-prefix' });
         expect(stale.value).toMatchObject({ closed: false });
         expect(facade.rallar.diagnostics.faults.decideSubmissionReadiness(frame)).toBe('not-ready');
-        expect((await runtime.execute({ kind: 'close', targetCommandId: 'later-owner' })).value).toMatchObject({ closed: true });
+        expect((await runtime.run({ kind: 'close', targetCommandId: 'later-owner' })).value).toMatchObject({ closed: true });
     }
     finally {
-        await runtime.execute({ kind: 'close' });
+        await runtime.run({ kind: 'close' });
     }
 });

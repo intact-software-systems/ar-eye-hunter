@@ -36,8 +36,8 @@ function toNackWait(commandId: string, contains: string): RallarBlackBoxTestWait
     } as const;
 }
 
-async function executeSend(runtime: ReturnType<typeof createRuntimeWithSentMessage>) {
-    await runtime.execute({
+async function runSendCommand(runtime: ReturnType<typeof createRuntimeWithSentMessage>) {
+    await runtime.run({
         kind: 'messages.send',
         commandId: 'send-2',
         connection: 'sender',
@@ -52,13 +52,13 @@ async function executeSend(runtime: ReturnType<typeof createRuntimeWithSentMessa
 describe('rallar-bb-test wait result references', () => {
     it('pins a wait on a value an earlier command returned, and reports the resolved match when it fails', async () => {
         const runtime = createRuntimeWithSentMessage();
-        await executeSend(runtime);
+        await runSendCommand(runtime);
         const wait = toNackWait('nack-2', '"targetMsgId":"{resultCache.send-2.value.msgId}"');
 
         runtime.recordEvent(toNackEvent('msg-1'));
-        const early = await runtime.execute(wait);
+        const early = await runtime.run(wait);
         runtime.recordEvent(toNackEvent('msg-2'));
-        const pinned = await runtime.execute({ ...wait, commandId: 'nack-2-again' });
+        const pinned = await runtime.run({ ...wait, commandId: 'nack-2-again' });
 
         expect(early.status).toBe('failed');
         expect(early.error?.code).toBe('RALLAR_BLACK_BOX_WAIT_TIMEOUT');
@@ -74,7 +74,7 @@ describe('rallar-bb-test wait result references', () => {
         const runtime = createRuntimeWithSentMessage();
         runtime.recordEvent(toNackEvent('msg-2'));
 
-        const result = await runtime.execute(toNackWait('nack-unsent', '"targetMsgId":"{resultCache.send-9.value.msgId}"'));
+        const result = await runtime.run(toNackWait('nack-unsent', '"targetMsgId":"{resultCache.send-9.value.msgId}"'));
 
         expect(result.status).toBe('failed');
         expect(result.error).toMatchObject({
@@ -85,10 +85,10 @@ describe('rallar-bb-test wait result references', () => {
 
     it('keeps a literal brace that opens no result reference as text to match', async () => {
         const runtime = createRuntimeWithSentMessage();
-        await executeSend(runtime);
+        await runSendCommand(runtime);
         runtime.recordEvent(toNackEvent('msg-2'));
 
-        const result = await runtime.execute(
+        const result = await runtime.run(
             toNackWait('nack-literal', '{"kind":"control-admission","typeId":"al.control.nack.v5","targetMsgId":"{resultCache.send-2.value.msgId}"')
         );
 
@@ -98,10 +98,10 @@ describe('rallar-bb-test wait result references', () => {
 
     it('refuses a wait whose reference resolves to an object', async () => {
         const runtime = createRuntimeWithSentMessage();
-        await executeSend(runtime);
+        await runSendCommand(runtime);
         runtime.recordEvent(toNackEvent('msg-2'));
 
-        const result = await runtime.execute(toNackWait('nack-object', '"targetMsgId":"{resultCache.send-2.value}"'));
+        const result = await runtime.run(toNackWait('nack-object', '"targetMsgId":"{resultCache.send-2.value}"'));
 
         expect(result.status).toBe('failed');
         expect(result.error).toMatchObject({
@@ -112,12 +112,12 @@ describe('rallar-bb-test wait result references', () => {
 
     it('resolves the reference of an absence wait before it scans the buffered events', async () => {
         const runtime = createRuntimeWithSentMessage();
-        await executeSend(runtime);
+        await runSendCommand(runtime);
         runtime.recordEvent(toNackEvent('msg-2'));
         const absent = { ...toNackWait('nack-absent', '"targetMsgId":"{resultCache.send-2.value.msgId}"'), absent: true } as const;
 
-        const violated = await runtime.execute(absent);
-        const unresolved = await runtime.execute({
+        const violated = await runtime.run(absent);
+        const unresolved = await runtime.run({
             ...absent,
             commandId: 'nack-absent-unsent',
             match: { ...absent.match, contains: '"targetMsgId":"{resultCache.send-9.value.msgId}"' }
@@ -132,7 +132,7 @@ describe('rallar-bb-test wait result references', () => {
     // A floor carries the timeoutFrom grammar: the whole value is one token, never a token inside other text.
     it('reads a numeric floor only from a value that is exactly one result reference', async () => {
         const runtime = createRuntimeWithSentMessage();
-        await executeSend(runtime);
+        await runSendCommand(runtime);
         runtime.recordEvent({ kind: 'diagnostic', topic: NACK_TOPIC, payload: { data: { sequence: 4 } } });
         const toFloorWait = (commandId: string, minimum: string): RallarBlackBoxTestWaitCommand => ({
             kind: 'wait',
@@ -141,8 +141,8 @@ describe('rallar-bb-test wait result references', () => {
             match: { kind: 'diagnostic', topic: NACK_TOPIC, payloadMinimums: { 'data.sequence': minimum } }
         });
 
-        const exact = await runtime.execute(toFloorWait('floor-exact', '{resultCache.send-2.value.sequence}'));
-        const embedded = await runtime.execute(toFloorWait('floor-embedded', 'at least {resultCache.send-2.value.sequence}'));
+        const exact = await runtime.run(toFloorWait('floor-exact', '{resultCache.send-2.value.sequence}'));
+        const embedded = await runtime.run(toFloorWait('floor-embedded', 'at least {resultCache.send-2.value.sequence}'));
 
         expect(exact.status).toBe('ok');
         expect(embedded.error).toMatchObject({

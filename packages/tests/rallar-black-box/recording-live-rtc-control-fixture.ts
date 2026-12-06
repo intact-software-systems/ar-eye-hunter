@@ -26,7 +26,7 @@ export namespace RecordingLiveRtcControl {
  * `spendWait`, which each command, readiness, absence and message wait calls with the bound it waits.
  */
 export class RecordingLiveRtcControl implements LiveRtcControlPort {
-    readonly commands: LiveRtcControlClient.ExecuteInput[] = [];
+    readonly commands: LiveRtcControlClient.RunInput[] = [];
     readonly milestones: string[] = [];
     readonly connected = new Set<string>();
     private lifecycleState: 'forming' | 'active' | 'connecting' | 'reconfiguring';
@@ -98,8 +98,8 @@ export class RecordingLiveRtcControl implements LiveRtcControlPort {
             }
         };
     }
-    executeOk = async (
-        input: LiveRtcControlClient.ExecuteInput
+    runOk = async (
+        input: LiveRtcControlClient.RunInput
     ): Promise<LiveRtcControlClient.Result> => {
         this.commands.push(input);
         await this.spendWait(computeEnqueuedCommandWaitMs(resolveLiveRtcResultPollTimeoutMs(input)));
@@ -135,10 +135,10 @@ export class RecordingLiveRtcControl implements LiveRtcControlPort {
             }
         };
     };
-    executeResult = this.executeOk;
+    runResult = this.runOk;
     private recordCommand(
-        input: LiveRtcControlClient.ExecuteInput,
-        command: LiveRtcControlClient.ExecuteInput['command']
+        input: LiveRtcControlClient.RunInput,
+        command: LiveRtcControlClient.RunInput['command']
     ): ReturnType<LiveRtcControlPort['resultValue']> {
         if (command.kind === 'rtc.connect') {
             this.recordConnection(input.agentId);
@@ -174,8 +174,8 @@ export class RecordingLiveRtcControl implements LiveRtcControlPort {
     }
 
     private recordHttpCommand(
-        input: LiveRtcControlClient.ExecuteInput,
-        command: LiveRtcControlClient.ExecuteInput['command']
+        input: LiveRtcControlClient.RunInput,
+        command: LiveRtcControlClient.RunInput['command']
     ): ReturnType<LiveRtcControlPort['resultValue']> {
         const request = 'request' in command ? command.request : undefined;
         if (input.commandId.startsWith('group-presence')) {
@@ -284,7 +284,7 @@ export class RecordingLiveRtcControl implements LiveRtcControlPort {
     };
 
     private async recordFormationReadiness(
-        input: LiveRtcControlClient.ExecuteInput
+        input: LiveRtcControlClient.RunInput
     ): Promise<LiveRtcControlClient.Result> {
         const prefix = input.agentId as LiveRtcControlClient.FormationAgent['prefix'];
         const ownSessionId = this.requireConnectedSessionId(input.agentId);

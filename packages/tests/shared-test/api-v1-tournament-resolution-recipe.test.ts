@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
-import { AUTH_OUTPUTS, executeRecipeSegment } from './api-v1-recipe-causal-prerequisite-fixture.ts';
+import { AUTH_OUTPUTS, runRecipeSegment } from './api-v1-recipe-causal-prerequisite-fixture.ts';
 
 const slots = ['semifinal-1', 'semifinal-2', 'final'];
 
 function observeResolution(index: number, winner: string) {
     let observedScheduled = false;
-    return executeRecipeSegment({
+    return runRecipeSegment({
         recipe: 'api-v1-tournaments', start: `match${index}resolved`, end: `match${index}winnerAssertion`,
         outputs: { ...AUTH_OUTPUTS, charlieClientId: 'charlie' },
         fetch: async () => {

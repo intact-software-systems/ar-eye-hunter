@@ -199,7 +199,7 @@ for (const reference of [false, true]) {
                 command: { kind: 'recipe.load', recipe }
             }));
             const [load] = takeAgentDispatchableCommands(service, 'run-1', 'capture-agent');
-            const result = await runtime.execute({ ...load.command, commandId: load.commandId });
+            const result = await runtime.run({ ...load.command, commandId: load.commandId });
             expect(
                 service.receiveClientEnvelope({
                     kind: 'result',
@@ -219,7 +219,7 @@ for (const reference of [false, true]) {
             command: { kind: 'recipe.run', rtcCaptureMode: 'off', recipe: reference ? undefined : recipe }
         }));
         const [queued] = takeAgentDispatchableCommands(service, 'run-1', 'capture-agent');
-        const result = await runtime.execute({ ...queued.command, commandId: queued.commandId });
+        const result = await runtime.run({ ...queued.command, commandId: queued.commandId });
         expect(result.status).toEqual('ok');
         expect(result.ok).toEqual(true);
         const parsed = parseControlClientMessage(JSON.stringify({
@@ -339,7 +339,7 @@ test('nested inline recipe selection remains admissible with omitted outer inten
         }
     }));
     const [queued] = takeAgentDispatchableCommands(service, 'run-1', 'capture-agent');
-    const result = await runtime.execute({ ...queued.command, commandId: queued.commandId });
+    const result = await runtime.run({ ...queued.command, commandId: queued.commandId });
     expect(result.ok).toEqual(true);
     expect(
         service.receiveClientEnvelope({
@@ -509,7 +509,7 @@ async function toRuntimeCaptureExecution(command: RallarBlackBoxTestCommand): Pr
                 ? { status: 'ok', value: { connection: command.connection, rtcCapture: APPLIED_OFF_RECEIPT } }
                 : undefined
     });
-    const result = await runtime.execute({ ...queued.command, commandId: queued.commandId });
+    const result = await runtime.run({ ...queued.command, commandId: queued.commandId });
     return {
         service,
         result,
@@ -539,7 +539,7 @@ for (const scenario of ['wrong parent', 'wrong path', 'wrong source path', 'wron
             now: () => 1_000,
             commandExecutor: (command) => command.kind === 'rtc.connect' ? { status: 'ok', value: { rtcCapture: APPLIED_OFF_RECEIPT } } : undefined
         });
-        const result = await runtime.execute({ ...queued.command, commandId: queued.commandId });
+        const result = await runtime.run({ ...queued.command, commandId: queued.commandId });
         assert(result.ok);
         const envelope = { kind: 'result', protocolVersion: 1, runId: 'run-1', agentId: 'capture-agent', commandId: queued.commandId, ok: true, result };
         const parsed = parseControlClientMessage(JSON.stringify(envelope));
@@ -715,7 +715,7 @@ test('actual client failed partial recipe evidence promptly terminates both pair
         assertRight(service.enqueueCommand({ ...pair.receiver, agentId: 'receiver' }));
         const [prefix] = takeAgentDispatchableCommands(service, 'run-1', 'receiver');
         assert(prefix);
-        const receipt = await receiver.execute(prefix);
+        const receipt = await receiver.runSocketCommand(prefix);
         expect(receipt.accepted).toEqual(true);
         const failed = receipt.envelope.result;
         assert(failed);
@@ -752,7 +752,7 @@ test('ordinary failed command and reconnect replay preserve the same actual resu
         wire.connect();
         assertRight(service.enqueueCommand({ runId: 'run-1', agentId: 'ordinary', commandId: 'missing-message', command: FAILURE }));
         const [command] = takeAgentDispatchableCommands(service, 'run-1', 'ordinary');
-        const immediate = await wire.execute(command);
+        const immediate = await wire.runSocketCommand(command);
         expect(immediate.accepted).toEqual(true);
         assert(immediate.envelope.result);
         expect(immediate.envelope.result.status).toEqual('failed');
@@ -793,7 +793,7 @@ test('cancelled recipe publication preserves cancellation and only the children 
             }
         }));
         const [command] = takeAgentDispatchableCommands(service, 'run-1', 'ordinary');
-        const receipt = await wire.execute(command);
+        const receipt = await wire.runSocketCommand(command);
         expect(receipt.accepted).toEqual(true);
         assert(receipt.envelope.result);
         expect(receipt.envelope.result.status).toEqual('cancelled');
@@ -877,7 +877,7 @@ class ControlClientWire implements RallarBlackBoxControlWebSocket {
         this.publish('open', {});
     }
 
-    execute(command: ControlCommandEnvelope): Promise<ResultReceipt> {
+    runSocketCommand(command: ControlCommandEnvelope): Promise<ResultReceipt> {
         this.expectedCommandId = command.commandId;
         this.pendingResult = Promise.withResolvers<ResultReceipt>();
         this.publish('message', { data: JSON.stringify(command) });
@@ -946,7 +946,7 @@ test('ordinary omitted intent compaction reports descendant retention limits wit
         commandExecutor: (command) =>
             command.kind === 'rtc.connect' ? { status: 'ok', value: { rtcCapture: APPLIED_OFF_RECEIPT, arbitraryPayload: 'x'.repeat(100) } } : undefined
     });
-    const result = await runtime.execute({ ...queued.command, commandId: queued.commandId });
+    const result = await runtime.run({ ...queued.command, commandId: queued.commandId });
     assert(result.ok);
     expect(
         service.receiveClientEnvelope({

@@ -37,7 +37,7 @@ import {
     toFleetIdentity,
     toRegisterEnvelope
 } from './support/control-service-test-fixtures.ts';
-import { executeControlRuntimeCommand } from './support/execute-control-runtime-command.ts';
+import { runControlRuntimeCommand } from './support/run-control-runtime-command.ts';
 import { takeAgentDispatchableCommands } from './support/take-agent-dispatchable-commands.ts';
 
 /** The same-context family's topic subscription cell grants the sender's and the receiver's principals. */
@@ -67,7 +67,7 @@ for (const replacesDocument of [true, false]) {
         for (const _phase of ['stage', 'barrier']) {
             for (const [index, agentId] of agents.entries()) {
                 for (const command of takeAgentDispatchableCommands(service, runId, agentId)) {
-                    await executeSegment(service, index === 0 ? ports.sender : ports.receiver, command);
+                    await runSegment(service, index === 0 ? ports.sender : ports.receiver, command);
                 }
             }
         }
@@ -79,11 +79,11 @@ for (const replacesDocument of [true, false]) {
         for (const checkpoint of pair.checkpoints) {
             const [prefix] = takeAgentDispatchableCommands(service, runId, agents[0]);
             const [ready] = takeAgentDispatchableCommands(service, runId, agents[1]);
-            await executeSegment(service, ports.receiver, ready);
-            await executeSegment(service, ports.sender, prefix);
+            await runSegment(service, ports.receiver, ready);
+            await runSegment(service, ports.sender, prefix);
             const entered = ports.beginAbsence();
             const [absence] = takeAgentDispatchableCommands(service, runId, agents[1]);
-            const pending = executeSegment(service, ports.receiver, absence);
+            const pending = runSegment(service, ports.receiver, absence);
             await entered;
             try {
                 expect(takeAgentDispatchableCommands(service, runId, agents[0])).toEqual([]);
@@ -113,9 +113,9 @@ for (const replacesDocument of [true, false]) {
             assert(suffix.command.kind === 'recipe.run');
             assert(suffix.recipeExecution?.segment);
             expect(suffix.command.recipe?.commands[suffix.recipeExecution.segment.end - 1]?.commandId).toEqual(checkpoint.senderSuffixEnd);
-            await executeSegment(service, ports.sender, suffix);
+            await runSegment(service, ports.sender, suffix);
             const [recovery] = takeAgentDispatchableCommands(service, runId, agents[1]);
-            await executeSegment(service, ports.receiver, recovery);
+            await runSegment(service, ports.receiver, recovery);
         }
         // The receiver's original generation is fenced until all recovery checkpoints have completed.
         const pending = service.snapshotForPersistence({ commands: 1, results: 1 });
@@ -123,7 +123,7 @@ for (const replacesDocument of [true, false]) {
         service.restoreSnapshot(pending);
         register();
         const [senderTrailing] = takeAgentDispatchableCommands(service, runId, agents[0]);
-        await executeSegment(service, ports.sender, senderTrailing);
+        await runSegment(service, ports.sender, senderTrailing);
         const senderCompleted = service.snapshotForPersistence({ commands: 1, results: 1 });
         assert(senderCompleted.runs[0].results.some((result) => result.commandId === senderRoot));
         const senderValue = senderCompleted.runs[0].results.find((entry) => entry.commandId === senderRoot)?.result?.value;
@@ -135,7 +135,7 @@ for (const replacesDocument of [true, false]) {
         service.restoreSnapshot(senderCompleted);
         register();
         const [receiverTrailing] = takeAgentDispatchableCommands(service, runId, agents[1]);
-        await executeSegment(service, ports.receiver, receiverTrailing);
+        await runSegment(service, ports.receiver, receiverTrailing);
         const completed = service.snapshotDistributedRun(manifest.distributedRunId);
         expect(completed?.state).toEqual(replacesDocument ? 'passed' : 'failed');
         if (!replacesDocument) {
@@ -163,12 +163,12 @@ for (const carrier of ALM_CONFORMANCE_CARRIERS) {
         const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
         writeAlmCellStartEvents(ports.receiver, scenario.receiver.commands);
 
-        const owner = await ports.sender.execute(toRecipeRun(scenario.sender));
+        const owner = await ports.sender.run(toRecipeRun(scenario.sender));
         const held = ports.messages.filter((message) => isJsonRecordValue(message.command.payload) && message.command.payload.marker === 'durable-takeover');
         expect(held.map((message) => message.submitted)).toEqual([false]);
         ports.replaceSenderDocument();
-        const successor = await ports.sender.execute(toRecipeRun(scenario.successor));
-        const receiver = await ports.receiver.execute(toRecipeRun(scenario.receiver));
+        const successor = await ports.sender.run(toRecipeRun(scenario.successor));
+        const receiver = await ports.receiver.run(toRecipeRun(scenario.receiver));
 
         for (const [role, result] of [['owner', owner], ['successor', successor], ['receiver', receiver]] as const) {
             expect(result.ok).toEqual(true);
@@ -195,7 +195,7 @@ test('the rtc-with-ws-fallback owner fails while its held RTC leg never hands ov
     const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
     ports.handsOverHeldFallback = false;
 
-    const owner = await ports.sender.execute(toRecipeRun(scenario.sender));
+    const owner = await ports.sender.run(toRecipeRun(scenario.sender));
 
     expect(owner.ok).toEqual(false);
 });
@@ -206,7 +206,7 @@ test('the ws owner fails at its stored-end wait while its cancel stores no end',
     const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
     ports.storesCancelledEnds = false;
 
-    const owner = await ports.sender.execute(toRecipeRun(scenario.sender));
+    const owner = await ports.sender.run(toRecipeRun(scenario.sender));
 
     expect(owner.ok).toEqual(false);
     const results = isJsonRecordValue(owner.value) && Array.isArray(owner.value.results) ? owner.value.results : [];
@@ -266,14 +266,14 @@ for (const carrier of ALM_CONFORMANCE_CARRIERS) {
         const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
 
         const results = [
-            await ports.receiver.execute(toRecipeRun(toSegment(receiver, undefined, checkpoint.receiverReadyEnd))),
-            await ports.sender.execute(toRecipeRun(toSegment(sender, undefined, checkpoint.senderPrefixEnd))),
-            await ports.receiver.execute(toRecipeRun(toSegment(receiver, checkpoint.receiverReadyEnd, checkpoint.receiverAbsenceEnd)))
+            await ports.receiver.run(toRecipeRun(toSegment(receiver, undefined, checkpoint.receiverReadyEnd))),
+            await ports.sender.run(toRecipeRun(toSegment(sender, undefined, checkpoint.senderPrefixEnd))),
+            await ports.receiver.run(toRecipeRun(toSegment(receiver, checkpoint.receiverReadyEnd, checkpoint.receiverAbsenceEnd)))
         ];
         ports.replaceSenderDocument();
         results.push(
-            await ports.sender.execute(toRecipeRun(toSegment(sender, checkpoint.senderReload, undefined))),
-            await ports.receiver.execute(toRecipeRun(toSegment(receiver, checkpoint.receiverAbsenceEnd, undefined)))
+            await ports.sender.run(toRecipeRun(toSegment(sender, checkpoint.senderReload, undefined))),
+            await ports.receiver.run(toRecipeRun(toSegment(receiver, checkpoint.receiverAbsenceEnd, undefined)))
         );
 
         for (const result of results) {
@@ -287,8 +287,8 @@ for (const carrier of ALM_CONFORMANCE_CARRIERS) {
         const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
         writeAlmCellStartEvents(ports.receiver, receiver.commands);
 
-        const owner = await ports.sender.execute(toRecipeRun(sender));
-        const received = await ports.receiver.execute(toRecipeRun(receiver));
+        const owner = await ports.sender.run(toRecipeRun(sender));
+        const received = await ports.receiver.run(toRecipeRun(receiver));
 
         expect(owner.ok).toEqual(true);
         expect(received.ok).toEqual(true);
@@ -306,11 +306,11 @@ for (const carrier of ['ws', 'rtc'] as const) {
         const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
         writeAlmCellStartEvents(ports.receiver, receiver.commands);
 
-        const owner = await ports.sender.execute(toRecipeRun(sender));
+        const owner = await ports.sender.run(toRecipeRun(sender));
         ports.flushCheckpoints();
         ports.replaceSenderDocument();
-        const restored = await ports.sender.execute(toRecipeRun(successor));
-        const received = await ports.receiver.execute(toRecipeRun(receiver));
+        const restored = await ports.sender.run(toRecipeRun(successor));
+        const received = await ports.receiver.run(toRecipeRun(receiver));
 
         for (const [role, result] of [['owner', owner], ['successor', restored], ['receiver', received]] as const) {
             expect(result.ok).toEqual(true);
@@ -323,9 +323,9 @@ for (const carrier of ['ws', 'rtc'] as const) {
         assert(successor);
         const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
 
-        await ports.sender.execute(toRecipeRun(sender));
+        await ports.sender.run(toRecipeRun(sender));
         ports.replaceSenderDocument();
-        const restored = await ports.sender.execute(toRecipeRun(successor));
+        const restored = await ports.sender.run(toRecipeRun(successor));
 
         expect(restored.ok).toEqual(false);
         expect(findMarked(ports, 'flush-on-hide').map((message) => message.submitted)).toEqual([false]);
@@ -338,8 +338,8 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
         const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
         writeAlmCellStartEvents(ports.receiver, receiver.commands);
 
-        const sent = await ports.sender.execute(toRecipeRun(sender));
-        const received = await ports.receiver.execute(toRecipeRun(receiver));
+        const sent = await ports.sender.run(toRecipeRun(sender));
+        const received = await ports.receiver.run(toRecipeRun(receiver));
 
         expect(sent.ok).toEqual(true);
         expect(received.ok).toEqual(true);
@@ -369,12 +369,12 @@ for (const carrier of repairExhausted.carriers) {
         const toCueSent = (role: string) => `alm-${carrier}-repair-exhausted-cues-${role}-cue-${role}-delivered-1-sent`;
 
         const results = [
-            await ports.sender.execute(toRecipeRun(toSegment(sender, undefined, firstSendEnd))),
-            await ports.receiver.execute(toRecipeRun(toSegment(receiver, undefined, toCueSent('receiver')))),
-            await ports.recipientB.execute(toRecipeRun(toSegment(recipientB, undefined, toCueSent('recipient-b')))),
-            await ports.sender.execute(toRecipeRun(toSegment(sender, firstSendEnd, undefined))),
-            await ports.receiver.execute(toRecipeRun(toSegment(receiver, toCueSent('receiver'), undefined))),
-            await ports.recipientB.execute(toRecipeRun(toSegment(recipientB, toCueSent('recipient-b'), undefined)))
+            await ports.sender.run(toRecipeRun(toSegment(sender, undefined, firstSendEnd))),
+            await ports.receiver.run(toRecipeRun(toSegment(receiver, undefined, toCueSent('receiver')))),
+            await ports.recipientB.run(toRecipeRun(toSegment(recipientB, undefined, toCueSent('recipient-b')))),
+            await ports.sender.run(toRecipeRun(toSegment(sender, firstSendEnd, undefined))),
+            await ports.receiver.run(toRecipeRun(toSegment(receiver, toCueSent('receiver'), undefined))),
+            await ports.recipientB.run(toRecipeRun(toSegment(recipientB, toCueSent('recipient-b'), undefined)))
         ];
 
         for (const result of results) {
@@ -427,9 +427,9 @@ for (const carrier of ['rtc', 'rtc-with-ws-fallback'] as const) {
         const connectId = `${receiver.recipeId}-connect`;
         const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
 
-        const connected = await ports.receiver.execute(toRecipeRun(toSegment(receiver, undefined, connectId)));
-        const sent = await ports.sender.execute(toRecipeRun(sender));
-        const received = await ports.receiver.execute(toRecipeRun(toSegment(receiver, connectId, undefined)));
+        const connected = await ports.receiver.run(toRecipeRun(toSegment(receiver, undefined, connectId)));
+        const sent = await ports.sender.run(toRecipeRun(sender));
+        const received = await ports.receiver.run(toRecipeRun(toSegment(receiver, connectId, undefined)));
 
         for (const [role, result] of [['receiver connect', connected], ['sender', sent], ['receiver', received]] as const) {
             expect(result.ok).toEqual(true);
@@ -447,9 +447,9 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
         writeAlmCellStartEvents(ports.recipientB, recipientB.commands);
 
         const results = [
-            await ports.sender.execute(toRecipeRun(sender)),
-            await ports.receiver.execute(toRecipeRun(receiver)),
-            await ports.recipientB.execute(toRecipeRun(recipientB))
+            await ports.sender.run(toRecipeRun(sender)),
+            await ports.receiver.run(toRecipeRun(receiver)),
+            await ports.recipientB.run(toRecipeRun(recipientB))
         ];
 
         for (const result of results) {
@@ -458,7 +458,7 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
         expect(findMarked(ports, 'fenced-delivery').map((message) => [message.submitted, message.rosterVersion])).toEqual([[true, 4]]);
         const [message] = findMarked(ports, 'fenced-delivery');
         assert(message.command.handleId);
-        const receipt = await ports.sender.execute({
+        const receipt = await ports.sender.run({
             kind: 'messages.receipts',
             commandId: 'fenced-delivery-current-receipt',
             handleId: message.command.handleId
@@ -481,12 +481,12 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
         const [senderSends, keptSendRead] = splitAtKeptSendRead(sender);
 
         const results = [
-            await ports.sender.execute(toRecipeRun(senderSends)),
-            await ports.recipientB.execute(toRecipeRun(recipientB)),
-            await ports.receiver.execute(toRecipeRun(receiver)),
+            await ports.sender.run(toRecipeRun(senderSends)),
+            await ports.recipientB.run(toRecipeRun(recipientB)),
+            await ports.receiver.run(toRecipeRun(receiver)),
             ...(keptSendRead === undefined
                 ? []
-                : [await ports.sender.execute({ ...toRecipeRun(keptSendRead), commandId: `${keptSendRead.recipeId}-kept-send-read-run` })])
+                : [await ports.sender.run({ ...toRecipeRun(keptSendRead), commandId: `${keptSendRead.recipeId}-kept-send-read-run` })])
         ];
 
         for (const result of results) {
@@ -496,7 +496,7 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
         expect(findMarked(ports, 'fenced-catch-up').map((message) => [message.floor, message.submitted])).toEqual([[8, true], [undefined, true]]);
         const message = findMarked(ports, 'fenced-catch-up').find((message) => message.floor !== undefined);
         assert(message?.command.handleId);
-        const receipt = await ports.sender.execute({
+        const receipt = await ports.sender.run({
             kind: 'messages.receipts',
             commandId: 'fenced-catch-up-current-receipt',
             handleId: message.command.handleId
@@ -529,8 +529,8 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
             commands: receiver.commands.map((command) => command.commandId === floored ? { ...command, timeoutMs: 50 } : command)
         };
 
-        const sent = await ports.sender.execute(toRecipeRun(sender));
-        const received = await ports.receiver.execute(toRecipeRun(shortened));
+        const sent = await ports.sender.run(toRecipeRun(sender));
+        const received = await ports.receiver.run(toRecipeRun(shortened));
 
         expect([sent.ok, readFailedCommandIds(sent)]).toEqual(
             carrier === 'ws' ? [false, [`${sender.recipeId}-assert-acknowledged-1`]] : [true, []]
@@ -552,9 +552,9 @@ for (const carrier of ALM_CONFORMANCE_SINGLE_HOP_CARRIERS) {
             commands: receiver.commands.map((command) => command.commandId === floored ? { ...command, timeoutMs: 50 } : command)
         };
 
-        const sent = await ports.sender.execute(toRecipeRun(sender));
-        const mover = await ports.recipientB.execute(toRecipeRun(recipientB));
-        const received = await ports.receiver.execute(toRecipeRun(shortened));
+        const sent = await ports.sender.run(toRecipeRun(sender));
+        const mover = await ports.recipientB.run(toRecipeRun(recipientB));
+        const received = await ports.receiver.run(toRecipeRun(shortened));
 
         expect([sent.ok, readFailedCommandIds(sent)]).toEqual(
             carrier === 'ws' ? [false, [`${sender.recipeId}-assert-acknowledged-1`]] : [true, []]
@@ -571,9 +571,9 @@ test('the ws fenced-rejection trio reads the trusted server\'s membership-fenced
     const ports = new AlmReloadPorts(true, createFixtureParticipants(true));
 
     const results = [
-        await ports.sender.execute(toRecipeRun(sender)),
-        await ports.receiver.execute(toRecipeRun(receiver)),
-        await ports.recipientB.execute(toRecipeRun(recipientB))
+        await ports.sender.run(toRecipeRun(sender)),
+        await ports.receiver.run(toRecipeRun(receiver)),
+        await ports.recipientB.run(toRecipeRun(recipientB))
     ];
 
     for (const result of results) {
@@ -603,9 +603,9 @@ function toRecipeRun(recipe: RallarBlackBoxTestRecipe): RallarBlackBoxTestComman
     return { kind: 'recipe.run', commandId: `${recipe.recipeId}-run`, recipe };
 }
 
-async function executeSegment(service: RallarBlackBoxControlService, runtime: RallarBlackBoxTestRuntime, envelope: ControlCommandEnvelope): Promise<void> {
+async function runSegment(service: RallarBlackBoxControlService, runtime: RallarBlackBoxTestRuntime, envelope: ControlCommandEnvelope): Promise<void> {
     assert(envelope);
-    const result = await executeControlRuntimeCommand(runtime, envelope);
+    const result = await runControlRuntimeCommand(runtime, envelope);
     expect(result.ok).toEqual(true);
     recordResult(service, envelope, result);
 }
@@ -626,7 +626,7 @@ function recordResult(service: RallarBlackBoxControlService, envelope: ControlCo
 
 test('a dropped RTC leg followed by WS delivery confirms logical recipients without an RTC hop', async () => {
     const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
-    const sent = await ports.sender.execute({
+    const sent = await ports.sender.run({
         kind: 'messages.send',
         commandId: 'fallback-current-send',
         handleId: 'fallback-current',
@@ -636,7 +636,7 @@ test('a dropped RTC leg followed by WS delivery confirms logical recipients with
         ack: 'receiver'
     });
     assert(sent.ok);
-    const receipt = await ports.sender.execute({
+    const receipt = await ports.sender.run({
         kind: 'messages.receipts',
         commandId: 'fallback-current-receipt',
         handleId: 'fallback-current'
@@ -652,7 +652,7 @@ test('a dropped RTC leg followed by WS delivery confirms logical recipients with
 
 test('cancelled held fallback retains its terminal evidence through repeated receipt reads', async () => {
     const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
-    const held = await ports.sender.execute({
+    const held = await ports.sender.run({
         kind: 'fault.inject',
         commandId: 'cancel-held-fault',
         faultId: 'cancel-held-fault',
@@ -662,7 +662,7 @@ test('cancelled held fallback retains its terminal evidence through repeated rec
         remaining: 'until-cleared'
     });
     assert(held.ok);
-    const sent = await ports.sender.execute({
+    const sent = await ports.sender.run({
         kind: 'messages.send',
         commandId: 'cancel-held-send',
         handleId: 'cancel-held',
@@ -672,10 +672,10 @@ test('cancelled held fallback retains its terminal evidence through repeated rec
         ack: 'receiver'
     });
     assert(sent.ok);
-    const cancelled = await ports.sender.execute({ kind: 'messages.cancel', commandId: 'cancel-held-command', handleId: 'cancel-held' });
+    const cancelled = await ports.sender.run({ kind: 'messages.cancel', commandId: 'cancel-held-command', handleId: 'cancel-held' });
     assert(cancelled.ok);
     for (let index = 0; index < 3; index += 1) {
-        const receipt = await ports.sender.execute({
+        const receipt = await ports.sender.run({
             kind: 'messages.receipts',
             commandId: `cancel-held-receipt-${index}`,
             handleId: 'cancel-held'
@@ -692,7 +692,7 @@ test('cancelled held fallback retains its terminal evidence through repeated rec
 test('requesting expiry preserves a future-TTL acknowledged terminal message', async () => {
     const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
     assert(
-        (await ports.sender.execute({
+        (await ports.sender.run({
             kind: 'messages.send',
             commandId: 'terminal-send',
             handleId: 'terminal',
@@ -703,7 +703,7 @@ test('requesting expiry preserves a future-TTL acknowledged terminal message', a
             ttlMs: 60_000
         })).ok
     );
-    const observed = await ports.sender.execute({
+    const observed = await ports.sender.run({
         kind: 'messages.observe',
         commandId: 'terminal-observe',
         handleId: 'terminal',
@@ -719,7 +719,7 @@ test('requesting expiry preserves a future-TTL acknowledged terminal message', a
 test('an expiry wait times out on a live future deadline and later observes elapsed admission time', async () => {
     const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
     assert(
-        (await ports.sender.execute({
+        (await ports.sender.run({
             kind: 'fault.inject',
             commandId: 'live-hold',
             faultId: 'live-hold',
@@ -730,7 +730,7 @@ test('an expiry wait times out on a live future deadline and later observes elap
         })).ok
     );
     assert(
-        (await ports.sender.execute({
+        (await ports.sender.run({
             kind: 'messages.send',
             commandId: 'live-send',
             handleId: 'live',
@@ -741,7 +741,7 @@ test('an expiry wait times out on a live future deadline and later observes elap
             ttlMs: 60_000
         })).ok
     );
-    const premature = await ports.sender.execute({
+    const premature = await ports.sender.run({
         kind: 'messages.observe',
         commandId: 'live-premature',
         handleId: 'live',
@@ -752,9 +752,9 @@ test('an expiry wait times out on a live future deadline and later observes elap
     expect(ports.messages[0].state).toEqual('accepted');
     expect(ports.now).toEqual(1_001);
     assert(
-        (await ports.sender.execute({ kind: 'wait', commandId: 'live-clock', match: { topic: 'unexpected-clock-event' }, absent: true, timeoutMs: 59_999 })).ok
+        (await ports.sender.run({ kind: 'wait', commandId: 'live-clock', match: { topic: 'unexpected-clock-event' }, absent: true, timeoutMs: 59_999 })).ok
     );
-    const elapsed = await ports.sender.execute({
+    const elapsed = await ports.sender.run({
         kind: 'messages.receipts',
         commandId: 'live-elapsed',
         handleId: 'live'
@@ -768,7 +768,7 @@ test('an expiry wait times out on a live future deadline and later observes elap
 test('an observation waits only to the actual held message deadline', async () => {
     const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
     assert(
-        (await ports.sender.execute({
+        (await ports.sender.run({
             kind: 'fault.inject',
             commandId: 'expiry-hold',
             faultId: 'expiry-hold',
@@ -779,7 +779,7 @@ test('an observation waits only to the actual held message deadline', async () =
         })).ok
     );
     assert(
-        (await ports.sender.execute({
+        (await ports.sender.run({
             kind: 'messages.send',
             commandId: 'expiry-send',
             handleId: 'expiry',
@@ -790,7 +790,7 @@ test('an observation waits only to the actual held message deadline', async () =
             ttlMs: 50
         })).ok
     );
-    const observed = await ports.sender.execute({
+    const observed = await ports.sender.run({
         kind: 'messages.observe',
         commandId: 'expiry-observe',
         handleId: 'expiry',
@@ -808,7 +808,7 @@ for (const retirement of ['cancelled', 'deadline'] as const) {
     test(`a ${retirement} persistent held original is neither claimed nor redelivered after replacement and reconnect`, async () => {
         const ports = new AlmReloadPorts(true, createFixtureParticipants(false));
         assert(
-            (await ports.sender.execute({
+            (await ports.sender.run({
                 kind: 'fault.inject',
                 commandId: 'retired-hold',
                 faultId: 'retired-hold',
@@ -819,7 +819,7 @@ for (const retirement of ['cancelled', 'deadline'] as const) {
             })).ok
         );
         assert(
-            (await ports.sender.execute({
+            (await ports.sender.run({
                 kind: 'messages.send',
                 commandId: 'retired-send',
                 handleId: 'retired',
@@ -832,14 +832,14 @@ for (const retirement of ['cancelled', 'deadline'] as const) {
             })).ok
         );
         if (retirement === 'cancelled') {
-            assert((await ports.sender.execute({ kind: 'messages.cancel', commandId: 'retired-cancel', handleId: 'retired' })).ok);
+            assert((await ports.sender.run({ kind: 'messages.cancel', commandId: 'retired-cancel', handleId: 'retired' })).ok);
         }
         assert(
-            (await ports.sender.execute({ kind: 'wait', commandId: 'retired-clock', match: { topic: 'unexpected-clock-event' }, absent: true, timeoutMs: 50 }))
+            (await ports.sender.run({ kind: 'wait', commandId: 'retired-clock', match: { topic: 'unexpected-clock-event' }, absent: true, timeoutMs: 50 }))
                 .ok
         );
         ports.replaceSenderDocument();
-        assert((await ports.sender.execute({ kind: 'rtc.connect', commandId: 'retired-connect' })).ok);
+        assert((await ports.sender.run({ kind: 'rtc.connect', commandId: 'retired-connect' })).ok);
         const [message] = ports.messages;
         expect(message.state).toEqual(retirement === 'cancelled' ? 'cancelled' : 'expired');
         expect(message.submitted).toEqual(false);
@@ -854,7 +854,7 @@ for (const retirement of ['cancelled', 'deadline'] as const) {
                 retirement === 'deadline' && event.payload.data.storeId === 'browser-rtc-overlay:sender-stored-session' ? 1 : 0
             );
         }
-        const received = await ports.receiver.execute({
+        const received = await ports.receiver.run({
             kind: 'messages.received',
             commandId: 'retired-received',
             typeId: 'fixture.retired',

@@ -21,8 +21,8 @@ import {
     type AgentHandle
 } from './distributed-recipes/browser-agents.ts';
 import {
-    executeOk,
     readDistributedArtifact,
+    runOk,
     runToPassed,
     waitForAgentsInGroup,
     waitForDistributedState
@@ -661,7 +661,7 @@ test.describe('full-stack distributed recipes with live Rallar data', () => {
                 await attachConsoleArtifacts(testInfo, consoleArtifacts.getEntries()).catch(() => undefined);
             }
             await Promise.all(handles.map(async (handle) => {
-                await executeOk({
+                await runOk({
                     request,
                     runId,
                     agentId: handle.agentId,

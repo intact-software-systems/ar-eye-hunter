@@ -69,7 +69,7 @@ for (const carrier of ALM_CONFORMANCE_CARRIERS) {
         ]);
         // The observer read the deadline; the stage settles the value at the lane's next opportunity, a cadence on.
         expect(readStagingOutcomes(ports, sent[1])).toEqual(['staged']);
-        const idled = await ports.sender.execute(toIdleCommand(CADENCE_MS));
+        const idled = await ports.sender.run(toIdleCommand(CADENCE_MS));
         expect(idled.ok).toEqual(true);
         expect(readStagingOutcomes(ports, sent[1])).toEqual(['staged', 'expired']);
         expect(readOpportunities(ports).map(({ selected, expired }) => [selected, expired])).toEqual([[1, 0], [0, 1]]);
@@ -104,22 +104,22 @@ for (const carrier of ALM_CONFORMANCE_CARRIERS) {
 
 /** The ways the sender page's connect ends, each of which stops its stage. */
 const DISPOSALS: readonly (readonly [name: string, dispose: (ports: AlmReloadPorts) => Promise<void>])[] = [
-    ['a new connect', async (ports) => assertOk(await ports.sender.execute(findPacedCapacityConnect()))],
-    ['a close', async (ports) => assertOk(await ports.sender.execute({ kind: 'close', commandId: 'disposal-close' }))],
+    ['a new connect', async (ports) => assertOk(await ports.sender.run(findPacedCapacityConnect()))],
+    ['a close', async (ports) => assertOk(await ports.sender.run({ kind: 'close', commandId: 'disposal-close' }))],
     ['a document replacement', (ports) => Promise.resolve(ports.replaceSenderDocument())]
 ];
 
 for (const [name, dispose] of DISPOSALS) {
     test(`${name} settles the value its stage still holds skipped as disposed, with no staging event and no carrier`, async () => {
         const ports = new AlmReloadPorts(true, PARTICIPANTS);
-        assertOk(await ports.sender.execute(toLiveSend(0)));
-        assertOk(await ports.sender.execute(toLiveSend(1)));
+        assertOk(await ports.sender.run(toLiveSend(0)));
+        assertOk(await ports.sender.run(toLiveSend(1)));
         const [lead, held] = ports.messages;
         expect([lead.state, held.state]).toEqual(['transport-accepted', 'staged']);
         const heldOutcomes = readStagingOutcomes(ports, held);
 
         await dispose(ports);
-        assertOk(await ports.sender.execute(toIdleCommand(CADENCE_MS)));
+        assertOk(await ports.sender.run(toIdleCommand(CADENCE_MS)));
 
         expect([held.state, held.failure, held.submitted]).toEqual(['failed', { kind: 'skipped', reason: 'disposed' }, false]);
         expect(heldOutcomes).toEqual(['staged']);
@@ -131,7 +131,7 @@ test('a live send from a sender that left the group is refused by the trusted se
     const ports = new AlmReloadPorts(true, PARTICIPANTS);
     ports.group.left.add('sender');
 
-    assertOk(await ports.sender.execute(toLiveSend(0)));
+    assertOk(await ports.sender.run(toLiveSend(0)));
 
     const [fenced] = ports.messages;
     expect([fenced.state, fenced.submitted, fenced.relayRejection]).toEqual(['rejected', false, { relay: 'trusted-server', reason: 'membership-fenced' }]);
@@ -145,7 +145,7 @@ test('a send naming recipientPrincipalIds addresses only the participants of the
     ]);
 
     assertOk(
-        await ports.sender.execute({
+        await ports.sender.run({
             kind: 'messages.send',
             commandId: 'principal-list-send',
             handleId: 'principal-list-send',
@@ -214,8 +214,8 @@ async function runPacedCell(
     assert(scenario);
     const ports = new AlmReloadPorts(true, PARTICIPANTS);
 
-    const sender = await ports.sender.execute(toRecipeRun(scenario.sender));
-    const receiver = await ports.receiver.execute(toRecipeRun(scenario.receiver));
+    const sender = await ports.sender.run(toRecipeRun(scenario.sender));
+    const receiver = await ports.receiver.run(toRecipeRun(scenario.receiver));
 
     expect(sender.ok).toEqual(true);
     expect(receiver.ok).toEqual(true);

@@ -111,7 +111,7 @@ export class LiveRtcLifecycleOperations {
         const commandId = this.#config.formation.createCommandId(this.toAgentInput(run, agent), 'presence');
         // The accepted layout names this stored session, not the opener's agent ID.
         const expectedSessionId = (await readRestoredSession(agent)).sessionId;
-        const result = await run.control.executeOk({
+        const result = await run.control.runOk({
             runId: run.runId,
             agentId: agent.agentId,
             commandId,

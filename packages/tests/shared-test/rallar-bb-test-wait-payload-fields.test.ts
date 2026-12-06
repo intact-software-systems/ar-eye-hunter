@@ -40,7 +40,7 @@ describe('wait payload field constraints', () => {
             runtime.recordEvent({ kind: 'diagnostic', topic: TOPIC, payload: { data } });
         }
 
-        const result = await runtime.execute(toWaitCommand());
+        const result = await runtime.run(toWaitCommand());
 
         expect(result.status).toBe('ok');
         expect(result.value).toMatchObject({
@@ -66,7 +66,7 @@ describe('wait payload field constraints', () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
         runtime.recordEvent({ kind: 'diagnostic', topic: TOPIC, payload: { data } });
 
-        const result = await runtime.execute(toWaitCommand());
+        const result = await runtime.run(toWaitCommand());
 
         expect(result.status).toBe('failed');
         expect(result.error?.code).toBe('RALLAR_BLACK_BOX_WAIT_TIMEOUT');
@@ -83,7 +83,7 @@ describe('wait payload field constraints', () => {
             runtime.recordEvent({ kind: 'diagnostic', topic: TOPIC, payload: { data } });
         }
 
-        const result = await runtime.execute(toWaitCommand());
+        const result = await runtime.run(toWaitCommand());
 
         expect(result.error?.code).toBe('RALLAR_BLACK_BOX_WAIT_TIMEOUT');
     });
@@ -132,7 +132,7 @@ describe('wait payload field constraints', () => {
         }
 
         async function readFormation(runtime: ReturnType<typeof createRuntimeAfterFormation>) {
-            await runtime.execute({ kind: 'formation.readiness', commandId: 'formation', timeoutMs: 1_000 });
+            await runtime.run({ kind: 'formation.readiness', commandId: 'formation', timeoutMs: 1_000 });
         }
 
         function toFloorWait(payloadMinimums: Record<string, number | string>): RallarBlackBoxTestWaitCommand {
@@ -150,7 +150,7 @@ describe('wait payload field constraints', () => {
             recordApplied(runtime, { page: 'reached', groupRevision: 7, presenceRevision: 3 });
             recordApplied(runtime, { page: 'text', groupRevision: '8', presenceRevision: 9 });
 
-            const result = await runtime.execute(toFloorWait(FLOORS));
+            const result = await runtime.run(toFloorWait(FLOORS));
 
             expect(result.status).toBe('ok');
             expect(result.value).toHaveProperty('event.payload.data.page', 'reached');
@@ -162,7 +162,7 @@ describe('wait payload field constraints', () => {
             recordApplied(runtime, { groupRevision: 9, presenceRevision: 2 });
             recordApplied(runtime, { groupRevision: 6, presenceRevision: 9 });
 
-            const result = await runtime.execute(toFloorWait(FLOORS));
+            const result = await runtime.run(toFloorWait(FLOORS));
 
             expect(result.error?.code).toBe('RALLAR_BLACK_BOX_WAIT_TIMEOUT');
         });
@@ -172,8 +172,8 @@ describe('wait payload field constraints', () => {
             await readFormation(runtime);
             recordApplied(runtime, { groupRevision: 9, presenceRevision: 9 });
 
-            const textual = await runtime.execute(toFloorWait(FLOORS));
-            const missing = await runtime.execute({
+            const textual = await runtime.run(toFloorWait(FLOORS));
+            const missing = await runtime.run({
                 ...toFloorWait({ 'data.groupRevision': '{resultCache.formation.value.planned}' }),
                 commandId: 'settled-missing'
             });
@@ -223,7 +223,7 @@ describe('wait payload field constraints', () => {
             }
         });
 
-        const result = await runtime.execute(command);
+        const result = await runtime.run(command);
 
         expect(result.status).toBe('ok');
         expect(result.value).toMatchObject({ event: { payload: { data: { identity: { scenario: 'one', sequence: [1, 2] } } } } });

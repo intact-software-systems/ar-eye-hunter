@@ -18,7 +18,7 @@ describe('loop send evidence', () => {
                     }
                     : undefined
         });
-        const result = await runtime.execute({ kind: 'loop', count: 1, commands: [{ kind: 'rtc.send', send: { data: 'payload' } }] });
+        const result = await runtime.run({ kind: 'loop', count: 1, commands: [{ kind: 'rtc.send', send: { data: 'payload' } }] });
         expect(result.ok).toBe(true);
         expect(result.value).toMatchObject({
             sends: {
@@ -61,7 +61,7 @@ describe('loop send evidence', () => {
                     }
                     : undefined
         });
-        const result = await runtime.execute({ kind: 'loop', count: 1, commands: [{ kind: 'ws.send', data: 'payload' }] });
+        const result = await runtime.run({ kind: 'loop', count: 1, commands: [{ kind: 'ws.send', data: 'payload' }] });
         expect(result.value).toMatchObject({
             sends: {
                 observations: [{

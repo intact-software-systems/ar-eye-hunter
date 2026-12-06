@@ -48,7 +48,7 @@ async function runSenderBody(recipe: RallarBlackBoxTestRecipe, answer: object): 
     const runtime = createDefaultRallarBlackBoxTestRuntime({
         commandExecutor: (command) => command.kind === 'messages.send' ? { status: 'ok', value: answer } : undefined
     });
-    return (await runtime.execute({ kind: 'recipe.run', recipe: { ...recipe, commands: body } })).ok;
+    return (await runtime.run({ kind: 'recipe.run', recipe: { ...recipe, commands: body } })).ok;
 }
 
 describe('the server command refused at its call', () => {

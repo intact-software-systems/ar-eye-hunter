@@ -20,10 +20,10 @@ describe('recipe event history admission', () => {
         for (let index = 0; index < 6; index++) {
             runtime.recordEvent({ kind: 'message', topic: 'prior' });
         }
-        const first = await runtime.execute({ kind: 'recipe.run', commandId: 'first', recipe: authored });
+        const first = await runtime.run({ kind: 'recipe.run', commandId: 'first', recipe: authored });
         expect(first.status).toBe('ok');
         expect(runtime.state().eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 3 });
-        const next = await runtime.execute({
+        const next = await runtime.run({
             kind: 'recipe.run',
             commandId: 'next',
             recipe: { schemaVersion: 1, recipeId: 'inherit', commands: [{ kind: 'health' }] }
@@ -35,7 +35,7 @@ describe('recipe event history admission', () => {
 
     it('gives the run override precedence over authored and initial policies', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({ eventHistory: { mode: 'recent', maxEvents: 1 } });
-        const result = await runtime.execute({ kind: 'recipe.run', commandId: 'override', recipe: authored, eventHistory: { mode: 'full' } });
+        const result = await runtime.run({ kind: 'recipe.run', commandId: 'override', recipe: authored, eventHistory: { mode: 'full' } });
         expect(result.status).toBe('ok');
         expect(runtime.state().eventHistory.policy).toEqual({ mode: 'full' });
         expect(result.value).toMatchObject({ invocation: { eventHistory: { mode: 'full' } } });
@@ -43,7 +43,7 @@ describe('recipe event history admission', () => {
 
     it('rejects malformed run and authored selection before any children execute', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const invalid = await runtime.execute({ kind: 'recipe.run', commandId: 'invalid', recipe: authored, eventHistory: { mode: 'recent', maxEvents: 0 } });
+        const invalid = await runtime.run({ kind: 'recipe.run', commandId: 'invalid', recipe: authored, eventHistory: { mode: 'recent', maxEvents: 0 } });
         expect(invalid.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_INVALID');
         expect(runtime.state().resultCache['child-health']).toBeUndefined();
         expect(runtime.state().eventHistory.policy).toEqual({ mode: 'full' });
@@ -51,7 +51,7 @@ describe('recipe event history admission', () => {
 
     it('keeps the outer run override above conflicting nested authored selection', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             commandId: 'outer',
             eventHistory: { mode: 'recent', maxEvents: 2 },
@@ -76,7 +76,7 @@ describe('recipe event history admission', () => {
             commands: [{ kind: 'health' }],
             ...(source === 'authored' ? { eventHistory: { mode: 'full' as const } } : {})
         } as const;
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             commandId: 'outer',
             recipe: {
@@ -97,7 +97,7 @@ describe('recipe event history admission', () => {
 
     it('rejects a conflicting loaded nested body before outer child effects', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             recipe: {
                 schemaVersion: 1,
@@ -115,7 +115,7 @@ describe('recipe event history admission', () => {
 
     it('refuses a previously loaded conflicting body before earlier effects or retained coverage loss', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        await runtime.execute({
+        await runtime.run({
             kind: 'recipe.load',
             recipe: {
                 schemaVersion: 1,
@@ -127,7 +127,7 @@ describe('recipe event history admission', () => {
         for (let index = 0; index < 6; index++) {
             runtime.recordEvent({ kind: 'message', topic: `prior.${index}` });
         }
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             recipe: {
                 schemaVersion: 1,
@@ -145,7 +145,7 @@ describe('recipe event history admission', () => {
 
     it('validates the body selected by an explicit load transition instead of the previous loaded body', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        await runtime.execute({
+        await runtime.run({
             kind: 'recipe.load',
             recipe: {
                 schemaVersion: 1,
@@ -154,7 +154,7 @@ describe('recipe event history admission', () => {
                 commands: [{ kind: 'health' }]
             }
         });
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'recipe.run',
             recipe: {
                 schemaVersion: 1,
@@ -184,7 +184,7 @@ describe('recipe event history admission', () => {
                 await release.promise;
             }
         });
-        const loaded = await runtime.execute({
+        const loaded = await runtime.run({
             kind: 'recipe.load',
             recipe: {
                 schemaVersion: 1,
@@ -192,7 +192,7 @@ describe('recipe event history admission', () => {
                 commands: [{ kind: 'health', commandId: 'accepted-effect' }]
             }
         });
-        const run = runtime.execute({
+        const run = runtime.run({
             kind: 'recipe.run',
             recipe: {
                 schemaVersion: 1,
@@ -204,7 +204,7 @@ describe('recipe event history admission', () => {
             }
         });
         await entered.promise;
-        await runtime.execute({
+        await runtime.run({
             kind: 'recipe.load',
             recipe: {
                 schemaVersion: 1,
@@ -222,8 +222,8 @@ describe('recipe event history admission', () => {
 
     it('refuses a bodyless child after an explicit reset before outer effects', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        await runtime.execute({ kind: 'recipe.load', recipe: { schemaVersion: 1, recipeId: 'loaded', commands: [{ kind: 'health' }] } });
-        const result = await runtime.execute({
+        await runtime.run({ kind: 'recipe.load', recipe: { schemaVersion: 1, recipeId: 'loaded', commands: [{ kind: 'health' }] } });
+        const result = await runtime.run({
             kind: 'recipe.run',
             recipe: {
                 schemaVersion: 1,
@@ -240,7 +240,7 @@ describe('recipe event history admission', () => {
         'refuses invalid owned segment %j before effects',
         async (segment) => {
             const runtime = createDefaultRallarBlackBoxTestRuntime();
-            const result = await runtime.execute(
+            const result = await runtime.run(
                 {
                     kind: 'recipe.run',
                     recipe: {
@@ -268,7 +268,7 @@ describe('recipe event history admission', () => {
                 commands: [{ kind: 'health', commandId: 'prefix-health' }, { kind: 'health', commandId: 'suffix-health' }]
             }
         } as const;
-        const first = await runtime.execute(command, undefined, {
+        const first = await runtime.run(command, undefined, {
             recipeExecution: {
                 rootCommandId: 'outer-owner',
                 first: true,
@@ -284,15 +284,15 @@ describe('recipe event history admission', () => {
             ? runtime.subscribe(() => {
                 if (!started) {
                     started = true;
-                    void runtime.execute(configure).then(attempted.resolve);
+                    void runtime.run(configure).then(attempted.resolve);
                 }
             })
             : () => {};
         try {
-            const refused = source === 'direct' ? await runtime.execute(configure) : await attempted.promise;
+            const refused = source === 'direct' ? await runtime.run(configure) : await attempted.promise;
             expect(refused.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
             expect(runtime.state().eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 2 });
-            const suffix = await runtime.execute(command, undefined, {
+            const suffix = await runtime.run(command, undefined, {
                 eventHistorySelection: { policy: { mode: 'recent', maxEvents: 2 }, runOverride: false },
                 recipeExecution: {
                     rootCommandId: 'outer-owner',
@@ -302,8 +302,8 @@ describe('recipe event history admission', () => {
                 }
             });
             expect(suffix.value).toMatchObject({ invocation: { eventHistory: { mode: 'recent', maxEvents: 2 }, segment: { start: 1, end: 2, first: false } } });
-            expect((await runtime.execute({ kind: 'configure', config: { eventHistory: { mode: 'full' } } })).status).toBe('ok');
-            const inherited = await runtime.execute({ kind: 'recipe.run', recipe: { schemaVersion: 1, recipeId: 'later', commands: [{ kind: 'health' }] } });
+            expect((await runtime.run({ kind: 'configure', config: { eventHistory: { mode: 'full' } } })).status).toBe('ok');
+            const inherited = await runtime.run({ kind: 'recipe.run', recipe: { schemaVersion: 1, recipeId: 'later', commands: [{ kind: 'health' }] } });
             expect(inherited.value).toMatchObject({ invocation: { eventHistory: { mode: 'full' } } });
         }
         finally {
@@ -314,8 +314,8 @@ describe('recipe event history admission', () => {
     it('preflights intermediate accepted loads observable by a concurrent bodyless child', async () => {
         const safe = { schemaVersion: 1, recipeId: 'safe', commands: [{ kind: 'health' }] } as const;
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        await runtime.execute({ kind: 'recipe.load', recipe: safe });
-        const result = await runtime.execute({
+        await runtime.run({ kind: 'recipe.load', recipe: safe });
+        const result = await runtime.run({
             kind: 'recipe.run',
             eventHistory: { mode: 'recent', maxEvents: 2 },
             recipe: {
@@ -348,7 +348,7 @@ describe('recipe event history admission', () => {
     it.each(['missing', 'false-provenance'] as const)('refuses a fresh continuing range with %s admission', async (source) => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
         const selection = source === 'missing' ? undefined : { policy: { mode: 'recent', maxEvents: 2 } as const, runOverride: true };
-        const result = await runtime.execute(
+        const result = await runtime.run(
             {
                 kind: 'recipe.run',
                 recipe: {
@@ -384,7 +384,7 @@ describe('recipe event history admission', () => {
 
     it('accepts named execution facts and runs only the admitted continuing range', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const result = await runtime.execute(
+        const result = await runtime.run(
             {
                 kind: 'recipe.run',
                 commandId: 'named-continuation',
@@ -420,7 +420,7 @@ describe('recipe event history admission', () => {
                 return `${prefix}-${sequence++}`;
             }
         });
-        const result = await runtime.execute(
+        const result = await runtime.run(
             {
                 kind: 'recipe.run',
                 recipe: {
@@ -450,7 +450,7 @@ describe('recipe event history admission', () => {
                 return command.kind === 'health' ? { status: 'ok' } : undefined;
             }
         });
-        const original = runtime.execute(
+        const original = runtime.run(
             {
                 kind: 'recipe.run',
                 commandId: 'range-A',
@@ -466,7 +466,7 @@ describe('recipe event history admission', () => {
         );
         await entered.promise;
         try {
-            const successor = await runtime.execute(
+            const successor = await runtime.run(
                 {
                     kind: 'recipe.run',
                     commandId: 'range-B',
@@ -483,7 +483,7 @@ describe('recipe event history admission', () => {
             expect(successor.ok).toBe(true);
             release.resolve();
             await original;
-            const configured = await runtime.execute({ kind: 'configure', config: { eventHistory: { mode: 'full' } } }, { runId: 'B', agentId: 'agent' });
+            const configured = await runtime.run({ kind: 'configure', config: { eventHistory: { mode: 'full' } } }, { runId: 'B', agentId: 'agent' });
             expect(configured.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
             expect(runtime.state().eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 2 });
         }
@@ -512,7 +512,7 @@ describe('recipe event history admission', () => {
             },
             cleanup: kind === 'recipe.cancel' ? hold : undefined
         });
-        const retired = runtime.execute({ kind, commandId: 'retired-cleanup' }, { runId: 'A', agentId: 'agent' });
+        const retired = runtime.run({ kind, commandId: 'retired-cleanup' }, { runId: 'A', agentId: 'agent' });
         await entered.promise;
         const firstCommand: RallarBlackBoxTestCommand = kind === 'close'
             ? { kind: 'health', commandId: 'prefix' }
@@ -530,21 +530,21 @@ describe('recipe event history admission', () => {
         try {
             // Leading reload admits an actual empty first range before physical replacement.
             const end = kind === 'close' ? 1 : 0;
-            const prefix = await runtime.execute({ ...root, commandId: 'prefix-range' }, identity, {
+            const prefix = await runtime.run({ ...root, commandId: 'prefix-range' }, identity, {
                 recipeExecution: { rootCommandId: 'successor-root', first: true, last: false, segment: { start: 0, end, first: true } }
             });
             expect(prefix.ok).toBe(true);
             expect(prefix.value).toMatchObject({ invocation: { eventHistory: { mode: 'recent', maxEvents: 2 }, segment: { start: 0, end, first: true } } });
-            const before = await runtime.execute({ kind: 'configure', commandId: 'before', config: { eventHistory: { mode: 'full' } } }, identity);
+            const before = await runtime.run({ kind: 'configure', commandId: 'before', config: { eventHistory: { mode: 'full' } } }, identity);
             expect(before.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
             release.resolve();
             const result = await retired;
             expect(result.ok).toBe(true);
             expect(result.value).toMatchObject(kind === 'close' ? { closed: true } : { cancelRequested: true });
-            const after = await runtime.execute({ kind: 'configure', commandId: 'after', config: { eventHistory: { mode: 'full' } } }, identity);
+            const after = await runtime.run({ kind: 'configure', commandId: 'after', config: { eventHistory: { mode: 'full' } } }, identity);
             expect(after.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
             expect(runtime.state().eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 2 });
-            const suffix = await runtime.execute({ ...root, commandId: 'suffix-range' }, identity, {
+            const suffix = await runtime.run({ ...root, commandId: 'suffix-range' }, identity, {
                 recipeExecution: { rootCommandId: 'successor-root', first: false, last: true, segment: { start: 1, end: 2, first: false } }
             });
             expect(suffix.ok).toBe(true);
@@ -560,7 +560,7 @@ describe('recipe event history admission', () => {
 
     it.each(['close', 'recipe.cancel'] as const)('releases the same assignment lease after accepted %s cleanup', async (kind) => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const prefix = await runtime.execute(
+        const prefix = await runtime.run(
             {
                 kind: 'recipe.run',
                 commandId: 'same-owner-prefix',
@@ -571,12 +571,12 @@ describe('recipe event history admission', () => {
             { recipeExecution: { rootCommandId: 'same-owner-root', first: true, last: false, segment: { start: 0, end: 1, first: true } } }
         );
         expect(prefix.ok).toBe(true);
-        const before = await runtime.execute({ kind: 'configure', commandId: 'locked', config: { eventHistory: { mode: 'full' } } });
+        const before = await runtime.run({ kind: 'configure', commandId: 'locked', config: { eventHistory: { mode: 'full' } } });
         expect(before.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
-        const cleanup = await runtime.execute({ kind, commandId: 'cleanup' });
+        const cleanup = await runtime.run({ kind, commandId: 'cleanup' });
         expect(cleanup.ok).toBe(true);
         expect(cleanup.value).toMatchObject(kind === 'close' ? { closed: true } : { cancelRequested: true });
-        const after = await runtime.execute({ kind: 'configure', commandId: 'released', config: { eventHistory: { mode: 'full' } } });
+        const after = await runtime.run({ kind: 'configure', commandId: 'released', config: { eventHistory: { mode: 'full' } } });
         expect(after.ok).toBe(true);
         expect(runtime.state().eventHistory.policy).toEqual({ mode: 'full' });
     });
@@ -584,18 +584,18 @@ describe('recipe event history admission', () => {
     it('owns authored policy accepted by load and carries it across explicit reset generation', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
         const policy = { mode: 'recent', maxEvents: 2 } as const;
-        await runtime.execute({ kind: 'recipe.load', recipe: { ...authored, eventHistory: policy } });
+        await runtime.run({ kind: 'recipe.load', recipe: { ...authored, eventHistory: policy } });
         Object.assign(policy, { maxEvents: 100 });
-        const result = await runtime.execute({ kind: 'recipe.run' });
+        const result = await runtime.run({ kind: 'recipe.run' });
         expect(result.value).toMatchObject({ invocation: { eventHistory: { mode: 'recent', maxEvents: 2 } } });
-        await runtime.execute({ kind: 'reset' });
+        await runtime.run({ kind: 'reset' });
         expect(runtime.state().eventHistory).toMatchObject({ generation: 1, policy: { mode: 'recent', maxEvents: 2 }, evictedEvents: 0 });
     });
 
     it('preserves the current view when no recipe is available for admission', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        await runtime.execute({ kind: 'recipe.run', commandId: 'recent', recipe: authored });
-        const failed = await runtime.execute({ kind: 'recipe.run', commandId: 'missing' });
+        await runtime.run({ kind: 'recipe.run', commandId: 'recent', recipe: authored });
+        const failed = await runtime.run({ kind: 'recipe.run', commandId: 'missing' });
         expect(failed.status).toBe('failed');
         expect(runtime.state().eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 3 });
     });
@@ -607,13 +607,13 @@ describe('recipe event history admission', () => {
         const unsubscribe = runtime.subscribe((state) => {
             if (!changed && state.eventHistory.policy.mode === 'recent') {
                 changed = true;
-                void runtime.execute({ kind: 'configure', commandId: 'reentrant-change', config: { eventHistory: { mode: 'full' } } }).then((result) =>
+                void runtime.run({ kind: 'configure', commandId: 'reentrant-change', config: { eventHistory: { mode: 'full' } } }).then((result) =>
                     attempted.resolve(result.error?.code)
                 );
             }
         });
         try {
-            const result = await runtime.execute({ kind: 'recipe.run', recipe: authored });
+            const result = await runtime.run({ kind: 'recipe.run', recipe: authored });
             expect(result.status).toBe('ok');
             expect(await attempted.promise).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
             expect(runtime.state().eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 3 });
@@ -633,7 +633,7 @@ describe('recipe event history admission', () => {
                 await release.promise;
             }
         });
-        const run = runtime.execute({
+        const run = runtime.run({
             kind: 'recipe.run',
             commandId: 'pending',
             eventHistory: policy,
@@ -641,7 +641,7 @@ describe('recipe event history admission', () => {
         });
         await entered.promise;
         Object.assign(policy, { maxEvents: 50 });
-        const refused = await runtime.execute({ kind: 'configure', commandId: 'change', config: { eventHistory: { mode: 'full' } } });
+        const refused = await runtime.run({ kind: 'configure', commandId: 'change', config: { eventHistory: { mode: 'full' } } });
         expect(refused.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
         expect(runtime.state().eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 4 });
         release.resolve();

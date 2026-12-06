@@ -1440,7 +1440,7 @@ describe('alm-conformance recipe family', () => {
                             : undefined
                 });
                 const tail = { ...sender, commands: sender.commands.slice(receiptsAt, -1) };
-                return (await runtime.execute({ kind: 'recipe.run', recipe: tail })).ok;
+                return (await runtime.run({ kind: 'recipe.run', recipe: tail })).ok;
             };
 
             expect(await readTail(ending)).toBe(true);

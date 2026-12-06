@@ -409,7 +409,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         this.notify();
     }
 
-    async execute(
+    async run(
         command: RallarBlackBoxTestCommand,
         controlIdentity: ControlClientIdentity | undefined = undefined,
         input: RallarBlackBoxTestExecutionInput = {}
@@ -849,7 +849,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             };
         }
         if (targetCommandId !== undefined) {
-            // Abort listeners may reenter execute synchronously, so fence admission before aborting.
+            // Abort listeners may reenter run synchronously, so fence admission before aborting.
             this.targetedCleanup = { targetCommandId, targetSettled: false, requestSettled: false };
         }
         this.exclusiveTopLevelCommandId = undefined;

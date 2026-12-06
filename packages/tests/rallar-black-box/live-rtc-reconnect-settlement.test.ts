@@ -70,7 +70,7 @@ it('drains a pending C command before reconnect failure allows finalization', as
                 ? { status: 'ok', value: (await originalC).result?.value }
                 : undefined
     });
-    const capturedHealth = await runtime.execute({ kind: 'health', commandId: 'original-health' }, identity);
+    const capturedHealth = await runtime.run({ kind: 'health', commandId: 'original-health' }, identity);
     const receipt = await computeResultCaptureReceipt(capturedHealth, identity);
     if (receipt === undefined) {
         throw new Error('Health result must have durable capture evidence');
@@ -86,7 +86,7 @@ it('drains a pending C command before reconnect failure allows finalization', as
             throw firstFailure;
         }
         if (command.agentId === 'C') {
-            const result = await runtime.execute(command.command, identity);
+            const result = await runtime.run(command.command, identity);
             return { commandId: command.commandId, agentId: command.agentId, ok: result.ok, result: { value: normalizeJson(result.value) } };
         }
         return readinessResult(command, ['B', 'C']);
@@ -137,10 +137,10 @@ function createAgent(prefix: string): LiveRtcControlClient.FormationAgent {
     return { prefix, agentId: prefix, actor: prefix, connection: prefix, refreshRoom: async () => {} };
 }
 
-function createControl(executeOk: LiveRtcControlPort['executeOk']): LiveRtcControlPort {
+function createControl(runOk: LiveRtcControlPort['runOk']): LiveRtcControlPort {
     return {
-        executeOk,
-        executeResult: executeOk,
+        runOk,
+        runResult: runOk,
         resultValue: (result) => jsonRecord(result.result?.value) ?? {},
         requireSessionId: () => 'C',
         waitForPeerReadiness: async () => 1,
