@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     afterEach,
     describe,
@@ -232,6 +233,7 @@ function createReceivingEndpoint(
 function createMulticast(): WebRtcOverlayMulticastManager {
     const multicast = new WebRtcOverlayMulticastManager({
         quotaNow: Date.now,
+        timers: createDefaultTimers(),
         creationNow: Temporal.Now.instant,
         connectionService: {
             input: { sessionId: 'self' },

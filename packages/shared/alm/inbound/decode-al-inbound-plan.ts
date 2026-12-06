@@ -1,4 +1,3 @@
-import { AL_INBOUND_NACK_PLAN_REASONS } from '../../al-contracts/al-control-value-codec.ts';
 import { assertPersistedALQos } from '../../al-contracts/al-message-persistence/assert-persisted-al-qos.ts';
 import {
     requireOptionalPersistedALNonEmptyString,
@@ -10,7 +9,11 @@ import {
     type PersistedALRecord,
     type PersistedALValue
 } from '../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
-import { AL_MESSAGE_DROP_REASON_CODES, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import {
+    AL_MESSAGE_DROP_REASON_CODES,
+    type ALInboundNackPlanReason,
+    type ALMessageHandlingPlan
+} from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservationStatus } from '../../al-contracts/al-runtime.ts';
 import {
     decodeALAdmissionArray,
@@ -18,6 +21,22 @@ import {
     decodeALAdmissionRecord,
     decodeALAdmissionSeqRanges
 } from '../al-admission-value-validation.ts';
+
+/** Each NACK reason a stored plan may name, keyed by itself: a reason the plan's type gains or loses fails to compile here. */
+const NACK_PLAN_REASONS: { readonly [TReason in ALInboundNackPlanReason]: TReason; } = {
+    'resync-required': 'resync-required',
+    gap: 'gap',
+    expired: 'expired',
+    overloaded: 'overloaded',
+    'held-by-other': 'held-by-other',
+    'not-yet-in-sync': 'not-yet-in-sync',
+    'membership-fenced': 'membership-fenced',
+    unauthorized: 'unauthorized',
+    'not-subscribed': 'not-subscribed',
+    'before-entry': 'before-entry'
+};
+
+export const AL_INBOUND_NACK_PLAN_REASONS: readonly ALInboundNackPlanReason[] = Object.values(NACK_PLAN_REASONS);
 
 const PLAN_FIELDS = [
     'requested',

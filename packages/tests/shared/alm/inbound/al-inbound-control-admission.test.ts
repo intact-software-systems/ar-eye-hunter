@@ -1,5 +1,6 @@
 import { createTestALInboundControlAdmission } from '@shared-test/shared/create-test-al-inbound-work-port.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     newALAckControlMessage,
@@ -883,7 +884,7 @@ describe('a not-subscribed NACK at a relay (PL9)', () => {
     async function readUpwardControls(admissionStore: ALInboundAdmissionStore, workQueue: QueueBoxResourceEntryRepository) {
         return (await readRetainedWork(admissionStore, workQueue, 'rtc')).flatMap((work) => {
             const control = work.payload.kind === 'send-control' ? parseALControlMessage(work.payload.msg) : undefined;
-            return control === undefined || control.type === 'receipt' || control.type === 'repair' ? [] : [control];
+            return control === undefined || isALServerControlMessage(control) || control.type === 'repair' ? [] : [control];
         });
     }
 

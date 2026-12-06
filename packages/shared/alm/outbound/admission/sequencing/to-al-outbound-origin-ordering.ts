@@ -88,7 +88,8 @@ export function resolveALOutboundSentPriorSeqs(
  * the collection limit the latest priors stay: a recipient left out is one the origin says nothing about. The carrier
  * prior is the highest sequence this pair admitted below the copy's that the server may still be waiting for, `0` for
  * none, so a server that lost the track never asks for a send it holds or could never get
- * (`resolveALOutboundCarrierPriorSeq`).
+ * (`resolveALOutboundCarrierPriorSeq`). The copy also asks for the dequeue's ordering report, which tells the RTC pair
+ * whom the server sent the sequence, so the room-wide floor stops waiting on it.
  */
 export function toALOutboundOriginOrdering(input: ToALOutboundOriginOrderingInput): ALOrdering {
     const { msg, seq } = input;
@@ -104,7 +105,8 @@ export function toALOutboundOriginOrdering(input: ToALOutboundOriginOrderingInpu
     return {
         ...msg.ordering,
         originPriorSeqByRecipient,
-        carrierPriorSeq: resolveALOutboundCarrierPriorSeq(input.carrierPriorWalk)
+        carrierPriorSeq: resolveALOutboundCarrierPriorSeq(input.carrierPriorWalk),
+        reportAudience: true
     };
 }
 

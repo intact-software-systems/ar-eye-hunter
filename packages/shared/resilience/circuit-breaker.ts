@@ -77,14 +77,14 @@ export class CircuitBreaker {
         );
     }
 
-    static async tryToExecute<T>(
+    static async tryToRun<T>(
         circuitBreaker: CircuitBreaker,
         supplier: () => Promise<T>,
         isSuccessful: (result: T) => boolean = () => true
     ): Promise<Either<Error, T>> {
         try {
             if (!circuitBreaker.allow()) {
-                return Either.ofLeft(new Error('Not allowed to execute'));
+                return Either.ofLeft(new Error('Not allowed to run'));
             }
 
             const value = await supplier();
@@ -100,33 +100,6 @@ export class CircuitBreaker {
         catch (e) {
             circuitBreaker.failure();
             return Either.ofLeft(e instanceof Error ? e : new Error(String(e)));
-        }
-    }
-
-    static async tryToExecuteBooleanSupplier(
-        circuitBreaker: CircuitBreaker,
-        supplier: () => Promise<boolean>
-    ): Promise<boolean> {
-        try {
-            if (!circuitBreaker.allow()) {
-                return false;
-            }
-
-            const isSuccess = await supplier();
-
-            if (isSuccess) {
-                circuitBreaker.success();
-            }
-            else {
-                circuitBreaker.failure();
-            }
-
-            return isSuccess;
-        }
-        catch (error) {
-            circuitBreaker.failure();
-            console.error('Execution failed:', error);
-            return false;
         }
     }
 

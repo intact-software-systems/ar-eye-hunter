@@ -27,7 +27,7 @@ import {
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     newALNackControlMessage,
-    newALReceiptControlMessage,
+    newALServerControlMessage,
     type ALNackReason,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
@@ -699,9 +699,15 @@ function createServerNack(msgId: string, reason: ALNackReason, nowMs: () => numb
 }
 
 function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
-    return newALReceiptControlMessage(
-        { v: 4, msgId: `receipt-${input.phase}-${input.msgId}`, senderId: SERVER_PEER_ID, ts: input.nowMs(), traceId: 'trace-browser-message-tracked-receipt' },
-        {
+    return newALServerControlMessage({
+        v: 4,
+        msgId: `receipt-${input.phase}-${input.msgId}`,
+        senderId: SERVER_PEER_ID,
+        ts: input.nowMs(),
+        traceId: 'trace-browser-message-tracked-receipt'
+    }, {
+        type: 'receipt',
+        payload: {
             msgId: input.msgId,
             originPeerId: SESSION_ID,
             expectedRecipientPeerIds: input.expectedRecipientPeerIds,
@@ -711,7 +717,7 @@ function createServerReceipt(input: CreateServerReceiptInput): ALMessage {
             phase: input.phase,
             observedAtEpochMs: input.nowMs()
         }
-    );
+    });
 }
 
 function toRoute(resourceId: string): ALMessage['route'] {

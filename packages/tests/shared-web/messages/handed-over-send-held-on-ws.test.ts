@@ -93,7 +93,7 @@ describe('a handed-over send whose WS copy is held too', () => {
         expect(sender.readSentFrames(message.id.msgId)).toEqual([
             expect.objectContaining({
                 targets: message.targets,
-                ordering: { ...message.ordering, originPriorSeqByRecipient: {}, carrierPriorSeq: 0 }
+                ordering: { ...message.ordering, originPriorSeqByRecipient: {}, carrierPriorSeq: 0, reportAudience: true }
             })
         ]);
         expect(handle.lifecycle().state).toBe('transport-accepted');

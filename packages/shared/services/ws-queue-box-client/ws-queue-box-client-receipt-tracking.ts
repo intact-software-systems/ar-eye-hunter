@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { isALServerControlMessage } from '../../al-contracts/al-control-type-ids.ts';
 import { decodeALControlMessage } from '../../al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALQosEffectivePolicy } from '../../al-contracts/al-policy.ts';
@@ -10,6 +11,7 @@ import type {
     ALOutboundMessageRuntime
 } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundControlAdmissionResult } from '../../alm/outbound/control/read-al-outbound-recipient-proof.ts';
+import { toALOutboundAckTrackingPlan } from '../../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 
 /**
  * The receipt a WS send tracks. The server is the one hop a WS origin has (R-S3a-4): a unicast addressed to the server
@@ -24,17 +26,7 @@ export function toWsQueueBoxClientAckTrackingPlan(
     serverPeerId: string | undefined
 ): ALOutboundAckTrackingPlan | undefined {
     const receiptAudience = toReceiptAudience(effective, msg, serverPeerId);
-    if (effective.ack.algo === 'none' || receiptAudience === undefined) {
-        return undefined;
-    }
-    return {
-        enabled: true,
-        timeoutMs: effective.ack.opts.timeoutMs,
-        maxAttempts: effective.retry.algo === 'none' ? 0 : effective.retry.opts.maxAttempts,
-        expectedPeerIds: receiptAudience,
-        nextHopPeerIds: receiptAudience,
-        mode: effective.ack.algo
-    };
+    return receiptAudience === undefined ? undefined : toALOutboundAckTrackingPlan(effective, receiptAudience);
 }
 
 /**
@@ -88,16 +80,16 @@ function toServerUnknownReceiptAudience(
 }
 
 /**
- * A control the WS client admitted from its server: a receipt moves the receipt row of the origin, and
- * every other control goes to control admission as the word of the trusted server. The WS server never
- * relays a peer NACK, so a NACK here is the verdict of the server itself as the relay.
+ * A control the WS client admitted from its server: a receipt or an ordering report is the server's own word and moves
+ * the origin's rows, and every other control goes to control admission as the word of the trusted server. The WS server
+ * never relays a peer NACK, so a NACK here is the verdict of the server itself as the relay.
  */
 export async function acceptWsQueueBoxClientControlMessage<TPrepared>(
     outboundRuntime: ALOutboundMessageRuntime<TPrepared>,
     msg: ALMessage
 ): Promise<ALOutboundControlAdmissionResult> {
     const control = decodeALControlMessage(msg).right;
-    return control?.type === 'receipt'
-        ? await outboundRuntime.acceptReceipt(msg)
+    return control !== undefined && isALServerControlMessage(control)
+        ? await outboundRuntime.acceptServerControl(msg)
         : await outboundRuntime.acceptControlMessage(msg, 'trusted-server');
 }

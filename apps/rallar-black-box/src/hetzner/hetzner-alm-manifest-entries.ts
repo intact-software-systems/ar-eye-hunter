@@ -46,6 +46,8 @@ import { lostStreamStart } from '@shared-test/rallar-bb-test/conformance/alm/sce
 import { seededJitterStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/seeded-jitter-stream.ts';
 import { seededLossStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/seeded-loss-stream.ts';
 import { seededLossUnreceiptedStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/seeded-loss-unreceipted-stream.ts';
+import { handOverLateJoiner } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-late-joiner.ts';
+import { handOverLeftOut } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-left-out.ts';
 import { handOverMidStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-mid-stream.ts';
 import { handOverTrackOrder } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-track-order.ts';
 import { handOverWsLegReorder } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-ws-leg-reorder.ts';
@@ -146,6 +148,8 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     { scenarioKey: 'hand-over-ws-leg-reorder', carriers: handOverWsLegReorder.carriers },
     { scenarioKey: 'hand-over-track-order', carriers: handOverTrackOrder.carriers },
     { scenarioKey: 'hand-over-mid-stream', carriers: handOverMidStream.carriers },
+    { scenarioKey: 'hand-over-left-out', carriers: handOverLeftOut.carriers },
+    { scenarioKey: 'hand-over-late-joiner', carriers: handOverLateJoiner.carriers },
     // The edge order cells' lane evidence is local too: a combined recipe shares one connect, which declares no order.
     { scenarioKey: 'edge-order-stream', carriers: edgeOrderStream.carriers },
     { scenarioKey: 'edge-order-jitter-stream', carriers: edgeOrderJitterStream.carriers },
