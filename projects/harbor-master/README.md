@@ -23,9 +23,17 @@ The director runs locally with zero model downloads or generation API calls. Ral
 
 ## Share a workshop
 
-Choose **Start shared workshop** and send **Copy link** to up to three other players. Each opens the link and chooses **Join shared workshop**. Everyone can draw across the entire board and undo their own last stroke. The board holds 16 shapes in total. Choose **Ready to drop** when finished. The last ready player triggers the shared drop. The host can reopen the drawing for another attempt or choose another challenge.
+Choose **Start shared workshop** and send **Copy link** to up to three other players. Each opens the link and chooses **Join shared workshop**. Players can draw anywhere and undo their own last stroke. The host reserves a slot when a player starts drawing. Finished shapes and reservations share a limit of 16. Canceling a stroke or losing the connection frees the reservation.
 
-Rallar admits guests into a temporary four-seat room. Brush previews and physics poses use Rallar’s room-scoped realtime RTC lane. Each update goes over WebSocket to peers whose RTC lane has not accepted it, including players still connecting or using an older WebSocket-only tab. Peers use sequence numbers to discard stale motion and brush previews. Finished strokes, readiness, board changes and the final pose and result travel on the room WebSocket channel. The host checks the sender against the roster, accepts each command once, and runs one fixed-step Planck simulation. Guests render its poses in Three.js. Joining during a drop or rejoining after a reload brings back the current board and result. Keep the host tab active during the drop. If that tab reloads mid-drop, rejoining it restores the drawing for another attempt.
+Choose **Ready to drop** once your ink is confirmed. **Keep drawing** retracts your vote until the host accepts the final vote. The last ready player triggers one drop of the frozen drawing. A departing guest’s finished shapes stay on the board and the connected players can finish the attempt. The host can choose **Edit & retry** to keep the ink, or choose another challenge to start empty.
+
+### How the devices agree
+
+Rallar admits each device to a temporary room. Each attempt has a room-scoped `dropworks-drawing-v1` CRDT document. The host binds the attempt to the room. Rallar checks the guest’s live seat, document, reservation and stroke ownership on the server. Edits travel over WebSocket. Each device reads the accepted edits in server append order. This also restores the drawing when a phone rejoins.
+
+Readiness, board changes and the final result use the room WebSocket channel. Brush previews and physics poses use the realtime RTC lane, with WebSocket fallback for each peer. The host runs one fixed-step Planck simulation from the frozen strokes. The other devices render those poses in Three.js.
+
+Before a drop, losing the host pauses the workshop. During a drop, a host tab that stays open can finish the simulation offline and publish the final positions and result on reconnect. Reloading that tab during the simulation reopens the frozen drawing for another attempt. An incompatible client must reload before it can participate in the ready vote.
 
 ## Run locally
 
@@ -57,4 +65,4 @@ The host opens the HTTPS address before creating the room so the invitation uses
 
 ## Verification
 
-Run `npm test -w harbor-master` for physics and round rules, `npm run build -w harbor-master` for the production bundle, and `npm run test:browser -w harbor-master` for browser checks. The browser suite starts the local API and frontend or reuses them when already running.
+Run `npm test -w harbor-master` for physics and round rules, `npm run build -w harbor-master` for the production bundle, and `npm run test:browser -w harbor-master` for browser checks. The browser suite starts its own local API and frontend. Set `DROPWORKS_TEST_ORIGIN` to exercise an existing installation.

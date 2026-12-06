@@ -1,7 +1,5 @@
 import { resolveChallenge } from '../challenges.js';
 
-const styles = new Set(['paint', 'pencil', 'chalk']);
-
 // Compact hundredths of a board unit keep a full sixteen-stroke snapshot below
 // the room transport limit. Every device renders the same accepted coordinates.
 export function packStroke(points, style) {
@@ -12,12 +10,6 @@ export function packStroke(points, style) {
         packed.push(Math.round(at.x * 100), Math.round(at.y * 100));
     }
     return { style, packed };
-}
-
-export function validStroke(stroke) {
-    return stroke && styles.has(stroke.style) && Array.isArray(stroke.packed) &&
-        stroke.packed.length >= 2 && stroke.packed.length <= 288 && stroke.packed.length % 2 === 0 &&
-        stroke.packed.every((n, i) => Number.isInteger(n) && n >= 0 && n <= (i % 2 ? 900 : 1600));
 }
 
 export function unpackStroke(stroke) {
@@ -31,50 +23,46 @@ export function unpackStroke(stroke) {
 export class WorkshopRound {
     constructor(board, host) {
         this.host = host;
-        this.state = { board, epoch: 1, revision: 0, mode: 'drawing', strokes: [], ready: [], players: [host], seen: {}, result: '' };
+        this.state = { board, epoch: 1, revision: 0, mode: 'drawing', ready: [], players: [host],
+            seen: {}, frozenSequence: 0, result: '' };
     }
 
     roster(players) {
-        const state = this.state;
-        if (!players.includes(this.host) || players.length > 4 || JSON.stringify(players) === JSON.stringify(state.players)) {
-            return false;
-        }
-        state.players = players;
-        state.ready = [];
-        state.revision++;
-        return true;
+        this.state.players = players;
+        this.state.ready = this.state.ready.filter(id => players.includes(id));
     }
 
-    accept(sender, command) {
+    vote(sender, ready, sequence, drawing) {
         const state = this.state;
-        if (!command || !state.players.includes(sender) || command.epoch !== state.epoch ||
-            !Number.isSafeInteger(command.seq) || command.seq <= (state.seen[sender] ?? 0)) {
-            return false;
+        if (state.mode !== 'drawing' || drawing.attempt !== state.epoch || !state.players.includes(sender) ||
+            drawing.frozen || !Number.isSafeInteger(sequence) || sequence < 1 || sequence > drawing.sequence ||
+            (ready && (!drawing.strokes.length || drawing.reservations.some(r => r.sessionId === sender)))) return;
+        state.ready = state.ready.filter(id => id !== sender);
+        if (ready) state.ready.push(sender);
+    }
+
+    canFreeze(drawing) {
+        const state = this.state;
+        return state.mode === 'drawing' && drawing.attempt === state.epoch && !drawing.frozen &&
+            drawing.strokes.length > 0 && !drawing.reservations.length && state.players.includes(this.host) &&
+            state.players.every(id => state.ready.includes(id));
+    }
+
+    nextAttempt(sender, command, drawing) {
+        if (sender !== this.host || command.epoch !== this.state.epoch) return null;
+        if (command.kind === 'board' && resolveChallenge(command.board)) {
+            return { epoch: command.epoch + 1, board: command.board, seed: [] };
         }
-        state.seen[sender] = command.seq;
-        const editing = state.mode === 'drawing';
-        if (editing && command.kind === 'ink' && !state.ready.includes(sender) &&
-            validStroke(command.stroke) && state.strokes.length < 16) {
-            state.strokes.push({ owner: sender, style: command.stroke.style, packed: command.stroke.packed });
-        } else if (editing && command.kind === 'undo' && !state.ready.includes(sender)) {
-            const index = state.strokes.findLastIndex(stroke => stroke.owner === sender);
-            if (index >= 0) state.strokes.splice(index, 1);
-        } else if (editing && command.kind === 'ready' && state.strokes.length) {
-            state.ready = state.ready.includes(sender) ? state.ready.filter(id => id !== sender) : [...state.ready, sender];
-            if (state.players.every(id => state.ready.includes(id))) state.mode = 'running';
-        } else if (sender === this.host && ((command.kind === 'edit' && !editing) ||
-            (command.kind === 'board' && resolveChallenge(command.board)))) {
-            if (command.kind === 'board') {
-                state.board = command.board;
-                state.strokes = [];
-            }
-            state.epoch++;
-            state.mode = 'drawing';
-            state.ready = [];
-            state.result = '';
+        if (command.kind === 'edit' && drawing.frozen && !drawing.abandoned) {
+            return { epoch: command.epoch + 1, board: this.state.board, seed: drawing.strokes };
         }
-        state.revision++;
-        return true;
+        return null;
+    }
+
+    freeze(drawing) {
+        if (!drawing.frozen || drawing.abandoned || drawing.attempt !== this.state.epoch) return;
+        this.state.mode = 'running';
+        this.state.frozenSequence = drawing.sequence;
     }
 }
 

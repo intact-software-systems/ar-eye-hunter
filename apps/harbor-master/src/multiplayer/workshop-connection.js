@@ -1,7 +1,10 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { applyDrawingEvent, validDrawingInk } from '@shared/crdt/dropworks-drawing.ts';
 import { isAcceptedRealtimeSendResult } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
-import { validStroke, WorkshopRound } from './workshop-round.js';
+import { WorkshopDrawing } from './workshop-drawing.js';
+import { WorkshopRound } from './workshop-round.js';
 
+const protocol = 2;
 const liveDelivery = { ttlMs: 1000, ack: 'none', reliability: 'best-effort' };
 
 export class WorkshopConnection {
@@ -12,77 +15,217 @@ export class WorkshopConnection {
         this.live = this.session.realtime({ laneId: 'realtime', waitForReady: false, openTimeoutMs: 0 });
         this.peersWithLiveReceiver = new Set();
         this.lastPreview = new Map();
+        this.members = new Set();
+        this.joins = new Map();
         this.previewNumber = Math.floor((performance.timeOrigin + performance.now()) * 1000);
-        this.queue = [];
-        this.sequence = 0;
+        this.sequence = this.previewNumber;
         this.frameNumber = 0;
-        this.cacheKey = 'dropworks.round.' + this.session.roomRef.groupId;
+        this.commands = new Map();
+        this.serial = Promise.resolve();
+        this.cacheKey = 'dropworks.v2.' + this.session.roomRef.groupId;
         if (this.isHost) {
             this.round = new WorkshopRound(board, this.own);
             const cached = JSON.parse(localStorage.getItem(this.cacheKey));
             if (cached) {
                 this.round.state = cached.state;
                 this.motion = cached.motion;
-                if (this.round.state.mode === 'running') {
-                    this.round.state.mode = 'drawing';
-                    this.round.state.epoch++;
-                    this.round.state.ready = [];
-                    this.round.state.revision++;
-                }
-            } else {
-                this.round.state.strokes = initialStrokes.map(stroke => ({ ...stroke, owner: this.own }));
+                this.frameNumber = cached.frameNumber ?? 0;
+                this.transition = cached.transition;
             }
+            this.initialSeed = initialStrokes.map(stroke => ({ ...stroke, owner: this.principalId, strokeId: crypto.randomUUID() }));
         }
     }
 
-    start(signal) {
+    enqueue(operation) {
+        const result = this.serial.then(() => {
+            this.signal.throwIfAborted();
+            return operation();
+        });
+        this.serial = result.catch(error => {
+            if (!this.signal.aborted) this.notify.problem(error.message);
+        });
+        return result;
+    }
+
+    async start(signal) {
         this.signal = signal;
         const off = this.channel.onWs((packet, message) => {
             const target = message.raw.targets;
-            if (target?.scope !== 'room' || !target.groupRef || !isSameGroupRef(target.groupRef, this.session.roomRef)) return;
-            this.receive(packet, message.senderId);
+            if (target?.scope === 'room' && target.groupRef && isSameGroupRef(target.groupRef, this.session.roomRef)) {
+                this.receive(packet, message.senderId);
+            }
         });
         const offLive = this.live.on(({ data, peerId }) => {
-            if (!data?.roomRef || !isSameGroupRef(data.roomRef, this.session.roomRef)) return;
-            if (data.type === 'preview' || data.type === 'motion') this.receive(data, peerId);
+            if (data?.roomRef && isSameGroupRef(data.roomRef, this.session.roomRef) &&
+                (data.type === 'preview' || data.type === 'motion')) this.receive(data, peerId);
         });
-        const updateRoster = () => {
-            const room = this.session.snapshot();
-            if (!room) return;
-            const seats = room.activeSessions;
-            this.hostId = seats.find(seat => seat.principalId === room.group.ownerPrincipalId)?.sessionId;
-            if (this.isHost && this.round.roster(seats.map(seat => seat.sessionId).sort())) this.publish();
-        };
-        const offRoster = this.rallar.rooms.onChange(updateRoster);
-        updateRoster();
-        if (this.isHost) this.publish();
-        else this.send({ type: 'hello', revision: this.state?.revision ?? -1 });
+        const offRoster = this.rallar.rooms.onChange(() => {
+            if (this.isHost && this.control && this.connected) this.enqueue(() => this.reconcileRoster());
+        });
+        const offWs = this.rallar.ws.onStatus(({ isOpen }) => {
+            if (!isOpen) this.pause();
+            else if (!this.connected && this.started) this.reconnect();
+        });
         const timer = setInterval(() => {
+            if (!this.rallar.ws.status().isOpen) return;
+            if (!this.connected) { this.reconnect(); return; }
             if (!this.isHost) {
-                this.send({ type: 'hello', revision: this.state?.revision ?? -1 });
+                if (this.lastHost && performance.now() - this.lastHost > 6500) {
+                    this.pause();
+                    return;
+                }
+                this.hello();
                 this.flush();
-                if (!this.lastHost || performance.now() - this.lastHost > 6500) this.notify.waiting();
-            }
-        }, 1800);
+            } else this.enqueue(() => this.reconcileRoster());
+        }, 1500);
         signal.addEventListener('abort', () => {
-            off();
-            offLive();
-            offRoster();
-            clearInterval(timer);
+            off(); offLive(); offRoster(); offWs(); clearInterval(timer);
+            this.pause();
+            this.drawing?.close();
             void this.rallar.disconnect().catch(() => {});
         }, { once: true });
+        this.started = true;
+        await this.reconnect();
+    }
+
+    pause() {
+        this.connected = false;
+        this.lastHost = 0;
+        this.members.clear();
+        this.pending = null;
+        for (const request of this.commands.values()) request.reject(new Error('Drawing interrupted'));
+        this.commands.clear();
+        this.notify.waiting();
+    }
+
+    reconnect() {
+        if (this.recovering) return this.recovering;
+        this.recovering = this.enqueue(async () => {
+            await this.session.refresh({ signal: this.signal });
+            if (this.isHost) {
+                const state = this.round.state;
+                const bound = this.session.snapshot().group.metadata.dropworksDrawingAttempt;
+                const transition = this.transition;
+                if (transition) await this.nextAttempt(transition);
+                else {
+                    if (!bound) await this.bind(state.epoch);
+                    await this.openDrawing(bound || state.epoch);
+                    state.epoch = bound || state.epoch;
+                    if (!this.drawing.state.sequence) await this.edit({ kind: 'activate', seed: this.initialSeed });
+                    if (this.drawing.state.frozen && state.mode !== 'finished') {
+                        if (this.control && state.mode === 'drawing') this.round.freeze(this.drawing.state);
+                        else if (!this.control) {
+                            await this.nextAttempt({ epoch: state.epoch + 1, board: state.board,
+                                seed: this.drawing.state.abandoned ? [] : this.drawing.state.strokes });
+                        }
+                    }
+                }
+                this.members.add(this.own);
+                if (state.mode === 'drawing') {
+                    state.ready = [];
+                    for (const reservation of this.drawing.state.reservations) await this.edit({ kind: 'release', strokeId: reservation.strokeId });
+                }
+                this.connected = true;
+                await this.reconcileRoster();
+                this.publish();
+            } else {
+                if (this.drawing && this.drawingAttempt === this.session.snapshot().group.metadata.dropworksDrawingAttempt) await this.drawing.refresh();
+                this.join = ++this.sequence;
+                this.control = null;
+                this.connected = true;
+                this.hello();
+            }
+        }).finally(() => { this.recovering = null; });
+        this.recovering.catch(() => {});
+        return this.recovering;
+    }
+
+    bind(attempt) {
+        return this.rallar.rooms.updateMetadata(this.session.roomRef, { dropworksDrawingAttempt: attempt }, { signal: this.signal });
+    }
+
+    async openDrawing(attempt) {
+        if (this.drawingAttempt === attempt) { await this.drawing.refresh(); return; }
+        await this.drawing?.close();
+        this.drawing = null;
+        this.drawingAttempt = 0;
+        const drawing = await WorkshopDrawing.open({
+            rallar: this.rallar, roomRef: this.session.roomRef, attempt, signal: this.signal,
+            onChange: () => { if (this.drawingAttempt === attempt && this.connected) this.render(); }
+        });
+        this.drawing = drawing;
+        this.drawingAttempt = attempt;
+    }
+
+    edit(event) {
+        return this.drawing.edit({ ...event, attempt: this.drawingAttempt });
+    }
+
+    async nextAttempt(transition) {
+        this.transition = transition;
+        this.save();
+        const bound = this.session.snapshot().group.metadata.dropworksDrawingAttempt;
+        if (bound !== transition.epoch) {
+            await this.openDrawing(bound);
+            if (!this.drawing.state.frozen) {
+                await this.edit({ kind: 'abandon', expectedSequence: this.drawing.state.sequence });
+            }
+            await this.bind(transition.epoch);
+        }
+        await this.openDrawing(transition.epoch);
+        if (!this.drawing.state.sequence) await this.edit({ kind: 'activate', seed: transition.seed });
+        Object.assign(this.round.state, { epoch: transition.epoch, board: transition.board, mode: 'drawing',
+            ready: [], players: [this.own], seen: {}, frozenSequence: 0, result: '' });
+        this.members = new Set([this.own]);
+        this.frameNumber = 0;
+        this.motion = null;
+        this.transition = null;
+        this.save();
+    }
+
+    get hostId() {
+        const room = this.session.snapshot();
+        return room?.activeSessions.find(seat => seat.principalId === room.group.ownerPrincipalId)?.sessionId;
+    }
+
+    async reconcileRoster() {
+        const seats = this.session.snapshot()?.activeSessions ?? [];
+        const active = seats.map(s => s.sessionId);
+        for (const id of this.members) if (!active.includes(id)) this.members.delete(id);
+        if (active.includes(this.own)) this.members.add(this.own);
+        const players = [...this.members].sort();
+        const previous = this.round.state.players;
+        const changed = JSON.stringify(previous) !== JSON.stringify(players);
+        this.round.roster(players);
+        if (this.round.state.mode === 'drawing') {
+            for (const reservation of this.drawing.state.reservations) {
+                if (!players.includes(reservation.sessionId)) await this.edit({ kind: 'release', strokeId: reservation.strokeId });
+            }
+        }
+        const wasDrawing = this.round.state.mode === 'drawing';
+        await this.freezeIfReady();
+        if (changed || (wasDrawing && this.round.state.mode === 'running')) this.publish();
+    }
+
+    async freezeIfReady() {
+        if (!this.connected || !this.rallar.ws.status().isOpen || !this.round.canFreeze(this.drawing.state)) return;
+        try {
+            await this.edit({ kind: 'freeze', expectedSequence: this.drawing.state.sequence });
+        } catch (error) {
+            await this.drawing.refresh();
+            if (!this.drawing.state.frozen) throw error;
+        }
+        this.round.freeze(this.drawing.state);
     }
 
     send(packet) {
         if (packet.type === 'preview' || packet.type === 'motion') {
-            const frame = { ...packet, roomRef: this.session.roomRef };
+            const frame = { ...packet, protocol, roomRef: this.session.roomRef };
             if (frame.type === 'preview') frame.number = ++this.previewNumber;
             void this.sendLive(frame).catch(() => {});
-            return;
+        } else {
+            void this.channel.sendWs({ ...packet, protocol, liveRtc: true }, packet.type === 'pulse' ? liveDelivery : {}).catch(() => {});
         }
-        const announcesLiveReceiver = packet.type === 'hello' || packet.type === 'pulse' || packet.type === 'state';
-        const payload = announcesLiveReceiver ? { ...packet, liveRtc: true } : packet;
-        void this.channel.sendWs(payload, packet.type === 'pulse' ? liveDelivery : {}).catch(() => {});
     }
 
     async sendLive(frame) {
@@ -109,105 +252,239 @@ export class WorkshopConnection {
         }
     }
 
+    hello() {
+        this.send({ type: 'hello', join: this.join, epoch: this.drawing?.state.attempt ?? 0, revision: this.control?.revision ?? -1,
+            sequence: this.drawing?.state.sequence ?? 0 });
+    }
+
     receive(packet, sender) {
-        if (!packet || sender === this.own) return;
-        if (packet.type === 'hello' || (sender === this.hostId && ['state', 'pulse'].includes(packet.type))) {
-            if (this.session.snapshot()?.activeSessions.some(seat => seat.sessionId === sender)) {
-                if (packet.liveRtc === true) this.peersWithLiveReceiver.add(sender);
-                else this.peersWithLiveReceiver.delete(sender);
-            }
+        if (!packet || sender === this.own || !this.connected) return;
+        const seat = this.session.snapshot()?.activeSessions.find(s => s.sessionId === sender);
+        if (!seat) return;
+        if (packet.protocol !== protocol) {
+            if (!this.isHost && sender === this.hostId) this.notify.incompatible();
+            else if (this.isHost && packet.type === 'hello') this.send({ type: 'incompatible', recipient: sender });
+            return;
         }
+        if (packet.type === 'incompatible' && packet.recipient === this.own && sender === this.hostId) {
+            this.notify.incompatible(); return;
+        }
+        if (packet.liveRtc) this.peersWithLiveReceiver.add(sender);
         if (packet.type === 'preview') {
-            if (this.state?.mode === 'drawing' && this.state.epoch === packet.epoch &&
-                this.state.players.includes(sender) && (packet.stroke === null || validStroke(packet.stroke))) {
-                if (packet.number !== undefined) {
-                    if (!Number.isSafeInteger(packet.number) || packet.number <= (this.lastPreview.get(sender) ?? 0)) return;
-                    this.lastPreview.set(sender, packet.number);
-                }
+            if (this.state?.mode === 'drawing' && this.state.epoch === packet.epoch && this.state.players.includes(sender) &&
+                (packet.stroke === null || validDrawingInk(packet.stroke)) && Number.isSafeInteger(packet.number) &&
+                packet.number > (this.lastPreview.get(sender) ?? 0)) {
+                this.lastPreview.set(sender, packet.number);
                 this.notify.preview(sender, packet.stroke);
             }
             return;
         }
         if (this.isHost) {
-            if (!this.round.state.players.includes(sender)) return;
-            if (packet.type === 'hello') {
-                if (packet.revision === this.state.revision) this.send({ type: 'pulse', revision: this.state.revision });
-                else this.broadcast();
-            }
-            if (packet.type === 'action') {
-                if (this.round.accept(sender, packet.command)) this.publish();
-                else this.broadcast();
-            }
+            if (packet.type === 'hello') this.enqueue(async () => {
+                if (packet.epoch === this.drawingAttempt && Number.isSafeInteger(packet.join)) {
+                    const previous = this.joins.get(sender);
+                    if (previous > packet.join) return;
+                    if (previous !== packet.join) {
+                        this.joins.set(sender, packet.join);
+                        this.round.state.ready = this.round.state.ready.filter(id => id !== sender);
+                        const open = this.drawing.state.reservations.find(r => r.sessionId === sender);
+                        if (open) await this.edit({ kind: 'release', strokeId: open.strokeId });
+                        this.round.state.revision++;
+                    }
+                    this.members.add(sender);
+                    if (packet.sequence > this.drawing.state.sequence) await this.drawing.refresh();
+                    await this.reconcileRoster();
+                }
+                if (packet.revision !== this.round.state.revision) this.broadcast();
+                else this.send({ type: 'pulse', epoch: this.drawingAttempt, revision: packet.revision, sequence: this.drawing.state.sequence });
+            });
+            if (packet.type === 'action') this.enqueue(() => {
+                if (this.joins.get(sender) === packet.command?.join) return this.accept(sender, packet.command);
+            });
             return;
         }
-        if (!this.hostId || sender !== this.hostId) return;
-        if (packet.type === 'pulse' && packet.revision === this.state?.revision) {
-            this.lastHost = performance.now();
-            this.notify.state(this.state, false);
-            return;
-        }
-        if (packet.type === 'state' && (!this.state || packet.state.revision >= this.state.revision)) {
-            const changed = this.state?.revision !== packet.state.revision;
-            if (this.state?.epoch !== packet.state.epoch) this.frameNumber = 0;
-            this.lastHost = performance.now();
-            this.state = packet.state;
-            this.queue = this.queue.filter(command => command.epoch === this.state.epoch && command.seq > (this.state.seen[this.own] ?? 0));
-            this.notify.state(this.state, changed);
-            if (packet.motion && this.state.mode !== 'drawing' && packet.frameNumber >= this.frameNumber) {
-                this.frameNumber = packet.frameNumber;
-                this.notify.motion(packet.motion);
-            }
-            this.flush();
-        } else if (packet.type === 'motion' && this.state?.mode === 'running' &&
-            packet.epoch === this.state.epoch && packet.number > this.frameNumber) {
-            this.lastHost = performance.now();
+        if (sender !== this.hostId) return;
+        this.lastHost = performance.now();
+        if (packet.type === 'state' || packet.type === 'pulse') this.enqueue(() => this.applyPacket(packet));
+        else if (packet.type === 'motion' && this.state?.mode === 'running' && packet.epoch === this.state.epoch &&
+            packet.number > this.frameNumber) {
             this.frameNumber = packet.number;
             this.notify.motion(packet.motion);
         }
     }
 
-    act(kind, fields = {}) {
-        if (!this.state) return;
-        this.sequence = Math.max(this.sequence, this.state.seen[this.own] ?? 0) + 1;
-        const command = { kind, ...fields, seq: this.sequence, epoch: this.state.epoch };
-        if (this.isHost) {
-            if (this.round.accept(this.own, command)) this.publish();
-        } else {
-            this.queue.push(command);
-            if (this.queue.length === 1) this.flush();
+    async applyPacket(packet) {
+        if (!this.connected) return;
+        if (packet.type === 'pulse') {
+            if (this.control?.revision !== packet.revision || packet.epoch !== this.drawingAttempt) return;
+            if (packet.sequence > this.drawing.state.sequence) await this.drawing.refresh();
+            this.render(false);
+            return;
         }
+        const next = packet.state;
+        if (!next || next.epoch < (this.control?.epoch ?? 0) || next.revision < (this.control?.revision ?? 0)) return;
+        const newAttempt = this.drawingAttempt !== next.epoch;
+        if (newAttempt) {
+            await this.openDrawing(next.epoch);
+            this.frameNumber = 0;
+        } else if (packet.sequence > this.drawing.state.sequence) await this.drawing.refresh();
+        if (this.drawing.state.attempt !== next.epoch ||
+            (next.mode !== 'drawing' && (!this.drawing.state.frozen || this.drawing.state.sequence !== next.frozenSequence))) return;
+        this.control = next;
+        this.confirmedJoin = packet.joins?.[this.own];
+        this.settleCommands();
+        this.render();
+        if (packet.motion && this.state?.epoch === next.epoch && this.confirmedJoin === this.join &&
+            next.mode !== 'drawing' && packet.frameNumber >= this.frameNumber) {
+            this.frameNumber = packet.frameNumber;
+            this.notify.motion(packet.motion);
+        }
+        if (newAttempt || this.confirmedJoin !== this.join) this.hello();
+    }
+
+    async accept(sender, command) {
+        const state = this.round.state;
+        if (!command || command.epoch !== state.epoch || !state.players.includes(sender) ||
+            !Number.isSafeInteger(command.seq) || command.seq <= (state.seen[sender] ?? 0)) {
+            this.broadcast(); return;
+        }
+        const seat = this.session.snapshot()?.activeSessions.find(s => s.sessionId === sender);
+        if (!seat || !this.connected) return;
+        state.seen[sender] = command.seq;
+        try {
+            if (command.kind === 'reserve' && state.mode === 'drawing' && !state.ready.includes(sender)) {
+                const drawing = this.drawing.state;
+                const reservation = { kind: 'reserve', attempt: drawing.attempt, strokeId: command.strokeId,
+                    principalId: seat.principalId, sessionId: sender };
+                if (applyDrawingEvent(drawing, reservation, seat, drawing.sequence + 1)) await this.edit(reservation);
+            } else if (command.kind === 'release' && this.drawing.state.reservations.some(r =>
+                r.strokeId === command.strokeId && r.sessionId === sender)) {
+                await this.edit({ kind: 'release', strokeId: command.strokeId });
+            } else if (command.kind === 'ready' && typeof command.ready === 'boolean') {
+                await this.drawing.refresh();
+                this.round.vote(sender, command.ready, command.sequence, this.drawing.state);
+                await this.freezeIfReady();
+            } else {
+                const transition = this.round.nextAttempt(sender, command, this.drawing.state);
+                if (transition) await this.nextAttempt(transition);
+            }
+        } finally {
+            this.publish();
+        }
+    }
+
+    request(kind, fields) {
+        if (!this.connected || !this.state?.players.includes(this.own)) return Promise.reject(new Error('Waiting for host'));
+        const command = { kind, ...fields, seq: ++this.sequence, join: this.join, epoch: this.state.epoch };
+        if (this.isHost) return this.enqueue(() => this.accept(this.own, command));
+        const pending = new Promise((resolve, reject) => this.commands.set(command.seq, { command, resolve, reject }));
+        this.flush();
+        return pending;
+    }
+
+    settleCommands() {
+        for (const [seq, request] of this.commands) {
+            if (request.command.epoch !== this.control.epoch) request.reject(new Error('Attempt changed'));
+            else if (seq <= (this.control.seen[this.own] ?? 0)) request.resolve();
+            else continue;
+            this.commands.delete(seq);
+        }
+        this.flush();
     }
 
     flush() {
-        if (this.queue.length) this.send({ type: 'action', command: this.queue[0] });
+        const request = this.commands.values().next().value;
+        if (request) this.send({ type: 'action', command: request.command });
+    }
+
+    beginStroke() {
+        if (this.pending) return;
+        const strokeId = crypto.randomUUID();
+        const granted = this.request('reserve', { strokeId }).then(() => {
+            if (!this.drawing.state.reservations.some(r => r.strokeId === strokeId)) throw new Error('Board full or reservation unavailable');
+        });
+        const stroke = { strokeId, granted, attempt: this.drawingAttempt };
+        this.pending = stroke;
+        granted.catch(error => {
+            if (this.pending === stroke) { this.pending = null; this.render(); this.notify.problem(error.message); }
+        });
+    }
+
+    async endStroke(ink) {
+        const stroke = this.pending;
+        if (!stroke?.granted) return;
+        try {
+            await stroke.granted;
+            if (stroke.attempt !== this.drawingAttempt) return;
+            if (ink) await this.edit({ kind: 'finish', strokeId: stroke.strokeId, ...ink });
+            else await this.request('release', { strokeId: stroke.strokeId });
+        } catch (error) {
+            if (this.connected && this.drawingAttempt === stroke.attempt) {
+                await this.request('release', { strokeId: stroke.strokeId }).catch(() => {});
+            }
+            this.notify.problem(error.message);
+        } finally {
+            if (this.pending === stroke) this.pending = null;
+            this.render();
+        }
+    }
+
+    async act(kind, fields = {}) {
+        if (this.pending || !this.state) return;
+        this.pending = { kind };
+        this.render();
+        try {
+            if (kind === 'undo') {
+                const latest = this.drawing.state.strokes.findLast(s => s.owner === this.principalId);
+                if (latest) await this.edit({ kind, strokeId: latest.strokeId });
+            } else if (kind === 'ready') {
+                await this.request(kind, { ready: !this.control.ready.includes(this.own), sequence: this.drawing.state.sequence });
+            } else await this.request(kind, fields);
+        } catch (error) {
+            this.notify.problem(error.message);
+        } finally {
+            this.pending = null;
+            this.render();
+        }
+    }
+
+    render(changed = true) {
+        if (!this.connected || (!this.isHost && this.confirmedJoin !== this.join) || !this.control?.players.includes(this.own) ||
+            this.control.epoch !== this.drawing?.state.attempt) return;
+        this.state = { ...this.control, strokes: this.drawing.state.strokes };
+        this.notify.state(this.state, changed);
     }
 
     broadcast() {
-        this.send({ type: 'state', state: this.round.state, motion: this.motion, frameNumber: this.frameNumber });
+        this.send({ type: 'state', state: this.round.state, joins: Object.fromEntries(this.joins), sequence: this.drawing.state.sequence,
+            motion: this.motion, frameNumber: this.frameNumber });
+    }
+
+    save() {
+        try {
+            localStorage.setItem(this.cacheKey, JSON.stringify({ state: this.round.state, motion: this.motion,
+                frameNumber: this.frameNumber, transition: this.transition }));
+        } catch {
+            // Storage can be unavailable while the current room keeps running.
+        }
     }
 
     publish() {
-        this.state = this.round.state;
-        if (this.state.mode === 'drawing') this.motion = null;
-        try {
-            localStorage.setItem(this.cacheKey, JSON.stringify({ state: this.state, motion: this.motion }));
-        } catch {
-            // A full device cache must not interrupt the active room.
-        }
-        this.notify.state(this.state, true);
-        this.broadcast();
+        this.control = this.round.state;
+        this.control.revision++;
+        this.save();
+        this.render();
+        if (this.connected) this.broadcast();
     }
 
     advance(motion, result) {
+        if (this.round.state.mode !== 'running') return;
         this.motion = motion;
         this.frameNumber++;
         if (result) {
-            this.state.mode = 'finished';
-            this.state.result = result;
-            this.state.revision++;
+            this.round.state.mode = 'finished';
+            this.round.state.result = result;
             this.publish();
-        } else {
-            this.send({ type: 'motion', epoch: this.state.epoch, number: this.frameNumber, motion });
-        }
+        } else this.send({ type: 'motion', epoch: this.round.state.epoch, number: this.frameNumber, motion });
     }
 }

@@ -70,7 +70,7 @@ export async function enterWorkshop(invitation, signal) {
         const isHost = current.group.ownerPrincipalId === access.clientId;
         const inviteUrl = new URL(location.pathname, location.origin);
         inviteUrl.hash = new URLSearchParams({ room: room.groupId, invite: secret ?? '' }).toString();
-        return { session, own, isHost, inviteUrl: isHost ? inviteUrl.href : '', rallar };
+        return { session, own, principalId: access.clientId, isHost, inviteUrl: isHost ? inviteUrl.href : '', rallar };
     } catch (error) {
         releaseSeat?.();
         throw error;

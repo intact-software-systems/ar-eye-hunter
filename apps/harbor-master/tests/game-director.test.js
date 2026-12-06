@@ -23,20 +23,14 @@ test('a completed postcard steers the next physical layout according to the outc
     }
 });
 
-test('only the host can replace the board, clearing old ink and readiness at the new epoch', () => {
+test('only the host can select a valid new board for the current attempt', () => {
     const round = new WorkshopRound('train', 'host');
-    round.roster(['guest', 'host']);
-    round.accept('guest', { kind: 'ink', stroke: { style: 'paint', packed: [400, 200] }, seq: 1, epoch: 1 });
-    round.accept('guest', { kind: 'ready', seq: 2, epoch: 1 });
     const board = 'postcard1-orchard-4';
-    round.accept('guest', { kind: 'board', board, seq: 3, epoch: 1 });
-    round.accept('host', { kind: 'board', board: 'postcard1-beacon-12', seq: 1, epoch: 1 });
-    assert.equal(round.state.board, 'train');
-    round.accept('host', { kind: 'board', board, seq: 2, epoch: 1 });
-    assert.equal(round.state.board, board);
-    assert.deepEqual(round.state.strokes, []);
-    assert.deepEqual(round.state.ready, []);
-    assert.equal(round.state.epoch, 2);
+    const command = { kind: 'board', epoch: 1, board };
+    assert.equal(round.nextAttempt('guest', command, {}), null);
+    assert.equal(round.nextAttempt('host', { ...command, board: 'postcard1-beacon-12' }, {}), null);
+    assert.equal(round.nextAttempt('host', { ...command, epoch: 0 }, {}), null);
+    assert.deepEqual(round.nextAttempt('host', command, {}), { board, epoch: 2, seed: [] });
 });
 
 const drawings = [

@@ -35,6 +35,7 @@ test('four guest devices draw, release one shared drop, and reopen the board', a
         await host.locator('#challenge').selectOption('pottery');
         for (const page of players) await expect(page.locator('h1')).toHaveText('Pottery Shop');
         await host.getByRole('button', { name: 'Surprise me' }).click();
+        await expect(host.locator('#challenge')).not.toHaveValue('pottery');
         const postcard = await host.locator('#challenge').inputValue();
         const objective = await host.locator('.heading p').textContent();
         for (const page of players.slice(1)) {
@@ -67,6 +68,7 @@ test('four guest devices draw, release one shared drop, and reopen the board', a
         for (const page of players.slice(0, 3)) await page.locator('#drop').click();
         await expect(host.locator('#phase')).toHaveText('Drawing');
         await expect(host.locator('#room-status')).toContainText('3 ready');
+        await expect(players[1].locator('#drop')).toHaveText('Keep drawing');
         await players[3].locator('#drop').click();
         for (const page of players) await expect(page.locator('#outcome')).toBeVisible({ timeout: 50000 });
         const result = await host.locator('#outcome').textContent();
