@@ -76,8 +76,8 @@ export function installRallarCrdtWsTopics(
     definitions.forEach((definition) => ws.defineTopic(definition));
 
     const shouldInstallHandlers = options.onAcceptedEnvelope || options.logRepository || options.mutationIngress;
-    const unsubscribes = shouldInstallHandlers
-        ? definitions.map((definition) =>
+    if (shouldInstallHandlers) {
+        definitions.forEach((definition) =>
             ws.on(
                 {
                     topicId: definition.topicId,
@@ -85,15 +85,12 @@ export function installRallarCrdtWsTopics(
                 },
                 createAcceptedEnvelopeHandler(options)
             )
-        )
-        : [];
+        );
+    }
 
     return {
         topicIds: [RALLAR_CRDT_ROOM_TOPIC_ID, RALLAR_CRDT_APP_TOPIC_ID],
-        definitions,
-        unsubscribeHandlers: () => {
-            unsubscribes.forEach((unsubscribe) => unsubscribe());
-        }
+        definitions
     };
 }
 
