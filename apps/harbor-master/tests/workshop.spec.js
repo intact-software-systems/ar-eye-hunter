@@ -92,7 +92,10 @@ test('four guest devices draw, release one shared drop, and reopen the board', a
             await page.mouse.up();
         }));
         try {
-            await expect.poll(() => Promise.all(players.map(page => page.locator('#count').textContent())))
+            await expect.poll(() => [...observedAppends.values()].filter(kind => kind === 'finish').length,
+                { message: 'All four admitted pointers must finish in durable history', timeout: 15000 }).toBe(4);
+            await expect.poll(() => Promise.all(players.map(page => page.locator('#count').textContent())),
+                { message: 'All four devices must display the committed drawing', timeout: 5000 })
                 .toEqual(Array(4).fill('4 shapes'));
         } catch (error) {
             const devices = await Promise.all(players.map(page => page.evaluate(() => ({
@@ -130,6 +133,7 @@ test('four guest devices draw, release one shared drop, and reopen the board', a
             await expect(page.locator('#count')).toHaveText('3 shapes');
         }
     } finally {
+        await Promise.all(seats.flatMap(context => context.pages()).map(page => page.unrouteAll({ behavior: 'wait' })));
         await Promise.all(seats.map(context => context.close()));
     }
 });
