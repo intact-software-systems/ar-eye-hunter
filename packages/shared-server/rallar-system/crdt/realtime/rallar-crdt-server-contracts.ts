@@ -122,7 +122,6 @@ export interface RallarCrdtServerPrincipalFanoutInput {
 export interface RallarCrdtServerTopicBridge {
     readonly topicIds: readonly string[];
     readonly definitions: readonly RallarServerWsTopicDefinition<JsonWireValue>[];
-    readonly unsubscribeHandlers: () => void;
 }
 
 export type RallarCrdtServerWsTopicInstaller = Pick<RallarServerWsRouter, 'defineTopic' | 'on'>;

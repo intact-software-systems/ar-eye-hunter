@@ -20,12 +20,12 @@ export interface RallarServerAiHttpResponse<TValue extends RallarAiJsonValue> {
         }>;
 }
 
-export type RallarServerAiHttpHandler = (
+export type RallarServerAiHttpResponder = (
     request: RallarServerAiHttpRequest
 ) => Promise<RallarServerAiHttpResponse<RallarAiJsonValue>>;
 
 export interface RallarServerAiHttpRouter {
-    post(path: string, handler: RallarServerAiHttpHandler): void;
+    post(path: string, responder: RallarServerAiHttpResponder): void;
 }
 
 export interface InstallRallarServerAiHttpRouteInput {

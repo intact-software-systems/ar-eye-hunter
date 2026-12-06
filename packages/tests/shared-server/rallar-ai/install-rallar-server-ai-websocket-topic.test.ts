@@ -114,7 +114,7 @@ describe('Rallar server AI WebSocket topic', () => {
         expect(websocket.publications[0]!.message.targets).toMatchObject({ mode: 'unicast', toPeerId: 'peer-1' });
     });
 
-    it('validates current request JSON before the handler can run', () => {
+    it('validates current request JSON before the listener can run', () => {
         const websocket = createRallarServerAiTestWebSocket();
         installRallarServerAiWebSocketTopic({
             websocket: websocket.port,

@@ -54,8 +54,8 @@ export { createRallarServerAi } from './rallar-ai/create-rallar-server-ai.ts';
 export { installRallarServerAiHttpRoute } from './rallar-ai/install-rallar-server-ai-http-route.ts';
 export type {
     InstallRallarServerAiHttpRouteInput,
-    RallarServerAiHttpHandler,
     RallarServerAiHttpRequest,
+    RallarServerAiHttpResponder,
     RallarServerAiHttpResponse,
     RallarServerAiHttpRouter
 } from './rallar-ai/install-rallar-server-ai-http-route.ts';
@@ -63,8 +63,8 @@ export { installRallarServerAiWebSocketTopic } from './rallar-ai/install-rallar-
 export type {
     InstallRallarServerAiWebSocketTopicInput,
     RallarServerAiWebSocketConfig,
-    RallarServerAiWebSocketHandler,
-    RallarServerAiWebSocketHandlerAuthorization,
+    RallarServerAiWebSocketListener,
+    RallarServerAiWebSocketListenerAuthorization,
     RallarServerAiWebSocketMessage,
     RallarServerAiWebSocketMessageContext,
     RallarServerAiWebSocketPort,
@@ -211,7 +211,7 @@ export type {
 } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 export type {
     RallarServerWsAuthorizer,
-    RallarServerWsHandler,
+    RallarServerWsListener,
     RallarServerWsMessage,
     RallarServerWsMessageContext,
     RallarServerWsPayload,

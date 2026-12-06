@@ -540,7 +540,7 @@ that have that shape:
   `RallarServerWsRouter.route`
   (`packages/shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts`):
   the authority read at dispatch (`readAuthorizedIngress`), the application's
-  handlers (`dispatchHandlers`), its proxy rules (`dispatchProxyRules`, which can
+  listeners (`notifyListeners`), its proxy rules (`dispatchProxyRules`, which can
   publish elsewhere and suppress the default fan-out), and the topic's fan-out
   choice (`resolveRallarServerWsTopicFanout`). The admission's transaction holds
   none of those, so it cannot write that row.
