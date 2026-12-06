@@ -183,7 +183,7 @@ async function advanceClusterClock(input: AdvanceClusterClockInput): Promise<voi
     while (input.clock.nowMs < input.untilMs && !input.until()) {
         input.clock.nowMs = Math.min(input.clock.nowMs + 500, input.untilMs);
         for (let pass = 0; pass < 3; pass += 1) {
-            await input.instance.engine.executeOnce();
+            await input.instance.engine.runOnce();
         }
     }
 }

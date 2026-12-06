@@ -171,7 +171,7 @@ describe('client snapshot producer provenance', () => {
                 await foreign.stores.workQueue.enqueue(entry);
             }
         }
-        await foreign.engine.executeOnce();
+        await foreign.engine.runOnce();
         await expect.poll(() => foreign.native.sent.length).toBe(1);
         expect(foreign.native.sent[0]).toContain(AppTopics.clientStateCoMemberView);
     });
@@ -192,7 +192,7 @@ describe('client snapshot producer provenance', () => {
         for (const entry of entries) {
             await foreign.stores.workQueue.enqueue(entry);
         }
-        await foreign.engine.executeOnce();
+        await foreign.engine.runOnce();
         await expect.poll(() => foreign.native.sent.length).toBe(2);
         expect(foreign.native.sent.some((frame) => frame.includes(AppTopics.clientStateSnapshot))).toBe(true);
         expect(foreign.native.sent.some((frame) => frame.includes(AppTopics.clientStateEvent))).toBe(true);
@@ -232,7 +232,7 @@ describe('client snapshot producer provenance', () => {
                 onTestFinished(() => spy.mockRestore());
             }
             await foreign.stores.workQueue.enqueue(entry);
-            await foreign.engine.executeOnce();
+            await foreign.engine.runOnce();
             // A late session's row completes having sent to nobody here: its audience is judged, and the awaited hold
             // or the receipt's retry decides the session, never a no-route retry of the row.
             await expect.poll(async () => (await foreign.stores.workQueue.getItem(entry.key))?.status)
@@ -255,7 +255,7 @@ describe('client snapshot producer provenance', () => {
         for (const entry of entries) {
             await foreign.stores.workQueue.enqueue(entry);
         }
-        await foreign.engine.executeOnce();
+        await foreign.engine.runOnce();
         await expect.poll(async () => (await foreign.stores.workQueue.getItem(entries[0]!.key))?.status).toBe(EntityStatus.COMPLETED);
         expect(foreign.native.sent).toHaveLength(entries.length);
     });
@@ -380,7 +380,7 @@ describe('client snapshot producer provenance', () => {
             onTestFinished(() => spy.mockRestore());
         }
         await foreign.stores.workQueue.enqueue(entry);
-        await foreign.engine.executeOnce();
+        await foreign.engine.runOnce();
         await expect.poll(async () => (await foreign.stores.workQueue.getItem(entry.key))?.status)
             .toBe(kind === 'expired-proof' ? EntityStatus.NON_RETRYABLE : EntityStatus.COMPLETED);
         expect(foreign.native.sent).toEqual([]);
@@ -422,7 +422,7 @@ describe('client snapshot producer provenance', () => {
             await foreign.stores.workQueue.enqueue(entry);
         }
         expect(indexes).toEqual(Array.from({ length: pages.length }, (_, index) => index));
-        await foreign.engine.executeOnce();
+        await foreign.engine.runOnce();
         await expect.poll(() => foreign.native.sent.length).toBe(pages.length);
         expect(late.sent).toEqual([]);
     });
@@ -448,7 +448,7 @@ describe('client snapshot producer provenance', () => {
             .find((row) => decodePersistedALMessage(row.resource).targets?.mode === 'unicast')!;
         const foreign = createForeignReceiver(producer.repository);
         await foreign.stores.workQueue.enqueue(entry);
-        await foreign.engine.executeOnce();
+        await foreign.engine.runOnce();
         await expect.poll(() => foreign.native.sent.length).toBe(1);
     });
 });
@@ -821,7 +821,7 @@ describe('foreign snapshot receiver cleanup ownership', () => {
             },
             ongoingTasks: []
         });
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await entered.promise;
         const serviceFailure = new Error('foreign service disposal failed');
         const failedService = Promise.withResolvers<void>();

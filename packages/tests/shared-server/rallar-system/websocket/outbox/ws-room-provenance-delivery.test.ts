@@ -56,7 +56,7 @@ describe('verified direct room row delivery', () => {
             }
         });
         await fixture.publish(['session', 'late'], 'excluded');
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => bridge.published.length).toBe(1);
         expect(fixture.native.get('session')!.sent).toEqual([]);
         expect(fixture.native.get('late')!.sent).toHaveLength(1);
@@ -144,7 +144,7 @@ describe('verified direct room row delivery', () => {
             return authority;
         });
         const { message, entry } = await fixture.publish(['late']);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => bridge.published.length).toBeGreaterThan(0);
         const winner = await fixture.stores.admissionStore.readSentMessage(message.id.msgId);
         expect(winner?.outboxKey?.topicId).toBe('AL_OUTBOUND_MESSAGE');
@@ -186,7 +186,7 @@ describe('verified direct room row delivery', () => {
             admittedConnectionGenerationIds: undefined,
             recipientScope: undefined
         });
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => bridge.published.length).toBe(1);
         expect(fixture.native.get('peer-socket')!.sent).toHaveLength(1);
         expect(fixture.native.get('session')!.sent).toEqual([]);
@@ -194,7 +194,7 @@ describe('verified direct room row delivery', () => {
     it('freezes session identity through first dequeue and restarted delivery after proof removal', async () => {
         const fixture = new RoomFixture();
         const { message, entry } = await fixture.publish(['session']);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.native.get('session')!.sent.length).toBe(1);
         expect(fixture.native.get('peer-socket')!.sent).toEqual([]);
         expect(fixture.native.get('late')!.sent).toEqual([]);
@@ -221,7 +221,7 @@ describe('verified direct room row delivery', () => {
             throw new Error('Transport unavailable before restart');
         });
         const { message, entry } = await fixture.publish(['session']);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.outcomes).toContainEqual({
             status: 'retryable-transport-failure',
             messageId: message.id.msgId,
@@ -232,7 +232,7 @@ describe('verified direct room row delivery', () => {
         expect(await fixture.repository.findEntry(WS_OUTBOX_PROVENANCE_NAMESPACE, toWsOutboxProvenanceKey(entry.key))).toBeUndefined();
         await expect.poll(async () => {
             fixture.engine.wakeAfterExternalWrite(new Set([EnqueuedType.WS_OUTBOX]));
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return fixture.native.get('session')!.sent.length;
         }).toBe(1);
         expect(fixture.native.get('peer-socket')!.sent).toEqual([]);
@@ -255,7 +255,7 @@ describe('verified direct room row delivery', () => {
                 return encode(message);
             });
         }
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.COMPLETED);
         expect([...fixture.native.values()].flatMap((native) => native.sent)).toEqual([]);
     });
@@ -263,7 +263,7 @@ describe('verified direct room row delivery', () => {
     it.each(['missing', 'wrong-room', 'broad', 'principal', 'forged-canonical-key'] as const)('refuses %s provenance', async (kind) => {
         const fixture = new RoomFixture();
         const { entry } = await fixture.publish(['session'], kind);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.NON_RETRYABLE);
         expect([...fixture.native.values()].flatMap((native) => native.sent)).toEqual([]);
     });
@@ -284,7 +284,7 @@ describe('verified direct room row delivery', () => {
         const { message, entry } = await fixture.publish(['session']);
         const decodes = countMessageDecodes(message);
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.native.get('session')!.sent.length).toBe(1);
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.COMPLETED);
 
@@ -312,7 +312,7 @@ describe('verified direct room row delivery', () => {
             fixture.socket.connections.clear();
         }
         const { entry } = await fixture.publish(['session']);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => bridge.published.length).toBe(1);
         if (placement === 'remote') {
             fixture.addSocket('session');
@@ -402,7 +402,7 @@ class RoomFixture {
         }
         await this.stores.workQueue.replaceIfObserved(completed, { ...completed, status: EntityStatus.NEW, dequeueAudit: { attempts: 0 } });
         this.engine.wakeAfterExternalWrite(new Set([EnqueuedType.WS_OUTBOX]));
-        await this.engine.executeOnce();
+        await this.engine.runOnce();
         await expect.poll(async () => (await this.stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.COMPLETED);
     }
 

@@ -40,7 +40,7 @@ describe('engine', () => {
             ongoingTasks: []
         });
         for (let attempt = 0; attempt < 11; attempt += 1) {
-            expect(await engine.executeOnce()).toBe(false);
+            expect(await engine.runOnce()).toBe(false);
         }
         expect(consoleError).toHaveBeenCalledWith('TaskEngine error', expect.any(Error));
         expect(consoleError).toHaveBeenCalledWith('TaskEngine error', expect.objectContaining({ message: 'registered pass unavailable' }));
@@ -55,10 +55,10 @@ describe('engine', () => {
             ongoingTasks: []
         });
         nowEpochMs = 20_000;
-        expect(await engine.executeOnce()).toBe(false);
+        expect(await engine.runOnce()).toBe(false);
         expect(runs).toBe(0);
         nowEpochMs = 20_001;
-        expect(await engine.executeOnce()).toBe(true);
+        expect(await engine.runOnce()).toBe(true);
         expect(runs).toBe(1);
     });
 
@@ -93,7 +93,7 @@ describe('engine', () => {
             ongoingTasks: []
         });
 
-        expect(await engine.executeOnce()).toBe(true);
+        expect(await engine.runOnce()).toBe(true);
         await vi.waitFor(() => expect(healthyRuns).toBe(1));
         expect(failures).toEqual(['faulty: readiness storage unavailable']);
     });
@@ -120,11 +120,11 @@ describe('engine', () => {
             ongoingTasks: []
         });
         for (let attempt = 0; attempt < 11; attempt += 1) {
-            expect(await engine.executeOnce()).toBe(false);
+            expect(await engine.runOnce()).toBe(false);
         }
         nowEpochMs = 20_001;
         failure = new Error('half-open concurrency failure');
-        expect(await engine.executeOnce()).toBe(false);
+        expect(await engine.runOnce()).toBe(false);
         expect(consoleError).toHaveBeenCalledWith('TaskEngine error', failure);
         let runs = 0;
         engine.includeTask('owned', {
@@ -137,10 +137,10 @@ describe('engine', () => {
             ongoingTasks: []
         });
         nowEpochMs = 30_001;
-        expect(await engine.executeOnce()).toBe(false);
+        expect(await engine.runOnce()).toBe(false);
         expect(runs).toBe(0);
         nowEpochMs = 30_002;
-        expect(await engine.executeOnce()).toBe(true);
+        expect(await engine.runOnce()).toBe(true);
         expect(runs).toBe(1);
     });
 
@@ -196,7 +196,7 @@ describe('engine', () => {
             ongoingTasks: []
         });
 
-        await engine.executeOnce();
+        await engine.runOnce();
         await new Promise<void>((resolve) => setImmediate(resolve));
         expect(consoleError.mock.calls).toEqual([['Queue engine owned task failed', 'owned', failure]]);
         await engine.stop();
@@ -236,7 +236,7 @@ describe('engine', () => {
             },
             ongoingTasks: []
         });
-        await engine.executeOnce();
+        await engine.runOnce();
         await new Promise<void>((resolve) => setImmediate(resolve));
         await engine.stop();
 
@@ -288,7 +288,7 @@ describe('engine', () => {
             },
             ongoingTasks: []
         });
-        await engine.executeOnce();
+        await engine.runOnce();
         await entered.promise;
         const stopping = engine.stop().then(
             () => ({ status: 'fulfilled' as const }),
@@ -406,7 +406,7 @@ describe('engine', () => {
             },
             ongoingTasks: []
         });
-        await engine.executeOnce();
+        await engine.runOnce();
         await entered.promise;
         engine.excludeTask('owned');
         const stopping = Promise.resolve(engine.stop()).then(() => {
@@ -510,7 +510,7 @@ describe('engine', () => {
         await engine.stop();
     });
 
-    it('shares an active pass between scheduled and manual execution without duplicating work', async () => {
+    it('shares an active pass between scheduled and manual runs without duplicating work', async () => {
         vi.useFakeTimers();
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
@@ -540,7 +540,7 @@ describe('engine', () => {
         engine.start();
         await vi.advanceTimersByTimeAsync(0);
         await observed.promise;
-        const manual = engine.executeOnce();
+        const manual = engine.runOnce();
         available.resolve(true);
         await manual;
         await submitted.promise;
@@ -575,7 +575,7 @@ describe('engine', () => {
             ongoingTasks: []
         });
         let stopping: Promise<void> | undefined;
-        const pending = engine.executeOnce();
+        const pending = engine.runOnce();
         await observed.promise;
         if (change === 'remove') {
             engine.excludeTask('send');
@@ -599,7 +599,7 @@ describe('engine', () => {
         await pending;
         await stopping;
         if (change !== 'stop') {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         expect(oldRuns).toBe(0);
         expect(newRuns).toBe(change === 'replace' ? 1 : 0);
@@ -628,12 +628,12 @@ describe('engine', () => {
             },
             ongoingTasks: []
         });
-        await engine.executeOnce();
+        await engine.runOnce();
         await scheduled.promise;
         engine.excludeTask('send');
         release.resolve();
         await completed.promise;
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(runs).toBe(0);
     });
 
@@ -652,16 +652,16 @@ describe('engine', () => {
             ongoingTasks
         });
         engine.includeTask('send', task);
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(engine.excludeTask('send')).toBe(true);
         expect(engine.excludeTask('diagnostic-label')).toBe(false);
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(runs).toBe(1);
         expect(task.ongoingTasks).toBe(ongoingTasks);
         expect(task.name).toBe('diagnostic-label');
     });
 
-    it('executes a task once when work is available', async () => {
+    it('runs a task once when work is available', async () => {
         vi.useFakeTimers();
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
@@ -682,11 +682,11 @@ describe('engine', () => {
             }
         );
 
-        const firstRunPromise = engine.executeOnce();
+        const firstRunPromise = engine.runOnce();
         await vi.runAllTimersAsync();
         const firstRun = await firstRunPromise;
 
-        const secondRunPromise = engine.executeOnce();
+        const secondRunPromise = engine.runOnce();
         await vi.runAllTimersAsync();
         const secondRun = await secondRunPromise;
 
@@ -695,7 +695,7 @@ describe('engine', () => {
         expect(runCount).toBe(1);
     });
 
-    it('does not treat idle executions as circuit breaker failures', async () => {
+    it('does not treat idle runs as circuit breaker failures', async () => {
         vi.useFakeTimers();
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
@@ -717,16 +717,16 @@ describe('engine', () => {
         );
 
         for (let i = 0; i < 20; i++) {
-            expect(await executeOnceWithTimers(engine)).toBe(false);
+            expect(await runOnceWithTimers(engine)).toBe(false);
         }
 
         remainingWork = 1;
 
-        expect(await executeOnceWithTimers(engine)).toBe(true);
+        expect(await runOnceWithTimers(engine)).toBe(true);
         expect(runCount).toBe(1);
     });
 
-    it('preserves in-flight task state between executions', async () => {
+    it('preserves in-flight task state between runs', async () => {
         vi.useFakeTimers();
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
@@ -750,23 +750,23 @@ describe('engine', () => {
             }
         );
 
-        expect(await executeOnceWithTimers(engine)).toBe(true);
+        expect(await runOnceWithTimers(engine)).toBe(true);
         expect(runCount).toBe(1);
         expect(remainingWork).toBe(1);
 
-        expect(await executeOnceWithTimers(engine)).toBe(false);
+        expect(await runOnceWithTimers(engine)).toBe(false);
         expect(runCount).toBe(1);
         expect(remainingWork).toBe(1);
 
         taskGate.resolve();
         await vi.runAllTimersAsync();
 
-        expect(await executeOnceWithTimers(engine)).toBe(true);
+        expect(await runOnceWithTimers(engine)).toBe(true);
         expect(runCount).toBe(2);
         expect(remainingWork).toBe(0);
     });
 
-    it('does not reschedule after stop during an active execution', async () => {
+    it('does not reschedule after stop during an active run', async () => {
         vi.useFakeTimers();
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
@@ -848,10 +848,10 @@ describe('engine', () => {
     });
 });
 
-async function executeOnceWithTimers(
+async function runOnceWithTimers(
     engine: InboxOutboxEngine
 ): Promise<boolean> {
-    const runPromise = engine.executeOnce();
+    const runPromise = engine.runOnce();
     await vi.runAllTimersAsync();
 
     return await runPromise;

@@ -93,7 +93,7 @@ async function verifyRemoteCompletion(
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
         await new Promise((resolve) => setTimeout(resolve, 20));
         const handledAt = performance.now();
-        await handlerServer.engine.executeOnce();
+        await handlerServer.engine.runOnce();
         const result = await waited;
         const returnedAfterMs = performance.now() - handledAt;
         await handlerServer.engine.stop();

@@ -104,7 +104,7 @@ it('turns each staging outcome and each opportunity into a readable row, a refus
     recorded.stage.cancel(third.msgId);
     const expiring = stagePose(recorded, 'entity-4', 0);
     recorded.clock.atMs += 1;
-    await recorded.engine.executeOnce();
+    await recorded.engine.runOnce();
     await recorded.engine.stop();
 
     const rows = toRows(recorded.emitted);
@@ -178,12 +178,12 @@ it('satisfies the authored newest-N wait using actual session-wide publication d
             context: String(seq)
         });
         if (seq === 0) {
-            await recorded.engine.executeOnce();
+            await recorded.engine.runOnce();
         }
         recorded.clock.atMs += 10;
     }
     recorded.clock.atMs = START_MS + 2_000;
-    await recorded.engine.executeOnce();
+    await recorded.engine.runOnce();
     await recorded.engine.stop();
     const runtime = createDefaultRallarBlackBoxTestRuntime();
     writeAlmCellStartEvents(runtime, [wait]);

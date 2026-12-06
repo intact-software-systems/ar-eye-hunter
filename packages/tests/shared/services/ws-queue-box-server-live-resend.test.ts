@@ -166,7 +166,7 @@ function createHarness(nowMs: () => number, clock: { nowMs: number; }, registers
     return harness;
 }
 
-/** An owner on a hand clock that starts at `START_MS`; its engine is never started, so only `executeOnce` passes. */
+/** An owner on a hand clock that starts at `START_MS`; its engine is never started, so only `runOnce` passes. */
 function createHandClockHarness(registersRepublication = true): ResendHarness {
     const clock = { nowMs: START_MS };
     return createHarness(() => clock.nowMs, clock, registersRepublication);
@@ -211,7 +211,7 @@ function scheduleFrom(harness: ResendHarness, originPeerId: string, msgId: strin
 
 /** One engine pass at the clock's time, and the macrotask after it, so the runnable it started drains. */
 async function runPass(harness: ResendHarness): Promise<boolean> {
-    const started = await harness.engine.executeOnce();
+    const started = await harness.engine.runOnce();
     await new Promise((resolve) => setTimeout(resolve, 0));
     return started;
 }

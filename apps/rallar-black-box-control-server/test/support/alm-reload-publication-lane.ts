@@ -183,7 +183,7 @@ export class AlmReloadPublicationLane {
         if (current === undefined) {
             return;
         }
-        await current.engine.executeOnce();
+        await current.engine.runOnce();
         const stopFailure = await current.engine.stop().then(() => undefined, toError);
         // A runnable's failure reaches both `reportTaskFailure` and `stop`: drained here, it is thrown once.
         const [reported] = this.failures.splice(0);

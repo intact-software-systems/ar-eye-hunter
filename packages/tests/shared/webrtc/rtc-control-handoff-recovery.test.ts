@@ -154,7 +154,7 @@ it('exhausts a genuine failing control after exactly twenty charged attempts wit
         expect(Number(released.dequeueAudit.nextTs!.epochMilliseconds) - now).toBe(delays[attempt - 1]);
         now = Number(released.dequeueAudit.nextTs!.epochMilliseconds);
         await expect.poll(async () => {
-            await run.engine.executeOnce();
+            await run.engine.runOnce();
             await run.batches.waitForPublishedBatches();
             await run.engine.stop();
             released = (await run.resources.workQueue.getItem(entry.key))!;

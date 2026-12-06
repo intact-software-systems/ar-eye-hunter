@@ -70,7 +70,7 @@ describe('WS server control sends across instances', () => {
         // The owner's own commit would otherwise start a batch that claims the ACK row before any other
         // instance can, so it reserves nothing until the ACK has arrived.
         await expect.poll(async () => {
-            await other.engine.executeOnce();
+            await other.engine.runOnce();
             return readAcks(fixture.alice).map((ack) => [ack.ackedMsgId, ack.fromPeerId, ack.logicalRecipientPeerId]);
         }).toEqual([['to-server', SERVER_ID, SERVER_ID]]);
         fixture.releaseOwnerClaims();
@@ -84,7 +84,7 @@ describe('WS server control sends across instances', () => {
         await admitServerAddressedMessage(fixture);
 
         await expect.poll(async () => {
-            await fixture.owner.engine.executeOnce();
+            await fixture.owner.engine.runOnce();
             return readAcks(fixture.alice).map((ack) => ack.ackedMsgId);
         }).toEqual(['to-server']);
         await runRounds([fixture.owner, fixture.other!], 3);
@@ -100,7 +100,7 @@ describe('WS server control sends across instances', () => {
         await fixture.alice.receiveClose(1000, 'gone');
 
         await expect.poll(async () => {
-            await other.engine.executeOnce();
+            await other.engine.runOnce();
             return (await readOutboxAckRows(fixture.outbox)).map((row) => row.status);
         }).toEqual(['COMPLETED']);
         await runRounds([other, fixture.owner], 3);
@@ -118,7 +118,7 @@ describe('WS server control sends across instances', () => {
         await fixture.alice.receiveClose(1000, 'gone');
 
         await expect.poll(async () => {
-            await fixture.owner.engine.executeOnce();
+            await fixture.owner.engine.runOnce();
             return warn.mock.calls.map(([line]) => line);
         }).toContain(`Cannot resolve WS server control target a for ${AL_CONTROL_ACK_TYPE_ID}`);
         await runRounds([fixture.owner], 3);
@@ -422,7 +422,7 @@ async function admitServerAddressedMessage(fixture: ControlClusterFixture): Prom
 async function runRounds(instances: readonly ControlInstance[], rounds: number): Promise<void> {
     for (let round = 0; round < rounds; round += 1) {
         for (const instance of instances) {
-            await instance.engine.executeOnce();
+            await instance.engine.runOnce();
         }
     }
 }

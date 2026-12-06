@@ -77,7 +77,7 @@ it('delivers a durable move invalidation through prepared native sends only to c
     ).toBe(0);
     expect(service.sendToTargetsWithResult({ message, sentPositions: null, recipientSessionIds: recipients }).sentCount).toBe(0);
     await stores.workQueue.enqueue(entry);
-    await engine.executeOnce();
+    await engine.runOnce();
     await expect.poll(() => natives.get('replacement')!.sent.length).toBe(1);
     expect(natives.get('original')!.sent).toHaveLength(1);
     for (const id of ['co-member', 'other-scope', 'expired']) {

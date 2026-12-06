@@ -63,10 +63,10 @@ export class InboxOutboxEngine {
 
     private running = false;
     private timer: ReturnType<typeof setTimeout> | typeof NOT_SET = NOT_SET;
-    private execution: Promise<boolean> | undefined;
+    private activeRun: Promise<boolean> | undefined;
     private generation = 0;
-    private wakeAfterExecution = false;
-    private successiveIdleExecutions = 0;
+    private wakeAfterRun = false;
+    private successiveIdleRuns = 0;
     private scheduledAtMs: number | undefined;
     /**
      * The wakes requested so far. A wake's pass skips a task whose slot a runnable still holds, so a
@@ -145,7 +145,7 @@ export class InboxOutboxEngine {
             throw new RangeError('Queue task readiness must be a non-negative safe timestamp');
         }
         this.readyAtByTask.set(taskId, readyAtMs);
-        if (this.running && this.execution === undefined) {
+        if (this.running && this.activeRun === undefined) {
             const earliest = Math.min(this.scheduledAtMs ?? readyAtMs, readyAtMs);
             this.scheduleEngine(Math.max(0, earliest - this.dependencies.nowEpochMs()));
         }
@@ -172,7 +172,7 @@ export class InboxOutboxEngine {
     async stop(): Promise<void> {
         this.generation += 1;
         this.running = false;
-        this.wakeAfterExecution = false;
+        this.wakeAfterRun = false;
         if (this.timer !== NOT_SET) {
             clearTimeout(this.timer);
         }
@@ -199,7 +199,7 @@ export class InboxOutboxEngine {
     /** Settling work may retain more while it is joined, such as a runnable that claims rows, so the join repeats. */
     private async joinTasksInFlight(): Promise<Error[]> {
         const started = [...this.tasksInFlight.keys()];
-        await this.execution;
+        await this.activeRun;
         const joined = new Set<Promise<void>>();
         const failures: Error[] = [];
         let pending = [...new Set([...started, ...this.tasksInFlight.keys()])];
@@ -242,24 +242,24 @@ export class InboxOutboxEngine {
             return;
         }
 
-        this.successiveIdleExecutions = 0;
+        this.successiveIdleRuns = 0;
 
         if (this.timer !== NOT_SET) {
             clearTimeout(this.timer);
             this.timer = NOT_SET;
         }
 
-        if (this.execution) {
-            this.wakeAfterExecution = true;
+        if (this.activeRun) {
+            this.wakeAfterRun = true;
             return;
         }
 
         this.scheduleEngine(0);
     }
 
-    executeOnce(): Promise<boolean> {
-        if (this.execution) {
-            return this.execution;
+    runOnce(): Promise<boolean> {
+        if (this.activeRun) {
+            return this.activeRun;
         }
         if (this.timer !== NOT_SET) {
             clearTimeout(this.timer);
@@ -277,20 +277,20 @@ export class InboxOutboxEngine {
             }
         }
         let taskCreated = false;
-        this.execution = this.executeTaskEngine()
+        this.activeRun = this.runTaskEngine()
             .then((result) => {
                 taskCreated = result;
                 return result;
             })
             .finally(() => {
-                this.execution = undefined;
+                this.activeRun = undefined;
                 if (this.running) {
-                    const delayMs = this.wakeAfterExecution ? 0 : this.nextScheduleDelayMs(taskCreated);
-                    this.wakeAfterExecution = false;
+                    const delayMs = this.wakeAfterRun ? 0 : this.nextScheduleDelayMs(taskCreated);
+                    this.wakeAfterRun = false;
                     this.scheduleEngine(delayMs);
                 }
             });
-        return this.execution;
+        return this.activeRun;
     }
 
     private notifyWake(typeIds: ReadonlySet<string>): void {
@@ -326,11 +326,11 @@ export class InboxOutboxEngine {
         this.timer = setTimeout(() => {
             this.timer = NOT_SET;
             this.scheduledAtMs = undefined;
-            void this.executeOnce();
+            void this.runOnce();
         }, this.scheduledAtMs - nowMs);
     }
 
-    private async executeTaskEngine(): Promise<boolean> {
+    private async runTaskEngine(): Promise<boolean> {
         try {
             const generation = this.generation;
             if (!this.circuitBreaker.allowAt(this.dependencies.nowEpochMs())) {
@@ -439,14 +439,14 @@ export class InboxOutboxEngine {
 
     private nextScheduleDelayMs(taskCreated: boolean): number {
         if (taskCreated) {
-            this.successiveIdleExecutions = 0;
+            this.successiveIdleRuns = 0;
             return InboxOutboxEngine.FIXED_DELAY_SCHEDULED_ENGINE.total({ unit: 'milliseconds' });
         }
 
-        this.successiveIdleExecutions += 1;
+        this.successiveIdleRuns += 1;
         const baseDelayMs = InboxOutboxEngine.FIXED_DELAY_SCHEDULED_ENGINE.total({ unit: 'milliseconds' });
         const maxDelayMs = InboxOutboxEngine.MAX_IDLE_SCHEDULED_ENGINE.total({ unit: 'milliseconds' });
-        const delayMs = ComputeAsyncTask.toExponentialBackoffMs(this.successiveIdleExecutions, maxDelayMs, baseDelayMs);
+        const delayMs = ComputeAsyncTask.toExponentialBackoffMs(this.successiveIdleRuns, maxDelayMs, baseDelayMs);
 
         return this.withJitter(delayMs);
     }

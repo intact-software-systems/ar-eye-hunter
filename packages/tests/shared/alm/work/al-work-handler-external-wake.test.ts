@@ -29,14 +29,14 @@ describe('an external write announced to the engine', () => {
         try {
             await outbound.ready();
             await inbound.ready();
-            await engine.executeOnce();
+            await engine.runOnce();
             const remembered = { outbound: outboundProbes.length, inbound: inboundProbes.length };
 
             engine.wakeAfterExternalWrite(new Set(['WS_OUTBOX']));
-            await engine.executeOnce();
+            await engine.runOnce();
             // An AppInbox commit that wrote only its own queue's rows owes no AL owner a probe.
             engine.wakeAfterExternalWrite(new Set(['APP_INBOX']));
-            await engine.executeOnce();
+            await engine.runOnce();
 
             expect(outboundProbes.slice(remembered.outbound).map((probe) => probe.cause)).toEqual(['external-wake']);
             expect(inboundProbes.slice(remembered.inbound)).toEqual([]);

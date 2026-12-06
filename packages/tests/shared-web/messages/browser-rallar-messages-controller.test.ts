@@ -228,7 +228,7 @@ describe('rallar.messages.readUsage', () => {
         });
         await channel.sendWs({ x: 1 }, { scope: 'world', resourceId: 'entity-1', ttlMs: 60_000 });
 
-        await qboxEngine.executeOnce();
+        await qboxEngine.runOnce();
         await qboxEngine.stop();
 
         const { counters, figures } = facade.messages.readUsage().publication;

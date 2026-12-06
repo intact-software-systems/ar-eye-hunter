@@ -131,7 +131,7 @@ function stageValue(
 
 /** Runs one engine pass and joins the runnable it started: `stop` awaits the work the engine owns. */
 async function runEnginePass(engine: InboxOutboxEngine): Promise<void> {
-    await engine.executeOnce();
+    await engine.runOnce();
     await engine.stop();
 }
 
@@ -230,7 +230,7 @@ describe('ALOutboundPublicationStage', () => {
             }
         });
         stageValue(fixture, 'v1');
-        const pass = fixture.engine.executeOnce();
+        const pass = fixture.engine.runOnce();
         await vi.waitFor(() => expect(submitted).toEqual([['v1']]));
 
         fixture.clock.atMs += 10;
@@ -630,7 +630,7 @@ describe('ALOutboundPublicationStage', () => {
             }
         });
         stageValue(fixture, 'v1');
-        const pass = fixture.engine.executeOnce();
+        const pass = fixture.engine.runOnce();
         await vi.waitFor(() => expect(submitted).toEqual([['v1']]));
 
         fixture.stage.dispose();
@@ -726,7 +726,7 @@ describe('ALOutboundPublicationStage', () => {
         });
         expect(fixture.stage.cancel('unknown-msg')).toBe(false);
         const staged = stageValue(fixture, 'v1');
-        const pass = fixture.engine.executeOnce();
+        const pass = fixture.engine.runOnce();
         await vi.waitFor(() => expect(submitted).toEqual([['v1']]));
 
         expect(fixture.stage.cancel(staged.msgId)).toBe(false);
@@ -973,7 +973,7 @@ describe('ALOutboundPublicationStage figures', () => {
         const fixture = createHeldSubmitFixture();
         stageValue(fixture, 'v1', { resourceId: 'entity-1' });
         stageValue(fixture, 'v2', { resourceId: 'entity-2' });
-        const pass = fixture.engine.executeOnce();
+        const pass = fixture.engine.runOnce();
         await vi.waitFor(() => expect(fixture.submitted).toEqual([['v1', 'v2']]));
 
         fixture.clock.atMs += 40;
@@ -993,7 +993,7 @@ describe('ALOutboundPublicationStage figures', () => {
     it('records the time to admission of a submit that rejects, as its values settle failed', async () => {
         const fixture = createHeldSubmitFixture();
         stageValue(fixture, 'v1');
-        const pass = fixture.engine.executeOnce();
+        const pass = fixture.engine.runOnce();
         await vi.waitFor(() => expect(fixture.submitted).toEqual([['v1']]));
 
         fixture.clock.atMs += 30;
@@ -1011,7 +1011,7 @@ describe('ALOutboundPublicationStage figures', () => {
     it('records no submission figures for a submit that settles after dispose', async () => {
         const fixture = createHeldSubmitFixture();
         stageValue(fixture, 'v1');
-        const pass = fixture.engine.executeOnce();
+        const pass = fixture.engine.runOnce();
         await vi.waitFor(() => expect(fixture.submitted).toEqual([['v1']]));
 
         fixture.stage.dispose();
@@ -1033,7 +1033,7 @@ describe('ALOutboundPublicationStage figures', () => {
         const fixture = createHeldSubmitFixture();
         stageValue(fixture, 'v1', { resourceId: 'entity-1' });
         stageValue(fixture, 'v2', { resourceId: 'entity-2' });
-        const pass = fixture.engine.executeOnce();
+        const pass = fixture.engine.runOnce();
         await vi.waitFor(() => expect(fixture.submitted).toEqual([['v1', 'v2']]));
 
         const inFlight = fixture.stage.readReport();

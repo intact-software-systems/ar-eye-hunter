@@ -100,7 +100,7 @@ function useSteppedClock(): void {
 async function runSteppedPass(queueEngine: InboxOutboxEngine, batches: ALWorkBatchTestObserver): Promise<void> {
     await batches.waitForPublishedBatches();
     vi.setSystemTime(Date.now() + ROTATION_PASS_STEP_MS);
-    await queueEngine.executeOnce();
+    await queueEngine.runOnce();
     await batches.waitForPublishedBatches();
 }
 

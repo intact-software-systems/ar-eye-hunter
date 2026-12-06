@@ -44,7 +44,7 @@ describe('group presence delta producer provenance', () => {
         const entry = toDomain(rows[0]!);
         const receiver = createGroupDeltaReceiver(producer);
         await receiver.stores.workQueue.enqueue(entry);
-        await receiver.engine.executeOnce();
+        await receiver.engine.runOnce();
         await expect.poll(async () => (await receiver.stores.workQueue.getItem(entry.key))?.status).toBe(EntityStatus.COMPLETED);
         expect(receiver.native.sent).toHaveLength(1);
     });
@@ -187,7 +187,7 @@ describe('group presence delta producer provenance', () => {
                 });
             }
             await receiver.stores.workQueue.enqueue(kind === 'audit-tampering' ? { ...entry, audit: { ...entry.audit, createdBy: 'forged' } } : entry);
-            await receiver.engine.executeOnce();
+            await receiver.engine.runOnce();
             const corrupt = ['expired', 'audit-tampering', 'wrong-room'].includes(kind);
             await expect.poll(async () => (await receiver.stores.workQueue.getItem(entry.key))?.status).toBe(
                 corrupt ? EntityStatus.NON_RETRYABLE : EntityStatus.COMPLETED

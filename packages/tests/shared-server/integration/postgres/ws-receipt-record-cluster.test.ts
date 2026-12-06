@@ -297,7 +297,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL WS 
         expect((await only.service.acceptIncomingMessage(ackOf(msgId, 'r2'), 'r2')).left).toBeUndefined();
 
         await expect.poll(async () => {
-            await only.engine.executeOnce();
+            await only.engine.runOnce();
             return phases(cluster, msgId);
         }, POLL).toEqual(['admitted', 'complete']);
         await waitForQuietStatements(log);

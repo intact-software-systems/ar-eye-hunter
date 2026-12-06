@@ -306,7 +306,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
 export async function runInboundWorkDueNow(fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores'>): Promise<void> {
     let settledRounds = 0;
     for (let round = 0; round < 100 && settledRounds < 2; round += 1) {
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         // A batch a commit scheduled for itself is not awaited by its caller: let it reach storage.
         await new Promise((resolve) => setTimeout(resolve, 0));
         const dueAtMs = await readInboundTestWorkDueAtMs(fixture.stores.workQueue);

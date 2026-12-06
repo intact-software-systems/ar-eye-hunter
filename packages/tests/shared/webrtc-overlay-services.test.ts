@@ -134,7 +134,7 @@ describe('WebRtc overlay services', () => {
         }
         peer.channel = createOpenRtcChannel();
         await vi.advanceTimersByTimeAsync(readyAtMs - nowMs + 1);
-        await resources.queueEngine.executeOnce();
+        await resources.queueEngine.runOnce();
         if (disposed) {
             expect(peer.channel.sendCalls).toEqual([]);
             expect(await manager.outbox.getItem(key!)).toEqual(waiting);

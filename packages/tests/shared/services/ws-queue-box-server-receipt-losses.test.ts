@@ -390,10 +390,10 @@ async function openClientReceipt(fixture: LossFixture): Promise<void> {
     expect((await fixture.record.read(CLIENT_REF)).right?.head.phase).toBe('open');
 }
 
-/** Drives the record's worker as its own tests do: `executeOnce` starts a batch it does not wait for. */
+/** Drives the record's worker as its own tests do: `runOnce` starts a batch it does not wait for. */
 async function runWorker(fixture: LossFixture): Promise<void> {
     for (let round = 0; round < 4; round += 1) {
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }

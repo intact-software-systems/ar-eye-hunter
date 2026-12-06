@@ -267,7 +267,7 @@ describe('the send-time decision: the page asks the advertised topic policy befo
             const handle = fixture.deliveries.open({ message: grown, carrier: leg.carrier, readDeadlineEpochMs: Date.now });
 
             fixture.dispatch.send(toDelivery(fixture, { message: grown, leg, access: 'members', publication: toGrowingPublication('#') }));
-            await engine.executeOnce();
+            await engine.runOnce();
             await engine.stop();
 
             expect((await handle.wait({ until: ['rejected'] })).lifecycle).toMatchObject(toRefused('oversized'));

@@ -68,13 +68,13 @@ describe('WS server receipts for addressed sends', () => {
 
         expect(admitted.right?.kind).toBe('admitted');
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readReceipts(fixture.sockets.a).map((
                 receipt
             ) => [receipt.phase, receipt.expectedRecipientPeerIds]);
         }).toEqual([['admitted', ['b']]]);
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readFrames(fixture.sockets.b).map((message) => message.id.msgId);
         }).toEqual(['to-b']);
         expect(fixture.routed.map((message) => message.id.msgId)).toEqual(['to-b']);
@@ -85,7 +85,7 @@ describe('WS server receipts for addressed sends', () => {
         const fixture = await createAddressedFixture();
         await fixture.service.acceptIncomingMessage(roomUnicast({ msgId: 'to-b', toPeerId: 'b', ack: 'receiver' }), 'a');
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readFrames(fixture.sockets.b).length;
         }).toBe(1);
 
@@ -93,7 +93,7 @@ describe('WS server receipts for addressed sends', () => {
 
         expect(counted.left).toBeUndefined();
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readReceipts(fixture.sockets.a).map((
                 receipt
             ) => [receipt.phase, receipt.confirmedRecipientPeerIds]);
@@ -105,7 +105,7 @@ describe('WS server receipts for addressed sends', () => {
         const toB = roomUnicast({ msgId: 'to-b', toPeerId: 'b', ack: 'receiver' });
         await fixture.service.acceptIncomingMessage(toB, 'a');
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readFrames(fixture.sockets.b).length;
         }).toBe(1);
 
@@ -113,7 +113,7 @@ describe('WS server receipts for addressed sends', () => {
 
         expect(again.right?.kind).toBe('duplicate');
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readReceipts(fixture.sockets.a).map((receipt) => [receipt.phase, receipt.expectedRecipientPeerIds]);
         }).toEqual([['admitted', ['b']], ['admitted', ['b']]]);
         expect(readReceipts(fixture.sockets.b)).toEqual([]);
@@ -126,14 +126,14 @@ describe('WS server receipts for addressed sends', () => {
         const fixture = await createAddressedFixture();
         await fixture.service.acceptIncomingMessage(roomUnicast({ msgId: 'to-b', toPeerId: 'b', ack: 'receiver' }), 'a');
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readFrames(fixture.sockets.b).length;
         }).toBe(1);
 
         await fixture.service.acceptIncomingMessage(addresseeAck('to-b', 'b'), 'b');
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readMessages(fixture.sockets.a)
                 .filter((message) => message.payload.typeId === AL_CONTROL_RECEIPT_TYPE_ID)
                 .map((message) => message.id.traceId);
@@ -161,7 +161,7 @@ describe('WS server receipts for addressed sends', () => {
                 .filter((message) => message.payload.typeId === AL_CONTROL_NACK_TYPE_ID)
                 .map((message) => message.id.traceId)
         ).toEqual(['trace-to-c']);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(fixture.routed).toEqual([]);
         expect(readReceipts(fixture.sockets.a)).toEqual([]);
         expect(readFrames(fixture.sockets.c)).toEqual([]);
@@ -180,7 +180,7 @@ describe('WS server receipts for addressed sends', () => {
             message: 'AL unicast to-a addresses a, who is not in the audience its room admitted'
         });
         expect(readNacks(fixture.sockets.a).map((nack) => [nack.msgId, nack.reason])).toEqual([['to-a', 'unauthorized']]);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(fixture.routed).toEqual([]);
         expect(readReceipts(fixture.sockets.a)).toEqual([]);
         expect(readFrames(fixture.sockets.a)).toEqual([]);
@@ -199,7 +199,7 @@ describe('WS server receipts for addressed sends', () => {
             message: 'AL unicast to-c addresses c, who is not in the audience its room admitted'
         });
         expect(readNacks(fixture.sockets.a)).toEqual([]);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(fixture.routed).toEqual([]);
     });
 
@@ -213,7 +213,7 @@ describe('WS server receipts for addressed sends', () => {
 
         expect(admitted.right?.kind).toBe('admitted');
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readAcks(fixture.sockets.a).map((
                 ack
             ) => [ack.ackedMsgId, ack.fromPeerId, ack.logicalRecipientPeerId]);
@@ -231,7 +231,7 @@ describe('WS server receipts for addressed sends', () => {
         );
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readAcks(fixture.sockets.a).map((ack) => [ack.ackedMsgId, ack.fromPeerId]);
         }).toEqual([['hop-to-b', SERVER_ID]]);
         expect(readFrames(fixture.sockets.b).map((message) => message.id.msgId)).toEqual([
@@ -251,7 +251,7 @@ describe('WS server receipts for addressed sends', () => {
         await fixture.service.acceptIncomingMessage(roomSend, 'a');
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readAcks(fixture.sockets.a).map((ack) => [ack.ackedMsgId, ack.fromPeerId]);
         }).toEqual([['subtree-room', SERVER_ID]]);
     });
@@ -271,7 +271,7 @@ describe('WS server receipts for addressed sends', () => {
         await fixture.service.acceptIncomingMessage(handedOver, 'a');
 
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readReceipts(fixture.sockets.a).map((receipt) => receipt.expectedRecipientPeerIds);
         }).toEqual([['b', 'd']]);
     });

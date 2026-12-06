@@ -57,7 +57,7 @@ describe('receipts of the group-state deltas the server publishes', () => {
 
         expect(enqueued.verdict.kind).toBe('admitted');
         await expect.poll(async () => {
-            await local.engine.executeOnce();
+            await local.engine.runOnce();
             return [countCopies(local.sockets.a, delta.id.msgId), countCopies(local.sockets.b, delta.id.msgId)];
         }).toEqual([1, 1]);
 
@@ -69,7 +69,7 @@ describe('receipts of the group-state deltas the server publishes', () => {
 
         await expect.poll(async () => {
             clock.nowMs += CLOCK_STEP_MS;
-            await local.engine.executeOnce();
+            await local.engine.runOnce();
             return recorder.readDiagnostics().messages[0]?.lastSettlementKind;
         }, { timeout: 5_000 }).toBe('acknowledgement');
         expect(recorder.readDiagnostics().messages).toEqual([{
@@ -104,7 +104,7 @@ describe('receipts of the group-state deltas the server publishes', () => {
         });
         for (let step = 0; step < 10; step += 1) {
             clock.nowMs += CLOCK_STEP_MS;
-            await local.engine.executeOnce();
+            await local.engine.runOnce();
         }
 
         expect(countCopies(local.sockets.a, clientEvent.message.id.msgId)).toBe(1);

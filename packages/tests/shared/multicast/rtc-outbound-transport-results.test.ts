@@ -223,7 +223,7 @@ describe('RTC outbound transport results', () => {
         expect(native.sent).toEqual([]);
         native.bufferedAmount = 0;
         await vi.advanceTimersByTimeAsync(50);
-        await engine.executeOnce();
+        await engine.runOnce();
         await engine.stop();
 
         expect(native.sent).toHaveLength(1);

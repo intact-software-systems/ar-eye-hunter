@@ -92,7 +92,7 @@ describe('a row an idle inbound work engine holds back', () => {
         await admitHeldMessage(fixture, 'held-mid-rotation');
 
         dispatchable = true;
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         await vi.advanceTimersByTimeAsync(0);
 
         expect(fixture.delivered).toEqual(['dispatched']);
@@ -176,7 +176,7 @@ async function countPassesUntil(
     windowMs: number,
     settled: () => boolean
 ): Promise<Readonly<{ passes: number; elapsedMs: number; }>> {
-    const passes = vi.spyOn(fixture.queueEngine, 'executeOnce');
+    const passes = vi.spyOn(fixture.queueEngine, 'runOnce');
     try {
         let elapsedMs = 0;
         while (elapsedMs < windowMs && !settled() && passes.mock.calls.length <= windowMs / ENGINE_PASS_DELAY_MS) {

@@ -83,7 +83,7 @@ describe('a WS relay rejection at the origin (R-S2c-ii-5)', () => {
             await fixture.server.acceptIncomingMessage(message, 'a');
         }
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentNacks(fixture.sockets.a).length;
         }).toBe(1);
 
@@ -122,7 +122,7 @@ describe('a WS relay rejection at the origin (R-S2c-ii-5)', () => {
             fixture.server.acceptIncomingMessage(gapped, 'a')
         ]);
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentNacks(fixture.sockets.a).length;
         }).toBe(1);
 
@@ -151,12 +151,12 @@ describe('a WS relay rejection at the origin (R-S2c-ii-5)', () => {
             { typeId: AL_CONTROL_NACK_TYPE_ID, msgId: 'ordered-gapped', verdict: 'resync-required' }
         ];
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return toSentControlSummaries(fixture.sockets.a);
         }).toEqual(expectedControls);
         for (let pass = 0; pass < 4; pass += 1) {
             await new Promise((resolve) => setImmediate(resolve));
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
         }
         expect(toSentControlSummaries(fixture.sockets.a)).toEqual(expectedControls);
         await relayFrames(fixture.sockets.a, origin);
@@ -336,7 +336,7 @@ describe('a WS relay rejection at the origin (R-S2c-ii-5)', () => {
 
         expect(dropped.right).toEqual({ kind: 'not-admitted', reason: 'Exclusive resource is held by another session' });
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentNacks(fixture.sockets.a).length;
         }).toBe(1);
         await relayFrames(fixture.sockets.a, origin);
@@ -360,7 +360,7 @@ describe('a WS relay rejection at the origin (R-S2c-ii-5)', () => {
             .toEqual({ kind: 'admitted' });
         await fixture.server.acceptIncomingMessage(contested, 'a');
         await expect.poll(async () => {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
             return readSentNacks(fixture.sockets.a).length;
         }).toBe(1);
 
