@@ -14,18 +14,16 @@ import {
     type AlmConformanceScenario
 } from '@shared-test/rallar-bb-test/conformance/alm/create-alm-conformance-recipes.ts';
 import { repairExhausted } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/range-repair/repair-exhausted.ts';
-import type { ControlCommandEnvelope } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type {
     RallarBlackBoxTestCommand,
     RallarBlackBoxTestRecipe,
-    RallarBlackBoxTestResult,
-    RallarBlackBoxTestRuntime
+    RallarBlackBoxTestResult
 } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 
 import { writeAlmCellStartEvents } from '../../../packages/tests/shared-test/write-alm-cell-start-events.ts';
 import { createAlmConformance2AgentEntry } from '../../rallar-black-box/src/hetzner/hetzner-alm-manifest-entries.ts';
-import { createRallarBlackBoxControlService, type RallarBlackBoxControlService } from '../src/control-service.ts';
+import { createRallarBlackBoxControlService } from '../src/control-service.ts';
 import {
     AlmReloadPorts,
     type AlmReloadParticipant,
@@ -37,7 +35,7 @@ import {
     toFleetIdentity,
     toRegisterEnvelope
 } from './support/control-service-test-fixtures.ts';
-import { runControlRuntimeCommand } from './support/run-control-runtime-command.ts';
+import { recordResult, runSegment } from './support/run-control-segment.ts';
 import { takeAgentDispatchableCommands } from './support/take-agent-dispatchable-commands.ts';
 
 /** The same-context family's topic subscription cell grants the sender's and the receiver's principals. */
@@ -601,27 +599,6 @@ function readFailedCommandIds(run: RallarBlackBoxTestResult): readonly string[] 
 
 function toRecipeRun(recipe: RallarBlackBoxTestRecipe): RallarBlackBoxTestCommand {
     return { kind: 'recipe.run', commandId: `${recipe.recipeId}-run`, recipe };
-}
-
-async function runSegment(service: RallarBlackBoxControlService, runtime: RallarBlackBoxTestRuntime, envelope: ControlCommandEnvelope): Promise<void> {
-    assert(envelope);
-    const result = await runControlRuntimeCommand(runtime, envelope);
-    expect(result.ok).toEqual(true);
-    recordResult(service, envelope, result);
-}
-
-function recordResult(service: RallarBlackBoxControlService, envelope: ControlCommandEnvelope, result: RallarBlackBoxTestResult): void {
-    expect(
-        service.receiveClientEnvelope({
-            kind: 'result',
-            protocolVersion: 1,
-            runId: envelope.runId,
-            agentId: envelope.agentId!,
-            commandId: envelope.commandId,
-            ok: result.ok,
-            result
-        }).accepted
-    ).toEqual(true);
 }
 
 test('a dropped RTC leg followed by WS delivery confirms logical recipients without an RTC hop', async () => {

@@ -13,8 +13,7 @@ import {
     type ControlClientEnvelope,
     type ControlClientIdentity,
     type ControlCommandEnvelope,
-    type ControlEventEnvelope,
-    type ControlResultEnvelope
+    type ControlEventEnvelope
 } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { ControlRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import { decodeControlRunSnapshot } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/decode-control-run-snapshot.ts';
@@ -23,8 +22,6 @@ import { decodeRecord } from '@shared-test/rallar-bb-test/runtime/decode-runtime
 import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { toAgentReloadResult } from '@shared-test/rallar-bb-test/alm/browser-control-agent-resume.ts';
-import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 import { createManualTimers } from '../../../packages/tests/shared/resilience/manual-timers.ts';
 import { createAlmConformance2AgentEntry } from '../../rallar-black-box/src/hetzner/hetzner-alm-manifest-entries.ts';
 import { ControlAgentSockets } from '../src/control-agent-sockets.ts';
@@ -53,7 +50,7 @@ import {
     toRegisterEnvelope,
     toUnconfiguredAgentIdentity
 } from './support/control-service-test-fixtures.ts';
-import { runControlRuntimeCommand } from './support/run-control-runtime-command.ts';
+import { runSocketCommand } from './support/run-socket-command.ts';
 import { takeAgentDispatchableCommands } from './support/take-agent-dispatchable-commands.ts';
 
 const AGENTS = ['controller-01', 'controller-02'] as const;
@@ -448,21 +445,6 @@ function toHeartbeat(runId: string, agentId: string): ControlClientEnvelope {
 
 function toAgentIdentity(agentId: string): RallarBlackBoxControlAgentIdentity {
     return toUnconfiguredAgentIdentity(agentId, Date.now());
-}
-
-async function runSocketCommand(command: ControlCommandEnvelope): Promise<ControlResultEnvelope> {
-    const result = command.command.kind === 'agent.reload'
-        ? toAgentReloadResult({ commandId: command.commandId, readyTimeoutMs: command.command.readyTimeoutMs, written: 'written', atEpochMs: Date.now() })
-        : await runControlRuntimeCommand(createDefaultRallarBlackBoxTestRuntime(), command);
-    return {
-        kind: 'result',
-        protocolVersion: 1,
-        runId: command.runId,
-        agentId: command.agentId!,
-        commandId: command.commandId,
-        ok: result.ok,
-        result
-    };
 }
 
 type ServerFrame = ControlCommandEnvelope | ControlBarrierEnvelope;

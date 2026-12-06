@@ -5,14 +5,13 @@ import { toAgentReloadResult } from '@shared-test/rallar-bb-test/alm/browser-con
 import { isRallarBlackBoxTestResult } from '@shared-test/rallar-bb-test/composite-results.ts';
 import { bindAlmReloadPair } from '@shared-test/rallar-bb-test/conformance/alm/alm-reload-pair.ts';
 import type { ControlCommandEnvelope } from '@shared-test/rallar-bb-test/control-protocol.ts';
-import type { RallarBlackBoxTestRecipe, RallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
+import type { RallarBlackBoxTestRecipe } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 import { isJsonRecordValue } from '@shared-test/rallar-bb-test/schema/json-schema-validation.ts';
 
 import {
     createRallarBlackBoxControlService,
-    type EnqueueControlCommandInput,
-    type RallarBlackBoxControlService
+    type EnqueueControlCommandInput
 } from '../src/control-service.ts';
 import {
     assertRight,
@@ -20,6 +19,7 @@ import {
     toRegisterEnvelope
 } from './support/control-service-test-fixtures.ts';
 import { runControlRuntimeCommand } from './support/run-control-runtime-command.ts';
+import { runSegment } from './support/run-control-segment.ts';
 import { takeAgentDispatchableCommands } from './support/take-agent-dispatchable-commands.ts';
 
 const PAIR = {
@@ -125,22 +125,6 @@ function toRootEnvelope(role: 'sender' | 'receiver', recipe: RallarBlackBoxTestR
         commandId: PAIR[role].commandId,
         command: { kind: 'recipe.run', recipe, timeoutMs: 1_000 }
     };
-}
-
-async function runSegment(service: RallarBlackBoxControlService, runtime: RallarBlackBoxTestRuntime, command: ControlCommandEnvelope): Promise<void> {
-    const result = await runControlRuntimeCommand(runtime, command);
-    expect(result.ok).toEqual(true);
-    expect(
-        service.receiveClientEnvelope({
-            kind: 'result',
-            protocolVersion: 1,
-            runId: command.runId,
-            agentId: command.agentId!,
-            commandId: command.commandId,
-            ok: result.ok,
-            result
-        }).accepted
-    ).toEqual(true);
 }
 
 test('missing paired peer consumes the original queued deadline across restore', () => {

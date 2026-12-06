@@ -4,18 +4,15 @@ import assert from 'node:assert/strict';
 import {
     parseControlServerMessage,
     type ControlClientIdentity,
-    type ControlCommandEnvelope,
-    type ControlResultEnvelope
+    type ControlCommandEnvelope
 } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { ControlRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 
-import { toAgentReloadResult } from '@shared-test/rallar-bb-test/alm/browser-control-agent-resume.ts';
-import { createDefaultRallarBlackBoxTestRuntime } from '@shared-test/rallar-bb-test/runtime/create-rallar-black-box-test-runtime.ts';
 import { decodeRecord } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 import { registerAgent, waitForJsonl, waitForSocketClose, waitForSocketOpen } from './support/control-api-test-agent.ts';
 import { getJson, startControlServer } from './support/control-api-test-server.ts';
 import { toRegisterEnvelope } from './support/control-service-test-fixtures.ts';
-import { runControlRuntimeCommand } from './support/run-control-runtime-command.ts';
+import { runSocketCommand } from './support/run-socket-command.ts';
 
 test('the same socket cannot manufacture a later reload registration', async () => {
     const server = await startControlServer();
@@ -141,21 +138,6 @@ function nextSocketCommand(socket: WebSocket, identity: ControlClientIdentity): 
             resolve(parsed.envelope);
         }, { once: true });
     });
-}
-
-async function runSocketCommand(command: ControlCommandEnvelope): Promise<ControlResultEnvelope> {
-    const result = command.command.kind === 'agent.reload'
-        ? toAgentReloadResult({ commandId: command.commandId, readyTimeoutMs: command.command.readyTimeoutMs, written: 'written', atEpochMs: Date.now() })
-        : await runControlRuntimeCommand(createDefaultRallarBlackBoxTestRuntime(), command);
-    return {
-        kind: 'result',
-        protocolVersion: 1,
-        runId: command.runId,
-        agentId: command.agentId!,
-        commandId: command.commandId,
-        ok: result.ok,
-        result
-    };
 }
 
 test('NUL-containing run and agent identities keep distinct socket ownership and dispatch', async () => {
