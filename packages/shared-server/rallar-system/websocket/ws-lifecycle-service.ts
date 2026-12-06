@@ -15,7 +15,7 @@ export interface RallarWsLifecycleRetryConfig {
     schedule(delayMs: number, retry: () => Promise<void>): () => void;
 }
 
-export interface RallarWsLifecycleHandlers {
+export interface RallarWsLifecycleDependencies {
     now(): number;
     /**
      * Enqueued only once the group cleanup is stored: the disconnect releases the holder record, the only trigger a
@@ -57,18 +57,18 @@ interface PendingClose {
     readonly token: object;
 }
 
-const WS_LIFECYCLE_CALLBACK_ID = 'handle-ws-lifecycle';
+const WS_LIFECYCLE_CALLBACK_ID = 'ws-lifecycle-service';
 
 export function initWsLifecycle(
     wsQBoxServerService: RallarWsLifecycleSocketService,
-    handlers: RallarWsLifecycleHandlers
+    dependencies: RallarWsLifecycleDependencies
 ): RallarWsLifecycleRuntime {
-    return new WsLifecycleCloseRuntime(wsQBoxServerService, handlers);
+    return new WsLifecycleCloseRuntime(wsQBoxServerService, dependencies);
 }
 
 class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     private readonly wsQBoxServerService: RallarWsLifecycleSocketService;
-    private readonly handlers: RallarWsLifecycleHandlers;
+    private readonly dependencies: RallarWsLifecycleDependencies;
     private readonly pending = new Map<string, PendingClose>();
     private stopped = false;
     private droppedCloseWithoutLease = false;
@@ -76,11 +76,11 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
 
     constructor(
         wsQBoxServerService: RallarWsLifecycleSocketService,
-        handlers: RallarWsLifecycleHandlers
+        dependencies: RallarWsLifecycleDependencies
     ) {
         this.wsQBoxServerService = wsQBoxServerService;
-        this.handlers = handlers;
-        validateRetryConfig(handlers.retry);
+        this.dependencies = dependencies;
+        validateRetryConfig(dependencies.retry);
         wsQBoxServerService.socket.onWebsocketCallbacksDo(WS_LIFECYCLE_CALLBACK_ID, {
             onClose: (socket) => {
                 console.log(`Websocket client disconnected: ${socket.id}`);
@@ -89,7 +89,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
                     generationId: socket.generationId,
                     generationStartedAtEpochMs: socket.generationStartedAtEpochMs,
                     disconnectedAtEpochMs: Math.max(
-                        handlers.now(),
+                        dependencies.now(),
                         socket.generationStartedAtEpochMs
                     ),
                     reason: 'socket-closed'
@@ -135,7 +135,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         const existing = this.pending.get(closeKey(input));
         if (existing || this.hasNewerGeneration(input)) {
             if (!existing) {
-                this.handlers.releaseCloseFacts(input);
+                this.dependencies.releaseCloseFacts(input);
             }
             return;
         }
@@ -182,7 +182,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         };
         this.pending.set(closeKey(input), attempted);
         try {
-            const holdsLease = await this.handlers.readHoldsLease();
+            const holdsLease = await this.dependencies.readHoldsLease();
             if (!this.getCurrentClose(input, token)) {
                 return;
             }
@@ -190,8 +190,8 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
                 this.dropWithoutLease(input);
                 return;
             }
-            await this.handlers.enqueueGroupSessionCleanup(input);
-            await this.handlers.enqueueClientSessionDisconnect(input);
+            await this.dependencies.enqueueGroupSessionCleanup(input);
+            await this.dependencies.enqueueClientSessionDisconnect(input);
             this.release(input);
         }
         catch (error) {
@@ -210,10 +210,10 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         }
         const delayIndex = Math.min(
             entry.attempts - 1,
-            this.handlers.retry.delaysMs.length - 1
+            this.dependencies.retry.delaysMs.length - 1
         );
-        const cancelScheduledRetry = this.handlers.retry.schedule(
-            this.handlers.retry.delaysMs[delayIndex]!,
+        const cancelScheduledRetry = this.dependencies.retry.schedule(
+            this.dependencies.retry.delaysMs[delayIndex]!,
             async () => await this.startCloseWrite(entry.input, entry.token)
         );
         this.pending.set(closeKey(entry.input), { ...entry, cancelScheduledRetry });
@@ -222,7 +222,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
     /** The pending close this attempt still owns, or none once it was released, superseded, or lost its facts. */
     private getCurrentClose(input: RallarWsLifecycleCloseInput, token: object): PendingClose | undefined {
         const current = this.pending.get(closeKey(input));
-        return current?.token === token && this.handlers.hasCloseFacts(input)
+        return current?.token === token && this.dependencies.hasCloseFacts(input)
             ? current
             : undefined;
     }
@@ -231,7 +231,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         this.release(input);
         if (!this.droppedCloseWithoutLease) {
             this.droppedCloseWithoutLease = true;
-            this.handlers.onFirstCloseDroppedWithoutLease(input);
+            this.dependencies.onFirstCloseDroppedWithoutLease(input);
         }
     }
 
@@ -239,7 +239,7 @@ class WsLifecycleCloseRuntime implements RallarWsLifecycleRuntime {
         const existing = this.pending.get(closeKey(input));
         existing?.cancelScheduledRetry?.();
         this.pending.delete(closeKey(input));
-        this.handlers.releaseCloseFacts(input);
+        this.dependencies.releaseCloseFacts(input);
     }
 }
 
