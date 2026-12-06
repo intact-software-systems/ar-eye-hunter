@@ -4,8 +4,8 @@ import {
     asMutationAstNode,
     asMutationAstNodes,
     decodeMutationAstNode,
-    MUTATION_AST_METADATA_KEYS,
     readMutationAstString,
+    walkMutationAst,
     type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
@@ -114,7 +114,7 @@ export function analyzeMutationBoundarySource(
     if (program === undefined) {
         throw new TypeError(`${filePath} parsed without a program`);
     }
-    walk(program, (node) => {
+    walkMutationAst(program, (node) => {
         if (node.type === 'ImportDeclaration') {
             readImportDeclaration(node, mutatingImports, directAliases);
             return;
@@ -270,21 +270,6 @@ function readMemberPath(node: MutationAstNode | undefined): string {
 function isForbiddenImportSource(source: string): boolean {
     const fileName = source.split('/').at(-1) ?? source;
     return FORBIDDEN_IMPORT_STEMS.some((stem) => fileName.includes(stem));
-}
-
-function walk(node: MutationAstNode, visit: (node: MutationAstNode) => void): void {
-    if (typeof node.type === 'string') {
-        visit(node);
-    }
-    for (const [key, child] of Object.entries(node)) {
-        if (MUTATION_AST_METADATA_KEYS.has(key)) {
-            continue;
-        }
-        const childNode = asMutationAstNode(child);
-        for (const descendant of childNode === undefined ? asMutationAstNodes(child) : [childNode]) {
-            walk(descendant, visit);
-        }
-    }
 }
 
 function readAstName(value: MutationAstValue): string {

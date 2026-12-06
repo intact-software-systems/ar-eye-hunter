@@ -3,12 +3,12 @@ import { evaluateStaticTruth } from '../execution/mutation-static-semantics.ts';
 import {
     asTypedMutationAstNode,
     asTypedMutationAstNodes,
+    findMutationAstNodes,
     isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
     readMutationAstMemberName,
     readMutationAstName,
     readMutationAstString,
-    walkMutationAst,
     type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
@@ -86,7 +86,7 @@ function findCollectionRouteHandler(
     if (entries.filter((entry) => readObjectString(entry, 'path') === basePath).length !== 1) {
         return undefined;
     }
-    const registrations = findAll(program, (node) => {
+    const registrations = findMutationAstNodes(program, (node) => {
         if (node.type !== 'CallExpression') {
             return false;
         }
@@ -100,7 +100,7 @@ function findCollectionRouteHandler(
 }
 
 function findCrdtAdminMutationRouteDefinitions(program: MutationAstNode): readonly MutationAstNode[] {
-    return findAll(
+    return findMutationAstNodes(
         program,
         (node) =>
             node.type === 'VariableDeclarator' &&
@@ -148,16 +148,6 @@ function readTemplateElement(node: MutationAstNode | undefined): string | undefi
     return value !== null && typeof value === 'object' && 'raw' in value && typeof value.raw === 'string'
         ? value.raw
         : undefined;
-}
-
-function findAll(value: MutationAstNode, predicate: (node: MutationAstNode) => boolean): MutationAstNode[] {
-    const matches: MutationAstNode[] = [];
-    walkMutationAst(value, (node) => {
-        if (predicate(node)) {
-            matches.push(node);
-        }
-    });
-    return matches;
 }
 
 export function isExactGroupStateRouteOperation(

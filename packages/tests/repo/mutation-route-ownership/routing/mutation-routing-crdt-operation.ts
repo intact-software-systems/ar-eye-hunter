@@ -3,12 +3,12 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import {
     asTypedMutationAstNode,
     asTypedMutationAstNodes,
+    findMutationAstNodes,
     isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
     readMutationAstName,
     readMutationAstString,
-    type MutationAstNode,
-    type MutationAstValue
+    type MutationAstNode
 } from '../mutation-ast.ts';
 import { readCallName, readMemberPath } from './mutation-routing-call-graph.ts';
 import { hasExactCrdtAdminRouteDefinition } from './mutation-routing-http-registration.ts';
@@ -320,7 +320,7 @@ function readContainingLexicalScopes(
     if (referenceStart === undefined || referenceEnd === undefined) {
         return [];
     }
-    return findAll(
+    return findMutationAstNodes(
         owner,
         (node) => isLexicalScopeNode(node) && containsSourceRange(node, referenceStart, referenceEnd)
     ).toSorted((left, right) => sourceRangeSize(left) - sourceRangeSize(right));
@@ -549,7 +549,7 @@ function readLiveSwitchReturn(
     discriminant: string,
     operation: string
 ): MutationAstNode | undefined {
-    const switches = findAll(
+    const switches = findMutationAstNodes(
         owner,
         (node) => node.type === 'SwitchStatement' && readMemberPath(asTypedMutationAstNode(node.discriminant)) === discriminant
     );
@@ -641,7 +641,7 @@ function hasExactLiveOperationCall(input: ExactLiveOperationCallInput): boolean 
 }
 
 function hasExactNestedOperationCall(input: ExactLiveOperationCallInput): boolean {
-    const calls = findAll(
+    const calls = findMutationAstNodes(
         input.root,
         (node) =>
             (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') &&
@@ -851,7 +851,7 @@ function findFunctionLikes(
     program: MutationAstNode,
     name: string
 ): readonly MutationAstNode[] {
-    return findAll(program, (node) => functionLikeName(node) === name).flatMap((node) => {
+    return findMutationAstNodes(program, (node) => functionLikeName(node) === name).flatMap((node) => {
         if (node.type === 'VariableDeclarator') {
             const initializer = asTypedMutationAstNode(node.init);
             return initializer ? [initializer] : [];
@@ -882,30 +882,6 @@ function functionLikeName(node: MutationAstNode): string {
     return value && (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression')
         ? readMutationAstName(asTypedMutationAstNode(node.type === 'VariableDeclarator' ? node.id : node.key))
         : '';
-}
-
-function findAll(
-    root: MutationAstNode,
-    predicate: (node: MutationAstNode) => boolean
-): MutationAstNode[] {
-    const found: MutationAstNode[] = [];
-    visit(root, (node) => {
-        if (predicate(node)) {
-            found.push(node);
-        }
-    });
-    return found;
-}
-
-function visit(node: MutationAstNode, visitor: (node: MutationAstNode) => void): void {
-    visitor(node);
-    for (const [key, child] of Object.entries(node)) {
-        if (!MUTATION_AST_METADATA_KEYS.has(key)) {
-            for (const childNode of readAstChildNodes(child)) {
-                visit(childNode, visitor);
-            }
-        }
-    }
 }
 
 function isCallNamed(node: MutationAstNode, name: string): boolean {
@@ -960,10 +936,3 @@ function sourceRangeSize(node: MutationAstNode): number {
 }
 
 /** A node's child is a node, an array of children, or a value that holds no node. */
-function readAstChildNodes(value: MutationAstValue): readonly MutationAstNode[] {
-    if (Array.isArray(value)) {
-        return value.flatMap(readAstChildNodes);
-    }
-    const node = asTypedMutationAstNode(value);
-    return node === undefined ? [] : [node];
-}

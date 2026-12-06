@@ -122,6 +122,19 @@ export function walkMutationAst(value: MutationAstValue, visit: (node: MutationA
     }
 }
 
+export function findMutationAstNodes(
+    value: MutationAstValue,
+    predicate: (node: MutationAstNode) => boolean
+): MutationAstNode[] {
+    const found: MutationAstNode[] = [];
+    walkMutationAst(value, (node) => {
+        if (predicate(node)) {
+            found.push(node);
+        }
+    });
+    return found;
+}
+
 function isMutationAstNode(node: MutationAstNode | undefined): node is MutationAstNode {
     return node !== undefined;
 }

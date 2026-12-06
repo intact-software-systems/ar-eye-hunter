@@ -3,8 +3,8 @@ import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-c
 import {
     asMutationAstNode,
     asMutationAstNodes,
+    findMutationAstNodes,
     isMutationAstFunction,
-    MUTATION_AST_METADATA_KEYS,
     readMutationAstMemberName,
     readMutationAstName,
     type MutationAstNode
@@ -113,7 +113,7 @@ function hasAuthCommandDiscriminator(
     return (
         publicHandoffs.length === 0 ||
         publicHandoffs.some((method) =>
-            findAll(
+            findMutationAstNodes(
                 method,
                 (node) =>
                     node.type === 'CallExpression' &&
@@ -210,7 +210,7 @@ function findMaintenanceHandlers({
             readMutationAstName(node.key) === item.registrationMarker
     );
     const registrationCallbacks = registration
-        ? findAll(asMutationAstNode(registration.value), isMutationAstFunction)
+        ? findMutationAstNodes(asMutationAstNode(registration.value), isMutationAstFunction)
         : [];
     return registrationCallbacks;
 }
@@ -320,7 +320,7 @@ function hasOwnerDispatch({
     loadProgram
 }: HasOwnerDispatchInput): boolean {
     const application = type.startsWith('app:');
-    const calls = findAll(program, (node) => {
+    const calls = findMutationAstNodes(program, (node) => {
         if (node.type !== 'CallExpression') {
             return false;
         }
@@ -367,7 +367,7 @@ function hasHandoffCall(
 }
 
 function findFunctionLikeNames(program: MutationAstNode): ReadonlySet<string> {
-    const names = findAll(program, (node) => functionLikeName(node) !== '')
+    const names = findMutationAstNodes(program, (node) => functionLikeName(node) !== '')
         .map(functionLikeName)
         .filter(Boolean);
     return new Set(names);
@@ -397,7 +397,7 @@ function findFunctionLikes(
     program: MutationAstNode,
     name: string
 ): readonly MutationAstNode[] {
-    return findAll(program, (node) => {
+    return findMutationAstNodes(program, (node) => {
         if (node.type === 'FunctionDeclaration') {
             return readMutationAstName(node.id) === name;
         }
@@ -465,36 +465,6 @@ function findCall(
             readMutationAstMemberName(asMutationAstNode(node.callee)) === name &&
             predicate(node)
     );
-}
-
-function findAll(
-    root: MutationAstNode | undefined,
-    predicate: (node: MutationAstNode) => boolean
-): MutationAstNode[] {
-    const found: MutationAstNode[] = [];
-    if (root !== undefined) {
-        visit(root, (node) => {
-            if (predicate(node)) {
-                found.push(node);
-            }
-        });
-    }
-    return found;
-}
-
-function visit(node: MutationAstNode, visitor: (node: MutationAstNode) => void): void {
-    if (typeof node.type === 'string') {
-        visitor(node);
-    }
-    for (const [key, child] of Object.entries(node)) {
-        if (MUTATION_AST_METADATA_KEYS.has(key)) {
-            continue;
-        }
-        const childNode = asMutationAstNode(child);
-        for (const descendant of childNode === undefined ? asMutationAstNodes(child) : [childNode]) {
-            visit(descendant, visitor);
-        }
-    }
 }
 
 function readMemberPath(node: MutationAstNode | undefined): string {

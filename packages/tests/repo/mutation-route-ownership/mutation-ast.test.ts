@@ -7,6 +7,7 @@ import {
     asTypedMutationAstNode,
     asTypedMutationAstNodes,
     decodeMutationAstNode,
+    findMutationAstNodes,
     isMutationAstFunction,
     MUTATION_AST_METADATA_KEYS,
     readMutationAstMemberName,
@@ -253,5 +254,16 @@ describe('Mutation AST walk', () => {
 
         expect([...MUTATION_AST_METADATA_KEYS]).toEqual(['loc', 'start', 'end', 'comments', 'tokens']);
         expect(visited).toEqual(['Identifier', 'CommentLine']);
+    });
+
+    it('finds the matching typed nodes in walk order', () => {
+        const program = decodeMutationAstNode(
+            parse('first(second(third)); fourth();', { sourceType: 'module' }).program
+        );
+
+        const calls = findMutationAstNodes(program, (node) => node.type === 'CallExpression');
+
+        expect(calls.map((call) => readMutationAstName(call.callee))).toEqual(['first', 'second', 'fourth']);
+        expect(findMutationAstNodes(undefined, () => true)).toEqual([]);
     });
 });

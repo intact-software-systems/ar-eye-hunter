@@ -6,6 +6,7 @@ import {
     readMutationAstMemberName,
     readMutationAstName,
     readMutationAstString,
+    walkMutationAst,
     type MutationAstNode,
     type MutationAstValue
 } from '../mutation-ast.ts';
@@ -163,7 +164,7 @@ function collectLocalFunctions(
     program: MutationAstNode
 ): ReadonlyMap<string, MutationAstNode> {
     const functions = new Map<string, MutationAstNode>();
-    visitAll(program, (node) => {
+    walkMutationAst(program, (node) => {
         if (node.type === 'FunctionDeclaration') {
             const name = readMutationAstName(asTypedMutationAstNode(node.id));
             if (name) {
@@ -247,23 +248,6 @@ function findModuleConst(
         }
     }
     return undefined;
-}
-
-function visitAll(value: MutationAstValue, visit: (node: MutationAstNode) => void): void {
-    if (Array.isArray(value)) {
-        for (const item of value) {
-            visitAll(item, visit);
-        }
-        return;
-    }
-    const node = asTypedMutationAstNode(value);
-    if (node === undefined) {
-        return;
-    }
-    visit(node);
-    for (const child of readAstChildren(node)) {
-        visitAll(child, visit);
-    }
 }
 
 /** Parser metadata is never executable; normalize child records and arrays at this one boundary. */
