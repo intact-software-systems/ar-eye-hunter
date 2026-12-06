@@ -136,21 +136,20 @@ describe('RallarServerWsRouter.getTopicPolicy', () => {
     });
 });
 
+describe('RallarServerWsRouter.defineTopic', () => {
+    it.each([Number.POSITIVE_INFINITY, Number.NaN, -1])(
+        'refuses a declaration whose payload limit of %s is not a finite number of bytes, and declares nothing',
+        (maxPayloadBytes) => {
+            const { router } = createPolicyFixture({});
+
+            expect(() => router.defineTopic({ topicId: 'app.capped', participation: 'members', maxPayloadBytes }))
+                .toThrow(/maxPayloadBytes/);
+            expect(router.getTopicPolicy().topics).toStrictEqual([]);
+        }
+    );
+});
+
 describe('decodeRallarServerWsTopicPolicy over the router\'s advertised policy', () => {
-    it('states no limit for a declaration whose limit is not a finite number, so the policy still decodes', () => {
-        const { router } = createPolicyFixture({});
-        router
-            .defineTopic({ topicId: 'app.open', participation: 'members', maxPayloadBytes: Number.POSITIVE_INFINITY })
-            .defineTopic({ topicId: 'app.broken', participation: 'members', maxPayloadBytes: Number.NaN });
-        const policy = router.getTopicPolicy();
-
-        expect(policy.topics.map((topic) => [topic.topicId, 'maxPayloadBytes' in topic])).toEqual([
-            ['app.open', false],
-            ['app.broken', false]
-        ]);
-        expect(decodeRallarServerWsTopicPolicy(JSON.parse(JSON.stringify(policy))).right).toStrictEqual(policy);
-    });
-
     it('decodes the policy the router reads, after a JSON round trip, to the same value', () => {
         const { router } = createPolicyFixture({ defaultFanout: 'outbox', allowImplicitUserTopics: false });
         router

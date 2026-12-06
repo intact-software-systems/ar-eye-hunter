@@ -7,9 +7,8 @@ import { resolveRallarServerWsTopicFanout } from './resolve-rallar-server-ws-top
 
 /**
  * The declarations as the plain policy a client reads: each field the rules read and nothing else, so a declaration's
- * callbacks, producers and scope stay on the server. It states the server's own payload limit, which its router holds
- * finite, and each topic its resolved fanout and any declared limit; a declared limit that is not a finite number has
- * no JSON form and is left out, so the page binds the server's own limit for it.
+ * callbacks, producers and scope stay on the server. It states the server's own payload limit, and each topic its
+ * resolved fanout and any declared limit.
  */
 export function toRallarServerWsTopicPolicy(declarations: RallarServerWsTopicDeclarations): RallarServerWsTopicPolicy {
     return {
@@ -20,9 +19,7 @@ export function toRallarServerWsTopicPolicy(declarations: RallarServerWsTopicDec
             ...(topic.typeId === undefined ? {} : { typeId: topic.typeId }),
             participation: topic.participation,
             fanout: resolveRallarServerWsTopicFanout(topic, declarations.defaultFanout),
-            ...(topic.maxPayloadBytes !== undefined && Number.isFinite(topic.maxPayloadBytes)
-                ? { maxPayloadBytes: topic.maxPayloadBytes }
-                : {})
+            ...(topic.maxPayloadBytes === undefined ? {} : { maxPayloadBytes: topic.maxPayloadBytes })
         })),
         proxyRoutes: declarations.proxyRoutes.map((route) => ({
             from: toSelector(route.from),
