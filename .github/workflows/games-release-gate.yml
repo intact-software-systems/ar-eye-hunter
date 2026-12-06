@@ -93,6 +93,7 @@ jobs:
           playwright: 'true'
 
       - name: Record room journey source
+        if: ${{ matrix.lane != 'dropworks' }}
         run: echo "RALLAR_ROOM_JOURNEY_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Run Dropworks workshop browser tests
@@ -228,7 +229,7 @@ jobs:
           retention-days: 7
 
       - name: Upload room journey observations
-        if: always()
+        if: ${{ always() && matrix.lane != 'dropworks' }}
         uses: actions/upload-artifact@v7
         with:
           name: game-room-journeys-${{ matrix.lane }}
