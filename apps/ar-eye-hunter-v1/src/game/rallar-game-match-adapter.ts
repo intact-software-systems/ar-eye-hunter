@@ -45,7 +45,7 @@ export const ARENA_RALLAR_GAME_DATA_CHANNEL_LANES: readonly RtcDataChannelLaneCo
 ];
 
 /** One pose frame a tick: the newest replaces one not yet sent, and one frame leaves at a time. */
-const ARENA_POSE_FRAME_PUBLICATION: ALPublicationPolicy = {
+export const ARENA_POSE_FRAME_PUBLICATION: ALPublicationPolicy = {
     cadenceMs: 100,
     retainNewest: 1,
     drain: { messages: 1, bytes: 65_536 }

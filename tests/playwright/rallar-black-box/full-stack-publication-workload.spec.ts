@@ -117,6 +117,9 @@ const ONE_ROOM_LATENESS_PARAMETERS: PublicationWorkloadParameters = {
  * alone it refused the rest of the 28 a second this cadence admits, in three runs of three. The sizes are the games';
  * the carriage is the family's own live publication, which is not how a game sends a pose or a motion frame.
  */
+/** The payload of the per-pose director event AR Eye sent until #1078; the pose-frames point keeps its recipe. */
+const RETIRED_POSE_EVENT_PAYLOAD_BYTES = 1_867;
+
 const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
     {
         name: 'one-room',
@@ -307,12 +310,12 @@ const LOCAL_POINTS: readonly PublicationWorkloadPoint[] = [
     {
         name: 'one-room-pose-frames',
         description:
-            'AR Eye pose frames, 1,867 bytes, at the game\'s 20 Hz cadence: 750 live frames 40 ms apart on rtc.',
+            'AR Eye pose events, 1,867 bytes as its director sent each until #1078, at the 20 Hz cadence it had: 750 live frames 40 ms apart on rtc.',
         parameters: {
             ...ONE_ROOM_LATENESS_PARAMETERS,
             publishIntervalMs: 40,
             publication: { cadenceMs: 50, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
-            payloadBytes: PUBLICATION_WORKLOAD_GAME_FRAME_BYTES.arEyeHunter.directorPlayerState.payloadBytes
+            payloadBytes: RETIRED_POSE_EVENT_PAYLOAD_BYTES
         }
     },
     {
