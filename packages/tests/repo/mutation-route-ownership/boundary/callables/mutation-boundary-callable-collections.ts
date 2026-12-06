@@ -3,14 +3,14 @@ import type { CallableResolution } from './mutation-boundary-callable-resolution
 
 export function callableArrayResolution(
     values: readonly CallableResolution[],
-    unknown: boolean
+    unresolved: boolean
 ): CallableResolution {
     const members = new Map(values.map((value, index) => [String(index), value]));
     return {
         localProvenance: values.some((value) => value.localProvenance),
         members,
         targets: new Map(),
-        unknown: unknown || values.some((value) => value.unknown)
+        unresolved: unresolved || values.some((value) => value.unresolved)
     };
 }
 

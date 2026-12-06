@@ -37,7 +37,7 @@ export interface CallableResolution {
     readonly localProvenance: boolean;
     readonly members: ReadonlyMap<string, CallableResolution>;
     readonly targets: ReadonlyMap<string, CallableTarget>;
-    readonly unknown: boolean;
+    readonly unresolved: boolean;
 }
 
 export interface CallableResolutionContext {
@@ -124,19 +124,19 @@ function resolveObject(
     resolving: Set<string>
 ): CallableResolution {
     const members = new Map<string, CallableResolution>();
-    let unknown = false;
+    let unresolved = false;
     for (const property of asNodes(object.properties)) {
         if (property.type === 'SpreadElement') {
             const spread = resolveCallable(asNode(property.argument), position, context, resolving);
             for (const [name, value] of spread.members) {
                 members.set(name, value);
             }
-            unknown = unknown || spread.unknown;
+            unresolved = unresolved || spread.unresolved;
             continue;
         }
         const name = context.access.propertyName(property.key, property.computed === true);
         if (!name) {
-            unknown = true;
+            unresolved = true;
             continue;
         }
         const value = property.type === 'ObjectMethod' ? property : asNode(property.value);
@@ -146,7 +146,7 @@ function resolveObject(
         localProvenance: [...members.values()].some((member) => member.localProvenance),
         members,
         targets: new Map(),
-        unknown
+        unresolved
     };
 }
 
@@ -169,7 +169,7 @@ function resolveArray(
         localProvenance: [...members.values()].some((member) => member.localProvenance),
         members,
         targets: new Map(),
-        unknown: false
+        unresolved: false
     };
 }
 
@@ -216,7 +216,7 @@ function resolveMember(
         return direct;
     }
     return object.localProvenance
-        ? { ...emptyResolution(true), unknown: true }
+        ? { ...emptyResolution(true), unresolved: true }
         : emptyResolution(false);
 }
 
@@ -349,7 +349,7 @@ function mergeResolutions(
         localProvenance: resolutions.some((resolution) => resolution.localProvenance),
         members,
         targets,
-        unknown: resolutions.some((resolution) => resolution.unknown) ||
+        unresolved: resolutions.some((resolution) => resolution.unresolved) ||
             (conditional &&
                 resolutions.some((resolution) => resolution.localProvenance) &&
                 resolutions.some((resolution) => !resolution.localProvenance))
@@ -375,13 +375,13 @@ function targetResolution(definition: LocalCallableDefinition): CallableResoluti
 
 function resolutionFromTargets(
     targets: ReadonlyMap<string, CallableTarget>,
-    unknown: boolean
+    unresolved: boolean
 ): CallableResolution {
     return {
         localProvenance: targets.size > 0,
         members: new Map(),
         targets,
-        unknown
+        unresolved
     };
 }
 
@@ -390,7 +390,7 @@ function emptyResolution(localProvenance: boolean): CallableResolution {
         localProvenance,
         members: new Map(),
         targets: new Map(),
-        unknown: localProvenance
+        unresolved: localProvenance
     };
 }
 

@@ -171,7 +171,7 @@ function summarizeInvocations(
                     target.boundUnknown
                 ),
                 activeFunctions,
-                context.isConditional(call) || target.conditional || resolution.unknown,
+                context.isConditional(call) || target.conditional || resolution.unresolved,
                 readPosition(call)
             )
         );
@@ -224,7 +224,7 @@ function bindCallArguments(
                 key,
                 callableArrayResolution(
                     arguments_.slice(index).map((slot) => resolveArgumentSlot(slot, rawParameter, call, context, resolving)),
-                    boundUnknown || invoked.unknown
+                    boundUnknown || invoked.unresolved
                 )
             );
             continue;
@@ -251,7 +251,7 @@ function resolveReturnedCallable(
     ) {
         const target = resolveCallable(asNode(rawCallee.object), position, context, resolving);
         const arguments_ = resolveInvocationArguments(call, context, resolving);
-        return bindCallableResolution(target, arguments_.slots, arguments_.unknown);
+        return bindCallableResolution(target, arguments_.slots, arguments_.unresolved);
     }
     const callees = resolveCallable(asNode(call.callee), position, context, new Set(resolving));
     const returns: CallableResolution[] = [];
@@ -290,7 +290,7 @@ function resolveReturnedCallable(
     }
     return mergeCallableResolutions(
         returns,
-        callees.unknown || [...callees.targets.values()].some((target) => target.conditional)
+        callees.unresolved || [...callees.targets.values()].some((target) => target.conditional)
     );
 }
 

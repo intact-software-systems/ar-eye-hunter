@@ -121,7 +121,7 @@ export function projectCallableResolution(
                 localProvenance: current.localProvenance,
                 members: new Map(),
                 targets: new Map(),
-                unknown: current.localProvenance
+                unresolved: current.localProvenance
             };
         }
         current = next;

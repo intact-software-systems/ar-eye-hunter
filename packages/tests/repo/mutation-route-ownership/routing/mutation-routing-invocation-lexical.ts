@@ -121,7 +121,7 @@ function invocationLexical(
         }
         overrides.set(lexical.bindings.identifierKey(parameter), {
             values: [...new Set(values)],
-            unresolved: slot?.unknown === true || values.length === 0
+            unresolved: slot?.unresolved === true || values.length === 0
         });
     }
     return withRoutingLexicalOverrides(lexical, overrides);
@@ -194,14 +194,14 @@ function resolveArgumentSequence(
 
 function mergeSlotSequences(
     sequences: readonly (readonly RoutingArgumentSlot[])[],
-    unknown = false
+    unresolved = false
 ): readonly RoutingArgumentSlot[] {
     const length = Math.max(0, ...sequences.map((sequence) => sequence.length));
     return Array.from({ length }, (_, index) => {
         const merged = mergeArgumentSlots(
             sequences.map((sequence) => sequence[index] ?? absentArgumentSlot())
         );
-        return unknown ? { ...merged, unknown: true } : merged;
+        return unresolved ? { ...merged, unresolved: true } : merged;
     });
 }
 

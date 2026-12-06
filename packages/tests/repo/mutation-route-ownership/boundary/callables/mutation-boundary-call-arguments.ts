@@ -26,7 +26,7 @@ export type InvocationArgumentSlot = ArgumentSlot<CallableResolution>;
 
 export interface ResolvedInvocationArguments {
     readonly slots: readonly InvocationArgumentSlot[];
-    readonly unknown: boolean;
+    readonly unresolved: boolean;
 }
 
 type ArgumentSequence = ResolvedInvocationArguments;
@@ -59,7 +59,7 @@ export function resolveArgumentSlot(
     if (argumentSlotUsesDefault(slot)) {
         resolutions.push(resolveDefaultParameter(parameter, call, context, resolving));
     }
-    if (slot?.unknown) {
+    if (slot?.unresolved) {
         resolutions.push(unknownLocalCallableResolution());
     }
     if (resolutions.length === 0) {
@@ -115,7 +115,7 @@ function resolveDirectArguments(
     resolving: Set<string>
 ): ArgumentSequence {
     const slots: InvocationArgumentSlot[] = [];
-    let unknown = false;
+    let unresolved = false;
     for (const value of values) {
         if (value?.type === 'SpreadElement') {
             const spread = resolveArgumentSequence(
@@ -125,12 +125,12 @@ function resolveDirectArguments(
                 new Set(resolving)
             );
             slots.push(...spread.slots);
-            unknown = unknown || spread.unknown;
+            unresolved = unresolved || spread.unresolved;
             continue;
         }
         slots.push(resolveArgumentValue(value, call, context, resolving));
     }
-    return { slots, unknown };
+    return { slots, unresolved };
 }
 
 function resolveArgumentSequence(
@@ -141,7 +141,7 @@ function resolveArgumentSequence(
 ): ArgumentSequence {
     const node = unwrap(value);
     if (!node) {
-        return { slots: [], unknown: true };
+        return { slots: [], unresolved: true };
     }
     if (node.type === 'ArrayExpression' || node.type === 'TupleExpression') {
         return resolveDirectArguments(rawNodes(node.elements), call, context, resolving);
@@ -210,7 +210,7 @@ function resolveStoredSequence(
     });
     return {
         slots,
-        unknown: collection.unknown || collection.members.size === 0
+        unresolved: collection.unresolved || collection.members.size === 0
     };
 }
 
@@ -228,7 +228,7 @@ function mergeArgumentSequences(
     );
     return {
         slots,
-        unknown: unknownAlternative || sequences.some((sequence) => sequence.unknown)
+        unresolved: unknownAlternative || sequences.some((sequence) => sequence.unresolved)
     };
 }
 
