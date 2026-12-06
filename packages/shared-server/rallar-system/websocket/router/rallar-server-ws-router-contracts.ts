@@ -7,7 +7,8 @@ import type { StateScope } from '@shared/api/state-types.ts';
 import type {
     RallarServerWsFanout,
     RallarServerWsSelector,
-    RallarServerWsTopicParticipation
+    RallarServerWsTopicParticipation,
+    RallarServerWsTopicScope
 } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import type { Either } from '@shared/resilience/Either.ts';
@@ -72,8 +73,6 @@ export interface RallarServerWsPublishResult {
     /** Present exactly when the status is `refused`: the topic's publication policy refused the producer. */
     readonly refusal?: RoomPublicationAdmission.RefusalCode;
 }
-
-export type RallarServerWsTopicScope = 'app' | 'room' | 'world';
 
 /**
  * Topic payload declarations may use ordinary object interfaces. Ingress still
@@ -221,6 +220,10 @@ export interface RallarServerWsProxyRule<T extends RallarServerWsPayload> {
 }
 
 export interface RallarServerWsRouterOptions {
+    /**
+     * The router's own payload limit, which binds a carried topic whose declaration names none and is advertised in
+     * its topic policy: a finite number of bytes at or above 0, else construction throws. Absent: 64 KiB.
+     */
     readonly maxPayloadBytes?: number;
     readonly sendNacks?: boolean;
     readonly allowImplicitUserTopics?: boolean;

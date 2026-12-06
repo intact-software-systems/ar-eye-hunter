@@ -1,3 +1,4 @@
+import { isRallarServerWsCarriedTopic } from './is-rallar-server-ws-carried-topic.ts';
 import type {
     RallarServerWsSelectableMessage,
     RallarServerWsTopicDeclarations
@@ -5,13 +6,15 @@ import type {
 import { resolveRallarServerWsTopicDeclaration } from './resolve-rallar-server-ws-topic-declaration.ts';
 
 /**
- * The payload resource's UTF-8 byte limit that binds the message: the limit of the declaration it meets, else the
- * given one. Only the topic id and type id are read, so a sender can ask before it builds the message.
+ * The payload resource's UTF-8 byte limit the message is held to: the limit of the declaration it meets, else the WS
+ * server's own limit on a topic it carries, else none (`Infinity`): a topic the server does not carry is a peer-only
+ * topic, which its own limit never binds. Only the topic id and type id are read, so a sender can ask before it builds
+ * the message.
  */
 export function resolveRallarServerWsMaxPayloadBytes(
-    topics: readonly Pick<RallarServerWsTopicDeclarations.Topic, 'topicId' | 'typeId' | 'maxPayloadBytes'>[],
-    message: RallarServerWsSelectableMessage,
-    undeclaredMaxPayloadBytes: number
+    declarations: Pick<RallarServerWsTopicDeclarations, 'topics' | 'allowImplicitUserTopics' | 'maxPayloadBytes'>,
+    message: RallarServerWsSelectableMessage
 ): number {
-    return resolveRallarServerWsTopicDeclaration(topics, message)?.maxPayloadBytes ?? undeclaredMaxPayloadBytes;
+    return resolveRallarServerWsTopicDeclaration(declarations.topics, message)?.maxPayloadBytes ??
+        (isRallarServerWsCarriedTopic(declarations, message) ? declarations.maxPayloadBytes : Infinity);
 }

@@ -1278,7 +1278,9 @@ room's publication grants (see Group Policy And State Routes above), and the
 server's topic must be declared `participation: 'granted'`. API-v1 defines no
 app topics: it installs its granted topics, with `scope: 'room'`, from the
 `grantedWsTopics` configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
-exactly `{ topicId, typeId?, fanout, serverProducerIds }` (see
+exactly `{ topicId, typeId?, fanout, serverProducerIds }`, and its room-scoped
+`members` topics from `roomScopedWsTopics` or `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`,
+each entry exactly `{ topicId, typeId?, fanout }` (see
 `docs/environment-variables.md`). The server's declaration alone decides
 whether a topic is granted, on every carrier: the page reads it at each connect
 (see Topic Policy below), so a send on a declared granted topic needs `publish`
@@ -1788,17 +1790,17 @@ or failed delivery.
 ### Topic Policy
 
 A topic's fanout and participation are declared on the WS server
-(`ws.defineTopic`, the router's `defaultFanout` and `allowImplicitUserTopics`,
-and proxy rules; see Server Application). The server states those declarations
-as `wsTopicPolicy` in the `/api/config` response: `defaultFanout`,
-`allowImplicitUserTopics`, `topics` (each `topicId`, `typeId` where the
-declaration names one, `participation`, its resolved `fanout`, and
-`maxPayloadBytes` where the declaration names one) and `proxyRoutes` (each a
-selector `from`, its own `fanout` where it names one, and
-`suppressDefaultFanout`). No callback, producer list or scope is stated, nor
-the router's own payload limit for a topic that declares none. The page reads
-the response at every connect and refuses a response without a valid
-`wsTopicPolicy`.
+(`ws.defineTopic`, the router's `defaultFanout`, `allowImplicitUserTopics` and
+`maxPayloadBytes`, and proxy rules; see Server Application). The server states
+those declarations as `wsTopicPolicy` in the `/api/config` response:
+`defaultFanout`, `allowImplicitUserTopics`, `maxPayloadBytes` (the router's own
+payload limit, required), `topics` (each `topicId`, `typeId` where the
+declaration names one, `participation`, `scope` where the declaration names
+one, its resolved `fanout`, and `maxPayloadBytes` where the declaration names
+one) and `proxyRoutes` (each a selector `from`, its own `fanout` where it names
+one, and `suppressDefaultFanout`). No callback or producer list is stated. The
+page reads the response at every connect and refuses a response without a valid
+`wsTopicPolicy`; a policy without `maxPayloadBytes` is not valid.
 
 Before each carrier leg the page asks that policy the questions the server's
 ingress asks, with the same functions (`packages/shared/api/ws-topic-policy/`),
@@ -1809,9 +1811,13 @@ handed to the other carrier:
 - a send whose payload is over the `maxPayloadBytes` its topic's declaration
   states: `oversized`, on every carrier. The page counts what the server's
   ingress counts, the UTF-8 bytes of the payload resource, with the same
-  function. A declaration that names a type binds that type only; a topic that
-  declares no limit, and a topic the server does not carry, are bound by the
-  page's own payload limit alone;
+  function. A declaration that names a type binds that type only;
+- a send on a topic the server carries that no declaration limits (an implicit
+  topic, or a declared one that states no limit), with a payload over the
+  policy's own `maxPayloadBytes`: `oversized`, on every carrier. A topic the
+  server does not carry is a peer-only topic, which that limit does not bind.
+  The page's own payload limit, 64 KiB by default, answers first with the same
+  reason, so this is felt only on a server that sets its limit lower;
 - a live publication on a topic whose effective fanout is `outbox`:
   `unsupported`, on every carrier;
 - a send on a topic the policy declares `granted` without `publish` in the
@@ -1819,6 +1825,18 @@ handed to the other carrier:
   or lane declared; one that names no room: `unsupported`;
 - a send on a channel declared `granted` whose topic the policy does not
   declare `granted`: `unsupported`, on every carrier;
+- a send on a topic the policy declares `scope: 'room'` and not `granted`,
+  whose targets carry no room `GroupRef`: `unauthorized`, on every carrier. A
+  world send names no room, nor does a unicast that states no `GroupRef`; a
+  bare room id is not a room identity. The router refuses the same send
+  `unauthorized` before its room authorizer. Two roomless sends never reach
+  this check: the page refuses at the call a world send on a `room.` topic
+  (`$.topicId`, `world-on-room-topic`) and a room or principal send that
+  resolves no room (`missing-room`, `missing-room-ref`). A client that sends
+  either anyway meets the WS service before the router: a world send on a
+  `room.` topic, or a principal send that names no room, gets `malformed` (NACK
+  `no-route`); a room broadcast that names no `GroupRef` does not decode, and
+  the service drops it with no answer;
 - a WS leg on a topic the server does not carry (implicit topics off and no
   declaration, or a type a granted topic's declarations do not name):
   `unsupported`. An RTC leg carries such a topic: it is a peer-only topic, and
@@ -1830,8 +1848,7 @@ handed to the other carrier:
 Two differences stay by design. A fanout says what the WS server does with its
 own copy, so a send on a topic whose fanout is `none` still reaches the room's
 peers over RTC. And the page does not know a topic's `validate` or `authorize`
-callback, its `scope`, or the router's own payload limit for a topic that
-declares none: the server answers those after the send, as before.
+callback: the server answers those after the send, as before.
 
 A declared limit binds a peer-to-peer send that no server would have carried.
 The CRDT topics declare one (16 KiB for an update, 64 KiB for a sync frame), so
@@ -1853,10 +1870,13 @@ there to a subscribed session, and is otherwise dropped or only forwarded, with
 no answer (`no-publish-grant`). A page that only receives on
 a channel declared `granted` whose topic the server does not declare granted
 gets no signal: it receives the topic as a `members` topic, on both carriers. A
-page from this build cannot connect to a server that predates `wsTopicPolicy`:
-it refuses the `/api/config` response. A policy that states no
-`maxPayloadBytes`, as a server from before the field does, binds no payload:
-the server's `overloaded` NACK answers after the send, as before.
+page from this build cannot connect to a server that predates `wsTopicPolicy`
+or its `maxPayloadBytes`: it refuses the `/api/config` response, so deploy the
+API before or with the web app. A page from an older build ignores the
+policy's `maxPayloadBytes` and a topic's `scope`. Over WS the server answers
+its send over the router's limit (`oversized`, NACK `overloaded`) and its
+room-scoped send that names no room (`unauthorized`) after the send; over RTC
+nothing checks either.
 
 ### Replies
 
@@ -3365,11 +3385,13 @@ result.fold(
 Before an edit enters the document, the page builds its update without
 applying it and measures it as its message dispatch counts a send: the UTF-8
 bytes of the serialized update envelope, after encryption where the document
-is encrypted. `maxPayloadBytes` is the smaller of the update topic's declared
-`maxPayloadBytes` in the topic policy the page read at its last connect (16 KiB
-by default), which the page keeps through a disconnect and a logout until its
-next connect reads the policy again, and the page's own message payload limit
-(`messages.maxPayloadBytes`, 64 KiB by default). `payloadBytes` is over it.
+is encrypted. `maxPayloadBytes` is the smaller of two limits. One is the
+update topic's limit in the topic policy the page read at its last connect: its
+declared `maxPayloadBytes` (16 KiB by default), else the router's advertised
+`maxPayloadBytes` when the server carries the topic. The page keeps that policy through a disconnect and a logout
+until its next connect reads the policy again. The other is the page's own
+message payload limit (`messages.maxPayloadBytes`, 64 KiB by default).
+`payloadBytes` is over it.
 Two mutations started without awaiting each other are built, measured and
 applied in call order, so the second names the first as a parent when both
 are applied.
@@ -3390,7 +3412,7 @@ splitting a large value across several edits.
 Before the page has read any topic policy, it knows only its own limit, so it
 measures an edit against that limit alone. An edit within it
 is applied and answers `Right`, even when it is over the update topic's
-declared limit. The same holds when the declared limit falls at a reconnect.
+limit. The same holds when that limit falls at a reconnect.
 The page refuses such an update when it sends it, and CRDT states that
 refusal as follows:
 
@@ -4031,6 +4053,12 @@ built before both: the router's granted topic definitions fill it, and the
 target resolver and the dispatch re-check read it. A composition with no
 granted topic still passes a new set.
 
+The router's `maxPayloadBytes` option is its own payload limit, 64 KiB when
+absent. It binds a topic the router carries that no declaration limits, and
+`/api/config` states it as `wsTopicPolicy.maxPayloadBytes`. It must be a finite
+number of bytes at or above 0, which has a JSON form: the router throws when
+built with any other value.
+
 The server application exposes:
 
 - `installSystemTopics()`
@@ -4051,7 +4079,8 @@ The server application exposes:
   members, each only on the connection generation its room presence records
   while that generation is still an active client connection. Defining
   one `topicId` with two participations, a granted topic without a room scope,
-  or a server topic that is not a reserved live room topic, throws. Declare
+  a server topic that is not a reserved live room topic, or a `maxPayloadBytes`
+  that is not a finite number of bytes at or above 0, throws. Declare
   topics while the server is composed: `/api/config` states the declarations in
   force when it answers, and a page reads them only when it connects (see Topic
   Policy under WS And RTC Messages).

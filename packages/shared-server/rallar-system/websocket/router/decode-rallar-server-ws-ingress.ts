@@ -8,6 +8,7 @@ import type { ALNackReason } from '@shared/al-contracts/al-control.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { RALLAR_AL_CONTROL_TOPIC_ID } from '@shared/api/rallar-validation.ts';
+import { isRallarServerWsRoomlessRoomTopicSend } from '@shared/api/ws-topic-policy/is-rallar-server-ws-roomless-room-topic-send.ts';
 import { decodeJsonWireValue, type JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import { decodeStateSyncMessage } from '../../state-sync/state-sync-payload.ts';
 import type {
@@ -112,32 +113,22 @@ export async function authorizeRallarServerWsIngress(
     input: AuthorizeRallarServerWsIngressInput
 ): Promise<RallarServerWsAuthorizationResult> {
     if (input.message.proof !== undefined && readALTargetGroupRef(input.message) === undefined) {
-        return {
-            authorized: false,
-            reason: 'unauthorized',
-            logMessage: 'A sender publication proof requires a room GroupRef.',
-            serverSnapshotVersion: undefined
-        };
+        return toUnauthorized('A sender publication proof requires a room GroupRef.');
+    }
+    if (isRallarServerWsRoomlessRoomTopicSend(input.definition, input.message)) {
+        return toUnauthorized(
+            `Rejected a room-scoped WS topic send that names no room: ${input.message.route.topicId}`
+        );
     }
     if (input.definition?.scope !== 'room' && !isRoomScopedALMessage(input.message)) {
         return { authorized: true, audience: undefined, senderPrincipalId: undefined };
     }
     const roomId = readRallarServerWsRoomId(input.message);
     if (!roomId || !input.authorizeRoomMessage) {
-        return {
-            authorized: false,
-            reason: 'unauthorized',
-            logMessage: `Rejected unauthorised Rallar server WS topic: ${input.message.route.topicId}`,
-            serverSnapshotVersion: undefined
-        };
+        return toUnauthorized(`Rejected unauthorised Rallar server WS topic: ${input.message.route.topicId}`);
     }
     if (input.message.route.contextId !== roomId) {
-        return {
-            authorized: false,
-            reason: 'unauthorized',
-            logMessage: `Rejected room send for ${roomId}: its route names ${input.message.route.contextId}.`,
-            serverSnapshotVersion: undefined
-        };
+        return toUnauthorized(`Rejected room send for ${roomId}: its route names ${input.message.route.contextId}.`);
     }
     return normalizeRoomAuthorizationDecision(
         await input.authorizeRoomMessage({
@@ -205,12 +196,7 @@ function normalizeRoomAuthorizationDecision(
 ): RallarServerWsAuthorizationResult {
     if (decision === true || (decision !== false && decision.authorized)) {
         if (message.proof !== undefined && (decision === true || decision.verifiedPublication !== message)) {
-            return {
-                authorized: false,
-                reason: 'unauthorized',
-                logMessage: 'Room authorization did not verify the signed publication.',
-                serverSnapshotVersion: undefined
-            };
+            return toUnauthorized('Room authorization did not verify the signed publication.');
         }
         const allowed = decision === true ? undefined : decision;
         return { authorized: true, audience: allowed?.audience, senderPrincipalId: allowed?.senderPrincipalId };
@@ -223,4 +209,8 @@ function normalizeRoomAuthorizationDecision(
             `Rejected unauthorised Rallar server WS topic: ${message.route.topicId}`,
         serverSnapshotVersion: denial?.serverSnapshotVersion
     };
+}
+
+function toUnauthorized(logMessage: string): RallarServerWsAuthorizationResult {
+    return { authorized: false, reason: 'unauthorized', logMessage, serverSnapshotVersion: undefined };
 }

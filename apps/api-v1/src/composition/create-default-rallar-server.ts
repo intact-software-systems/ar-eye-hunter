@@ -152,6 +152,7 @@ function createDefaultApiV1SystemInstallers(
         crdtLogRepository,
         crdtPolicies: configuration.crdt.documentTypePolicies,
         grantedWsTopics: configuration.grantedWsTopics,
+        roomScopedWsTopics: configuration.roomScopedWsTopics,
         livePublication: wsOptions.livePublication,
         timing,
         recomputeTiming: toTimingOnSink(configuration.observability, timing)

@@ -484,6 +484,11 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         apply: (source, value) => source.grantedWsTopics = value
     },
     {
+        name: 'RALLAR_ROOM_SCOPED_WS_TOPICS_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.roomScopedWsTopics = value
+    },
+    {
         name: 'RALLAR_WS_CAPACITY_LIMITS_JSON',
         decode: decodeJson,
         apply: (source, value) => source.wsCapacityLimits = value

@@ -1,8 +1,10 @@
 import { Either } from '../../resilience/Either.ts';
 import { isApiJsonObject, type ApiJsonValue } from '../api-json-value.ts';
+import { isRallarServerWsPayloadLimit } from './is-rallar-server-ws-payload-limit.ts';
 import {
     RALLAR_SERVER_WS_FANOUTS,
     RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS,
+    RALLAR_SERVER_WS_TOPIC_SCOPES,
     type RallarServerWsFanout,
     type RallarServerWsSelector,
     type RallarServerWsTopicPolicy
@@ -12,15 +14,17 @@ import {
 export function decodeRallarServerWsTopicPolicy(value: ApiJsonValue): Either<string, RallarServerWsTopicPolicy> {
     if (
         !isApiJsonObject(value) || !isFanout(value.defaultFanout) ||
-        typeof value.allowImplicitUserTopics !== 'boolean'
+        typeof value.allowImplicitUserTopics !== 'boolean' || !isRallarServerWsPayloadLimit(value.maxPayloadBytes)
     ) {
-        return Either.ofLeft('The WS topic policy states no defaultFanout or allowImplicitUserTopics.');
+        return Either.ofLeft(
+            'The WS topic policy states no defaultFanout, allowImplicitUserTopics or maxPayloadBytes.'
+        );
     }
     const topics = decodeEach(value.topics, decodeTopic);
     const proxyRoutes = decodeEach(value.proxyRoutes, decodeProxyRoute);
     if (topics === undefined) {
         return Either.ofLeft(
-            'The WS topic policy states a topic without a topic id, a participation or a fanout, or with a non-number limit.'
+            'The WS topic policy states a topic without a topic id, a participation or a fanout, or with an invalid scope or payload limit.'
         );
     }
     if (proxyRoutes === undefined) {
@@ -30,7 +34,8 @@ export function decodeRallarServerWsTopicPolicy(value: ApiJsonValue): Either<str
         defaultFanout: value.defaultFanout,
         allowImplicitUserTopics: value.allowImplicitUserTopics,
         topics,
-        proxyRoutes
+        proxyRoutes,
+        maxPayloadBytes: value.maxPayloadBytes
     });
 }
 
@@ -43,11 +48,13 @@ function decodeTopic(value: ApiJsonValue): RallarServerWsTopicPolicy.Topic | und
     const selector = decodeSelector(value);
     return isApiJsonObject(value) && !!selector?.topicId &&
             isOneOf(RALLAR_SERVER_WS_TOPIC_PARTICIPATIONS, value.participation) && isFanout(value.fanout) &&
-            (value.maxPayloadBytes === undefined || typeof value.maxPayloadBytes === 'number')
+            (value.scope === undefined || isOneOf(RALLAR_SERVER_WS_TOPIC_SCOPES, value.scope)) &&
+            (value.maxPayloadBytes === undefined || isRallarServerWsPayloadLimit(value.maxPayloadBytes))
         ? {
             ...selector,
             topicId: selector.topicId,
             participation: value.participation,
+            ...(value.scope === undefined ? {} : { scope: value.scope }),
             fanout: value.fanout,
             ...(value.maxPayloadBytes === undefined ? {} : { maxPayloadBytes: value.maxPayloadBytes })
         }
