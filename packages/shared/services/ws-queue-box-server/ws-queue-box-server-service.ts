@@ -71,6 +71,7 @@ import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { Either } from '../../resilience/Either.ts';
 import { createDefaultBackgroundTimers, type Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
+import { WsTopicDelivery } from './ws-topic-delivery.ts';
 import { HeldSendChain } from '../../websocket/held-send-chain.ts';
 import {
     JsonWebSocketServer,
@@ -305,6 +306,8 @@ export class WsQueueBoxServerService {
     private readonly receiptObserver: WsQueueBoxServerReceiptObserver | undefined;
     private readonly heldSends = new HeldSendChain();
     public readonly outbox: QueueBoxResourceEntryRepository;
+    get topicDelivery(): WsTopicDelivery { return this.liveDelivery.topicDelivery; }
+
     public readonly socket: JsonWebSocketServer;
     public readonly name: string;
     private readonly inboundNamespace: string;
@@ -1159,10 +1162,8 @@ export class WsQueueBoxServerService {
                     reason: 'WS connection is not open before native submission'
                 };
             }
-            const requiresAuthorization = connection.socket.requiresOutboundAuthorization?.(encoded.text) === true;
-            const authorizedWrite = requiresAuthorization
-                ? await connection.socket.authorizeOutbound?.(encoded.text)
-                : undefined;
+            const restriction = this.topicDelivery.restriction(message.route.topicId, connection);
+            const authorizedWrite = restriction ? await restriction(encoded.text) : undefined;
             if (lifecycle.signal.aborted) {
                 return { status: 'cancelled', submissionAttempted: false };
             }
@@ -1170,11 +1171,12 @@ export class WsQueueBoxServerService {
                 return { status: 'expired', submissionAttempted: false };
             }
             if (this.socket.connections.get(prepared.connectionId) !== connection ||
-                (requiresAuthorization && authorizedWrite === undefined) ||
+                (restriction !== undefined && authorizedWrite === undefined) ||
                 !this.isCurrentPreparedRecipient(prepared, message, encoded, authorizedWrite !== undefined)) {
                 return { status: 'no-targets', submissionAttempted: false };
             }
-            this.socket.sendEncoded(prepared.connectionId, encoded, transport, authorizedWrite);
+            if (authorizedWrite) WsTopicDelivery.send(authorizedWrite, prepared.connectionId, transport);
+            else this.socket.sendEncoded(prepared.connectionId, encoded, transport);
             this.recordPreparedRecipientSent(message, encoded.text.length);
             return { status: 'sent', submissionAttempted: true };
         }

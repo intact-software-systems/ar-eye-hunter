@@ -5,7 +5,8 @@ import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-me
 import type { StateScope } from '../../api/state-types.ts';
 import { hasServerPushedViewTopic } from '../../api/views/view-invalidation.ts';
 import { Either } from '../../resilience/Either.ts';
-import type { ConnectionContext, EncodedJsonWebSocketMessage, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
+import { WsTopicDelivery } from './ws-topic-delivery.ts';
+import type { EncodedJsonWebSocketMessage, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
 import { requiresWsQueueBoxServerRecipientScope } from './scope/requires-ws-queue-box-server-recipient-scope.ts';
 import { resolveWsQueueBoxServerProvenScope } from './scope/resolve-ws-queue-box-server-recipient-scope.ts';
 import {
@@ -40,6 +41,12 @@ export namespace WsQueueBoxServerLiveDelivery {
         readonly failureReason: string | null;
     }
 
+    export interface PreparedSend extends WsQueueBoxServerRecipientCopies {
+        readonly generations: ReadonlyMap<string, string | undefined>;
+        readonly encodedByConnectionId: ReadonlyMap<string, EncodedJsonWebSocketMessage>;
+        readonly expiresAtMs: number | undefined;
+    }
+
     export interface SendAttempt {
         readonly sentCount: number;
         readonly failures: readonly WsServerLiveSendFailure[];
@@ -70,7 +77,7 @@ export namespace WsQueueBoxServerLiveDelivery {
         readonly generations: ReadonlyMap<string, string | undefined>;
         /** The send appends each connection's write here, for a caller that reads them; undefined on one that reads none. */
         readonly writes: ConnectionWrite[] | undefined;
-        readonly authorizedWrites?: ReadonlyMap<string, ConnectionContext.AuthorizedWrite>;
+        readonly authorizedWrites?: ReadonlyMap<string, WsTopicDelivery.Write | undefined>;
     }
 
     export interface SendToResolvedPeerInputDto {
@@ -82,6 +89,7 @@ export namespace WsQueueBoxServerLiveDelivery {
 }
 
 export class WsQueueBoxServerLiveDelivery {
+    readonly topicDelivery = new WsTopicDelivery();
     readonly #socket: JsonWebSocketServer;
     readonly #clock: ALOutboundMessageRuntime.Clock;
     readonly #targetResolution: WsQueueBoxServerTargetResolution;
@@ -102,21 +110,20 @@ export class WsQueueBoxServerLiveDelivery {
 
     /** Unicast scope is recipient policy, not proof that a local recipient exists. */
     sendToTargetsWithResult(input: WsServerLiveSendInputDto): WsServerLiveSendResult {
-        return this.sendResolvedTargets(input, (recipients, expiresAtMs) =>
-            this.writeLiveRecipients(input, recipients, expiresAtMs, false)
-        );
+        const prepared = this.prepareLiveSend(input);
+        return 'status' in prepared ? prepared : this.sendPrepared(input, prepared);
     }
 
     async sendToTargetsAfterAuthorization(input: WsServerLiveSendInputDto): Promise<WsServerLiveSendResult> {
-        return await this.sendResolvedTargets(input, (recipients, expiresAtMs) =>
-            this.writeLiveRecipients(input, recipients, expiresAtMs, true)
-        );
+        const prepared = this.prepareLiveSend(input);
+        if ('status' in prepared) return prepared;
+        const writes = this.topicDelivery.has(input.message.route.topicId)
+            ? await this.authorizeLiveRecipients(prepared)
+            : undefined;
+        return this.sendPrepared(input, prepared, writes);
     }
 
-    private sendResolvedTargets<TResult extends WsServerLiveSendResult | Promise<WsServerLiveSendResult>>(
-        input: WsServerLiveSendInputDto,
-        send: (recipients: readonly WsServerResolvedRecipient[], expiresAtMs: number | undefined) => TResult
-    ): WsServerLiveSendResult | TResult {
+    private prepareLiveSend(input: WsServerLiveSendInputDto): WsQueueBoxServerLiveDelivery.PreparedSend | WsServerLiveSendResult {
         const { message } = input;
         if (validateLiveSendAuthority(input).length > 0) {
             return noRecipientResult(message);
@@ -137,68 +144,50 @@ export class WsQueueBoxServerLiveDelivery {
             return noRecipientResult(message);
         }
 
-        return send(recipients, expiresAtMs);
+        const { copies, belowPositionPeerIds } = toWsQueueBoxServerRecipientCopies(message, recipients, input.sentPositions);
+        // Capture the selected connections before encoding or waiting for a room decision.
+        const generations = this.readGenerations(copies.map(copy => copy.recipient));
+        const encoded = this.toEncodedCopies(copies);
+        if (encoded.left !== undefined) return encodingFailureResult(message, recipients, encoded.left);
+        return { copies, belowPositionPeerIds, generations, encodedByConnectionId: encoded.right!, expiresAtMs };
     }
 
-    private writeLiveRecipients(
+    private sendPrepared(
         input: WsServerLiveSendInputDto,
-        recipients: readonly WsServerResolvedRecipient[],
-        expiresAtMs: number | undefined,
-        authorize: false
-    ): WsServerLiveSendResult;
-    private writeLiveRecipients(
-        input: WsServerLiveSendInputDto,
-        recipients: readonly WsServerResolvedRecipient[],
-        expiresAtMs: number | undefined,
-        authorize: true
-    ): WsServerLiveSendResult | Promise<WsServerLiveSendResult>;
-    private writeLiveRecipients(
-        input: WsServerLiveSendInputDto,
-        recipients: readonly WsServerResolvedRecipient[],
-        expiresAtMs: number | undefined,
-        authorize: boolean
-    ): WsServerLiveSendResult | Promise<WsServerLiveSendResult> {
-        const { message, sentPositions } = input;
+        prepared: WsQueueBoxServerLiveDelivery.PreparedSend,
+        authorizedWrites?: ReadonlyMap<string, WsTopicDelivery.Write | undefined>
+    ): WsServerLiveSendResult {
+        const { message } = input;
+        const { encodedByConnectionId, generations, expiresAtMs, belowPositionPeerIds } = prepared;
         const provenScope = resolveWsQueueBoxServerProvenScope(message, input.inboundScope);
-        const { copies, belowPositionPeerIds } = toWsQueueBoxServerRecipientCopies(message, recipients, sentPositions);
-        const sent = copies.map((copy) => copy.recipient);
-        // Read before encoding: a connection replaced while the frame encodes must not receive it.
-        const generations = this.readGenerations(sent);
-        const encoded = this.toEncodedCopies(copies);
-        if (encoded.left !== undefined) {
-            return encodingFailureResult(message, recipients, encoded.left);
+        const sent = prepared.copies.map(copy => copy.recipient);
+        const eligible = this.resolveAcceptingRecipients(message.route.topicId, sent, encodedByConnectionId, authorizedWrites);
+        const sendAttempt = this.sendEncodedToRecipients({
+            encodedByConnectionId,
+            invalidatedSessionId: input.sessionInvalidation?.sessionId,
+            recipients: eligible,
+            expiresAtMs,
+            scope: input.recipientScope ?? provenScope ?? undefined,
+            principalId: input.accountView?.principalId ?? input.recipientPrincipalId,
+            requireAuthenticatedRecipient: input.accountView !== undefined ||
+                input.requireAuthenticatedRecipient === true ||
+                input.recipientScope !== undefined || provenScope !== undefined,
+            generations,
+            writes: undefined,
+            authorizedWrites
+        });
+        this.#deliveryReporting.recordDiagnostics({
+            kind: 'live-send',
+            topicId: message.route.topicId,
+            recipientCount: eligible.length,
+            sentCount: sendAttempt.sentCount,
+            payloadBytes: [...encodedByConnectionId.values()][0]?.text.length ?? 0
+        });
+        const result = { ...toLiveSendResult(message, eligible, sendAttempt), belowPositionPeerIds };
+        if (input.roomSessionGenerations !== undefined) {
+            this.#recipientSelection.closeFailedRoomSnapshotConnections(result.failures, input.roomSessionGenerations);
         }
-        const encodedByConnectionId = encoded.right!;
-        const send = (authorizedWrites?: ReadonlyMap<string, ConnectionContext.AuthorizedWrite>): WsServerLiveSendResult => {
-            const eligible = this.resolveAcceptingRecipients(sent, encodedByConnectionId, authorizedWrites);
-            const sendAttempt = this.sendEncodedToRecipients({
-                encodedByConnectionId,
-                invalidatedSessionId: input.sessionInvalidation?.sessionId,
-                recipients: eligible,
-                expiresAtMs,
-                scope: input.recipientScope ?? provenScope ?? undefined,
-                principalId: input.accountView?.principalId ?? input.recipientPrincipalId,
-                requireAuthenticatedRecipient: input.accountView !== undefined ||
-                    input.requireAuthenticatedRecipient === true ||
-                    input.recipientScope !== undefined || provenScope !== undefined,
-                generations,
-                writes: undefined,
-                authorizedWrites
-            });
-            this.#deliveryReporting.recordDiagnostics({
-                kind: 'live-send',
-                topicId: message.route.topicId,
-                recipientCount: eligible.length,
-                sentCount: sendAttempt.sentCount,
-                payloadBytes: [...encodedByConnectionId.values()][0]?.text.length ?? 0
-            });
-            const result = { ...toLiveSendResult(message, eligible, sendAttempt), belowPositionPeerIds };
-            if (input.roomSessionGenerations !== undefined) {
-                this.#recipientSelection.closeFailedRoomSnapshotConnections(result.failures, input.roomSessionGenerations);
-            }
-            return result;
-        };
-        return authorize ? this.authorizeLiveRecipients(sent, encodedByConnectionId).then(send) : send();
+        return result;
     }
 
     /** Each copy encoded once per distinct entry, by connection; Left: why the first copy that cannot encode fails. */
@@ -222,38 +211,30 @@ export class WsQueueBoxServerLiveDelivery {
     }
 
     private async authorizeLiveRecipients(
-        recipients: readonly WsServerResolvedRecipient[],
-        encodedByConnectionId: ReadonlyMap<string, EncodedJsonWebSocketMessage>
-    ): Promise<ReadonlyMap<string, ConnectionContext.AuthorizedWrite>> {
-        const writes = new Map<string, ConnectionContext.AuthorizedWrite>();
-        await Promise.all(recipients.map(async ({ connectionId }) => {
+        { copies, encodedByConnectionId }: WsQueueBoxServerLiveDelivery.PreparedSend
+    ): Promise<ReadonlyMap<string, WsTopicDelivery.Write | undefined>> {
+        const writes = new Map<string, WsTopicDelivery.Write | undefined>();
+        await Promise.all(copies.map(async ({ message, recipient: { connectionId } }) => {
             const connection = this.#socket.connections.get(connectionId);
-            const text = encodedByConnectionId.get(connectionId)!.text;
-            if (!connection?.socket.requiresOutboundAuthorization?.(text)) return;
-            const write = await connection.socket.authorizeOutbound?.(text);
-            if (write !== undefined) {
-                writes.set(connectionId, this.toCurrentAuthorizedWrite(connection, write));
-            }
+            const authorize = this.topicDelivery.restriction(message.route.topicId, connection);
+            if (!authorize || !connection) return;
+            writes.set(connectionId, await authorize(encodedByConnectionId.get(connectionId)!.text));
         }));
         return writes;
     }
 
-    private toCurrentAuthorizedWrite(
-        connection: ConnectionContext,
-        write: ConnectionContext.AuthorizedWrite
-    ): ConnectionContext.AuthorizedWrite {
-        return evidence => this.#socket.connections.get(connection.id) === connection && connection.isOpen ? write(evidence) : 0;
-    }
-
     private resolveAcceptingRecipients(
+        topic: string,
         recipients: readonly WsServerResolvedRecipient[],
         encodedByConnectionId: ReadonlyMap<string, EncodedJsonWebSocketMessage>,
-        authorizedWrites?: ReadonlyMap<string, ConnectionContext.AuthorizedWrite>
+        authorizedWrites?: ReadonlyMap<string, WsTopicDelivery.Write | undefined>
     ): readonly WsServerResolvedRecipient[] {
         return recipients.filter(({ connectionId }) => {
-            if (authorizedWrites?.has(connectionId)) return true;
-            const socket = this.#socket.connections.get(connectionId)?.socket;
-            return socket?.acceptsOutbound?.(encodedByConnectionId.get(connectionId)!.text) !== false;
+            const connection = this.#socket.connections.get(connectionId);
+            if (!connection) return false;
+            if (authorizedWrites?.has(connectionId)) return authorizedWrites.get(connectionId) !== undefined;
+            if (this.topicDelivery.restriction(topic, connection)) return false;
+            return connection.socket.acceptsOutbound?.(encodedByConnectionId.get(connectionId)!.text) !== false;
         });
     }
 
@@ -306,7 +287,7 @@ export class WsQueueBoxServerLiveDelivery {
         return this.sendEncodedToRecipients({
             encodedByConnectionId,
             invalidatedSessionId: undefined,
-            recipients: this.resolveAcceptingRecipients(recipients, encodedByConnectionId),
+            recipients: this.resolveAcceptingRecipients(message.route.topicId, recipients, encodedByConnectionId),
             expiresAtMs,
             scope: provenScope ?? undefined,
             principalId: undefined,
@@ -348,13 +329,11 @@ export class WsQueueBoxServerLiveDelivery {
             if (expiresAtMs !== undefined && expiresAtMs <= this.#clock.nowMs()) {
                 return { sentCount, failures, expired: true };
             }
-            if (
-                requireAuthenticatedRecipient && (
-                    this.#socket.connections.get(recipient.connectionId)?.generationId !==
-                        generations.get(recipient.connectionId) ||
-                    !this.#recipientSelection.isCurrentAuthorized(recipient, scope, principalId)
-                )
-            ) {
+            if ((requireAuthenticatedRecipient || input.authorizedWrites?.has(recipient.connectionId)) &&
+                this.#socket.connections.get(recipient.connectionId)?.generationId !== generations.get(recipient.connectionId)) {
+                continue;
+            }
+            if (requireAuthenticatedRecipient && !this.#recipientSelection.isCurrentAuthorized(recipient, scope, principalId)) {
                 continue;
             }
             const failure = this.writeRecipient(
@@ -378,7 +357,7 @@ export class WsQueueBoxServerLiveDelivery {
         recipient: WsServerResolvedRecipient,
         encoded: EncodedJsonWebSocketMessage,
         writes: WsQueueBoxServerLiveDelivery.ConnectionWrite[] | undefined,
-        authorizedWrite: ConnectionContext.AuthorizedWrite | undefined
+        authorizedWrite: WsTopicDelivery.Write | undefined
     ): WsServerLiveSendFailure | undefined {
         if (writes === undefined) {
             return this.writeEncoded(recipient, encoded, undefined, authorizedWrite);
@@ -397,11 +376,12 @@ export class WsQueueBoxServerLiveDelivery {
         recipient: WsServerResolvedRecipient,
         encoded: EncodedJsonWebSocketMessage,
         evidence: JsonWebSocketServer.SendEvidence | undefined,
-        authorizedWrite: ConnectionContext.AuthorizedWrite | undefined
+        authorizedWrite: WsTopicDelivery.Write | undefined
     ): WsServerLiveSendFailure | undefined {
         const { connectionId } = recipient;
         try {
-            this.#socket.sendEncoded(connectionId, encoded, evidence, authorizedWrite);
+            if (authorizedWrite) WsTopicDelivery.send(authorizedWrite, connectionId, evidence);
+            else this.#socket.sendEncoded(connectionId, encoded, evidence);
             return undefined;
         }
         catch (error) {

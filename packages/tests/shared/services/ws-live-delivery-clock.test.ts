@@ -40,6 +40,18 @@ interface LiveClockFixture {
     readonly clock: LiveTestClock;
 }
 
+it('omits a denied recipient while delivering the same publication to an eligible recipient', async () => {
+    const fixture = createClockFixture();
+    const service = createClockService(fixture);
+    service.topicDelivery.restrict('app.message', fixture.socket.connections.get('first')!, async () => undefined);
+    const result = await service.sendToTargetsAfterAuthorization({
+        message: createMessage(2000), sentPositions: null, inboundScope: SCOPE
+    });
+    expect(fixture.first.sent).toEqual([]);
+    expect(fixture.second.sent).toHaveLength(1);
+    expect(result.sentCount).toBe(1);
+});
+
 it('uses the service clock for live admission and rechecks message expiry before each recipient', () => {
     const fixture = createClockFixture();
     const service = createClockService(fixture);

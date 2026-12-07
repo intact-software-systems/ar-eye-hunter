@@ -10,6 +10,7 @@ import { InMemoryRallarCrdtLogRepository } from '@shared-server/rallar-system/cr
 import type { RuntimeStateReadBatchSelection, RuntimeStateReadBatchSelector } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
 import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { WsTopicDelivery } from '@shared/services/ws-queue-box-server/ws-topic-delivery.ts';
 import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
@@ -374,7 +375,7 @@ function createAuthentication(): CreateApiV1RouteInstallersInput['authentication
 
 function createRuntime(): ApiV1RouteInstallerRuntime {
     return {
-        wsQBoxServerService: { socket: new JsonWebSocketServer(), sessionViewObservers: new SessionViewObservers() },
+        wsQBoxServerService: { topicDelivery: new WsTopicDelivery(), socket: new JsonWebSocketServer(), sessionViewObservers: new SessionViewObservers() },
         rtcTopologyDelivery: { publisherStreamId: TEST_WS_CONNECTION_HOLDER_ID },
         readiness: Promise.resolve(),
         viewWatches: { mutate: { submit: rejectUnusedOperation } },
