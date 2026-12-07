@@ -10,6 +10,7 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { validateJsonMessageSize } from '@shared/api/json-message-validation.ts';
 import { onGroupStateSnapshotChange } from '@shared/repository/group-state-snapshots-repository.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
+import type { WsTopicDelivery } from '@shared/services/ws-queue-box-server/ws-topic-delivery.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { RoomGuestDeliveryControls } from './room-guest-delivery-controls.ts';
 import { RALLAR_CRDT_ROOM_TOPIC_ID } from '@shared/crdt/crdt-types.ts';
@@ -74,7 +75,7 @@ export class RoomGuestSocket {
         return this.isLive();
     }
 
-    wrap(socket: ConnectionContext.Socket, connectionGenerationId?: string): ConnectionContext.Socket {
+    wrap(socket: ConnectionContext.Socket): ConnectionContext.Socket {
         this.socket = socket;
         this.stopWatching = onGroupStateSnapshotChange((change) => {
             if (!isSameGroupRef(change.groupRef, this.guest.roomRef)) {
@@ -100,8 +101,6 @@ export class RoomGuestSocket {
                 const frame = readFrame(text);
                 return frame !== undefined && frame.route.topicId !== RALLAR_CRDT_ROOM_TOPIC_ID && this.permits(frame, 'outbound');
             },
-            requiresOutboundAuthorization: (text) => readFrame(text)?.route.topicId === RALLAR_CRDT_ROOM_TOPIC_ID,
-            authorizeOutbound: (text) => this.authorizeDocumentWrite(socket, text, connectionGenerationId),
             send: (text) => {
                 const frame = readFrame(text);
                 if (!frame || frame.route.topicId === RALLAR_CRDT_ROOM_TOPIC_ID || !this.permits(frame, 'outbound')) {
@@ -116,13 +115,10 @@ export class RoomGuestSocket {
         };
     }
 
-    private async authorizeDocumentWrite(
-        socket: ConnectionContext.Socket,
-        text: string,
-        connectionGenerationId: string | undefined
-    ): Promise<ConnectionContext.AuthorizedWrite | undefined> {
+    async authorizeDocumentDelivery(text: string, connectionGenerationId: string): Promise<WsTopicDelivery.Write | undefined> {
+        const socket = this.socket;
         const frame = readFrame(text);
-        if (!frame || frame.route.topicId !== RALLAR_CRDT_ROOM_TOPIC_ID || !connectionGenerationId) return undefined;
+        if (!socket || !frame || frame.route.topicId !== RALLAR_CRDT_ROOM_TOPIC_ID) return undefined;
         const revision = this.revision;
         const authority = await this.readRoomPublicationAuthority?.(this.guest.roomRef, frame.route.topicId);
         const snapshot = authority?.snapshot;
@@ -134,7 +130,7 @@ export class RoomGuestSocket {
             !authority.liveSessionGenerations[this.guest.sessionId]?.includes(connectionGenerationId) ||
             !allowsGuestRoomFrame(frame, { direction: 'outbound', guest: this.guest, snapshot, now, policies: this.policies })) return undefined;
         let attempted = false;
-        return (evidence) => {
+        return evidence => {
             const writingAt = this.now();
             if (attempted || this.closed || this.socket !== socket || revision !== this.revision ||
                 socket.readyState !== 1 || presence.expiresAtEpochMs <= writingAt ||

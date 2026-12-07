@@ -1,3 +1,5 @@
+import { RALLAR_CRDT_ROOM_TOPIC_ID } from '@shared/crdt/crdt-types.ts';
+import type { WsTopicDelivery } from '@shared/services/ws-queue-box-server/ws-topic-delivery.ts';
 import type { RoomGuestSocket } from './room-guest-socket.ts';
 import { ConnectionContext, type JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
@@ -17,16 +19,20 @@ export interface JsonWebSocketConnectionIdentity {
 export function createJsonWebSocketEvents(
     socketServer: JsonWebSocketServer,
     identity: JsonWebSocketConnectionIdentity,
-    clock: { readonly serverPeerId: string; readonly nowEpochMs: () => number; readonly guestSocket?: RoomGuestSocket; }
+    clock: { readonly serverPeerId: string; readonly nowEpochMs: () => number; readonly guestSocket?: RoomGuestSocket; readonly topicDelivery?: WsTopicDelivery; }
 ): WSEvents<ConnectionContext.Socket> {
     const guest = clock.guestSocket;
     let connection: ConnectionContext | undefined;
     const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext =>
-        new ConnectionContext({ ...identity, socket: guest?.wrap(toServerSocket(ws), identity.generationId) ?? toServerSocket(ws) });
+        new ConnectionContext({ ...identity, socket: guest?.wrap(toServerSocket(ws)) ?? toServerSocket(ws) });
     return {
         onOpen: (_event, ws) => {
             connection = toConnection(ws);
             if (socketServer.registerConnection(connection)) {
+                if (guest) {
+                    clock.topicDelivery?.restrict(RALLAR_CRDT_ROOM_TOPIC_ID, connection,
+                        text => guest.authorizeDocumentDelivery(text, identity.generationId));
+                }
                 socketServer.dispatchConnectionOpen(connection);
             }
         },

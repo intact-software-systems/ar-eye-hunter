@@ -71,7 +71,7 @@ export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRunti
     readonly groupStateService: ApiV1StateSnapshotRouteRuntime['groupStateService'] &
         Pick<ApiV1Runtime['groupStateService'], 'readCurrentPublicationAuthority'>;
     readonly viewWatches: { readonly mutate: ViewWatchRouteDependencies['mutation']; };
-    readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers'>;
+    readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers' | 'topicDelivery'>;
     readonly rtcTopologyDelivery: Pick<ApiV1Runtime['rtcTopologyDelivery'], 'publisherStreamId'>;
     /** Resolves once the process holds the liveness lease its connects name. */
     readonly readiness: ApiV1Runtime['readiness'];
@@ -350,6 +350,7 @@ function createApiV1WsRouteInstaller<
             holderId: input.runtime.rtcTopologyDelivery.publisherStreamId,
             readiness: input.runtime.readiness,
             socketServer: input.runtime.wsQBoxServerService.socket,
+            topicDelivery: input.runtime.wsQBoxServerService.topicDelivery,
             readGuestRoom: construction.readGuestRoom,
             policies: input.crdtPolicies,
             readRoomPublicationAuthority: (ref, topic) => input.runtime.groupStateService.readCurrentPublicationAuthority(ref, topic),

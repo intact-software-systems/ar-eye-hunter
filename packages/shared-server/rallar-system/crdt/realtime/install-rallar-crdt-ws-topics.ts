@@ -1,4 +1,3 @@
-import { boundRallarCrdtCatchUpResponse } from './bound-rallar-crdt-catch-up-response.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALEventRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 import {
@@ -192,15 +191,14 @@ async function respondToDurableCatchUpRequest(
     const snapshot = input.accepted.envelope.includeSnapshot === false
         ? undefined
         : await repository.readSnapshot(input.accepted.envelope.document);
-    const response = boundRallarCrdtCatchUpResponse({
+    const response: RallarCrdtCatchUpResponseEnvelope = {
         protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
         requestId: input.accepted.envelope.requestId,
         document: input.accepted.envelope.document,
         createdAtEpochMs: Date.now(),
         snapshot,
         page
-    }, input.options.maxSyncBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_SYNC_BYTES);
-    if (!response) return;
+    };
 
     await input.context.proxy.toPeer({
         peerId: input.context.senderId,

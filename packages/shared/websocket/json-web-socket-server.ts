@@ -28,17 +28,10 @@ export namespace ConnectionContext {
      * Bun's status: the bytes written, `-1` when the frame is queued behind backpressure (it is still sent), or `0`
      * when the socket dropped the frame.
      */
-    export interface AuthorizedWrite {
-        (evidence?: JsonWebSocketServer.SendEvidence): number;
-    }
-
     export interface Socket {
         readonly readyState: number;
         /** An audience restriction applied before a native send or a retry is recorded. */
         acceptsOutbound?(text: string): boolean;
-        /** Frames requiring a fresh decision cannot pass the synchronous socket methods. */
-        requiresOutboundAuthorization?(text: string): boolean;
-        authorizeOutbound?(text: string): Promise<AuthorizedWrite | undefined>;
         send(text: string): number;
         close(code?: number, reason?: string): void;
     }
@@ -329,19 +322,11 @@ export class JsonWebSocketServer {
     sendEncoded(
         connectionId: string,
         encoded: EncodedJsonWebSocketMessage,
-        evidence?: JsonWebSocketServer.SendEvidence,
-        authorizedWrite?: ConnectionContext.AuthorizedWrite
+        evidence?: JsonWebSocketServer.SendEvidence
     ): void {
         const ctx = this.connections.get(connectionId);
         if (!ctx || !ctx.isOpen) {
             throw new Error(`JsonWebSocketServer: cannot send; connection not open: ${connectionId}`);
-        }
-
-        if (authorizedWrite !== undefined) {
-            if (authorizedWrite(evidence) === DROPPED_FRAME) {
-                throw new JsonWebSocketDroppedFrameError(connectionId);
-            }
-            return;
         }
 
         // Preserve receiver, method and argument evaluation before stating actual invocation.

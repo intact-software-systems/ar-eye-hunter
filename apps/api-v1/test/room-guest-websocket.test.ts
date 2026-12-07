@@ -362,18 +362,19 @@ test('an invited room document append reply re-reads the binding before the nati
     });
     assert.equal(await receiver.authorizeUpgrade(), true);
     const written: string[] = [];
-    const transport = receiver.wrap({ readyState: 1, send: text => written.push(text), close: () => {} }, generation);
-    const frame = JSON.stringify(newALUnicastMessage({
+    const transport = receiver.wrap({ readyState: 1, send: text => written.push(text), close: () => {} });
+    const message = newALUnicastMessage({
         createdAtEpochMs: 100,
         senderId: ROOM_GUEST_DOCUMENT_PUBLISHER,
         route: { topicId: RALLAR_CRDT_ROOM_TOPIC_ID, resourceId: 'accepted-update', contextId: roomRef.groupId },
         typeId: RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID,
         toPeerId: guest.sessionId,
         resource: { document: { ...roomRef, scope: 'room', roomRef, documentType: 'minutes', documentId: '1' } }
-    }));
+    });
+    const frame = JSON.stringify(message);
     try {
         assert.equal(transport.send(frame), 0, 'the synchronous path must fail closed');
-        const writeCurrent = await transport.authorizeOutbound?.(frame);
+        const writeCurrent = await receiver.authorizeDocumentDelivery(frame, generation);
         assert.ok(writeCurrent);
         const writeEvidence: { nativeCall: 'not-called' | 'invoked' | 'returned' } = { nativeCall: 'not-called' };
         assert.equal(writeCurrent(writeEvidence), 1);
@@ -382,11 +383,11 @@ test('an invited room document append reply re-reads the binding before the nati
         assert.equal(writeCurrent(reusedEvidence), 0, 'authorization is bound to one write');
         assert.equal(reusedEvidence.nativeCall, 'not-called');
         activeClientGeneration = 'replacement-client-generation';
-        assert.equal(await transport.authorizeOutbound?.(frame), undefined);
+        assert.equal(await receiver.authorizeDocumentDelivery(frame, generation), undefined);
         activeClientGeneration = generation;
         // An update committed on another process need not emit a local snapshot notification before its outbox arrives.
         durable = { ...snapshot, group: { ...snapshot.group, metadata: { roomDocumentGeneration: 2 } } };
-        assert.equal(await transport.authorizeOutbound?.(frame), undefined);
+        assert.equal(await receiver.authorizeDocumentDelivery(frame, generation), undefined);
         assert.equal(written.length, 1);
     }
     finally {

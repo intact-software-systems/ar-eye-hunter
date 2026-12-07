@@ -20,6 +20,7 @@ import type { ExpectedConnectionHolds } from '@shared/websocket/expected-connect
 import type { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import type { Context, Hono } from 'hono';
 import type { WSEvents } from 'hono/ws';
+import type { WsTopicDelivery } from '@shared/services/ws-queue-box-server/ws-topic-delivery.ts';
 import { createJsonWebSocketEvents } from '../runtime/create-json-web-socket-events.ts';
 import { RoomGuestSocket } from '../runtime/room-guest-socket.ts';
 import {
@@ -39,6 +40,7 @@ export interface RegisterWsRoutesInput {
     /** Resolves once this process holds its liveness lease; no connect names it as holder before then. */
     readonly readiness: Promise<void>;
     readonly socketServer: JsonWebSocketServer;
+    readonly topicDelivery?: WsTopicDelivery;
     readonly appClientInboxService: Pick<
         AppClientInboxService,
         'writeAuthorisedWsClientConnect' | 'enqueueAuthorisedWsClientDisconnect'
@@ -237,6 +239,7 @@ async function registerAuthorisedWebSocket(
             createJsonWebSocketEvents(input.socketServer, { id: connect.expected.id, ...connect.generation }, {
                 serverPeerId: input.serverPeerId,
                 nowEpochMs: input.nowEpochMs,
+                topicDelivery: input.topicDelivery,
                 guestSocket
             })
         );
