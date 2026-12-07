@@ -16,18 +16,19 @@ export namespace RoomCheckpoint {
     }
 }
 
-function assertCheckpointValue(value: unknown): void {
-    requireRecord(value, 'Room checkpoint value');
+function assertCheckpointValue(checkpoint: Record<string, unknown>): void {
+    const value = requireRecord(checkpoint.value, 'Room checkpoint value');
     assertValidRallarJsonPayload(value, { path: 'checkpoint.value' });
 }
 
-export function assertRoomCheckpointSave(value: unknown): asserts value is RoomCheckpoint.Save {
+export function assertOptionalRoomCheckpointSave(value: unknown): asserts value is RoomCheckpoint.Save | undefined {
+    if (value === undefined) return;
     const save = requireRecord(value, 'Room checkpoint save');
     requireExactKeys(save, ['expectedDirectorEpoch', 'expectedRevision', 'value'], 'Room checkpoint save');
     requirePositiveInteger(save.expectedDirectorEpoch, 'Room director epoch');
     requireEpoch(save.expectedRevision, 'Room checkpoint revision');
     if (save.expectedRevision === Number.MAX_SAFE_INTEGER) throw new TypeError('Room checkpoint revision exhausted.');
-    assertCheckpointValue(save.value);
+    assertCheckpointValue(save);
 }
 
 export function validatedRoomCheckpointFields(group: object): readonly string[] {
@@ -35,6 +36,6 @@ export function validatedRoomCheckpointFields(group: object): readonly string[] 
     const saved = requireRecord(group.checkpoint, 'Room checkpoint');
     requireExactKeys(saved, ['revision', 'value'], 'Room checkpoint');
     requirePositiveInteger(saved.revision, 'Room checkpoint revision');
-    assertCheckpointValue(saved.value);
+    assertCheckpointValue(saved);
     return ['checkpoint'];
 }
