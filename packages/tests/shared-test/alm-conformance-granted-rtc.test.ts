@@ -569,8 +569,8 @@ describe('the granted rtc cells', () => {
     it('keeps the held publication and its successor alive for the receiver’s repair window', () => {
         const { sender, receiver } = toGrantedRtcScenario('granted-rtc-ordered-relay');
         const receive = toNestedRecipeCommands(receiver).find((command) => command.commandId?.endsWith('-received-p2'));
-        if (receive?.kind !== 'wait') {
-            throw new Error('Missing wait for the repaired publication');
+        if (receive?.kind !== 'wait' || receive.timeoutMs === undefined) {
+            throw new Error('Missing repair wait or its deadline');
         }
 
         for (const index of [2, 3]) {
