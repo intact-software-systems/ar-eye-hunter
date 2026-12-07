@@ -319,6 +319,7 @@ function toTrustedMetadata(
     return {
         senderId: context.senderId,
         sessionId: context.senderId,
+        connectionGenerationId: context.connectionGenerationId,
         claimedActorId: typeof actorId === 'string' ? actorId : undefined,
         claimedSessionId: typeof sessionId === 'string' ? sessionId : message.raw.id.sessionId,
         receivedAtEpochMs: message.receivedAtEpochMs,

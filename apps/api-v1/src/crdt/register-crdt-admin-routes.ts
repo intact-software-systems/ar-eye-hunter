@@ -9,7 +9,9 @@ import {
     type RallarCrdtCatchUpResponseEnvelope,
     type RallarCrdtDocumentRef
 } from '@shared/crdt/mod.ts';
-import { isDropworksDrawingDocument } from '@shared/crdt/dropworks-drawing.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import { roomGuestDocumentPolicy } from '@shared/crdt/room-guest-document.ts';
+import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { toApiMutationFailureResponse } from '../routes/api-mutation-route-failure.ts';
@@ -51,6 +53,7 @@ export interface CrdtAdminRouteDependencies {
     ) => boolean | Promise<boolean>;
     readonly requireApiAdminSession: (context: Context) => Promise<IssuedAuthSession>;
     readonly requireApiUserSession: (context: Context) => Promise<IssuedAuthSession>;
+    readonly policies?: readonly RallarCrdtDocumentTypePolicy[];
     readonly authorizeCatchUp?: (
         input: RallarCrdtCatchUpAuthorizationInput
     ) => Promise<RallarCrdtCatchUpAuthorizationDecision>;
@@ -249,8 +252,8 @@ async function requireCrdtCatchUpAuthorization(
     session: AuthSession | undefined,
     dependencies: CrdtAdminRouteDependencies
 ): Promise<void> {
-    if (session?.guestRoom && (!dependencies.authorizeCatchUp || !isDropworksDrawingDocument(document, session.guestRoom))) {
-        throw forbidden('Guest access requires a drawing in the invited room.');
+    if (session?.guestRoom && (!dependencies.authorizeCatchUp || !document.roomRef || !isSameGroupRef(document.roomRef, session.guestRoom) || !roomGuestDocumentPolicy(document, dependencies.policies ?? []))) {
+        throw forbidden('Guest access requires a configured document in the invited room.');
     }
     if (!session || !dependencies.authorizeCatchUp) {
         return;

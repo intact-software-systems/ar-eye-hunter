@@ -324,20 +324,20 @@ test('room labels alone do not authorize a withdrawn unicast recipient or a prin
     assert.equal(allowsGuestRoomFrame(principal, { direction: 'inbound', guest, snapshot, now: 3 }), false);
 });
 
-test('a drawing append reply re-reads the binding before the native write on another process', async () => {
+test('an invited room document append reply re-reads the binding before the native write on another process', async () => {
     const { newALUnicastMessage } = await import('@shared/al-contracts/al-contract.ts');
-    const { DRAWING_APPEND_PUBLISHER } = await import('@shared/crdt/dropworks-drawing.ts');
+    const { ROOM_GUEST_DOCUMENT_PUBLISHER } = await import('@shared/crdt/room-guest-document.ts');
     const { RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID, RALLAR_CRDT_ROOM_TOPIC_ID } = await import('@shared/crdt/mod.ts');
     const { configureGroupStateSnapshotRepository } = await import('@shared/repository/group-state-snapshots-repository.ts');
     const { RoomGuestSocket } = await import('../src/runtime/room-guest-socket.ts');
     configureGroupStateSnapshotRepository({ ttlMs: 10_000 });
-    const roomRef = { ...TEST_GROUP_SCOPE, applicationId: 'dropworks', groupId: 'workshop' };
+    const roomRef = { ...TEST_GROUP_SCOPE, applicationId: 'conference', groupId: 'workshop' };
     const guest = { roomRef, clientId: 'guest', sessionId: 'guest-session' };
     const room = createGroupStateRouteSnapshotWithMember(roomRef.groupId, guest.clientId, 'active');
     const generation = 'connected-guest-generation';
     const snapshot: GroupSnapshot = {
         ...room,
-        group: { ...room.group, ...roomRef, metadata: { dropworksDrawingAttempt: 1 } },
+        group: { ...room.group, ...roomRef, temporaryPlayerRoom: true, metadata: { roomDocumentGeneration: 1 } },
         members: room.members.map(member => ({
             ...member, ...roomRef, guestLease: { admittedAtEpochMs: 1, expiresAtEpochMs: 10_000 }
         })),
@@ -351,6 +351,7 @@ test('a drawing append reply re-reads the binding before the native write on ano
     let durable = snapshot;
     let activeClientGeneration = generation;
     const receiver = new RoomGuestSocket({
+        policies: [{ documentType: 'minutes', scope: 'room', rollout: 'production', roomGuestAccess: 'owner' }],
         guest,
         readSnapshot: async () => durable,
         readRoomPublicationAuthority: async () => ({
@@ -364,11 +365,11 @@ test('a drawing append reply re-reads the binding before the native write on ano
     const transport = receiver.wrap({ readyState: 1, send: text => written.push(text), close: () => {} }, generation);
     const frame = JSON.stringify(newALUnicastMessage({
         createdAtEpochMs: 100,
-        senderId: DRAWING_APPEND_PUBLISHER,
+        senderId: ROOM_GUEST_DOCUMENT_PUBLISHER,
         route: { topicId: RALLAR_CRDT_ROOM_TOPIC_ID, resourceId: 'accepted-update', contextId: roomRef.groupId },
         typeId: RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID,
         toPeerId: guest.sessionId,
-        resource: { document: { ...roomRef, scope: 'room', roomRef, documentType: 'dropworks-drawing-v1', documentId: 'workshop.1' } }
+        resource: { document: { ...roomRef, scope: 'room', roomRef, documentType: 'minutes', documentId: '1' } }
     }));
     try {
         assert.equal(transport.send(frame), 0, 'the synchronous path must fail closed');
@@ -384,7 +385,7 @@ test('a drawing append reply re-reads the binding before the native write on ano
         assert.equal(await transport.authorizeOutbound?.(frame), undefined);
         activeClientGeneration = generation;
         // An update committed on another process need not emit a local snapshot notification before its outbox arrives.
-        durable = { ...snapshot, group: { ...snapshot.group, metadata: { dropworksDrawingAttempt: 2 } } };
+        durable = { ...snapshot, group: { ...snapshot.group, metadata: { roomDocumentGeneration: 2 } } };
         assert.equal(await transport.authorizeOutbound?.(frame), undefined);
         assert.equal(written.length, 1);
     }

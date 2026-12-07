@@ -275,37 +275,49 @@ test('room spectators may read CRDT but fresh mutation authority refuses their w
     assert.equal((await write(roomCommand, session)).allowed, false);
 });
 
-test('current drawing authority confines guest reads, mutations and publication to the bound attempt and live leases', async () => {
-    const roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
-    const document = { ...roomRef, roomRef, scope: 'room' as const, documentId: 'workshop.3', documentType: 'dropworks-drawing-v1' };
-    const group = { ...roomRef, status: 'active' as const, ownerPrincipalId: 'owner', metadata: { dropworksDrawingAttempt: 3 } };
+test('current room document authority confines guest reads, mutations and publication to the bound generation and live leases', async () => {
+    const roomRef = { applicationId: 'conference', workspaceId: 'default', groupId: 'workshop' };
+    const document = { ...roomRef, roomRef, scope: 'room' as const, documentId: '3', documentType: 'minutes' };
+    const group = { ...roomRef, temporaryPlayerRoom: true as const, status: 'active' as const, ownerPrincipalId: 'owner', metadata: { roomDocumentGeneration: 3 } };
     const members = [
         { principalId: 'owner', status: 'active' as const, role: 'owner' as const },
         ...['alice', 'expired'].map(principalId => ({ principalId, status: 'active' as const, role: 'member' as const,
             guestLease: { admittedAtEpochMs: 0, expiresAtEpochMs: principalId === 'alice' ? NOW + 1 : NOW } }))
     ];
-    const dependencies = { readGroupSnapshot: async () => ({ group, members, activeSessions: members.map(member => ({
-        principalId: member.principalId, sessionId: member.principalId, status: 'active' as const, expiresAtEpochMs: NOW + 100
-    })) }), readClientSnapshot: async () => undefined, nowEpochMs: () => NOW };
+    let activeGeneration = 'current';
+    const dependencies = { policies: [
+        { documentType: 'minutes', scope: 'room', rollout: 'production', roomGuestAccess: 'owner' },
+        { documentType: 'notes', scope: 'room', rollout: 'production', roomGuestAccess: 'contributor' }
+    ] as const, readGroupSnapshot: async () => ({ group, members, activeSessions: members.map(member => ({
+        principalId: member.principalId, sessionId: member.principalId, status: 'active' as const, expiresAtEpochMs: NOW + 100, connectionGenerationId: 'current'
+    })) }), readClientSnapshot: async (ref: { principalId: string }) => ({
+        principal: { ...roomRef, ...ref, status: 'active' as const }, activeSessions: [{ sessionId: ref.principalId,
+            generationId: activeGeneration, clientInstanceId: 'instance', expiresAtEpochMs: NOW + 100, status: 'active' as const }]
+    }), nowEpochMs: () => NOW };
     const authorizeRead = createApiCrdtDocumentAccessAuthorizer(dependencies);
     const reader = { actorPrincipalId: 'alice', sessionId: 'alice' };
     assert.deepEqual((await authorizeRead({ ...reader, document })).publicationAuthority?.admittedAudience, ['alice', 'owner']);
-    for (const other of [{ ...document, documentType: 'checklist' }, { ...document, documentId: 'workshop.2' },
+    for (const other of [{ ...document, documentType: 'checklist' }, { ...document, documentId: '2' },
         { ...document, roomRef: { ...roomRef, workspaceId: 'remote' } }]) {
         assert.equal((await authorizeRead({ ...reader, document: other })).allowed, false);
     }
     assert.equal((await authorizeRead({ actorPrincipalId: 'expired', sessionId: 'expired', document })).allowed, false);
-    const command = await appendCommand({ now: NOW, commandId: 'ink', updateId: 'ink' });
+    const command = await appendCommand({ now: NOW, commandId: 'edit', updateId: 'edit' });
     if (command.operation !== 'append') throw new Error('Expected an append');
     const append = command;
     const authorize = createApiCrdtDocumentAuthorizer(dependencies);
-    async function permitted(principalId: string, kind: string) {
-        return (await authorize({ ...append, document, actor: { ...append.actor, principalId, sessionId: principalId },
-            responseAudience: { ...append.responseAudience, contextId: 'workshop', senderSessionId: principalId },
-            update: { ...append.update, document, payload: { kind: 'batch', operations: [
-                { kind: 'map.set', path: ['events'], key: 'key', value: { kind, attempt: 3, expectedSequence: 2 } }
-            ] } } }, { clientId: principalId, username: principalId, sessionId: principalId, expiresAtEpochMs: NOW + 10 })).allowed;
+    async function permitted(principalId: string, target = document) {
+        return (await authorize({ ...append, document: target, actor: { ...append.actor, principalId, sessionId: principalId, connectionGenerationId: 'current' },
+            responseAudience: { ...append.responseAudience, contextId: 'workshop', senderSessionId: principalId } },
+            { clientId: principalId, username: principalId, sessionId: principalId, expiresAtEpochMs: NOW + 10 })).allowed;
     }
-    assert.equal(await permitted('alice', 'freeze'), false);
-    assert.equal(await permitted('owner', 'freeze'), true);
+    const notes = { ...document, documentType: 'notes', documentId: '[3,"alice"]' };
+    assert.equal(await permitted('alice'), false);
+    assert.equal(await permitted('owner'), true);
+    assert.equal(await permitted('alice', notes), true);
+    assert.equal(await permitted('owner', notes), false);
+    assert.equal((await authorizeRead({ actorPrincipalId: 'owner', sessionId: 'owner', document: notes })).allowed, true);
+    activeGeneration = 'replacement';
+    assert.equal(await permitted('alice', notes), false);
+    assert.equal((await authorizeRead({ ...reader, document })).allowed, false);
 });

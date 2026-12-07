@@ -226,7 +226,7 @@ export class WsQueueBoxServerSocketIngress {
             return toCapacityDecision(refusal, current.value.socketFacts);
         }
         return {
-            result: await this.admitAuthorizedMessage(current.value),
+            result: await this.admitAuthorizedMessage(current.value, candidate.origin.connection.generationId),
             socketFacts: current.value.socketFacts,
             currentnessRejection: undefined,
             roomNackReason: undefined
@@ -234,12 +234,14 @@ export class WsQueueBoxServerSocketIngress {
     }
 
     private async admitAuthorizedMessage(
-        input: WsQueueBoxServerInboundAuthority.AuthorizedMessage
+        input: WsQueueBoxServerInboundAuthority.AuthorizedMessage,
+        connectionGenerationId: string
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
         const { message, fromPeerId, authorization, proof } = input;
         const admitted = await this.#inboundRuntime.admitIncomingMessage(message, {
             kind: 'ws-client',
             peerId: fromPeerId,
+            connectionGenerationId,
             authenticatedScope: { applicationId: proof.scope.applicationId, workspaceId: proof.scope.workspaceId },
             ...(authorization.roomAudience === undefined
                 ? {}

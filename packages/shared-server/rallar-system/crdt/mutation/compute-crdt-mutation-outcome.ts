@@ -1,4 +1,3 @@
-import { toExclusivePrefixEnd } from '../../../runtime-state/postgres/runtime-state-sql-values.ts';
 import type {
     RallarCrdtAppendRejected,
     RallarCrdtAppendResult,
@@ -117,7 +116,7 @@ export function computeCrdtAcceptedAppendOutcome(
             update: command.update,
             append,
             snapshot: null,
-            outboxEntries: toAppendOutbox({ publisherId: read.projection?.selection.publisherId, command, response: appendResult, serviceId, traceId, fanout: true }),
+            outboxEntries: toAppendOutbox({ guestRoomDocument: read.appendGuard !== undefined, command, response: appendResult, serviceId, traceId, fanout: true }),
             result
         }),
         outcome: 'write',
@@ -159,7 +158,7 @@ export function computeCrdtReplayOutcome(
             update: command.update,
             append,
             snapshot: null,
-            outboxEntries: toAppendOutbox({ publisherId: read.projection?.selection.publisherId, command, response: appendResult, serviceId, traceId, fanout: false }),
+            outboxEntries: toAppendOutbox({ guestRoomDocument: read.appendGuard !== undefined, command, response: appendResult, serviceId, traceId, fanout: false }),
             result
         }),
         outcome: 'replay'
@@ -187,7 +186,7 @@ export function computeCrdtRejectedOutcome(
             read.authorized &&
             !code.startsWith('authorization-') &&
             !code.startsWith('authentication-')
-        ? toAppendOutbox({ publisherId: read.projection?.selection.publisherId, command, response: result.appendResult, serviceId, traceId, fanout: false })
+        ? toAppendOutbox({ guestRoomDocument: read.appendGuard !== undefined, command, response: result.appendResult, serviceId, traceId, fanout: false })
         : [];
     return {
         ...createCrdtMutationComputedBase({
@@ -227,8 +226,6 @@ export function computeCrdtAcceptedAdministrationOutcome(
             outboxEntries: auditEvent ? [toCrdtAuditOutbox({ event: auditEvent, command, serviceId, traceId })] : [],
             result
         }),
-        ...((command.operation === 'erase' || (command.operation === 'lifecycle' && command.lifecycle === 'destroyed')) &&
-            { projectionErase: appendProjectionErasure(command.documentKey) }),
         outcome: 'write',
         ...computeCrdtMutationWrites({
             read,
@@ -376,9 +373,4 @@ function toCrdtAppendRejection(
     return isAppendRejectionRetryable(rejectionCode)
         ? { ...rejection, code: rejectionCode, retryable: true }
         : { ...rejection, code: rejectionCode, retryable: false };
-}
-
-function appendProjectionErasure(documentKey: string) {
-    const claimStart = JSON.stringify([documentKey]).slice(0, -1) + ',';
-    return { documentKey, claimStart, claimEnd: toExclusivePrefixEnd(claimStart) };
 }

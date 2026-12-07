@@ -12,8 +12,8 @@ async function postGuestRequest(origin: string, path: string, body: object): Pro
     });
 }
 
-export async function proveTemporaryRoomCreation(first: string, second: string): Promise<void> {
-    const scope = '/api/state/apps/grumpy-town/workspaces/' + crypto.randomUUID();
+export async function proveTemporaryRoomCreation(first: string, second: string, applicationId: string): Promise<void> {
+    const scope = '/api/state/apps/' + applicationId + '/workspaces/' + crypto.randomUUID();
     const path = toApiMutationRequestPath(scope + '/temporary-rooms', crypto.randomUUID());
     const invitationSecret = randomBytes(32).toString('hex');
     const body = {

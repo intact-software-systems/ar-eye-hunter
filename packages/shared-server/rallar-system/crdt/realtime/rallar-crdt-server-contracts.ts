@@ -33,6 +33,7 @@ export type RallarCrdtServerTopicScope = 'room' | 'app';
 export interface RallarCrdtServerTrustedMetadata {
     readonly senderId: string;
     readonly sessionId: string;
+    readonly connectionGenerationId?: string;
     readonly claimedActorId?: string;
     readonly claimedSessionId?: string;
     readonly receivedAtEpochMs: number;

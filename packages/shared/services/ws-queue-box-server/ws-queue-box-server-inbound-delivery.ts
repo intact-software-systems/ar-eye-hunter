@@ -144,7 +144,7 @@ export class WsQueueBoxServerInboundDelivery {
         source: ALInboundMessageRuntime.Source
     ): Promise<void | 'completed' | 'retry'> {
         const message = decodePersistedALMessage(entry.resource);
-        const authority = await this.#authority.readCurrentDispatchAuthority(message);
+        const authority = await this.#authority.readCurrentDispatchAuthority(message, source);
         if (typeof authority === 'string') {
             return authority;
         }
@@ -180,7 +180,7 @@ export class WsQueueBoxServerInboundDelivery {
         input: ALInboundMessageRuntime.ForwardMessageInputDto
     ): Promise<void | 'completed' | 'retry'> {
         const { msg: message, fromPeerId, plan, source } = input;
-        const authority = await this.#authority.readCurrentDispatchAuthority(message);
+        const authority = await this.#authority.readCurrentDispatchAuthority(message, source);
         if (typeof authority === 'string') {
             return authority;
         }

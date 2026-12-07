@@ -13,6 +13,7 @@ export function createCrdtWsMutationIngress(
                 deliveryId: accepted.raw.id.msgId,
                 traceId: accepted.raw.id.traceId,
                 trustedSessionId: trusted.sessionId,
+                connectionGenerationId: trusted.connectionGenerationId,
                 responseAudience: {
                     kind: accepted.envelope.document.scope === 'room'
                         ? 'room'

@@ -15,7 +15,6 @@ export function validateCrdtMutation(
             command: input.command,
             read: input.read,
             serviceId: input.serviceId,
-            appendPolicy: input.appendPolicy,
             traceId: input.traceId
         });
     }

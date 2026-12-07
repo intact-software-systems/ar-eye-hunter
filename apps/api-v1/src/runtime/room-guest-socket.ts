@@ -1,3 +1,4 @@
+import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { GroupPublicationAuthority } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { resolveRoomGuestSeat, type RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -33,6 +34,7 @@ export namespace RoomGuestSocket {
     export interface Input {
         readonly guest: RoomGuestRequest;
         readonly readSnapshot: (room: GroupRef) => Promise<GroupSnapshot | undefined>;
+        readonly policies?: readonly RallarCrdtDocumentTypePolicy[];
         readonly readRoomPublicationAuthority?: (room: GroupRef, topicId: string) => Promise<GroupPublicationAuthority | undefined>;
         readonly now: () => number;
         readonly serverPeerId: string;
@@ -54,12 +56,14 @@ export class RoomGuestSocket {
     private readonly controls: RoomGuestDeliveryControls;
     private readonly guest: RoomGuestRequest;
     private readonly readSnapshot: RoomGuestSocket.Input['readSnapshot'];
+    private readonly policies: RoomGuestSocket.Input['policies'];
     private readonly readRoomPublicationAuthority: RoomGuestSocket.Input['readRoomPublicationAuthority'];
     private readonly now: () => number;
 
-    constructor({ guest, readSnapshot, readRoomPublicationAuthority, now, serverPeerId }: RoomGuestSocket.Input) {
+    constructor({ guest, policies, readSnapshot, readRoomPublicationAuthority, now, serverPeerId }: RoomGuestSocket.Input) {
         this.controls = new RoomGuestDeliveryControls(serverPeerId, guest.sessionId);
         this.guest = guest;
+        this.policies = policies;
         this.readSnapshot = readSnapshot;
         this.readRoomPublicationAuthority = readRoomPublicationAuthority;
         this.now = now;
@@ -97,7 +101,7 @@ export class RoomGuestSocket {
                 return frame !== undefined && frame.route.topicId !== RALLAR_CRDT_ROOM_TOPIC_ID && this.permits(frame, 'outbound');
             },
             requiresOutboundAuthorization: (text) => readFrame(text)?.route.topicId === RALLAR_CRDT_ROOM_TOPIC_ID,
-            authorizeOutbound: (text) => this.authorizeDrawingWrite(socket, text, connectionGenerationId),
+            authorizeOutbound: (text) => this.authorizeDocumentWrite(socket, text, connectionGenerationId),
             send: (text) => {
                 const frame = readFrame(text);
                 if (!frame || frame.route.topicId === RALLAR_CRDT_ROOM_TOPIC_ID || !this.permits(frame, 'outbound')) {
@@ -112,7 +116,7 @@ export class RoomGuestSocket {
         };
     }
 
-    private async authorizeDrawingWrite(
+    private async authorizeDocumentWrite(
         socket: ConnectionContext.Socket,
         text: string,
         connectionGenerationId: string | undefined
@@ -128,7 +132,7 @@ export class RoomGuestSocket {
             session.connectionGenerationId === connectionGenerationId && session.expiresAtEpochMs > now);
         if (this.closed || this.socket !== socket || revision !== this.revision || !snapshot || !presence ||
             !authority.liveSessionGenerations[this.guest.sessionId]?.includes(connectionGenerationId) ||
-            !allowsGuestRoomFrame(frame, { direction: 'outbound', guest: this.guest, snapshot, now })) return undefined;
+            !allowsGuestRoomFrame(frame, { direction: 'outbound', guest: this.guest, snapshot, now, policies: this.policies })) return undefined;
         let attempted = false;
         return (evidence) => {
             const writingAt = this.now();
@@ -180,6 +184,7 @@ export class RoomGuestSocket {
             return allowsGuestRoomFrame(frame, {
                 direction,
                 guest: this.guest,
+                policies: this.policies,
                 snapshot: this.snapshot,
                 now: this.now()
             });

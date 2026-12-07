@@ -1,5 +1,5 @@
-import { drawingAppendGuard } from './drawing-append-guard.ts';
-import { allowsDrawingAccess, hasCurrentDrawingSeat, type DrawingAccess } from './drawing-document-access.ts';
+import { roomDocumentAppendGuard } from './room-document-append-guard.ts';
+import { roomGuestDocumentMatches, roomGuestDocumentPolicy, roomGuestDocumentId } from '@shared/crdt/room-guest-document.ts';
 import type {
     ClientPrincipalRef,
     ClientPrincipalStatus,
@@ -13,10 +13,9 @@ import type {
     CrdtMutationPublicationAuthority,
     CrdtMutationResponseAudience
 } from '@shared-server/rallar-system/crdt/mutation/crdt-mutation-contracts.ts';
-import { type DrawingState, drawingEvent, DROPWORKS_DRAWING_TYPE } from '@shared/crdt/dropworks-drawing.ts';
 import type { RoomGuestLease } from '@shared/api/room-guests/invitation.ts';
 import type { Group, GroupMemberStatus, GroupPresenceSession, GroupRef, GroupRole } from '@shared/api/group-types.ts';
-import type { RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
+import type { RallarCrdtDocumentRef, RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 
 import { type ClientStateSnapshotReadThroughCache } from '@shared-server/rallar-system/client-state/snapshot/client-state-snapshot-read-through-cache.ts';
 import {
@@ -45,7 +44,7 @@ export interface ApiCrdtGroupAuthorizationSession {
 }
 
 export interface ApiCrdtGroupAuthorizationSnapshot {
-    readonly group: GroupRef & Partial<Pick<Group, 'metadata' | 'ownerPrincipalId' | 'status' | 'expiresAtEpochMs'>>;
+    readonly group: GroupRef & Partial<Pick<Group, 'temporaryPlayerRoom' | 'metadata' | 'ownerPrincipalId' | 'status' | 'expiresAtEpochMs'>>;
     readonly members: readonly ApiCrdtGroupAuthorizationMember[];
     readonly activeSessions: readonly ApiCrdtGroupAuthorizationSession[];
 }
@@ -58,6 +57,8 @@ export interface ApiCrdtClientAuthorizationPrincipal {
 }
 
 export interface ApiCrdtClientAuthorizationSession {
+    readonly generationId?: string;
+    readonly clientInstanceId?: string;
     readonly sessionId: string;
     readonly status: ClientSessionStatus;
     readonly expiresAtEpochMs: number;
@@ -69,7 +70,7 @@ export interface ApiCrdtClientAuthorizationSnapshot {
 }
 
 export interface ApiCrdtDocumentAuthorizerDependencies {
-    readonly readClosedDrawing?: (room: GroupRef, attempt: number) => Promise<DrawingState | null>;
+    readonly policies?: readonly RallarCrdtDocumentTypePolicy[];
     readonly readGroupSnapshot: (
         ref: GroupRef
     ) => Promise<ApiCrdtGroupAuthorizationSnapshot | null | undefined>;
@@ -87,6 +88,8 @@ interface AuthorizeCurrentClientDocumentInput {
 }
 
 export interface AuthorizeCrdtDocumentAccessInput {
+    readonly connectionGenerationId?: string;
+    readonly access?: 'read' | 'write';
     readonly document: RallarCrdtDocumentRef;
     readonly actorPrincipalId: string;
     readonly sessionId: string;
@@ -110,8 +113,9 @@ export function createApiCrdtDocumentAuthorizer(
             return await authorizeRoomDocument(dependencies, {
                 document: command.document,
                 actorPrincipalId: command.actor.principalId,
-                sessionId: session.sessionId
-            }, { kind: 'write', event: command.operation === 'append' ? drawingEvent(command.update)?.value : undefined });
+                sessionId: session.sessionId,
+                connectionGenerationId: command.actor.connectionGenerationId
+            }, command.operation === 'append' ? 'write' : 'admin');
         }
         return await authorizeDocumentAccess({
             document: command.document,
@@ -129,7 +133,7 @@ export function createApiCrdtDocumentAccessAuthorizer(
     return async (input) => {
         const { document, actorPrincipalId, sessionId } = input;
         if (document.scope === 'room') {
-            return await authorizeRoomDocument(dependencies, input, { kind: 'read' });
+            return await authorizeRoomDocument(dependencies, input, input.access ?? 'read');
         }
         if (document.scope !== 'app' && document.scope !== 'principal') return denied();
         if (document.scope === 'principal' && document.principalId !== actorPrincipalId) return denied();
@@ -142,7 +146,7 @@ export function createApiCrdtDocumentAccessAuthorizer(
 async function authorizeRoomDocument(
     dependencies: ApiCrdtDocumentAuthorizerDependencies,
     input: AuthorizeCrdtDocumentAccessInput,
-    access: DrawingAccess
+    access: 'read' | 'write' | 'admin'
 ): Promise<CrdtMutationAuthorityDecision> {
     const roomRef = input.document.roomRef;
     if (!roomRef) {
@@ -167,24 +171,42 @@ async function authorizeRoomDocument(
         candidate.status === 'active'
     );
     const sessionIsCurrent = activeSession !== undefined && isGroupSnapshotSessionLive(activeSession, nowEpochMs);
-    if (member === undefined || !sessionIsCurrent || (access.kind === 'write' && member.role === 'spectator')) {
+    if (member === undefined || !sessionIsCurrent || (access !== 'read' && member.role === 'spectator')) {
         return denied();
     }
-    const drawing = input.document.documentType === DROPWORKS_DRAWING_TYPE;
-    if ((member.guestLease || drawing) &&
-        !await allowsDrawingAccess({ snapshot, access, member, input, nowEpochMs, readClosedDrawing: dependencies.readClosedDrawing })) {
-        return denied();
-    }
+    const policy = roomGuestDocumentPolicy(input.document, dependencies.policies ?? []);
+    const group = snapshot.group;
+    const storedGeneration = group.metadata?.roomDocumentGeneration;
+    const generation = typeof storedGeneration === 'number' ? storedGeneration : undefined;
+    if (member.guestLease && !policy) return denied();
+    if (policy && (!group.temporaryPlayerRoom || group.status !== 'active' ||
+        (group.expiresAtEpochMs != null && group.expiresAtEpochMs <= nowEpochMs) ||
+        !hasCurrentRoomSeat(member, input.sessionId, nowEpochMs) ||
+        !roomGuestDocumentMatches({ document: input.document, room: roomRef, generation, access: policy }) || access === 'admin')) return denied();
+    if (policy && access === 'write' && (policy === 'owner'
+        ? member.principalId !== group.ownerPrincipalId
+        : input.document.documentId !== roomGuestDocumentId(Number(generation), member.principalId))) return denied();
     const authorized = allowed({
-        recipientScope: { applicationId: snapshot.group.applicationId, workspaceId: snapshot.group.workspaceId },
-        admittedAudience: toAdmittedRoomAudience(snapshot, nowEpochMs, drawing)
+        recipientScope: { applicationId: group.applicationId, workspaceId: group.workspaceId },
+        admittedAudience: toAdmittedRoomAudience(snapshot, nowEpochMs, !!policy)
     });
-    if (!drawing || access.kind !== 'write') return authorized;
-    const reserved = access.event?.kind === 'reserve' ? access.event.sessionId : undefined;
-    return { ...authorized, appendGuard: drawingAppendGuard({
-        snapshot, room: roomRef, actorSessionId: input.sessionId,
-        reserveSessionId: typeof reserved === 'string' ? reserved : undefined, nowEpochMs
-    }) };
+    if (!policy) return authorized;
+    const expectedGeneration = activeSession.connectionGenerationId;
+    if (!expectedGeneration || (access === 'write' && !input.connectionGenerationId) ||
+        (input.connectionGenerationId !== undefined && input.connectionGenerationId !== expectedGeneration)) return denied();
+    const client = await dependencies.readClientSnapshot({ applicationId: group.applicationId, workspaceId: group.workspaceId,
+        principalId: member.principalId });
+    if (!client || client.principal.status !== 'active' || client.principal.applicationId !== group.applicationId ||
+        client.principal.workspaceId !== group.workspaceId || client.principal.principalId !== member.principalId) return denied();
+    const checkedAt = dependencies.nowEpochMs();
+    if (!isGroupSnapshotSessionLive(activeSession, checkedAt) || !hasCurrentRoomSeat(member, input.sessionId, checkedAt) ||
+        (group.expiresAtEpochMs != null && group.expiresAtEpochMs <= checkedAt)) return denied();
+    const clientSession = client.activeSessions.find(candidate => candidate.sessionId === input.sessionId &&
+        candidate.generationId === expectedGeneration && isClientSnapshotSessionLive(candidate, checkedAt));
+    if (!clientSession?.clientInstanceId) return denied();
+    return access === 'write' ? { ...authorized,
+        appendGuard: roomDocumentAppendGuard({ group, member, session: activeSession, clientInstanceId: clientSession.clientInstanceId, clientExpiresAtEpochMs: clientSession.expiresAtEpochMs })
+    } : authorized;
 }
 
 async function authorizeCurrentClientDocument(
@@ -228,14 +250,14 @@ async function authorizeCurrentClientDocument(
         : denied();
 }
 
-function toAdmittedRoomAudience(snapshot: ApiCrdtGroupAuthorizationSnapshot, nowEpochMs: number, drawing: boolean): readonly string[] {
+function toAdmittedRoomAudience(snapshot: ApiCrdtGroupAuthorizationSnapshot, nowEpochMs: number, guestAccess: boolean): readonly string[] {
     return [
         ...new Set(
             snapshot.activeSessions
                 .filter((candidate) =>
                     isGroupSnapshotSessionLive(candidate, nowEpochMs) && snapshot.members.some(member =>
                         member.principalId === candidate.principalId && member.status === 'active' &&
-                        (!member.guestLease || (drawing && hasCurrentDrawingSeat(member, candidate.sessionId, nowEpochMs))))
+                        (!member.guestLease || (guestAccess && hasCurrentRoomSeat(member, candidate.sessionId, nowEpochMs))))
                 )
                 .map((candidate) => candidate.sessionId)
         )
@@ -272,4 +294,11 @@ function allowed(publicationAuthority: CrdtMutationPublicationAuthority): CrdtMu
 
 function denied(): CrdtMutationAuthorityDecision {
     return { allowed: false, code: 'authorization-scope-denied', publicationAuthority: null };
+}
+
+function hasCurrentRoomSeat(member: ApiCrdtGroupAuthorizationMember, sessionId: string, now: number): boolean {
+    const lease = member.guestLease;
+    return !lease || (lease.admittedAtEpochMs <= now && now < lease.expiresAtEpochMs &&
+        (lease.bookingSessionId === undefined || lease.bookingSessionId === sessionId) &&
+        (lease.courtSessionId === undefined || lease.courtSessionId === sessionId));
 }

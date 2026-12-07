@@ -535,7 +535,6 @@ export interface GroupMutationIdempotencyRecord {
 }
 
 export interface GroupMutationRead {
-    readonly documentBinding?: Readonly<{ metadataKey: string; previousClosed: boolean }>;
     readonly standbyLobbySeats?: StandbyLobbySeatsRead;
     readonly standbySwitch?: import('../schedule/standby/read-standby-switch.ts').StandbySwitchRead;
     readonly guestTransportRows?: readonly RuntimeStateEntryValue<PersistedAuthSession>[];

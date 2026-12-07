@@ -1,4 +1,5 @@
-import { isDropworksDrawingDocument } from '@shared/crdt/dropworks-drawing.ts';
+import { roomGuestDocumentPolicy } from '@shared/crdt/room-guest-document.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { createApiCrdtDocumentAccessAuthorizer } from '../crdt/create-api-crdt-document-authorizer.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { RallarServerApplicationSystemInstallers } from '@shared-server/rallar-server/rallar-server-application.ts';
@@ -97,19 +98,21 @@ function installApiV1SystemTopics(
         enqueueMutation: (enqueue) => runtime.rtcRttInboxService.enqueue(enqueue)
     });
     const authorizeDocumentAccess = createApiCrdtDocumentAccessAuthorizer({
+        policies: input.crdtPolicies,
         readGroupSnapshot: ref => runtime.groupsRepository.readSnapshot(ref),
         readClientSnapshot: ref => runtime.clientsRepository.readSnapshot(ref),
         nowEpochMs: input.nowEpochMs
     });
     installRallarCrdtWsTopics(ws, {
         authorizeDocument: async ({ document, kind, trusted }) => {
-            if (!isDropworksDrawingDocument(document)) return true;
+            if (!roomGuestDocumentPolicy(document, input.crdtPolicies)) return true;
             if (kind !== 'update' && kind !== 'catch-up-request') return false;
             const session = await runtime.authSessionRepository.findBySessionId(trusted.sessionId);
             if (!session || session.expiresAtEpochMs <= input.nowEpochMs() ||
-                (session.guestRoom && !isDropworksDrawingDocument(document, session.guestRoom))) return false;
+                (session.guestRoom && (!document.roomRef || !isSameGroupRef(document.roomRef, session.guestRoom)))) return false;
             return (await authorizeDocumentAccess({
-                document, actorPrincipalId: session.username, sessionId: session.sessionId
+                document, actorPrincipalId: session.username, sessionId: session.sessionId,
+                connectionGenerationId: trusted.connectionGenerationId, access: kind === 'update' ? 'write' : 'read'
             })).allowed;
         },
         logRepository: input.crdtLogRepository,

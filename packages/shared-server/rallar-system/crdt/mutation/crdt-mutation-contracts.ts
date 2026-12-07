@@ -1,4 +1,3 @@
-import type { CrdtAppendPolicy, CrdtAppendProjectionRead, CrdtAppendProjectionWrite } from './crdt-append-policy.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type {
     RallarCrdtAppendResult,
@@ -33,6 +32,7 @@ export interface CrdtMutationActor {
     readonly actorId: string;
     readonly principalId: string;
     readonly sessionId: string;
+    readonly connectionGenerationId?: string;
     readonly serverId: string;
 }
 
@@ -127,7 +127,6 @@ export interface CrdtAppendAuthorityGuard {
 }
 
 export interface CrdtMutationRead {
-    readonly projection?: CrdtAppendProjectionRead;
     readonly appendGuard?: CrdtAppendAuthorityGuard;
     readonly document: RallarCrdtDocumentMetadata | null;
     readonly existingUpdate: RallarCrdtUpdateEnvelope | null;
@@ -235,8 +234,6 @@ interface CrdtMutationComputedBase {
 }
 
 export interface CrdtMutationComputedWrite extends CrdtMutationComputedBase {
-    readonly projectionWrite?: CrdtAppendProjectionWrite;
-    readonly projectionErase?: Readonly<{ documentKey: string; claimStart: string; claimEnd: string }>;
     readonly outcome: 'write';
     readonly document: RallarCrdtDocumentMetadata;
     readonly documentWrite: CrdtDocumentWrite;
@@ -258,7 +255,6 @@ export type CrdtMutationComputed =
     | CrdtMutationComputedRejected;
 
 export interface ValidateCrdtMutationInput extends CrdtMutationAttemptFacts {
-    readonly appendPolicy?: CrdtAppendPolicy;
     readonly serviceId: string;
     readonly computed: CrdtMutationComputed;
 }

@@ -134,10 +134,9 @@ export function computeUpdate(
     const audit = auditStamp(command, facts, command.input.actorPrincipalId ?? undefined);
     const current = stored.value;
     let next = computeUpdatedGroup(command, current, audit);
-    const metadataKey = read.documentBinding?.metadataKey;
-    if (metadataKey && read.actorMember?.guestLease?.temporaryManager &&
-        command.input.metadata && Number.isSafeInteger(command.input.metadata[metadataKey])) {
-        next = { ...next, metadata: { ...current.metadata, [metadataKey]: command.input.metadata[metadataKey] } };
+    if (current.temporaryPlayerRoom && read.actorMember?.guestLease?.temporaryManager &&
+        command.input.metadata && Number.isSafeInteger(command.input.metadata.roomDocumentGeneration)) {
+        next = { ...next, metadata: { ...current.metadata, roomDocumentGeneration: command.input.metadata.roomDocumentGeneration } };
     }
     if (next.guestInvitation && (next.kind !== 'room' || next.status !== 'active')) {
         const { guestInvitation: _closedInvitation, ...closedGroup } = next;
@@ -372,13 +371,13 @@ function toUpdateAuthorityDenial(
         };
     }
     const group = read.group?.value;
-    const binding = read.documentBinding;
-    if (group && binding && command.input.metadata != null) {
-        const previous = group.metadata[binding.metadataKey];
-        const next = command.input.metadata[binding.metadataKey];
+
+    if (group?.temporaryPlayerRoom && command.input.metadata != null) {
+        const previous = group.metadata.roomDocumentGeneration;
+        const next = command.input.metadata.roomDocumentGeneration;
         if (previous !== next && (actor.principalId !== group.ownerPrincipalId ||
-            (previous !== undefined && binding.previousClosed !== true) || !Number.isSafeInteger(next) || next !== (typeof previous === 'number' ? previous + 1 : 1))) {
-            return { allowed: false, code: 'forbidden-role', message: 'Only the owner can advance a closed document binding.' };
+            !Number.isSafeInteger(next) || typeof next !== 'number' || next <= (typeof previous === 'number' ? previous : 0))) {
+            return { allowed: false, code: 'forbidden-role', message: 'Only the owner can advance the room document generation.' };
         }
     }
     return null;

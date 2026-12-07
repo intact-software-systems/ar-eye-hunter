@@ -80,6 +80,7 @@ export namespace RallarServerWsRouter {
     /** A message to authorize: a client's send carries the audience it was admitted to and its authenticated scope. */
     export interface IngressAuthorizationInput {
         readonly message: ALMessage;
+        readonly connectionGenerationId?: string;
         readonly groupRecipientPeerIds: readonly string[] | undefined;
         readonly inboundScope: StateScope | null | undefined;
         /** The member a resend's sender is judged as (D1); undefined for every first hand-on. */
@@ -183,7 +184,7 @@ export class RallarServerWsRouter {
         }
         this.service.authorizeInboundMessagesWith({
             sendNacks: this.sendNacks,
-            authorize: async (message) => await this.authorizeBeforeAdmission(message)
+            authorize: (message, connectionGenerationId) => this.authorizeBeforeAdmission(message, connectionGenerationId)
         });
         this.service.onLiveResendDueDo(async (resend) =>
             await republishRallarServerWsLiveCopy({
@@ -339,7 +340,7 @@ export class RallarServerWsRouter {
         };
     }
 
-    private async authorizeBeforeAdmission(message: ALMessage): Promise<WsServerInboundAuthorization> {
+    private async authorizeBeforeAdmission(message: ALMessage, connectionGenerationId?: string): Promise<WsServerInboundAuthorization> {
         if (isMiddlewareOwnedMessage(message)) {
             return message.proof === undefined ? { authorized: true } : {
                 authorized: false,
@@ -351,6 +352,7 @@ export class RallarServerWsRouter {
         }
         const admitted = await this.readAuthorizedIngress({
             message,
+            connectionGenerationId,
             groupRecipientPeerIds: undefined,
             inboundScope: undefined,
             resendSenderPrincipalId: undefined
@@ -387,7 +389,7 @@ export class RallarServerWsRouter {
             return Either.ofLeft(decoded.left);
         }
         const ingress = decoded.right!;
-        const context = this.toMessageContext(ingress.definition, message, inboundScope);
+        const context = this.toMessageContext(ingress.definition, message, inboundScope, input.connectionGenerationId);
         const authorization = await authorizeRallarServerWsIngress({
             message,
             definition: ingress.definition,
@@ -564,7 +566,8 @@ export class RallarServerWsRouter {
     private toMessageContext(
         definition: RallarServerWsTopicDefinition<JsonWireValue> | undefined,
         message: ALMessage,
-        inboundScope?: StateScope | null
+        inboundScope: StateScope | null | undefined,
+        connectionGenerationId: string | undefined
     ): RallarServerWsMessageContext {
         return {
             service: this.service,
@@ -575,6 +578,7 @@ export class RallarServerWsRouter {
             roomRef: readRallarServerWsRoomRef(message),
             senderId: message.id.senderId,
             authenticatedScope: inboundScope ?? undefined,
+            connectionGenerationId,
             proxy: this.toMessageProxy({
                 fanout: resolveRallarServerWsTopicFanout(definition, this.defaultFanout),
                 inboundScope,
@@ -717,6 +721,7 @@ function toRoutedIngressInput(
     const client = source?.kind === 'ws-client' ? source : undefined;
     return {
         message,
+        connectionGenerationId: client?.connectionGenerationId,
         groupRecipientPeerIds: client?.groupRecipientPeerIds,
         inboundScope: client?.authenticatedScope,
         resendSenderPrincipalId: undefined

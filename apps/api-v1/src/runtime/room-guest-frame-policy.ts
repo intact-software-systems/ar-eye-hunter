@@ -1,5 +1,6 @@
 import { decodeJsonWireText, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
-import { DRAWING_APPEND_PUBLISHER, drawingDocumentMatches } from '@shared/crdt/dropworks-drawing.ts';
+import { ROOM_GUEST_DOCUMENT_PUBLISHER, roomGuestDocumentMatches, roomGuestDocumentPolicy, roomGuestDocumentId } from '@shared/crdt/room-guest-document.ts';
+import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import { isRallarCrdtDocumentRef, RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID, RALLAR_CRDT_UPDATE_TYPE_ID } from '@shared/crdt/mod.ts';
 import { resolveRoomGuestSeat, type RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import { type ALMessage, readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
@@ -16,6 +17,7 @@ const middlewareTopics = new Set<string>(Object.values(AppTopics));
 const crdtTopics = new Set<string>([RALLAR_CRDT_APP_TOPIC_ID, RALLAR_CRDT_ROOM_TOPIC_ID]);
 
 export interface GuestRoomFrameContext {
+    readonly policies?: readonly RallarCrdtDocumentTypePolicy[];
     readonly direction: 'inbound' | 'outbound';
     readonly guest: RoomGuestRequest;
     readonly snapshot: GroupSnapshot;
@@ -33,7 +35,7 @@ export function allowsGuestRoomFrame(message: ALMessage, context: GuestRoomFrame
         const peerId = inbound ? signal.toId : signal.fromId;
         return isLiveRoomPeer(snapshot, peerId, now);
     }
-    if (topic === RALLAR_CRDT_ROOM_TOPIC_ID) return allowsGuestDrawingFrame(message, context);
+    if (topic === RALLAR_CRDT_ROOM_TOPIC_ID) return allowsGuestDocumentFrame(message, context);
     if (message.payload.typeId.startsWith('rallar.crdt.')) return false;
     if (crdtTopics.has(topic) || crdtTopics.has(message.payload.typeId)) return false;
     if (inbound && middlewareTopics.has(message.payload.typeId)) return false;
@@ -55,21 +57,26 @@ function isLiveRoomPeer(snapshot: GroupSnapshot, sessionId: string, now: number)
     return member?.status === 'active' && (!member.guestLease || roomGuestAccessMode(snapshot.group, member, now) !== 'expired');
 }
 
-function allowsGuestDrawingFrame(message: ALMessage, context: GuestRoomFrameContext): boolean {
+function allowsGuestDocumentFrame(message: ALMessage, context: GuestRoomFrameContext): boolean {
     const { snapshot, guest, direction, now } = context;
-    if (resolveRoomGuestSeat(guest, snapshot, now) !== 'room') return false;
+    if (!snapshot.group.temporaryPlayerRoom || resolveRoomGuestSeat(guest, snapshot, now) !== 'room') return false;
     let payload: JsonWireValue;
-    try { payload = decodeJsonWireText(message.payload.resource, 'Guest drawing frame'); }
+    try { payload = decodeJsonWireText(message.payload.resource, 'Guest document frame'); }
     catch { return false; }
-    if (!payload || typeof payload !== 'object' || !('document' in payload) || !isRallarCrdtDocumentRef(payload.document) ||
-        !drawingDocumentMatches(payload.document, guest.roomRef, snapshot.group.metadata.dropworksDrawingAttempt)) return false;
+    if (!payload || typeof payload !== 'object' || !('document' in payload) || !isRallarCrdtDocumentRef(payload.document)) return false;
+    const document = payload.document;
+    const generation = snapshot.group.metadata.roomDocumentGeneration;
+    const policy = roomGuestDocumentPolicy(document, context.policies ?? []);
+    if (typeof generation !== 'number' || !roomGuestDocumentMatches({ document, room: guest.roomRef, generation, access: policy })) return false;
     const target = readALTargetGroupRef(message);
     const sameRoom = target !== undefined && isSameGroupRef(target, guest.roomRef);
     const type = message.payload.typeId;
     if (direction === 'inbound') {
-        return sameRoom && type === RALLAR_CRDT_UPDATE_TYPE_ID;
+        const writer = policy === 'owner' ? guest.clientId === snapshot.group.ownerPrincipalId :
+            document.documentId === roomGuestDocumentId(generation, guest.clientId);
+        return writer && sameRoom && type === RALLAR_CRDT_UPDATE_TYPE_ID;
     }
     const reply = message.targets?.mode === 'unicast' && message.targets.toPeerId === guest.sessionId;
-    if (message.id.senderId !== DRAWING_APPEND_PUBLISHER) return false;
+    if (message.id.senderId !== ROOM_GUEST_DOCUMENT_PUBLISHER) return false;
     return type === RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID ? reply : type === RALLAR_CRDT_UPDATE_TYPE_ID && sameRoom;
 }

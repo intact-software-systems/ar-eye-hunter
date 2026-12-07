@@ -2,6 +2,7 @@ import type { RallarCrdtQuotaPolicy, RallarCrdtRetentionPolicy } from './crdt-du
 import type { RallarCrdtDocumentTypePolicy, RallarCrdtFeatureFlags } from './crdt-hardening.ts';
 
 const POLICY_KEYS = new Set([
+    'roomGuestAccess',
     'applicationId',
     'workspaceId',
     'scope',
@@ -77,7 +78,13 @@ export function decodeRallarCrdtDocumentTypePolicy(
         throw new TypeError('policy.scope is invalid');
     }
 
+    const roomGuestAccess = policy.roomGuestAccess;
+    if (roomGuestAccess !== undefined && (scope !== 'room' || documentType === '*' ||
+        (roomGuestAccess !== 'owner' && roomGuestAccess !== 'contributor'))) {
+        throw new TypeError('roomGuestAccess requires an exact room document type and owner or contributor permission');
+    }
     return {
+        ...(roomGuestAccess === undefined ? {} : { roomGuestAccess }),
         documentType,
         rollout: rollout as RallarCrdtDocumentTypePolicy['rollout'],
         ...(applicationId === undefined ? {} : { applicationId }),

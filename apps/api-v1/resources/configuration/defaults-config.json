@@ -72,7 +72,7 @@
     "guestTransferWindowMsByApplication": {},
     "guestBookingByApplication": { "ar-eye-hunter": true, "rallar-server": true },
     "guestEventPoliciesByApplication": { "pickup-event": {} },
-    "temporaryRoomPoliciesByApplication": { "grumpy-town": {}, "dropworks": {} },
+    "temporaryRoomPoliciesByApplication": { "grumpy-town": {} },
     "defaultMaxMembers": 256,
     "currentSnapshotCacheMaxEntries": 512,
     "admission": {
@@ -154,14 +154,6 @@
   },
   "crdt": {
     "documentTypePolicies": [
-      {
-        "applicationId": "dropworks",
-        "scope": "room",
-        "documentType": "dropworks-drawing-v1",
-        "rollout": "production",
-        "flags": { "rtc": false, "peerCatchUp": false },
-        "quota": { "maxUpdateCount": 2048, "maxUpdateBytes": 65536 }
-      },
       {
         "documentType": "*",
         "rollout": "disabled"

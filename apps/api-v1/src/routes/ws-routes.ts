@@ -44,6 +44,7 @@ export interface RegisterWsRoutesInput {
         'writeAuthorisedWsClientConnect' | 'enqueueAuthorisedWsClientDisconnect'
     >;
     readonly readGuestRoom?: (ref: GroupRef) => Promise<GroupSnapshot | undefined>;
+    readonly policies?: RoomGuestSocket.Input['policies'];
     readonly readRoomPublicationAuthority?: RoomGuestSocket.Input['readRoomPublicationAuthority'];
     readonly readWsConnectTicket: (ticketDigest: string) => Promise<PersistedWebSocketTicket | undefined>;
     readonly readWsConnectSession: (sessionId: string) => Promise<PersistedAuthSession | undefined>;
@@ -133,6 +134,7 @@ async function authorizeGuestSocket(
         guest: { roomRef: room, clientId: session.clientId, sessionId: session.sessionId },
         readSnapshot: input.readGuestRoom,
         readRoomPublicationAuthority: input.readRoomPublicationAuthority,
+        policies: input.policies,
         now: input.nowEpochMs,
         serverPeerId: input.serverPeerId
     });

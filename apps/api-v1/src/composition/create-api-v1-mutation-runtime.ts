@@ -1,4 +1,3 @@
-import { readClosedDrawing } from '../crdt/read-closed-drawing.ts';
 import { Temporal } from '@js-temporal/polyfill';
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
 import { decodeRoomOwnedAppDataBindings, RoomOwnedAppData } from '@shared-server/app-data/room-owned-app-data.ts';
@@ -295,10 +294,6 @@ function createMutationGroupStateService(
             serviceId: input.serviceId,
             finishedRetentionMs: input.appInboxFinishedRetentionMs,
             timing: input.timing,
-            documentBinding: {
-                applicationId: 'dropworks', metadataKey: 'dropworksDrawingAttempt',
-                isClosed: async (group, generation) => await readClosedDrawing(resources.runtimeStateRepository, group, generation) !== null
-            },
             readPlannedLayoutRow: async (ref) => {
                 const planned = await plannedSnapshotRepository.findSnapshotEntry(ref);
                 return planned
@@ -392,7 +387,7 @@ function createApiV1MutationInboxFactories(
     const currentAuthority = {
         readSession: (sessionId: string) => resources.authSessionRepository.findBySessionId(sessionId),
         authorizeDocument: createApiCrdtDocumentAuthorizer({
-            readClosedDrawing: (room, attempt) => readClosedDrawing(resources.runtimeStateRepository, room, attempt),
+            policies: input.crdtPolicies,
             readGroupSnapshot: (ref) => resources.groupsRepository.readSnapshot(ref),
             readClientSnapshot: (ref) => resources.clientsRepository.readSnapshot(ref),
             nowEpochMs: input.nowEpochMs

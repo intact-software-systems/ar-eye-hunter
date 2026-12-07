@@ -88,6 +88,7 @@ export interface RallarCrdtFeatureFlags {
 }
 
 export interface RallarCrdtDocumentTypePolicy {
+    readonly roomGuestAccess?: 'owner' | 'contributor';
     readonly applicationId?: string;
     readonly workspaceId?: string;
     readonly scope?: RallarCrdtDocumentScope | 'any';

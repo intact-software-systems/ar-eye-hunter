@@ -7,14 +7,13 @@ import { GroupMutationAuthorizationError } from '../../group-mutation-authority.
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 
 interface GuestPermissionInput {
-    readonly bindingKey?: string;
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
     readonly session: PersistedAuthSession | undefined;
     readonly now: number;
 }
 
-export function assertGroupGuestPermission({ command, read, session, now, bindingKey }: GuestPermissionInput): void {
+export function assertGroupGuestPermission({ command, read, session, now }: GuestPermissionInput): void {
     if (!session?.guestRoom) {
         return;
     }
@@ -68,12 +67,12 @@ export function assertGroupGuestPermission({ command, read, session, now, bindin
             }
             break;
         case 'updateGroup':
-            if (temporaryManager && bindingKey &&
-                command.input.metadata && Number.isSafeInteger(command.input.metadata[bindingKey]) &&
+            if (temporaryManager &&
+                command.input.metadata && Number.isSafeInteger(command.input.metadata.roomDocumentGeneration) &&
                 Object.entries(command.input).every(([key, value]) =>
                     value == null || key === 'metadata' || key === 'actorPrincipalId' || key === 'actorSessionId') &&
                 Object.entries(command.input.metadata).every(([key, value]) =>
-                    key === bindingKey || jsonEquals(value, read.group?.value.metadata[key]))) return;
+                    key === 'roomDocumentGeneration' || jsonEquals(value, read.group?.value.metadata[key]))) return;
             if (temporaryManager && command.input.guestInvitationVerifier !== undefined) return;
             if (
                 mode === 'finish-round' && closesGuestPlayOccurrence(command.input.roomClock) &&

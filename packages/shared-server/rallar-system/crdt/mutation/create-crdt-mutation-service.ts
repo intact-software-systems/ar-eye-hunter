@@ -1,4 +1,3 @@
-import type { CrdtAppendPolicy } from './crdt-append-policy.ts';
 import { computeCrdtMutation } from './compute-crdt-mutation.ts';
 import { decodeCrdtMutationCommand } from './crdt-mutation-command-codec.ts';
 import type {
@@ -21,7 +20,6 @@ export interface CrdtMutationService {
 }
 
 export interface CrdtMutationServiceDependencies {
-    readonly appendPolicy?: CrdtAppendPolicy;
     readonly repository: CrdtMutationRepository;
     readonly serviceId: string;
 }
@@ -33,11 +31,10 @@ export function createCrdtMutationService(
         read: async (command: CrdtMutationCommand) =>
             await dependencies.repository.readMutation(decodeCrdtMutationCommand(command)),
         compute: ({ command, read, traceId }: CrdtMutationAttemptFacts) =>
-            computeCrdtMutation({ command, read, traceId, appendPolicy: dependencies.appendPolicy, serviceId: dependencies.serviceId }),
+            computeCrdtMutation({ command, read, traceId, serviceId: dependencies.serviceId }),
         validate: (input) =>
             validateCrdtMutation({
                 ...input,
-                appendPolicy: dependencies.appendPolicy,
                 serviceId: dependencies.serviceId
             })
     };
