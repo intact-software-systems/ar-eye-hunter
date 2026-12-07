@@ -125,8 +125,11 @@ Director writes use `document.applyLocal(payload, { expectedDirectorEpoch })` wi
 appointment epoch. The server checks the epoch and director session again at commit.
 
 The positive integer `roomDocumentGeneration` in room metadata identifies the
-accessible documents. An appointed director can advance it with
-`rooms.advanceDocumentGeneration(room, { expectedDirectorEpoch, expectedGeneration, checkpoint })`. Owner and director document IDs use the decimal generation, and a contributor
+accessible documents. In a room with managed succession, the owner enrolls the room while holding the director appointment. Use
+`rooms.advanceDocumentGeneration(room, { expectedDirectorEpoch, expectedGeneration, checkpoint })`.
+The operation increments the generation by one and stores up to 16 KiB of application JSON in
+`roomDocumentCheckpoint`. Later player-directors can advance it in the same way. The command
+retains the existing room owner and all other room settings. Owner and director document IDs use the decimal generation, and a contributor
 document ID is the JSON encoding of `[generation, principalId]` without
 whitespace. Use `roomGuestDocumentId(generation, principalId?)` for both.
 Guest-bearing HTTP catch-up and WebSocket updates use the current room, seat
