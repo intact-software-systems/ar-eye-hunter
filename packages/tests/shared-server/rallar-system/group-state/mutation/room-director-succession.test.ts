@@ -16,8 +16,7 @@ interface TestCourt {
     metadata(): Promise<ApiJsonObject>;
 }
 
-async function createCourt(): Promise<TestCourt> {
-    const database = new GroupBarrierRepository();
+async function createCourt(database = new GroupBarrierRepository()): Promise<TestCourt> {
     const base = Date.now();
     database.nowEpochMs = () => base;
     await seedOpenGroup(database, 'court');
@@ -112,6 +111,34 @@ it('a new director can continue a saved room checkpoint after the first director
     await expect(save(player, 2, 0, ['outdated'], 'stale-save')).rejects.toMatchObject({ status: 409 });
     const next = await save(player, 2, 1, ['bridge', 'ball'], 'next-save');
     expect(next.result?.snapshot.group.checkpoint).toEqual({ revision: 2, value: { strokes: ['bridge', 'ball'] } });
+});
+
+it('commits only one of two simultaneous checkpoint saves based on the same revision', async () => {
+    const database = new GroupBarrierRepository();
+    const { writer, writerAt, owner, snapshot } = await createCourt(database);
+    await writer.appointDirector(SCOPE, 'court', {
+        ...owner, requestId: 'appoint-writer', succession: {
+            operation: 'appoint', expectedDirectorEpoch: 0,
+            targetPrincipalId: owner.actorPrincipalId, targetSessionId: owner.actorSessionId
+        }
+    });
+
+    database.armGroupReadBarrier(2);
+    const proposals = ['bridge', 'lever'];
+    const save = (drawing: string) => writerAt(2010).updateGroup(SCOPE, 'court', {
+        ...owner, requestId: 'save-' + drawing,
+        roomCheckpoint: { expectedDirectorEpoch: 1, expectedRevision: 0, value: { drawing } }
+    });
+    const results = await Promise.allSettled(proposals.map(save));
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(result => result.status === 'rejected')?.reason)
+        .toMatchObject({ code: 'runtime-state-write-conflict' });
+
+    // A service call delivers one attempt. Re-deliver the losing request with the same identity.
+    const loser = proposals[results.findIndex(result => result.status === 'rejected')];
+    await expect(save(loser)).rejects.toMatchObject({ status: 409, code: 'room-checkpoint-revision-conflict' });
+    const winner = proposals[results.findIndex(result => result.status === 'fulfilled')];
+    expect((await snapshot()).group.checkpoint).toEqual({ revision: 1, value: { drawing: winner } });
 });
 
 it('admits a specifically appointed spectator and refuses a session from another account', async () => {

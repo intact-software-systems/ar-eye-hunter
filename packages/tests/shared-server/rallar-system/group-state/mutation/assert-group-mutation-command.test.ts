@@ -207,3 +207,28 @@ describe('group mutation command validation', () => {
         ).toThrow(/^Group presence publicationKey is invalid: \$\.publicJwk\.d/);
     });
 });
+
+describe('room checkpoint save commands', () => {
+    const save = { expectedDirectorEpoch: 1, expectedRevision: 0, value: {} };
+    const update = createMutationCommand();
+    function validateCheckpointSave(roomCheckpoint: object | null): void {
+        assertGroupMutationCommand({ ...update, input: { ...update.input, displayName: null, roomCheckpoint } });
+    }
+
+    it('accepts a checkpoint save with revision zero for the first write', () => {
+        expect(() => validateCheckpointSave(save)).not.toThrow();
+    });
+
+    it.each([
+        ['null', null],
+        ['missing revision', { expectedDirectorEpoch: 1, value: {} }],
+        ['unknown field', { ...save, revision: 1 }],
+        ['array value', { ...save, value: [] }],
+        ['zero director epoch', { ...save, expectedDirectorEpoch: 0 }],
+        ['negative revision', { ...save, expectedRevision: -1 }],
+        ['fractional revision', { ...save, expectedRevision: 0.5 }],
+        ['exhausted revision', { ...save, expectedRevision: Number.MAX_SAFE_INTEGER }]
+    ] as const)('rejects a checkpoint save with %s', (_name, invalid) => {
+        expect(() => validateCheckpointSave(invalid)).toThrow();
+    });
+});
