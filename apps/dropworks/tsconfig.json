@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "lib": ["ES2024", "DOM"],
+    "types": ["node", "emscripten"]
+  },
+  "include": ["src/**/*.ts", "tests/**/*.test.ts"]
+}

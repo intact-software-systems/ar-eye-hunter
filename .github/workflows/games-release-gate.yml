@@ -98,7 +98,7 @@ jobs:
 
       - name: Run Dropworks workshop browser tests
         if: ${{ matrix.lane == 'dropworks' }}
-        run: npx playwright test --config apps/harbor-master/playwright.config.js --workers=1
+        run: npx playwright test --config apps/dropworks/playwright.config.js --workers=1
 
       - name: Run AR Eye room entry browser tests
         if: ${{ matrix.lane == 'ar-eye' }}
@@ -265,6 +265,6 @@ jobs:
           path: |
             apps/ar-eye-hunter-v1/test-results
             apps/relic-hunters-v1/test-results
-            tmp/harbor-master-playwright
+            tmp/dropworks-playwright
           if-no-files-found: warn
           retention-days: 7

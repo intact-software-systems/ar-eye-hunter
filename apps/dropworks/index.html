@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f2e7">
+    <title>Dropworks</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./src/dropworks.css">
+</head>
+<body>
+    <main>
+        <header><span class="brand"><span class="brand-mark" aria-hidden="true">∿</span> Dropworks</span><div class="challenge-controls"><button id="surprise" type="button">Surprise me</button><label class="board-picker">Challenge <select id="challenge"><option value="drawbridge">Raise the Drawbridge</option><option value="train">Night Train</option><option value="breakfast">Breakfast Shift</option><option value="pottery">Pottery Shop</option></select></label></div></header>
+        <section class="heading"><div><h1>Raise the Drawbridge</h1><p>Lift the drawbridge and let the tug reach the red buoy.</p></div><button id="hint" aria-expanded="false" aria-controls="hint-text">Need a hint?</button></section>
+        <p id="hint-text" hidden>Draw a crooked weight above the short arm, left of the brass pivot. More ink makes it heavier. A loop drawn around the small peg can hang from it.</p>
+        <div id="play-area">
+            <div class="play-view">
+                <section class="board" id="board" aria-label="Drawbridge puzzle">
+                    <div class="backdrop"></div><div class="paper"></div>
+                    <canvas id="scene" aria-hidden="true"></canvas>
+                    <canvas id="drawing" aria-label="Draw shapes on the board with a mouse, pen, or finger"></canvas>
+                    <span class="phase" id="phase">Drawing</span>
+                    <div class="view-controls">
+                        <button type="button" id="show-tools" aria-expanded="false" aria-controls="drawing-options" hidden>Tools</button>
+                        <button type="button" id="full-screen" aria-pressed="false">Full screen</button>
+                    </div>
+                    <div id="outcome" hidden role="status"></div>
+                </section>
+                <section class="toolbar" aria-label="Drawing tools">
+                    <div id="drawing-options"><fieldset><legend>Drawing style</legend><div class="brushes"></div></fieldset>
+                    <label class="edition">Scenery<select id="edition"><option value="painted">Painted wood</option><option value="blueprint">Blueprint</option><option value="print">Newsprint</option></select></label></div>
+                    <div class="actions"><button id="undo" disabled>Undo</button><button id="drop" class="primary" disabled>Drop shapes ↓</button></div>
+                </section>
+            </div>
+        </div>
+        <section class="workshop" aria-label="Multiplayer workshop">
+            <button id="multiplayer">Start shared workshop</button>
+            <span id="room-status" role="status">1–4 players · Invite friends to draw together</span>
+            <a id="wifi-workshop" hidden>Open the Wi-Fi workshop</a>
+            <div id="sharing" hidden><label>Invitation <input id="invite" readonly></label><button id="copy-invite">Copy link</button></div>
+            <button id="leave-room" hidden>Back to solo</button>
+        </section>
+        <footer><span id="status" role="status">Draw anywhere on the board, then drop your shapes together.</span><span id="count">0 shapes</span></footer>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+</body>
+</html>

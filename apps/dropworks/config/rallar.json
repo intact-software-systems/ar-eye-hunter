@@ -1,0 +1,27 @@
+{
+  "temporaryRoomPoliciesByApplication": {
+    "dropworks": {}
+  },
+  "documentTypePolicies": [
+    {
+      "applicationId": "dropworks",
+      "workspaceId": "default",
+      "scope": "room",
+      "documentType": "dropworks-board-v1",
+      "rollout": "production",
+      "roomGuestAccess": "owner",
+      "flags": { "rtc": false, "peerCatchUp": false },
+      "quota": { "maxUpdateCount": 2048, "maxUpdateBytes": 65536 }
+    },
+    {
+      "applicationId": "dropworks",
+      "workspaceId": "default",
+      "scope": "room",
+      "documentType": "dropworks-contribution-v1",
+      "rollout": "production",
+      "roomGuestAccess": "contributor",
+      "flags": { "rtc": false, "peerCatchUp": false },
+      "quota": { "maxUpdateCount": 2048, "maxUpdateBytes": 65536 }
+    }
+  ]
+}
