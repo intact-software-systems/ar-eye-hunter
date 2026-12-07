@@ -10,7 +10,7 @@ import { InMemoryRallarCrdtLogRepository } from '@shared-server/rallar-system/cr
 import type { RuntimeStateReadBatchSelection, RuntimeStateReadBatchSelector } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
 import type { RuntimeStateRepositoryLike } from '@shared-server/runtime-state/runtime-state-repository.ts';
 import { Either } from '@shared/resilience/Either.ts';
-import { WsTopicDelivery } from '@shared/services/ws-queue-box-server/ws-topic-delivery.ts';
+import { WsTopicDelivery } from '@shared/services/ws-queue-box-server/scope/ws-topic-delivery.ts';
 import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';

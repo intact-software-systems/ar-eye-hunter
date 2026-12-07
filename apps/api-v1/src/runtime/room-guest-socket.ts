@@ -10,7 +10,7 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { validateJsonMessageSize } from '@shared/api/json-message-validation.ts';
 import { onGroupStateSnapshotChange } from '@shared/repository/group-state-snapshots-repository.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
-import type { WsTopicDelivery } from '@shared/services/ws-queue-box-server/ws-topic-delivery.ts';
+import type { WsTopicDelivery } from '@shared/services/ws-queue-box-server/scope/ws-topic-delivery.ts';
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 import { RoomGuestDeliveryControls } from './room-guest-delivery-controls.ts';
 import { RALLAR_CRDT_ROOM_TOPIC_ID } from '@shared/crdt/crdt-types.ts';

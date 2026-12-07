@@ -5,7 +5,7 @@ import type { ALOutboundMessageRuntime } from '../../alm/outbound/al-outbound-me
 import type { StateScope } from '../../api/state-types.ts';
 import { hasServerPushedViewTopic } from '../../api/views/view-invalidation.ts';
 import { Either } from '../../resilience/Either.ts';
-import { WsTopicDelivery } from './ws-topic-delivery.ts';
+import { WsTopicDelivery } from './scope/ws-topic-delivery.ts';
 import type { EncodedJsonWebSocketMessage, JsonWebSocketServer } from '../../websocket/json-web-socket-server.ts';
 import { requiresWsQueueBoxServerRecipientScope } from './scope/requires-ws-queue-box-server-recipient-scope.ts';
 import { resolveWsQueueBoxServerProvenScope } from './scope/resolve-ws-queue-box-server-recipient-scope.ts';
