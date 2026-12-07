@@ -964,7 +964,10 @@ describe('admission currentness observation at the owned authority boundary', ()
             authority.dispose();
         }
 
-        expect(await authority.readCurrentDispatchAuthority(createRoomSubjectMessage())).toBe(state === 'disposed' ? 'retry' : 'completed');
+        const decision = await authority.readCurrentDispatchAuthority(createRoomSubjectMessage(), {
+            kind: 'ws-client', peerId: 'origin', authenticatedScope: SCOPE
+        });
+        expect(decision).toBe(state === 'disposed' ? 'retry' : 'completed');
     });
 
     it.each(['connection-replaced', 'connection-closed'] as const)('identifies the actual second %s check from its returned fact', async (guard) => {
