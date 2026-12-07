@@ -89,6 +89,7 @@ interface AuthorizeCurrentClientDocumentInput {
 }
 
 export interface AuthorizeCrdtDocumentAccessInput {
+    readonly expectedDirectorEpoch?: number;
     readonly connectionGenerationId?: string;
     readonly access?: 'read' | 'write';
     readonly document: RallarCrdtDocumentRef;
@@ -115,6 +116,7 @@ export function createApiCrdtDocumentAuthorizer(
                 document: command.document,
                 actorPrincipalId: command.actor.principalId,
                 sessionId: session.sessionId,
+                expectedDirectorEpoch: command.operation === 'append' ? command.update.expectedDirectorEpoch : undefined,
                 connectionGenerationId: command.actor.connectionGenerationId
             }, command.operation === 'append' ? 'write' : 'admin');
         }
@@ -188,7 +190,7 @@ async function authorizeRoomDocument(
     });
     if (!clientSession?.clientInstanceId) return denied();
     return access === 'write' ? { ...authorized,
-        appendGuard: roomDocumentAppendGuard({ group, member, session: activeSession, clientInstanceId: clientSession.clientInstanceId, clientExpiresAtEpochMs: clientSession.expiresAtEpochMs })
+        appendGuard: roomDocumentAppendGuard({ directorWrite: policy === 'director', group, member, session: activeSession, clientInstanceId: clientSession.clientInstanceId, clientExpiresAtEpochMs: clientSession.expiresAtEpochMs })
     } : authorized;
 }
 

@@ -50,7 +50,7 @@ export interface RallarCrdtFeatureFlags {
 }
 
 export interface RallarCrdtDocumentTypePolicy {
-    readonly roomGuestAccess?: 'owner' | 'contributor';
+    readonly roomGuestAccess?: 'owner' | 'contributor' | 'director';
     readonly applicationId?: string;
     readonly workspaceId?: string;
     readonly scope?: RallarCrdtDocumentScope | 'any';

@@ -56,8 +56,8 @@ export function decodeRallarCrdtDocumentTypePolicy(
 
     const roomGuestAccess = policy.roomGuestAccess;
     if (roomGuestAccess !== undefined && (scope !== 'room' || documentType === '*' ||
-        (roomGuestAccess !== 'owner' && roomGuestAccess !== 'contributor'))) {
-        throw new TypeError('roomGuestAccess requires an exact room document type and owner or contributor permission');
+        (roomGuestAccess !== 'owner' && roomGuestAccess !== 'contributor' && roomGuestAccess !== 'director'))) {
+        throw new TypeError('roomGuestAccess requires an exact room document type and owner, contributor or director permission');
     }
     return {
         ...(roomGuestAccess === undefined ? {} : { roomGuestAccess }),

@@ -1,4 +1,5 @@
-import { roomGuestDocumentId, roomGuestDocumentMatches } from '@shared/crdt/room-guest-document.ts';
+import { mayWriteRoomDocument } from './may-write-room-document.ts';
+import { roomGuestDocumentMatches } from '@shared/crdt/room-guest-document.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/crdt-feature-policy.ts';
 import { isClientSnapshotSessionLive, isGroupSnapshotSessionLive } from '@shared-server/rallar-system/presence/snapshot-presence.ts';
 import type {
@@ -30,11 +31,7 @@ export async function readAuthorizedRoomDocumentSession({
         !roomGuestDocumentMatches({ document: input.document, room: group, generation, access: policy }) ||
         (group.expiresAtEpochMs != null && group.expiresAtEpochMs <= nowEpochMs) ||
         !hasCurrentRoomSeat(member, input.sessionId, nowEpochMs)) return undefined;
-    if (access === 'write') {
-        const writer = policy === 'owner' ? member.principalId === group.ownerPrincipalId
-            : input.document.documentId === roomGuestDocumentId(generation, member.principalId);
-        if (!writer || !input.connectionGenerationId) return undefined;
-    }
+    if (access === 'write' && !input.connectionGenerationId) return undefined;
     const expectedGeneration = activeSession.connectionGenerationId;
     if (!expectedGeneration || (input.connectionGenerationId !== undefined && input.connectionGenerationId !== expectedGeneration)) {
         return undefined;
@@ -47,6 +44,11 @@ export async function readAuthorizedRoomDocumentSession({
     const checkedAt = dependencies.nowEpochMs();
     if (!isGroupSnapshotSessionLive(activeSession, checkedAt) || !hasCurrentRoomSeat(member, input.sessionId, checkedAt) ||
         (group.expiresAtEpochMs != null && group.expiresAtEpochMs <= checkedAt)) return undefined;
+    if (access === 'write' && !mayWriteRoomDocument({
+        snapshot: { group, members: [member], activeSessions: [activeSession] }, policy, generation,
+        documentId: input.document.documentId, principalId: member.principalId, sessionId: input.sessionId,
+        expectedDirectorEpoch: input.expectedDirectorEpoch, nowEpochMs: checkedAt
+    })) return undefined;
     return client.activeSessions.find(candidate => candidate.sessionId === input.sessionId &&
         candidate.generationId === expectedGeneration && isClientSnapshotSessionLive(candidate, checkedAt));
 }

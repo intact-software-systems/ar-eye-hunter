@@ -10,7 +10,10 @@ import { GROUPS_NAMESPACE, MEMBERS_NAMESPACE, SESSIONS_NAMESPACE } from '@shared
 import type { ApiCrdtGroupAuthorizationSnapshot, ApiCrdtGroupAuthorizationMember, ApiCrdtGroupAuthorizationSession }
     from './create-api-crdt-document-authorizer.ts';
 
+import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
+
 interface RoomDocumentAppendGuardInput {
+    readonly directorWrite: boolean;
     readonly group: ApiCrdtGroupAuthorizationSnapshot['group'];
     readonly member: ApiCrdtGroupAuthorizationMember;
     readonly session: ApiCrdtGroupAuthorizationSession;
@@ -20,7 +23,7 @@ interface RoomDocumentAppendGuardInput {
 
 /** Recheck the accepted generation, writer and authenticating seat inside AppInbox. */
 export function roomDocumentAppendGuard({
-    group, member, session, clientInstanceId, clientExpiresAtEpochMs
+    directorWrite, group, member, session, clientInstanceId, clientExpiresAtEpochMs
 }: RoomDocumentAppendGuardInput): CrdtAppendAuthorityGuard {
     const { applicationId, workspaceId, groupId } = group;
     const room = { applicationId, workspaceId, groupId };
@@ -41,6 +44,7 @@ export function roomDocumentAppendGuard({
                 status: 'active', expiresAtEpochMs: clientExpiresAtEpochMs } },
         { namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE, key: authSessionKey(sessionId), fields: { sessionId, username: principalId } }
     ];
-    return { slotsJson: JSON.stringify(slots), validUntilEpochMs: Math.min(clientExpiresAtEpochMs, session.expiresAtEpochMs,
+    const directorExpiresAt = directorWrite ? readRoomDirectorSuccession(group.metadata)?.directorLeaseExpiresAtEpochMs : undefined;
+    return { slotsJson: JSON.stringify(slots), validUntilEpochMs: Math.min(directorExpiresAt ?? Infinity, clientExpiresAtEpochMs, session.expiresAtEpochMs,
         group.expiresAtEpochMs ?? Infinity, member.guestLease?.expiresAtEpochMs ?? Infinity) };
 }

@@ -1,3 +1,4 @@
+import type { RoomDocumentWriteOptions } from '@shared/crdt/room-guest-document.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type {
     RallarCrdtAppendResult,
@@ -64,7 +65,7 @@ interface CrdtMutationCommandBase {
 
 export interface CrdtAppendCommand extends CrdtMutationCommandBase {
     readonly operation: 'append';
-    readonly update: RallarCrdtUpdateEnvelope;
+    readonly update: RallarCrdtUpdateEnvelope & RoomDocumentWriteOptions;
     readonly authorizationScope: RallarCrdtAuthorizationScope;
 }
 

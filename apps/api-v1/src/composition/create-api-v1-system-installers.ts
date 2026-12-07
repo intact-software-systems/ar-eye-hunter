@@ -1,4 +1,4 @@
-import { roomGuestDocumentPolicy } from '@shared/crdt/room-guest-document.ts';
+import { readRoomDocumentDirectorEpoch, roomGuestDocumentPolicy } from '@shared/crdt/room-guest-document.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { createApiCrdtDocumentAccessAuthorizer } from '../crdt/create-api-crdt-document-authorizer.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
@@ -104,7 +104,7 @@ function installApiV1SystemTopics(
         nowEpochMs: input.nowEpochMs
     });
     installRallarCrdtWsTopics(ws, {
-        authorizeDocument: async ({ document, kind, trusted }) => {
+        authorizeDocument: async ({ document, kind, trusted, envelope }) => {
             if (!roomGuestDocumentPolicy(document, input.crdtPolicies)) return true;
             if (kind !== 'update' && kind !== 'catch-up-request') return false;
             const session = await runtime.authSessionRepository.findBySessionId(trusted.sessionId);
@@ -112,6 +112,7 @@ function installApiV1SystemTopics(
                 (session.guestRoom && (!document.roomRef || !isSameGroupRef(document.roomRef, session.guestRoom)))) return false;
             return (await authorizeDocumentAccess({
                 document, actorPrincipalId: session.username, sessionId: session.sessionId,
+                expectedDirectorEpoch: readRoomDocumentDirectorEpoch(envelope),
                 connectionGenerationId: trusted.connectionGenerationId, access: kind === 'update' ? 'write' : 'read'
             })).allowed;
         },

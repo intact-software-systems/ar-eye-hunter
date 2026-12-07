@@ -26,6 +26,7 @@ export function decodeExactUpdateEnvelope(value: unknown): RallarCrdtUpdateEnvel
         'createdAtEpochMs',
         'payload',
         ...('actorId' in update ? ['actorId'] : []),
+        ...('expectedDirectorEpoch' in update ? ['expectedDirectorEpoch'] : []),
         ...('sessionId' in update ? ['sessionId'] : []),
         ...('causalFrontier' in update ? ['causalFrontier'] : []),
         ...('hash' in update ? ['hash'] : [])

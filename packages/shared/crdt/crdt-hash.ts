@@ -1,3 +1,4 @@
+import type { RoomDocumentWriteOptions } from './room-guest-document.ts';
 import type {
     RallarCrdtJsonValue,
     RallarCrdtSnapshotEnvelope,
@@ -5,7 +6,10 @@ import type {
     RallarCrdtValidationIssue
 } from './crdt-types.ts';
 
-export function canonicalRallarCrdtJson(value: unknown): string {
+type CrdtJsonDecoder<T> = (value: unknown) => T;
+type CrdtJsonIssuesDecoder = (value: unknown, path?: string) => RallarCrdtValidationIssue[];
+
+export const canonicalRallarCrdtJson: CrdtJsonDecoder<string> = value => {
     const issues = validateRallarCrdtJsonValue(value);
     if (issues.length > 0) {
         throw new Error(
@@ -14,20 +18,16 @@ export function canonicalRallarCrdtJson(value: unknown): string {
     }
 
     return serializeCanonicalJson(value as RallarCrdtJsonValue);
-}
+};
 
-export function validateRallarCrdtJsonValue(
-    value: unknown,
-    path = '$'
-): RallarCrdtValidationIssue[] {
+export const validateRallarCrdtJsonValue: CrdtJsonIssuesDecoder = (value, path = '$') => {
     const issues: RallarCrdtValidationIssue[] = [];
-    collectJsonIssues(value, path, issues, new Set<object>());
+    decodeJsonIssues(value, path, issues, new Set<object>());
     return issues;
-}
+};
 
-export function hashRallarCrdtJson(value: unknown): string {
-    return hashRallarCrdtCanonicalJson(canonicalRallarCrdtJson(value));
-}
+export const hashRallarCrdtJson: CrdtJsonDecoder<string> = value =>
+    hashRallarCrdtCanonicalJson(canonicalRallarCrdtJson(value));
 
 export function hashRallarCrdtCanonicalJson(canonicalJson: string): string {
     let hash = 0x811c9dc5;
@@ -54,16 +54,11 @@ export async function hashRallarCrdtCanonicalJsonSha256(
     return `crdt-sha256:${hex}`;
 }
 
-export async function hashRallarCrdtJsonSha256(
-    value: unknown
-): Promise<string> {
-    return await hashRallarCrdtCanonicalJsonSha256(
-        canonicalRallarCrdtJson(value)
-    );
-}
+export const hashRallarCrdtJsonSha256: CrdtJsonDecoder<Promise<string>> = async value =>
+    await hashRallarCrdtCanonicalJsonSha256(canonicalRallarCrdtJson(value));
 
 export function hashRallarCrdtUpdateEnvelope(
-    envelope: RallarCrdtUpdateEnvelope
+    envelope: RallarCrdtUpdateEnvelope & RoomDocumentWriteOptions
 ): string {
     return hashRallarCrdtJson(toHashableUpdateEnvelope(envelope));
 }
@@ -74,9 +69,8 @@ export function hashRallarCrdtSnapshotEnvelope(
     return hashRallarCrdtJson(toHashableSnapshotEnvelope(envelope));
 }
 
-export function byteLengthOfRallarCrdtJson(value: unknown): number {
-    return new TextEncoder().encode(canonicalRallarCrdtJson(value)).byteLength;
-}
+export const byteLengthOfRallarCrdtJson: CrdtJsonDecoder<number> = value =>
+    new TextEncoder().encode(canonicalRallarCrdtJson(value)).byteLength;
 
 function serializeCanonicalJson(value: RallarCrdtJsonValue): string {
     if (value === null || typeof value !== 'object') {
@@ -100,7 +94,7 @@ function serializeCanonicalJson(value: RallarCrdtJsonValue): string {
     }}`;
 }
 
-function collectJsonIssues(
+function decodeJsonIssues(
     value: unknown,
     path: string,
     issues: RallarCrdtValidationIssue[],
@@ -145,7 +139,7 @@ function collectJsonIssues(
     seenObjects.add(value);
 
     if (Array.isArray(value)) {
-        value.forEach((entry, index) => collectJsonIssues(entry, `${path}[${index}]`, issues, seenObjects));
+        value.forEach((entry, index) => decodeJsonIssues(entry, `${path}[${index}]`, issues, seenObjects));
         seenObjects.delete(value);
         return;
     }
@@ -170,15 +164,15 @@ function collectJsonIssues(
             });
             continue;
         }
-        collectJsonIssues(entry, `${path}.${key}`, issues, seenObjects);
+        decodeJsonIssues(entry, `${path}.${key}`, issues, seenObjects);
     }
 
     seenObjects.delete(value);
 }
 
 function toHashableUpdateEnvelope(
-    envelope: RallarCrdtUpdateEnvelope
-): Record<string, unknown> {
+    envelope: RallarCrdtUpdateEnvelope & RoomDocumentWriteOptions
+) {
     return omitUndefinedProperties({
         protocolVersion: envelope.protocolVersion,
         document: envelope.document,
@@ -186,6 +180,7 @@ function toHashableUpdateEnvelope(
         replicaId: envelope.replicaId,
         actorId: envelope.actorId,
         sessionId: envelope.sessionId,
+        expectedDirectorEpoch: envelope.expectedDirectorEpoch,
         lamport: envelope.lamport,
         parents: envelope.parents,
         schemaVersion: envelope.schemaVersion,
@@ -198,7 +193,7 @@ function toHashableUpdateEnvelope(
 
 function toHashableSnapshotEnvelope(
     envelope: RallarCrdtSnapshotEnvelope
-): Record<string, unknown> {
+) {
     return omitUndefinedProperties({
         protocolVersion: envelope.protocolVersion,
         document: envelope.document,
@@ -213,10 +208,8 @@ function toHashableSnapshotEnvelope(
     });
 }
 
-function omitUndefinedProperties(
-    value: Record<string, unknown>
-): Record<string, unknown> {
+function omitUndefinedProperties<T extends object>(value: T): Partial<T> {
     return Object.fromEntries(
         Object.entries(value).filter(([, entry]) => entry !== undefined)
-    );
+    ) as Partial<T>;
 }

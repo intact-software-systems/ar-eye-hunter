@@ -119,12 +119,14 @@ The configuration reader recognizes only these operational overrides:
 
 For an invited temporary room, set `scope` to `room` and select an exact
 `documentType` in the application’s CRDT policy. Set `roomGuestAccess` to
-`owner` for a document written by the room owner, or `contributor` for one
-document per participant. A live admitted participant can read either type.
+`owner` for a document written by the room owner, `director` for a document written by the currently appointed director session, or
+`contributor` for one document per participant. Live admitted participants can read all three types.
+Director writes use `document.applyLocal(payload, { expectedDirectorEpoch })` with the current
+appointment epoch. The server checks the epoch and director session again at commit.
 
-The temporary room owner publishes a positive integer `roomDocumentGeneration`
-in room metadata. Advance it to a greater integer to replace the accessible
-documents. The owner document ID is the decimal generation, and a contributor
+The positive integer `roomDocumentGeneration` in room metadata identifies the
+accessible documents. An appointed director can advance it with
+`rooms.advanceDocumentGeneration(room, { expectedDirectorEpoch, expectedGeneration, checkpoint })`. Owner and director document IDs use the decimal generation, and a contributor
 document ID is the JSON encoding of `[generation, principalId]` without
 whitespace. Use `roomGuestDocumentId(generation, principalId?)` for both.
 Guest-bearing HTTP catch-up and WebSocket updates use the current room, seat

@@ -278,7 +278,7 @@ test('room spectators may read CRDT but fresh mutation authority refuses their w
 test('current room document authority confines guest reads, mutations and publication to the bound generation and live leases', async () => {
     const roomRef = { applicationId: 'conference', workspaceId: 'default', groupId: 'workshop' };
     const document = { ...roomRef, roomRef, scope: 'room' as const, documentId: '3', documentType: 'minutes' };
-    const group = { ...roomRef, temporaryPlayerRoom: true as const, status: 'active' as const, ownerPrincipalId: 'owner', metadata: { roomDocumentGeneration: 3 } };
+    const group = { ...roomRef, temporaryPlayerRoom: true as const, status: 'active' as const, ownerPrincipalId: 'owner', metadata: { roomDocumentGeneration: 3, rallarDirector: { version: 1, mode: 'appointed-spa', principalId: 'alice', sessionId: 'alice', epoch: 2, appointedAtEpochMs: NOW, heartbeatTtlMs: 5_000 } } };
     const members = [
         { principalId: 'owner', status: 'active' as const, role: 'owner' as const },
         ...['alice', 'expired'].map(principalId => ({ principalId, status: 'active' as const, role: 'member' as const,
@@ -287,6 +287,7 @@ test('current room document authority confines guest reads, mutations and public
     let activeGeneration = 'current';
     const dependencies = { policies: [
         { documentType: 'minutes', scope: 'room', rollout: 'production', roomGuestAccess: 'owner' },
+        { documentType: 'agenda', scope: 'room', rollout: 'production', roomGuestAccess: 'director' },
         { documentType: 'notes', scope: 'room', rollout: 'production', roomGuestAccess: 'contributor' }
     ] as const, readGroupSnapshot: async () => ({ group, members, activeSessions: members.map(member => ({
         principalId: member.principalId, sessionId: member.principalId, status: 'active' as const, expiresAtEpochMs: NOW + 100, connectionGenerationId: 'current'
@@ -306,8 +307,8 @@ test('current room document authority confines guest reads, mutations and public
     if (command.operation !== 'append') throw new Error('Expected an append');
     const append = command;
     const authorize = createApiCrdtDocumentAuthorizer(dependencies);
-    async function permitted(principalId: string, target = document) {
-        return (await authorize({ ...append, document: target, actor: { ...append.actor, principalId, sessionId: principalId, connectionGenerationId: 'current' },
+    async function permitted(principalId: string, target = document, expectedDirectorEpoch?: number) {
+        return (await authorize({ ...append, document: target, update: { ...append.update, document: target, expectedDirectorEpoch }, actor: { ...append.actor, principalId, sessionId: principalId, connectionGenerationId: 'current' },
             responseAudience: { ...append.responseAudience, contextId: 'workshop', senderSessionId: principalId } },
             { clientId: principalId, username: principalId, sessionId: principalId, expiresAtEpochMs: NOW + 10 })).allowed;
     }
@@ -317,7 +318,16 @@ test('current room document authority confines guest reads, mutations and public
     assert.equal(await permitted('alice', notes), true);
     assert.equal(await permitted('owner', notes), false);
     assert.equal((await authorizeRead({ actorPrincipalId: 'owner', sessionId: 'owner', document: notes })).allowed, true);
+    const agenda = { ...document, documentType: 'agenda' };
+    assert.equal((await authorizeRead({ actorPrincipalId: 'owner', sessionId: 'owner', document: agenda })).allowed, true);
+    assert.equal(await permitted('owner', agenda, 2), false);
+    assert.equal(await permitted('alice', agenda), false);
+    assert.equal(await permitted('alice', agenda, 2), true);
+    group.metadata.rallarDirector.epoch = 3;
+    assert.equal(await permitted('alice', agenda, 2), false);
+    assert.equal(await permitted('alice', agenda, 3), true);
     activeGeneration = 'replacement';
+    assert.equal(await permitted('alice', agenda, 3), false);
     assert.equal(await permitted('alice', notes), false);
     assert.equal((await authorizeRead({ ...reader, document })).allowed, false);
 });

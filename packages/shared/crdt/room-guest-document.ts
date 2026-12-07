@@ -5,6 +5,16 @@ import type { RallarCrdtDocumentRef, RallarCrdtJsonValue } from './crdt-types.ts
 
 export const ROOM_GUEST_DOCUMENT_PUBLISHER = 'rallar:room-document:append';
 
+export interface RoomDocumentWriteOptions {
+    readonly expectedDirectorEpoch?: number;
+}
+
+/** Director authorization is an optional extension on submitted room updates. */
+export function readRoomDocumentDirectorEpoch(envelope: object): number | undefined {
+    return 'expectedDirectorEpoch' in envelope && typeof envelope.expectedDirectorEpoch === 'number'
+        ? envelope.expectedDirectorEpoch : undefined;
+}
+
 export function roomGuestDocumentId(generation: number, principalId?: string): string {
     if (!Number.isSafeInteger(generation) || generation < 1 || principalId === '') throw new TypeError('Invalid room document identity');
     return principalId === undefined ? String(generation) : JSON.stringify([generation, principalId]);
@@ -34,5 +44,5 @@ export function roomGuestDocumentMatches({ document, room, generation, access }:
     if (!access || typeof generation !== 'number' || !Number.isSafeInteger(generation) || generation < 1 ||
         document.scope !== 'room' || document.applicationId !== room.applicationId || document.workspaceId !== room.workspaceId ||
         !document.roomRef || !isSameGroupRef(room, document.roomRef) || document.principalId !== undefined || document.customScope !== undefined) return false;
-    return access === 'owner' ? document.documentId === String(generation) : roomGuestDocumentPrincipal(document.documentId, generation) !== undefined;
+    return access !== 'contributor' ? document.documentId === String(generation) : roomGuestDocumentPrincipal(document.documentId, generation) !== undefined;
 }
