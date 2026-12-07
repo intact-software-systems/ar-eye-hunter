@@ -505,7 +505,7 @@ describe('the one ordered-track ledger a browser session hands its carriers (R1)
         expect(ws.orderedTrackRate).toBe(input.orderedTrackRate);
         expect(rtc.orderedTrackRate).toBe(input.orderedTrackRate);
         expect(input.orderedTrackRate.limits).toBe(limits);
-        expect(toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware).orderedTrackRateLimits)
+        expect(toBrowserMiddleware(input, createDefaultApiMiddlewareTestDouble().middleware).orderedTrackRate.limits)
             .toBe(limits);
     });
 });

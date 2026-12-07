@@ -1279,11 +1279,17 @@ item; slice 2 answers it). A recipient that already took a lower sequence
 over RTC drops its WS copy as a duplicate by msgId. A leg the page no longer watches (a resumed durable send, D64, or a
 plain `rtc` send) is not handed over, and its RTC frame stays the recipient's gap to fill.
 
-**The ordered track rate (R1).** `toALOutboundMintingPlan` also marks a browser carrier's first admission of its own
+**The ordered track rate (R1).** The browser sender charges an eligible ordered send before it waits for a
+carrier turn or storage. A full track rejects the send immediately. The shared session ledger holds an accepted
+offer through its first carrier admission and any admission-time fallback, even across a full bucket refill.
+The sender releases the offer when those admissions finish. For live publications this starts at the selected
+send opportunity. Carrier admission can still refuse an accepted offer for another reason.
+
+For sends that enter directly at a carrier, `toALOutboundMintingPlan` also marks a browser carrier's first admission of its own
 data send that names an ordering key, a room send or an ordered world broadcast, with `chargesOrderedTrackRate`; a
 control and a plan that already drops are never marked. `planAdmission` charges a marked plan to the session's ledger
 after planning and before it picks the lane ([`admitALOutboundOrderedTrackRate`](./admission/sequencing/admit-al-outbound-ordered-track-rate.ts)),
-so the charge runs only in `enqueueIfAbsent` and `enqueueAllIfAbsent` without an explicit `dispatchPlan`. The ledger,
+so a direct carrier charge runs only in `enqueueIfAbsent` and `enqueueAllIfAbsent` without an explicit `dispatchPlan`. The ledger,
 [`ALOrderedTrackRate`](./admission/sequencing/al-ordered-track-rate.ts), is one per browser connect, in memory, shared
 by the session's WS and RTC outbounds. It holds a `RateLimiter` per track: the sender session, the room's `GroupRef`
 key or none for a world broadcast, and the ordering key (`toALOrderedTrackRateTrackId`). Its figures are
