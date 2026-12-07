@@ -1,3 +1,4 @@
+import { resolveChallenge } from '../challenges.js';
 import { brushes, isBrush, MAX_SHAPES, MAX_STROKE_POINTS } from './ink.js';
 import type { RallarCrdtJsonValue } from '@shared/crdt/crdt-types.ts';
 
@@ -19,6 +20,9 @@ export interface DrawingReservation extends DrawingSeat {
 
 export interface DrawingState {
     readonly attempt: number;
+    readonly board: string;
+    readonly result: string;
+    readonly motion: RallarCrdtJsonValue;
     readonly sequence: number;
     readonly frozen: boolean;
     readonly frozenSequence: number;
@@ -30,7 +34,7 @@ export interface DrawingState {
 }
 
 export function emptyDrawing(): DrawingState {
-    return { attempt: 0, sequence: 0, frozen: false, frozenSequence: 0, abandoned: false, strokes: [], reservations: [], contributions: [], usedStrokeIds: [] };
+    return { attempt: 0, board: '', result: '', motion: null, sequence: 0, frozen: false, frozenSequence: 0, abandoned: false, strokes: [], reservations: [], contributions: [], usedStrokeIds: [] };
 }
 
 export function drawingObject(value: RallarCrdtJsonValue | undefined): value is { readonly [key: string]: RallarCrdtJsonValue } {
@@ -51,10 +55,17 @@ export function validDrawingInk(value: RallarCrdtJsonValue | undefined): value i
 /** Caller authorizes host commands and supplies the authenticated seat. */
 export function applyDrawingEvent(state: DrawingState, event: RallarCrdtJsonValue, actor: DrawingSeat): DrawingState | null {
     const sequence = state.sequence + 1;
-    if (!drawingObject(event) || state.frozen) return null;
+    if (!drawingObject(event)) return null;
+    if (event.kind === 'result') {
+        if (event.attempt !== state.attempt || !state.frozen || state.abandoned || state.result ||
+            event.frozenSequence !== state.frozenSequence || typeof event.result !== 'string' ||
+            !Object.hasOwn(resolveChallenge(state.board)?.results ?? {}, event.result) || !validMotion(event.motion, state.strokes.length)) return null;
+        return { ...state, sequence, result: event.result, motion: event.motion };
+    }
+    if (state.frozen) return null;
     if (!hasDrawingFields(event)) return null;
     if (event.kind === 'activate') {
-        if (state.sequence !== 0 || !Number.isSafeInteger(event.attempt) || Number(event.attempt) <= 0 ||
+        if (state.sequence !== 0 || !Number.isSafeInteger(event.attempt) || Number(event.attempt) <= 0 || typeof event.board !== 'string' || !resolveChallenge(event.board) ||
             !Array.isArray(event.seed) || event.seed.length > MAX_SHAPES) return null;
         const strokes: DrawingStroke[] = [];
         for (const seed of event.seed) {
@@ -62,7 +73,7 @@ export function applyDrawingEvent(state: DrawingState, event: RallarCrdtJsonValu
                 strokes.some(stroke => stroke.strokeId === seed.strokeId)) return null;
             strokes.push({ strokeId: seed.strokeId, owner: seed.owner, style: seed.style, packed: seed.packed });
         }
-        return { ...state, sequence, attempt: Number(event.attempt), strokes, usedStrokeIds: strokes.map(s => s.strokeId) };
+        return { ...state, sequence, attempt: Number(event.attempt), board: event.board, strokes, usedStrokeIds: strokes.map(s => s.strokeId) };
     }
     if (!state.attempt || event.attempt !== state.attempt) return null;
     if (event.kind === 'abandon') {
@@ -101,7 +112,7 @@ export function applyDrawingEvent(state: DrawingState, event: RallarCrdtJsonValu
 
 function hasDrawingFields(event: { readonly [key: string]: RallarCrdtJsonValue }): boolean {
     switch (event.kind) {
-        case 'activate': return Object.keys(event).length === 3;
+        case 'activate': return Object.keys(event).length === 4;
         case 'reserve': return Object.keys(event).length === 5;
         case 'finish': return Object.keys(event).length === 5;
         case 'release':
@@ -110,4 +121,10 @@ function hasDrawingFields(event: { readonly [key: string]: RallarCrdtJsonValue }
         case 'freeze': return Object.keys(event).length === 3;
         default: return false;
     }
+}
+
+function validMotion(motion: RallarCrdtJsonValue, inkCount: number): boolean {
+    if (!drawingObject(motion) || !drawingObject(motion.props) || !Array.isArray(motion.ink) || motion.ink.length !== inkCount) return false;
+    return [...Object.values(motion.props), ...motion.ink].every(pose => Array.isArray(pose) && pose.length === 4 &&
+        pose.slice(0, 3).every(Number.isFinite) && typeof pose[3] === 'boolean');
 }

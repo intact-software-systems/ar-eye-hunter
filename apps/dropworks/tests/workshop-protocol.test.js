@@ -19,12 +19,13 @@ test('only a compatible guest receives board state, and the host can tell who ne
     Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null } });
     try {
         const connection = new WorkshopConnection({ session, isHost: true, own: host }, 'drawbridge', [], { state() {} });
+        Object.assign(connection, { isHost: true, director: { principalId: host, sessionId: host, epoch: 1 } });
         connection.connected = true;
         connection.signal = new AbortController().signal;
         connection.drawing = { state: { attempt: 1, sequence: 1, reservations: [], strokes: [] } };
         connection.drawingAttempt = 1;
         connection.receive({ type: 'hello', revision: -1 }, old);
-        connection.receive({ type: 'hello', protocol: 3, epoch: 0, revision: -1 }, guest);
+        connection.receive({ type: 'hello', protocol: 4, directorEpoch: 1, epoch: 0, revision: -1 }, guest);
         await connection.serial;
         const responses = sent.filter(({ packet }) => packet.type === 'state');
         assert.ok(responses.length);
@@ -52,6 +53,7 @@ test('a guest sees the reload prompt when the active host speaks another worksho
     const connection = new WorkshopConnection({ session: { ...session, roomRef: { groupId: 'version-test' } }, own: guest },
         'drawbridge', [], { incompatible() { askedToReload = true; } });
     connection.connected = true;
+    connection.director = { principalId: 'owner', sessionId: host, epoch: 1 };
     connection.receive({ type: 'state', protocol: 2 }, host);
     assert.equal(askedToReload, true);
     assert.equal(connection.state, undefined);
@@ -72,9 +74,9 @@ test('a reservation acknowledgement waits for its committed sequence when a catc
     const empty = { attempt: 1, sequence: 1, strokes: [], reservations: [] };
     let olderRead = true;
     let finished;
-    Object.assign(connection, { connected: true, signal: new AbortController().signal, join: 1, confirmedJoin: 1,
+    Object.assign(connection, { director: { principalId: host, sessionId: host, epoch: 1 }, connected: true, signal: new AbortController().signal, join: 1, confirmedJoin: 1,
         drawingAttempt: 1, state, control: state, drawing: {
-            state: empty,
+            director: { principalId: host, sessionId: host, epoch: 1 }, state: empty,
             async refresh() {
                 if (olderRead) olderRead = false;
                 else this.state = { ...empty, sequence: 2, reservations: [{ strokeId: reserve.strokeId, sessionId: guest }] };
@@ -84,7 +86,7 @@ test('a reservation acknowledgement waits for its committed sequence when a catc
     connection.contribute = async event => { finished = event; connection.drawing.state.reservations = []; };
     connection.input.beginStroke();
     const grant = connection.input.pending.granted;
-    const acknowledgement = { type: 'state', protocol: 3, sequence: 2, joins: { [guest]: 1 },
+    const acknowledgement = { type: 'state', protocol: 4, directorEpoch: 1, sequence: 2, joins: { [guest]: 1 },
         state: { ...state, revision: 2, seen: { [guest]: reserve.seq } } };
     connection.receive({ ...acknowledgement, sequence: 1.5 }, host);
     connection.receive(acknowledgement, host);
@@ -113,7 +115,7 @@ test('one seat admits up to sixteen local gestures and discards uncommitted work
     const connection = new WorkshopConnection({ session, own: 'guest' }, 'drawbridge', [], {
         problem: message => problems.push(message), waiting() {}, state() {}
     });
-    Object.assign(connection, { connected: true, drawingAttempt: 1, join: 1,
+    Object.assign(connection, { director: { principalId: 'host', sessionId: 'host', epoch: 1 }, connected: true, drawingAttempt: 1, join: 1,
         state: { mode: 'drawing', epoch: 1, players: ['guest'] },
         drawing: { state: { attempt: 1, sequence: 1, reservations: [], strokes: [] } } });
     const finishes = [];
@@ -127,22 +129,4 @@ test('one seat admits up to sixteen local gestures and discards uncommitted work
     connection.pause();
     await Promise.all(finishes);
     assert.deepEqual(messages, ['reserve'], 'no queued reservation, finish or release may enter a later connection');
-});
-
-test('an unreadable or damaged host cache leaves a fresh round available for durable recovery', () => {
-    const session = { roomRef: { groupId: 'recover' }, message: () => ({}), realtime: () => ({}) };
-    const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-    try {
-        for (const getItem of [() => { throw new Error('disabled'); }, () => '{', () => '{}',
-            () => JSON.stringify({ state: { epoch: 1, players: 'wrong' } })]) {
-            Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem } });
-            const host = new WorkshopConnection({ session, isHost: true, own: 'host' }, 'drawbridge', [], {});
-            assert.equal(host.round.state.mode, 'drawing');
-            assert.equal(host.round.state.board, 'drawbridge');
-            assert.deepEqual(host.round.state.players, ['host']);
-        }
-    } finally {
-        if (storage) Object.defineProperty(globalThis, 'localStorage', storage);
-        else delete globalThis.localStorage;
-    }
 });

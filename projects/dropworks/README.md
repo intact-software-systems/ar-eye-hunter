@@ -29,13 +29,13 @@ You can start your next stroke while the room confirms a previous stroke or Undo
 
 ### How the devices agree
 
-Each browser joins a temporary Rallar room with its own guest seat. Each player writes to a contribution document for their seat. The host reads the authenticated author, checks the stroke or undo against the drawing rules, and adds accepted edits to a board document that only the room owner can write. All devices reconstruct the same board from that history. A disconnected phone catches up over authenticated HTTP. The host freezes one revision when the players are ready.
+Each browser joins a temporary Rallar room with its own guest seat. Each player writes to a contribution document for their seat. The host reads the authenticated author, checks the stroke or undo against the drawing rules, and adds accepted edits to a board document that only the currently appointed player session can write. All devices reconstruct the same board from that history. A disconnected phone catches up over authenticated HTTP. The host freezes one revision when the players are ready.
 
-Rallar enforces room membership, document ownership, the current document generation, and storage quotas. Dropworks enforces the 16-shape limit, reservations, undo and readiness in the browser. Each attempt gets a new document generation. The game registers two document types, `dropworks-board-v1` and `dropworks-contribution-v1`, in its [Rallar registration](../../apps/dropworks/config/rallar.json). Each document allows 2,048 updates of up to 64 KiB each.
+Rallar enforces room membership, document write policies, the current director epoch and document generation, and storage quotas. Dropworks enforces the 16-shape limit, reservations, undo and readiness in the browser. Each attempt gets a new document generation. The game registers two document types, `dropworks-board-v1` and `dropworks-contribution-v1`, in its [Rallar registration](../../apps/dropworks/config/rallar.json). Each document allows 2,048 updates of up to 64 KiB each.
 
 Durable edits use WebSocket. The room channel carries readiness and board changes. Brush previews and physics poses use RTC when available, with WebSocket fallback per peer. The host runs a fixed-step Planck simulation and publishes the final poses and result. Other browsers render those poses in Three.js.
 
-Before a drop, losing the host pauses the workshop. During a drop, a host tab that stays open can finish the simulation offline and publish the final positions and result on reconnect. Reloading that tab during the simulation reopens the frozen drawing for another attempt. A version mismatch prompts the player to reload. The host also sees a reload notice, including for a tab still running the original unversioned prototype. Only players on the same protocol join the ready vote.
+The room creator hosts first. When that session disappears, the other players wait for Rallar’s reconnect window (five seconds after the recorded loss or lease expiry). Eligible players can then claim the appointment. Rallar accepts one claim for the observed epoch. The winner hosts the game while the original creator retains room ownership. During drawing, confirmed ink survives and players vote ready again. During a drop, the successor starts the simulation from the frozen drawing. Once the result is recorded, every browser can recover the final poses directly. The returning former host follows the current appointment. A version mismatch prompts the player to reload. The host also sees a reload notice, including for a tab still running the original unversioned prototype. Only players on the same protocol join the ready vote. Rooms created by the earlier owner-only prototype predate shared checkpoints. Open a fresh workshop to use director handoff.
 
 ### Where to change a rule
 
@@ -43,6 +43,8 @@ Before a drop, losing the host pauses the workshop. During a drop, a host tab th
 |---|---|
 | Brushes, shape capacity, stroke ownership or undo | [Drawing rules](../../apps/dropworks/src/drawing/) |
 | How a player’s edit becomes visible to the room | [Contribution acceptance](../../apps/dropworks/src/multiplayer/workshop-contributions.js) and [board history](../../apps/dropworks/src/multiplayer/workshop-drawing.js) |
+| Which connected player hosts after a disconnect | [Director succession](../../apps/dropworks/src/multiplayer/workshop-succession.js) |
+| How a fresh attempt recovers its drawing | [Generation checkpoint](../../apps/dropworks/src/multiplayer/workshop-checkpoint.js) |
 | Ready votes, freeze or retry | [Round rules](../../apps/dropworks/src/multiplayer/workshop-round.js) |
 | A generated objective or its scene | [Browser director](../../apps/dropworks/src/game-director.js) and [challenge catalog](../../apps/dropworks/src/challenges.js) |
 | Phone input, fullscreen layout or simulation stepping | [Board interaction](../../apps/dropworks/src/board/) |

@@ -1,7 +1,7 @@
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { isAcceptedRealtimeSendResult } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
 
-export const protocol = 3;
+export const protocol = 4;
 const liveDelivery = { ttlMs: 1000, ack: 'none', reliability: 'best-effort' };
 
 export class WorkshopTransport {
@@ -44,7 +44,7 @@ export class WorkshopTransport {
         if (recipients.some(peer => this.peersWithLiveReceiver.has(peer))) {
             try {
                 const delivery = await this.live.send(frame, {
-                    key: JSON.stringify([frame.roomRef, this.own, frame.epoch, frame.type]),
+                    key: JSON.stringify([frame.roomRef, this.own, frame.directorEpoch, frame.epoch, frame.type]),
                     maxAgeMs: 250,
                     signal
                 });

@@ -66,11 +66,14 @@ export async function enterWorkshop(invitation, signal) {
         const session = rallar.rooms.session(room);
         const current = session.snapshot();
         if (!current) throw new Error('Could not read the workshop roster.');
+        if (current.group.metadata.roomDocumentGeneration && !Object.hasOwn(current.group.metadata, 'roomDocumentCheckpoint')) {
+            await rallar.disconnect();
+            throw new Error('This workshop uses an older drawing format. Leave the room and start a new workshop.');
+        }
         const own = access.sessionId;
-        const isHost = current.group.ownerPrincipalId === access.clientId;
         const inviteUrl = new URL(location.pathname, location.origin);
         inviteUrl.hash = new URLSearchParams({ room: room.groupId, invite: secret ?? '' }).toString();
-        return { session, own, principalId: access.clientId, isHost, inviteUrl: isHost ? inviteUrl.href : '', rallar };
+        return { session, own, principalId: access.clientId, inviteUrl: secret ? inviteUrl.href : '', rallar };
     } catch (error) {
         releaseSeat?.();
         throw error;

@@ -28,6 +28,12 @@ export class WorkshopRound {
             seen: {}, frozenSequence: 0, result: '' };
     }
 
+    restore(drawing) {
+        Object.assign(this.state, { board: drawing.board, epoch: drawing.attempt, ready: [], seen: {},
+            players: [this.host], frozenSequence: drawing.frozenSequence, result: drawing.result,
+            mode: drawing.result ? 'finished' : drawing.frozen ? 'running' : 'drawing' });
+    }
+
     roster(players) {
         this.state.players = players;
         this.state.ready = this.state.ready.filter(id => players.includes(id));

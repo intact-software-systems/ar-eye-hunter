@@ -9,7 +9,7 @@
       "scope": "room",
       "documentType": "dropworks-board-v1",
       "rollout": "production",
-      "roomGuestAccess": "owner",
+      "roomGuestAccess": "director",
       "flags": { "rtc": false, "peerCatchUp": false },
       "quota": { "maxUpdateCount": 2048, "maxUpdateBytes": 65536 }
     },

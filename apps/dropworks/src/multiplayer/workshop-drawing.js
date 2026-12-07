@@ -12,22 +12,23 @@ import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort
 // edits this device has drawn locally while the server is still deciding on them.
 export class WorkshopDrawing {
     state = emptyDrawing();
+    lastDirectorEpoch = 0;
     #reads = new SingleFlight();
     #waiting = new Map();
     #lifetime = new AbortController();
     #unsubscribe;
     #removeAbort;
 
-    constructor(document, catchUp, onChange, seat, ownerPrincipalId) {
+    constructor(document, catchUp, onChange, seat, director) {
         this.document = document;
         this.catchUp = catchUp;
         this.onChange = onChange;
         this.seat = seat;
-        this.ownerPrincipalId = ownerPrincipalId;
+        this.director = director;
         this.documentKey = toRallarCrdtDocumentKey(document.ref);
     }
 
-    static async open({ rallar, roomRef, attempt, seat, ownerPrincipalId, signal, onChange }) {
+    static async open({ rallar, roomRef, attempt, seat, director, signal, onChange }) {
         signal.throwIfAborted();
         const open = (type, documentId) => rallar.crdt.open(type, {
             scope: { kind: 'room', roomRef }, documentId, transport: 'ws', persist: false, tabSync: false,
@@ -35,7 +36,7 @@ export class WorkshopDrawing {
                 flags: { peerCatchUp: false } }], initialValue: { events: {} }
         });
         const document = await open(BOARD_TYPE, roomGuestDocumentId(attempt));
-        const drawing = new WorkshopDrawing(document, crdtCatchUpHttpApi.catchUpDocument, onChange, seat, ownerPrincipalId);
+        const drawing = new WorkshopDrawing(document, crdtCatchUpHttpApi.catchUpDocument, onChange, seat, director);
         try {
             const contribution = await open(CONTRIBUTION_TYPE, roomGuestDocumentId(attempt, seat.principalId));
             drawing.contributions = new WorkshopContributions(contribution, attempt, drawing.#lifetime.signal);
@@ -73,17 +74,24 @@ export class WorkshopDrawing {
             const page = await readDrawingPage(this.document.ref, this.state.sequence, signal, this.catchUp);
             signal.throwIfAborted();
             let state = this.state;
+            let lastEpoch = this.lastDirectorEpoch;
             for (const record of page.records) {
                 const next = applyCommittedDrawingRecord(state, record);
+                const epoch = record.update.expectedDirectorEpoch;
+                const currentWriter = epoch === this.director.epoch;
+
                 if (!next || String(next.attempt) !== this.document.ref.documentId ||
-                    record.append.principalId !== this.ownerPrincipalId ||
+                    !Number.isSafeInteger(epoch) || epoch < 1 || epoch < lastEpoch || epoch > this.director.epoch ||
+                    (currentWriter && (record.append.principalId !== this.director.principalId || record.append.sessionId !== this.director.sessionId)) ||
                     toRallarCrdtDocumentKey(record.document) !== this.documentKey ||
                     toRallarCrdtDocumentKey(record.update.document) !== this.documentKey) {
                     throw new Error('Incomplete or invalid drawing history.');
                 }
                 state = next;
+                lastEpoch = epoch;
             }
             this.state = state;
+            this.lastDirectorEpoch = lastEpoch;
             for (const record of page.records) {
                 const waiter = this.#waiting.get(drawingEvent(record.update).key);
                 if (waiter) waiter.acceptedId = record.update.updateId;
@@ -97,7 +105,7 @@ export class WorkshopDrawing {
     async edit(event) {
         const signal = this.#lifetime.signal;
         signal.throwIfAborted();
-        if (this.seat.principalId !== this.ownerPrincipalId || !applyBoardEvent(this.state, event, this.seat)) {
+        if (this.seat.principalId !== this.director.principalId || this.seat.sessionId !== this.director.sessionId || !applyBoardEvent(this.state, event, this.seat)) {
             throw new Error('This drawing edit is no longer available.');
         }
         const key = crypto.randomUUID();
@@ -107,7 +115,7 @@ export class WorkshopDrawing {
             const result = await this.document.applyLocal({
                 kind: 'batch',
                 operations: [{ kind: 'map.set', path: ['events'], key, value: event }]
-            });
+            }, { expectedDirectorEpoch: this.director.epoch });
             if (result.left) throw new Error('This edit exceeds the drawing message size limit.');
             const updateId = result.right.updateId;
             const deadline = performance.now() + 15000;

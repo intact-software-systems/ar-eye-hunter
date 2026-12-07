@@ -4,7 +4,7 @@ import { sleepWithAbortReason } from '@shared/resilience/timing/sleep-with-abort
 import { readDrawingPage } from './drawing-history.js';
 import { applyBoardEvent, CONTRIBUTION_TYPE, drawingEvent } from './workshop-record.ts';
 
-export function acceptedContribution(board, record, reference, seat) {
+export function acceptedContribution(board, record, reference, seat, directorEpoch) {
     const append = record.append;
     const key = toRallarCrdtDocumentKey(reference);
     if (reference.documentType !== CONTRIBUTION_TYPE ||
@@ -12,14 +12,15 @@ export function acceptedContribution(board, record, reference, seat) {
         key !== toRallarCrdtDocumentKey(record.document) || key !== toRallarCrdtDocumentKey(record.update.document) ||
         append.principalId !== seat.principalId || append.sessionId !== seat.sessionId) return null;
     const event = drawingEvent(record.update);
-    if (!event) return null;
-    const accepted = { kind: 'accepted', event: event.value,
+    if (!event || event.value.directorEpoch !== directorEpoch) return null;
+    const { directorEpoch: _epoch, ...intent } = event.value;
+    const accepted = { kind: 'accepted', event: intent,
         source: { principalId: append.principalId, sessionId: append.sessionId,
             sequence: append.appendSequence, updateId: record.update.updateId } };
     return applyBoardEvent(board, accepted, seat) ? accepted : null;
 }
 
-/** A phone writes its own history. Only the owner copies validated evidence to the board. */
+/** A phone writes its own history. Only the director copies validated evidence to the board. */
 export class WorkshopContributions {
     constructor(document, attempt, signal, readPage = readDrawingPage) {
         this.readPage = readPage;
@@ -63,7 +64,7 @@ export class WorkshopContributions {
             for (const record of page.records) {
                 if (record.append.appendSequence !== ++after) throw new Error('Incomplete contribution history.');
                 if (requested && (after !== requested.sequence || requested.updateId !== record.update.updateId)) return;
-                const accepted = acceptedContribution(board.state, record, reference, seat);
+                const accepted = acceptedContribution(board.state, record, reference, seat, board.director.epoch);
                 if (accepted) await board.edit(accepted);
                 if (requested) return;
             }

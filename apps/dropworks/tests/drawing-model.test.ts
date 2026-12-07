@@ -5,7 +5,7 @@ describe('Dropworks drawing', () => {
     it('binds a finish to one reserved session and lets the same player undo after reconnect', () => {
         const host = { principalId: 'host', sessionId: 'h' };
         const player = { principalId: 'player', sessionId: 'p' };
-        const start = applyDrawingEvent(emptyDrawing(), { kind: 'activate', attempt: 1, seed: [] }, host)!;
+        const start = applyDrawingEvent(emptyDrawing(), { kind: 'activate', board: 'drawbridge', attempt: 1, seed: [] }, host)!;
         const reserved = applyDrawingEvent(start, { kind: 'reserve', attempt: 1, strokeId: 'a', ...player }, host)!;
         const finish = { kind: 'finish', attempt: 1, strokeId: 'a', style: 'chalk', packed: [0, 900] };
         expect(applyDrawingEvent(reserved, finish, host)).toBeNull();
@@ -25,7 +25,7 @@ it('arbitrates the last slot, preserves stroke ordering, and seals a discarded b
     const seed = Array.from({ length: 15 }, (_, n) => ({
         strokeId: 'seed-' + n, owner: host.principalId, style: 'paint', packed: [10, 20, 30, 40]
     }));
-    const start = applyDrawingEvent(emptyDrawing(), { kind: 'activate', attempt: 4, seed }, host)!;
+    const start = applyDrawingEvent(emptyDrawing(), { kind: 'activate', board: 'drawbridge', attempt: 4, seed }, host)!;
     const reserve = { kind: 'reserve', attempt: 4, strokeId: 'sixteenth', principalId: 'guest', sessionId: 'first' };
     const granted = applyDrawingEvent(start, reserve, host)!;
     expect(applyDrawingEvent(granted, { ...reserve, strokeId: 'loser', principalId: 'other' }, host)).toBeNull();

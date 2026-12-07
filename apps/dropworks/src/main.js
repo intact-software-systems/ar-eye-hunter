@@ -101,6 +101,7 @@ function start() {
             workshop.advance(captureMotion(world), world.result);
         }
     }, result => {
+        if (workshop) return;
         phase.textContent = 'Drop finished';
         outcome.hidden = false;
         outcome.textContent = challenge.results[result];
@@ -284,6 +285,9 @@ function start() {
     }
 
     function applyRound(state, changed) {
+        challengeSelect.disabled = !workshop.isHost;
+        surprise.disabled = !workshop.isHost;
+        surprise.title = workshop.isHost ? '' : 'The host chooses the next challenge.';
         const recovered = waiting;
         waiting = false;
         roomStatus.textContent = state.players.length + '/4 players · ' + state.ready.length + ' ready' + (workshop.isHost ? ' · You host' : '') + (localOnly ? ' · This computer only' : '');
@@ -306,7 +310,7 @@ function start() {
         const changedInk = signature !== inkSignature;
         if (changedInk) strokes = state.strokes.map(unpackStroke);
         inkSignature = signature;
-        if (state.mode === 'running' && workshop.isHost && !player.world) {
+        if (state.mode === 'running' && workshop.isHost && (!player.world || (recovered && player.world.result))) {
             lastSent = 0;
             player.start(new challenge.World(strokes, challenge.layout));
         }
@@ -316,7 +320,7 @@ function start() {
         outcome.hidden = state.mode !== 'finished';
         if (state.mode === 'finished') {
             outcome.textContent = challenge.results[state.result];
-            if (workshop.isHost && !player.world) remoteMotion = workshop.motion;
+            if (workshop.isHost) remoteMotion = workshop.motion;
         }
         status.textContent = state.mode === 'drawing' ? drawingStatus()
             : state.mode === 'running' ? 'The host is running the shared drop.' : 'The host can reopen the board to try again.';
@@ -336,6 +340,17 @@ function start() {
             player.pause();
             workshop = new WorkshopConnection(admission, challengeSelect.value, strokes.map(s => packStroke(s.points, s.style)), {
                 state: applyRound,
+                authority: () => {
+                    player.clear();
+                    input.reset();
+                    remoteMotion = null;
+                    onlineEpoch = undefined;
+                    onlineMode = undefined;
+                    roomStatus.textContent = workshop.isHost ? 'Restoring the shared board as host…' : 'Connecting to the workshop host…';
+                    challengeSelect.disabled = true;
+                    surprise.disabled = true;
+                    refresh(false);
+                },
                 problem: (message, strokeId) => {
                     drawingProblem = strokeId ? 'Shape not confirmed. ' + message : message;
                     if (strokeId && input.reservation?.strokeId === strokeId) {
@@ -355,6 +370,8 @@ function start() {
                 motion: motion => { remoteMotion = motion; renderBoard(); },
                 waiting: () => {
                     waiting = true;
+                    challengeSelect.disabled = true;
+                    surprise.disabled = true;
                     if (input.pending.size) {
                         drawingProblem = 'Drawing interrupted. Checking the board for your shape.';
                         status.textContent = drawingProblem;
@@ -382,6 +399,7 @@ function start() {
             refresh(false);
             await workshop.start(events.signal);
         } catch (error) {
+            leaveRoom.hidden = !location.hash;
             startRoom.textContent = location.hash ? 'Join shared workshop' : 'Start shared workshop';
             roomStatus.textContent = location.hash && [403, 409].includes(error.status)
                 ? 'This workshop is full or the invitation has ended.'
