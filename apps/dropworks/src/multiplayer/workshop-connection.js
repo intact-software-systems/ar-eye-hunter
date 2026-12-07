@@ -245,16 +245,12 @@ export class WorkshopConnection {
         this.round.roster(players);
         if (this.round.state.mode === 'drawing') {
             for (const reservation of this.drawing.state.reservations) {
-                if (!players.includes(reservation.sessionId)) await this.recoverReservation(reservation);
+                if (!players.includes(reservation.sessionId)) await this.edit({ kind: 'release', strokeId: reservation.strokeId });
             }
         }
         const wasDrawing = this.round.state.mode === 'drawing';
         await this.freezeIfReady();
         if (changed || (wasDrawing && this.round.state.mode === 'running')) this.publish();
-    }
-
-    async recoverReservation(reservation) {
-        await this.edit({ kind: 'release', strokeId: reservation.strokeId });
     }
 
     async freezeIfReady() {
@@ -320,7 +316,7 @@ export class WorkshopConnection {
                     if (previous !== packet.join) {
                         this.round.state.ready = this.round.state.ready.filter(id => id !== sender);
                         const open = this.drawing.state.reservations.find(r => r.sessionId === sender);
-                        if (open) await this.recoverReservation(open);
+                        if (open) await this.edit({ kind: 'release', strokeId: open.strokeId });
                         this.joins.set(sender, packet.join);
                         this.round.state.revision++;
                     }

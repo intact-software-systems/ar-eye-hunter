@@ -20,7 +20,7 @@ describe('Dropworks drawing', () => {
     });
 });
 
-it('arbitrates the last slot, preserves stroke ordering, and seals a discarded board with open reservations', () => {
+it('arbitrates the last slot, preserves stroke ordering, and releases an unfinished reservation before freezing', () => {
     const host = { principalId: 'host', sessionId: 'host-session' };
     const seed = Array.from({ length: 15 }, (_, n) => ({
         strokeId: 'seed-' + n, owner: host.principalId, style: 'paint', packed: [10, 20, 30, 40]
@@ -30,10 +30,10 @@ it('arbitrates the last slot, preserves stroke ordering, and seals a discarded b
     const granted = applyDrawingEvent(start, reserve, host)!;
     expect(applyDrawingEvent(granted, { ...reserve, strokeId: 'loser', principalId: 'other' }, host)).toBeNull();
     expect(applyDrawingEvent(granted, { kind: 'freeze', attempt: 4, expectedSequence: 2 }, host)).toBeNull();
-    expect(applyDrawingEvent(granted, { kind: 'abandon', attempt: 4, expectedSequence: 1 }, host)).toBeNull();
-    const closed = applyDrawingEvent(granted, { kind: 'abandon', attempt: 4, expectedSequence: 2 }, host)!;
-    expect(closed).toMatchObject({ frozen: true, abandoned: true, sequence: 3, reservations: [], strokes: seed });
-    expect(applyDrawingEvent(closed, { kind: 'undo', attempt: 4, strokeId: 'seed-14' }, host)).toBeNull();
+    const released = applyDrawingEvent(granted, { kind: 'release', attempt: 4, strokeId: 'sixteenth' }, host)!;
+    const frozen = applyDrawingEvent(released, { kind: 'freeze', attempt: 4, expectedSequence: released.sequence }, host)!;
+    expect(frozen).toMatchObject({ frozen: true, reservations: [], strokes: seed });
+    expect(applyDrawingEvent(frozen, { kind: 'undo', attempt: 4, strokeId: 'seed-14' }, host)).toBeNull();
     expect(applyDrawingEvent(granted, { kind: 'undo', attempt: 4, strokeId: 'seed-8' }, host)).toBeNull();
 });
 

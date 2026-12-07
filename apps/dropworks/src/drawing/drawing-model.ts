@@ -26,13 +26,12 @@ export interface DrawingState {
     readonly sequence: number;
     readonly frozen: boolean;
     readonly frozenSequence: number;
-    readonly abandoned: boolean;
     readonly strokes: readonly DrawingStroke[];
     readonly reservations: readonly DrawingReservation[];
 }
 
 export function emptyDrawing(): DrawingState {
-    return { attempt: 0, board: '', result: '', motion: null, sequence: 0, frozen: false, frozenSequence: 0, abandoned: false, strokes: [], reservations: [] };
+    return { attempt: 0, board: '', result: '', motion: null, sequence: 0, frozen: false, frozenSequence: 0, strokes: [], reservations: [] };
 }
 
 export function drawingObject(value: RallarCrdtJsonValue | undefined): value is { readonly [key: string]: RallarCrdtJsonValue } {
@@ -55,7 +54,7 @@ export function applyDrawingEvent(state: DrawingState, event: RallarCrdtJsonValu
     const sequence = state.sequence + 1;
     if (!drawingObject(event)) return null;
     if (event.kind === 'result') {
-        if (event.attempt !== state.attempt || !state.frozen || state.abandoned || state.result ||
+        if (event.attempt !== state.attempt || !state.frozen || state.result ||
             event.frozenSequence !== state.frozenSequence || typeof event.result !== 'string' ||
             !Object.hasOwn(resolveChallenge(state.board)?.results ?? {}, event.result) || !validMotion(event.motion, state.strokes.length)) return null;
         return { ...state, sequence, result: event.result, motion: event.motion };
@@ -74,10 +73,6 @@ export function applyDrawingEvent(state: DrawingState, event: RallarCrdtJsonValu
         return { ...state, sequence, attempt: Number(event.attempt), board: event.board, strokes };
     }
     if (!state.attempt || event.attempt !== state.attempt) return null;
-    if (event.kind === 'abandon') {
-        return event.expectedSequence === state.sequence
-            ? { ...state, sequence, frozen: true, frozenSequence: sequence, abandoned: true, reservations: [] } : null;
-    }
     if (event.kind === 'freeze') {
         return event.expectedSequence === state.sequence && state.strokes.length > 0 && state.reservations.length === 0
             ? { ...state, sequence, frozen: true, frozenSequence: sequence } : null;
@@ -116,7 +111,6 @@ function hasDrawingFields(event: { readonly [key: string]: RallarCrdtJsonValue }
         case 'finish': return Object.keys(event).length === 5;
         case 'release':
         case 'undo':
-        case 'abandon':
         case 'freeze': return Object.keys(event).length === 3;
         default: return false;
     }

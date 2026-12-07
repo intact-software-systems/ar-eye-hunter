@@ -42,7 +42,7 @@ export class WorkshopDrawing {
         const value = { ...drawing, ...workshopCheckpoint(next.board, strokes) };
         const expectedRevision = this.revision;
         try {
-            const snapshot = await this.rooms.update({ roomRef: this.session.roomRef,
+            const snapshot = await this.rooms.update({ roomRef: this.session.roomRef, signal: this.signal,
                 roomCheckpoint: { expectedDirectorEpoch: this.director.epoch, expectedRevision, value } });
             this.read(snapshot.group.checkpoint);
         } catch (error) {

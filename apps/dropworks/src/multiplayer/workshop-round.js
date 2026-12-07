@@ -60,14 +60,14 @@ export class WorkshopRound {
         if (command.kind === 'board' && resolveChallenge(command.board)) {
             return { epoch: command.epoch + 1, board: command.board, seed: [] };
         }
-        if (command.kind === 'edit' && drawing.frozen && !drawing.abandoned) {
+        if (command.kind === 'edit' && drawing.frozen) {
             return { epoch: command.epoch + 1, board: this.state.board, seed: drawing.strokes };
         }
         return null;
     }
 
     freeze(drawing) {
-        if (!drawing.frozen || drawing.abandoned || drawing.attempt !== this.state.epoch) return;
+        if (!drawing.frozen || drawing.attempt !== this.state.epoch) return;
         this.state.mode = 'running';
         this.state.frozenSequence = drawing.frozenSequence;
     }
