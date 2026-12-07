@@ -1,4 +1,4 @@
-import { type ConnectionContext, type JsonWebSocketServer, JsonWebSocketDroppedFrameError } from '../../websocket/json-web-socket-server.ts';
+import { type ConnectionContext, type JsonWebSocketServer, JsonWebSocketDroppedFrameError } from '../../../websocket/json-web-socket-server.ts';
 
 export namespace WsTopicDelivery {
     export interface Write {

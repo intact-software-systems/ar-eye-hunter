@@ -20,7 +20,7 @@ import type { ExpectedConnectionHolds } from '@shared/websocket/expected-connect
 import type { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import type { Context, Hono } from 'hono';
 import type { WSEvents } from 'hono/ws';
-import type { WsTopicDelivery } from '@shared/services/ws-queue-box-server/ws-topic-delivery.ts';
+import type { WsTopicDelivery } from '@shared/services/ws-queue-box-server/scope/ws-topic-delivery.ts';
 import { createJsonWebSocketEvents } from '../runtime/create-json-web-socket-events.ts';
 import { RoomGuestSocket } from '../runtime/room-guest-socket.ts';
 import {

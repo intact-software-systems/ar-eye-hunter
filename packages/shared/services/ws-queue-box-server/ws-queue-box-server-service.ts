@@ -71,7 +71,7 @@ import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import { Either } from '../../resilience/Either.ts';
 import { createDefaultBackgroundTimers, type Timers } from '../../resilience/timers.ts';
 import { toError } from '../../resilience/to-error.ts';
-import { WsTopicDelivery } from './ws-topic-delivery.ts';
+import { WsTopicDelivery } from './scope/ws-topic-delivery.ts';
 import { HeldSendChain } from '../../websocket/held-send-chain.ts';
 import {
     JsonWebSocketServer,
