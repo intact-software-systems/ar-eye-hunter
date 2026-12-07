@@ -289,6 +289,7 @@ export function toRoomLifecycleGroupStateRequest(
 
 // The appointment itself has separate resignation semantics when omitted from a replacement.
 const serverOwnedRoomMetadata = new Map<string, string>([
+    ['roomDocumentCheckpoint', 'rooms.advanceDocumentGeneration'],
     [ROOM_CLOCKS_METADATA_KEY, 'rooms.changeClock'],
     [ROOM_DEADLINES_METADATA_KEY, 'rooms.setDeadline'],
     [ROOM_LOBBY_METADATA_KEY, 'lobby.configure'],
@@ -561,6 +562,7 @@ function toRoomUpdateFields(request: UpdateStateGroupBody): UpdateStateGroupBody
         maxSpectators: request.maxSpectators,
         maxSessionsPerMember: request.maxSessionsPerMember,
         metadata: request.metadata,
+        roomDocumentAdvance: request.roomDocumentAdvance,
         roomDeadline: request.roomDeadline,
         roomLobby: request.roomLobby,
         expiresAtEpochMs: request.expiresAtEpochMs,

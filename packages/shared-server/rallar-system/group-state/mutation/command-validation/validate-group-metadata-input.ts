@@ -1,3 +1,4 @@
+import { assertRoomDocumentAdvance } from '@shared/api/room-directors/room-document-advance.ts';
 import { ROOM_DIRECTOR_SUCCESSION_METADATA_KEY } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { ROOM_LOBBY_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { ROOM_LOBBY_REGISTRATION_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-registration.ts';
@@ -8,12 +9,16 @@ import { assertRoomDeadlineChange, ROOM_DEADLINES_METADATA_KEY } from '@shared/a
 import type { JsonWireValue } from '../../../protocol/json-wire-identity.ts';
 import { isGroupInputRecord, validateGroupInputFields } from './group-input-validation-issues.ts';
 
-/** Raw metadata never owns deadlines. Only a validated, separate change can publish one. */
-export function validateGroupMetadataInput(
-    metadata: JsonWireValue | undefined,
-    deadlineChange: JsonWireValue | undefined,
-    clockCommand?: JsonWireValue
-): readonly TypeError[] {
+interface GroupMetadataInput {
+    readonly metadata?: JsonWireValue;
+    readonly roomDeadline?: JsonWireValue;
+    readonly roomClock?: JsonWireValue;
+    readonly roomDocumentAdvance?: JsonWireValue;
+}
+
+/** Validate command-owned metadata and its dedicated mutation fields at HTTP and AppInbox boundaries. */
+export function validateGroupMetadataInput(input: GroupMetadataInput): readonly TypeError[] {
+    const { metadata, roomDeadline, roomClock, roomDocumentAdvance } = input;
     const issues: TypeError[] = [];
     if (isGroupInputRecord(metadata)) {
         issues.push(...validateGroupInputFields(metadata, [{
@@ -33,19 +38,29 @@ export function validateGroupMetadataInput(
         if (Object.hasOwn(metadata, ROOM_DEADLINES_METADATA_KEY)) {
             issues.push(new TypeError('Room deadline metadata is server-owned; use roomDeadline'));
         }
+        if (Object.hasOwn(metadata, 'roomDocumentCheckpoint')) {
+            issues.push(new TypeError('Room document checkpoints are server-owned.'));
+        }
     }
-    if (clockCommand !== undefined) {
+    if (roomDocumentAdvance !== undefined) {
+        try { assertRoomDocumentAdvance(roomDocumentAdvance); }
+        catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            issues.push(error);
+        }
+    }
+    if (roomClock !== undefined) {
         try {
-            assertRoomClockMutation(clockCommand);
+            assertRoomClockMutation(roomClock);
         }
         catch (error) {
             if (!(error instanceof TypeError)) throw error;
             issues.push(error);
         }
     }
-    if (deadlineChange !== undefined) {
+    if (roomDeadline !== undefined) {
         try {
-            assertRoomDeadlineChange(deadlineChange);
+            assertRoomDeadlineChange(roomDeadline);
         }
         catch (error) {
             if (!(error instanceof TypeError)) {

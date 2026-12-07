@@ -8,7 +8,7 @@ import type { RuntimeStateGuardedBatchEffect } from '../../../../runtime-state/g
 export function directorAuthorityFences(command: GroupMutationCommand, read: GroupMutationRead, group: Group): RuntimeStateGuardedBatchEffect[] {
     const managedDirectorChange = command.operation === 'appointDirector' && command.input.succession;
     const managedTimeChange = command.operation === 'updateGroup' &&
-        (command.input.roomClock || command.input.roomDeadline?.expectedDirectorEpoch !== undefined) && readRoomDirectorSuccession(group.metadata);
+        (command.input.roomDocumentAdvance || command.input.roomClock || command.input.roomDeadline?.expectedDirectorEpoch !== undefined) && readRoomDirectorSuccession(group.metadata);
     const managementTransfer = command.operation === 'transferGroupOwnership' && group.temporaryPlayerRoom === true;
     if (!managementTransfer && !managedDirectorChange && !managedTimeChange) return [];
     const effects = new Map<string, RuntimeStateGuardedBatchEffect>();

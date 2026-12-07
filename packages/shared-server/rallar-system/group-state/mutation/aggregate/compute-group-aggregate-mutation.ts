@@ -47,6 +47,7 @@ import {
     rejectedByGroupPolicy,
     requireGroup
 } from '../group-mutation-result.ts';
+import { refuseRoomDocumentAdvance } from './compute-room-document-advance.ts';
 import { computeGroupClockUpdate } from './compute-group-clock-update.ts';
 import { computeGroupDeadlineChange, refuseDirectorTimeChange } from './compute-group-deadline-change.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
@@ -69,6 +70,22 @@ export function computeUpdate(
     facts: GroupMutationFacts
 ): GroupMutationComputed {
     const stored = requireGroup(read, command.aggregateRef);
+    const advance = command.input.roomDocumentAdvance;
+    if (advance) {
+        const now = facts.attemptAtEpochMs;
+        const snapshot = toPolicySnapshot(read, command.aggregateRef, now);
+        const refusal = refuseRoomDocumentAdvance({ advance, update: command.input, snapshot, now });
+        if (refusal) return rejected({ command, read, facts, ...refusal });
+        const current = stored.value;
+        const group = {
+            ...current,
+            metadata: { ...current.metadata, roomDocumentGeneration: advance.expectedGeneration + 1, roomDocumentCheckpoint: advance.checkpoint },
+            snapshotVersion: current.snapshotVersion + 1,
+            metadataVersion: current.metadataVersion + 1,
+            updated: auditStamp(command, facts, command.input.actorPrincipalId ?? undefined)
+        };
+        return groupWrite({ command, read, facts, group, eventType: 'group-updated' });
+    }
     if (command.input.guestInvitationVerifier !== undefined) {
         return rotateGuestInvitation({ command, read, facts, current: stored.value, verifier: command.input.guestInvitationVerifier });
     }
@@ -375,6 +392,12 @@ function toUpdateAuthorityDenial(
     if (group?.temporaryPlayerRoom && command.input.metadata != null) {
         const previous = group.metadata.roomDocumentGeneration;
         const next = command.input.metadata.roomDocumentGeneration;
+        if (Object.hasOwn(group.metadata, 'roomDocumentCheckpoint')) {
+            if (next !== undefined && previous !== next) {
+                return { allowed: false, code: 'forbidden-role', message: 'Use a director document advance for this room.' };
+            }
+            return null;
+        }
         if (previous !== next && (actor.principalId !== group.ownerPrincipalId ||
             !Number.isSafeInteger(next) || typeof next !== 'number' || next <= (typeof previous === 'number' ? previous : 0))) {
             return { allowed: false, code: 'forbidden-role', message: 'Only the owner can advance the room document generation.' };
@@ -462,6 +485,10 @@ function computeUpdatedGroupMetadata(
     { current, replacement, directoryListing, maxSpectators, actor }: ComputeUpdatedGroupMetadataInput
 ): Group['metadata'] {
     const metadata = { ...structuredClone(replacement ?? current) };
+    if (Object.hasOwn(current, 'roomDocumentCheckpoint')) {
+        metadata.roomDocumentCheckpoint = current.roomDocumentCheckpoint;
+        metadata.roomDocumentGeneration = current.roomDocumentGeneration;
+    }
     // Generic metadata replacement does not own discovery policy, even when it carries a stale copy.
     delete metadata[GROUP_DIRECTORY_LISTING_METADATA_KEY];
     const setting = directoryListing ?? current[GROUP_DIRECTORY_LISTING_METADATA_KEY];

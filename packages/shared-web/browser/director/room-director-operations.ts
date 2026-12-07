@@ -1,3 +1,5 @@
+import { advanceDocumentGeneration } from './advance-document-generation.ts';
+import type { RoomDocumentAdvance } from '@shared/api/room-directors/room-document-advance.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import { readRallarGroupDirectorAppointment, type RallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
@@ -22,6 +24,8 @@ export namespace RoomDirectorOperations {
 }
 
 export interface RoomDirectorOperations {
+    advanceDocumentGeneration(room: GroupRef, advance: RoomDocumentAdvance,
+        options?: { readonly requestId?: string; readonly signal?: AbortSignal }): Promise<number>;
     changeDirector(room: GroupRef, command: RoomDirectorSuccession.Command, requestId: string,
         options?: { readonly signal?: AbortSignal }): Promise<RoomDirectorOperations.View>;
     readDirector(room: GroupRef, options?: { readonly signal?: AbortSignal }): Promise<RoomDirectorOperations.View>;
@@ -54,6 +58,8 @@ export function createRoomDirectorOperations(services:
     Pick<CreateBrowserRallarRoomsInput, 'requireSession' | 'roomEvents' | 'ws' | 'auth'>): RoomDirectorOperations {
     const { requireSession } = services;
     return {
+        advanceDocumentGeneration: (room, advance, { requestId = crypto.randomUUID(), signal } = {}) =>
+            advanceDocumentGeneration({ room, advance, requireSession, requestId, signal }),
         async readDirector(room, { signal } = {}) {
             return directorView(await readObservedRoom(room, requireSession, signal));
         },

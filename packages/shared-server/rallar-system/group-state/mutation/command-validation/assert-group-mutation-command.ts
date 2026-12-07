@@ -120,7 +120,7 @@ function assertAggregateOperationInput(
         if (typeof input.maxSpectators === 'number' && input.maxSpectators > 64) {
             throw new TypeError('Group maxSpectators must be at most 64');
         }
-        const metadataIssues = [...validateGroupMetadataInput(input.metadata, input.roomDeadline, input.roomClock), ...validateGroupLobbyInput(operation, input.roomLobby)];
+        const metadataIssues = [...validateGroupMetadataInput(input), ...validateGroupLobbyInput(operation, input.roomLobby)];
         if (metadataIssues.length > 0) {
             throw metadataIssues[0];
         }
@@ -424,6 +424,7 @@ const GROUP_MUTATION_INPUT_KEYS: Readonly<Record<GroupMutationCommand['operation
         'maxSessionsPerMember',
         'metadata',
         'expiresAtEpochMs',
+        'roomDocumentAdvance',
         'roomDeadline',
         'roomClock',
         'guestInvitationVerifier',
