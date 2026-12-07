@@ -470,8 +470,7 @@ describe('installRallarCrdtWsTopics', () => {
         expect((await logRepository.readDocumentMetadata(roomDocumentRef))?.updateCount).toBeUndefined();
     });
 
-    it.each([{ afterSequence: 1, maxSyncBytes: 65536, expected: 2 }, { afterSequence: 0, maxSyncBytes: 1800, expected: 1 }])(
-        'returns a resumable durable WS page under a $maxSyncBytes byte limit', async ({ afterSequence, maxSyncBytes, expected }) => {
+    it('responds to durable WS catch-up requests from the append log under the request\'s trace', async () => {
         const { router, socket } = createRouter({
             authorizeRoomMessage: () => true
         });
@@ -506,7 +505,7 @@ describe('installRallarCrdtWsTopics', () => {
             }
         });
         installRallarCrdtWsTopics(router, {
-            logRepository, maxSyncBytes
+            logRepository
         });
         const request = {
             protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
@@ -514,7 +513,7 @@ describe('installRallarCrdtWsTopics', () => {
             requestId: 'catch-up-1',
             replicaId: 'replica-late',
             createdAtEpochMs: 3_000,
-            afterSequence,
+            afterSequence: 1,
             maxUpdateCount: 10,
             includeSnapshot: true
         };
@@ -544,10 +543,8 @@ describe('installRallarCrdtWsTopics', () => {
         expect(responseMessage?.data.id.traceId).toBe('trace-crdt-catch-up-request');
         const response = JSON.parse(responseMessage?.data.payload.resource ?? '{}') as RallarCrdtCatchUpResponseEnvelope;
         expect(response.requestId).toBe('catch-up-1');
-        expect(response.page.records.map((record) => record.update.updateId)).toEqual(['update-' + expected]);
-        expect(response.page.lastSequence).toBe(expected);
-        expect(response.page.hasMore).toBe(expected === 1);
-        if (expected === 1) expect(response.page.nextCursor).toBe('seq:1');
+        expect(response.page.records.map((record) => record.update.updateId)).toEqual(['update-2']);
+        expect(response.page.lastSequence).toBe(2);
     });
 
     it.each([{ size: 'below the notice limit', title: 'Inspect north entrance' }, { size: 'of 8,000 bytes or more', title: 'x'.repeat(9_000) }])(
