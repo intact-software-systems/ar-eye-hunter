@@ -561,6 +561,7 @@ function toRoomUpdateFields(request: UpdateStateGroupBody): UpdateStateGroupBody
         maxSpectators: request.maxSpectators,
         maxSessionsPerMember: request.maxSessionsPerMember,
         metadata: request.metadata,
+        roomCheckpoint: request.roomCheckpoint,
         roomDeadline: request.roomDeadline,
         roomLobby: request.roomLobby,
         expiresAtEpochMs: request.expiresAtEpochMs,

@@ -9147,6 +9147,14 @@ components:
             deleted:
               $ref: '#/components/schemas/AuditStamp'
       properties:
+        checkpoint:
+          type: object
+          additionalProperties: false
+          required: [revision, value]
+          description: Latest application save from the appointed director. Present after the first successful save.
+          properties:
+            revision: { type: integer, minimum: 1 }
+            value: { type: object, additionalProperties: true }
         temporaryPlayerRoom:
           description: Present on a private room created by a temporary player with a fixed expiry.
           type: boolean
@@ -10988,6 +10996,15 @@ components:
                 then:
                   not:
                     required: [successor]
+        roomCheckpoint:
+          type: object
+          additionalProperties: false
+          required: [expectedDirectorEpoch, expectedRevision, value]
+          description: The active room director saves up to 64 KiB of JSON. Use revision zero for the first save. Each accepted save advances the revision. A superseded director or revision receives HTTP 409.
+          properties:
+            expectedDirectorEpoch: { type: integer, minimum: 1 }
+            expectedRevision: { type: integer, minimum: 0 }
+            value: { type: object, additionalProperties: true }
         roomDeadline:
           type: object
           additionalProperties: false

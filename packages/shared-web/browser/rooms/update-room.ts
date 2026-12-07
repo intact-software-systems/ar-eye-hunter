@@ -210,6 +210,7 @@ function toUpdateRoomRequest(input: RallarUpdateRoomInput): UpdateStateGroupBody
         ...(input.kind === undefined ? {} : { kind: input.kind }),
         ...(input.joinMode === undefined ? {} : { joinMode: input.joinMode }),
         ...(input.directoryListing === undefined ? {} : { directoryListing: input.directoryListing }),
+        ...(input.roomCheckpoint === undefined ? {} : { roomCheckpoint: input.roomCheckpoint }),
         ...(input.guestInvitationVerifier === undefined
             ? {}
             : { guestInvitationVerifier: input.guestInvitationVerifier }),
