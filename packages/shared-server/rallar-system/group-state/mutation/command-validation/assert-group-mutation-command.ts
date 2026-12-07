@@ -1,3 +1,4 @@
+import { assertRoomCheckpointSave } from '@shared/api/room-directors/room-checkpoint.ts';
 import { assertSessionMutationInput } from '../../schedule/reservations/guest-booking-transfer.ts';
 import { assertGuestInvitationVerifier } from '../membership/group-guest-admission.ts';
 import { requireEpoch } from '@shared/api/exact-object-decoding.ts';
@@ -179,6 +180,7 @@ function assertCreateGroupInput(input: JsonWireObject): void {
 }
 
 function assertUpdateGroupInput(input: JsonWireObject): void {
+    if (input.roomCheckpoint !== undefined) assertRoomCheckpointSave(input.roomCheckpoint);
     assertGuestInvitationVerifier(input.guestInvitationVerifier);
     assertNullableString(input, 'slug');
     assertNullableString(input, 'displayName');
@@ -424,6 +426,7 @@ const GROUP_MUTATION_INPUT_KEYS: Readonly<Record<GroupMutationCommand['operation
         'maxSessionsPerMember',
         'metadata',
         'expiresAtEpochMs',
+        'roomCheckpoint',
         'roomDeadline',
         'roomClock',
         'guestInvitationVerifier',

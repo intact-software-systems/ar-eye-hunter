@@ -76,7 +76,7 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             // The director fence independently checks the current appointment, epoch and absence of unrelated edits.
             if (
                 mode === 'room' &&
-                (command.input.roomClock?.expectedDirectorEpoch !== undefined ||
+                (command.input.roomCheckpoint !== undefined || command.input.roomClock?.expectedDirectorEpoch !== undefined ||
                     command.input.roomDeadline?.expectedDirectorEpoch !== undefined)
             ) {
                 return;

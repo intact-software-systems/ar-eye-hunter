@@ -108,7 +108,7 @@ export function createGroupStateRouteAuthorization(
             const lobbyOperation = request.roomLobby?.operation;
             if (
                 lobbyOperation !== 'release' && lobbyOperation !== 'wait' && request.roomClock === undefined &&
-                request.roomDeadline?.expectedDirectorEpoch === undefined
+                request.roomCheckpoint === undefined && request.roomDeadline?.expectedDirectorEpoch === undefined
             ) {
                 await assertCanUpdateGroup(principalId, ref, dependencies);
             }

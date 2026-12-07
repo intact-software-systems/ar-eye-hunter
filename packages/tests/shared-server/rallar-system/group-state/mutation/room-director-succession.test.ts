@@ -12,6 +12,7 @@ interface TestCourt {
     readonly base: number;
     readonly owner: { actorPrincipalId: string; actorSessionId: string };
     readonly player: { actorPrincipalId: string; actorSessionId: string };
+    snapshot(): ReturnType<typeof requireSnapshot>;
     metadata(): Promise<ApiJsonObject>;
 }
 
@@ -43,7 +44,7 @@ async function createCourt(): Promise<TestCourt> {
         });
     }
     const metadata = async () => (await requireSnapshot(database, 'court')).group.metadata;
-    return { writer, writerAt, base, owner, player, metadata };
+    return { writer, writerAt, base, owner, player, metadata, snapshot: () => requireSnapshot(database, 'court') };
 }
 
 it('serializes appointments and opens the deputy window on director disconnect', async () => {
@@ -86,7 +87,7 @@ it('serializes appointments and opens the deputy window on director disconnect',
 });
 
 it('a new director can continue a saved room checkpoint after the first director leaves', async () => {
-    const { writer, writerAt, owner, player } = await createCourt();
+    const { writer, writerAt, owner, player, snapshot } = await createCourt();
     const appoint = (epoch: number, actor: typeof owner) => writer.appointDirector(SCOPE, 'court', {
         ...owner, requestId: 'appoint-checkpoint-' + epoch, succession: {
             operation: 'appoint', expectedDirectorEpoch: epoch,
@@ -105,7 +106,7 @@ it('a new director can continue a saved room checkpoint after the first director
     await writer.disconnectPresenceSession(SCOPE, 'court', owner.actorSessionId, {
         ...owner, principalId: owner.actorPrincipalId, generationId: 'presence-alice', reason: 'closed', requestId: 'leave'
     });
-    const recovered = await writerAt(2010).readCurrentSnapshot({ ...SCOPE, groupId: 'court' });
+    const recovered = await snapshot();
     expect(recovered?.group.checkpoint).toEqual(first.result?.snapshot.group.checkpoint);
     await expect(save(owner, 1, 1, ['late'], 'late-save')).rejects.toMatchObject({ code: 'room-director-changed' });
     await expect(save(player, 2, 0, ['outdated'], 'stale-save')).rejects.toMatchObject({ status: 409 });

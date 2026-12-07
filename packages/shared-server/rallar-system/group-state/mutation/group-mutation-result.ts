@@ -59,6 +59,7 @@ import {
     GroupClockRevisionConflictError,
     GroupLobbyRegistrationRevisionConflictError,
     GroupDeadlineRevisionConflictError,
+    RoomCheckpointRevisionConflictError,
     GroupDirectorChangedError,
     type GroupMutationRejectionCode
 } from './group-mutation-rejection-codes.ts';
@@ -316,6 +317,7 @@ export function toGroupMutationRejectionError(
     | GroupClockRevisionConflictError
     | GroupLobbyRegistrationRevisionConflictError
     | GroupDeadlineRevisionConflictError
+    | RoomCheckpointRevisionConflictError
     | GroupRetiredError
     | GroupAlreadyExistsError
     | GroupConnectDeniedError
@@ -329,6 +331,8 @@ export function toGroupMutationRejectionError(
             return new GroupDirectorChangedError(message);
         case 'room-lobby-registration-revision-conflict':
             return new GroupLobbyRegistrationRevisionConflictError(message);
+        case 'room-checkpoint-revision-conflict':
+            return new RoomCheckpointRevisionConflictError(message);
         case 'room-clock-revision-conflict':
             return new GroupClockRevisionConflictError(message);
         case 'room-deadline-revision-conflict':

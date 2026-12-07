@@ -48,7 +48,7 @@ import {
     requireGroup
 } from '../group-mutation-result.ts';
 import { computeGroupClockUpdate } from './compute-group-clock-update.ts';
-import { computeGroupDeadlineChange, refuseDirectorTimeChange } from './compute-group-deadline-change.ts';
+import { computeGroupDeadlineChange, refuseDirectorChange } from './compute-group-deadline-change.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
 
 const RALLAR_GROUP_JOIN_CODE_VERSION = 1;
@@ -82,11 +82,11 @@ export function computeUpdate(
     if (lobbyRefusal !== null) {
         return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: lobbyRefusal });
     }
-    const directorEpoch = command.input.roomClock?.expectedDirectorEpoch ??
+    const directorEpoch = command.input.roomCheckpoint?.expectedDirectorEpoch ?? command.input.roomClock?.expectedDirectorEpoch ??
         command.input.roomDeadline?.expectedDirectorEpoch;
     if (directorEpoch !== undefined) {
         const snapshot = toPolicySnapshot(read, command.aggregateRef, facts.attemptAtEpochMs);
-        const refusal = refuseDirectorTimeChange({
+        const refusal = refuseDirectorChange({
             update: command.input,
             snapshot,
             expectedEpoch: directorEpoch,
@@ -134,6 +134,14 @@ export function computeUpdate(
     const audit = auditStamp(command, facts, command.input.actorPrincipalId ?? undefined);
     const current = stored.value;
     let next = computeUpdatedGroup(command, current, audit);
+    const save = command.input.roomCheckpoint;
+    if (save) {
+        if (current.kind !== 'room' || (current.checkpoint?.revision ?? 0) !== save.expectedRevision) {
+            return rejected({ command, read, facts, rejectionCode: 'room-checkpoint-revision-conflict',
+                message: 'This room cannot accept the checkpoint at the supplied revision.' });
+        }
+        next = { ...next, checkpoint: { revision: save.expectedRevision + 1, value: save.value } };
+    }
     if (next.guestInvitation && (next.kind !== 'room' || next.status !== 'active')) {
         const { guestInvitation: _closedInvitation, ...closedGroup } = next;
         next = closedGroup;

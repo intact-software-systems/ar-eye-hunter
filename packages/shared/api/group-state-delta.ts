@@ -1,3 +1,4 @@
+import { validatedRoomCheckpointFields } from './room-directors/room-checkpoint.ts';
 import { validatedRoomEventFields } from './room-events/room-event-binding.ts';
 import { assertRoomGuestManager, validatedRoomGuestFields, hasValidRoomGuestLease } from './room-guests/invitation.ts';
 import {
@@ -181,7 +182,7 @@ function validateDeltaGroup(
 ): Readonly<{ activeMemberCount: number; status: string; record: WireObject; }> {
     const label = 'GroupStateDeltaEnvelope.group';
     const group = decodeRecord(value, label);
-    exact(group, [...GROUP_KEYS, ...validatedRoomGuestFields(group), ...validatedRoomEventFields(group)], label);
+    exact(group, [...GROUP_KEYS, ...validatedRoomGuestFields(group), ...validatedRoomEventFields(group), ...validatedRoomCheckpointFields(group)], label);
     sameGroupRef(group, ref, label);
     nullableString(group.slug, `${label}.slug`);
     nonEmptyString(group.displayName, `${label}.displayName`);

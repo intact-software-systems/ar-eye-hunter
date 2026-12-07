@@ -6,6 +6,7 @@ import {
 /** The registry the type and every runtime check derive from. */
 export const GROUP_MUTATION_REJECTION_CODES = [
     'group-already-exists',
+    'room-checkpoint-revision-conflict',
     'room-clock-revision-conflict',
     'room-lobby-registration-revision-conflict',
     'room-deadline-revision-conflict',
@@ -59,6 +60,11 @@ export class GroupDirectorChangedError extends Error {
 export class GroupLobbyRegistrationRevisionConflictError extends Error {
     readonly status = 409;
     readonly code = 'room-lobby-registration-revision-conflict';
+}
+
+export class RoomCheckpointRevisionConflictError extends Error {
+    readonly status = 409;
+    readonly code = 'room-checkpoint-revision-conflict';
 }
 
 export class GroupClockRevisionConflictError extends Error {

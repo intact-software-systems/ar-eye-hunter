@@ -60,7 +60,7 @@ export function computeGroupDeadlineChange(
     return { ...next, metadata: { ...next.metadata, [ROOM_DEADLINES_METADATA_KEY]: revised } };
 }
 
-interface DirectorDeadlineExtensionInput {
+interface DirectorChangeInput {
     readonly update: Extract<GroupMutationCommand, { operation: 'updateGroup'; }>['input'];
     readonly snapshot: GroupSnapshot;
     readonly expectedEpoch: number;
@@ -68,12 +68,12 @@ interface DirectorDeadlineExtensionInput {
 }
 
 /** A director intent never inherits the session's other room privileges. */
-export function refuseDirectorTimeChange({
+export function refuseDirectorChange({
     update,
     snapshot,
     expectedEpoch,
     nowEpochMs
-}: DirectorDeadlineExtensionInput): DeadlineRefusal | null {
+}: DirectorChangeInput): DeadlineRefusal | null {
     const appointment = readRallarGroupDirectorFromSnapshot(snapshot);
     if (
         appointment?.epoch !== expectedEpoch || appointment.sessionId !== update.actorSessionId ||
@@ -85,11 +85,11 @@ export function refuseDirectorTimeChange({
             message: 'The requesting session no longer holds this room director appointment.'
         };
     }
-    const allowed = ['actorPrincipalId', 'actorSessionId', 'reason', update.roomClock ? 'roomClock' : 'roomDeadline'];
+    const allowed = ['actorPrincipalId', 'actorSessionId', 'reason', update.roomCheckpoint ? 'roomCheckpoint' : update.roomClock ? 'roomClock' : 'roomDeadline'];
     if (Object.entries(update).some(([key, value]) => value != null && !allowed.includes(key))) {
         return {
             rejectionCode: 'group-mutation-rejected',
-            message: 'Director time commands cannot change other room settings.'
+            message: 'Director commands cannot change other room settings.'
         };
     }
     return null;
