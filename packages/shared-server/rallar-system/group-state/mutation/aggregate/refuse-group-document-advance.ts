@@ -17,7 +17,7 @@ interface AdvanceRefusal {
 }
 
 /** The first advance enrolls the room. Successors inherit only the enrolled document capability. */
-export function refuseRoomDocumentAdvance({ advance, update, snapshot, now }: DocumentAdvanceInput): AdvanceRefusal | null {
+export function refuseGroupDocumentAdvance({ advance, update, snapshot, now }: DocumentAdvanceInput): AdvanceRefusal | null {
     const { group } = snapshot;
     if (!group.temporaryPlayerRoom || group.kind !== 'room' || group.status !== 'active' ||
         (group.expiresAtEpochMs !== null && group.expiresAtEpochMs <= now) || !readRoomDirectorSuccession(group.metadata)) {

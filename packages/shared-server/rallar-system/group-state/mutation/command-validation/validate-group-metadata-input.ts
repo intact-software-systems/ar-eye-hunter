@@ -6,19 +6,12 @@ import { GROUP_DIRECTORY_LISTING_METADATA_KEY } from '@shared/api/group-director
 import { assertRoomClockMutation, ROOM_CLOCKS_METADATA_KEY } from '@shared/api/group-deadlines/room-clock.ts';
 import { assertRoomDeadlineChange, ROOM_DEADLINES_METADATA_KEY } from '@shared/api/group-deadlines/room-deadline.ts';
 
-import type { JsonWireValue } from '../../../protocol/json-wire-identity.ts';
+import type { JsonWireObject } from '../../../protocol/json-wire-identity.ts';
 import { isGroupInputRecord, validateGroupInputFields } from './group-input-validation-issues.ts';
 
-interface GroupMetadataInput {
-    readonly metadata?: JsonWireValue;
-    readonly roomDeadline?: JsonWireValue;
-    readonly roomClock?: JsonWireValue;
-    readonly roomDocumentAdvance?: JsonWireValue;
-}
-
 /** Validate command-owned metadata and its dedicated mutation fields at HTTP and AppInbox boundaries. */
-export function validateGroupMetadataInput(input: GroupMetadataInput): readonly TypeError[] {
-    const { metadata, roomDeadline, roomClock, roomDocumentAdvance } = input;
+export function validateGroupMetadataInput(input: JsonWireObject): readonly TypeError[] {
+    const { metadata } = input;
     const issues: TypeError[] = [];
     if (isGroupInputRecord(metadata)) {
         issues.push(...validateGroupInputFields(metadata, [{
@@ -42,25 +35,25 @@ export function validateGroupMetadataInput(input: GroupMetadataInput): readonly 
             issues.push(new TypeError('Room document checkpoints are server-owned.'));
         }
     }
-    if (roomDocumentAdvance !== undefined) {
-        try { assertRoomDocumentAdvance(roomDocumentAdvance); }
+    if (input.roomDocumentAdvance !== undefined) {
+        try { assertRoomDocumentAdvance(input.roomDocumentAdvance); }
         catch (error) {
             if (!(error instanceof TypeError)) throw error;
             issues.push(error);
         }
     }
-    if (roomClock !== undefined) {
+    if (input.roomClock !== undefined) {
         try {
-            assertRoomClockMutation(roomClock);
+            assertRoomClockMutation(input.roomClock);
         }
         catch (error) {
             if (!(error instanceof TypeError)) throw error;
             issues.push(error);
         }
     }
-    if (roomDeadline !== undefined) {
+    if (input.roomDeadline !== undefined) {
         try {
-            assertRoomDeadlineChange(roomDeadline);
+            assertRoomDeadlineChange(input.roomDeadline);
         }
         catch (error) {
             if (!(error instanceof TypeError)) {

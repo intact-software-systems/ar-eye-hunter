@@ -10,7 +10,7 @@ import {
     GROUP_DIRECTORY_LISTING_METADATA_KEY,
     type GroupDirectoryListing
 } from '@shared/api/group-directory/group-directory-listing.ts';
-import type { GroupPolicyDenied } from '@shared/api/group-policy-types.ts';
+import { refuseUnauthorizedGroupUpdate } from '../../policy/refuse-unauthorized-group-update.ts';
 import { GROUP_RETENTION_METADATA_KEY, readGroupRetentionState } from '@shared/api/group-retention.ts';
 import {
     GROUP_SESSION_SCHEDULE_METADATA_KEY,
@@ -47,7 +47,7 @@ import {
     rejectedByGroupPolicy,
     requireGroup
 } from '../group-mutation-result.ts';
-import { refuseRoomDocumentAdvance } from './compute-room-document-advance.ts';
+import { refuseGroupDocumentAdvance } from './refuse-group-document-advance.ts';
 import { computeGroupClockUpdate } from './compute-group-clock-update.ts';
 import { computeGroupDeadlineChange, refuseDirectorTimeChange } from './compute-group-deadline-change.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
@@ -74,7 +74,7 @@ export function computeUpdate(
     if (advance) {
         const now = facts.attemptAtEpochMs;
         const snapshot = toPolicySnapshot(read, command.aggregateRef, now);
-        const refusal = refuseRoomDocumentAdvance({ advance, update: command.input, snapshot, now });
+        const refusal = refuseGroupDocumentAdvance({ advance, update: command.input, snapshot, now });
         if (refusal) return rejected({ command, read, facts, ...refusal });
         const current = stored.value;
         const group = {
@@ -114,7 +114,7 @@ export function computeUpdate(
         }
     }
     else if (!privateParticipation) {
-        const authorityDenial = toUpdateAuthorityDenial(command, read);
+        const authorityDenial = refuseUnauthorizedGroupUpdate(command, read);
         if (authorityDenial) {
             return rejectedByGroupPolicy({ command, read, facts, denial: authorityDenial });
         }
@@ -368,42 +368,6 @@ export function groupWrite(input: GroupWriteInput): GroupMutationComputed {
         ...(input.revisedLobby ? { revisedLobby: input.revisedLobby } : {}),
         presenceSummaryWork: eventType === null ? 'none' : 'enqueue'
     });
-}
-
-function toUpdateAuthorityDenial(
-    command: Extract<GroupMutationCommand, { operation: 'updateGroup'; }>,
-    read: GroupMutationRead
-): GroupPolicyDenied | null {
-    const actor = read.actorMember;
-    if (
-        !command.input.actorPrincipalId ||
-        actor?.principalId !== command.input.actorPrincipalId ||
-        actor.status !== 'active' ||
-        (actor.role !== 'owner' && actor.role !== 'admin')
-    ) {
-        return {
-            allowed: false,
-            code: 'forbidden-role',
-            message: 'Only active group owners/admins can update groups.'
-        };
-    }
-    const group = read.group?.value;
-
-    if (group?.temporaryPlayerRoom && command.input.metadata != null) {
-        const previous = group.metadata.roomDocumentGeneration;
-        const next = command.input.metadata.roomDocumentGeneration;
-        if (Object.hasOwn(group.metadata, 'roomDocumentCheckpoint')) {
-            if (next !== undefined && previous !== next) {
-                return { allowed: false, code: 'forbidden-role', message: 'Use a director document advance for this room.' };
-            }
-            return null;
-        }
-        if (previous !== next && (actor.principalId !== group.ownerPrincipalId ||
-            !Number.isSafeInteger(next) || typeof next !== 'number' || next <= (typeof previous === 'number' ? previous : 0))) {
-            return { allowed: false, code: 'forbidden-role', message: 'Only the owner can advance the room document generation.' };
-        }
-    }
-    return null;
 }
 
 function computeUpdatedGroup(
