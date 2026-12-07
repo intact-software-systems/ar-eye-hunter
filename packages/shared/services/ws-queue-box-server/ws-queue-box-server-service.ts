@@ -977,6 +977,10 @@ export class WsQueueBoxServerService {
         return this.liveDelivery.sendToTargetsWithResult(input);
     }
 
+    async sendToTargetsAfterAuthorization(input: WsServerLiveSendInputDto): Promise<WsServerLiveSendResult> {
+        return await this.liveDelivery.sendToTargetsAfterAuthorization(input);
+    }
+
     /**
      * Without a cluster publisher the prepared sends reach only sockets already open, so a session whose upgrade
      * committed here but has not opened is held for; with one, the publisher's local send holds instead.
@@ -1019,7 +1023,7 @@ export class WsQueueBoxServerService {
     ): Promise<void> {
         const audience = await this.dequeueAuthority.readCurrentAudience(message, policy, 'local');
         await this.trackOrder.writeOutsideAudience(message, audience.dropped, 'open-here');
-        const sent = this.liveDelivery.sendToTargetsWithResult(toWsQueueBoxServerCapturedSendInput({
+        const sent = await this.liveDelivery.sendToTargetsAfterAuthorization(toWsQueueBoxServerCapturedSendInput({
             message,
             key: entry.key,
             policy: { ...policy, admittedAudience: audience.eligible },
@@ -1100,20 +1104,20 @@ export class WsQueueBoxServerService {
             await this.trackOrder.writeOutsideAudience(canonical, [prepared.peerId], 'open-here');
             return { status: 'no-targets', submissionAttempted: false, reason: 'A later row of the track reached it' };
         }
-        return this.sendRecipientCopy({ prepared, lifecycle, message: copy.right });
+        return await this.sendRecipientCopy({ prepared, lifecycle, message: copy.right });
     }
 
     /** One recipient's copy on its socket, with the transport evidence a receipt observer asks for. */
-    private sendRecipientCopy(
+    private async sendRecipientCopy(
         { prepared, lifecycle, message }: Omit<WsQueueBoxServerPreparedRecipientInput, 'transport'>
-    ): ALOutboundSettledSendResult {
+    ): Promise<ALOutboundSettledSendResult> {
         const facts = this.receiptObserver === undefined ? undefined : toALOutboundReceiptFacts(message);
         const transport: JsonWebSocketServer.SendEvidence | undefined = facts === undefined
             ? undefined
             : { nativeCall: 'not-called' };
         let result: ALOutboundSettledSendResult | undefined;
         try {
-            result = this.writePreparedRecipient({ prepared, lifecycle, message, transport });
+            result = await this.writePreparedRecipient({ prepared, lifecycle, message, transport });
             return result;
         }
         finally {
@@ -1135,9 +1139,9 @@ export class WsQueueBoxServerService {
         }
     }
 
-    private writePreparedRecipient(
+    private async writePreparedRecipient(
         { prepared, lifecycle, message, transport }: WsQueueBoxServerPreparedRecipientInput
-    ): ALOutboundSettledSendResult {
+    ): Promise<ALOutboundSettledSendResult> {
         if (lifecycle.signal.aborted) {
             return { status: 'cancelled', submissionAttempted: false };
         }
@@ -1146,7 +1150,8 @@ export class WsQueueBoxServerService {
         }
         try {
             const encoded = this.socket.encode(message);
-            if (!this.socket.connections.get(prepared.connectionId)?.isOpen) {
+            const connection = this.socket.connections.get(prepared.connectionId);
+            if (!connection?.isOpen) {
                 return {
                     status: 'not-ready',
                     submissionAttempted: false,
@@ -1154,10 +1159,22 @@ export class WsQueueBoxServerService {
                     reason: 'WS connection is not open before native submission'
                 };
             }
-            if (!this.isCurrentPreparedRecipient(prepared, message, encoded)) {
+            const requiresAuthorization = connection.socket.requiresOutboundAuthorization?.(encoded.text) === true;
+            const authorizedWrite = requiresAuthorization
+                ? await connection.socket.authorizeOutbound?.(encoded.text)
+                : undefined;
+            if (lifecycle.signal.aborted) {
+                return { status: 'cancelled', submissionAttempted: false };
+            }
+            if (this.clock.nowMs() >= (lifecycle.expiresAtMs ?? 0)) {
+                return { status: 'expired', submissionAttempted: false };
+            }
+            if (this.socket.connections.get(prepared.connectionId) !== connection ||
+                (requiresAuthorization && authorizedWrite === undefined) ||
+                !this.isCurrentPreparedRecipient(prepared, message, encoded, authorizedWrite !== undefined)) {
                 return { status: 'no-targets', submissionAttempted: false };
             }
-            this.socket.sendEncoded(prepared.connectionId, encoded, transport);
+            this.socket.sendEncoded(prepared.connectionId, encoded, transport, authorizedWrite);
             this.recordPreparedRecipientSent(message, encoded.text.length);
             return { status: 'sent', submissionAttempted: true };
         }
@@ -1176,7 +1193,8 @@ export class WsQueueBoxServerService {
     private isCurrentPreparedRecipient(
         prepared: WsQueueBoxServerPreparedRecipientInput['prepared'],
         message: ALMessage,
-        encoded: EncodedJsonWebSocketMessage
+        encoded: EncodedJsonWebSocketMessage,
+        authorized: boolean
     ): boolean {
         if (
             (prepared.kind === 'scoped-recipient' || prepared.kind === 'room-recipient') &&
@@ -1191,7 +1209,7 @@ export class WsQueueBoxServerService {
         ) {
             return false;
         }
-        return this.socket.connections.get(prepared.connectionId)?.socket.acceptsOutbound?.(encoded.text) !== false;
+        return authorized || this.socket.connections.get(prepared.connectionId)?.socket.acceptsOutbound?.(encoded.text) !== false;
     }
 
     private recordPreparedRecipientSent(message: ALMessage, payloadBytes: number): void {

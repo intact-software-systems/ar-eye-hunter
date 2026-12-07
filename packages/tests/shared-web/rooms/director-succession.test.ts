@@ -114,3 +114,27 @@ it('submits a player claim for the captured epoch and verifies the winning sessi
     fetch.mockImplementationOnce(async () => response({ rallarDirector: { ...appointment, sessionId: 'other' }, rallarDirectorSuccession: state }));
     await expect(rooms.changeDirector(room, claim, requestId)).rejects.toThrow(/acknowledge/i);
 });
+
+it('binds a document generation and its recovery checkpoint to one director appointment', async () => {
+    const { rooms } = (await import('@shared-web/browser/rallar.ts')).createRallarFacade();
+    const advance = { expectedGeneration: 3, expectedDirectorEpoch: 7, checkpoint: { page: 5 } };
+    const requestId = 'advance-documents-00000001';
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+        expect(url).toContain('/groups/room-1/requests/' + requestId);
+        expect(JSON.parse(String(init.body))).toEqual({
+            actorPrincipalId: 'principal-1', actorSessionId: 'session-1', roomDocumentAdvance: advance
+        });
+        return response({ roomDocumentGeneration: 4, roomDocumentCheckpoint: { page: 5 } });
+    }));
+    await expect(rooms.advanceDocumentGeneration(room, advance, { requestId })).resolves.toBe(4);
+});
+
+it('refuses oversized checkpoints before issuing a request and checks the server acknowledgment', async () => {
+    const { rooms } = (await import('@shared-web/browser/rallar.ts')).createRallarFacade();
+    const fetch = vi.fn(async () => response({ roomDocumentGeneration: 1, roomDocumentCheckpoint: 'different' }));
+    vi.stubGlobal('fetch', fetch);
+    const advance = { expectedGeneration: 0, expectedDirectorEpoch: 1, checkpoint: '字'.repeat(6000) };
+    await expect(rooms.advanceDocumentGeneration(room, advance)).rejects.toThrow(/16 KiB/);
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(rooms.advanceDocumentGeneration(room, { ...advance, checkpoint: null })).rejects.toThrow(/acknowledge/);
+});

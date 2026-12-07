@@ -1,6 +1,6 @@
 import { hashRallarCrdtJson, toRallarCrdtDocumentKey, type RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
 
-import { requireEpoch, requireExactKeys, requireOneOf, requireString } from '@shared/api/exact-object-decoding.ts';
+import { requireEpoch, requireExactKeys, requireExactOptionalKeys, requireOneOf, requireString } from '@shared/api/exact-object-decoding.ts';
 import { decodeJsonWireValue, type JsonWireObject, type JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type {
     CrdtLifecycleFieldAction,
@@ -220,7 +220,10 @@ function decodeCommandEnvelope(command: JsonWireObject): Omit<CrdtMutationComman
 
 function decodeCommandActor(value: JsonWireValue | undefined): CrdtMutationCommand['actor'] {
     const actor = requireCrdtJsonWireObject(value, 'CRDT mutation actor');
-    requireExactKeys(actor, ['actorId', 'principalId', 'sessionId', 'serverId'], 'actor');
+    requireExactOptionalKeys({
+        value: actor, required: ['actorId', 'principalId', 'sessionId', 'serverId'],
+        optional: ['connectionGenerationId'], label: 'actor'
+    });
     const actorId = actor.actorId;
     const principalId = actor.principalId;
     const sessionId = actor.sessionId;
@@ -229,7 +232,10 @@ function decodeCommandActor(value: JsonWireValue | undefined): CrdtMutationComma
     requireString(principalId, 'actor field');
     requireString(sessionId, 'actor field');
     requireString(serverId, 'actor field');
-    return { actorId, principalId, sessionId, serverId };
+    const connectionGenerationId = actor.connectionGenerationId;
+    if (connectionGenerationId === undefined) return { actorId, principalId, sessionId, serverId };
+    requireString(connectionGenerationId, 'actor connection generation');
+    return { actorId, principalId, sessionId, serverId, connectionGenerationId };
 }
 
 function decodeCommandAudience(value: JsonWireValue | undefined): CrdtMutationCommand['responseAudience'] {

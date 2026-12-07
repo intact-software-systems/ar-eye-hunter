@@ -110,7 +110,7 @@ describe('CRDT production AppInbox ingress', () => {
 });
 
 describe('CRDT WS mutation ingress', () => {
-    it('enqueues a WS update under the trace of the message that carried it', async () => {
+    it('preserves the transport trace and admitted socket generation through the durable enqueue', async () => {
         const reader = new CapturingInboxReader(false);
         const ingress = createCrdtWsMutationIngress(appCrdt(reader, async ({ sessionId }) => ({
             clientId: 'client-1',
@@ -137,6 +137,7 @@ describe('CRDT WS mutation ingress', () => {
             trusted: {
                 senderId: 'session-1',
                 sessionId: 'session-1',
+                connectionGenerationId: 'admitted-socket',
                 receivedAtEpochMs: 1_000,
                 topicId: 'room.crdt',
                 typeId: 'rallar.crdt.update.v1'
@@ -145,6 +146,7 @@ describe('CRDT WS mutation ingress', () => {
 
         await vi.waitFor(() => expect(reader.messages).toHaveLength(1));
         expect(reader.messages[0]!.id.traceId).toBe('trace-crdt-ws-update');
+        expect(JSON.parse(reader.messages[0]!.payload.resource).data.actor.connectionGenerationId).toBe('admitted-socket');
     });
 });
 

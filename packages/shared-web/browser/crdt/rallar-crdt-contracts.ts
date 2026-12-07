@@ -1,3 +1,4 @@
+import type { RoomDocumentWriteOptions } from '@shared/crdt/room-guest-document.ts';
 import type { RallarCrdtMessageTransport } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
 import type { RallarDataFacade, RallarUnsubscribe } from '@shared-web/browser/rallar-data.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -116,8 +117,8 @@ export type RallarCrdtDocument<TValue, TPayload extends RallarCrdtOperationBatch
         read(): TValue;
         subscribe(listener: RallarCrdtSnapshotListener<TValue>): RallarUnsubscribe;
         applyLocal(
-            payload: TPayload
-        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>>;
+            payload: TPayload, options?: RoomDocumentWriteOptions
+        ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload> & RoomDocumentWriteOptions>>;
         sequenceInsert(
             input: RallarCrdtSequenceInsertInput,
             options?: RallarCrdtSequenceMutationOptions

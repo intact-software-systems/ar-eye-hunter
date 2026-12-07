@@ -66,6 +66,7 @@ export interface QueueBoxPubSubWsService {
         committedPolicy: ALOutboundCapturedPolicy | undefined
     ): Promise<ALOutboundCapturedPolicy>;
     sendToTargetsWithResult(input: WsServerLiveSendInputDto): WsServerLiveSendResult;
+    sendToTargetsAfterAuthorization?(input: WsServerLiveSendInputDto): Promise<WsServerLiveSendResult>;
     requiresFrozenAudience(message: ALMessage): boolean;
     /** The positions the row's first dequeue recorded, from which each local copy takes its entry. */
     readSentPositions(message: ALMessage): Promise<Readonly<Record<string, number>> | null>;
@@ -607,13 +608,17 @@ async function sendToCapturedLocalTargets(
         frozen: options.wsQBoxServerService.requiresFrozenAudience(message),
         judgedDrops: input.judgedDrops
     }, options);
-    const result = options.wsQBoxServerService.sendToTargetsWithResult(toWsQueueBoxServerCapturedSendInput({
+    const send = toWsQueueBoxServerCapturedSendInput({
         message,
         key: entry.key,
         policy,
         eligibleSessionIds: eligibility.eligibleSessionIds,
         sentPositions: input.sentPositions
-    }));
+    });
+    const service = options.wsQBoxServerService;
+    const result = service.sendToTargetsAfterAuthorization === undefined
+        ? service.sendToTargetsWithResult(send)
+        : await service.sendToTargetsAfterAuthorization(send);
     await options.wsQBoxServerService.writeOutsideAudience(
         message,
         [...result.belowPositionPeerIds, ...toCapturedSendDrops(policy, eligibility)],

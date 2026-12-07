@@ -87,7 +87,7 @@ export interface GroupUpdateCommand extends GroupMutationCommandBase {
     readonly operation: 'updateGroup';
     readonly input:
         & NullableActorInput
-        & Pick<UpdateGroupRequest, 'roomDeadline' | 'roomClock' | 'roomLobby' | 'guestInvitationVerifier'>
+        & Pick<UpdateGroupRequest, 'roomDocumentAdvance' | 'roomDeadline' | 'roomClock' | 'roomLobby' | 'guestInvitationVerifier'>
         & Readonly<{
             slug: string | null;
             displayName: string | null;

@@ -8,6 +8,7 @@ import type { PSqlSql } from '../../../postgres/p-sql-sql.ts';
 import { writeAppOutboxInserts } from '../../app-outbox/app-outbox-insert.ts';
 import { CrdtMutationConflictError } from '../mutation/crdt-mutation-contracts.ts';
 import {
+    type CrdtAppendAuthorityGuard,
     type CrdtDocumentWrite,
     type CrdtMutationAuthorityDecision,
     type CrdtMutationCommand,
@@ -101,6 +102,7 @@ export class PSqlCrdtMutationRepository implements CrdtMutationRepository {
             existingAppend: existingRecord?.append ?? null,
             records: decodedRecords,
             snapshot,
+            ...(authority.appendGuard && { appendGuard: authority.appendGuard }),
             authorized: authority.allowed,
             authorizationCode: authority.code,
             publicationAuthority: authority.publicationAuthority,
@@ -136,7 +138,8 @@ async function writeCrdtMutationRows(
         throw new CrdtMutationConflictError(computed.documentKey);
     }
     if (computed.updateWrite) {
-        await insertUpdate(sql, computed.updateWrite);
+        if (computed.read.appendGuard) await insertAuthorizedUpdate(sql, computed.updateWrite, computed.read.appendGuard);
+        else await insertUpdate(sql, computed.updateWrite);
     }
     if (computed.snapshotWrite) {
         await insertSnapshot(sql, computed.snapshotWrite);
@@ -374,6 +377,31 @@ async function insertUpdate(sql: PSqlSql, write: CrdtUpdateWrite): Promise<void>
             ${write.authorizationScope}, ${write.acceptedAt}
         )
     `;
+}
+
+async function insertAuthorizedUpdate(sql: PSqlSql, write: CrdtUpdateWrite, guard: CrdtAppendAuthorityGuard): Promise<void> {
+    const rows = await sql<DocumentKeyRow[]>`
+        insert into crdt_updates (
+            document_key, append_sequence, update_id, update_envelope,
+            accepted_update_hash, actor_id, principal_id, session_id, server_id,
+            authorization_scope, accepted_at_ts
+        ) select
+            ${write.documentKey}, ${write.appendSequence}, ${write.updateId},
+            ${write.updateEnvelopeJson}, ${write.acceptedUpdateHash}, ${write.actorId},
+            ${write.principalId}, ${write.sessionId}, ${write.serverId},
+            ${write.authorizationScope}, ${write.acceptedAt}
+        where extract(epoch from clock_timestamp()) * 1000 < ${guard.validUntilEpochMs}
+          and not exists (
+              select 1 from jsonb_to_recordset(${guard.slotsJson}::text::jsonb) expected(namespace text, key text, fields jsonb)
+              left join runtime_state_store live on live.store_namespace = expected.namespace and live.store_key = expected.key
+              where live.store_key is null or live.expire_at_ts <= clock_timestamp() or exists (
+                  select 1 from jsonb_each(expected.fields) field
+                  where coalesce(live.store_value::jsonb -> field.key, 'null'::jsonb) is distinct from field.value
+              )
+          )
+        returning document_key
+    `;
+    if (!rows.length) throw new CrdtMutationConflictError(write.documentKey);
 }
 
 async function insertSnapshot(sql: PSqlSql, write: CrdtSnapshotWrite): Promise<void> {

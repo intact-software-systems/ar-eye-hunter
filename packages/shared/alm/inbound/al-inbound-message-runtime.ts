@@ -77,6 +77,8 @@ export namespace ALInboundMessageRuntime {
         | {
             readonly kind: 'ws-client';
             readonly peerId: string;
+            /** Captured by the server socket adapter when the client message was admitted. */
+            readonly connectionGenerationId?: string;
             readonly authenticatedScope: StateScope;
             readonly groupRecipientPeerIds?: readonly string[];
         }

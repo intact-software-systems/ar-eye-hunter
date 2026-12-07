@@ -122,7 +122,11 @@ export function mergeRallarGroupDirectorMetadata(
 }
 
 export function isRallarGroupDirectorSessionActive(
-    snapshot: Pick<GroupSnapshot, 'group' | 'members' | 'activeSessions'> | undefined,
+    snapshot: {
+        readonly group: { readonly metadata?: ApiJsonObject };
+        readonly members: readonly Pick<GroupMember, 'principalId' | 'status' | 'role'>[];
+        readonly activeSessions: readonly Pick<GroupSnapshot['activeSessions'][number], 'principalId' | 'sessionId' | 'expiresAtEpochMs'>[];
+    } | undefined,
     appointment: RallarGroupDirectorAppointment | undefined,
     nowEpochMs?: number
 ): boolean {
@@ -132,7 +136,7 @@ export function isRallarGroupDirectorSessionActive(
 
     const succession = readRoomDirectorSuccession(snapshot.group.metadata);
     if (succession) {
-        const current = readRallarGroupDirectorFromSnapshot(snapshot);
+        const current = readRallarGroupDirectorAppointment(snapshot.group.metadata);
         if (current?.epoch !== appointment.epoch || current.sessionId !== appointment.sessionId ||
             current.principalId !== appointment.principalId || succession.loss?.directorEpoch === appointment.epoch) return false;
         if (nowEpochMs !== undefined && succession.directorLeaseExpiresAtEpochMs !== null &&

@@ -1,3 +1,4 @@
+import { ROOM_GUEST_DOCUMENT_PUBLISHER } from '@shared/crdt/room-guest-document.ts';
 import { Temporal } from '@js-temporal/polyfill';
 
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALTargets } from '@shared/al-contracts/al-contract.ts';
@@ -20,6 +21,7 @@ import { decodeJsonWireValue, type JsonWireValue } from '../../protocol/json-wir
 import type { CrdtAppendCommand } from './crdt-mutation-contracts.ts';
 
 interface AppendOutboxInput {
+    readonly guestRoomDocument: boolean;
     readonly command: CrdtAppendCommand;
     readonly response: RallarCrdtAppendResult;
     readonly serviceId: string;
@@ -28,6 +30,7 @@ interface AppendOutboxInput {
 }
 
 interface WsOutboxInput {
+    readonly publisherId: string;
     readonly command: CrdtAppendCommand;
     readonly serviceId: string;
     readonly effect: 'reply' | 'fanout';
@@ -46,11 +49,13 @@ interface ResourceEntryInput {
 
 export function toAppendOutbox(input: AppendOutboxInput): readonly ResourceEntry[] {
     const { command, response, serviceId, fanout, traceId } = input;
+    const publisherId = input.guestRoomDocument ? ROOM_GUEST_DOCUMENT_PUBLISHER : serviceId;
     const reply = toWsOutbox({
         command,
         serviceId,
         traceId,
         effect: 'reply',
+        publisherId,
         typeId: RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID,
         payload: decodeJsonWireValue(
             {
@@ -71,6 +76,7 @@ export function toAppendOutbox(input: AppendOutboxInput): readonly ResourceEntry
                 serviceId,
                 traceId,
                 effect: 'fanout',
+                publisherId,
                 typeId: RALLAR_CRDT_UPDATE_TYPE_ID,
                 payload: decodeJsonWireValue(command.update, 'CRDT update outbox payload')
             })
@@ -143,7 +149,7 @@ function toWsOutbox(input: WsOutboxInput): ResourceEntry {
             v: AL_MESSAGE_ENVELOPE_VERSION,
             msgId: `crdt:${effectId}:${effect}`,
             ts: command.capturedAtEpochMs,
-            senderId: serviceId,
+            senderId: input.publisherId,
             traceId
         },
         route: {

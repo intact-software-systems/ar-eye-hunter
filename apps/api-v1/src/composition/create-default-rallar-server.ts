@@ -586,6 +586,7 @@ function createDefaultApiV1RouteInstallers({
 }: DefaultApiV1RouteInstallersInput) {
     const topology = runtime.topologyServices;
     return createApiV1RouteInstallers({
+        crdtPolicies: configuration.crdt.documentTypePolicies,
         runtime,
         topology,
         admin,

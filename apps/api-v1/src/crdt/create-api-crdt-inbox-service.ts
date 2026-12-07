@@ -7,10 +7,14 @@ import type * as Crdt from '@shared-server/rallar-system/crdt/mutation/crdt-muta
 import { createCrdtMutationService } from '@shared-server/rallar-system/crdt/mutation/create-crdt-mutation-service.ts';
 import { PSqlCrdtMutationRepository } from '@shared-server/rallar-system/crdt/persistence/psql-crdt-mutation-repository.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
+import { roomGuestDocumentPolicy } from '@shared/crdt/room-guest-document.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 export interface CurrentMutationSession {
+    readonly guestRoom?: GroupRef;
     readonly clientId: string;
     readonly username: string;
     readonly sessionId: string;
@@ -46,6 +50,7 @@ export interface CreateApiCrdtInboxServiceInput {
 }
 
 interface ApiCrdtMutationAuthorizationDependencies {
+    readonly policies: readonly RallarCrdtDocumentTypePolicy[];
     readonly currentAuthority: CurrentMutationAuthority;
     readonly nowEpochMs: () => number;
 }
@@ -55,7 +60,7 @@ export function createApiCrdtInboxService(
 ): AppCrdtInboxService {
     const { currentAuthority, policies } = input;
     const authorize = createApiCrdtMutationAuthorizer({
-        currentAuthority,
+        currentAuthority, policies,
         nowEpochMs: input.options.nowEpochMs ?? Date.now
     });
     const repository = new PSqlCrdtMutationRepository(
@@ -120,6 +125,10 @@ function createApiCrdtMutationAuthorizer(
             session.sessionId !== command.actor.sessionId ||
             command.responseAudience.senderSessionId !== session.sessionId
         ) {
+            return { allowed: false, code: 'authorization-forbidden', publicationAuthority: null };
+        }
+        if (session.guestRoom && (command.responseAudience.kind !== 'room' ||
+            command.operation !== 'append' || !roomGuestDocumentPolicy(command.document, dependencies.policies) || !command.document.roomRef || !isSameGroupRef(command.document.roomRef, session.guestRoom))) {
             return { allowed: false, code: 'authorization-forbidden', publicationAuthority: null };
         }
         // An admin audience proves no publication audience, so the authority is null; the codec refuses it on

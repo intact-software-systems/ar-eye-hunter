@@ -1,3 +1,4 @@
+import type { RoomDocumentWriteOptions } from './room-guest-document.ts';
 import { createRallarCrdtLamportClock, type RallarCrdtLamportClock } from './crdt-clock.ts';
 import {
     formatRallarCrdtValidation,
@@ -47,7 +48,7 @@ export type RallarCrdtDocument<
     conflicts(): readonly RallarCrdtConflict[];
     apply(update: RallarCrdtUpdateEnvelope<TPayload>): RallarCrdtApplyResult;
     /** Builds the replica's next local update from the payload and leaves the document unchanged. */
-    createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload>;
+    createLocalUpdate(payload: TPayload, options?: RoomDocumentWriteOptions): RallarCrdtUpdateEnvelope<TPayload> & RoomDocumentWriteOptions;
     /** Applies an update `createLocalUpdate` built; an unseen dependency or a rejection throws and holds nothing. */
     applyLocalUpdate(update: RallarCrdtUpdateEnvelope<TPayload>): void;
     snapshot(reason?: string): RallarCrdtSnapshotEnvelope<TValue>;
@@ -492,7 +493,11 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
         };
     }
 
-    public createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload> {
+    public createLocalUpdate(payload: TPayload, options?: RoomDocumentWriteOptions): RallarCrdtUpdateEnvelope<TPayload> & RoomDocumentWriteOptions {
+        const epoch = options?.expectedDirectorEpoch;
+        if (epoch !== undefined && (!Number.isSafeInteger(epoch) || epoch < 1)) {
+            throw new TypeError('expectedDirectorEpoch must be a positive safe integer');
+        }
         const payloadValidation = validateRallarCrdtOperationBatch(
             payload,
             '$.payload',
@@ -511,6 +516,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             replicaId: this.replicaId,
             actorId: this.actorId,
             sessionId: this.sessionId,
+            ...(epoch === undefined ? {} : { expectedDirectorEpoch: epoch }),
             lamport: clock.maxLamport,
             parents,
             schemaVersion: this.schemaVersion,

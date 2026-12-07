@@ -29,7 +29,7 @@ import type { AuthUserRepository } from '@shared-server/rallar-system/auth/persi
 import type { PersistedAuthSession } from '@shared-server/rallar-system/auth/persistence/persisted-auth-session.ts';
 import type { PersistedWebSocketTicket } from '@shared-server/rallar-system/auth/persistence/persisted-auth-ticket.ts';
 import type { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
-import type { RallarCrdtAdminReadRepository } from '@shared/crdt/mod.ts';
+import type { RallarCrdtAdminReadRepository, RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 
 import { registerAdminOperationsRoutes } from '../admin-operations/register-admin-operations-routes.ts';
 import { registerAdminRoomRoutes } from '../admin-operations/register-admin-room-routes.ts';
@@ -68,6 +68,8 @@ export interface ApiV1RouteAuthRequest {
 }
 
 export interface ApiV1RouteInstallerRuntime extends ApiV1StateSnapshotRouteRuntime {
+    readonly groupStateService: ApiV1StateSnapshotRouteRuntime['groupStateService'] &
+        Pick<ApiV1Runtime['groupStateService'], 'readCurrentPublicationAuthority'>;
     readonly viewWatches: { readonly mutate: ViewWatchRouteDependencies['mutation']; };
     readonly wsQBoxServerService: Pick<ApiV1Runtime['wsQBoxServerService'], 'socket' | 'sessionViewObservers'>;
     readonly rtcTopologyDelivery: Pick<ApiV1Runtime['rtcTopologyDelivery'], 'publisherStreamId'>;
@@ -129,6 +131,7 @@ export interface CreateApiV1RouteInstallersInput<
     readonly runtime: Runtime;
     readonly topology: Topology;
     readonly admin: ApiV1RouteInstallerAdminServices;
+    readonly crdtPolicies?: readonly RallarCrdtDocumentTypePolicy[];
     readonly crdtLogRepository: RallarCrdtAdminReadRepository;
     readonly crdtMutations: CrdtAdminMutations;
     readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
@@ -284,6 +287,7 @@ function createApiV1RouteConstruction<
         operations.requireApiAuthSession(request, runtime.authSessionRepository);
     const snapshots = createApiV1SnapshotReadRouteRegistrars({ input, operations });
     const authorizeCrdtDocumentAccess = createApiCrdtDocumentAccessAuthorizer({
+        policies: input.crdtPolicies,
         readGroupSnapshot: (ref) => runtime.groupsRepository.readSnapshot(ref),
         readClientSnapshot: (ref) => runtime.clientsRepository.readSnapshot(ref),
         nowEpochMs: input.nowEpochMs
@@ -347,6 +351,8 @@ function createApiV1WsRouteInstaller<
             readiness: input.runtime.readiness,
             socketServer: input.runtime.wsQBoxServerService.socket,
             readGuestRoom: construction.readGuestRoom,
+            policies: input.crdtPolicies,
+            readRoomPublicationAuthority: (ref, topic) => input.runtime.groupStateService.readCurrentPublicationAuthority(ref, topic),
             appClientInboxService: input.runtime.appClientInboxService,
             readWsConnectTicket: (ticketDigest) =>
                 operations.readWsConnectTicket(ticketDigest, input.runtime.authSessionRepository),
@@ -443,12 +449,14 @@ function registerApiV1AdministrationRoutes<
     Topology extends ApiV1RouteInstallerTopology,
 >(app: Hono, construction: ApiV1RouteConstruction<Runtime, Topology>): void {
     const { authorizeCrdtDocumentAccess, input, requireSession } = construction;
+    const requireTransportSession = createRequireTransportSession(construction);
     crdtAdminRoutes.registerCrdtAdminRoutes(app, {
         repository: input.crdtLogRepository,
         crdtAdminMutations: input.crdtMutations,
+        policies: input.crdtPolicies,
         adminClientIds: input.topology.adminClientIds,
         requireApiAdminSession: async (context) => await requireSession(context.req),
-        requireApiUserSession: async (context) => await requireSession(context.req),
+        requireApiUserSession: (context) => requireTransportSession(context.req),
         authorizeCatchUp: ({ document, session }) =>
             authorizeCrdtDocumentAccess({ document, actorPrincipalId: session.username, sessionId: session.sessionId })
     });

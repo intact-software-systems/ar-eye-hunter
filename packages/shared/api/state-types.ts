@@ -1,3 +1,4 @@
+import type { RoomDocumentAdvance } from './room-directors/room-document-advance.ts';
 import type { RoomDirectorSuccession } from './room-directors/room-director-succession-record.ts';
 import type { RoomLobby } from './room-lobbies/room-lobby.ts';
 import type { ApiJsonObject } from './api-json-value.ts';
@@ -128,6 +129,7 @@ export interface UpdateGroupRequest extends MutationActorInput {
     /** Lowercase SHA-256 hex digest of a new random invitation secret. Only the room owner may rotate it. */
     readonly guestInvitationVerifier?: string;
     readonly roomLobby?: RoomLobby.Mutation;
+    readonly roomDocumentAdvance?: RoomDocumentAdvance;
     readonly roomClock?: RoomClockMutation;
     readonly roomDeadline?: RoomDeadlineChange;
     readonly slug?: string;

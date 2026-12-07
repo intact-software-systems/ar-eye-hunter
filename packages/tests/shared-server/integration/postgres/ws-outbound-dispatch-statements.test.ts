@@ -18,6 +18,7 @@ import {
 } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALOutboundCapturedPolicy } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_WORK_PAGE_SIZE } from '@shared/alm/outbound/al-outbound-work-entry.ts';
@@ -166,15 +167,15 @@ function createWsDispatchLane(sql: PSqlSql, runId: string, log: PostgresStatemen
         readAuthenticatedConnectionScope: () => ({ scope: WS_SCOPE, expiresAtEpochMs: Date.now() + 30_000 }),
         readProducerProvenance: (message, entry) => proofs.readProducerProvenance(message, entry)
     });
-    const { effects, policies } = recordDispatchEffects(service);
+    const { effects, policies } = recordDispatchEffects(service, native);
     void installQueueBoxPubSubBridge({
         wsQBoxServerService: service,
         channel: 'ws-dispatch-statements',
         publisherId: 'server',
         bridge: {
             publish: async (channel, notice) => {
-                effects.push(`notify:${notice.key.resourceId}`);
                 await sql`select pg_notify(${channel}, ${runId})`;
+                effects.push(`notify:${notice.key.resourceId}`);
             },
             subscribe: async () => undefined
         }
@@ -199,7 +200,7 @@ interface DispatchEffects {
 }
 
 /** Observe policy handoff and native sends while preserving the real outbound implementation. */
-function recordDispatchEffects(service: WsQueueBoxServerService): DispatchEffects {
+function recordDispatchEffects(service: WsQueueBoxServerService, native: TestWebSocket): DispatchEffects {
     const effects: string[] = [];
     const policies: HandedPolicy[] = [];
     const readCapturedPolicy = service.readCapturedPolicy.bind(service);
@@ -207,10 +208,14 @@ function recordDispatchEffects(service: WsQueueBoxServerService): DispatchEffect
         policies.push({ message, entry, committedPolicy });
         return await readCapturedPolicy(message, entry, committedPolicy);
     });
-    const sendToTargetsWithResult = service.sendToTargetsWithResult.bind(service);
-    vi.spyOn(service, 'sendToTargetsWithResult').mockImplementation((input) => {
-        effects.push(`send:${input.message.route.resourceId}`);
-        return sendToTargetsWithResult(input);
+    const send = native.send.bind(native);
+    vi.spyOn(native, 'send').mockImplementation((data) => {
+        const written = send(data);
+        if (written !== 0 && typeof data === 'string') {
+            const message = decodeALMessageValue(JSON.parse(data)).right;
+            if (message !== undefined) effects.push(`send:${message.route.resourceId}`);
+        }
+        return written;
     });
     return { effects, policies };
 }

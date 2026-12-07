@@ -387,6 +387,7 @@ function createApiV1MutationInboxFactories(
     const currentAuthority = {
         readSession: (sessionId: string) => resources.authSessionRepository.findBySessionId(sessionId),
         authorizeDocument: createApiCrdtDocumentAuthorizer({
+            policies: input.crdtPolicies,
             readGroupSnapshot: (ref) => resources.groupsRepository.readSnapshot(ref),
             readClientSnapshot: (ref) => resources.clientsRepository.readSnapshot(ref),
             nowEpochMs: input.nowEpochMs

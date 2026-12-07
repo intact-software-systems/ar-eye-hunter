@@ -1,6 +1,7 @@
+import { allowsGuestGroupUpdate } from './allows-guest-group-update.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { closesGuestPlayOccurrence, roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
+import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import type { PersistedAuthSession } from '../../../auth/persistence/persisted-auth-session.ts';
 import { GroupMutationAuthorizationError } from '../../group-mutation-authority.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
@@ -66,21 +67,7 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             }
             break;
         case 'updateGroup':
-            if (temporaryManager && command.input.guestInvitationVerifier !== undefined) return;
-            if (
-                mode === 'finish-round' && closesGuestPlayOccurrence(command.input.roomClock) &&
-                command.input.roomDeadline === undefined
-            ) {
-                return;
-            }
-            // The director fence independently checks the current appointment, epoch and absence of unrelated edits.
-            if (
-                mode === 'room' &&
-                (command.input.roomClock?.expectedDirectorEpoch !== undefined ||
-                    command.input.roomDeadline?.expectedDirectorEpoch !== undefined)
-            ) {
-                return;
-            }
+            if (allowsGuestGroupUpdate({ update: command.input, group: read.group?.value, mode, temporaryManager })) return;
             break;
     }
     throw new GroupMutationAuthorizationError('Guest room operation is unavailable.');

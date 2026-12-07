@@ -74,6 +74,9 @@ function computeCrdtAppend(input: ComputeCrdtMutationInput): CrdtMutationCompute
     }
     const candidateHash = hashRallarCrdtUpdateEnvelope(command.update);
     if (read.existingUpdate) {
+        if (read.appendGuard && read.existingAppend?.principalId !== command.actor.principalId) {
+            return computeCrdtRejectedOutcome({ command, read, code: 'invalid-update', serviceId, traceId });
+        }
         const code = hashRallarCrdtUpdateEnvelope(read.existingUpdate) === candidateHash
             ? null
             : 'duplicate-hash-mismatch';

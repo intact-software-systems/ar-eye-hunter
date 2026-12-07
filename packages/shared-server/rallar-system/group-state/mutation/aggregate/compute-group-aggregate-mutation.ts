@@ -10,7 +10,7 @@ import {
     GROUP_DIRECTORY_LISTING_METADATA_KEY,
     type GroupDirectoryListing
 } from '@shared/api/group-directory/group-directory-listing.ts';
-import type { GroupPolicyDenied } from '@shared/api/group-policy-types.ts';
+import { refuseUnauthorizedGroupUpdate } from '../../policy/refuse-unauthorized-group-update.ts';
 import { GROUP_RETENTION_METADATA_KEY, readGroupRetentionState } from '@shared/api/group-retention.ts';
 import {
     GROUP_SESSION_SCHEDULE_METADATA_KEY,
@@ -47,6 +47,7 @@ import {
     rejectedByGroupPolicy,
     requireGroup
 } from '../group-mutation-result.ts';
+import { refuseGroupDocumentAdvance } from './refuse-group-document-advance.ts';
 import { computeGroupClockUpdate } from './compute-group-clock-update.ts';
 import { computeGroupDeadlineChange, refuseDirectorTimeChange } from './compute-group-deadline-change.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
@@ -69,6 +70,22 @@ export function computeUpdate(
     facts: GroupMutationFacts
 ): GroupMutationComputed {
     const stored = requireGroup(read, command.aggregateRef);
+    const advance = command.input.roomDocumentAdvance;
+    if (advance) {
+        const now = facts.attemptAtEpochMs;
+        const snapshot = toPolicySnapshot(read, command.aggregateRef, now);
+        const refusal = refuseGroupDocumentAdvance({ advance, update: command.input, snapshot, now });
+        if (refusal) return rejected({ command, read, facts, ...refusal });
+        const current = stored.value;
+        const group = {
+            ...current,
+            metadata: { ...current.metadata, roomDocumentGeneration: advance.expectedGeneration + 1, roomDocumentCheckpoint: advance.checkpoint },
+            snapshotVersion: current.snapshotVersion + 1,
+            metadataVersion: current.metadataVersion + 1,
+            updated: auditStamp(command, facts, command.input.actorPrincipalId ?? undefined)
+        };
+        return groupWrite({ command, read, facts, group, eventType: 'group-updated' });
+    }
     if (command.input.guestInvitationVerifier !== undefined) {
         return rotateGuestInvitation({ command, read, facts, current: stored.value, verifier: command.input.guestInvitationVerifier });
     }
@@ -97,7 +114,7 @@ export function computeUpdate(
         }
     }
     else if (!privateParticipation) {
-        const authorityDenial = toUpdateAuthorityDenial(command, read);
+        const authorityDenial = refuseUnauthorizedGroupUpdate(command, read);
         if (authorityDenial) {
             return rejectedByGroupPolicy({ command, read, facts, denial: authorityDenial });
         }
@@ -134,6 +151,10 @@ export function computeUpdate(
     const audit = auditStamp(command, facts, command.input.actorPrincipalId ?? undefined);
     const current = stored.value;
     let next = computeUpdatedGroup(command, current, audit);
+    if (current.temporaryPlayerRoom && read.actorMember?.guestLease?.temporaryManager &&
+        command.input.metadata && Number.isSafeInteger(command.input.metadata.roomDocumentGeneration)) {
+        next = { ...next, metadata: { ...current.metadata, roomDocumentGeneration: command.input.metadata.roomDocumentGeneration } };
+    }
     if (next.guestInvitation && (next.kind !== 'room' || next.status !== 'active')) {
         const { guestInvitation: _closedInvitation, ...closedGroup } = next;
         next = closedGroup;
@@ -349,26 +370,6 @@ export function groupWrite(input: GroupWriteInput): GroupMutationComputed {
     });
 }
 
-function toUpdateAuthorityDenial(
-    command: Extract<GroupMutationCommand, { operation: 'updateGroup'; }>,
-    read: GroupMutationRead
-): GroupPolicyDenied | null {
-    const actor = read.actorMember;
-    if (
-        !command.input.actorPrincipalId ||
-        actor?.principalId !== command.input.actorPrincipalId ||
-        actor.status !== 'active' ||
-        (actor.role !== 'owner' && actor.role !== 'admin')
-    ) {
-        return {
-            allowed: false,
-            code: 'forbidden-role',
-            message: 'Only active group owners/admins can update groups.'
-        };
-    }
-    return null;
-}
-
 function computeUpdatedGroup(
     command: Extract<GroupMutationCommand, { operation: 'updateGroup'; }>,
     current: Group,
@@ -448,6 +449,10 @@ function computeUpdatedGroupMetadata(
     { current, replacement, directoryListing, maxSpectators, actor }: ComputeUpdatedGroupMetadataInput
 ): Group['metadata'] {
     const metadata = { ...structuredClone(replacement ?? current) };
+    if (Object.hasOwn(current, 'roomDocumentCheckpoint')) {
+        metadata.roomDocumentCheckpoint = current.roomDocumentCheckpoint;
+        metadata.roomDocumentGeneration = current.roomDocumentGeneration;
+    }
     // Generic metadata replacement does not own discovery policy, even when it carries a stale copy.
     delete metadata[GROUP_DIRECTORY_LISTING_METADATA_KEY];
     const setting = directoryListing ?? current[GROUP_DIRECTORY_LISTING_METADATA_KEY];

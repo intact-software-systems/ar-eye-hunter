@@ -10885,6 +10885,15 @@ components:
                 expectedProgramRevision: { type: integer, minimum: 1 }
                 program: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
                 phase: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$', description: Must identify exactly one phase in the program. }
+        roomDocumentAdvance:
+          type: object
+          additionalProperties: false
+          description: The live owner-director enrolls a temporary room with managed succession. Each subsequent live player-director can advance one generation and publish the app checkpoint atomically.
+          required: [expectedGeneration, expectedDirectorEpoch, checkpoint]
+          properties:
+            expectedGeneration: { type: integer, minimum: 0, maximum: 9007199254740990 }
+            expectedDirectorEpoch: { type: integer, minimum: 1, maximum: 9007199254740991 }
+            checkpoint: { description: Application JSON with a UTF-8 encoded limit of 16 KiB. }
         roomClock:
           type: object
           additionalProperties: false

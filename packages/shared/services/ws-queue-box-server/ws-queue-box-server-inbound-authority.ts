@@ -188,7 +188,7 @@ export class WsQueueBoxServerInboundAuthority {
             message,
             serverPeerId: this.#serverPeerId,
             sendNack: this.#authorizer?.sendNacks ?? false,
-            authorization: await this.#authorizer?.authorize(message) ?? { authorized: true }
+            authorization: await this.#authorizer?.authorize(message, origin.value.connection.generationId) ?? { authorized: true }
         });
         const current = this.readCurrentConnectionRefusal(
             connectionId,
@@ -233,7 +233,7 @@ export class WsQueueBoxServerInboundAuthority {
             message,
             connection,
             authorization,
-            source: { kind: 'ws-client', peerId: fromPeerId, authenticatedScope: { applicationId, workspaceId } },
+            source: { kind: 'ws-client', peerId: fromPeerId, authenticatedScope: { applicationId, workspaceId }, connectionGenerationId: connection.generationId },
             socketFacts
         };
     }
@@ -389,7 +389,7 @@ export class WsQueueBoxServerInboundAuthority {
         message: ALMessage,
         source: ALInboundMessageRuntime.Source
     ): Promise<ALInboundMessageRuntime.PendingAuthority> {
-        const current = await this.readCurrentAuthorization(message);
+        const current = await this.readCurrentAuthorization(message, source);
         if (typeof current === 'string') {
             return current === 'retry'
                 ? { kind: 'retry', retryAfterMs: WsQueueBoxServerInboundAuthority.READINESS_RETRY_AFTER_MS }
@@ -423,14 +423,16 @@ export class WsQueueBoxServerInboundAuthority {
     }
 
     async readCurrentDispatchAuthority(
-        message: ALMessage
+        message: ALMessage,
+        source: ALInboundMessageRuntime.Source
     ): Promise<Extract<WsServerInboundAuthorization, { authorized: true; }> | 'completed' | 'retry'> {
-        const current = await this.readCurrentAuthorization(message);
+        const current = await this.readCurrentAuthorization(message, source);
         return typeof current === 'string' || current.authorized ? current : 'completed';
     }
 
     private async readCurrentAuthorization(
-        message: ALMessage
+        message: ALMessage,
+        source: ALInboundMessageRuntime.Source
     ): Promise<WsServerInboundAuthorization | 'completed' | 'retry'> {
         if (this.#disposed) {
             return 'retry';
@@ -442,7 +444,8 @@ export class WsQueueBoxServerInboundAuthority {
         if (applicationAuthorization.left) {
             return 'completed';
         }
-        const authorization = await this.#authorizer?.authorize(message) ?? { authorized: true };
+        const connectionGenerationId = source.kind === 'ws-client' ? source.connectionGenerationId : undefined;
+        const authorization = await this.#authorizer?.authorize(message, connectionGenerationId) ?? { authorized: true };
         if (this.#disposed) {
             return 'retry';
         }

@@ -44,6 +44,8 @@ export interface RegisterWsRoutesInput {
         'writeAuthorisedWsClientConnect' | 'enqueueAuthorisedWsClientDisconnect'
     >;
     readonly readGuestRoom?: (ref: GroupRef) => Promise<GroupSnapshot | undefined>;
+    readonly policies?: RoomGuestSocket.Input['policies'];
+    readonly readRoomPublicationAuthority?: RoomGuestSocket.Input['readRoomPublicationAuthority'];
     readonly readWsConnectTicket: (ticketDigest: string) => Promise<PersistedWebSocketTicket | undefined>;
     readonly readWsConnectSession: (sessionId: string) => Promise<PersistedAuthSession | undefined>;
     /** `hono/bun`'s `upgradeWebSocket`; it rejects when Bun refuses the upgrade. */
@@ -131,6 +133,8 @@ async function authorizeGuestSocket(
     const guestSocket = new RoomGuestSocket({
         guest: { roomRef: room, clientId: session.clientId, sessionId: session.sessionId },
         readSnapshot: input.readGuestRoom,
+        readRoomPublicationAuthority: input.readRoomPublicationAuthority,
+        policies: input.policies,
         now: input.nowEpochMs,
         serverPeerId: input.serverPeerId
     });

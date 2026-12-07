@@ -129,7 +129,7 @@ export function validateGroupMutationOperationInput(
     const issues = [
         ...validateGroupInputFields(input, INPUT_FIELDS[operation] ?? [], `Group ${operation}`),
         ...(writesGroup
-            ? [...validateGroupMetadataInput(input.metadata, input.roomDeadline, input.roomClock), ...validateGroupLobbyInput(operation, input.roomLobby)]
+            ? [...validateGroupMetadataInput(input), ...validateGroupLobbyInput(operation, input.roomLobby)]
             : [])
     ];
     if (

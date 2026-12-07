@@ -1,3 +1,5 @@
+import { allowsGuestDocumentFrame } from '../crdt/allows-guest-document-frame.ts';
+import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { RoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
 import { type ALMessage, readALTargetGroupRef } from '@shared/al-contracts/al-contract.ts';
 import { isALControlTypeId } from '@shared/al-contracts/al-control-type-ids.ts';
@@ -13,6 +15,7 @@ const middlewareTopics = new Set<string>(Object.values(AppTopics));
 const crdtTopics = new Set<string>([RALLAR_CRDT_APP_TOPIC_ID, RALLAR_CRDT_ROOM_TOPIC_ID]);
 
 export interface GuestRoomFrameContext {
+    readonly policies?: readonly RallarCrdtDocumentTypePolicy[];
     readonly direction: 'inbound' | 'outbound';
     readonly guest: RoomGuestRequest;
     readonly snapshot: GroupSnapshot;
@@ -30,6 +33,8 @@ export function allowsGuestRoomFrame(message: ALMessage, context: GuestRoomFrame
         const peerId = inbound ? signal.toId : signal.fromId;
         return isLiveRoomPeer(snapshot, peerId, now);
     }
+    if (topic === RALLAR_CRDT_ROOM_TOPIC_ID) return allowsGuestDocumentFrame(message, context);
+    if (message.payload.typeId.startsWith('rallar.crdt.')) return false;
     if (crdtTopics.has(topic) || crdtTopics.has(message.payload.typeId)) return false;
     if (inbound && middlewareTopics.has(message.payload.typeId)) return false;
     if (middlewareTopics.has(topic) || isALControlTypeId(message.payload.typeId)) {

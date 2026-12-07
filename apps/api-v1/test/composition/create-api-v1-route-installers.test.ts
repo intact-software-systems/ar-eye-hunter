@@ -14,6 +14,7 @@ import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { TEST_WS_CONNECTION_HOLDER_ID } from '../../../../packages/tests/shared-server/rallar-system/client-state/connection-holder/test-support/test-ws-connection-holder.ts';
+import { createActiveClientSessionFixture, createActiveGroupPresenceSessionFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 import { NO_DECLARATIONS } from '../../../../packages/tests/shared/api/ws-topic-policy/ws-topic-policy-messages.ts';
 import {
     constructApiV1RouteInstallers,
@@ -139,6 +140,61 @@ test('a guest self-read follows the current seat when another replica remembers 
     previous = current;
     current = absent;
     assert.equal((await app.request(path, { headers })).status, 403);
+});
+
+test('an invited member can catch up only on the current generation while their seat is live', async () => {
+    const room = { applicationId: 'conference', workspaceId: 'default', groupId: 'workshop' };
+    const guest = await toRoomGuestCredential(room, 'ac'.repeat(32));
+    const base = createGroupStateRouteSnapshotWithMember(room.groupId, guest.clientId, 'active');
+    const admitted = {
+        ...base,
+        group: { ...base.group, ...room, temporaryPlayerRoom: true as const, metadata: { roomDocumentGeneration: 2 } },
+        members: base.members.map(member => ({
+            ...member, ...room, guestLease: { admittedAtEpochMs: 1, expiresAtEpochMs: 60_000 }
+        })),
+        activeSessions: [createActiveGroupPresenceSessionFixture({ ...room, principalId: guest.clientId, sessionId: guest.sessionId })]
+    };
+    let current = admitted;
+    const input = createInput();
+    const runtime = {
+        ...input.runtime,
+        groupStateService: { ...input.runtime.groupStateService, readCurrentSnapshot: async () => current },
+        groupsRepository: { readSnapshot: async () => current },
+        clientsRepository: { readSnapshot: async () => {
+            const client = createClientSnapshot(guest.clientId);
+            return { ...client, principal: { ...client.principal, ...room }, activeSessions: [
+                { ...createActiveClientSessionFixture({ ...room, principalId: guest.clientId, clientInstanceId: 'instance', sessionId: guest.sessionId }),
+                    generationId: 'ws-generation-' + guest.sessionId }
+            ] };
+        } }
+    };
+    const topology = { ...input.topology, groupStateRepository: { ...input.topology.groupStateRepository, isTemporaryGroupAvailable: async () => true } };
+    let revokeDuringRead = false;
+    class RevokingLog extends InMemoryRallarCrdtLogRepository {
+        override async listAfter(...args: Parameters<InMemoryRallarCrdtLogRepository['listAfter']>) {
+            const page = await super.listAfter(...args);
+            if (revokeDuringRead) current = { ...admitted, members: [] };
+            return page;
+        }
+    }
+    const crdtLogRepository = new RevokingLog();
+    const app = new Hono();
+    for (const install of constructApiV1RouteInstallers({ ...input, runtime, topology, crdtLogRepository, crdtPolicies: [{ scope: 'room', documentType: 'minutes', roomGuestAccess: 'owner', rollout: 'production' }] }, TEST_OPERATIONS).rest) {
+        install(app, { getTopicPolicy: () => NO_DECLARATIONS });
+    }
+    const document = { applicationId: room.applicationId, workspaceId: room.workspaceId, scope: 'room',
+        roomRef: room, documentType: 'minutes', documentId: '2' };
+    const catchUp = (target: typeof document) => app.request('/api/crdt/catch-up', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + guest.accessToken, 'x-client-id': guest.clientId, 'content-type': 'application/json' },
+        body: JSON.stringify({ document: target })
+    });
+    assert.equal((await catchUp(document)).status, 200);
+    assert.equal((await catchUp({ ...document, documentId: '1' })).status, 403);
+    assert.equal((await catchUp({ ...document, documentType: 'other-document' })).status, 403);
+    assert.equal((await catchUp({ ...document, roomRef: { ...room, groupId: 'other' }, documentId: 'other.2' })).status, 403);
+    revokeDuringRead = true;
+    assert.equal((await catchUp(document)).status, 403);
 });
 
 test('the installed websocket route waits for the runtime readiness and names the runtime delivery stream as holder', async () => {
@@ -343,6 +399,7 @@ function createRuntime(): ApiV1RouteInstallerRuntime {
             listSnapshotsForPrincipal: rejectUnusedOperation,
             readCurrentSnapshot: rejectUnusedOperation,
             readGroupSessionTopicSubscriptions: rejectUnusedOperation,
+            readCurrentPublicationAuthority: rejectUnusedOperation,
             readSnapshot: rejectUnusedOperation
         },
         clientRestSnapshotReadSelector: { read: rejectUnusedOperation },

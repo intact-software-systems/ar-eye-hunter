@@ -1,3 +1,6 @@
+import { roomDocumentAppendGuard } from './room-document-append-guard.ts';
+import { roomGuestDocumentPolicy } from '@shared/crdt/room-guest-document.ts';
+import { hasCurrentRoomSeat, readAuthorizedRoomDocumentSession } from './read-authorized-room-document-session.ts';
 import type {
     ClientPrincipalRef,
     ClientPrincipalStatus,
@@ -11,8 +14,9 @@ import type {
     CrdtMutationPublicationAuthority,
     CrdtMutationResponseAudience
 } from '@shared-server/rallar-system/crdt/mutation/crdt-mutation-contracts.ts';
-import type { GroupMemberStatus, GroupPresenceSession, GroupRef, GroupRole } from '@shared/api/group-types.ts';
-import type { RallarCrdtDocumentRef } from '@shared/crdt/mod.ts';
+import type { RoomGuestLease } from '@shared/api/room-guests/invitation.ts';
+import type { Group, GroupMemberStatus, GroupPresenceSession, GroupRef, GroupRole } from '@shared/api/group-types.ts';
+import type { RallarCrdtDocumentRef, RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 
 import { type ClientStateSnapshotReadThroughCache } from '@shared-server/rallar-system/client-state/snapshot/client-state-snapshot-read-through-cache.ts';
 import {
@@ -28,9 +32,12 @@ export interface ApiCrdtGroupAuthorizationMember {
     readonly principalId: string;
     readonly status: GroupMemberStatus;
     readonly role: GroupRole;
+    readonly guestLease?: RoomGuestLease;
 }
 
 export interface ApiCrdtGroupAuthorizationSession {
+    readonly generationId?: string;
+    readonly connectionGenerationId?: string;
     readonly principalId: string;
     readonly sessionId: string;
     readonly status: GroupPresenceSession['status'];
@@ -38,7 +45,7 @@ export interface ApiCrdtGroupAuthorizationSession {
 }
 
 export interface ApiCrdtGroupAuthorizationSnapshot {
-    readonly group: GroupRef;
+    readonly group: GroupRef & Partial<Pick<Group, 'temporaryPlayerRoom' | 'metadata' | 'ownerPrincipalId' | 'status' | 'expiresAtEpochMs'>>;
     readonly members: readonly ApiCrdtGroupAuthorizationMember[];
     readonly activeSessions: readonly ApiCrdtGroupAuthorizationSession[];
 }
@@ -51,6 +58,8 @@ export interface ApiCrdtClientAuthorizationPrincipal {
 }
 
 export interface ApiCrdtClientAuthorizationSession {
+    readonly generationId?: string;
+    readonly clientInstanceId?: string;
     readonly sessionId: string;
     readonly status: ClientSessionStatus;
     readonly expiresAtEpochMs: number;
@@ -62,6 +71,7 @@ export interface ApiCrdtClientAuthorizationSnapshot {
 }
 
 export interface ApiCrdtDocumentAuthorizerDependencies {
+    readonly policies?: readonly RallarCrdtDocumentTypePolicy[];
     readonly readGroupSnapshot: (
         ref: GroupRef
     ) => Promise<ApiCrdtGroupAuthorizationSnapshot | null | undefined>;
@@ -79,6 +89,9 @@ interface AuthorizeCurrentClientDocumentInput {
 }
 
 export interface AuthorizeCrdtDocumentAccessInput {
+    readonly expectedDirectorEpoch?: number;
+    readonly connectionGenerationId?: string;
+    readonly access?: 'read' | 'write';
     readonly document: RallarCrdtDocumentRef;
     readonly actorPrincipalId: string;
     readonly sessionId: string;
@@ -102,8 +115,10 @@ export function createApiCrdtDocumentAuthorizer(
             return await authorizeRoomDocument(dependencies, {
                 document: command.document,
                 actorPrincipalId: command.actor.principalId,
-                sessionId: session.sessionId
-            }, 'write');
+                sessionId: session.sessionId,
+                expectedDirectorEpoch: command.operation === 'append' ? command.update.expectedDirectorEpoch : undefined,
+                connectionGenerationId: command.actor.connectionGenerationId
+            }, command.operation === 'append' ? 'write' : 'admin');
         }
         return await authorizeDocumentAccess({
             document: command.document,
@@ -121,41 +136,20 @@ export function createApiCrdtDocumentAccessAuthorizer(
     return async (input) => {
         const { document, actorPrincipalId, sessionId } = input;
         if (document.scope === 'room') {
-            return await authorizeRoomDocument(dependencies, input, 'read');
+            return await authorizeRoomDocument(dependencies, input, input.access ?? 'read');
         }
-        if (document.scope === 'principal') {
-            if (document.principalId !== actorPrincipalId) {
-                return denied();
-            }
-            return await authorizeCurrentClientDocument(
-                dependencies,
-                {
-                    applicationId: document.applicationId,
-                    workspaceId: document.workspaceId,
-                    principalId: document.principalId,
-                    sessionId
-                }
-            );
-        }
-        if (document.scope === 'app') {
-            return await authorizeCurrentClientDocument(
-                dependencies,
-                {
-                    applicationId: document.applicationId,
-                    workspaceId: document.workspaceId,
-                    principalId: actorPrincipalId,
-                    sessionId
-                }
-            );
-        }
-        return denied();
+        if (document.scope !== 'app' && document.scope !== 'principal') return denied();
+        if (document.scope === 'principal' && document.principalId !== actorPrincipalId) return denied();
+        return await authorizeCurrentClientDocument(dependencies, {
+            applicationId: document.applicationId, workspaceId: document.workspaceId, principalId: actorPrincipalId, sessionId
+        });
     };
 }
 
 async function authorizeRoomDocument(
     dependencies: ApiCrdtDocumentAuthorizerDependencies,
     input: AuthorizeCrdtDocumentAccessInput,
-    access: 'read' | 'write'
+    access: 'read' | 'write' | 'admin'
 ): Promise<CrdtMutationAuthorityDecision> {
     const roomRef = input.document.roomRef;
     if (!roomRef) {
@@ -180,13 +174,24 @@ async function authorizeRoomDocument(
         candidate.status === 'active'
     );
     const sessionIsCurrent = activeSession !== undefined && isGroupSnapshotSessionLive(activeSession, nowEpochMs);
-    if (member === undefined || !sessionIsCurrent || (access === 'write' && member.role === 'spectator')) {
+    if (member === undefined || !sessionIsCurrent || (access !== 'read' && member.role === 'spectator')) {
         return denied();
     }
-    return allowed({
-        recipientScope: { applicationId: snapshot.group.applicationId, workspaceId: snapshot.group.workspaceId },
-        admittedAudience: toAdmittedRoomAudience(snapshot, nowEpochMs)
+    const policy = roomGuestDocumentPolicy(input.document, dependencies.policies ?? []);
+    const group = snapshot.group;
+    if (member.guestLease && !policy) return denied();
+    const authorized = allowed({
+        recipientScope: { applicationId: group.applicationId, workspaceId: group.workspaceId },
+        admittedAudience: toAdmittedRoomAudience(snapshot, nowEpochMs, !!policy)
     });
+    if (!policy) return authorized;
+    const clientSession = await readAuthorizedRoomDocumentSession({
+        dependencies, group, member, activeSession, input, access, policy, nowEpochMs
+    });
+    if (!clientSession?.clientInstanceId) return denied();
+    return access === 'write' ? { ...authorized,
+        appendGuard: roomDocumentAppendGuard({ directorWrite: policy === 'director', group, member, session: activeSession, clientInstanceId: clientSession.clientInstanceId, clientExpiresAtEpochMs: clientSession.expiresAtEpochMs })
+    } : authorized;
 }
 
 async function authorizeCurrentClientDocument(
@@ -230,16 +235,14 @@ async function authorizeCurrentClientDocument(
         : denied();
 }
 
-function toAdmittedRoomAudience(snapshot: ApiCrdtGroupAuthorizationSnapshot, nowEpochMs: number): readonly string[] {
-    const activeMembers = new Set(
-        snapshot.members.filter((candidate) => candidate.status === 'active')
-            .map((candidate) => candidate.principalId)
-    );
+function toAdmittedRoomAudience(snapshot: ApiCrdtGroupAuthorizationSnapshot, nowEpochMs: number, guestAccess: boolean): readonly string[] {
     return [
         ...new Set(
             snapshot.activeSessions
                 .filter((candidate) =>
-                    isGroupSnapshotSessionLive(candidate, nowEpochMs) && activeMembers.has(candidate.principalId)
+                    isGroupSnapshotSessionLive(candidate, nowEpochMs) && snapshot.members.some(member =>
+                        member.principalId === candidate.principalId && member.status === 'active' &&
+                        (!member.guestLease || (guestAccess && hasCurrentRoomSeat(member, candidate.sessionId, nowEpochMs))))
                 )
                 .map((candidate) => candidate.sessionId)
         )
@@ -250,23 +253,13 @@ function responseAudienceMatchesDocument(
     responseAudience: CrdtMutationResponseAudience,
     document: RallarCrdtDocumentRef
 ): boolean {
-    if (document.scope === 'room') {
-        const roomRef = document.roomRef;
-        if (!roomRef) {
-            return false;
-        }
-        return responseAudience.kind === 'room' &&
-            responseAudience.contextId === roomRef.groupId;
+    if (responseAudience.kind !== document.scope) return false;
+    switch (document.scope) {
+        case 'room': return responseAudience.contextId === document.roomRef?.groupId;
+        case 'principal': return responseAudience.contextId === document.principalId;
+        case 'app': return responseAudience.contextId === document.applicationId;
+        default: return false;
     }
-    if (document.scope === 'principal') {
-        return responseAudience.kind === 'principal' &&
-            responseAudience.contextId === document.principalId;
-    }
-    if (document.scope === 'app') {
-        return responseAudience.kind === 'app' &&
-            responseAudience.contextId === document.applicationId;
-    }
-    return false;
 }
 
 export function findCurrentClientSnapshot(

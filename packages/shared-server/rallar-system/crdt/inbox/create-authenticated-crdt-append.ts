@@ -26,6 +26,7 @@ export interface AuthenticatedCrdtAppendInput {
     readonly deliveryId: string;
     readonly traceId: string;
     readonly trustedSessionId: string;
+    readonly connectionGenerationId?: string;
     readonly responseAudience: Omit<CrdtMutationResponseAudience, 'senderSessionId'>;
     readonly capturedAtEpochMs: number;
     readonly expireAtEpochMs: number;
@@ -66,6 +67,7 @@ export async function createAndEnqueueAuthenticatedCrdtAppend(
             actorId: session.clientId,
             principalId: session.username,
             sessionId: session.sessionId,
+            ...(input.connectionGenerationId === undefined ? {} : { connectionGenerationId: input.connectionGenerationId }),
             serverId: dependencies.serviceId
         },
         responseAudience: {

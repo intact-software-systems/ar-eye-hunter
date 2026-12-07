@@ -258,6 +258,7 @@ export interface RallarServerWsMessageContext {
     readonly roomId?: string;
     readonly roomRef?: GroupRef;
     readonly senderId: string;
+    readonly connectionGenerationId?: string;
     readonly authenticatedScope: StateScope | undefined;
     readonly proxy: RallarServerWsProxyContext;
 }

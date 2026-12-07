@@ -268,7 +268,8 @@ describe('Rallar CRDT browser facade', () => {
                         key: 'title',
                         value: 'Persisted title'
                     }
-                ])
+                ]),
+                { expectedDirectorEpoch: 3 }
             )
         );
 
@@ -307,9 +308,7 @@ describe('Rallar CRDT browser facade', () => {
         expect(second.read()).toEqual({
             title: 'Persisted title'
         });
-        expect(second.pendingUpdates().map((entry) => entry.updateId)).toEqual([
-            update.updateId
-        ]);
+        expect(second.pendingUpdates()).toEqual([expect.objectContaining({ updateId: update.updateId, expectedDirectorEpoch: 3 })]);
         expect(second.health()).toMatchObject({
             pendingUpdateCount: 1,
             seenUpdateCount: 1

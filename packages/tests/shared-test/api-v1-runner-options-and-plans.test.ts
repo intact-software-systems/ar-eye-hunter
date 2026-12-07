@@ -239,6 +239,24 @@ describe('API-v1 runner options and process plans', () => {
         expect(env.RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON).toBe(policy);
     });
 
+    it('passes guest room and document opt-in to all managed API processes', () => {
+        const options = parseApiV1BlackBoxArgs([
+            '--backend=postgres', '--port=18080', '--secondary-port=18081', '--tertiary-port=18082'
+        ]);
+        const temporaryRooms = '{"notes-test":{"defaultCapacity":2}}';
+        const documents = '[{"applicationId":"notes-test","documentType":"notes","scope":"room","rollout":"production","roomGuestAccess":"contributor"}]';
+        const env = toApiV1BlackBoxEnvironment(options, {
+            RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: temporaryRooms,
+            RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON: documents
+        });
+
+        const plans = toManagedApiServerPlans(options, env, '/tmp/api-v1-bb');
+        expect(plans.map(plan => ({
+            temporaryRooms: plan.env.RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON,
+            documents: plan.env.RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON
+        }))).toEqual(Array.from({ length: 3 }, () => ({ temporaryRooms, documents })));
+    });
+
     it('preserves explicit managed API login rate limits', () => {
         const options = parseApiV1BlackBoxArgs(['--backend=postgres']);
         const env = toApiV1BlackBoxEnvironment(options, {

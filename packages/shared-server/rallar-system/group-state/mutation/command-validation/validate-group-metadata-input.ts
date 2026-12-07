@@ -1,3 +1,4 @@
+import { assertRoomDocumentAdvance } from '@shared/api/room-directors/room-document-advance.ts';
 import { ROOM_DIRECTOR_SUCCESSION_METADATA_KEY } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { ROOM_LOBBY_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { ROOM_LOBBY_REGISTRATION_METADATA_KEY } from '@shared/api/room-lobbies/room-lobby-registration.ts';
@@ -5,15 +6,12 @@ import { GROUP_DIRECTORY_LISTING_METADATA_KEY } from '@shared/api/group-director
 import { assertRoomClockMutation, ROOM_CLOCKS_METADATA_KEY } from '@shared/api/group-deadlines/room-clock.ts';
 import { assertRoomDeadlineChange, ROOM_DEADLINES_METADATA_KEY } from '@shared/api/group-deadlines/room-deadline.ts';
 
-import type { JsonWireValue } from '../../../protocol/json-wire-identity.ts';
+import type { JsonWireObject } from '../../../protocol/json-wire-identity.ts';
 import { isGroupInputRecord, validateGroupInputFields } from './group-input-validation-issues.ts';
 
-/** Raw metadata never owns deadlines. Only a validated, separate change can publish one. */
-export function validateGroupMetadataInput(
-    metadata: JsonWireValue | undefined,
-    deadlineChange: JsonWireValue | undefined,
-    clockCommand?: JsonWireValue
-): readonly TypeError[] {
+/** Validate command-owned metadata and its dedicated mutation fields at HTTP and AppInbox boundaries. */
+export function validateGroupMetadataInput(input: JsonWireObject): readonly TypeError[] {
+    const { metadata } = input;
     const issues: TypeError[] = [];
     if (isGroupInputRecord(metadata)) {
         issues.push(...validateGroupInputFields(metadata, [{
@@ -33,19 +31,29 @@ export function validateGroupMetadataInput(
         if (Object.hasOwn(metadata, ROOM_DEADLINES_METADATA_KEY)) {
             issues.push(new TypeError('Room deadline metadata is server-owned; use roomDeadline'));
         }
+        if (Object.hasOwn(metadata, 'roomDocumentCheckpoint')) {
+            issues.push(new TypeError('Room document checkpoints are server-owned.'));
+        }
     }
-    if (clockCommand !== undefined) {
+    if (input.roomDocumentAdvance !== undefined) {
+        try { assertRoomDocumentAdvance(input.roomDocumentAdvance); }
+        catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            issues.push(error);
+        }
+    }
+    if (input.roomClock !== undefined) {
         try {
-            assertRoomClockMutation(clockCommand);
+            assertRoomClockMutation(input.roomClock);
         }
         catch (error) {
             if (!(error instanceof TypeError)) throw error;
             issues.push(error);
         }
     }
-    if (deadlineChange !== undefined) {
+    if (input.roomDeadline !== undefined) {
         try {
-            assertRoomDeadlineChange(deadlineChange);
+            assertRoomDeadlineChange(input.roomDeadline);
         }
         catch (error) {
             if (!(error instanceof TypeError)) {

@@ -1,3 +1,4 @@
+import type { RoomDocumentWriteOptions } from '@shared/crdt/room-guest-document.ts';
 import { BrowserCrdtDocumentPersistence } from '@shared-web/browser/crdt/browser-crdt-document-persistence.ts';
 import { BrowserCrdtLiveSync } from '@shared-web/browser/crdt/browser-crdt-live-sync.ts';
 import { BrowserCrdtOperationAuthor } from '@shared-web/browser/crdt/browser-crdt-operation-author.ts';
@@ -210,11 +211,11 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
     }
 
     public async applyLocal(
-        payload: TPayload
-    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
+        payload: TPayload, { expectedDirectorEpoch }: RoomDocumentWriteOptions = {}
+    ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload> & RoomDocumentWriteOptions>> {
         this.assertOpenForEdits();
         const startedAt = this.now();
-        const admitted = await this.localEdits.run(this.documentKey, async () => await this.admitLocalEdit(payload));
+        const admitted = await this.localEdits.run(this.documentKey, async () => await this.admitLocalEdit(payload, expectedDirectorEpoch));
         await admitted.foldRight(async (update) => await this.settleAppliedLocalEdit(update, startedAt));
         return admitted;
     }
@@ -399,9 +400,9 @@ export class BrowserRallarCrdtDocument<TValue, TPayload extends RallarCrdtOperat
      * limit it is applied and pending, over it nothing of it enters the document.
      */
     private async admitLocalEdit(
-        payload: TPayload
+        payload: TPayload, expectedDirectorEpoch?: number
     ): Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>> {
-        const engineUpdate = this.engine.createLocalUpdate(payload);
+        const engineUpdate = this.engine.createLocalUpdate(payload, { expectedDirectorEpoch });
         // A remote, tab or catch-up update applied during this await makes the edit its concurrent sibling, as intended.
         const update = (await this.persistence.protectUpdate(
             engineUpdate

@@ -148,6 +148,29 @@ describe('installRallarCrdtWsTopics', () => {
         expect(await outbox.getAllKeys()).toEqual([]);
     });
 
+    it('a recovered update uses the recorded socket generation when the same session reconnects', async () => {
+        let currentGeneration = 'first';
+        const appended: string[] = [];
+        const { router } = createRouter({ authorizeRoomMessage: () => true });
+        installRallarCrdtWsTopics(router, {
+            authorizeDocument: ({ trusted }) => trusted.connectionGenerationId === currentGeneration,
+            mutationIngress: { enqueueUpdate: async ({ envelope }) => { appended.push(envelope.updateId); } }
+        });
+        const route = async (generation: string, updateId: string) => {
+            const message = newALBroadcastMessage({
+                createdAtEpochMs: Date.now(), senderId: 'peer-1', route: newALRoute(RALLAR_CRDT_ROOM_TOPIC_ID, 'room-1', updateId),
+                scope: 'room', typeId: RALLAR_CRDT_UPDATE_TYPE_ID, resource: createUpdateEnvelope({ updateId }), options: { groupRef: roomRef }
+            });
+            await router.route(message, { kind: 'ws-client', peerId: 'peer-1', authenticatedScope: roomRef,
+                connectionGenerationId: generation });
+        };
+        await route('first', 'initial');
+        currentGeneration = 'replacement';
+        await route('first', 'delayed');
+        await route('replacement', 'current');
+        expect(appended).toEqual(['initial', 'current']);
+    });
+
     it('rejects schema-invalid room updates before fanout', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         try {
@@ -300,6 +323,29 @@ describe('installRallarCrdtWsTopics', () => {
         }
     });
 
+    it('admits large updates only for the room document type with the configured budget', async () => {
+        const { router, socket } = createRouter({ authorizeRoomMessage: () => true });
+        const accepted: string[] = [];
+        installRallarCrdtWsTopics(router, {
+            policies: [
+                { documentType: 'board', scope: 'room', rollout: 'production', quota: { maxUpdateBytes: 65536 } },
+                { documentType: 'checklist', scope: 'room', rollout: 'production' }
+            ],
+            mutationIngress: { enqueueUpdate: async entry => { accepted.push(entry.envelope.document.documentType); } }
+        });
+        for (const documentType of ['board', 'checklist']) {
+            const update = createUpdateEnvelope({ document: { ...roomDocumentRef, documentType },
+                payload: { kind: 'batch', operations: [{ kind: 'register.set', policy: 'lww', path: ['title'], value: 'x'.repeat(20_000) }] } });
+            await router.route(newALBroadcastMessage({
+                createdAtEpochMs: Date.now(), senderId: 'peer-1',
+                route: newALRoute(RALLAR_CRDT_ROOM_TOPIC_ID, 'room-1', update.updateId), scope: 'room',
+                typeId: RALLAR_CRDT_UPDATE_TYPE_ID, resource: update, options: { groupRef: roomRef }
+            }), { kind: 'ws-client', peerId: 'peer-1', authenticatedScope: roomRef });
+        }
+        expect(accepted).toEqual(['board']);
+        expect(socket.sent.filter(entry => entry.data.payload.typeId === AL_CONTROL_NACK_TYPE_ID)).toHaveLength(1);
+    });
+
     it('rejects oversized CRDT updates', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         try {
@@ -424,7 +470,8 @@ describe('installRallarCrdtWsTopics', () => {
         expect((await logRepository.readDocumentMetadata(roomDocumentRef))?.updateCount).toBeUndefined();
     });
 
-    it('responds to durable WS catch-up requests from the append log under the request\'s trace', async () => {
+    it.each([{ afterSequence: 1, maxSyncBytes: 65536, expected: 2 }, { afterSequence: 0, maxSyncBytes: 1800, expected: 1 }])(
+        'returns a resumable durable WS page under a $maxSyncBytes byte limit', async ({ afterSequence, maxSyncBytes, expected }) => {
         const { router, socket } = createRouter({
             authorizeRoomMessage: () => true
         });
@@ -459,7 +506,7 @@ describe('installRallarCrdtWsTopics', () => {
             }
         });
         installRallarCrdtWsTopics(router, {
-            logRepository
+            logRepository, maxSyncBytes
         });
         const request = {
             protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
@@ -467,7 +514,7 @@ describe('installRallarCrdtWsTopics', () => {
             requestId: 'catch-up-1',
             replicaId: 'replica-late',
             createdAtEpochMs: 3_000,
-            afterSequence: 1,
+            afterSequence,
             maxUpdateCount: 10,
             includeSnapshot: true
         };
@@ -497,8 +544,10 @@ describe('installRallarCrdtWsTopics', () => {
         expect(responseMessage?.data.id.traceId).toBe('trace-crdt-catch-up-request');
         const response = JSON.parse(responseMessage?.data.payload.resource ?? '{}') as RallarCrdtCatchUpResponseEnvelope;
         expect(response.requestId).toBe('catch-up-1');
-        expect(response.page.records.map((record) => record.update.updateId)).toEqual(['update-2']);
-        expect(response.page.lastSequence).toBe(2);
+        expect(response.page.records.map((record) => record.update.updateId)).toEqual(['update-' + expected]);
+        expect(response.page.lastSequence).toBe(expected);
+        expect(response.page.hasMore).toBe(expected === 1);
+        if (expected === 1) expect(response.page.nextCursor).toBe('seq:1');
     });
 
     it.each([{ size: 'below the notice limit', title: 'Inspect north entrance' }, { size: 'of 8,000 bytes or more', title: 'x'.repeat(9_000) }])(

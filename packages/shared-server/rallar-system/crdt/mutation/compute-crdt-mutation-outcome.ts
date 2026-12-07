@@ -116,7 +116,7 @@ export function computeCrdtAcceptedAppendOutcome(
             update: command.update,
             append,
             snapshot: null,
-            outboxEntries: toAppendOutbox({ command, response: appendResult, serviceId, traceId, fanout: true }),
+            outboxEntries: toAppendOutbox({ guestRoomDocument: read.appendGuard !== undefined, command, response: appendResult, serviceId, traceId, fanout: true }),
             result
         }),
         outcome: 'write',
@@ -158,7 +158,7 @@ export function computeCrdtReplayOutcome(
             update: command.update,
             append,
             snapshot: null,
-            outboxEntries: toAppendOutbox({ command, response: appendResult, serviceId, traceId, fanout: false }),
+            outboxEntries: toAppendOutbox({ guestRoomDocument: read.appendGuard !== undefined, command, response: appendResult, serviceId, traceId, fanout: false }),
             result
         }),
         outcome: 'replay'
@@ -186,7 +186,7 @@ export function computeCrdtRejectedOutcome(
             read.authorized &&
             !code.startsWith('authorization-') &&
             !code.startsWith('authentication-')
-        ? toAppendOutbox({ command, response: result.appendResult, serviceId, traceId, fanout: false })
+        ? toAppendOutbox({ guestRoomDocument: read.appendGuard !== undefined, command, response: result.appendResult, serviceId, traceId, fanout: false })
         : [];
     return {
         ...createCrdtMutationComputedBase({

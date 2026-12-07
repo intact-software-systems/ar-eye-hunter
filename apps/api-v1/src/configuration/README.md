@@ -114,7 +114,26 @@ The configuration reader recognizes only these operational overrides:
 - ICE: `RALLAR_ICE_MODE`, `RALLAR_ICE_RATE_LIMIT_REQUESTS`, `METERED_APP_NAME`, `METERED_REGION`.
   The request allowance must be a positive integer and overrides `ice.rateLimit.requests`.
   All committed profiles retain 20 requests per 60000ms; cache lifetime remains 300000ms.
+- Temporary rooms: `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` supplies per-application room capacity, lifetime and creation limits.
 - CRDT: `RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON`.
+
+For an invited temporary room, set `scope` to `room` and select an exact
+`documentType` in the application’s CRDT policy. Set `roomGuestAccess` to
+`owner` for a document written by the room owner, `director` for a document written by the currently appointed director session, or
+`contributor` for one document per participant. Live admitted participants can read all three types.
+Director writes use `document.applyLocal(payload, { expectedDirectorEpoch })` with the current
+appointment epoch. The server checks the epoch and director session again at commit.
+
+The positive integer `roomDocumentGeneration` in room metadata identifies the
+accessible documents. In a room with managed succession, the owner enrolls the room while holding the director appointment. Use
+`rooms.advanceDocumentGeneration(room, { expectedDirectorEpoch, expectedGeneration, checkpoint })`.
+The operation increments the generation by one and stores up to 16 KiB of application JSON in
+`roomDocumentCheckpoint`. Later player-directors can advance it in the same way. The command
+retains the existing room owner and all other room settings. Owner and director document IDs use the decimal generation, and a contributor
+document ID is the JSON encoding of `[generation, principalId]` without
+whitespace. Use `roomGuestDocumentId(generation, principalId?)` for both.
+Guest-bearing HTTP catch-up and WebSocket updates use the current room, seat
+and connection generation. The normal document quota and append semantics apply.
 - Granted WS topics: `RALLAR_GRANTED_WS_TOPICS_JSON`, overriding the top-level `grantedWsTopics` (empty by default).
   Each entry is exactly `{ topicId, typeId?, fanout, serverProducerIds }`: an `app.` or `room.` topic id, a fanout of
   `live-only`, `outbox` or `none`, and the server producers that may publish on it. api-v1 installs each as a

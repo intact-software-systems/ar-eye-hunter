@@ -1,4 +1,7 @@
 import { proveTemporaryRoomCreation } from './room-events/prove-temporary-room-creation.mts';
+import { proveRoomDirectorDocuments } from './room-documents/prove-room-director-documents.mts';
+import { proveRoomGuestDocuments } from './room-documents/prove-room-guest-documents.mts';
+import { ROOM_GUEST_DOCUMENT_TYPES } from './room-documents/room-document-proof-fixture.mts';
 import { proveGuestCutoffRestart } from './prove-guest-cutoff-restart.mts';
 import { proveRoomGuestRedemption } from './prove-room-guest-redemption.mts';
 import assert from 'node:assert/strict';
@@ -13,7 +16,13 @@ import { proveProgramRegistrationBoundary } from './prove-program-registration-b
 async function proveLobbyCommitments({ plans, controls, databaseUrl }: ManagedClusterProof.ScenarioInput): Promise<void> {
     const [first, second, observer] = plans;
     assert.ok(first && second && observer);
-    await proveTemporaryRoomCreation(first.baseUrl, second.baseUrl);
+    await proveTemporaryRoomCreation(first.baseUrl, second.baseUrl, ROOM_DOCUMENT_APPLICATIONS[0]);
+    for (const applicationId of ROOM_DOCUMENT_APPLICATIONS) {
+        await proveRoomGuestDocuments({ applicationId, ownerOrigin: first.baseUrl, guestOrigin: second.baseUrl, replacementOrigin: observer.baseUrl });
+    }
+    console.log('Passed: contributor and owner documents enforce access and connection generations across API processes');
+    await proveRoomDirectorDocuments({ applicationId: ROOM_DOCUMENT_APPLICATIONS[0], ownerOrigin: first.baseUrl, guestOrigin: second.baseUrl, replacementOrigin: observer.baseUrl });
+    console.log('Passed: the elected director alone advances the shared document epoch and generation');
     const users = new ApiV1RtcTopologyProofApi({
         alice: { username: 'alice', password: 'secret' }, bob: { username: 'bob', password: 'secret' },
         admin: { username: 'admin', password: 'admin' }
@@ -282,7 +291,25 @@ async function proveRenewedWaitBeforeExpiryRecovery({ plans, alice, bob, databas
     }
 }
 
+const ROOM_DOCUMENT_APPLICATIONS = ['shared-notes-qualification', 'shared-inventory-qualification'] as const;
+
 if (import.meta.main) {
-    const artifacts = await runManagedClusterProof({ applicationNamePrefix: 'room-lobby', runScenario: proveLobbyCommitments });
+    const artifacts = await runManagedClusterProof({
+        applicationNamePrefix: 'room-lobby',
+        environmentOverrides: {
+            RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify(
+                Object.fromEntries(ROOM_DOCUMENT_APPLICATIONS.map(applicationId => [applicationId, {}]))
+            ),
+            RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON: JSON.stringify([
+                ...ROOM_DOCUMENT_APPLICATIONS.flatMap(applicationId =>
+                    Object.entries(ROOM_GUEST_DOCUMENT_TYPES).map(([roomGuestAccess, documentType]) =>
+                        ({ applicationId, documentType, scope: 'room', rollout: 'production', roomGuestAccess })
+                    )
+                ),
+                { documentType: '*', rollout: 'disabled' }
+            ])
+        },
+        runScenario: proveLobbyCommitments
+    });
     console.log('Room lobby scoped commitment race and overdue restart passed. Artifacts:', artifacts);
 }

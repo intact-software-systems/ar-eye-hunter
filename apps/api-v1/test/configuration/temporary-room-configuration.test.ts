@@ -24,6 +24,16 @@ test('temporary rooms require an application opt-in and resolve bounded per-app 
     }
 });
 
+test('a deployment can enable bounded temporary rooms for independently deployed applications', () => {
+    const { environmentSource } = readApiV1ConfigurationEnvironment({
+        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ notebook: {}, meeting: { maximumCapacity: 6 } })
+    });
+    const { group } = decodeApiV1Configuration({ ...validDecodeApiV1ConfigurationInput(), environmentSource });
+    assert.equal(group.temporaryRoomPoliciesByApplication.notebook?.maximumCapacity, 4);
+    assert.equal(group.temporaryRoomPoliciesByApplication.meeting?.maximumCapacity, 6);
+    assert.equal(group.temporaryRoomPoliciesByApplication.unlisted, undefined);
+});
+
 test('event organizers can be granted authority per application', () => {
     const input = validDecodeApiV1ConfigurationInput();
     const decode = (grants: ApiV1ConfigurationSourceValue) => decodeApiV1Configuration({ ...input,

@@ -52,13 +52,14 @@ export function decodeALInboundSource(value: unknown): ALInboundMessageRuntime.S
     const source = decodeALAdmissionRecord(value, ['kind'], [
         'peerId',
         'authenticatedScope',
+        'connectionGenerationId',
         'groupRecipientPeerIds',
         'snapshotVersion'
     ]);
     if (
         source.kind === 'trusted-server' && source.peerId === undefined &&
         source.authenticatedScope === undefined && source.groupRecipientPeerIds === undefined &&
-        source.snapshotVersion === undefined
+        source.snapshotVersion === undefined && source.connectionGenerationId === undefined
     ) {
         return { kind: 'trusted-server' };
     }
@@ -66,13 +67,16 @@ export function decodeALInboundSource(value: unknown): ALInboundMessageRuntime.S
         return {
             kind: 'ws-client',
             peerId: decodeALAdmissionString(source.peerId),
+            ...(source.connectionGenerationId === undefined ? {} : {
+                connectionGenerationId: decodeALAdmissionString(source.connectionGenerationId)
+            }),
             authenticatedScope: decodeAuthenticatedScope(source.authenticatedScope),
             ...(source.groupRecipientPeerIds === undefined
                 ? {}
                 : { groupRecipientPeerIds: decodeFrozenGroupAudience(source.groupRecipientPeerIds) })
         };
     }
-    if (source.kind === 'rtc-peer' && source.authenticatedScope === undefined) {
+    if (source.kind === 'rtc-peer' && source.authenticatedScope === undefined && source.connectionGenerationId === undefined) {
         return decodeRtcPeerSource(source);
     }
     throw new TypeError('Persisted AL ingress source is invalid');

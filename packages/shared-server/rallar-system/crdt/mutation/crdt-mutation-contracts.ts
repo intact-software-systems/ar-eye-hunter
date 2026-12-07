@@ -1,3 +1,4 @@
+import type { RoomDocumentWriteOptions } from '@shared/crdt/room-guest-document.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type {
     RallarCrdtAppendResult,
@@ -32,6 +33,7 @@ export interface CrdtMutationActor {
     readonly actorId: string;
     readonly principalId: string;
     readonly sessionId: string;
+    readonly connectionGenerationId?: string;
     readonly serverId: string;
 }
 
@@ -63,7 +65,7 @@ interface CrdtMutationCommandBase {
 
 export interface CrdtAppendCommand extends CrdtMutationCommandBase {
     readonly operation: 'append';
-    readonly update: RallarCrdtUpdateEnvelope;
+    readonly update: RallarCrdtUpdateEnvelope & RoomDocumentWriteOptions;
     readonly authorizationScope: RallarCrdtAuthorizationScope;
 }
 
@@ -120,7 +122,13 @@ export type CreateCrdtMutationCommandInput =
     | CreateCrdtMutationCommandVariant<CrdtLifecycleCommand>
     | CreateCrdtMutationCommandVariant<CrdtEraseCommand>;
 
+export interface CrdtAppendAuthorityGuard {
+    readonly slotsJson: string;
+    readonly validUntilEpochMs: number;
+}
+
 export interface CrdtMutationRead {
+    readonly appendGuard?: CrdtAppendAuthorityGuard;
     readonly document: RallarCrdtDocumentMetadata | null;
     readonly existingUpdate: RallarCrdtUpdateEnvelope | null;
     readonly existingAppend: RallarCrdtTrustedAppendMetadata | null;
@@ -140,6 +148,7 @@ export interface CrdtMutationPublicationAuthority {
 }
 
 export interface CrdtMutationAuthorityDecision {
+    readonly appendGuard?: CrdtAppendAuthorityGuard;
     readonly allowed: boolean;
     readonly code: string;
     readonly publicationAuthority: CrdtMutationPublicationAuthority | null;

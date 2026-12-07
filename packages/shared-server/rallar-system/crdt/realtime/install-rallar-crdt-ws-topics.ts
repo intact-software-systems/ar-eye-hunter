@@ -1,3 +1,4 @@
+import { boundRallarCrdtCatchUpResponse } from './bound-rallar-crdt-catch-up-response.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALEventRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 import {
@@ -104,8 +105,12 @@ function createRallarCrdtTopicDefinition(
     input: CreateRallarCrdtTopicDefinitionInput
 ): RallarServerWsTopicDefinition<JsonWireValue> {
     const typeId = toTypeId(input.kind);
+    const defaultUpdateBytes = input.options.maxUpdateBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES;
+    const updateLimits = (input.options.policies ?? []).filter(policy =>
+        policy.rollout !== 'disabled' && (policy.scope === input.topicScope || policy.scope === 'any' || policy.scope === undefined)
+    ).map(policy => policy.quota?.maxUpdateBytes ?? defaultUpdateBytes);
     const maxPayloadBytes = input.kind === 'update'
-        ? (input.options.maxUpdateBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_UPDATE_BYTES)
+        ? Math.max(defaultUpdateBytes, ...updateLimits)
         : (input.options.maxSyncBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_SYNC_BYTES);
 
     return {
@@ -187,14 +192,15 @@ async function respondToDurableCatchUpRequest(
     const snapshot = input.accepted.envelope.includeSnapshot === false
         ? undefined
         : await repository.readSnapshot(input.accepted.envelope.document);
-    const response: RallarCrdtCatchUpResponseEnvelope = {
+    const response = boundRallarCrdtCatchUpResponse({
         protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
         requestId: input.accepted.envelope.requestId,
         document: input.accepted.envelope.document,
         createdAtEpochMs: Date.now(),
         snapshot,
         page
-    };
+    }, input.options.maxSyncBytes ?? RALLAR_CRDT_SERVER_DEFAULT_MAX_SYNC_BYTES);
+    if (!response) return;
 
     await input.context.proxy.toPeer({
         peerId: input.context.senderId,
@@ -313,6 +319,7 @@ function toTrustedMetadata(
     return {
         senderId: context.senderId,
         sessionId: context.senderId,
+        connectionGenerationId: context.connectionGenerationId,
         claimedActorId: typeof actorId === 'string' ? actorId : undefined,
         claimedSessionId: typeof sessionId === 'string' ? sessionId : message.raw.id.sessionId,
         receivedAtEpochMs: message.receivedAtEpochMs,
