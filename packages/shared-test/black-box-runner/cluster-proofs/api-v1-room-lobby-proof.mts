@@ -1,5 +1,7 @@
 import { proveTemporaryRoomCreation } from './room-events/prove-temporary-room-creation.mts';
-import { proveRoomGuestDocuments, ROOM_GUEST_DOCUMENT_TYPES } from './prove-room-guest-documents.mts';
+import { proveRoomDirectorDocuments } from './room-documents/prove-room-director-documents.mts';
+import { proveRoomGuestDocuments } from './room-documents/prove-room-guest-documents.mts';
+import { ROOM_GUEST_DOCUMENT_TYPES } from './room-documents/room-document-proof-fixture.mts';
 import { proveGuestCutoffRestart } from './prove-guest-cutoff-restart.mts';
 import { proveRoomGuestRedemption } from './prove-room-guest-redemption.mts';
 import assert from 'node:assert/strict';
@@ -19,6 +21,8 @@ async function proveLobbyCommitments({ plans, controls, databaseUrl }: ManagedCl
         await proveRoomGuestDocuments({ applicationId, ownerOrigin: first.baseUrl, guestOrigin: second.baseUrl, replacementOrigin: observer.baseUrl });
     }
     console.log('Passed: contributor and owner documents enforce access and connection generations across API processes');
+    await proveRoomDirectorDocuments({ applicationId: ROOM_DOCUMENT_APPLICATIONS[0], ownerOrigin: first.baseUrl, guestOrigin: second.baseUrl, replacementOrigin: observer.baseUrl });
+    console.log('Passed: the elected director alone advances the shared document epoch and generation');
     const users = new ApiV1RtcTopologyProofApi({
         alice: { username: 'alice', password: 'secret' }, bob: { username: 'bob', password: 'secret' },
         admin: { username: 'admin', password: 'admin' }
