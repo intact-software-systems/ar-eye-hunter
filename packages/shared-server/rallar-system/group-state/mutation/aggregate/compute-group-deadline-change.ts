@@ -4,9 +4,7 @@ import {
     ROOM_DEADLINES_METADATA_KEY,
     type RoomDeadlineChange
 } from '@shared/api/group-deadlines/room-deadline.ts';
-import { isRallarGroupDirectorSessionActive, readRallarGroupDirectorFromSnapshot } from '@shared/api/group-director.ts';
-import type { Group, GroupSnapshot } from '@shared/api/group-types.ts';
-import type { GroupMutationCommand } from '../group-mutation-contracts.ts';
+import type { Group } from '@shared/api/group-types.ts';
 
 interface ComputeGroupDeadlineChangeInput {
     readonly current: Group;
@@ -58,39 +56,4 @@ export function computeGroupDeadlineChange(
         revision: change.expectedRevision + 1
     };
     return { ...next, metadata: { ...next.metadata, [ROOM_DEADLINES_METADATA_KEY]: revised } };
-}
-
-interface DirectorChangeInput {
-    readonly update: Extract<GroupMutationCommand, { operation: 'updateGroup'; }>['input'];
-    readonly snapshot: GroupSnapshot;
-    readonly expectedEpoch: number;
-    readonly nowEpochMs: number;
-}
-
-/** A director intent never inherits the session's other room privileges. */
-export function refuseDirectorChange({
-    update,
-    snapshot,
-    expectedEpoch,
-    nowEpochMs
-}: DirectorChangeInput): DeadlineRefusal | null {
-    const appointment = readRallarGroupDirectorFromSnapshot(snapshot);
-    if (
-        appointment?.epoch !== expectedEpoch || appointment.sessionId !== update.actorSessionId ||
-        appointment.principalId !== update.actorPrincipalId ||
-        !isRallarGroupDirectorSessionActive(snapshot, appointment, nowEpochMs)
-    ) {
-        return {
-            rejectionCode: 'room-director-changed',
-            message: 'The requesting session no longer holds this room director appointment.'
-        };
-    }
-    const allowed = ['actorPrincipalId', 'actorSessionId', 'reason', update.roomCheckpoint ? 'roomCheckpoint' : update.roomClock ? 'roomClock' : 'roomDeadline'];
-    if (Object.entries(update).some(([key, value]) => value != null && !allowed.includes(key))) {
-        return {
-            rejectionCode: 'group-mutation-rejected',
-            message: 'Director commands cannot change other room settings.'
-        };
-    }
-    return null;
 }

@@ -1,3 +1,4 @@
+import { directorUpdateIntent } from '../aggregate/room-director-update.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { closesGuestPlayOccurrence, roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
@@ -76,8 +77,7 @@ export function assertGroupGuestPermission({ command, read, session, now }: Gues
             // The director fence independently checks the current appointment, epoch and absence of unrelated edits.
             if (
                 mode === 'room' &&
-                (command.input.roomCheckpoint !== undefined || command.input.roomClock?.expectedDirectorEpoch !== undefined ||
-                    command.input.roomDeadline?.expectedDirectorEpoch !== undefined)
+                directorUpdateIntent(command.input)
             ) {
                 return;
             }

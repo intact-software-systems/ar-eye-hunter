@@ -1,3 +1,4 @@
+import { directorUpdateIntent } from '../aggregate/room-director-update.ts';
 import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { groupStateUpdatePresenceAdmissionDescriptor, groupStateUpdatePresenceDescriptor } from '../../persistence/presence/group-presence-write-descriptors.ts';
 import type { Group } from '@shared/api/group-types.ts';
@@ -7,10 +8,10 @@ import type { RuntimeStateGuardedBatchEffect } from '../../../../runtime-state/g
 /** A disconnect or generation change after reading an eligible session must invalidate the appointment attempt. */
 export function directorAuthorityFences(command: GroupMutationCommand, read: GroupMutationRead, group: Group): RuntimeStateGuardedBatchEffect[] {
     const managedDirectorChange = command.operation === 'appointDirector' && command.input.succession;
-    const managedTimeChange = command.operation === 'updateGroup' &&
-        (command.input.roomCheckpoint !== undefined || command.input.roomClock || command.input.roomDeadline?.expectedDirectorEpoch !== undefined) && readRoomDirectorSuccession(group.metadata);
+    const managedDirectorUpdate = command.operation === 'updateGroup' &&
+        directorUpdateIntent(command.input) && readRoomDirectorSuccession(group.metadata);
     const managementTransfer = command.operation === 'transferGroupOwnership' && group.temporaryPlayerRoom === true;
-    if (!managementTransfer && !managedDirectorChange && !managedTimeChange) return [];
+    if (!managementTransfer && !managedDirectorChange && !managedDirectorUpdate) return [];
     const effects = new Map<string, RuntimeStateGuardedBatchEffect>();
     for (const row of [read.targetPresence, ...read.authorityPresenceSessionEntries]) {
         if (!row) continue;

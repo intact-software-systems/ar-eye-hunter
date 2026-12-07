@@ -48,7 +48,8 @@ import {
     requireGroup
 } from '../group-mutation-result.ts';
 import { computeGroupClockUpdate } from './compute-group-clock-update.ts';
-import { computeGroupDeadlineChange, refuseDirectorChange } from './compute-group-deadline-change.ts';
+import { directorUpdateIntent, refuseDirectorChange } from './room-director-update.ts';
+import { computeGroupDeadlineChange } from './compute-group-deadline-change.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
 
 const RALLAR_GROUP_JOIN_CODE_VERSION = 1;
@@ -82,14 +83,13 @@ export function computeUpdate(
     if (lobbyRefusal !== null) {
         return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: lobbyRefusal });
     }
-    const directorEpoch = command.input.roomCheckpoint?.expectedDirectorEpoch ?? command.input.roomClock?.expectedDirectorEpoch ??
-        command.input.roomDeadline?.expectedDirectorEpoch;
-    if (directorEpoch !== undefined) {
+    const intent = directorUpdateIntent(command.input);
+    if (intent) {
         const snapshot = toPolicySnapshot(read, command.aggregateRef, facts.attemptAtEpochMs);
         const refusal = refuseDirectorChange({
             update: command.input,
             snapshot,
-            expectedEpoch: directorEpoch,
+            intent,
             nowEpochMs: facts.attemptAtEpochMs
         });
         if (refusal) {
