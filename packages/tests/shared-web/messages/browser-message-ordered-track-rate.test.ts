@@ -169,6 +169,27 @@ describe('a hop-ordered room send past its track\'s rate, through the facade ove
         vi.useRealTimers();
     });
 
+    it.each(['rtc', 'rtc-with-ws-fallback'] as const)(
+        'refuses the third concurrent %s send even when a prior ordering report read takes a refill interval',
+        async (strategy) => {
+            const carriers = await openOrderedTrackFixture();
+            const reports = carriers.rtc.resources.admissionStore;
+            const read = reports.readPendingReportSeqs.bind(reports);
+            vi.spyOn(reports, 'readPendingReportSeqs')
+                .mockImplementationOnce(read)
+                .mockImplementationOnce((track) => {
+                    vi.setSystemTime(Date.now() + 600);
+                    return read(track);
+                });
+
+            const handles = await Promise.all(['one', 'two', 'three'].map((text) => carriers.send(strategy, text)));
+            const outcomes = await Promise.all(handles.map((handle) => handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })));
+
+            expect(outcomes.map(({ lifecycle }) => lifecycle.state)).toEqual(['queued', 'queued', 'rejected']);
+            expect(outcomes[2]?.lifecycle.evidence).toMatchObject({ failure: ORDERED_TRACK_RATE_FAILURE, attempts: [] });
+        }
+    );
+
     it.each(ORDERED_STRATEGIES)(
         'ends the third send of one burst rejected for the ordered track rate on %s, with no carrier attempt',
         async (strategy) => {
