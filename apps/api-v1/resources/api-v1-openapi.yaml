@@ -10847,6 +10847,11 @@ components:
       description: Lowercase hexadecimal SHA-256 digest of a random invitation secret.
     UpdateGroupRequest:
       type: object
+      if:
+        required: [roomCheckpoint]
+      then:
+        propertyNames:
+          enum: [roomCheckpoint, actorPrincipalId, actorSessionId, reason]
       properties:
         guestInvitationVerifier:
           description: Owner-only operation that issues or replaces a room invitation for 15 minutes.
@@ -11000,7 +11005,7 @@ components:
           type: object
           additionalProperties: false
           required: [expectedDirectorEpoch, expectedRevision, value]
-          description: The active room director saves up to 64 KiB of JSON. Use revision zero for the first save. Each accepted save advances the revision. A superseded director or revision receives HTTP 409.
+          description: The active room director saves up to 64 KiB of JSON in a standalone update. Only actorPrincipalId, actorSessionId and reason may accompany roomCheckpoint. Use revision zero for the first save. Each accepted save advances the revision. A superseded director or revision receives HTTP 409.
           properties:
             expectedDirectorEpoch: { type: integer, minimum: 1 }
             expectedRevision: { type: integer, minimum: 0 }
