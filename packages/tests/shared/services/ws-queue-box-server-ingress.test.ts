@@ -254,12 +254,15 @@ describe('WS server bounded and authorized admission', () => {
             vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
             const fixture = await createServerIngressFixture();
             let pending = false;
+            const admittedGeneration = fixture.server.connections.get('session-1')!.generationId;
             fixture.service.authorizeInboundMessagesWith({
                 sendNacks: true,
-                authorize: async () =>
-                    pending
+                authorize: async (_message, generation) => {
+                    if (generation !== admittedGeneration) throw new Error('Room authorization lost the native socket generation');
+                    return pending
                         ? { authorized: false, reason, logMessage: 'Current room authority changed', sendNack }
-                        : { authorized: true, roomAudience: { recipientPeerIds: [], snapshotVersion: 1 } }
+                        : { authorized: true, roomAudience: { recipientPeerIds: [], snapshotVersion: 1 } };
+                }
             });
             const commit = fixture.admissionStore.commitBundle.bind(fixture.admissionStore);
             vi.spyOn(fixture.admissionStore, 'commitBundle').mockImplementationOnce(async (bundle) => {

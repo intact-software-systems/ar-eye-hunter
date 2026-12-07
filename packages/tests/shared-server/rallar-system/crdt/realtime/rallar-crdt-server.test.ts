@@ -148,6 +148,29 @@ describe('installRallarCrdtWsTopics', () => {
         expect(await outbox.getAllKeys()).toEqual([]);
     });
 
+    it('a recovered update uses the recorded socket generation when the same session reconnects', async () => {
+        let currentGeneration = 'first';
+        const appended: string[] = [];
+        const { router } = createRouter({ authorizeRoomMessage: () => true });
+        installRallarCrdtWsTopics(router, {
+            authorizeDocument: ({ trusted }) => trusted.connectionGenerationId === currentGeneration,
+            mutationIngress: { enqueueUpdate: async ({ envelope }) => { appended.push(envelope.updateId); } }
+        });
+        const route = async (generation: string, updateId: string) => {
+            const message = newALBroadcastMessage({
+                createdAtEpochMs: Date.now(), senderId: 'peer-1', route: newALRoute(RALLAR_CRDT_ROOM_TOPIC_ID, 'room-1', updateId),
+                scope: 'room', typeId: RALLAR_CRDT_UPDATE_TYPE_ID, resource: createUpdateEnvelope({ updateId }), options: { groupRef: roomRef }
+            });
+            await router.route(message, { kind: 'ws-client', peerId: 'peer-1', authenticatedScope: roomRef,
+                connectionGenerationId: generation });
+        };
+        await route('first', 'initial');
+        currentGeneration = 'replacement';
+        await route('first', 'delayed');
+        await route('replacement', 'current');
+        expect(appended).toEqual(['initial', 'current']);
+    });
+
     it('rejects schema-invalid room updates before fanout', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         try {

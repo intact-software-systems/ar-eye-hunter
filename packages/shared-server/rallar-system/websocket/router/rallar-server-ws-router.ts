@@ -194,6 +194,7 @@ export class RallarServerWsRouter {
                         message,
                         groupRecipientPeerIds: source.groupRecipientPeerIds,
                         inboundScope: source.authenticatedScope,
+                        connectionGenerationId: source.connectionGenerationId,
                         resendSenderPrincipalId
                     })).fold<RallarServerWsLiveCopyAuthorization>(
                         () => ({ authorized: false }),
