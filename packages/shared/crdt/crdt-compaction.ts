@@ -2,7 +2,7 @@ import type { RallarCrdtDurableUpdateRecord } from './crdt-durable-log.ts';
 import { isRallarCrdtEncryptedOperationBatch } from './crdt-encryption.ts';
 import { createRallarCrdtDocument } from './crdt-operations.ts';
 import type { RallarCrdtDocumentRef, RallarCrdtOperationBatch, RallarCrdtSnapshotEnvelope } from './crdt-types.ts';
-import { findAppendSequenceGaps } from './crdt-append-sequence-gaps.ts';
+import { findAppendSequenceGaps } from './find-append-sequence-gaps.ts';
 
 export type RallarCrdtDestructiveCompactionSafetyCode =
     | 'safe'

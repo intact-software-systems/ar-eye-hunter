@@ -12,7 +12,7 @@ import type {
     RallarCrdtValidationIssue,
     RallarCrdtValidationResult
 } from './crdt-types.ts';
-import { findAppendSequenceGaps } from './crdt-append-sequence-gaps.ts';
+import { findAppendSequenceGaps } from './find-append-sequence-gaps.ts';
 
 export interface RallarCrdtDebugBundleRedaction {
     readonly payloadsRedacted: boolean;
