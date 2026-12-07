@@ -95,7 +95,10 @@ it('sends listing-only intent through HTTP and adopts the authoritative metadata
     expect(result.group.metadata).toEqual({ rallarDirectoryListing: 'unlisted', theme: 'forest' });
 });
 
-it('sends the guest invitation verifier alone on the scoped owner update', async () => {
+it.each([
+    { guestInvitationVerifier: 'ef'.repeat(32) },
+    { roomCheckpoint: { expectedDirectorEpoch: 2, expectedRevision: 1, value: { drawing: 'bridge' } } }
+])('sends a scoped room update with its session and supplied intent', async intent => {
     const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
     const workflows = await vi.importActual<typeof RoomGroupStateMutationWorkflows>(
         '@shared-web/browser/rooms/room-group-state-mutation-workflows.ts'
@@ -107,9 +110,8 @@ it('sends the guest invitation verifier alone on the scoped owner update', async
         bodies.push(JSON.parse(String(init?.body)));
         return toJsonResponse(snapshot);
     });
-    const guestInvitationVerifier = 'ef'.repeat(32);
-    await createRallarFacade().rooms.update({ roomRef: snapshot.group, guestInvitationVerifier });
-    expect(bodies).toEqual([{ guestInvitationVerifier, actorPrincipalId: 'principal-1', actorSessionId: 'session-1' }]);
+    await createRallarFacade().rooms.update({ roomRef: snapshot.group, ...intent });
+    expect(bodies).toEqual([{ ...intent, actorPrincipalId: 'principal-1', actorSessionId: 'session-1' }]);
 });
 
 function toJsonResponse(body: object): Response {
