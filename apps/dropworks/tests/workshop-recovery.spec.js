@@ -1,3 +1,4 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { expectSharedPoses } from './expect-shared-poses.js';
 
@@ -207,4 +208,27 @@ workshopTest('host reload recovers a guest finish committed before its notificat
     await expect(guest.locator('#count')).toHaveText('1 shape');
     await expect(guest.locator('#undo')).toBeEnabled();
     expect(accepted.size).toBe(1);
+});
+
+test('a player invited to a pre-checkpoint workshop can return to solo and start a fresh room', async ({ page, request }) => {
+    const scope = '/api/state/apps/dropworks/workspaces/default';
+    const invite = randomBytes(32).toString('hex');
+    const created = await request.post(scope + '/temporary-rooms/requests/' + randomUUID(), {
+        data: { capacity: 4, guestSecret: randomBytes(32).toString('hex'),
+            invitationVerifier: createHash('sha256').update(invite).digest('hex') }
+    });
+    expect(created.status()).toBe(200);
+    const { room, access } = await created.json();
+    const bound = await request.put(scope + '/groups/' + room.groupId + '/requests/' + randomUUID(), {
+        headers: { authorization: 'Bearer ' + access.accessToken, 'x-client-id': access.clientId },
+        data: { metadata: { roomDocumentGeneration: 1 } }
+    });
+    expect(bound.status()).toBe(200);
+
+    await page.goto('/#' + new URLSearchParams({ room: room.groupId, invite }));
+    await page.getByRole('button', { name: 'Join shared workshop' }).click();
+    await expect(page.locator('#room-status')).toContainText(/older drawing format/i);
+    await page.getByRole('button', { name: 'Back to solo' }).click();
+    await page.getByRole('button', { name: 'Start shared workshop' }).click();
+    await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 25000 });
 });

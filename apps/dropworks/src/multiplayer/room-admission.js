@@ -68,7 +68,7 @@ export async function enterWorkshop(invitation, signal) {
         if (!current) throw new Error('Could not read the workshop roster.');
         if (current.group.metadata.roomDocumentGeneration && !Object.hasOwn(current.group.metadata, 'roomDocumentCheckpoint')) {
             await rallar.disconnect();
-            throw new Error('This workshop uses an older drawing format. Leave the room and start a new workshop.');
+            throw new Error('This workshop uses an older drawing format. Choose Back to solo to start a fresh room.');
         }
         const own = access.sessionId;
         const inviteUrl = new URL(location.pathname, location.origin);

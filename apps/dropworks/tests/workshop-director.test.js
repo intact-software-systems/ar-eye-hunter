@@ -105,3 +105,20 @@ test('fresh reservation IDs are bounded while a historical long ID still replays
     await host.accept('g', { kind: 'reserve', epoch: 1, seq: 2, strokeId: id });
     assert.equal(host.drawing.state.reservations[0].strokeId, id);
 });
+
+test('a second disconnect during seat recovery leaves the workshop eligible to rejoin', async () => {
+    const { WorkshopConnection } = await import('../src/multiplayer/workshop-connection.js');
+    const session = {
+        roomRef: { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' },
+        message: () => ({}), realtime: () => ({}),
+        refresh: async () => { throw new Error('Connection lost after presence admission'); }
+    };
+    const workshop = new WorkshopConnection({
+        own: 'former-host', principalId: 'owner', session,
+        rallar: { connect: async () => {}, rooms: { join: async () => {} } }
+    }, 'drawbridge', [], { problem() {} });
+    workshop.signal = new AbortController().signal;
+    workshop.needsRoomConnection = true;
+    await workshop.restoreSeat();
+    assert.equal(workshop.needsRoomConnection, true, 'retry the interrupted re-entry on the next online heartbeat');
+});

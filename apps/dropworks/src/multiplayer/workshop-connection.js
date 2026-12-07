@@ -110,8 +110,8 @@ export class WorkshopConnection {
         try {
             await this.rallar.connect({ signal: this.signal });
             await this.rallar.rooms.join(this.session.roomRef, { presenceOnly: true, signal: this.signal });
-            this.needsRoomConnection = false;
             await this.reconnect();
+            this.needsRoomConnection = false;
         } catch (error) {
             if (!this.signal.aborted) this.notify.problem(error.message);
         } finally {
