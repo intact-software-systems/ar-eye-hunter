@@ -85,6 +85,34 @@ it('serializes appointments and opens the deputy window on director disconnect',
     await expect(writerAt(2101).appointDirector(SCOPE, 'court', { ...player, requestId: 'unfenced' })).rejects.toThrow();
 });
 
+it('a new director can continue a saved room checkpoint after the first director leaves', async () => {
+    const { writer, writerAt, owner, player } = await createCourt();
+    const appoint = (epoch: number, actor: typeof owner) => writer.appointDirector(SCOPE, 'court', {
+        ...owner, requestId: 'appoint-checkpoint-' + epoch, succession: {
+            operation: 'appoint', expectedDirectorEpoch: epoch,
+            targetPrincipalId: actor.actorPrincipalId, targetSessionId: actor.actorSessionId
+        }
+    });
+    const save = (actor: typeof owner, epoch: number, revision: number, strokes: string[], requestId: string) =>
+        writerAt(2010).updateGroup(SCOPE, 'court', {
+            ...actor, requestId,
+            roomCheckpoint: { expectedDirectorEpoch: epoch, expectedRevision: revision, value: { strokes } }
+        });
+    await appoint(0, owner);
+    const first = await save(owner, 1, 0, ['bridge'], 'save-bridge');
+    expect(first.result?.snapshot.group.checkpoint).toEqual({ revision: 1, value: { strokes: ['bridge'] } });
+    await appoint(1, player);
+    await writer.disconnectPresenceSession(SCOPE, 'court', owner.actorSessionId, {
+        ...owner, principalId: owner.actorPrincipalId, generationId: 'presence-alice', reason: 'closed', requestId: 'leave'
+    });
+    const recovered = await writerAt(2010).readCurrentSnapshot({ ...SCOPE, groupId: 'court' });
+    expect(recovered?.group.checkpoint).toEqual(first.result?.snapshot.group.checkpoint);
+    await expect(save(owner, 1, 1, ['late'], 'late-save')).rejects.toMatchObject({ code: 'room-director-changed' });
+    await expect(save(player, 2, 0, ['outdated'], 'stale-save')).rejects.toMatchObject({ status: 409 });
+    const next = await save(player, 2, 1, ['bridge', 'ball'], 'next-save');
+    expect(next.result?.snapshot.group.checkpoint).toEqual({ revision: 2, value: { strokes: ['bridge', 'ball'] } });
+});
+
 it('admits a specifically appointed spectator and refuses a session from another account', async () => {
     const { writer, owner } = await createCourt();
     await writer.updateGroup(SCOPE, 'court', { ...owner, requestId: 'allow-spectators', maxSpectators: 1 });
