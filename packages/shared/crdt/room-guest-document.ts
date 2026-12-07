@@ -1,7 +1,7 @@
 import { isSameGroupRef } from '../api/api-type-utils.ts';
 import type { GroupRef } from '../api/group-types.ts';
-import { selectRallarCrdtDocumentTypePolicy, type RallarCrdtDocumentTypePolicy } from './crdt-hardening.ts';
-import type { RallarCrdtDocumentRef } from './crdt-types.ts';
+import { selectRallarCrdtDocumentTypePolicy, type RallarCrdtDocumentTypePolicy } from './crdt-feature-policy.ts';
+import type { RallarCrdtDocumentRef, RallarCrdtJsonValue } from './crdt-types.ts';
 
 export const ROOM_GUEST_DOCUMENT_PUBLISHER = 'rallar:room-document:append';
 
@@ -11,7 +11,7 @@ export function roomGuestDocumentId(generation: number, principalId?: string): s
 }
 
 export function roomGuestDocumentPrincipal(documentId: string, generation: number): string | undefined {
-    let tuple: unknown;
+    let tuple: RallarCrdtJsonValue;
     try { tuple = JSON.parse(documentId); } catch { return undefined; }
     if (!Array.isArray(tuple) || tuple.length !== 2 || tuple[0] !== generation || typeof tuple[1] !== 'string' || !tuple[1]) return undefined;
     return JSON.stringify(tuple) === documentId ? tuple[1] : undefined;

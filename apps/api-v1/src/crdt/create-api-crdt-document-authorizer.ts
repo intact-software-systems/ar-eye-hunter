@@ -1,5 +1,6 @@
 import { roomDocumentAppendGuard } from './room-document-append-guard.ts';
-import { roomGuestDocumentMatches, roomGuestDocumentPolicy, roomGuestDocumentId } from '@shared/crdt/room-guest-document.ts';
+import { roomGuestDocumentPolicy } from '@shared/crdt/room-guest-document.ts';
+import { hasCurrentRoomSeat, readAuthorizedRoomDocumentSession } from './read-authorized-room-document-session.ts';
 import type {
     ClientPrincipalRef,
     ClientPrincipalStatus,
@@ -176,33 +177,15 @@ async function authorizeRoomDocument(
     }
     const policy = roomGuestDocumentPolicy(input.document, dependencies.policies ?? []);
     const group = snapshot.group;
-    const storedGeneration = group.metadata?.roomDocumentGeneration;
-    const generation = typeof storedGeneration === 'number' ? storedGeneration : undefined;
     if (member.guestLease && !policy) return denied();
-    if (policy && (!group.temporaryPlayerRoom || group.status !== 'active' ||
-        (group.expiresAtEpochMs != null && group.expiresAtEpochMs <= nowEpochMs) ||
-        !hasCurrentRoomSeat(member, input.sessionId, nowEpochMs) ||
-        !roomGuestDocumentMatches({ document: input.document, room: roomRef, generation, access: policy }) || access === 'admin')) return denied();
-    if (policy && access === 'write' && (policy === 'owner'
-        ? member.principalId !== group.ownerPrincipalId
-        : input.document.documentId !== roomGuestDocumentId(Number(generation), member.principalId))) return denied();
     const authorized = allowed({
         recipientScope: { applicationId: group.applicationId, workspaceId: group.workspaceId },
         admittedAudience: toAdmittedRoomAudience(snapshot, nowEpochMs, !!policy)
     });
     if (!policy) return authorized;
-    const expectedGeneration = activeSession.connectionGenerationId;
-    if (!expectedGeneration || (access === 'write' && !input.connectionGenerationId) ||
-        (input.connectionGenerationId !== undefined && input.connectionGenerationId !== expectedGeneration)) return denied();
-    const client = await dependencies.readClientSnapshot({ applicationId: group.applicationId, workspaceId: group.workspaceId,
-        principalId: member.principalId });
-    if (!client || client.principal.status !== 'active' || client.principal.applicationId !== group.applicationId ||
-        client.principal.workspaceId !== group.workspaceId || client.principal.principalId !== member.principalId) return denied();
-    const checkedAt = dependencies.nowEpochMs();
-    if (!isGroupSnapshotSessionLive(activeSession, checkedAt) || !hasCurrentRoomSeat(member, input.sessionId, checkedAt) ||
-        (group.expiresAtEpochMs != null && group.expiresAtEpochMs <= checkedAt)) return denied();
-    const clientSession = client.activeSessions.find(candidate => candidate.sessionId === input.sessionId &&
-        candidate.generationId === expectedGeneration && isClientSnapshotSessionLive(candidate, checkedAt));
+    const clientSession = await readAuthorizedRoomDocumentSession({
+        dependencies, group, member, activeSession, input, access, policy, nowEpochMs
+    });
     if (!clientSession?.clientInstanceId) return denied();
     return access === 'write' ? { ...authorized,
         appendGuard: roomDocumentAppendGuard({ group, member, session: activeSession, clientInstanceId: clientSession.clientInstanceId, clientExpiresAtEpochMs: clientSession.expiresAtEpochMs })
@@ -294,11 +277,4 @@ function allowed(publicationAuthority: CrdtMutationPublicationAuthority): CrdtMu
 
 function denied(): CrdtMutationAuthorityDecision {
     return { allowed: false, code: 'authorization-scope-denied', publicationAuthority: null };
-}
-
-function hasCurrentRoomSeat(member: ApiCrdtGroupAuthorizationMember, sessionId: string, now: number): boolean {
-    const lease = member.guestLease;
-    return !lease || (lease.admittedAtEpochMs <= now && now < lease.expiresAtEpochMs &&
-        (lease.bookingSessionId === undefined || lease.bookingSessionId === sessionId) &&
-        (lease.courtSessionId === undefined || lease.courtSessionId === sessionId));
 }

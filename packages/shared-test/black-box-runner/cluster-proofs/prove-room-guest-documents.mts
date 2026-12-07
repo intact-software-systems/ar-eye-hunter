@@ -272,7 +272,14 @@ function roomDocument(room: GroupRef, generation: number, principalId?: string):
     };
 }
 
-function readCommittedRecords(response: ProofJsonObject) {
+interface CommittedRegisterEntry {
+    readonly sequence: number;
+    readonly principalId: string;
+    readonly sessionId: string;
+    readonly value: string;
+}
+
+function readCommittedRecords(response: ProofJsonObject): readonly CommittedRegisterEntry[] {
     const page = requireRecord(requireRecord(response.result, 'accepted document history').page, 'committed page');
     assert.equal(page.hasMore, false);
     assert.ok(Array.isArray(page.records));
@@ -284,6 +291,9 @@ function readCommittedRecords(response: ProofJsonObject) {
         const operation = requireRecord(payload.operations[0], 'accepted register update');
         assert.equal(operation.kind, 'register.set');
         assert.deepEqual(operation.path, ['entry']);
+        assert.ok(typeof append.appendSequence === 'number' && Number.isSafeInteger(append.appendSequence));
+        assert.ok(typeof append.principalId === 'string' && typeof append.sessionId === 'string');
+        assert.ok(typeof operation.value === 'string');
         return { sequence: append.appendSequence, principalId: append.principalId, sessionId: append.sessionId, value: operation.value };
     });
 }
