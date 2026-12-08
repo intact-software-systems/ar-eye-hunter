@@ -1,7 +1,7 @@
 import { ALVolatileSessionBudget } from '../../../alm/volatile-budget/al-volatile-session-budget.ts';
+import { KeyedRateLimiter } from '../../../cache/keyed-rate-limiter.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
-import { KeyedRateLimiter } from '../../../resilience/rate-limiting/keyed-rate-limiter.ts';
 import {
     computeWsQueueBoxServerSendAdmission,
     type WsQueueBoxServerSendAdmission,

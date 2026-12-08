@@ -3711,7 +3711,7 @@ and added one row to the matrix.
     the 16th holds no floor and is counted `floorless`, with no new refusal; enforced with the
     slice.
     - **Slice A, the WS server's send buckets by stream. Built: #NNNN.** A
-      `KeyedRateLimiter` (`packages/shared/resilience/rate-limiting/keyed-rate-limiter.ts`) holds
+      `KeyedRateLimiter` (`packages/shared/cache/keyed-rate-limiter.ts`) holds
       a send-rate and a send-bytes floor per stream key (`toALSendStreamKey`) in the sender gate's
       state; a send takes its stream's floors whole, or else the session's buckets, or is refused
       `sendRate` or `sendBytes` as before. The admin read gains `limits.sender.streamSendRate`,

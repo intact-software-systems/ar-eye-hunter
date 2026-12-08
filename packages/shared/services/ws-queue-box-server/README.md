@@ -392,7 +392,7 @@ shared". A stream is the message's topic and `payload.typeId`, digested by
 (`sender.streamSendRate`, 2 a second, burst 4) and a send-bytes floor
 (`sender.streamSendBytes`, 16 KiB a second, burst 32 KiB), at most
 `sender.streams` (16) streams a session, each a
-[`KeyedRateLimiter`](../../resilience/rate-limiting/keyed-rate-limiter.ts) key.
+[`KeyedRateLimiter`](../../cache/keyed-rate-limiter.ts) key.
 A send takes one path whole: its stream's floors when both hold it, otherwise
 the session's shared buckets; when neither holds it, it is refused `sendRate` or
 `sendBytes` as before, and the refusal's message states the shorter of the two

@@ -7,9 +7,9 @@ import {
 import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
 import { toALOrderingTrackKey } from '../../../al-contracts/al-runtime.ts';
 import { toALSendStreamKey } from '../../../al-contracts/publication/to-al-publication-stream-key.ts';
+import type { KeyedRateLimiter } from '../../../cache/keyed-rate-limiter.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
-import type { KeyedRateLimiter } from '../../../resilience/rate-limiting/keyed-rate-limiter.ts';
 import { resolveWsQueueBoxServerMessageDeadline } from './resolve-ws-queue-box-server-message-deadline.ts';
 import { validateWsQueueBoxServerMessageKeys } from './validate-ws-queue-box-server-message-keys.ts';
 import {
