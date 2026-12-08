@@ -410,10 +410,10 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: Every carrier; `awaitReply` and `message.reply`.
   - Removed by: Nothing planned for 1.0.
   - Source: [API reference, "Replies"](rallar-api-reference.md#replies); #930. [T3, A9]
-- **Blocker for 1.0; fix not started.** The hand-over of `rtc-with-ws-fallback`, the browser's default strategy, does not keep one lifecycle: a durable RTC message resumed after a reload has no handle and never hands over; a handed-over message leaves its ordering and supersedence track on the first carrier; a handed-over send that WS then holds reads `submitted` to its 30 s deadline and `expired` after it; a session that never subscribes after a hand-over stays expected and unconfirmed on WS. #NNNN (open) changes the last: the WS dequeue records such a session outside the receipt when the room holds it connected, as RTC's `not-subscribed` answer does, so the handle reads `acknowledged` (B6); one the room does not hold connected still stays expected on both carriers.
+- **Blocker for 1.0; fix not started.** The hand-over of `rtc-with-ws-fallback`, the browser's default strategy, does not keep one lifecycle: a durable RTC message resumed after a reload has no handle and never hands over; a handed-over message leaves its ordering and supersedence track on the first carrier; a handed-over send that WS then holds reads `submitted` to its 30 s deadline and `expired` after it; a session that never subscribes after a hand-over stays expected and unconfirmed on WS. #1114 (open) changes the last: the WS dequeue records such a session outside the receipt when the room holds it connected, as RTC's `not-subscribed` answer does, so the handle reads `acknowledged` (B6); one the room does not hold connected still stays expected on both carriers.
   - Applies to: `rtc-with-ws-fallback`.
   - Removed by: One lifecycle across the hand-over; starts with a design, since part needs a receipt field (a protocol change). The design is in #1006 (open).
-  - Source: Carrier matrix proofs marked `unproven` for the fallback strategy; `packages/tests/shared-test/alm-carrier-matrix.test.ts`; for B6, #NNNN's `WsQueueBoxServerDequeueAuthority.readUnroutedFrozenRecipients` and its `hand-over-frozen-unsubscribed` lane cell. [T1, T4]
+  - Source: Carrier matrix proofs marked `unproven` for the fallback strategy; `packages/tests/shared-test/alm-carrier-matrix.test.ts`; for B6, #1114's `WsQueueBoxServerDequeueAuthority.readUnroutedFrozenRecipients` and its `hand-over-frozen-unsubscribed` lane cell. [T1, T4]
 - **Blocker for 1.0; fix not started.** Under `rtc-with-ws-fallback` a recipient the WS server left out of a WS-leg send reads a gap the RTC origin cannot serve, and its track stalls until resync or expiry, in three cases: the server's dequeue dropped the session after the route captured the audience, the send asked no logical receipt, or `admitted` arrived after `complete`. A genuine late joiner can ask a range the RTC origin cannot serve and waits out its 7 to 10.5 s hold.
   - Applies to: `rtc-with-ws-fallback`; hop-ordered room tracks.
   - Removed by: Part of the one-lifecycle work above.
@@ -681,7 +681,7 @@ Each line names the open pull request and the entries on this page it changes. N
 - #1003: the parked control's two gaps ([Receipts](#receipts)); the design, the pins and the build.
 - #1006: one lifecycle across the hand-over of `rtc-with-ws-fallback` ([Carriers](#carriers),
   three Blockers); a design, nothing built.
-- #NNNN: a frozen recipient that never subscribes after a hand-over is recorded outside the receipt at the WS
+- #1114: a frozen recipient that never subscribes after a hand-over is recorded outside the receipt at the WS
   dequeue when the room holds it connected (B6, the hand-over Blocker under [Carriers](#carriers)).
 - #1018: a second copy of a live message id under another dedup key is answered as a duplicate of the live id on
   every carrier, and three limits of that rule are added ([Delivery and repeats](#delivery-and-repeats), [S7]).
