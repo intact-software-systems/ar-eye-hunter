@@ -129,11 +129,20 @@ it('admits an admission that loses exactly two writes', async () => {
 it('admits an arrival on its third attempt under the authorization its call carries, asking no authority again', async () => {
     const replay = createReplayRuntime('one-authorization');
     const { admissionStore } = replay.fixture.stores;
-    loseNextAdmissionWrites(admissionStore, 2);
+    const commitBundle = admissionStore.commitBundle.bind(admissionStore);
+    const writes: string[] = [];
+    vi.spyOn(admissionStore, 'commitBundle').mockImplementation(async (bundle) => {
+        if (writes.length < 2) {
+            writes.push('lost');
+            return 'conflict';
+        }
+        writes.push('committed');
+        return await commitBundle(bundle);
+    });
 
     expect((await replay.fixture.runtime.admitIncomingMessage(FIRST, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'admitted' });
 
-    expect(vi.mocked(admissionStore.commitBundle)).toHaveBeenCalledTimes(3);
+    expect(writes).toEqual(['lost', 'lost', 'committed']);
     expect(replay.authorityReads).toEqual([]);
 });
 
