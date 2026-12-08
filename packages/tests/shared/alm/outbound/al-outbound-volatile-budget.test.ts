@@ -177,6 +177,9 @@ describe('the session volatile bound at the outbound admission (D74, D78)', () =
                     toPeerId: 'peer-1',
                     msgId: 'received-message',
                     reason: 'gap',
+                    orderingKey: 'track',
+                    expectedSeq: 1,
+                    missingRanges: [{ from: 1, to: 1 }],
                     observedAtEpochMs: Date.now()
                 })
             )

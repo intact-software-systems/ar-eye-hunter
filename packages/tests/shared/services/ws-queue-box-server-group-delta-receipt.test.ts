@@ -134,6 +134,7 @@ async function createDeltaServer(
         outboundBackend: undefined,
         capturedRecipientEligibilityFilters: undefined,
         receiptObserver: undefined,
+        cluster: undefined,
         outbox,
         state: createInMemoryALAdmissionState(outbox),
         peerIds: STATE_SYNC_FIXTURE_SESSION_IDS,

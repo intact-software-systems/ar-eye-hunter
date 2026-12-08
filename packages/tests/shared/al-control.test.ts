@@ -245,11 +245,17 @@ describe('AL control message codec', () => {
         }
     );
 
-    it('accepts a gap NACK that names no missing range, numbered as any gap NACK is', () => {
-        const { missingRanges: _ranges, ...rangeless } = GAP_NACK_FIELDS;
+    it.each([['absent', {}], ['empty', { missingRanges: [] }]] as const)(
+        'refuses a gap NACK whose missing ranges are %s, as a payload and as a whole control',
+        (_label, ranges) => {
+            const { missingRanges: _ranges, ...gap } = GAP_NACK_FIELDS;
+            const rangeless = { ...gap, ...ranges };
 
-        expect(decodeALNackPayload(rangeless)).toEqual(rangeless);
-    });
+            expect(() => decodeALNackPayload(rangeless)).toThrow('NACK missing ranges are required on a gap');
+            expect(decodeALControlMessage(controlMessageWithResource(AL_CONTROL_NACK_TYPE_ID, JSON.stringify(rangeless))).left)
+                .toMatchObject({ code: 'malformed' });
+        }
+    );
 
     it.each(['retransmit', 'resync'] as const)('refuses a %s request that names a missing range', (reason) => {
         const { gapRequestNumber: _number, ...request } = MISSING_SEQ_FIELDS;

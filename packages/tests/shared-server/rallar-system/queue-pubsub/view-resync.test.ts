@@ -2,7 +2,7 @@ import { decodePersistedALMessageRow } from '@shared/al-contracts/al-message-per
 import { computeViewInvalidationPublication } from '@shared-server/rallar-system/websocket/outbox/compute-view-invalidation-publication.ts';
 import { SessionViewObservers } from '@shared/services/ws-queue-box-server/session-view-observers.ts';
 import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { createQueueBoxPubSubOutboxPublisher, installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import { writeViewResync } from '@shared-server/rallar-system/websocket/write-view-resync.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
@@ -22,7 +22,23 @@ describe('view recovery after a subscriber loses notifications', () => {
         const connection = new ConnectionContext({ id: 'alice', socket: native });
         attachTestWebSocket(socket, connection);
         attachTestWebSocket(socket, new ConnectionContext({ id: 'anonymous', socket: unauthenticated }));
+        const ready: Array<() => void> = [];
+        const durablePublisher = kind === 'durable'
+            ? createQueueBoxPubSubOutboxPublisher({
+                bridge: {
+                    publish: async () => undefined,
+                    subscribe: async (_channel, _onMessage, onSubscribed) => {
+                        if (onSubscribed !== undefined) {
+                            ready.push(onSubscribed);
+                        }
+                    }
+                },
+                channel: 'durable',
+                publisherId: 'server-b'
+            })
+            : undefined;
         const service = createDefaultWsQueueBoxServerService({
+            clusterPublisher: durablePublisher?.publish,
             name: 'server-b',
             socket,
             inboundVolatileStores: undefined,
@@ -37,10 +53,9 @@ describe('view recovery after a subscriber loses notifications', () => {
                     : undefined
         });
         onTestFinished(() => service.dispose());
-        const ready: Array<() => void> = [];
         let generation = 0;
         const onSubscribed = () => writeViewResync(service, { messageId: `ready-${++generation}`, createdAtEpochMs: Date.now() });
-        if (kind === 'live') {
+        if (durablePublisher === undefined) {
             await installLiveWsNoticeSubscriber({
                 transport: {
                     publish: async () => undefined,
@@ -61,20 +76,7 @@ describe('view recovery after a subscriber loses notifications', () => {
             });
         }
         else {
-            await installQueueBoxPubSubBridge({
-                bridge: {
-                    publish: async () => undefined,
-                    subscribe: async (_channel, _onMessage, onSubscribed) => {
-                        if (onSubscribed !== undefined) {
-                            ready.push(onSubscribed);
-                        }
-                    }
-                },
-                wsQBoxServerService: service,
-                channel: 'durable',
-                publisherId: 'server-b',
-                onSubscribed
-            });
+            await installQueueBoxPubSubBridge({ publisher: durablePublisher, wsQBoxServerService: service, onSubscribed });
         }
         ready[0]!();
         expect(native.sent).toHaveLength(1);

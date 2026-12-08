@@ -140,6 +140,10 @@ export function decodeALNackPayload(value: unknown): ALNackPayload {
         ['orderingKey', 'expectedSeq', 'missingRanges', 'gapRequestNumber', 'relayHopsLeft', 'serverSnapshotVersion']
     );
     const reason = decodeNackReason(record.reason);
+    const missingRanges = decodeOptionalSeqRanges(record, 'missingRanges', 'NACK missing ranges');
+    if (reason === 'gap' && !namesMissingRange(missingRanges)) {
+        throw new TypeError('NACK missing ranges are required on a gap');
+    }
     return {
         ...decodeControlRoute(record, 'NACK'),
         logicalRecipientPeerId: decodeControlIdentifier(
@@ -150,7 +154,7 @@ export function decodeALNackPayload(value: unknown): ALNackPayload {
         reason,
         ...decodeOptionalIdentifier(record, 'orderingKey', 'NACK ordering key'),
         ...decodeOptionalNumber(record, 'expectedSeq', 'NACK expected sequence'),
-        ...decodeOptionalSeqRanges(record, 'missingRanges', 'NACK missing ranges'),
+        ...missingRanges,
         ...decodeGapOnlyNumber(record, reason === 'gap', {
             key: 'gapRequestNumber',
             misplaced: 'NACK gap request number is required on a gap and refused on any other reason',
@@ -367,9 +371,9 @@ function decodeOptionalNumber(
 }
 
 /**
- * A `missing-seq` request names at least one missing range; a repair request of any other reason names none. NACKs are
- * not held to it: the WS server observes every track, so its `expired` or `overloaded` NACK for a copy on a gapped
- * track carries that gap.
+ * A `missing-seq` request and a gap NACK name at least one missing range; a repair request of any other reason names
+ * none. A NACK of another reason may name ranges: the WS server observes every track, so its `expired` or `overloaded`
+ * NACK for a copy on a gapped track carries that gap.
  */
 function namesMissingRange(decoded: Readonly<Record<string, readonly ALSeqRange[]>>): boolean {
     return (decoded.missingRanges?.length ?? 0) > 0;
@@ -482,10 +486,11 @@ function decodeAckStatus(value: unknown): ALAckStatus {
 
 /** The one carrier decoder for every persisted or wire `ALDeliveryCarrier` value. */
 export function decodeALDeliveryCarrier(value: unknown, label: string): ALDeliveryCarrier {
-    if (value !== 'rtc' && value !== 'ws') {
+    const carrier = AL_DELIVERY_CARRIERS.find((candidate) => candidate === value);
+    if (carrier === undefined) {
         throw new TypeError(`${label} is invalid`);
     }
-    return value;
+    return carrier;
 }
 
 /** The carrier one copy of a message travels: the RTC overlay or the WS server. */
@@ -494,17 +499,33 @@ export type ALDeliveryCarrier = 'rtc' | 'ws';
 /** The one enumeration of `ALDeliveryCarrier` values, for a decoder that must find the matching one. */
 export const AL_DELIVERY_CARRIERS: readonly ALDeliveryCarrier[] = ['rtc', 'ws'];
 
+/** Each reason keyed to itself, so a new `ALNackReason` fails to compile here until the decoder admits it. */
+const AL_NACK_REASONS: { readonly [Reason in ALNackReason]: Reason; } = {
+    duplicate: 'duplicate',
+    gap: 'gap',
+    'resync-required': 'resync-required',
+    expired: 'expired',
+    unauthorized: 'unauthorized',
+    'no-route': 'no-route',
+    overloaded: 'overloaded',
+    stale: 'stale',
+    'not-yet-in-sync': 'not-yet-in-sync',
+    'membership-fenced': 'membership-fenced',
+    'no-leader': 'no-leader',
+    'held-by-other': 'held-by-other',
+    unsupported: 'unsupported',
+    'no-publish-grant': 'no-publish-grant',
+    'not-subscribed': 'not-subscribed',
+    'before-entry': 'before-entry',
+    'identity-conflict': 'identity-conflict'
+};
+
 function decodeNackReason(value: unknown): ALNackReason {
-    if (
-        value !== 'duplicate' && value !== 'gap' && value !== 'resync-required' && value !== 'expired' &&
-        value !== 'unauthorized' && value !== 'no-route' && value !== 'overloaded' && value !== 'stale' &&
-        value !== 'not-yet-in-sync' && value !== 'membership-fenced' && value !== 'no-leader' &&
-        value !== 'held-by-other' && value !== 'unsupported' && value !== 'no-publish-grant' &&
-        value !== 'not-subscribed' && value !== 'before-entry' && value !== 'identity-conflict'
-    ) {
+    const reason = Object.values(AL_NACK_REASONS).find((candidate) => candidate === value);
+    if (reason === undefined) {
         throw new TypeError('Control NACK reason is invalid');
     }
-    return value;
+    return reason;
 }
 
 function decodeReceiptPhase(value: unknown): ALReceiptPayload['phase'] {
