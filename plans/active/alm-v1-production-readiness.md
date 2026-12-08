@@ -1775,6 +1775,21 @@ Notes on the rows that need them:
   and heartbeat. A six-player frame is 7,137 bytes of payload in a 9,005-byte envelope; the frames
   of the room of eight averaged 9.3 KB on the wire, six players' worth, as the tree layout gives.
   Item 37's acceptance is met; item 38 remains.
+  [Built and run by item 38 slice A (#NNNN): the same measurement, one minute, GPU-rendered, with
+  the opt-in saturator copying the director's heartbeat as a second stream of its WS session at
+  60 a second; `main` is the slice's harness with the seven product files of `main`.] With the
+  saturator, `main` refused 2,213, 2,249 and 2,346 sends at 2, 4 and 8 players, and each peer
+  received 7, 6 and 2 of 12 heartbeats, the longest gap 15.0, 20.0 and 25.5 s. The slice refused
+  2,070, 2,106 and 2,203 sends, all of the saturator's stream, and each peer received 12 of 12
+  heartbeats, the longest gap at most 5.0 s; no stream went floorless and a session held at most
+  4 floors. No peer held the director stale in any of the six runs, `main`'s included, so the
+  stale-sample check does not tell the two apart: a 10 s freshness window outlasts the gaps
+  between the heartbeats `main` let through. Without the saturator the slice refused nothing, sent
+  no NACK, and every peer received every pose frame, snapshot and heartbeat at 2, 4 and 8
+  players: item 37's acceptance holds. The director's snapshots went on RTC in every window; the
+  ones it sent over WS before RTC was up had envelopes of at most 11.6 KB, inside a stream floor's
+  32 KiB burst. No ledger refusal occurred in any run, and the peak was 156 live messages of
+  1,000.
 
 ### 5.4 Conformance, gates and test evidence
 
@@ -3713,7 +3728,9 @@ and added one row to the matrix.
     slice. Q8 was asked again on 2026-12-08 on the true premise and answered "Keep enforcing
     (Recommended)": no send `main` admits is refused `send-rate` or `send-bytes`, but a floor send
     charges the unchanged ledger, so a sender can reach 1,000 live messages or 4 MiB sooner and a
-    later send is then refused `live-messages` or `live-bytes`.
+    later send is then refused `live-messages` or `live-bytes`. Unblocked by: nothing; after item
+    37 by order. Meets: `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity
+    gates (item 10) and `docs/rallar-alm-limits.md`.
     - **Slice A, the WS server's send buckets by stream. Built: #NNNN.** A
       `KeyedRateLimiter` (`packages/shared/cache/keyed-rate-limiter.ts`) holds
       a send-rate and a send-bytes floor per stream key (`toALSendStreamKey`) in the sender gate's
@@ -3725,10 +3742,15 @@ and added one row to the matrix.
       busy one of the same session is refused, and item 36's measurement with the saturator knob
       (`RALLAR_DIRECTOR_SEND_RATES_SATURATOR`), run on `main` and on the slice.
     - **Slice B, the RTC carrier's limiter by channel.** After #1122 merges: the same shape,
-      constants in code (Q5). Meets `initialise-browser-rtc-runtime.ts`.
-      Unblocked by: nothing; after item 37 by order. Meets:
-      `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity gates (item 10) and
-      `docs/rallar-alm-limits.md`.
+      constants in code (Q5). Unblocked by: #1122. Meets `initialise-browser-rtc-runtime.ts`.
+    - **Follow-up: `ALOrderedTrackRate` onto `KeyedRateLimiter`.** Both keep a `RateLimiter` a key
+      in a `LatestRepository` that expires at refill (`al-ordered-track-rate.ts` and
+      `packages/shared/cache/keyed-rate-limiter.ts`), which the code standard counts as one
+      mechanism written twice. The track rate cannot move as it stands: it holds the message ids
+      it charged beside each bucket, which must expire with the bucket, and it has no key bound,
+      where `KeyedRateLimiter` refuses a new key at its bound. The move needs an entry value
+      beside the bucket, or the bucket's expiry exposed, and a ruling on a bound for tracks.
+      Design section 8 kept it out of slice A. Unblocked by: nothing.
 39. **Two tabs of one session: the socket and the durable owner on one page. Done: #1070.** Ruled on
     2026-12-05: "Fix for 1.0, design first (Recommended)" and, to the design, "End the replaced tab's
     connect (Recommended)".
