@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
 import { buildDrawbridge } from './drawbridge-pieces.js';
-import { boardSize, brushes } from './drawing/ink.ts';
+import { BOARD_SIZE, BRUSHES } from './drawing/ink.ts';
 import { buildWorkshop } from './workshop-scene.js';
 
 export function paintStroke(ctx, points, style, radius) {
-    const brush = brushes[style];
+    const brush = BRUSHES[style];
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -39,7 +39,7 @@ export function paintStroke(ctx, points, style, radius) {
 function makeStroke(stroke) {
     const xs = stroke.points.map((point) => point.x);
     const ys = stroke.points.map((point) => point.y);
-    const margin = boardSize.strokeRadius * 1.3;
+    const margin = BOARD_SIZE.strokeRadius * 1.3;
     const left = Math.min(...xs) - margin;
     const top = Math.max(...ys) + margin;
     const width = Math.max(...xs) + margin - left;
@@ -57,7 +57,7 @@ function makeStroke(stroke) {
         -left * canvas.width / width,
         top * canvas.height / height
     );
-    paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
+    paintStroke(ctx, stroke.points, stroke.style, BOARD_SIZE.strokeRadius);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     const mesh = new THREE.Mesh(
@@ -84,7 +84,7 @@ export class DrawingScene {
     constructor(canvas) {
         this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
         this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-        this.camera = new THREE.OrthographicCamera(0, boardSize.width, boardSize.height, 0, 0.1, 30);
+        this.camera = new THREE.OrthographicCamera(0, BOARD_SIZE.width, BOARD_SIZE.height, 0, 0.1, 30);
         this.camera.position.z = 12;
         this.scene = new THREE.Scene();
         this.scene.add(new THREE.HemisphereLight(0xfff6de, 0xb8936b, 2.15));

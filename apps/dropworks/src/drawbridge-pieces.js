@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
-import { drawbridge } from './challenges/drawbridge-physics.ts';
+import { DRAWBRIDGE } from './challenges/drawbridge-physics.ts';
 import { bar, disc, plank } from './wooden-pieces.js';
 
 function buildBridge(scene) {
     const bridge = new THREE.Group();
-    const { shortArm, longArm, deckHalfHeight, peg, pivot } = drawbridge;
+    const { shortArm, longArm, deckHalfHeight, peg, pivot } = DRAWBRIDGE;
     bridge.position.set(pivot.x, pivot.y, 0);
     scene.add(bridge);
     bar(bridge, -shortArm, -deckHalfHeight, shortArm + longArm, deckHalfHeight * 2, '#994c34');
@@ -25,7 +25,7 @@ function buildBridge(scene) {
 function buildBoat(scene) {
     const boat = new THREE.Group();
     scene.add(boat);
-    boat.position.set(drawbridge.boatStart.x, drawbridge.boatStart.y, 0.2);
+    boat.position.set(DRAWBRIDGE.boatStart.x, DRAWBRIDGE.boatStart.y, 0.2);
     plank(boat, [[-1.05, 0.15], [-0.75, -0.32], [0.77, -0.32], [1, 0.15]], '#263f49');
     bar(boat, -0.99, 0.08, 1.95, 0.09, '#dc7955', 0.11);
     bar(boat, -0.58, 0.16, 1.16, 0.74, '#ecad43', 0);
@@ -50,7 +50,7 @@ export function buildDrawbridge(pier) {
     plank(pier, [[4.72, 1.15], [4.8, 1.02], [5.69, 2.74], [5.61, 2.88]], '#a06940', -0.12);
     bar(pier, 4.43, 2.94, 1.52, 0.24, '#bc8e62', -0.1);
     plank(pier, [[4.83, 3.1], [5.12, 3.59], [5.3, 3.59], [5.58, 3.1]], '#a57a47', -0.12);
-    bar(pier, drawbridge.berthX, 1.63, 0.045, 0.57, '#485653', -0.6);
+    bar(pier, DRAWBRIDGE.berthX, 1.63, 0.045, 0.57, '#485653', -0.6);
     plank(pier, [[7.53, 1.65], [7.62, 1.5], [7.95, 1.5], [8.02, 1.65], [7.84, 1.77], [7.68, 1.77]], '#d15d41', -0.6);
     return new Map([['bridge', buildBridge(pier)], ['boat', buildBoat(pier)]]);
 }

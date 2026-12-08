@@ -1,4 +1,4 @@
-import { boardSize } from '../drawing/ink.ts';
+import { BOARD_SIZE } from '../drawing/ink.ts';
 
 export function connectBoardViewport(playArea, canvas, listen) {
     const fullScreen = document.querySelector('#full-screen');
@@ -71,8 +71,8 @@ export function connectBoardViewport(playArea, canvas, listen) {
             const down = (event.clientY - rect.top) / rect.height;
             const rotated = playArea.classList.contains('expanded') && portrait.matches;
             return {
-                x: Math.max(0, Math.min(1, rotated ? down : across)) * boardSize.width,
-                y: Math.max(0, Math.min(1, rotated ? across : 1 - down)) * boardSize.height
+                x: Math.max(0, Math.min(1, rotated ? down : across)) * BOARD_SIZE.width,
+                y: Math.max(0, Math.min(1, rotated ? across : 1 - down)) * BOARD_SIZE.height
             };
         },
         close() {

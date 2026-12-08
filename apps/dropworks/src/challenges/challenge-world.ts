@@ -10,7 +10,7 @@ import type {
     Fixture
 } from 'planck';
 
-import { boardSize } from '../drawing/ink.ts';
+import { BOARD_SIZE } from '../drawing/ink.ts';
 import type {
     BoardPoint,
     BoardStroke
@@ -31,7 +31,7 @@ export interface ChallengeProp {
     readonly y: number;
 }
 
-export const fixedStep = 1 / 120;
+export const FIXED_STEP = 1 / 120;
 
 interface InkBody {
     readonly body: Body;
@@ -111,7 +111,7 @@ function createInkVertex(ink: InkBody, point: BoardPoint, density: number): void
     if (ink.vertices.has(key)) {
         return;
     }
-    ink.body.createFixture(Circle(toInkLocal(ink, point), boardSize.strokeRadius), { density, friction: INK_FRICTION });
+    ink.body.createFixture(Circle(toInkLocal(ink, point), BOARD_SIZE.strokeRadius), { density, friction: INK_FRICTION });
     ink.vertices.add(key);
 }
 
@@ -134,7 +134,7 @@ function createInkSegment(ink: InkBody, previous: BoardPoint, point: BoardPoint)
     }
     const local = toInkLocal(ink, point);
     const middle = Vec2(local.x - dx / 2, local.y - dy / 2);
-    const segment = Box(length / 2, boardSize.strokeRadius, middle, Math.atan2(dy, dx));
+    const segment = Box(length / 2, BOARD_SIZE.strokeRadius, middle, Math.atan2(dy, dx));
     ink.segments.set(
         segmentKey,
         ink.body.createFixture(segment, { density: INK_DENSITY, friction: INK_FRICTION, restitution: 0.06 })

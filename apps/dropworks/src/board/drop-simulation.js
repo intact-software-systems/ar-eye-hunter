@@ -1,4 +1,4 @@
-import { fixedStep } from '../challenges/challenge-world.ts';
+import { FIXED_STEP } from '../challenges/challenge-world.ts';
 
 // One host (or the solo player) advances a fixed-step world on its local animation clock.
 export class DropSimulation {
@@ -47,9 +47,9 @@ export class DropSimulation {
         }
         this.accumulated += Math.min((now - this.previousTime) / 1000, 0.08);
         this.previousTime = now;
-        while (this.accumulated >= fixedStep && !world.result) {
+        while (this.accumulated >= FIXED_STEP && !world.result) {
             world.step();
-            this.accumulated -= fixedStep;
+            this.accumulated -= FIXED_STEP;
             // Yield to input and network delivery between expensive physics steps.
             if (performance.now() - now >= 1000 / 60) {
                 this.accumulated = 0;

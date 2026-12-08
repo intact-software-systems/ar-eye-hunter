@@ -7,7 +7,7 @@ import type { Body } from 'planck';
 import type { BoardStroke } from '../drawing/ink.ts';
 import {
     ChallengeWorld,
-    fixedStep
+    FIXED_STEP
 } from './challenge-world.ts';
 import {
     createBlockFixture,
@@ -19,9 +19,9 @@ import {
 const LATCH_ANGLE = -1.48;
 
 export class PotteryShop extends ChallengeWorld {
-    readonly shutter: Body;
-    readonly vase: Body;
-    latched = false;
+    private readonly shutter: Body;
+    private readonly vase: Body;
+    private latched = false;
     private readonly hinge: RevoluteJoint;
     private quiet = 0;
 
@@ -65,8 +65,8 @@ export class PotteryShop extends ChallengeWorld {
         if (this.result) {
             return;
         }
-        this.elapsed += fixedStep;
-        this.world.step(fixedStep);
+        this.elapsed += FIXED_STEP;
+        this.world.step(FIXED_STEP);
         if (this.shutter.getAngle() < -0.38 && this.hinge.isMotorEnabled()) {
             this.hinge.enableMotor(false);
         }
@@ -79,7 +79,7 @@ export class PotteryShop extends ChallengeWorld {
             Math.abs(at.y - 2.55) < 0.12;
         const settled = upright && this.vase.getLinearVelocity().length() < 0.15 &&
             Math.abs(this.vase.getAngularVelocity()) < 0.15;
-        this.quiet = this.latched && settled ? this.quiet + fixedStep : 0;
+        this.quiet = this.latched && settled ? this.quiet + FIXED_STEP : 0;
         if (this.quiet > 1) {
             this.result = 'sheltered';
         }

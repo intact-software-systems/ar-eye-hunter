@@ -1,5 +1,5 @@
 import { paintStroke } from '../drawing-scene.js';
-import { boardSize, brushes, computeSimplifiedStroke } from '../drawing/ink.ts';
+import { BOARD_SIZE, BRUSHES, computeSimplifiedStroke } from '../drawing/ink.ts';
 
 // The overlay owns physical input and temporary ink until the board confirms it.
 export class DrawingInput {
@@ -16,7 +16,7 @@ export class DrawingInput {
         this.viewport = viewport;
         this.callbacks = callbacks;
         const palette = document.querySelector('.brushes');
-        this.buttons = Object.entries(brushes).map(([key, brush]) => {
+        this.buttons = Object.entries(BRUSHES).map(([key, brush]) => {
             const button = document.createElement('button');
             button.className = 'brush';
             button.dataset.style = key;
@@ -133,18 +133,18 @@ export class DrawingInput {
         if (!visible) {
             return;
         }
-        ctx.setTransform(width / boardSize.width, 0, 0, -height / boardSize.height, 0, height);
+        ctx.setTransform(width / BOARD_SIZE.width, 0, 0, -height / BOARD_SIZE.height, 0, height);
         for (const { stroke } of this.peers.values()) {
-            paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
+            paintStroke(ctx, stroke.points, stroke.style, BOARD_SIZE.strokeRadius);
         }
         ctx.save();
         ctx.globalAlpha = .6;
         for (const stroke of this.pending.values()) {
-            paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
+            paintStroke(ctx, stroke.points, stroke.style, BOARD_SIZE.strokeRadius);
         }
         ctx.restore();
         if (this.points.length) {
-            paintStroke(ctx, this.points, this.style, boardSize.strokeRadius);
+            paintStroke(ctx, this.points, this.style, BOARD_SIZE.strokeRadius);
         }
     }
 }

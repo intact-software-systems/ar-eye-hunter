@@ -7,22 +7,30 @@ export interface PostcardLayout {
     readonly lift: number;
 }
 
-interface PostcardOutcome {
+export interface PostcardOutcome {
     readonly solved: string;
     readonly missed: string;
 }
+
+/** The result each postcard world reports when it is solved or missed; the catalog words one message per key. */
+export const POSTCARD_RESULTS = {
+    orchard: { solved: 'picked', missed: 'missed' },
+    belfry: { solved: 'rang', missed: 'silent' },
+    beacon: { solved: 'lit', missed: 'dark' }
+} as const satisfies Readonly<Record<PostcardScene, PostcardOutcome>>;
+
+export type PostcardResult<Scene extends PostcardScene> = (typeof POSTCARD_RESULTS)[Scene][keyof PostcardOutcome];
 
 // The versioned board key travels in normal room snapshots. It describes only
 // bounded game parameters. Every client reconstructs the same fixtures from it.
 const POSTCARD_SCENES: readonly PostcardScene[] = ['orchard', 'belfry', 'beacon'];
 const POSTCARD_VARIANTS = 12;
-const GENTLE_VARIANTS = 6;
-const POSTCARD_OUTCOMES: Readonly<Record<PostcardScene, PostcardOutcome>> = {
-    orchard: { solved: 'picked', missed: 'missed' },
-    belfry: { solved: 'rang', missed: 'silent' },
-    beacon: { solved: 'lit', missed: 'dark' }
-};
-const postcardLayoutByKey = new Map<string, PostcardLayout>(
+// Variants below this one are the gentle half of each scene; the rest are the harder half.
+const FIRST_HARDER_VARIANT = 6;
+const HARDER_VARIANTS = POSTCARD_VARIANTS - FIRST_HARDER_VARIANT;
+const HARDER_LIFT = 0.7;
+const POSTCARD_CENTERS = [6.8, 8, 9.2];
+const POSTCARD_LAYOUT_BY_KEY = new Map<string, PostcardLayout>(
     POSTCARD_SCENES.flatMap((scene) =>
         Array.from({ length: POSTCARD_VARIANTS }, (_, variant): [string, PostcardLayout] => [
             toPostcardKey(scene, variant),
@@ -32,14 +40,14 @@ const postcardLayoutByKey = new Map<string, PostcardLayout>(
 );
 
 export function resolvePostcardLayout(key: string): PostcardLayout | undefined {
-    return postcardLayoutByKey.get(key);
+    return POSTCARD_LAYOUT_BY_KEY.get(key);
 }
 
 export function computeSurpriseBoard(current: string, entropy: number, result: string): string {
     const previous = resolvePostcardLayout(current)?.scene;
     const choices = POSTCARD_SCENES.filter((scene) => scene !== previous);
     const draw = Math.floor(entropy / choices.length);
-    const outcome = previous === undefined ? undefined : POSTCARD_OUTCOMES[previous];
+    const outcome = previous === undefined ? undefined : POSTCARD_RESULTS[previous];
     return toPostcardKey(choices[entropy % choices.length], computeSurpriseVariant(outcome, result, draw));
 }
 
@@ -47,10 +55,10 @@ function computeSurpriseVariant(outcome: PostcardOutcome | undefined, result: st
     // After a solved postcard, offer the longer catch, wider bell gap or higher light.
     // After a miss, deal from the six gentler layouts of the new scene.
     if (outcome !== undefined && result === outcome.solved) {
-        return GENTLE_VARIANTS + draw % GENTLE_VARIANTS;
+        return FIRST_HARDER_VARIANT + draw % HARDER_VARIANTS;
     }
     if (outcome !== undefined && result === outcome.missed) {
-        return draw % GENTLE_VARIANTS;
+        return draw % FIRST_HARDER_VARIANT;
     }
     return draw % POSTCARD_VARIANTS;
 }
@@ -63,7 +71,7 @@ function toPostcardLayout(scene: PostcardScene, variant: number): PostcardLayout
     return {
         scene,
         direction: variant % 2 === 0 ? 1 : -1,
-        center: [6.8, 8, 9.2][Math.floor(variant / 2) % 3],
-        lift: variant < GENTLE_VARIANTS ? 0 : 0.7
+        center: POSTCARD_CENTERS[Math.floor(variant / 2) % POSTCARD_CENTERS.length],
+        lift: variant < FIRST_HARDER_VARIANT ? 0 : HARDER_LIFT
     };
 }

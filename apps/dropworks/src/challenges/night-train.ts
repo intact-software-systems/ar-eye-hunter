@@ -4,7 +4,7 @@ import type { Body } from 'planck';
 import type { BoardStroke } from '../drawing/ink.ts';
 import {
     ChallengeWorld,
-    fixedStep
+    FIXED_STEP
 } from './challenge-world.ts';
 import {
     createBlockFixture,
@@ -12,7 +12,7 @@ import {
 } from './prop-fixtures.ts';
 
 export class NightTrain extends ChallengeWorld {
-    readonly suitcase: Body;
+    private readonly suitcase: Body;
     private braking = false;
 
     constructor(strokes: readonly BoardStroke[]) {
@@ -45,7 +45,7 @@ export class NightTrain extends ChallengeWorld {
         if (this.result) {
             return;
         }
-        this.elapsed += fixedStep;
+        this.elapsed += FIXED_STEP;
         const braking = this.elapsed > 1 && this.elapsed < 2.75;
         if (braking !== this.braking) {
             this.braking = braking;
@@ -55,7 +55,7 @@ export class NightTrain extends ChallengeWorld {
                 body.setAwake(true);
             }
         }
-        this.world.step(fixedStep);
+        this.world.step(FIXED_STEP);
         const at = this.suitcase.getPosition();
         if (at.y < 2.55 || at.x > 14.9) {
             this.result = 'fallen';

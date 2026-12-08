@@ -2,12 +2,15 @@ import {
     RevoluteJoint,
     Vec2
 } from 'planck';
-import type { Body } from 'planck';
+import type {
+    Body,
+    Fixture
+} from 'planck';
 
 import type { BoardStroke } from '../drawing/ink.ts';
 import {
     ChallengeWorld,
-    fixedStep
+    FIXED_STEP
 } from './challenge-world.ts';
 import type { PostcardLayout } from './postcard-layout.ts';
 import {
@@ -55,12 +58,12 @@ export class Orchard extends ChallengeWorld {
     }
 
     step(): void {
-        this.world.step(fixedStep);
-        this.elapsed += fixedStep;
+        this.world.step(FIXED_STEP);
+        this.elapsed += FIXED_STEP;
         const fruit = this.apple.getPosition();
         const basket = this.basket.getPosition();
         const inside = Math.abs(fruit.x - basket.x) < 1.32 && fruit.y > basket.y + 0.2 && fruit.y < basket.y + 0.95;
-        this.settled = inside && this.apple.getLinearVelocity().length() < 0.28 ? this.settled + fixedStep : 0;
+        this.settled = inside && this.apple.getLinearVelocity().length() < 0.28 ? this.settled + FIXED_STEP : 0;
         if (this.settled > 0.45) {
             this.result = 'picked';
         }
@@ -75,8 +78,33 @@ export class Belfry extends ChallengeWorld {
 
     constructor(strokes: readonly BoardStroke[], layout: PostcardLayout) {
         super(strokes);
+        const height = 5.55 + layout.lift;
+        const striker = this.createFrame(layout, height);
+        const bell = this.createBell(layout, height);
+        this.world.createJoint(RevoluteJoint({}, this.anchor, bell, Vec2(layout.center, height)));
+        this.world.on('begin-contact', (contact) => {
+            const a = contact.getFixtureA();
+            const b = contact.getFixtureB();
+            if ((a === striker && b.getBody() === bell) || (b === striker && a.getBody() === bell)) {
+                this.rang = true;
+            }
+        });
+    }
+
+    step(): void {
+        this.world.step(FIXED_STEP);
+        this.elapsed += FIXED_STEP;
+        if (this.rang) {
+            this.result = 'rang';
+        }
+        else if (this.elapsed > 8) {
+            this.result = 'silent';
+        }
+    }
+
+    /** Creates the static beam and pin, and returns the striker the bell must hit. */
+    private createFrame(layout: PostcardLayout, height: number): Fixture {
         const { center, direction, lift } = layout;
-        const height = 5.55 + lift;
         const frame = this.createProp({ name: 'belfry', type: 'static', x: center, y: height });
         createBlockFixture(frame, {
             x: 0,
@@ -88,14 +116,17 @@ export class Belfry extends ChallengeWorld {
             friction: PROP_FRICTION
         });
         createPegFixture(frame, { x: 0, y: 0, radius: 0.17, color: '#8d7547', density: 0 });
-        const striker = createPegFixture(frame, {
+        return createPegFixture(frame, {
             x: direction * (1.72 + 0.12 * lift),
             y: -1.25,
             radius: 0.22,
             color: '#b54f3a',
             density: 0
         });
-        const bell = this.createProp({ name: 'bell', type: 'dynamic', x: center, y: height });
+    }
+
+    private createBell(layout: PostcardLayout, height: number): Body {
+        const bell = this.createProp({ name: 'bell', type: 'dynamic', x: layout.center, y: height });
         createBlockFixture(bell, {
             x: 0,
             y: -0.46,
@@ -111,7 +142,7 @@ export class Belfry extends ChallengeWorld {
             density: 0.65
         });
         createBlockFixture(bell, {
-            x: -direction * 1.15,
+            x: -layout.direction * 1.15,
             y: -0.28,
             width: 2.25,
             height: 0.15,
@@ -119,25 +150,7 @@ export class Belfry extends ChallengeWorld {
             density: 0.12,
             friction: PROP_FRICTION
         });
-        this.world.createJoint(RevoluteJoint({}, this.anchor, bell, Vec2(center, height)));
-        this.world.on('begin-contact', (contact) => {
-            const a = contact.getFixtureA();
-            const b = contact.getFixtureB();
-            if ((a === striker && b.getBody() === bell) || (b === striker && a.getBody() === bell)) {
-                this.rang = true;
-            }
-        });
-    }
-
-    step(): void {
-        this.world.step(fixedStep);
-        this.elapsed += fixedStep;
-        if (this.rang) {
-            this.result = 'rang';
-        }
-        else if (this.elapsed > 8) {
-            this.result = 'silent';
-        }
+        return bell;
     }
 }
 
@@ -185,9 +198,9 @@ export class Beacon extends ChallengeWorld {
     }
 
     step(): void {
-        this.world.step(fixedStep);
-        this.elapsed += fixedStep;
-        this.held = this.arm.getWorldPoint(this.lamp).y >= this.goalHeight ? this.held + fixedStep : 0;
+        this.world.step(FIXED_STEP);
+        this.elapsed += FIXED_STEP;
+        this.held = this.arm.getWorldPoint(this.lamp).y >= this.goalHeight ? this.held + FIXED_STEP : 0;
         if (this.held >= 1) {
             this.result = 'lit';
         }

@@ -34,9 +34,9 @@ export type DrawingInkRejection = 'malformed-ink';
 
 export const MAX_SHAPES = 16;
 export const MAX_STROKE_POINTS = 144;
-export const boardSize = { width: 16, height: 9, strokeRadius: 0.085 };
+export const BOARD_SIZE = { width: 16, height: 9, strokeRadius: 0.085 };
 
-export const brushes: Readonly<Record<BrushStyle, Brush>> = {
+export const BRUSHES: Readonly<Record<BrushStyle, Brush>> = {
     paint: { label: 'Paint', color: '#f15d43', edge: '#8b352e', shine: '#ff9f6e' },
     pencil: { label: 'Pencil', color: '#514b58', edge: '#24242f', shine: '#c2b6a9' },
     chalk: { label: 'Chalk', color: '#bfeff0', edge: '#38737d', shine: '#fcf9dc' }
@@ -45,8 +45,8 @@ export const brushes: Readonly<Record<BrushStyle, Brush>> = {
 // Compact hundredths of a board unit keep a full sixteen-stroke snapshot below
 // the room transport limit. Every device renders the same accepted coordinates.
 const PACKED_UNITS_PER_BOARD_UNIT = 100;
-const MAX_PACKED_X = boardSize.width * PACKED_UNITS_PER_BOARD_UNIT;
-const MAX_PACKED_Y = boardSize.height * PACKED_UNITS_PER_BOARD_UNIT;
+const MAX_PACKED_X = BOARD_SIZE.width * PACKED_UNITS_PER_BOARD_UNIT;
+const MAX_PACKED_Y = BOARD_SIZE.height * PACKED_UNITS_PER_BOARD_UNIT;
 const SIMPLIFY_TOLERANCE = 0.025;
 
 export function decodeDrawingInk(value: unknown): Either<DrawingInkRejection, DrawingInk> {
@@ -119,7 +119,7 @@ function computeFarthestPointIndex(points: readonly BoardPoint[]): number {
 }
 
 function isBrushStyle(value: unknown): value is BrushStyle {
-    return typeof value === 'string' && Object.hasOwn(brushes, value);
+    return typeof value === 'string' && Object.hasOwn(BRUSHES, value);
 }
 
 function isPackedInk(value: unknown): value is readonly number[] {

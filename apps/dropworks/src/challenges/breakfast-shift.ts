@@ -4,7 +4,7 @@ import type { Body } from 'planck';
 import type { BoardStroke } from '../drawing/ink.ts';
 import {
     ChallengeWorld,
-    fixedStep
+    FIXED_STEP
 } from './challenge-world.ts';
 import {
     createBlockFixture,
@@ -14,8 +14,8 @@ import {
 } from './prop-fixtures.ts';
 
 export class BreakfastShift extends ChallengeWorld {
-    readonly egg: Body;
-    readonly yolk: Body;
+    private readonly egg: Body;
+    private readonly yolk: Body;
     private readonly shells: readonly Body[];
     private crack = false;
     private settled = 0;
@@ -41,15 +41,15 @@ export class BreakfastShift extends ChallengeWorld {
         if (this.result) {
             return;
         }
-        this.elapsed += fixedStep;
-        this.world.step(fixedStep);
+        this.elapsed += FIXED_STEP;
+        this.world.step(FIXED_STEP);
         if (this.crack) {
             this.releaseYolk();
         }
         const at = this.yolk.getPosition();
         const inPan = this.yolk.isActive() && at.x > 9.66 && at.x < 12.54 && at.y > 1.23 && at.y < 1.85;
         const resting = inPan && this.yolk.getLinearVelocity().length() < 0.48;
-        this.settled = resting ? this.settled + fixedStep : 0;
+        this.settled = resting ? this.settled + FIXED_STEP : 0;
         if (this.settled > 0.85) {
             this.result = 'served';
         }
