@@ -107,7 +107,7 @@ it('keeps every application payload out of the publication staging and opportuni
             context: resourceId
         });
     }
-    await engine.executeOnce();
+    await engine.runOnce();
     await engine.stop();
 
     const publication = events.filter((event) => event.topic === 'rallar.browser.alm.outbound_diagnostics' && PUBLICATION_KINDS.has(toDataKind(event.data)));

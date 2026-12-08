@@ -979,7 +979,7 @@ async function writeWorkAgain(cluster: RecordCluster, kind: 'ended'): Promise<vo
 async function settleEngines(instances: readonly ClusterInstance[]): Promise<void> {
     for (let round = 0; round < 6; round += 1) {
         for (const { engine } of instances) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         await new Promise((resolve) => setTimeout(resolve, 0));
     }

@@ -9,7 +9,7 @@ import {
     type MutationBoundaryLexicalValues
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import { findMutationBoundaryViolationsFromRoots } from '../boundary/mutation-boundary-analysis.ts';
-import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
+import { walkMutationPaths } from '../execution/mutation-execution-outcomes.ts';
 import {
     asMutationAstNode,
     asMutationAstNodes,
@@ -153,35 +153,35 @@ describe('Mutation route owner loop fixed-point contracts', () => {
     )(
         're-evaluates a next test against the candidate state: %s',
         (loop, completions, calls) => {
-            expect(executeSource(`${loop}\nmarker();`)).toEqual({ calls, completions });
+            expect(walkSource(`${loop}\nmarker();`)).toEqual({ calls, completions });
         }
     );
 
     it('keeps literal, no-test, break, continue, and do-while controls exact', () => {
-        expect(executeSource('while (false) {}\nmarker();')).toEqual({
+        expect(walkSource('while (false) {}\nmarker();')).toEqual({
             calls: ['marker'],
             completions: ['normal']
         });
-        expect(executeSource('while (true) {}\nmarker();')).toEqual({
+        expect(walkSource('while (true) {}\nmarker();')).toEqual({
             calls: [],
             completions: ['diverge']
         });
-        expect(executeSource('for (;;) {}\nmarker();')).toEqual({
+        expect(walkSource('for (;;) {}\nmarker();')).toEqual({
             calls: [],
             completions: ['diverge']
         });
         expect(
-            executeSource(`let active = true;
+            walkSource(`let active = true;
       for (; active; active = false) { break; }
       marker();`)
         ).toEqual({ calls: ['marker'], completions: ['normal'] });
         expect(
-            executeSource(`let active = true;
+            walkSource(`let active = true;
       for (; active; active = false) { continue; }
       marker();`)
         ).toEqual({ calls: ['marker'], completions: ['normal'] });
         expect(
-            executeSource(`let active = true;
+            walkSource(`let active = true;
       do { active = false; } while (active);
       marker();`)
         ).toEqual({ calls: ['marker'], completions: ['normal'] });
@@ -189,12 +189,12 @@ describe('Mutation route owner loop fixed-point contracts', () => {
 
     it('keeps unsupported executed writes conservative and bounded', () => {
         expect(
-            executeSource(`const state = { active: true };
+            walkSource(`const state = { active: true };
       while (state.active) { state.active = false; }
       marker();`).completions
         ).toEqual(['diverge', 'normal']);
         expect(
-            executeSource(`let active = true;
+            walkSource(`let active = true;
       while (active) { active -= 1; }
       marker();`).completions
         ).toEqual(['diverge', 'normal']);
@@ -203,7 +203,7 @@ describe('Mutation route owner loop fixed-point contracts', () => {
             { length: 12 },
             (_, index) => `if (flag${index}) active = false; else active = true;`
         ).join('\n');
-        const execution = executeSource(`let active = true;
+        const execution = walkSource(`let active = true;
       while (active) { ${conditions} }
       marker();`);
         expect(execution.completions).toEqual(['diverge', 'normal']);
@@ -238,7 +238,7 @@ describe('Mutation route owner loop fixed-point contracts', () => {
     });
 });
 
-function executeSource(body: string): Readonly<{
+function walkSource(body: string): Readonly<{
     calls: readonly string[];
     completions: readonly string[];
 }> {
@@ -252,7 +252,7 @@ function executeSource(body: string): Readonly<{
     )!;
     const root = asMutationAstNodes(program.body)[0]!;
     const calls: string[] = [];
-    const paths = executeMutationPaths(
+    const paths = walkMutationPaths(
         root,
         [
             {

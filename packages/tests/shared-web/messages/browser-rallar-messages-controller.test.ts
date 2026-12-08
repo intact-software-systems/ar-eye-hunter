@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserInboundOrderingCountersSink } from '@shared-web/browser/connection/browser-inbound-ordering-counters-sink.ts';
 import { BrowserOutboundCongestionEpisodesSink } from '@shared-web/browser/connection/browser-outbound-congestion-episodes-sink.ts';
 import type { ALPublicationStageLimits } from '@shared/al-contracts/publication/al-publication-stage-limits.ts';
-import type { ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
+import { ALOrderedTrackRate, type ALOrderedTrackRateLimits } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import { toIdleALOutboundPublicationFigures } from '@shared/alm/outbound/publication/al-outbound-publication-figures.ts';
 import {
     ALVolatileSessionBudget,
@@ -67,7 +67,7 @@ describe('rallar.messages.readUsage', () => {
                 orderingCounters,
                 congestionEpisodes,
                 publicationStageLimits: STAGE_LIMITS,
-                orderedTrackRateLimits: TRACK_RATE_LIMITS,
+                orderedTrackRate: new ALOrderedTrackRate(TRACK_RATE_LIMITS),
                 // Never started: a staged value waits for an engine pass the test runs itself.
                 qboxEngine
             }
@@ -228,7 +228,7 @@ describe('rallar.messages.readUsage', () => {
         });
         await channel.sendWs({ x: 1 }, { scope: 'world', resourceId: 'entity-1', ttlMs: 60_000 });
 
-        await qboxEngine.executeOnce();
+        await qboxEngine.runOnce();
         await qboxEngine.stop();
 
         const { counters, figures } = facade.messages.readUsage().publication;

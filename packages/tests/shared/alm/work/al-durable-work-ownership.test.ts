@@ -60,7 +60,7 @@ describe('ALWorkHandler under a session ownership', () => {
         await fixture.handler.ready();
         fixture.handler.committed(COMMITTED_W1);
         fixture.engine.wakeAfterExternalWrite(new Set([WORK_TYPE]));
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.released).toEqual([]);
         expect(fixture.probes).toEqual([]);
@@ -77,9 +77,9 @@ describe('ALWorkHandler under a session ownership', () => {
         await fixture.handler.ready();
         expect(fixture.batchCount()).toBe(1);
         // The task now answers the engine's rounds, and an external write reaches its memory.
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         fixture.engine.wakeAfterExternalWrite(new Set([WORK_TYPE]));
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'external-wake']);
         // An owner runs its own commits and announces none.
         fixture.handler.committed(COMMITTED_W1);
@@ -92,7 +92,7 @@ describe('ALWorkHandler under a session ownership', () => {
         await fixture.handler.dispose();
         fixture.ownership.take();
         await fixture.ownership.owned.whenIdle();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.released).toEqual([]);
         expect(fixture.probes).toEqual([]);
@@ -101,7 +101,7 @@ describe('ALWorkHandler under a session ownership', () => {
     it('owns its work from construction under the always-owned value, as without one', async () => {
         const fixture = createOwnedHandler(ALWAYS_OWNED_AL_DURABLE_WORK);
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory']);
     });
@@ -114,7 +114,7 @@ describe('two outbound runtimes of one session store', () => {
         const other = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(false));
 
         const admitted = await other.runtime.enqueueIfAbsent(createOutboundMessage('durable-1'));
-        await other.engine.executeOnce();
+        await other.engine.runOnce();
 
         expect(admitted.verdict).toMatchObject({ kind: 'admitted', durable: true });
         expect(other.sent).toEqual([]);
@@ -160,7 +160,7 @@ describe('two outbound runtimes of one session store', () => {
         // The send lands mid-batch, and a running batch answers the engine's round without a probe: the round waits
         // for the bootstrap batch to end.
         await other.runtime.ready();
-        await other.engine.executeOnce();
+        await other.engine.runOnce();
         expect(other.readDurableProbes()).not.toEqual([]);
         expect(session.storage.filter((event) => event.kind === 'recovery')).toEqual([
             { kind: 'recovery', storeId: session.namespace, outcome: { kind: 'storage-created' } },
@@ -188,7 +188,7 @@ describe('two inbound runtimes of one session store', () => {
 
         expect((await other.fixture.runtime.admitIncomingMessage(message, INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'admitted' });
-        await other.fixture.queueEngine.executeOnce();
+        await other.fixture.queueEngine.runOnce();
 
         expect(other.fixture.delivered).toEqual([]);
         expect(other.ownership.announced.map((commit) => commit.workType)).toEqual([

@@ -94,13 +94,13 @@ describe('Rallar middleware queue wake', () => {
         );
         onTestFinished(() => infrastructure.wsQBoxServerService.dispose());
         // One pass with an empty queue leaves the outbound owner remembering "no work".
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
 
         // A server mutation writes its WS_OUTBOX row inside its own transaction, so the owner learns
         // of it only from the wake that follows the commit.
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(createOutboundMessage(), EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
         await fixture.outbox.enqueueIfAbsent(entry);
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
 
         // Nothing read storage: the owner's remembered "no work" answered the whole pass.
         expect(await readOutboxEntry(fixture.outbox, entry)).toMatchObject({
@@ -109,7 +109,7 @@ describe('Rallar middleware queue wake', () => {
         });
 
         infrastructure.wakeQueueEngine();
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
 
         // The wake reaches the same owner with or without producer proof. Observe its settled
         // outcome, not the asynchronous claim's transient RESERVED state. Empty audience is final.
@@ -124,15 +124,15 @@ describe('Rallar middleware queue wake', () => {
         const fixture = createRallarMiddlewareTestRuntime({ resilience: { inbox: resilience, outbox: resilience, appOutbox: resilience } });
         const runtime = createRallarMiddleware({ ...fixture.options, webSocketServer: new JsonWebSocketServer() });
         onTestFinished(() => runtime.wsQBoxServerService.dispose());
-        await runtime.qboxEngine.executeOnce();
+        await runtime.qboxEngine.runOnce();
 
         const entry = QueueBoxUtilities.toResourceEntryFromMsg(createOutboundMessage(), EnqueuedType.WS_OUTBOX, Temporal.Now.instant());
         await fixture.outbox.enqueueIfAbsent(entry);
-        await runtime.qboxEngine.executeOnce();
+        await runtime.qboxEngine.runOnce();
         expect(await readOutboxEntry(fixture.outbox, entry)).toMatchObject({ status: EntityStatus.NEW, dequeueAudit: { attempts: 0 } });
 
         runtime.wakeQueueEngine();
-        await runtime.qboxEngine.executeOnce();
+        await runtime.qboxEngine.runOnce();
 
         await expect.poll(async () => (await readOutboxEntry(fixture.outbox, entry)).dequeueAudit.attempts).toBe(1);
     });

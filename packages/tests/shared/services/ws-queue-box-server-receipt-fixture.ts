@@ -267,7 +267,7 @@ export async function createReceiptServer(input: CreateReceiptServerInput): Prom
 /** Runs the engine past every receipt row it could still send, so a test may assert one never comes. */
 export async function settleQueueEngine(engine: InboxOutboxEngine): Promise<void> {
     for (let pass = 0; pass < 4; pass += 1) {
-        await engine.executeOnce();
+        await engine.runOnce();
     }
 }
 

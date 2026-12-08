@@ -566,6 +566,22 @@ describe('the granted rtc cells', () => {
         }
     });
 
+    it('keeps the held publication and its successor alive for the receiver’s repair window', () => {
+        const { sender, receiver } = toGrantedRtcScenario('granted-rtc-ordered-relay');
+        const receive = toNestedRecipeCommands(receiver).find((command) => command.commandId?.endsWith('-received-p2'));
+        if (receive?.kind !== 'wait' || receive.timeoutMs === undefined) {
+            throw new Error('Missing repair wait or its deadline');
+        }
+
+        for (const index of [2, 3]) {
+            const send = toNestedRecipeCommands(sender).find((command) => command.commandId?.endsWith(`-send-${index}`));
+            if (send?.kind !== 'messages.send' || 'replayOnCarrier' in send) {
+                throw new Error('Missing ordered publication');
+            }
+            expect(send.ttlMs).toBeGreaterThanOrEqual(receive.timeoutMs);
+        }
+    });
+
     it('publishes a minted receipted track over the path and holds p2 until its repair was dispatched, then releases it', () => {
         const { sender } = toGrantedRtcScenario('granted-rtc-ordered-relay');
         const prefix = 'alm-rtc-granted-rtc-ordered-relay-sender';

@@ -191,7 +191,7 @@ describe('ALWorkHandler readiness restore', () => {
             runClaim: async () => ({ status: 'completed' })
         });
         await fixture.handler.ready();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory']);
 
         fixture.clock.atMs = 12_000;
@@ -200,13 +200,13 @@ describe('ALWorkHandler readiness restore', () => {
         // The selection advertised no time of its own, so the engine is handed the restored one.
         expect(fixture.wakeAtCalls.at(-1)).toBe(15_000);
         for (let round = 0; round < 25; round += 1) {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
         }
         expect(fixture.probes).toHaveLength(1);
 
         // The answer was taken at 10 000, not when the batch restored it, so it ages out on time.
         fixture.clock.atMs = 10_000 + AL_WORK_READINESS_MEMORY_MS;
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'age-bound']);
     });
 
@@ -218,11 +218,11 @@ describe('ALWorkHandler readiness restore', () => {
             runClaim: unclean.runClaim
         });
         await fixture.handler.ready();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         fixture.exhausted.push(...unclean.exhaustedRows.map((effectId) => toFakeALWorkClaim(effectId)));
 
         await commitRow(fixture, 'unclean-row');
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'own-commit']);
     });
@@ -238,12 +238,12 @@ describe('ALWorkHandler readiness restore', () => {
             runClaim: async () => ({ status: 'completed' })
         });
         await fixture.handler.ready();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         // A receipted send writes its acknowledgement timeout beside the send: the batch completes the
         // send, and the timeout row it never saw is due later.
         await commitRowWriting(fixture, 'sent-row', written);
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.released).toEqual(['sent-row:completed']);
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'own-commit']);
@@ -257,7 +257,7 @@ describe('ALWorkHandler readiness restore', () => {
             runClaim: async () => ({ status: 'completed' })
         });
         await fixture.handler.ready();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         // The queue claims by its own clock, which lags this owner's: the commit's batch claims
         // nothing although the commit wrote a row due now, and the row appears to the next read.
@@ -266,7 +266,7 @@ describe('ALWorkHandler readiness restore', () => {
         expect(fixture.released).toEqual([]);
         fixture.pending.push(toFakeALWorkClaim('lagging-row'));
         fixture.storage.readyAtMs = fixture.clock.atMs;
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await fixture.batches.waitForPublishedBatches();
 
         expect(fixture.probes.map((probe) => [probe.cause, probe.readyAtMs])).toEqual([
@@ -284,7 +284,7 @@ describe('ALWorkHandler readiness restore', () => {
             runClaim: async () => ({ status: 'completed' })
         });
         await fixture.handler.ready();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         // The commit dispatched at 10 000 and wrote one row due then and one due at 10 500; it hands
         // them over at 11 000, and the queue returns only the first to the batch.
@@ -293,7 +293,7 @@ describe('ALWorkHandler readiness restore', () => {
             dueByMs: 10_500,
             writtenKeys: [toFakeALWorkKey('due-row'), toFakeALWorkKey('later-row')]
         });
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.released).toEqual(['due-row:completed']);
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'own-commit']);
@@ -307,7 +307,7 @@ describe('ALWorkHandler readiness restore', () => {
             runClaim: async () => ({ status: 'completed' })
         });
         await fixture.handler.ready();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         // The queue claims by its own clock, which lags this owner's: the batch claims a lapsed lease
         // another sweep recovered, not the row the commit wrote, which appears to the next read.
@@ -317,7 +317,7 @@ describe('ALWorkHandler readiness restore', () => {
         expect(fixture.released).toEqual(['substitute-row:completed']);
         fixture.pending.push(toFakeALWorkClaim('own-row'));
         fixture.storage.readyAtMs = fixture.clock.atMs;
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await fixture.batches.waitForPublishedBatches();
 
         expect(fixture.probes.map((probe) => [probe.cause, probe.readyAtMs])).toEqual([
@@ -335,7 +335,7 @@ describe('ALWorkHandler readiness restore', () => {
             runClaim: async () => ({ status: 'completed' })
         });
         await fixture.handler.ready();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         // Both rows the commit wrote were due by the time it handed them over, and the batch takes both.
         fixture.clock.atMs = 11_000;
@@ -345,7 +345,7 @@ describe('ALWorkHandler readiness restore', () => {
             writtenKeys: [toFakeALWorkKey('first-row'), toFakeALWorkKey('second-row')]
         });
         for (let round = 0; round < 25; round += 1) {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
         }
 
         expect(fixture.released).toEqual(['first-row:completed', 'second-row:completed']);
@@ -373,12 +373,12 @@ describe('ALWorkHandler readiness restore', () => {
         await fixture.handler.ready();
         onTestFinished(() => settleHeld?.({ status: 'completed' }));
         await commitRow(fixture, 'held-row');
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         expect(fixture.probes).toHaveLength(1);
 
         await commitRow(fixture, 'releasing-row');
         await vi.waitFor(() => expect(fixture.released).toEqual(['held-row:completed', 'releasing-row:completed']));
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'own-commit']);
     });
@@ -391,13 +391,13 @@ describe('ALWorkHandler readiness restore', () => {
             runClaim: async () => ({ status: 'completed' })
         });
         await fixture.handler.ready();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         fixture.storage.readyAtMs = undefined;
 
         // Restoring a due answer would start a batch that claims nothing, on every engine round.
         fixture.clock.atMs = 12_000;
         await commitRow(fixture, 'late-row');
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'own-commit']);
     });
@@ -410,12 +410,12 @@ describe('ALWorkHandler readiness restore', () => {
             runClaim: async () => ({ status: 'completed' })
         });
         await fixture.handler.ready();
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
 
         await commitRow(fixture, 'inbound-row');
         expect(fixture.wakeAtCalls.at(-1)).toBeUndefined();
         for (let round = 0; round < 3; round += 1) {
-            await fixture.engine.executeOnce();
+            await fixture.engine.runOnce();
         }
 
         expect(fixture.probes.map((probe) => probe.cause))
@@ -458,7 +458,7 @@ describe('ALWorkHandler readiness restore', () => {
         });
         onTestFinished(() => handler.dispose());
         await handler.ready();
-        await engine.executeOnce();
+        await engine.runOnce();
 
         nowMs = 11_000;
         await queue.enqueue(newWorkEntry('AL_TEST', 'own-row'));
@@ -469,12 +469,12 @@ describe('ALWorkHandler readiness restore', () => {
         // No browser code announces another tab's write: the row reaches the queue and nothing else.
         await queue.enqueue(newWorkEntry('AL_TEST', 'foreign-row'));
         nowMs = 10_000 + AL_WORK_READINESS_MEMORY_MS - 1;
-        await engine.executeOnce();
+        await engine.runOnce();
         await batches.waitForPublishedBatches();
         expect(claimed).toEqual(['own-row']);
 
         nowMs = 10_000 + AL_WORK_READINESS_MEMORY_MS;
-        await engine.executeOnce();
+        await engine.runOnce();
         await batches.waitForPublishedBatches();
         expect(claimed).toEqual(['own-row', 'foreign-row']);
     });
@@ -514,11 +514,11 @@ describe('ALWorkHandler readiness invalidation label', () => {
         onTestFinished(() => handler.dispose());
         onTestFinished(() => releaseProbe?.());
         await handler.ready();
-        await engine.executeOnce();
+        await engine.runOnce();
 
         engine.wakeAfterExternalWrite(AL_TEST_TYPES);
         gateNextProbe = true;
-        const probing = engine.executeOnce();
+        const probing = engine.runOnce();
         await vi.waitFor(() => expect(releaseProbe).toBeDefined());
 
         // The commit lands while the external wake's probe is reading: that answer is discarded, and
@@ -528,7 +528,7 @@ describe('ALWorkHandler readiness invalidation label', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
         releaseProbe?.();
         await probing;
-        await engine.executeOnce();
+        await engine.runOnce();
 
         expect(probes.map((probe) => probe.cause)).toEqual(['no-memory', 'external-wake', 'own-commit']);
     });
@@ -561,12 +561,12 @@ describe('ALWorkHandler readiness invalidation label', () => {
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
             await handler.ready();
-            await engine.executeOnce();
+            await engine.runOnce();
 
             engine.wakeAfterExternalWrite(AL_TEST_TYPES);
             failNextProbe = true;
-            await engine.executeOnce();
-            await engine.executeOnce();
+            await engine.runOnce();
+            await engine.runOnce();
 
             // The failed read reported nothing, and the wake it answered is spent: the retry is no
             // wake's probe, only an owner with no answer at all.

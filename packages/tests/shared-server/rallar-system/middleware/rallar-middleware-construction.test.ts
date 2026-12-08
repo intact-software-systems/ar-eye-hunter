@@ -183,7 +183,7 @@ describe('createRallarMiddleware', () => {
             }
         });
         await runtime.inboxQueueReader.enqueueIfAbsent(message);
-        await runtime.qboxEngine.executeOnce();
+        await runtime.qboxEngine.runOnce();
 
         await vi.waitFor(() => expect(receivedMessages).toEqual([message]));
     });
@@ -266,7 +266,7 @@ describe('createRallarMiddleware', () => {
             ...enqueued,
             dequeueAudit: { ...enqueued.dequeueAudit, attempts: 2 }
         });
-        await runtime.qboxEngine.executeOnce();
+        await runtime.qboxEngine.runOnce();
 
         expect(receivedMessages).toEqual([]);
         expect(await inbox.getItem(enqueued.key)).toMatchObject({
@@ -308,7 +308,7 @@ describe('createRallarMiddleware', () => {
             ['app-outbox.worker-test']
         );
         await runtime.outboxQueueReader.enqueueIfAbsent(message);
-        await runtime.qboxEngine.executeOnce();
+        await runtime.qboxEngine.runOnce();
 
         await vi.waitFor(() => expect(receivedMessages).toEqual([message]));
     });
@@ -354,7 +354,7 @@ describe('createRallarMiddleware', () => {
             )
         );
         try {
-            await runtime.qboxEngine.executeOnce();
+            await runtime.qboxEngine.runOnce();
             await vi.waitFor(() => expect(receivedOutboxMessages).toHaveLength(1));
             await runtime.inboxQueueReader.enqueueIfAbsent(
                 newALUntargetedMessage(
@@ -367,7 +367,7 @@ describe('createRallarMiddleware', () => {
                     }
                 )
             );
-            await runtime.qboxEngine.executeOnce();
+            await runtime.qboxEngine.runOnce();
 
             await vi.waitFor(() => expect(receivedInboxMessages).toHaveLength(1));
         }

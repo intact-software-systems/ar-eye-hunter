@@ -58,6 +58,21 @@ describe('the ordered track rate', () => {
         expect(ledger.charge({ msgId: 'm-4', trackKey: 'chat', nowMs: T0 + 1_000 }).right).toBe('spent');
     });
 
+    it('keeps the offered send charged through a delayed fallback only on its own track', () => {
+        const ledger = createLedger();
+        const send = { msgId: 'slow', trackKey: 'chat', nowMs: T0 };
+        expect(ledger.beginOffer(send)).toBeUndefined();
+
+        const later = { ...send, nowMs: T0 + 2_000 };
+        expect(ledger.charge(later).right).toBe('already-charged');
+        expect(ledger.charge({ ...later, trackKey: 'other' }).right).toBe('spent');
+        expect(ledger.charge({ ...later, msgId: 'next' }).right).toBe('spent');
+        expect(ledger.charge({ ...later, msgId: 'last' }).right).toBe('spent');
+
+        ledger.endOffer(send.msgId);
+        expect(ledger.charge({ ...send, nowMs: T0 + 4_000 }).right).toBe('spent');
+    });
+
     it('rates each track apart', () => {
         const ledger = createLedger();
         ledger.charge({ msgId: 'm-1', trackKey: 'chat', nowMs: T0 });

@@ -274,7 +274,7 @@ describe('topology AppInbox transaction and idempotency', () => {
             appOutboxResilience: createResilience()
         });
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             const results = await Promise.all(commands.map((entry) => harness.results.findByKey(entry.key)));
             return results.filter((entry) => entry !== undefined).length;
         }).toBe(2);

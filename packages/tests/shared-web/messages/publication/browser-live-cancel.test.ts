@@ -79,7 +79,7 @@ function recordTransitions(handle: RallarMessageHandle): string[] {
 
 /** Runs one engine pass and joins the runnable it started: `stop` awaits the work the engine owns. */
 async function runEnginePass(engine: InboxOutboxEngine): Promise<void> {
-    await engine.executeOnce();
+    await engine.runOnce();
     await engine.stop();
 }
 
@@ -128,7 +128,7 @@ describe('cancelling a live channel send', () => {
             return toQueuedMessageAdmission(message);
         });
         const handle = await fixture.sender.sendRtc(toPoseSend('entity-1'), LIVE_CHANNEL);
-        const pass = fixture.engine.executeOnce();
+        const pass = fixture.engine.runOnce();
         await vi.waitFor(() => expect(fixture.admitted.map((message) => message.id.msgId)).toEqual([handle.msgId]));
 
         const transitions = recordTransitions(handle);
