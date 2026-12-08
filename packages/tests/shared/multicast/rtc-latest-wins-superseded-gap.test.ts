@@ -60,6 +60,38 @@ describe('a member holding a position on a latest-wins ordered track whose next 
     });
 });
 
+describe('a member holding a position on a latest-wins ordered track whose next sends the carrier dropped under back pressure', () => {
+    useFakeClock();
+
+    it('delivers the last replacement: the dropped sequences it superseded are never owed to it', async () => {
+        const mesh = createPairMesh();
+        const first = createLatestWinsFrame(1);
+        await enqueueAndDrain(mesh.origin.manager, first);
+        await exchangeUntilQuiet(mesh);
+        const member = mesh.peers.get('b')!;
+
+        // The channel is at its high watermark: each send is dropped and retried, and each frame replaces the one before.
+        const channel = mesh.origin.channels.b!.channel;
+        const health = channel.readHealth();
+        const full = vi.spyOn(channel, 'readHealth').mockReturnValue({
+            ...health,
+            readyState: 'open',
+            bufferedAmount: health.flowControl.highWatermarkBytes
+        });
+        const replaced = [createLatestWinsFrame(2), createLatestWinsFrame(3), createLatestWinsFrame(4)];
+        for (const frame of replaced) {
+            expect((await enqueueAndDrain(mesh.origin.manager, frame)).verdict.kind).toBe('admitted');
+        }
+        full.mockReturnValue({ ...health, readyState: 'open', bufferedAmount: 0 });
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        const carried = await exchangeOver(mesh, 10_000);
+
+        expect(readControlEdges(carried)).toEqual([]);
+        expect(member.delivered.map((message) => message.id.msgId)).toEqual([first.id.msgId, replaced[2]!.id.msgId]);
+    });
+});
+
 function createPairMesh(): LayoutMesh {
     return createLayoutMesh({
         snapshot: createOriginSnapshot(['a', 'b'], 4),
