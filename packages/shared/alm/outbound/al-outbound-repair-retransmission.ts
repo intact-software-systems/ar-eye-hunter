@@ -5,6 +5,7 @@ import { RetryableConflictError } from '../../resilience/try-with-policy.ts';
 import type {
     ALOutboundAdmissionStore,
     ALOutboundPlanner,
+    ALOutboundPlanningAuthority,
     ALOutboundRepairHint,
     ALOutboundRepairReadDto
 } from './admission/al-outbound-admission-store.ts';
@@ -146,20 +147,19 @@ export class ALOutboundRepairRetransmission<TPrepared> {
     ): Promise<void> {
         const read = await this.dependencies.admissionStore.readRepairMessage(
             msgId,
-            this.dependencies.planOutgoingMessage
+            (msg, authority) => this.planOwnRow(msg, authority)
         );
         const msg = read.sentSnapshot?.msg;
+        // A relay's forwarded copy re-sends only through its own forward, at its receipt windows: no other hint reaches it.
+        if (msg && this.isRelayForwardRow(msg)) {
+            if (request.trigger === 'ack-timeout') {
+                await this.retryRelayForward(read, msg, request, attemptIdentity);
+            }
+            return;
+        }
         const plan = read.plan;
         if (!msg || !plan) {
             console.warn(`No cached outbound message found for repair ${msgId}`);
-            return;
-        }
-        // A relay's forwarded copy re-plans only through its own forward: the origin's re-plan here finds no route.
-        if (
-            request.trigger === 'ack-timeout' &&
-            isALOutboundRelayForwardRow(msg.id.senderId, this.dependencies.relayForward?.peerId)
-        ) {
-            await this.retryRelayForward(read, request, attemptIdentity);
             return;
         }
         if (plan.dropReason) {
@@ -304,8 +304,43 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         if (!retryPlan || retryPlan.dropReason) {
             return;
         }
-        // The timeout admission already charged the receipt retry budget. Gap
-        // repair has its own policy and must not suppress or charge this retry.
+        await this.commitReceiptRetry(msg, retryPlan, attemptIdentity);
+    }
+
+    /**
+     * A relay's receipt window re-sends its forwarded copy to the child hops the hint names through the relay forward
+     * retry, as a retried copy from its origin would. The window already charged the receipt budget, which bounds it.
+     */
+    private async retryRelayForward(
+        read: ALOutboundRepairReadDto<TPrepared>,
+        msg: ALMessage,
+        request: ALOutboundRepairHint,
+        attemptIdentity: string
+    ): Promise<void> {
+        const pending = read.pendingAck;
+        if (!pending || isALOutboundReceiptComplete(pending) || request.failedPeerIds.length === 0) {
+            return;
+        }
+        const retryPlan = await this.dependencies.relayForward?.planRetry(msg, request.failedPeerIds);
+        if (!retryPlan || retryPlan.dropReason || retryPlan.preparedMessages.length === 0) {
+            const reason = retryPlan?.dropReason ?? 'no route to the late children now';
+            console.warn(
+                `Skipping relay forward re-send of ${msg.id.msgId} to ${request.failedPeerIds.join(', ')}: ${reason}`
+            );
+            return;
+        }
+        await this.commitReceiptRetry(retryPlan.msg, retryPlan, attemptIdentity);
+    }
+
+    /**
+     * The receipt window that emitted the hint already charged the receipt retry budget. Gap repair has its own policy
+     * and must not suppress or charge this retry.
+     */
+    private async commitReceiptRetry(
+        msg: ALMessage,
+        retryPlan: ALOutboundDispatchPlan<TPrepared>,
+        attemptIdentity: string
+    ): Promise<void> {
         await this.dependencies.dispatchAdmission.commit({
             msg,
             batchPredecessorSeqs: [],
@@ -317,33 +352,16 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         });
     }
 
-    /**
-     * A relay's receipt window re-sends its forwarded copy to the child hops the hint names through the relay forward
-     * retry, as a retried copy from its origin would. The window already charged the receipt budget, which bounds it.
-     */
-    private async retryRelayForward(
-        read: ALOutboundRepairReadDto<TPrepared>,
-        request: ALOutboundRepairHint,
-        attemptIdentity: string
-    ): Promise<void> {
-        const pending = read.pendingAck;
-        const msg = read.sentSnapshot?.msg;
-        if (!pending || !msg || isALOutboundReceiptComplete(pending) || request.failedPeerIds.length === 0) {
-            return;
-        }
-        const retryPlan = await this.dependencies.relayForward?.planRetry(msg, request.failedPeerIds);
-        if (!retryPlan || retryPlan.dropReason || retryPlan.preparedMessages.length === 0) {
-            return;
-        }
-        await this.dependencies.dispatchAdmission.commit({
-            msg: retryPlan.msg,
-            batchPredecessorSeqs: [],
-            planner: () => retryPlan,
-            intent: 'repair',
-            phase: 'immediate',
-            origin: 'repair',
-            options: { attemptIdentity }
-        });
+    /** The origin's plan of a row this owner sends itself; a relay's forward row, which its relay forward plans, has none. */
+    private planOwnRow(
+        msg: ALMessage,
+        authority: ALOutboundPlanningAuthority | undefined
+    ): ALOutboundDispatchPlan<TPrepared> | undefined {
+        return this.isRelayForwardRow(msg) ? undefined : this.dependencies.planOutgoingMessage(msg, authority);
+    }
+
+    private isRelayForwardRow(msg: ALMessage): boolean {
+        return isALOutboundRelayForwardRow(msg.id.senderId, this.dependencies.relayForward?.peerId);
     }
 
     /**

@@ -151,7 +151,7 @@ export class ALOutboundRepairAdmission<TPrepared> {
     }
 
     private async readRepairAuthority(control: ALPeerControlMessage): Promise<boolean> {
-        if (control.type === 'ack' || !isALOutboundRepairAuthorityControl(control)) {
+        if (control.type === 'ack' || !isALOutboundRepairAuthorityControl(control) || this.isRelayChildNack(control)) {
             return true;
         }
         const read = await this.admissionStore.readRepairMessage(
@@ -185,7 +185,11 @@ export class ALOutboundRepairAdmission<TPrepared> {
     }
 
     private async scheduleNotYetInSyncRetryIfRequired(control: ALPeerControlMessage): Promise<void> {
-        if (control.type === 'nack' && control.payload.reason === 'not-yet-in-sync') {
+        // A relay's forward row, which this retry would re-plan as the relay's own send, re-sends on its receipt
+        // schedule instead.
+        if (
+            control.type === 'nack' && control.payload.reason === 'not-yet-in-sync' && !this.isRelayChildNack(control)
+        ) {
             await this.scheduleNotYetInSyncRetry(control.payload.msgId);
         }
     }
@@ -205,22 +209,30 @@ export class ALOutboundRepairAdmission<TPrepared> {
         return isALOutboundRelayForwardRow(msg.id.senderId, this.dependencies.relayPeerId);
     }
 
+    /**
+     * A child's not-yet-in-sync NACK to the relay that forwarded it a copy, told from the NACK alone: the relay's forward
+     * row judges it (`isALOutboundRelayChildControl`), so neither the origin's plan nor its repair plan is read for it.
+     */
+    private isRelayChildNack(control: ALPeerControlMessage): boolean {
+        const { relayPeerId } = this.dependencies;
+        return control.type === 'nack' && control.payload.reason === 'not-yet-in-sync' &&
+            control.payload.toPeerId === relayPeerId &&
+            isALOutboundRelayForwardRow(control.payload.originPeerId, relayPeerId);
+    }
+
     /** A room send this composition plans no repair for: only its own hop speaks for it. */
     private isOwnHopRoomSend(msg: ALMessage): boolean {
         return isRoomScopedALMessage(msg) && this.dependencies.planRepairMessage === undefined;
     }
 
-    /**
-     * Re-read after the NACK's commit: a message ended since is retried and stated no more. A relay's forward row,
-     * which this retry would re-plan as the relay's own send, re-sends on its receipt schedule instead.
-     */
+    /** Re-read after the NACK's commit: a message ended since is retried and stated no more. */
     private async scheduleNotYetInSyncRetry(msgId: string): Promise<void> {
         const read = await this.admissionStore.readRepairMessage(msgId, this.dependencies.planOutgoingMessage);
         const msg = read.sentSnapshot?.msg;
         const retry = read.plan?.retryTracking;
         if (
             !msg || read.storedMessage?.ended || !retry?.enabled || retry.maxAttempts <= 0 ||
-            this.isOwnHopRoomSend(msg) || this.isRelayForwardRow(msg)
+            this.isOwnHopRoomSend(msg)
         ) {
             return;
         }

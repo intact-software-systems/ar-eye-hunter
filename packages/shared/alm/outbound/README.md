@@ -75,8 +75,12 @@ hop's control, and refused `unknown-key` when it speaks for another. A refusal (
 receipt, carry no proof and are admitted as before; a control addressed to another owner than the sent row's is not
 judged, and is refused for its address alone. The one exception is a relay's forward row (a row another sender owns,
 kept by an owner whose runtime names `relayForward`): it admits an ACK or a `not-yet-in-sync` NACK addressed to the
-relay from a child hop it forwarded the copy to, which the relay's channel to that child authenticates; any other
-NACK, and an answer from a peer the copy was not forwarded to, stays refused for its address. The RTC planner states the keys, each counted recipient's
+relay from a child hop it forwarded the copy to, which the relay's channel to that child authenticates, and only when
+the child speaks for itself (`logicalRecipientPeerId` is the child): the relay holds no proof material for a recipient
+below it, and its row waits only on its children. Any other NACK, an answer from a peer the copy was not forwarded
+to, and a child's answer for another recipient stay refused for their address. Neither that NACK's repair authority
+nor its retry reads a plan: the origin's planner never plans a relay's forward row outside its receipt window's own
+read. The RTC planner states the keys, each counted recipient's
 `{ keyId, publicJwk }` from the room snapshot, on the plan that freezes the audience (at admission when the snapshot
 is cached, at the dequeue that first has it otherwise), and the sent policy adopts them once and never replaces them;
 [`computeRtcReceiptKeyRefusal`](../../multicast/receipt-proof/compute-rtc-receipt-key-refusal.ts) refuses that
@@ -758,7 +762,8 @@ subtree of the hop the retry routed around. An unfinished hop that left stays ex
 receipt times out rather than reading complete. Every other mode replaces the hops it expects.
 `retransmitAdmittedMessage` sends an admitted message again as a repair attempt of its own identity;
 a relay uses it to pass a retried copy on to the child hops it still waits on, and its receipt schedule
-re-sends through the same narrowed forward to a child that answered `not-yet-in-sync` (the inbound README
+re-sends through the same narrowed forward to a child that answered `not-yet-in-sync`, and states a re-send that
+forward finds no route for (the inbound README
 covers the relay's side: which children it owns, and why its row always completes).
 
 A peer asks for a retransmit only for a child it owns and could not reach (R-S2c-ii-9); a leaf never

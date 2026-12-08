@@ -178,6 +178,15 @@ export type ALOutboundPlanner<TPrepared> = (
     authority: ALOutboundPlanningAuthority | undefined
 ) => ALOutboundDispatchPlan<TPrepared>;
 
+/**
+ * Plans the message a repair read finds, or declines to: a relay's forward row is re-sent through its relay forward, so
+ * the origin's planner never plans it there. A declined row reads with no plan.
+ */
+export type ALOutboundRepairPlanner<TPrepared> = (
+    msg: ALMessage,
+    authority: ALOutboundPlanningAuthority | undefined
+) => ALOutboundDispatchPlan<TPrepared> | undefined;
+
 /** The sends one dispatch commits, as their effect rows name them. */
 export interface ALOutboundSendAttemptIdentity {
     readonly attemptIdentity: string;
@@ -493,7 +502,7 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
 
     readonly readRepairMessage: (
         msgId: string,
-        planner: ALOutboundPlanner<TPrepared>
+        planner: ALOutboundRepairPlanner<TPrepared>
     ) => Promise<ALOutboundRepairReadDto<TPrepared>>;
 
     /** What the end of one message marks and deletes, read in one session without planning the message. */
@@ -740,7 +749,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
 
     async readRepairMessage(
         msgId: string,
-        planner: ALOutboundPlanner<TPrepared>
+        planner: ALOutboundRepairPlanner<TPrepared>
     ): Promise<ALOutboundRepairReadDto<TPrepared>> {
         return await this.backend.readWithin((session) => this.reads.readRepairMessage(session, msgId, planner));
     }
