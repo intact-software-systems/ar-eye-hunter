@@ -187,6 +187,11 @@ pull request and cannot be deferred through an issue to complete the work.
 
 ## Scope and adoption
 
+- **Language.** TypeScript is the repository's language for all production source, browser apps,
+  servers, `packages/**`, tests, and tooling, on both runtimes (Node and Bun). JavaScript-family
+  source (`.js`, `.mjs`, `.mts`) is reserved for ecosystem-required entry points and configuration
+  that must be authored in JavaScript. Do not introduce another language (Python, Java, Go, etc.)
+  for repository code without explicit approval and a real runtime boundary.
 - Universal structural rules apply to all human-authored code, including source,
   scripts, tests, fixtures, examples, configuration code, and support tooling,
   regardless of language or directory. These universal sections are the first
