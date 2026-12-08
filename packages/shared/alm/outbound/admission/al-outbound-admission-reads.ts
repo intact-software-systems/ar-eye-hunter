@@ -15,7 +15,13 @@ import {
     type ResourceEntry
 } from '../../../queuebox/ResourceEntry.ts';
 import { jsonEquals } from '../../../repository/state-utils.ts';
-import { ALAdmissionCorruptionError, type ALAdmissionDecoder } from '../../al-admission-decoder.ts';
+import type { Either } from '../../../resilience/Either.ts';
+import {
+    ALAdmissionCorruptionError,
+    decodeALAdmissionValue,
+    readALAdmissionVerdict,
+    type ALAdmissionDecoder
+} from '../../al-admission-decoder.ts';
 import {
     decodeALAdmissionClientRecord,
     decodeALAdmissionControlValue,
@@ -666,17 +672,27 @@ export class ALOutboundAdmissionReads<TPrepared> {
     }
 
     /**
-     * Every sent row of this pair's namespace, each decoded under the msgId its key names. The sent row key of an
-     * empty msgId is the prefix every sent row's key shares.
+     * Every sent row of this pair's namespace, each decoded under the msgId its key names, or refused on its own: one
+     * row the decoder refuses leaves every other row read. The sent row key of an empty msgId is the prefix every sent
+     * row's key shares.
      */
-    async listStoredMessages(session: ALAdmissionReadSession): Promise<readonly ALStoredOutboundMessage[]> {
+    async listStoredMessages(
+        session: ALAdmissionReadSession
+    ): Promise<readonly Either<ALAdmissionCorruptionError, ALStoredOutboundMessage>[]> {
         this.readOperationCount += 1;
         const prefix = toALOutboundSentMessageKey(this.namespace, '');
-        const rows = await session.list(
-            prefix,
-            (value, key) => decodeALOutboundSentMessage(value, key.slice(prefix.length))
+        const rows = await session.list(prefix, (value) => value);
+        return await Promise.all(
+            rows.map(({ key, value }) =>
+                readALAdmissionVerdict(() =>
+                    decodeALAdmissionValue(
+                        value,
+                        key,
+                        (stored) => decodeALOutboundSentMessage(stored, key.slice(prefix.length))
+                    )
+                )
+            )
         );
-        return rows.map(({ value }) => value);
     }
 
     /** The message fence, read from a session snapshot or from inside an open admission write. */

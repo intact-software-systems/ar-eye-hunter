@@ -22,8 +22,10 @@ import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-t
 import type { ResourceInboxResilience } from '../../queuebox/resource-inbox/resource-inbox-resilience.ts';
 import type { Key, ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import type { Either } from '../../resilience/Either.ts';
+import { toError } from '../../resilience/to-error.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import type { QRtcDataChannel } from '../../webrtc/qrtc-data-channel.ts';
+import type { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type { ALCheckpointPort } from '../checkpoint/al-checkpoint.ts';
 import type {
     ALDeliveryAdmissionVerdict,
@@ -58,7 +60,10 @@ import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
-import type { ALOutboundResumedSendOutcomeDiagnostic } from './fallback-carrier/al-outbound-resumed-send-outcome-diagnostic.ts';
+import type {
+    ALOutboundResumedSendOutcomeDiagnostic,
+    ALOutboundResumedSendRefusedDiagnostic
+} from './fallback-carrier/al-outbound-resumed-send-diagnostics.ts';
 import { toALOutboundFallbackCarrierPlanner } from './fallback-carrier/to-al-outbound-fallback-carrier-planner.ts';
 import { admitALOutboundVolatileBudget } from './lane/admit-al-outbound-volatile-budget.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
@@ -485,6 +490,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
     | ALOutboundRelayForwardDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
     | ALOutboundResumedSendOutcomeDiagnostic
+    | ALOutboundResumedSendRefusedDiagnostic
     | Readonly<{
         kind: 'effect-drain';
         lane: ALStoreDurability;
@@ -880,7 +886,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
     /**
      * Hands `watch` the resumed sends of the durable pair that hand over to WS (P4), once this runtime owns the durable
      * work, and only then lets a held durable lane claim: a settlement of a resumed send never goes out before its watch
-     * exists. A read that fails, or a runtime disposed first, hands over nothing and still lets the lane claim.
+     * exists. A row the read refuses, such as one another build wrote, is skipped and stated as a `resumed-send-refused`
+     * diagnostic; every other row is still handed over. A read that fails, or a runtime disposed first, hands over
+     * nothing and still lets the lane claim.
      */
     async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
         try {
@@ -888,13 +896,26 @@ export class ALOutboundMessageRuntime<TPrepared> {
                 return;
             }
             await this.durable.ready();
-            const resumed = this.disposed ? [] : await this.dependencies.admissionStore.readResumedFallbacks();
-            if (!this.disposed) {
-                watch(resumed);
+            const read = this.disposed ? undefined : await this.dependencies.admissionStore.readResumedFallbacks();
+            if (read !== undefined && !this.disposed) {
+                this.writeResumedSendRefusals(read.refused);
+                watch(read.resumed);
             }
         }
         finally {
             this.resumedFallbackHold?.release();
+        }
+    }
+
+    private writeResumedSendRefusals(refused: readonly ALAdmissionCorruptionError[]): void {
+        const atMs = this.dependencies.clock.nowMs();
+        for (const refusal of refused) {
+            writeALOutboundRuntimeDiagnostic(this.dependencies.diagnostics, {
+                kind: 'resumed-send-refused',
+                key: refusal.key,
+                reason: toError(refusal.cause).message,
+                atMs
+            });
         }
     }
 

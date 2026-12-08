@@ -11,3 +11,15 @@ export interface ALOutboundResumedSendOutcomeDiagnostic extends ALMessageTrace {
     readonly state: ALDeliveryState;
     readonly atMs: number;
 }
+
+/**
+ * A stored row the read of the resumed sends refused (P4), such as one another build wrote: that row is skipped, as a
+ * corrupt record of its own message, and every other row is still read and handed over.
+ */
+export interface ALOutboundResumedSendRefusedDiagnostic {
+    readonly kind: 'resumed-send-refused';
+    /** The store key of the refused row. */
+    readonly key: string;
+    readonly reason: string;
+    readonly atMs: number;
+}
