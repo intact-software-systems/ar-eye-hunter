@@ -1775,7 +1775,7 @@ Notes on the rows that need them:
   and heartbeat. A six-player frame is 7,137 bytes of payload in a 9,005-byte envelope; the frames
   of the room of eight averaged 9.3 KB on the wire, six players' worth, as the tree layout gives.
   Item 37's acceptance is met; item 38 remains.
-  [Built and run by item 38 slice A (#NNNN): the same measurement, one minute, GPU-rendered, with
+  [Built and run by item 38 slice A (#1126): the same measurement, one minute, GPU-rendered, with
   the opt-in saturator copying the director's heartbeat as a second stream of its WS session at
   60 a second; `main` is the slice's harness with the seven product files of `main`.] With the
   saturator, `main` refused 2,213, 2,249 and 2,346 sends at 2, 4 and 8 players, and each peer
@@ -3289,7 +3289,7 @@ and added one row to the matrix.
     figures and become shared behind a floor per stream (topic and message type), 2 sends a second
     (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a session's worst case is
     52 sends and 512 KiB a second. A floor send charges the sender's ledger like any other, so
-    its unchanged 1,000 live messages and 4 MiB can be reached sooner. Built by slice A, #NNNN.
+    its unchanged 1,000 live messages and 4 MiB can be reached sooner. Built by slice A, #1126.
 11. **The two receipt rules of R10 (decision 10).** Built in #1027. Of its two stored-row
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
     #1035; the other is a stated limit (section 8, "R10,
@@ -3731,7 +3731,7 @@ and added one row to the matrix.
     later send is then refused `live-messages` or `live-bytes`. Unblocked by: nothing; after item
     37 by order. Meets: `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity
     gates (item 10) and `docs/rallar-alm-limits.md`.
-    - **Slice A, the WS server's send buckets by stream. Built: #NNNN.** A
+    - **Slice A, the WS server's send buckets by stream. Built: #1126.** A
       `KeyedRateLimiter` (`packages/shared/cache/keyed-rate-limiter.ts`) holds
       a send-rate and a send-bytes floor per stream key (`toALSendStreamKey`) in the sender gate's
       state; a send takes its stream's floors whole, or else the session's buckets, or is refused
@@ -4216,15 +4216,30 @@ chosen.
   today (recommended); (b) yes, count first, with a second slice and a counting branch to delete.
   Answer: (a).
 - **Question 8 again, on the true premise.** Asked again on 2026-12-08, because its premise,
-  "nothing admitted today is refused", was false. Every admitted send, a floor send too, charges
-  the sender's ledger, whose bounds are unchanged (1,000 live messages, 4 MiB). A sender admitted
-  at up to 52 a second reaches them sooner, and a later send `main` would have admitted is then
-  refused `live-messages` or `live-bytes`, both existing codes; the live total at once is bounded
-  as before (review 1 of slice A, M5; pinned in `send-admission.test.ts`). In six AR Eye runs with
-  the saturator at 60 a second no ledger refusal occurred, and the peak was 154 live messages.
-  Options: (a) keep enforcing, the risk restated (recommended); (b) a ledger allowance of the floor
-  path's own, a second ledger per sender with new figures; (c) count first, which keeps the
-  heartbeat starvation until a second slice. Answer: "Keep enforcing (Recommended)".
+  "nothing admitted today is refused", was false (review 1 of slice A, M5; pinned in
+  `send-admission.test.ts`). Asked as: "Item 38 slice A: your Q8 ruling ("enforce now, no
+  counting slice") rested on the premise that nothing main admits would be refused. That premise
+  is not quite true. Each stream's floor lets more sends through, and every admitted send still
+  counts against the session's unchanged limits: 1,000 live messages and 4 MiB. A sender sending
+  as fast as its floors allow (52/s instead of 20/s) can reach those limits sooner, in about 19 s
+  instead of 50 s, if every message stays live for a long deadline. After that, a later send that
+  main would have admitted is refused with the existing `live-messages` code. A test on the real
+  code reproduces this. In the six AR Eye load runs, no send was refused by those limits on either
+  build (peak 155 live of 1,000). The total stays bounded as before, and no new refusal code is
+  added. How do you want to proceed?" Options:
+  1. "Keep enforcing (Recommended)": "(a) No code change. Commit the reproducing test as a pin of
+     this behaviour, and reword the PR's risk line and the plan's Q8 premise: no send main admits
+     is refused for rate or bytes, but a sender at up to 52/s can reach its unchanged
+     live-message limits sooner. Heartbeat starvation is fixed now."
+  2. "Separate floor allowance": "(b) Floor-path sends get their own live-message allowance per
+     sender, apart from the session's. Cost: a second ledger per sender, new limits for you to
+     rule on, new counts, OpenAPI, recipe and doc changes, and more memory per sender in the worst
+     case. It is not yet proven that this restores "main admits ⇒ slice admits" in every case."
+  3. "Count first": "(c) Your original Q8 option b: ship counting only, and enforce in a later
+     slice. Cost: the heartbeat starvation stays (2–7 of 12 heartbeats, gaps up to 25.5 s under
+     load), plus a second slice and a counting branch to delete afterwards."
+
+  Answer: "Keep enforcing (Recommended)".
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
