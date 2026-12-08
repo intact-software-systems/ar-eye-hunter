@@ -107,7 +107,11 @@ function computeGroupMutationGuardedBatch(
             expireAtTimestamp: guestSession.expiresAtEpochMs
         });
     }
-    effects.push(...computeSessionEffects(computed), ...(computed.directorAuthorityFences ?? []));
+    effects.push(
+        ...computeSessionEffects(computed),
+        ...toGroupCheckpointEffects(computed.checkpointWrite),
+        ...(computed.directorAuthorityFences ?? [])
+    );
     if (computed.directorPresenceGroup && read.group) {
         effects.push({ effectId: 'director-presence', ...groupStateUpdateGroupDescriptor(computed.directorPresenceGroup, read.group.entry.revision) });
     }
@@ -199,23 +203,25 @@ function computeSessionEffects(computed: GroupMutationDomainWrite): RuntimeState
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         });
     }
-    if (computed.checkpointWrite !== null) {
-        effects.push(toGroupCheckpointEffect(computed.checkpointWrite));
-    }
     return effects;
 }
 
 /** The save commits behind the same group CAS that fences the director epoch, so a deposed director's save never lands. */
-function toGroupCheckpointEffect(write: GroupCheckpointWrite): RuntimeStateGuardedBatchEffect {
+function toGroupCheckpointEffects(write: GroupCheckpointWrite | null): RuntimeStateGuardedBatchEffect[] {
+    if (write === null) {
+        return [];
+    }
     const row = {
         namespace: GROUP_CHECKPOINTS_NAMESPACE,
         key: groupStateGroupStorageKey(write.value),
         value: encodeRuntimeStateJsonValue({ ...write.value }),
         expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
     };
-    return write.operation === 'insert'
-        ? { effectId: 'room-checkpoint', operation: 'insert', ...row }
-        : { effectId: 'room-checkpoint', operation: 'update', expectedRevision: write.expectedRevision, ...row };
+    return [
+        write.operation === 'insert'
+            ? { effectId: 'room-checkpoint', operation: 'insert', ...row }
+            : { effectId: 'room-checkpoint', operation: 'update', expectedRevision: write.expectedRevision, ...row }
+    ];
 }
 
 function computeGroupMutationGuard(

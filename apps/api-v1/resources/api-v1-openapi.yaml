@@ -11053,7 +11053,7 @@ components:
           description: The active room director saves up to 64 KiB of JSON in a standalone update. Only actorPrincipalId, actorSessionId and reason may accompany roomCheckpoint. Use revision zero for the first save. Each accepted save advances the revision. A superseded director or revision receives HTTP 409. The group snapshot does not carry the save; read it back from GET .../groups/{groupId}/checkpoint.
           properties:
             expectedDirectorEpoch: { type: integer, minimum: 1 }
-            expectedRevision: { type: integer, minimum: 0 }
+            expectedRevision: { type: integer, minimum: 0, maximum: 9007199254740990 }
             value: { type: object, additionalProperties: true }
         roomDeadline:
           type: object
