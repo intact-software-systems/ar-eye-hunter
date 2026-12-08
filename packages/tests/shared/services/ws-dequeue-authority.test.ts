@@ -171,6 +171,33 @@ describe('WS first dequeue authority', () => {
         expect(fixture.native.sent).toEqual([]);
     });
 
+    it('expires, not corrupts, an admitted row whose sent admission expires with its message before its captured-policy read', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        onTestFinished(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        });
+        const fixture = createFixture(undefined);
+        const admitted = await fixture.service.enqueueOutboxIfAbsent(createMessage('unicast'), {
+            admittedAudience: ['peer'],
+            admittedConnectionGenerationIds: undefined,
+            recipientScope: SCOPE
+        });
+        const canonical = admitted.entries[0]!;
+        vi.spyOn(fixture.stores.admissionStore, 'readCapturedPolicy').mockImplementation(async () => {
+            vi.setSystemTime(canonical.audit.expiryTs.epochMilliseconds);
+            return undefined;
+        });
+        const errors = recordConsoleErrors();
+        const releases = recordReleases(fixture.stores);
+
+        await fixture.engine.runOnce();
+
+        await expect.poll(() => releases).toEqual([[canonical.key, EntityStatus.COMPLETED]]);
+        expect(errors).toEqual([]);
+        expect(fixture.native.sent).toEqual([]);
+    });
+
     it('reads the authority and supersedence of a full dequeued group in two rounds', async () => {
         const rounds = createReadRounds();
         const stores = recordGroupReadPhase(

@@ -964,12 +964,15 @@ export class WsQueueBoxServerService {
         return this.targetResolution.requiresFrozenAudience(message);
     }
 
-    /** The policy the row's own commit handed over, when there is one, is checked instead of read back. */
+    /**
+     * The policy the row's own commit handed over, when there is one, is checked instead of read back; undefined once
+     * the admission expired with its message.
+     */
     async readCapturedPolicy(
         message: ALMessage,
         entry: ResourceEntry,
         committedPolicy: ALOutboundCapturedPolicy | undefined
-    ): Promise<ALOutboundCapturedPolicy> {
+    ): Promise<ALOutboundCapturedPolicy | undefined> {
         return await this.dequeueAuthority.readCapturedPolicy(message, entry, committedPolicy);
     }
 
@@ -990,6 +993,9 @@ export class WsQueueBoxServerService {
             return;
         }
         const policy = await this.dequeueAuthority.readCapturedPolicy(message, entry, committedPolicy);
+        if (policy === undefined) {
+            return;
+        }
         const sentPositions = await this.trackOrder.readSentPositions(message);
         const awaited = this.heldSends.holdForAudience(this.socket.expectedConnections, policy.admittedAudience ?? [], {
             expiresAtEpochMs: entry.audit.expiryTs.epochMilliseconds,

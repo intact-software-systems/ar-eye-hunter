@@ -42,6 +42,8 @@ const INSTANCE_NOW_MS = 1_000_000;
 const MESSAGE_TTL_MS = 60_000;
 /** The store's clock, which its own expiry reads, stands this far ahead of the instance's: past the message's deadline. */
 const STORE_CLOCK_AHEAD_MS = 120_000;
+/** No retention beyond the message's own deadline, so its sent admission expires exactly with it. */
+const ADMISSION_ENDS_AT_DEADLINE = normalizeALRuntimeStoreRetention({ ephemeralTtlMs: 0, repositoryTtlMs: 0 });
 
 const DURABLE_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
     msg,
@@ -78,6 +80,23 @@ describe('outbound reads of a reference whose facts the store expired on its own
 
         await expect(fixture.store.readCapturedPolicy(fixture.message, fixture.canonical))
             .resolves.toMatchObject({ persist: true });
+    });
+
+    it('answers the captured policy of a message whose sent admission expired with it at its deadline', async () => {
+        const fixture = await admit(ADMISSION_ENDS_AT_DEADLINE);
+        vi.setSystemTime(INSTANCE_NOW_MS + MESSAGE_TTL_MS);
+
+        await expect(fixture.store.readCapturedPolicy(fixture.message, fixture.canonical)).resolves.toBeUndefined();
+    });
+
+    it('still reads a missing sent admission as corrupt while the message\'s deadline has not been reached', async () => {
+        const fixture = await admit(ADMISSION_ENDS_AT_DEADLINE);
+        vi.setSystemTime(INSTANCE_NOW_MS + MESSAGE_TTL_MS - 1);
+
+        await expect(fixture.store.readCapturedPolicy({
+            ...fixture.message,
+            id: { ...fixture.message.id, msgId: `${fixture.message.id.msgId}-never-admitted` }
+        }, fixture.canonical)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 
     it('reads no sent message for a reference whose facts the store expired', async () => {
@@ -139,7 +158,7 @@ async function admitWithStoreClockAhead(): Promise<AdmittedFixture> {
     return fixture;
 }
 
-async function admit(): Promise<AdmittedFixture> {
+async function admit(retention = normalizeALRuntimeStoreRetention()): Promise<AdmittedFixture> {
     const clock = { storeAheadMs: 0 };
     const workQueue = new InMemoryQueueBox(
         undefined,
@@ -153,7 +172,7 @@ async function admit(): Promise<AdmittedFixture> {
         canonicalScope: namespace,
         decodePrepared: decodeOutboundTestPayload,
         supersedenceTrackTtlMs: 60_000,
-        retention: normalizeALRuntimeStoreRetention(),
+        retention,
         backend
     });
     const message = createOutboundMessage('admitted', { ttlMs: MESSAGE_TTL_MS });

@@ -59,12 +59,12 @@ export interface QueueBoxPubSubWsService {
     readonly outbox: QueueBoxResourceEntryRepository;
     readonly socket: Pick<JsonWebSocketServer, 'expectedConnections'>;
     onOutboxClusterPublishDo(publisher: WsQueueBoxServerClusterPublication.Publisher): QueueBoxPubSubWsService;
-    /** The policy the row's own commit handed over is checked instead of read back. */
+    /** The policy the row's own commit handed over is checked instead of read back; undefined once it expired. */
     readCapturedPolicy(
         message: ALMessage,
         entry: ResourceEntry,
         committedPolicy: ALOutboundCapturedPolicy | undefined
-    ): Promise<ALOutboundCapturedPolicy>;
+    ): Promise<ALOutboundCapturedPolicy | undefined>;
     sendToTargetsWithResult(input: WsServerLiveSendInputDto): WsServerLiveSendResult;
     requiresFrozenAudience(message: ALMessage): boolean;
     /** The positions the row's first dequeue recorded, from which each local copy takes its entry. */
@@ -183,6 +183,11 @@ interface ObserveCapturedLocalSendInput extends SendToCapturedLocalTargetsInput 
     readonly envelope: QueueBoxPubSubMessage;
 }
 
+/** A receipt row sends with no captured policy of its own; a row whose admission expired with its message, nothing. */
+type CapturedPublicationPolicy =
+    | { readonly kind: 'sendable'; readonly policy: ALOutboundCapturedPolicy | undefined; }
+    | { readonly kind: 'expired'; };
+
 interface ResolveResourceEntryFromPubSubMessageDependencies {
     readonly clock: ALOutboundMessageRuntime.Clock;
     readonly loadByKey: (
@@ -280,12 +285,16 @@ async function writeQueueBoxOutboxPublication(
         publishCall = 'invoked';
         await publishOutboxClusterNotice(envelope, options);
         publishCall = 'returned';
-        const policy = options.timing === undefined
+        const captured = options.timing === undefined
             ? await readCapturedPublicationPolicy(options.wsQBoxServerService, publication)
             : await readLocalPublicationPolicy(publication, envelope, options);
+        if (captured.kind === 'expired') {
+            outcome = 'returned';
+            return;
+        }
         const sentPositions = await options.wsQBoxServerService.readSentPositions(message);
         directCall = 'invoked';
-        const local = { message, entry, policy, sentPositions, judgedDrops };
+        const local = { message, entry, policy: captured.policy, sentPositions, judgedDrops };
         result = await sendToCapturedLocalTargets(local, options);
         directCall = 'returned';
         observeCapturedLocalSend({ ...local, result, envelope }, options);
@@ -318,12 +327,12 @@ async function readLocalPublicationPolicy(
     publication: QueueBoxOutboxPublication,
     envelope: QueueBoxPubSubMessage,
     options: RegisterQueueBoxOutboxPublisherInput
-): Promise<ALOutboundCapturedPolicy | undefined> {
+): Promise<CapturedPublicationPolicy> {
     let status: 'ok' | 'error' = 'error';
     try {
-        const policy = await readCapturedPublicationPolicy(options.wsQBoxServerService, publication);
+        const captured = await readCapturedPublicationPolicy(options.wsQBoxServerService, publication);
         status = 'ok';
-        return policy;
+        return captured;
     }
     finally {
         if (options.timing !== undefined) {
@@ -459,14 +468,17 @@ async function sendRemoteQueueBoxOutboxEntry(
     let result: WsServerLiveSendResult;
     let awaited: ExpectedConnectionHolds.AudienceHold;
     try {
-        const policy = await readCapturedPublicationPolicy(
+        const captured = await readCapturedPublicationPolicy(
             options.wsQBoxServerService,
             { message: remoteMessage, entry, committedPolicy: undefined }
         );
+        if (captured.kind === 'expired') {
+            return;
+        }
         const local = {
             message: remoteMessage,
             entry,
-            policy,
+            policy: captured.policy,
             sentPositions: await options.wsQBoxServerService.readSentPositions(remoteMessage),
             judgedDrops: message.droppedSessionIds
         };
@@ -475,7 +487,7 @@ async function sendRemoteQueueBoxOutboxEntry(
         // The dequeuing instance rarely holds the origin's socket, so every instance offers the row's report.
         options.wsQBoxServerService.sendOrderingReport(
             remoteMessage,
-            policy?.admittedAudience,
+            captured.policy?.admittedAudience,
             message.droppedSessionIds
         );
     }
@@ -545,10 +557,12 @@ async function requeueFailedRemoteOutboxEntry(
 async function readCapturedPublicationPolicy(
     service: QueueBoxPubSubWsService,
     row: Pick<QueueBoxOutboxPublication, 'message' | 'entry' | 'committedPolicy'>
-): Promise<ALOutboundCapturedPolicy | undefined> {
-    return isWsQueueBoxServerReceiptRow(row.message)
-        ? undefined
-        : await service.readCapturedPolicy(row.message, row.entry, row.committedPolicy);
+): Promise<CapturedPublicationPolicy> {
+    if (isWsQueueBoxServerReceiptRow(row.message)) {
+        return { kind: 'sendable', policy: undefined };
+    }
+    const policy = await service.readCapturedPolicy(row.message, row.entry, row.committedPolicy);
+    return policy === undefined ? { kind: 'expired' } : { kind: 'sendable', policy };
 }
 
 /** A row with failed sends is retried, and its redelivery reaches the awaited session; only a settled row is held. */

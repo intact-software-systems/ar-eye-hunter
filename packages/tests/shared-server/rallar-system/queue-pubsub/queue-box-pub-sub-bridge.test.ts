@@ -1239,6 +1239,34 @@ describe('QueueBoxPubSubBridge', () => {
         expect(wakeQueueEngine).not.toHaveBeenCalled();
     });
 
+    it('sends and requeues nothing for a remote row whose admission expired with its message', async () => {
+        const bridge = createBridge();
+        const entry = { ...createWsOutboxEntry(), status: EntityStatus.RESERVED };
+        const outbox = new InMemoryQueueBox();
+        await persistCanonicalEntry(outbox, entry);
+        const wakeQueueEngine = vi.fn();
+        const send = vi.fn(sentLiveResult);
+        const orderingReports: OrderingReportSend[] = [];
+        await installQueueBoxPubSubBridge({
+            wsQBoxServerService: createTestQueueBoxPubSubWsService({
+                outbox,
+                admissionExpired: true,
+                sendToTargetsWithResult: send,
+                orderingReports
+            }),
+            bridge,
+            channel: 'queuebox-events',
+            publisherId: 'local',
+            wakeQueueEngine
+        });
+
+        await bridge.subscriber!(toPubSubMessage({ channel: 'queuebox-events', publisherId: 'remote', entry, droppedSessionIds: undefined }));
+        expect(send).not.toHaveBeenCalled();
+        expect(orderingReports).toEqual([]);
+        expect((await outbox.getItem(entry.key))?.status).toBe(EntityStatus.RESERVED);
+        expect(wakeQueueEngine).not.toHaveBeenCalled();
+    });
+
     it('reports only exact durable outbox key receives through the optional wake seam', async () => {
         const bridge = createBridge();
         const entry = createWsOutboxEntry();
@@ -1841,6 +1869,31 @@ describe('the captured audience of a cluster publication', () => {
             .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
         expect(sent).toEqual([]);
     });
+
+    it('publishes the cluster notice and sends nothing locally for a row whose admission expired with its message', async () => {
+        const outboxPublishers: ClusterPublisher[] = [];
+        const bridge = createBridge();
+        const entry = createCanonicalRoomOutboxEntry(Date.now());
+        const sent: ALMessage[] = [];
+        await installQueueBoxPubSubBridge({
+            wsQBoxServerService: createTestQueueBoxPubSubWsService({
+                registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher),
+                admissionExpired: true,
+                sendToTargetsWithResult: (message) => {
+                    sent.push(message);
+                    return sentLiveResult(message);
+                }
+            }),
+            bridge,
+            channel: 'queuebox-events',
+            publisherId: 'local'
+        });
+
+        await expect(outboxPublishers[0](decodePersistedALMessage(entry.resource), entry, STORED_POLICY_HANDOFF))
+            .resolves.toBeUndefined();
+        expect(bridge.published).toHaveLength(1);
+        expect(sent).toEqual([]);
+    });
 });
 
 /** The re-checks of a publisher whose sends no dequeue judged: each runs `local`, so `socket` refuses. */
@@ -1890,6 +1943,8 @@ interface CreateTestQueueBoxPubSubWsServiceInput {
     readonly outbox?: InMemoryQueueBox;
     readonly registerOutboxPublisher?: (publisher: ClusterPublisher) => void;
     readonly readAudience?: (message: ALMessage, entry: ResourceEntry) => Promise<readonly string[] | undefined>;
+    /** The store answers that the row's admission expired with its message; it never does by default. */
+    readonly admissionExpired?: boolean;
     readonly recipientScope?: StateScope;
     /** The connection generation the stored policy captured for each session; none by default. */
     readonly capturedGenerations?: Readonly<Record<string, string>>;
@@ -1950,6 +2005,9 @@ function createTestQueueBoxPubSubWsService(
             input.policyReads?.push(committedPolicy);
             if (committedPolicy !== undefined) {
                 return committedPolicy;
+            }
+            if (input.admissionExpired === true) {
+                return undefined;
             }
             return {
                 persist: true,

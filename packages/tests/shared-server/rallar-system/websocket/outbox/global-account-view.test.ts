@@ -94,7 +94,7 @@ it.each(['prepared', 'cluster-local', 'cluster-remote'] as const)(
         for (const id of ['bob', 'expired', 'anonymous']) {
             expect(receiver.natives.get(id)!.sent).toHaveLength(0);
         }
-        const policy = await publisher.service.readCapturedPolicy(fixture.message, fixture.entry, undefined);
+        const policy = (await publisher.service.readCapturedPolicy(fixture.message, fixture.entry, undefined))!;
         expect(policy.accountView).toEqual(ACCOUNT);
         expect(policy.admittedAudience).toBeUndefined();
         expect(policy.recipientScope).toBeUndefined();
@@ -196,7 +196,7 @@ it('retries a retained prepared account send for a scope opened after the first 
     await node.engine.runOnce();
     node.engine.start();
     await expect.poll(() => second?.sent.length, { timeout: 10000 }).toBe(1);
-    const captured = await node.service.readCapturedPolicy(fixture.message, fixture.entry, undefined);
+    const captured = (await node.service.readCapturedPolicy(fixture.message, fixture.entry, undefined))!;
     expect(captured.accountView).toEqual(ACCOUNT);
     expect(captured.admittedAudience).toBeUndefined();
     expect(native.sent).toHaveLength(1);

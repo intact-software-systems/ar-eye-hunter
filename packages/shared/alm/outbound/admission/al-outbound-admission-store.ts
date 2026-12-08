@@ -517,11 +517,14 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
         entry: ResourceEntry
     ) => Promise<ALOutboundDequeueAdmissionFacts>;
 
-    /** Missing or mismatched admission fails closed. */
+    /**
+     * Missing or mismatched admission fails closed; undefined: the message's deadline has passed and its admission
+     * expired with it, so nothing remains to send.
+     */
     readonly readCapturedPolicy: (
         message: ALMessage,
         entry: ResourceEntry
-    ) => Promise<ALOutboundCapturedPolicy>;
+    ) => Promise<ALOutboundCapturedPolicy | undefined>;
 
     readonly readSentMessage: (msgId: string) => Promise<ALOutboundSentMessageSnapshot | undefined>;
 
@@ -772,7 +775,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         );
     }
 
-    async readCapturedPolicy(message: ALMessage, entry: ResourceEntry): Promise<ALOutboundCapturedPolicy> {
+    async readCapturedPolicy(message: ALMessage, entry: ResourceEntry): Promise<ALOutboundCapturedPolicy | undefined> {
         const invocation = this.capturedPolicyTiming?.start();
         let succeeded = false;
         try {

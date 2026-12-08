@@ -11,9 +11,14 @@ import {
 
 import { PSqlAdmissionWorkBackend } from '@shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts';
 import { PSqlResourceInboxMaintenance } from '@shared-server/queuebox/postgres/resource-inbox-maintenance.ts';
+import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
-import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
+import {
+    normalizeALRuntimeStoreRetention,
+    type NormalizedALRuntimeStoreRetentionConfig
+} from '@shared/alm/ALStoreRetention.ts';
+import { toALOutboundSentMessageKey } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import {
     createALOutboundAdmissionStore,
     type ALOutboundAdmissionStore,
@@ -58,6 +63,8 @@ const INSTANCE_CLOCK_BEHIND_MS = 10_000;
 const SHORT_LIVED_MS = 2_000;
 /** Still live on the database's clock however slowly the case runs, so no sweep deletes its rows. */
 const LONG_LIVED_MS = 10 * 60_000;
+/** No retention beyond the message's own deadline, so its sent admission expires exactly with it. */
+const ADMISSION_ENDS_AT_DEADLINE = normalizeALRuntimeStoreRetention({ ephemeralTtlMs: 0, repositoryTtlMs: 0 });
 const AUTOCOMMIT_READ: RecordedPostgresStatementShape = { verb: 'select', transaction: null };
 
 const DURABLE_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
@@ -105,7 +112,11 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
         }
     });
 
-    async function admit(name: string, ttlMs: number): Promise<AdmittedOutbound> {
+    async function admit(
+        name: string,
+        ttlMs: number,
+        retention: NormalizedALRuntimeStoreRetentionConfig = normalizeALRuntimeStoreRetention()
+    ): Promise<AdmittedOutbound> {
         const namespace = `${RUN_ID}-${name}`;
         const log: PostgresStatementLog = { statements: [], transactions: 0 };
         const backend = new PSqlAdmissionWorkBackend({
@@ -119,7 +130,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
             canonicalScope: namespace,
             decodePrepared: decodeOutboundTestPayload,
             supersedenceTrackTtlMs: 60_000,
-            retention: normalizeALRuntimeStoreRetention(),
+            retention,
             backend
         });
         // Named by its namespace, so the run's row count finds its canonical row too.
@@ -152,6 +163,29 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
         expect(await readRepeatedAdmission(swept)).toMatchObject({ canonicalEntry: undefined, sentSnapshot: undefined });
         expect((await readClaimedCanonicalWrites(swept)).map((write) => write.entry.key.topicId))
             .toEqual(['AL_OUTBOUND_MESSAGE', 'AL_OUTBOUND_IDENTITY']);
+    });
+
+    it('answers the captured policy of a message whose sent admission the sweep deleted at its deadline as expired while the database\'s clock is ahead of the instance\'s', async () => {
+        freezeInstanceClockBehindDatabase();
+        const swept = await admit('sent-swept', SHORT_LIVED_MS, ADMISSION_ENDS_AT_DEADLINE);
+        await sweep(swept);
+        await new PSqlRuntimeStateRepository(sql!).deleteExpired(swept.store.namespace);
+        expect(await readSentAdmissionCount(sql!, swept)).toBe(0);
+
+        await expect(swept.store.readCapturedPolicy(swept.message, swept.canonical)).resolves.toBeUndefined();
+    });
+
+    it('still reads a sent admission lost while the database\'s clock is before the message\'s deadline as corrupt', async () => {
+        freezeInstanceClockBehindDatabase();
+        const lost = await admit('sent-lost', LONG_LIVED_MS, ADMISSION_ENDS_AT_DEADLINE);
+        await sql!`
+            delete from runtime_state_store
+            where store_namespace = ${lost.store.namespace}
+              and store_key = ${toALOutboundSentMessageKey(lost.store.namespace, lost.message.id.msgId)}
+        `;
+
+        await expect(lost.store.readCapturedPolicy(lost.message, lost.canonical)).rejects
+            .toBeInstanceOf(ALAdmissionCorruptionError);
     });
 
     it('answers a replayed admission of a message whose canonical facts the sweep deleted as expired', async () => {
@@ -294,6 +328,17 @@ async function readStoredRowCount(sql: PostgresSql, key: Key): Promise<number> {
         select count(*)::int as count
         from resource_inbox
         where ri_topic_id = ${key.topicId} and ri_resource_id = ${key.resourceId} and fk_ext_bank_id = ${key.contextId}
+    `;
+    return row?.count ?? 0;
+}
+
+/** Counts the message's sent admission row whether or not it has expired. */
+async function readSentAdmissionCount(sql: PostgresSql, admitted: AdmittedOutbound): Promise<number> {
+    const [row] = await sql<{ count: number; }[]>`
+        select count(*)::int as count
+        from runtime_state_store
+        where store_namespace = ${admitted.store.namespace}
+          and store_key = ${toALOutboundSentMessageKey(admitted.store.namespace, admitted.message.id.msgId)}
     `;
     return row?.count ?? 0;
 }

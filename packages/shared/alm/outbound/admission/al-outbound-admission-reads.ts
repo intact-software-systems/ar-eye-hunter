@@ -443,12 +443,16 @@ export class ALOutboundAdmissionReads<TPrepared> {
         return { sentAdmission: stored !== undefined, canonicalIdentity: identity !== undefined };
     }
 
-    async readCapturedPolicy(input: ReadALOutboundCapturedPolicyInput): Promise<ALOutboundCapturedPolicy> {
+    async readCapturedPolicy(input: ReadALOutboundCapturedPolicyInput): Promise<ALOutboundCapturedPolicy | undefined> {
         const { session, message, entry, timing } = input;
         timing?.markStoredReadStart();
         const stored = await this.readStoredMessage(session, message.id.msgId);
         timing?.markStoredReadEnd();
         const expiresAtMs = resolveALMessageExpireAtMs(message);
+        if (stored === undefined && await this.isSentAdmissionExpired(entry, expiresAtMs)) {
+            timing?.markMethodEnd();
+            return undefined;
+        }
         const admissionKey = toALOutboundSentMessageKey(this.namespace, message.id.msgId);
         if (
             !stored || entry.typeId !== EnqueuedType.WS_OUTBOX ||
@@ -1126,6 +1130,17 @@ export class ALOutboundAdmissionReads<TPrepared> {
             sendEffectIds.map((effectId) => this.readQueueItem(session, toALOutboundWorkKey(this.namespace, effectId)))
         );
         return rows.some((row) => row !== undefined);
+    }
+
+    /**
+     * R = D: a durable message whose deadline outlives every retention its sent row keeps loses that row exactly at the
+     * deadline, which this clock or the store's may have reached first; only that missing row reads the store's clock.
+     */
+    private async isSentAdmissionExpired(entry: ResourceEntry, expiresAtMs: number | undefined): Promise<boolean> {
+        return entry.typeId === EnqueuedType.WS_OUTBOX && expiresAtMs !== undefined &&
+            entry.audit.expiryTs.epochMilliseconds >= expiresAtMs &&
+            (expiresAtMs <= this.nowMs() ||
+                await readALOutboundReferenceExpiredInStore(this.backend.workQueue, { expiresAtMs }));
     }
 
     private assertSentMessageScope(msgId: string, stored: ALStoredOutboundMessage | undefined): void {
