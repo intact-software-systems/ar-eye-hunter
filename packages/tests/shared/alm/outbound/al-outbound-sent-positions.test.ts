@@ -11,7 +11,7 @@ import { decodeALOutboundTrackPositionRow } from '@shared/alm/outbound/admission
 import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { EntityStatus, toKeyAsString, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { EntityStatus, toKeyAsString, type Key, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import {
@@ -413,23 +413,27 @@ interface WorkCounts {
     writes: number;
 }
 
+/** `session`, counting in `counts` each read and each write of the work row `key` through it. */
 function withCountedWork<T extends ALAdmissionReadSession>(session: T, key: string, counts: WorkCounts): T {
     return new Proxy(session, {
-        get(target, property) {
-            const value: unknown = Reflect.get(target, property, target);
-            if (typeof value !== 'function') {
-                return value;
+        get(target, property, receiver) {
+            if (property === 'readWork') {
+                return async (workKey: Key) => {
+                    counts.reads += toKeyAsString(workKey) === key ? 1 : 0;
+                    return await target.readWork(workKey);
+                };
             }
-            if (property !== 'readWork' && property !== 'writeWork') {
-                return value.bind(target);
+            if (property === 'writeWork' && isWorkWriteContext(target)) {
+                return (entry: ResourceEntry) => {
+                    counts.writes += toKeyAsString(entry.key) === key ? 1 : 0;
+                    target.writeWork(entry);
+                };
             }
-            return (named: ResourceEntry['key'] | ResourceEntry) => {
-                if (toKeyAsString('audit' in named ? named.key : named) === key) {
-                    counts.reads += property === 'readWork' ? 1 : 0;
-                    counts.writes += property === 'writeWork' ? 1 : 0;
-                }
-                return value.call(target, named);
-            };
+            return Reflect.get(target, property, receiver);
         }
     });
+}
+
+function isWorkWriteContext(session: ALAdmissionReadSession): session is ALAdmissionWorkWriteContext {
+    return 'writeWork' in session;
 }
