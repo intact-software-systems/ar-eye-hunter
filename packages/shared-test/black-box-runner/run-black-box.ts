@@ -27,11 +27,11 @@ import {
 import { computeInteractionCorrelation } from './execution/compute-interaction-correlation.ts';
 import { createParallelRendezvous } from './execution/parallel-rendezvous.ts';
 import { isRallarRemoteBrowserRequest } from './execution/remote-browser-execution.ts';
-import { executeAssertInteraction } from './execution/run-assert-interaction.ts';
+import { runAssertInteraction } from './execution/run-assert-interaction.ts';
 import { runRemoteHttpInteraction } from './execution/run-remote-http-interaction.ts';
 import {
-    executeWsInteraction,
-    rememberWsCloseEvent
+    rememberWsCloseEvent,
+    runWsInteraction
 } from './execution/run-ws-interaction.ts';
 import { withPollUntil } from './execution/with-poll-until.ts';
 import { computeParallelAggregateFailure } from './expectations/parallel-aggregate-expectation.ts';
@@ -117,12 +117,12 @@ interface ParallelSummary {
     readonly failure: number;
 }
 
-export async function executeBlackBox(interactions: any[], index = 0, options: any = {}): Promise<any> {
+export async function runBlackBox(interactions: any[], index = 0, options: any = {}): Promise<any> {
     const dependencies = options.dependencies ?? createDefaultExecutionDependencies();
     const startedAtEpochMs = dependencies.now();
     const context = createScenarioContext({ options, dependencies });
     try {
-        await executeScenarioSteps({ interactions, index, options, context });
+        await runScenarioSteps({ interactions, index, options, context });
     }
     finally {
         await closeAllWsConnections(context);
@@ -277,7 +277,7 @@ function toSetFailureStatus(input: InteractionFailureStatusInput): any {
     };
 }
 
-async function executeSetInteraction(interaction: any, config: any, context: any): Promise<any> {
+async function runSetInteraction(interaction: any, config: any, context: any): Promise<any> {
     const output = interaction.request.output;
     const transform = interaction.request.transform ?? interaction.request.derive;
     let value = interaction.request.value !== undefined ? interaction.request.value : interaction.response.actual;
@@ -442,7 +442,7 @@ function toReport(input: ExecutionReportInput): any {
     }, context.redactions);
 }
 
-function isDryRunExecution(interaction: any, config: any, context: any): boolean {
+function isDryRun(interaction: any, config: any, context: any): boolean {
     return interaction?.request?.dryRun === true ||
         interaction?.dryRun === true ||
         config?.dryRun === true ||
@@ -504,12 +504,12 @@ function toDryRunRtcDetails(interaction: any, action: string): any {
     return details;
 }
 
-function executeRtcInteraction(interaction: any, config: any, context: any): Promise<any> {
+function runRtcInteraction(interaction: any, config: any, context: any): Promise<any> {
     const action = interaction.request.action || 'send';
     const providerName = interaction.request.provider || 'rallar';
     const provider = context.rtcProviders?.[providerName] || createMissingRtcProvider(providerName);
 
-    if (isDryRunExecution(interaction, config, context)) {
+    if (isDryRun(interaction, config, context)) {
         return Promise.resolve(toRtcSuccessStatus(config, interaction, toDryRunRtcDetails(interaction, action)));
     }
 
@@ -612,12 +612,12 @@ function toDryRunCrdtDetails(interaction: any, action: string): any {
     };
 }
 
-function executeCrdtInteraction(interaction: any, config: any, context: any): Promise<any> {
+function runCrdtInteraction(interaction: any, config: any, context: any): Promise<any> {
     const action = interaction.request.action || 'open';
     const providerName = interaction.request.provider || 'rallar-browser';
     const provider = context.rtcProviders?.[providerName] || createMissingRtcProvider(providerName);
 
-    if (isDryRunExecution(interaction, config, context)) {
+    if (isDryRun(interaction, config, context)) {
         return Promise.resolve(toCrdtSuccessStatus(config, interaction, toDryRunCrdtDetails(interaction, action)));
     }
 
@@ -637,7 +637,7 @@ function executeCrdtInteraction(interaction: any, config: any, context: any): Pr
     return provider.command(interaction, config, context);
 }
 
-function executeInteraction(interactionWithConfig: any, context: any): Promise<any> {
+function runInteraction(interactionWithConfig: any, context: any): Promise<any> {
     const sourceInteraction = toExecutableInteraction(interactionWithConfig);
     if (!sourceInteraction) {
         return Promise.resolve();
@@ -670,43 +670,43 @@ function executeInteraction(interactionWithConfig: any, context: any): Promise<a
     if (!condition.right) {
         return Promise.resolve(toSkippedInteractionStatus(interactionWithConfig, interaction, config));
     }
-    return executeTransportInteraction(transport, { interaction, config, context });
+    return runTransportInteraction(transport, { interaction, config, context });
 }
 
-function executeTransportInteraction(transport: string, input: TransportInteractionInput): Promise<any> {
+function runTransportInteraction(transport: string, input: TransportInteractionInput): Promise<any> {
     const { interaction, config, context } = input;
     switch (transport) {
         case 'ASSERT':
             return withPollUntil({
                 now: context.dependencies.now,
                 request: interaction.request,
-                execute: () => executeAssertInteraction(interaction, config, context)
+                attempt: () => runAssertInteraction(interaction, config, context)
             });
         case 'SET':
             return withPollUntil({
                 now: context.dependencies.now,
                 request: interaction.request,
-                execute: () => executeSetInteraction(interaction, config, context)
+                attempt: () => runSetInteraction(interaction, config, context)
             });
         case 'PARALLEL':
             return withPollUntil({
                 now: context.dependencies.now,
                 request: interaction.request,
-                execute: () => executeParallelInteraction(interaction, config, context)
+                attempt: () => runParallelInteraction(interaction, config, context)
             });
         case 'WS':
-            return executeWsInteraction(interaction, config, context);
+            return runWsInteraction(interaction, config, context);
         case 'SERVER':
-            return context.serverFaults.execute(
+            return context.serverFaults.run(
                 interaction,
                 config.interactionName,
-                isDryRunExecution(interaction, config, context)
+                isDryRun(interaction, config, context)
             );
         case 'CRDT':
-            return executeCrdtInteraction(interaction, config, context);
+            return runCrdtInteraction(interaction, config, context);
         case 'RTC':
         case 'WEBRTC':
-            return executeRtcInteraction(interaction, config, context);
+            return runRtcInteraction(interaction, config, context);
         default:
             return isRallarRemoteBrowserRequest(interaction.request)
                 ? runRemoteHttpInteraction(interaction, config, context)
@@ -776,7 +776,7 @@ async function runBoundedParallel<T, R>(
     return results;
 }
 
-async function executeParallelInteraction(interaction: any, config: any, context: any): Promise<any> {
+async function runParallelInteraction(interaction: any, config: any, context: any): Promise<any> {
     const groups = Array.isArray(interaction.request.groups) ? interaction.request.groups : [];
     if (groups.length === 0) {
         return toParallelFailureStatus({
@@ -798,7 +798,7 @@ async function executeParallelInteraction(interaction: any, config: any, context
         maxConcurrency,
         async (group: any, groupIndex: number) => {
             await rendezvous.arrive();
-            return await executeParallelGroup({
+            return await runParallelGroup({
                 group,
                 groupIndex,
                 context,
@@ -836,7 +836,7 @@ async function executeParallelInteraction(interaction: any, config: any, context
     return toParallelSuccessStatus(config, interaction, actual);
 }
 
-async function executeParallelGroup(input: ParallelGroupInput): Promise<ParallelGroupResult> {
+async function runParallelGroup(input: ParallelGroupInput): Promise<ParallelGroupResult> {
     const { group, groupIndex, context } = input;
     const groupStartedAtEpochMs = context.dependencies.now();
     const steps = Array.isArray(group.steps)
@@ -855,7 +855,7 @@ async function executeParallelGroup(input: ParallelGroupInput): Promise<Parallel
         };
     }
 
-    const stepResults = await executeScenarioSteps({
+    const stepResults = await runScenarioSteps({
         interactions: steps,
         index: 0,
         options: {
@@ -893,11 +893,11 @@ function computeParallelSummary(input: ParallelSummaryInput): ParallelSummary {
     };
 }
 
-async function executeScenarioSteps(input: ScenarioStepsInput): Promise<any> {
+async function runScenarioSteps(input: ScenarioStepsInput): Promise<any> {
     const { interactions, options, context } = input;
     const results: Record<string, any> = {};
     for (let index = input.index; index < interactions.length; index++) {
-        const interactionData = await executeMeasuredInteraction(interactions[index], context);
+        const interactionData = await runMeasuredInteraction(interactions[index], context);
         const stored = storeInteractionData(
             options.nonBlockingFailure === true ? { ...interactionData, nonBlockingFailure: true } : interactionData,
             context
@@ -910,11 +910,11 @@ async function executeScenarioSteps(input: ScenarioStepsInput): Promise<any> {
     return results;
 }
 
-async function executeMeasuredInteraction(interactionWithConfig: any, context: any): Promise<any> {
+async function runMeasuredInteraction(interactionWithConfig: any, context: any): Promise<any> {
     const startedAtEpochMs = context.dependencies.now();
     let result: any;
     try {
-        result = await executeInteraction(interactionWithConfig, context);
+        result = await runInteraction(interactionWithConfig, context);
     }
     catch (error) {
         const interaction = toExecutableInteraction(interactionWithConfig);

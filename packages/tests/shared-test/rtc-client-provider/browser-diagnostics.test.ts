@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createRallarBrowserRtcProvider } from '../../../shared-test/black-box-runner/rallar-browser-rtc-provider.ts';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarBrowserRtcProvider records page load failure diagnostics', async () => {
     let browserCloseCount = 0;
@@ -56,7 +56,7 @@ test('createRallarBrowserRtcProvider records page load failure diagnostics', asy
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -201,7 +201,7 @@ test('createRallarBrowserRtcProvider records runtime send failure diagnostics', 
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { createRallarBrowserRtcProvider } from '../../../shared-test/black-box-runner/rallar-browser-rtc-provider.ts';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 interface BrowserRoutingPage {
     readonly exposed: Record<string, (event: any) => void | Promise<void>>;
@@ -110,7 +110,7 @@ test('createRallarBrowserRtcProvider resolves expect.connection to realtime peer
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -315,7 +315,7 @@ test('createRallarBrowserRtcProvider resolves expect.connection to messages.rtc 
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {

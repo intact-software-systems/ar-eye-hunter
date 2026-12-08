@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 async function tryStartHttpServer(
     handler: (request: IncomingMessage, response: ServerResponse) => void
@@ -64,7 +64,7 @@ function httpStep(path: string, expectFields: Record<string, unknown>): Record<s
     };
 }
 
-describe('executeBlackBox expect.maxDurationMs', () => {
+describe('runBlackBox expect.maxDurationMs', () => {
     it('keeps a fast successful step successful and reports the bound', async () => {
         const server = await tryStartHttpServer(slowOkHandler(0));
         if (!server) {
@@ -72,7 +72,7 @@ describe('executeBlackBox expect.maxDurationMs', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [httpStep(`${server.url}/fast`, {
                     status: 200,
                     maxDurationMs: 10000,
@@ -100,7 +100,7 @@ describe('executeBlackBox expect.maxDurationMs', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [httpStep(`${server.url}/slow`, {
                     status: 200,
                     maxDurationMs: 50,
@@ -130,7 +130,7 @@ describe('executeBlackBox expect.maxDurationMs', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [httpStep(`${server.url}/slow`, {
                     status: 200,
                     maxDurationMs: 50,
@@ -184,7 +184,7 @@ describe('executeBlackBox expect.maxDurationMs', () => {
 
         (globalThis as any).WebSocket = InstantOpenWebSocket;
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [
                     {
                         WS: {

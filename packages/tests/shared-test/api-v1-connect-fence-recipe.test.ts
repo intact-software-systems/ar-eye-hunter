@@ -8,7 +8,7 @@ import {
 } from 'vitest';
 
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
-import type { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
+import type { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import {
@@ -32,7 +32,7 @@ afterEach(() => vi.useRealTimers());
 describe('API-v1 connect fence causal prerequisite', () => {
     it('uses the exact replacement identity after a lagging committed presence response', async () => {
         const http = createConnectFenceHttpPort([toGroupSnapshot(4, 1, [ALICE]), toGroupSnapshot(4, 2, [ALICE, BOB])]);
-        const pending = executeConnectFence(http.fetch);
+        const pending = runConnectFence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -54,7 +54,7 @@ describe('API-v1 connect fence causal prerequisite', () => {
         { name: 'wrong generation', snapshot: toGroupSnapshot(4, 2, [ALICE, { ...BOB, generationId: 'old-generation' }]) }
     ])('blocks every connect within the original bound for $name', async ({ snapshot }) => {
         const http = createConnectFenceHttpPort([snapshot]);
-        const pending = executeConnectFence(http.fetch);
+        const pending = runConnectFence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -68,7 +68,7 @@ describe('API-v1 connect fence causal prerequisite', () => {
 
     it('refuses a topology whose group revision differs from the exact converged projection', async () => {
         const http = createConnectFenceHttpPort([toGroupSnapshot(4, 2, [ALICE, BOB])], 99);
-        const pending = executeConnectFence(http.fetch);
+        const pending = runConnectFence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -78,7 +78,7 @@ describe('API-v1 connect fence causal prerequisite', () => {
     });
 });
 
-function executeConnectFence(fetch: BlackBoxFetch): ReturnType<typeof executeBlackBox> {
+function runConnectFence(fetch: BlackBoxFetch): ReturnType<typeof runBlackBox> {
     return runRecipeSegment({
         recipe: 'api-v1-group-connect-fence',
         start: 'bobArrivesAndTheStoreReplans',

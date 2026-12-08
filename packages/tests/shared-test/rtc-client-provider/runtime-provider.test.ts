@@ -11,7 +11,7 @@ import {
     createRallarWebRtcRuntime,
     createRallarWebRtcSignalingOnlyProvider
 } from '../../../shared-test/black-box-runner/rallar-webrtc-runtime.ts';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 import { createFakeRtcClient } from './fake-rtc-client.ts';
 
 test('createRallarRtcProvider maps request to Rallar client factory args', async () => {
@@ -29,7 +29,7 @@ test('createRallarRtcProvider maps request to Rallar client factory args', async
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -99,7 +99,7 @@ test('createRallarRtcProvider supports operations-based Rallar client messages',
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -187,7 +187,7 @@ test('createRallarWebRtcRuntime fails clearly when createSession is missing', as
 test('createRallarWebRtcProvider reports clear connect failure when createSession is missing', async () => {
     const provider = createRallarWebRtcProvider();
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -245,7 +245,7 @@ test('createRallarWebRtcProvider can execute scenario through injected createSes
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -339,7 +339,7 @@ test('createRallarWebRtcSignalingOnlyProvider can connect and close signaling se
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -456,7 +456,7 @@ test('createRallarWebRtcSignalingOnlyProvider emits group and overlay diagnostic
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -570,7 +570,7 @@ test('createRallarWebRtcSignalingOnlyProvider reports send failure when data cha
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -666,7 +666,7 @@ test('createRallarWebRtcSignalingOnlyProvider delegates send to signaling sessio
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -786,7 +786,7 @@ test('createRallarWebRtcSignalingOnlyProvider forwards incoming signaling messag
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -878,7 +878,7 @@ test('createRallarWebRtcSignalingOnlyProvider forwards group and overlay on inco
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -977,7 +977,7 @@ test('createRallarWebRtcSignalingOnlyProvider forwards signaling close events', 
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1090,7 +1090,7 @@ test('createRallarRtcProviderFromRuntime supports scenario execution through run
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1186,7 +1186,7 @@ test('createRallarRtcProviderFromRuntime supports ordered expect.messages from r
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1266,7 +1266,7 @@ test('createRallarRtcProviderFromRuntime supports rtc.wait expect.close from run
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1343,7 +1343,7 @@ test('createRallarRtcProviderFromRuntime reports runtime connect failure through
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1389,7 +1389,7 @@ test('createRallarRtcProviderFromRuntime reports runtime send failure through sc
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -1453,7 +1453,7 @@ test('createRallarRtcProviderFromRuntime reports runtime close failure through s
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {

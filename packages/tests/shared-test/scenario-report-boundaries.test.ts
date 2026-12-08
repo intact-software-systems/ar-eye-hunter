@@ -17,12 +17,12 @@ import {
     selectArtifactEvents,
     withArtifactReport
 } from '../../shared-test/black-box-runner/artifacts/scenario-run-artifacts.ts';
-import { executeAssertInteraction } from '../../shared-test/black-box-runner/execution/run-assert-interaction.ts';
+import { runAssertInteraction } from '../../shared-test/black-box-runner/execution/run-assert-interaction.ts';
 import { validateAssertValueComparators } from '../../shared-test/black-box-runner/expectations/assert-value-comparators.ts';
 import { toExecutableInteractions } from '../../shared-test/black-box-runner/recipes/to-executable-interactions.ts';
 import { computeScenarioMetrics } from '../../shared-test/black-box-runner/reports/scenario-metrics.ts';
 import { toPostRunAssertionResult } from '../../shared-test/black-box-runner/reports/scenario-post-run-assertions.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 const opaque: unknown = JSON.parse('{"toString":0}');
 
@@ -71,7 +71,7 @@ describe('scenario assertion boundaries', () => {
 
     it.each([opaque, 'unsupported', false, 0, null, ''])('reports malformed comparison configuration as failed evidence', async (comparison) => {
         const interaction = { request: { actual: { value: 1 } }, response: { body: { value: 1 }, comparison } };
-        const result = await executeAssertInteraction(interaction, { interactionName: 'config', interaction }, {});
+        const result = await runAssertInteraction(interaction, { interactionName: 'config', interaction }, {});
         expect(result.status).toBe('FAILURE');
         expect(result.result).toBe('Assert comparison failed');
         expect(toPostRunAssertionResult({ path: 'value', equals: 1, comparison }, 0, { value: 1 }).status)
@@ -81,7 +81,7 @@ describe('scenario assertion boundaries', () => {
     it.each(['ignoreJsonKeys', 'ignoreJsonPaths'])('rejects supplied malformed %s controls', async (field) => {
         for (const value of [opaque, [false], false, 0, null, '']) {
             const interaction = { request: { actual: 1 }, response: { body: 1, [field]: value } };
-            const result = await executeAssertInteraction(interaction, { interactionName: 'control', interaction }, {});
+            const result = await runAssertInteraction(interaction, { interactionName: 'control', interaction }, {});
             expect(result.status).toBe('FAILURE');
             expect(result.result).toBe('Assert comparison failed');
             expect(toPostRunAssertionResult({ actual: 1, equals: 1, [field]: value }, 0, {}).status).toBe('FAILURE');
@@ -91,7 +91,7 @@ describe('scenario assertion boundaries', () => {
 
     it.each(['comparators', 'monotonicPaths', 'anyOf'])('rejects malformed %s collections despite a matching body', async (field) => {
         const interaction = { request: { actual: 1 }, response: { body: 1, [field]: opaque } };
-        const result = await executeAssertInteraction(interaction, { interactionName: 'collection', interaction }, {});
+        const result = await runAssertInteraction(interaction, { interactionName: 'collection', interaction }, {});
         expect(result.status).toBe('FAILURE');
         if (field === 'comparators') {
             expect(result.result).toBe('Assert comparator failed');
@@ -105,13 +105,13 @@ describe('scenario assertion boundaries', () => {
     it('preserves omitted controls, empty lists and valid ignored-key semantics', async () => {
         for (const controls of [{}, { comparators: [], monotonicPaths: [], anyOf: [] }]) {
             const interaction = { request: { actual: opaque }, response: { body: opaque, ...controls } };
-            expect((await executeAssertInteraction(interaction, { interactionName: 'default', interaction }, {})).status).toBe('SUCCESS');
+            expect((await runAssertInteraction(interaction, { interactionName: 'default', interaction }, {})).status).toBe('SUCCESS');
         }
         const interaction = {
             request: { actual: { value: 1, stamp: 2 } },
             response: { body: { value: 1, stamp: 1 }, ignoreJsonKeys: ['stamp'], ignoreJsonPaths: [] }
         };
-        expect((await executeAssertInteraction(interaction, { interactionName: 'ignore', interaction }, {})).status).toBe('SUCCESS');
+        expect((await runAssertInteraction(interaction, { interactionName: 'ignore', interaction }, {})).status).toBe('SUCCESS');
         expect(toPostRunAssertionResult({ actual: { value: 1, stamp: 2 }, equals: { value: 1, stamp: 1 }, ignoreJsonKeys: ['stamp'] }, 0, {}).status).toBe(
             'SUCCESS'
         );
@@ -120,7 +120,7 @@ describe('scenario assertion boundaries', () => {
 
     it('rejects malformed comparison after actual recipe compilation and execution', async () => {
         const compiled = toExecutableInteractions({ steps: [{ name: 'invalid-mode', type: 'assert', actual: 1, expect: { body: 1, comparison: false } }] });
-        const report = await executeBlackBox(compiled, 0, { dependencies: { now: () => 10, createUuid: () => 'compiled-control-run' } });
+        const report = await runBlackBox(compiled, 0, { dependencies: { now: () => 10, createUuid: () => 'compiled-control-run' } });
         expect(report.summary.failure).toBe(1);
         expect(report.resultsByName['invalid-mode']).toMatchObject([{ result: 'Assert comparison failed', status: 'FAILURE' }]);
     });
@@ -139,7 +139,7 @@ describe('scenario assertion boundaries', () => {
             request: { actual: { history: [1, opaque] } },
             response: { body: {}, monotonicPaths: ['history'] }
         };
-        const result = await executeAssertInteraction(interaction, { interactionName: 'history', interaction }, {});
+        const result = await runAssertInteraction(interaction, { interactionName: 'history', interaction }, {});
         expect(result.status).toBe('FAILURE');
         expect(result.result).toBe('Assert monotonic comparison failed');
         expect(result.details).toMatchObject({
@@ -155,7 +155,7 @@ describe('scenario assertion boundaries', () => {
                 request: { actual: { history } },
                 response: { body: { history }, monotonicPaths: ['history'] }
             };
-            const result = await executeAssertInteraction(interaction, { interactionName: 'history', interaction }, {});
+            const result = await runAssertInteraction(interaction, { interactionName: 'history', interaction }, {});
             expect(result.status).toBe(expectedStatus);
         }
     });
@@ -255,7 +255,7 @@ describe('scenario report boundaries', () => {
 
 describe('scenario result-name ownership', () => {
     it.each(['ordinary', 'constructor', '__proto__'])('stores a valid %s result name through actual execution', async (name) => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [{
                 SET: { request: { output: 'value', value: 1, scenarioExecutionNumber: 1, interactionExecutionNumber: 1 }, response: {} },
                 [name]: {}

@@ -12,7 +12,7 @@ import {
     toExecutableInteractions,
     type ExecutableInteraction
 } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
-import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
@@ -354,7 +354,7 @@ function readPresenceRecipeInteractions(boundary: PresenceRecipeBoundary): Execu
     });
 }
 
-async function runPresenceRecipe(boundary: PresenceRecipeBoundary, http: PresenceRecipePorts): ReturnType<typeof executeBlackBox> {
+async function runPresenceRecipe(boundary: PresenceRecipeBoundary, http: PresenceRecipePorts): ReturnType<typeof runBlackBox> {
     const interactions = readPresenceRecipeInteractions(boundary);
     const physicalSend = TestWebSocket.prototype.send;
     vi.spyOn(TestWebSocket.prototype, 'send').mockImplementation(function (this: TestWebSocket, text) {
@@ -362,7 +362,7 @@ async function runPresenceRecipe(boundary: PresenceRecipeBoundary, http: Presenc
         http.writeSocketFrame(this, String(text));
         return written;
     });
-    const pending = executeBlackBox(interactions, 0, {
+    const pending = runBlackBox(interactions, 0, {
         failFast: true,
         dependencies: { now: Date.now, createUuid: () => 'presence-semantic', fetch: http.fetch }
     });

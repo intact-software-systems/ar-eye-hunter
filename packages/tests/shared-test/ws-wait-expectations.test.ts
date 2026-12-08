@@ -1,6 +1,6 @@
 import { createDefaultExecutionDependencies } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { runRemoteWsInteraction } from '@shared-test/black-box-runner/execution/remote-browser-websocket-interaction.ts';
-import { executeLocalWsInteraction } from '@shared-test/black-box-runner/execution/run-local-ws-interaction.ts';
+import { runLocalWsInteraction } from '@shared-test/black-box-runner/execution/run-local-ws-interaction.ts';
 import {
     waitForWsMessage,
     waitForWsMessageAbsence,
@@ -153,7 +153,7 @@ it('preserves explicit null payloads when sending through the local socket owner
     const socket = new TestWebSocket('ws://local.example.test');
     socket.open();
     const context = { dependencies: createDefaultExecutionDependencies(), wsConnections: { socket }, wsMessages: {}, wsCloseEvents: {} };
-    await executeLocalWsInteraction({ request: { action: 'send', connection: 'socket', send: null } }, config, context);
+    await runLocalWsInteraction({ request: { action: 'send', connection: 'socket', send: null } }, config, context);
     expect(socket.sent).toEqual(['null']);
 });
 

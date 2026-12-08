@@ -11,7 +11,7 @@ import { createDefaultExecutionDependencies } from '../../shared-test/black-box-
 import {
     createRallarRemoteBrowserRtcProvider
 } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 class CleanupControlServer {
     readonly results: ControlResultEnvelope[] = [];
@@ -75,7 +75,7 @@ const CLEANUP_RUNNER_OPTIONS = { runId: 'cleanup-run', agentId: 'agent', pollInt
 
 async function runCleanupScenario(control: CleanupControlServer, explicitClose: boolean) {
     const provider = createRallarRemoteBrowserRtcProvider({ fetch: control.fetch.bind(control) });
-    return executeBlackBox(
+    return runBlackBox(
         explicitClose ? [toRtcStep('connect', 1), toRtcStep('close', 2)] : [toRtcStep('connect', 1)],
         0,
         { rallarRemoteBrowser: CLEANUP_RUNNER_OPTIONS, rtcProviders: { 'remote-test': provider } }
@@ -128,7 +128,7 @@ function toWsStep(action: string, number: number): ApiJsonObject {
 }
 
 function runWsCleanupScenario(control: CleanupControlServer, explicitClose: boolean) {
-    return executeBlackBox(
+    return runBlackBox(
         explicitClose ? [toWsStep('open', 1), toWsStep('close', 2)] : [toWsStep('open', 1)],
         0,
         {

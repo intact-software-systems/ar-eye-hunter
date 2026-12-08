@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 async function tryStartHttpServer(
     handler: (request: IncomingMessage, response: ServerResponse) => void
@@ -65,7 +65,7 @@ function httpStep(path: string, expectFields: Record<string, unknown>): Record<s
     };
 }
 
-describe('executeBlackBox HTTP expect.headers', () => {
+describe('runBlackBox HTTP expect.headers', () => {
     it('matches exact values and type tokens with case-insensitive names', async () => {
         const server = await tryStartHttpServer(revisionHeaderHandler);
         if (!server) {
@@ -73,7 +73,7 @@ describe('executeBlackBox HTTP expect.headers', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [httpStep(`${server.url}/state`, {
                     status: 200,
                     headers: {
@@ -102,7 +102,7 @@ describe('executeBlackBox HTTP expect.headers', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [httpStep(`${server.url}/state`, {
                     status: 200,
                     headers: {
@@ -136,7 +136,7 @@ describe('executeBlackBox HTTP expect.headers', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [httpStep(`${server.url}/state`, {
                     status: 200,
                     headers: {

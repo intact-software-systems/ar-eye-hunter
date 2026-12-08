@@ -4,7 +4,7 @@ import {
     it
 } from 'vitest';
 
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 describe('black-box request values', () => {
     it('resolves a reused recipe from each run without changing its request or response', async () => {
@@ -17,11 +17,11 @@ describe('black-box request values', () => {
         }];
         const original = structuredClone(interactions);
 
-        const first = await executeBlackBox(interactions, 0, {
+        const first = await runBlackBox(interactions, 0, {
             variables: { label: 'first' },
             runnerRunId: 'first-run'
         });
-        const second = await executeBlackBox(interactions, 0, {
+        const second = await runBlackBox(interactions, 0, {
             variables: { label: 'second' },
             runnerRunId: 'second-run'
         });
@@ -52,7 +52,7 @@ describe('black-box request values', () => {
             sendIdentity: {}
         }];
 
-        const report = await executeBlackBox(interactions, 0, {
+        const report = await runBlackBox(interactions, 0, {
             dryRun: true,
             correlation: { runnerRunId: 'frozen-run', injectPayloads: true }
         });
@@ -77,7 +77,7 @@ describe('black-box request values', () => {
             boundedStep: {}
         }];
 
-        const report = await executeBlackBox(interactions, 0, { variables: { limit: 1 } });
+        const report = await runBlackBox(interactions, 0, { variables: { limit: 1 } });
 
         const result = report.resultsByName.boundedStep[0];
         expect(result.status).toBe('FAILURE');

@@ -9,7 +9,7 @@ import {
 
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { toExecutableInteractions } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
-import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupActivationStatus } from '@shared/api/group-lifecycle/activation-status/group-activation-status.ts';
 
@@ -83,7 +83,7 @@ afterEach(() => {
 
 describe('API-v1 activation clock decay recipe', () => {
     it('counts the retained active and clock decay in the settled series alongside predecessor publications', async () => {
-        const report = await executeClockScenario(SCENARIO);
+        const report = await runClockScenario(SCENARIO);
 
         expect(report.summary.failure).toBe(0);
         expect(report.outputs).toMatchObject({ activationFormationEpoch: 12, activationAcceptedLayoutIdentity: ACCEPTED_LAYOUT });
@@ -97,7 +97,7 @@ describe('API-v1 activation clock decay recipe', () => {
     });
 
     it('counts each status write once however often its receipted delta is retransmitted', async () => {
-        const report = await executeClockScenario({ ...SCENARIO, retransmitted: true });
+        const report = await runClockScenario({ ...SCENARIO, retransmitted: true });
 
         expect(report.summary.failure).toBe(0);
         expect(report.resultsByName.theClockWritesTheStatusExactlyTwice[0]).toMatchObject({
@@ -107,7 +107,7 @@ describe('API-v1 activation clock decay recipe', () => {
     });
 
     it('rejects an additional current-series publication near the end of the original clock window', async () => {
-        const report = await executeClockScenario({ ...SCENARIO, duplicate: true });
+        const report = await runClockScenario({ ...SCENARIO, duplicate: true });
 
         expect(report.summary.failure).toBe(1);
         expect(report.resultsByName.theClockWritesTheStatusExactlyTwice[0]).toMatchObject({
@@ -118,7 +118,7 @@ describe('API-v1 activation clock decay recipe', () => {
     });
 
     it('rejects a clock that never publishes terminal decay', async () => {
-        const report = await executeClockScenario({ ...SCENARIO, terminalEvent: undefined });
+        const report = await runClockScenario({ ...SCENARIO, terminalEvent: undefined });
 
         expect(report.summary.failure).toBe(1);
         expect(report.resultsByName.theClockWritesTheStatusExactlyTwice[0]).toMatchObject({
@@ -128,7 +128,7 @@ describe('API-v1 activation clock decay recipe', () => {
     });
 
     it.each(WRONG_SERIES)('does not cross the active barrier with a different $name', async ({ status }) => {
-        const report = await executeClockScenario({ ...SCENARIO, activeStatus: status });
+        const report = await runClockScenario({ ...SCENARIO, activeStatus: status });
 
         expect(report.summary.failure).toBe(1);
         expect(report.resultsByName.theStaleEvidenceStillActivates[0]).toMatchObject({ status: 'FAILURE', pollExhausted: true });
@@ -136,7 +136,7 @@ describe('API-v1 activation clock decay recipe', () => {
     });
 
     it.each(WRONG_SERIES)('does not count a terminal publication with a different $name', async ({ status }) => {
-        const report = await executeClockScenario({
+        const report = await runClockScenario({
             ...SCENARIO,
             terminalEvent: { ...FAILED, formationEpoch: status.formationEpoch, coverageBasisLayoutIdentity: status.coverageBasisLayoutIdentity }
         });
@@ -146,7 +146,7 @@ describe('API-v1 activation clock decay recipe', () => {
     });
 
     it.each(WRONG_SERIES)('rejects terminal readback from a different $name after valid WS evidence', async ({ status }) => {
-        const report = await executeClockScenario({
+        const report = await runClockScenario({
             ...SCENARIO,
             terminalStatus: { ...FAILED, formationEpoch: status.formationEpoch, coverageBasisLayoutIdentity: status.coverageBasisLayoutIdentity }
         });
@@ -157,7 +157,7 @@ describe('API-v1 activation clock decay recipe', () => {
     });
 });
 
-async function executeClockScenario(scenario: ActivationClockScenario): ReturnType<typeof executeBlackBox> {
+async function runClockScenario(scenario: ActivationClockScenario): ReturnType<typeof runBlackBox> {
     const recipe = readApiV1Recipe('tests/api-v1/api-v1-activation-clock-decay.json');
     const steps = recipe.steps ?? [];
     const reportEdge = steps.findIndex(({ name }) => name === 'reportTheEdgeWithAlreadyStaleEvidence');
@@ -174,7 +174,7 @@ async function executeClockScenario(scenario: ActivationClockScenario): ReturnTy
             ...steps.slice(reportEdge + 1).filter(({ type }) => type !== 'ws.close')
         ]
     });
-    const pending = executeBlackBox(interactions, 0, {
+    const pending = runBlackBox(interactions, 0, {
         failFast: true,
         dependencies: { now: Date.now, createUuid: () => 'clock-semantic', fetch: createClockHttpPort(scenario) }
     });

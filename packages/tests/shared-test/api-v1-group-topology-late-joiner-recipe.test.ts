@@ -9,7 +9,7 @@ import {
 
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { toExecutableInteractions } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
-import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { GroupTopologyManagementView } from '@shared/api/graph-topology-management-types.ts';
 
 import { readApiV1Recipe } from './api-v1-recipe-test-fixture.ts';
@@ -114,7 +114,7 @@ describe('late-joiner topology recipe baseline readiness', () => {
     });
 });
 
-async function runTopologyRecipe(http: TopologyRecipePorts): ReturnType<typeof executeBlackBox> {
+async function runTopologyRecipe(http: TopologyRecipePorts): ReturnType<typeof runBlackBox> {
     const recipe = readApiV1Recipe('tests/api-v1/api-v1-group-topology-late-joiner.json');
     const steps = recipe.steps ?? [];
     const start = steps.findIndex((step) => step.name === 'captureFormationTopology');
@@ -138,7 +138,7 @@ async function runTopologyRecipe(http: TopologyRecipePorts): ReturnType<typeof e
             ...steps.slice(start, end + 1)
         ]
     });
-    const pending = executeBlackBox(interactions, 0, {
+    const pending = runBlackBox(interactions, 0, {
         failFast: true,
         dependencies: { now: Date.now, createUuid: () => 'topology-semantic', fetch: http.fetch }
     });

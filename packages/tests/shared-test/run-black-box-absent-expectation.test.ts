@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 class EchoFakeWebSocket {
     static CONNECTING = 0;
@@ -120,10 +120,10 @@ async function withEchoWebSocket<T>(run: () => Promise<T>): Promise<T> {
     }
 }
 
-describe('executeBlackBox expect.absent', () => {
+describe('runBlackBox expect.absent', () => {
     it('passes a WS absence wait when no buffered frame matches within the window', async () => {
         const report = await withEchoWebSocket(() =>
-            executeBlackBox(
+            runBlackBox(
                 [
                     wsOpenStep(1),
                     wsSendStep(2),
@@ -149,7 +149,7 @@ describe('executeBlackBox expect.absent', () => {
 
     it('fails a WS absence wait with the offending frame when a match arrives', async () => {
         const report = await withEchoWebSocket(() =>
-            executeBlackBox(
+            runBlackBox(
                 [
                     wsOpenStep(1),
                     wsSendStep(2),
@@ -178,7 +178,7 @@ describe('executeBlackBox expect.absent', () => {
 
     it('fails a WS absence wait without a matcher', async () => {
         const report = await withEchoWebSocket(() =>
-            executeBlackBox(
+            runBlackBox(
                 [
                     wsOpenStep(1),
                     {
@@ -212,7 +212,7 @@ describe('executeBlackBox expect.absent', () => {
     });
 
     it('passes and fails RTC absence waits against the stub provider buffers', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {

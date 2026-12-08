@@ -384,7 +384,7 @@ export const reviewedScenarioDispositions = Object.freeze([
     Object.freeze({
         path: 'packages/shared-test/black-box-runner/execution/run-assert-interaction.ts',
         rule: 'boundary.unknown',
-        symbol: 'executeAssertInteraction'
+        symbol: 'runAssertInteraction'
     }),
     Object.freeze({
         path: 'packages/shared-test/black-box-runner/execution/run-assert-interaction.ts',

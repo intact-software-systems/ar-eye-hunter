@@ -21,7 +21,7 @@ import {
     toPreflightJsonArray,
     toPreflightJsonObject
 } from '@shared-test/black-box-runner/preflight/preflight-json-values.ts';
-import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import { validateBlackBoxRunnerScenarioRecipe } from '@shared-test/black-box-runner/schema.ts';
 import type { OutboxRow } from '@shared-test/black-box-runner/state-write-evidence/api-v1-state-write-evidence-contracts.ts';
 import type { PersistedCommandEvidence } from '@shared-test/black-box-runner/state-write-evidence/api-v1-state-write-receipt-evidence.ts';
@@ -160,7 +160,7 @@ describe('API-v1 state-write recipe evidence', () => {
                 [step.name]: { type: 'set' }
             };
         });
-        const report = await executeBlackBox(interactions, 0, {
+        const report = await runBlackBox(interactions, 0, {
             failFast: true,
             variables
         });
@@ -169,7 +169,7 @@ describe('API-v1 state-write recipe evidence', () => {
         for (const step of terminalSteps) {
             expect(report.resultsByName[String(step.name)], String(step.name)).toHaveLength(1);
         }
-        const failed = await executeBlackBox(interactions, 0, {
+        const failed = await runBlackBox(interactions, 0, {
             failFast: true,
             variables: {
                 ...variables,
@@ -321,7 +321,7 @@ describe('API-v1 state-write recipe evidence', () => {
             intermediateMutationIntents: []
         };
         const collector = vi.fn(async () => observed);
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [{
                 SET: {
                     request: {

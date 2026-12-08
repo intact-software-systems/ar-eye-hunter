@@ -9,7 +9,7 @@ import {
 
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { toExecutableInteractions } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
-import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 import { readApiV1Recipe } from './api-v1-recipe-test-fixture.ts';
@@ -81,7 +81,7 @@ afterEach(() => vi.useRealTimers());
 describe('API-v1 presence lease lifecycle recipe', () => {
     it('observes the exact short lease after an Alice-only committed response before planning', async () => {
         const http = createInitialLeaseHttpPort();
-        const pending = executeInitialLeaseSequence(http.fetch);
+        const pending = runInitialLeaseSequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -94,7 +94,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
         'fails the initial prerequisite for %s without renewing the 5000 ms lease',
         async (invalid) => {
             const http = createInitialLeaseHttpPort(invalid);
-            const pending = executeInitialLeaseSequence(http.fetch);
+            const pending = runInitialLeaseSequence(http.fetch);
             await vi.runAllTimersAsync();
             const report = await pending;
 
@@ -109,7 +109,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
 
     it('caps observation by the remaining absolute lease time after a slow accepted write', async () => {
         const http = createInitialLeaseHttpPort('absent Bob', 4800);
-        const pending = executeInitialLeaseSequence(http.fetch);
+        const pending = runInitialLeaseSequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -121,7 +121,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
 
     it('rejects an accepted short lease once its absolute expiry has already arrived', async () => {
         const http = createInitialLeaseHttpPort('', 5000);
-        const pending = executeInitialLeaseSequence(http.fetch);
+        const pending = runInitialLeaseSequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -132,7 +132,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
 
     it('cancels a hanging initial read at the remaining absolute expiry', async () => {
         const http = createInitialLeaseHttpPort('hanging read', 4800);
-        const pending = executeInitialLeaseSequence(http.fetch);
+        const pending = runInitialLeaseSequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -146,7 +146,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
         'fails final fresh-lease observation for %s without repeating the accepted write',
         async (invalidFreshLease) => {
             const http = createPresenceLeaseHttpPort([toPresenceSnapshot(3)], 0, invalidFreshLease);
-            const pending = executePostExpirySequence(http.fetch);
+            const pending = runPostExpirySequence(http.fetch);
             await vi.runAllTimersAsync();
             const report = await pending;
 
@@ -160,7 +160,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
 
     it('waits for canonical summary convergence after the expiry event becomes visible', async () => {
         const http = createPresenceLeaseHttpPort([toPresenceSnapshot(2), toPresenceSnapshot(3)], 0);
-        const pending = executePostExpirySequence(http.fetch);
+        const pending = runPostExpirySequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -201,7 +201,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
 
     it.each([3, 7])('accepts an already converged revision %i without guessing the next revision', async (revision) => {
         const http = createPresenceLeaseHttpPort([toPresenceSnapshot(revision)], 0);
-        const pending = executePostExpirySequence(http.fetch);
+        const pending = runPostExpirySequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -213,7 +213,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
 
     it('records bounded failure and blocks the fresh lease when canonical summary revision never advances', async () => {
         const http = createPresenceLeaseHttpPort([toPresenceSnapshot(2)], 0);
-        const pending = executePostExpirySequence(http.fetch);
+        const pending = runPostExpirySequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -235,7 +235,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
 
     it('waits for the named expiry before reading state and refreshes placeholders after a failed assertion', async () => {
         const http = createPresenceLeaseHttpPort([toPresenceSnapshot(2), toPresenceSnapshot(3)], 2);
-        const pending = executePostExpirySequence(http.fetch);
+        const pending = runPostExpirySequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -277,7 +277,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
         { name: 'member count', changed: { memberCount: 1 }, failure: 'theSweepAdvancedTheChangeToken' }
     ])('rejects an advanced revision with an invalid $name', async ({ changed, failure }) => {
         const http = createPresenceLeaseHttpPort([{ ...toPresenceSnapshot(3), ...changed }], 0);
-        const pending = executePostExpirySequence(http.fetch);
+        const pending = runPostExpirySequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -297,7 +297,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
 
     it('shares the original deadline between expiry visibility and canonical summary convergence', async () => {
         const http = createPresenceLeaseHttpPort([toPresenceSnapshot(2)], 46);
-        const pending = executePostExpirySequence(http.fetch);
+        const pending = runPostExpirySequence(http.fetch);
         await vi.runAllTimersAsync();
         const report = await pending;
 
@@ -309,7 +309,7 @@ describe('API-v1 presence lease lifecycle recipe', () => {
     });
 });
 
-function executePostExpirySequence(fetch: BlackBoxFetch): ReturnType<typeof executeBlackBox> {
+function runPostExpirySequence(fetch: BlackBoxFetch): ReturnType<typeof runBlackBox> {
     const recipe = readApiV1Recipe('tests/api-v1/api-v1-group-presence-lease-lifecycle.json');
     const steps = recipe.steps ?? [];
     const start = steps.findIndex((step) => step.name === 'theExpiredLeaseLeavesOnlyAliceWithAMonotonicChangeToken');
@@ -330,7 +330,7 @@ function executePostExpirySequence(fetch: BlackBoxFetch): ReturnType<typeof exec
             ...steps.slice(start)
         ]
     });
-    return executeBlackBox(interactions, 0, {
+    return runBlackBox(interactions, 0, {
         failFast: true,
         dependencies: { now: Date.now, createUuid: () => 'presence-lease-semantic', fetch }
     });
@@ -389,12 +389,12 @@ function createPresenceLeaseHttpPort(snapshots: readonly ApiJsonObject[], missin
     return { fetch, requests };
 }
 
-function executeInitialLeaseSequence(fetch: BlackBoxFetch): ReturnType<typeof executeBlackBox> {
+function runInitialLeaseSequence(fetch: BlackBoxFetch): ReturnType<typeof runBlackBox> {
     const recipe = readApiV1Recipe('tests/api-v1/api-v1-group-presence-lease-lifecycle.json');
     const steps = recipe.steps ?? [];
     const start = steps.findIndex(({ name }) => name === 'connectBobPresenceWithAShortLease');
     const end = steps.findIndex(({ name }) => name === 'planTheLayout');
-    return executeBlackBox(
+    return runBlackBox(
         toExecutableInteractions({
             ...recipe,
             variables: {

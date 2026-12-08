@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultExecutionDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { createRallarRemoteBrowserRtcProvider } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import { FakeRemoteBrowserControlServer, toJsonResponse } from './fake-remote-browser-control-server.ts';
 
 describe('rallar remote browser RTC provider', () => {
     it('is registered as a default black-box runner RTC provider', async () => {
-        const report = await executeBlackBox([]);
+        const report = await runBlackBox([]);
 
         expect(report.rtcProviderNames).toContain('rallar-remote-browser');
     });
@@ -25,7 +25,7 @@ describe('rallar remote browser RTC provider', () => {
             }
         };
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {
@@ -167,7 +167,7 @@ describe('rallar remote browser RTC provider', () => {
     it('waits for remote RTC diagnostics and health through generic expectations', async () => {
         const server = new FakeRemoteBrowserControlServer();
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {
@@ -278,7 +278,7 @@ describe('rallar remote browser RTC provider', () => {
             });
         };
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {
@@ -321,7 +321,7 @@ describe('rallar remote browser RTC provider', () => {
     it('auto-closes remote connections through the control server', async () => {
         const server = new FakeRemoteBrowserControlServer();
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {
@@ -367,7 +367,7 @@ describe('rallar remote browser RTC provider', () => {
         const server = new FakeRemoteBrowserControlServer();
         const unreadOptionRequests: string[] = [];
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     HTTP: {
@@ -399,7 +399,7 @@ describe('rallar remote browser RTC provider', () => {
         const server = new FakeRemoteBrowserControlServer();
         const unreadFetchRequests: string[] = [];
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     HTTP: {
@@ -450,7 +450,7 @@ describe('rallar remote browser RTC provider', () => {
         const server = new FakeRemoteBrowserControlServer();
         const providerInput = { fetch: server.fetch, runId: 'unread-provider-run', agentId: 'unread-provider-agent' };
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {
@@ -476,7 +476,7 @@ describe('rallar remote browser RTC provider', () => {
     it('routes remote HTTP interactions through the control server', async () => {
         const server = new FakeRemoteBrowserControlServer();
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     HTTP: {
@@ -542,7 +542,7 @@ describe('rallar remote browser RTC provider', () => {
     it('blocks remote HTTP destinations outside the configured allowlist', async () => {
         const server = new FakeRemoteBrowserControlServer();
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     HTTP: {
@@ -580,7 +580,7 @@ describe('rallar remote browser RTC provider', () => {
     it('blocks remote WebSocket sends above the configured payload limit', async () => {
         const server = new FakeRemoteBrowserControlServer();
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     WS: {
@@ -640,7 +640,7 @@ describe('rallar remote browser RTC provider', () => {
             }
         };
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     WS: {
@@ -723,7 +723,7 @@ describe('rallar remote browser RTC provider', () => {
     it('forwards CRDT wait commands through the control server', async () => {
         const server = new FakeRemoteBrowserControlServer();
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     CRDT: {

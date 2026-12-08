@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 function assertGroup(name: string, actual: ApiJsonValue, expected: ApiJsonValue): ApiJsonObject {
     return {
@@ -34,9 +34,9 @@ function parallelStep(input: {
     };
 }
 
-describe('executeBlackBox PARALLEL expect', () => {
+describe('runBlackBox PARALLEL expect', () => {
     it('passes a parallel step whose aggregate matches the expectation', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [parallelStep({
                 groups: [assertGroup('alpha', 1, 1), assertGroup('beta', 2, 2)],
                 expectFields: { body: { groupCount: 2, failure: 0, success: 2 } }
@@ -52,7 +52,7 @@ describe('executeBlackBox PARALLEL expect', () => {
     // compared it, so an expectation on a parallel step was a silent no-op and
     // a recipe could assert something plainly false and still pass.
     it('fails a parallel step whose aggregate contradicts the expectation', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [parallelStep({
                 groups: [assertGroup('alpha', 1, 1), assertGroup('beta', 2, 2)],
                 expectFields: { body: { groupCount: 99 } }
@@ -65,7 +65,7 @@ describe('executeBlackBox PARALLEL expect', () => {
     });
 
     it('supports comparators over the aggregate, so a bounded outcome is expressible', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [parallelStep({
                 groups: [assertGroup('alpha', 1, 1), assertGroup('beta', 2, 2)],
                 expectFields: { comparators: [{ path: 'success', lte: 2 }, { path: 'failure', equals: 0 }] }
@@ -78,7 +78,7 @@ describe('executeBlackBox PARALLEL expect', () => {
     });
 
     it('fails when a comparator over the aggregate does not hold', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [parallelStep({
                 groups: [assertGroup('alpha', 1, 1), assertGroup('beta', 2, 2)],
                 expectFields: { comparators: [{ path: 'success', lt: 1 }] }
@@ -91,7 +91,7 @@ describe('executeBlackBox PARALLEL expect', () => {
     });
 
     it('leaves a parallel step without an expectation unchanged', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [parallelStep({ groups: [assertGroup('alpha', 1, 1)] })],
             0,
             { failFast: true }
@@ -103,7 +103,7 @@ describe('executeBlackBox PARALLEL expect', () => {
     // A child failure must still fail the parent, and must not be masked by a
     // passing aggregate expectation.
     it('keeps a failing child failing even when the expectation holds', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [parallelStep({
                 groups: [assertGroup('alpha', 1, 2)],
                 expectFields: { body: { groupCount: 1 } }
@@ -116,12 +116,12 @@ describe('executeBlackBox PARALLEL expect', () => {
     });
 });
 
-describe('executeBlackBox PARALLEL barrier', () => {
+describe('runBlackBox PARALLEL barrier', () => {
     // Without a barrier the pool starts workers as slots free, so the first
     // group can finish before the last one starts — a recipe claiming to test
     // contention would be asserting a timing coincidence.
     it('reports the barrier on the aggregate and runs every group', async () => {
-        const report: any = await executeBlackBox(
+        const report: any = await runBlackBox(
             [{
                 PARALLEL: {
                     request: {
@@ -143,7 +143,7 @@ describe('executeBlackBox PARALLEL barrier', () => {
     });
 
     it('overrides a narrower concurrency rather than deadlocking against it', async () => {
-        const report: any = await executeBlackBox(
+        const report: any = await runBlackBox(
             [{
                 PARALLEL: {
                     request: {

@@ -25,7 +25,7 @@ import { computeBlackBoxRunnerEnvRequirements } from '../../shared-test/black-bo
 import type { ScenarioRecipe } from '../../shared-test/black-box-runner/recipes/read-scenario-recipe-includes.ts';
 import { toExecutableInteractions } from '../../shared-test/black-box-runner/recipes/to-executable-interactions.ts';
 import { toRallarRemoteBrowserCommandId } from '../../shared-test/black-box-runner/remote-browser/remote-browser-commands.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import { FakeRemoteBrowserControlServer } from './fake-remote-browser-control-server.ts';
 
 const REMOTE_HTTP_STEP = { provider: 'rallar-remote-browser', path: 'https://api.example.test/widgets', method: 'GET' };
@@ -76,7 +76,7 @@ async function runRemoteHttpStep(request: ApiJsonObject) {
         controlRequests.push({ url: String(input), authorization: new Headers(init?.headers).get('Authorization') });
         return server.fetch(input, init);
     };
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [{ HTTP: { request: { ...REMOTE_HTTP_STEP, ...request }, response: {} }, remoteStep: {} }],
         0,
         { dependencies: { ...createDefaultExecutionDependencies(), fetch } }
@@ -90,7 +90,7 @@ async function runExampleConnect(exampleFile: string) {
     const connectAlice = toExecutableInteractions({ ...recipe, variables })
         .filter((interaction) => 'connectAlice' in interaction);
     const server = new FakeRemoteBrowserControlServer();
-    const report = await executeBlackBox(connectAlice, 0, {
+    const report = await runBlackBox(connectAlice, 0, {
         dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
     });
     return report.resultsByName.connectAlice[0];

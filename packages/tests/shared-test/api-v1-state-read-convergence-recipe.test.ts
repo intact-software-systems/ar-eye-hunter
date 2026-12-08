@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { toExecutableInteractions } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
-import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 
 import { readApiV1Recipe } from './api-v1-recipe-test-fixture.ts';
 
@@ -43,7 +43,7 @@ describe('API-v1 state-read convergence recipe', () => {
         { name: 'both causal components advance', observation: { ...EQUAL_FLOORS, groupRevision: 4, presenceRevision: 6 } }
     ])('accepts $name while proving body and canonical headers agree', async ({ observation }) => {
         const http = createStateReadHttpPort(observation);
-        const report = await executeStateReadRecipe(http.fetch);
+        const report = await runStateReadRecipe(http.fetch);
 
         expect(report.summary.failure).toBe(0);
         expect(report.resultsByName.assertReadConvergenceEvidence[0].status).toBe('SUCCESS');
@@ -85,7 +85,7 @@ describe('API-v1 state-read convergence recipe', () => {
         { name: 'newer group but older presence', observation: { ...EQUAL_FLOORS, groupRevision: 4, presenceRevision: 4 } },
         { name: 'older group but newer presence', observation: { ...EQUAL_FLOORS, groupRevision: 2, presenceRevision: 6 } }
     ])('refuses $name', async ({ observation }) => {
-        const report = await executeStateReadRecipe(createStateReadHttpPort(observation).fetch);
+        const report = await runStateReadRecipe(createStateReadHttpPort(observation).fetch);
         expect(report.summary.failure).toBeGreaterThan(0);
     });
 
@@ -107,14 +107,14 @@ describe('API-v1 state-read convergence recipe', () => {
         'partial floor accepted',
         'wrong partial code'
     ])('refuses %s', async (invalid) => {
-        const report = await executeStateReadRecipe(createStateReadHttpPort({ ...EQUAL_FLOORS, invalid }).fetch);
+        const report = await runStateReadRecipe(createStateReadHttpPort({ ...EQUAL_FLOORS, invalid }).fetch);
         expect(report.summary.failure).toBeGreaterThan(0);
     });
 });
 
-function executeStateReadRecipe(fetch: BlackBoxFetch): ReturnType<typeof executeBlackBox> {
+function runStateReadRecipe(fetch: BlackBoxFetch): ReturnType<typeof runBlackBox> {
     const recipe = readApiV1Recipe('tests/api-v1/api-v1-state-read-convergence.json');
-    return executeBlackBox(
+    return runBlackBox(
         toExecutableInteractions({
             ...recipe,
             variables: {

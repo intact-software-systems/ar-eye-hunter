@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 const FAULTS_URL = 'http://127.0.0.1:49152';
 
@@ -48,7 +48,7 @@ describe('a recipe\'s server steps', () => {
     it('posts the fault to the run\'s endpoint and restores the servers when the recipe ends', async () => {
         const endpoint = createEndpoint(applied);
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [toServerStep('crashSecondary', { action: 'stop', target: 'secondary', mode: 'crash' }, 1)],
             0,
             { dependencies: endpoint.dependencies, environment: { RALLAR_BB_SERVER_FAULTS_URL: FAULTS_URL } }
@@ -69,7 +69,7 @@ describe('a recipe\'s server steps', () => {
     it('asks for no restore when the recipe restored its servers itself', async () => {
         const endpoint = createEndpoint(applied);
 
-        await executeBlackBox(
+        await runBlackBox(
             [
                 toServerStep('suspendTertiary', { action: 'suspend', target: 'tertiary' }, 1),
                 toServerStep('restoreAll', { action: 'restore' }, 2)
@@ -94,7 +94,7 @@ describe('a recipe\'s server steps', () => {
             return restores === 1 ? Response.json({ outcome: 'invalid', issue: 'busy' }, { status: 400 }) : applied(body);
         });
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 toServerStep('suspendTertiary', { action: 'suspend', target: 'tertiary' }, 1),
                 toServerStep('restoreAll', { action: 'restore' }, 2)
@@ -118,7 +118,7 @@ describe('a recipe\'s server steps', () => {
     it('fails the step, without a request, in a run that manages no API servers', async () => {
         const endpoint = createEndpoint(applied);
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [toServerStep('crashPrimary', { action: 'stop', target: 'primary', mode: 'crash' }, 1)],
             0,
             { dependencies: endpoint.dependencies, environment: {}, failFast: false }
@@ -138,7 +138,7 @@ describe('a recipe\'s server steps', () => {
                 : Response.json({ outcome: 'refused', refusal: 'not-suspended' }, { status: 409 })
         );
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [toServerStep('resumePrimary', { action: 'resume', target: 'primary' }, 1)],
             0,
             {
@@ -158,7 +158,7 @@ describe('a recipe\'s server steps', () => {
     it('fails a step whose fault the vocabulary lacks, without a request', async () => {
         const endpoint = createEndpoint(applied);
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [toServerStep('rebootPrimary', { action: 'reboot', target: 'primary' }, 1)],
             0,
             {
@@ -176,7 +176,7 @@ describe('a recipe\'s server steps', () => {
     it('posts nothing in a dry run', async () => {
         const endpoint = createEndpoint(applied);
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [toServerStep('crashSecondary', { action: 'stop', target: 'secondary', mode: 'crash' }, 1)],
             0,
             {
@@ -195,7 +195,7 @@ describe('a recipe\'s server steps', () => {
             body.action === 'restore' ? Response.json({ outcome: 'invalid', issue: 'gone' }, { status: 400 }) : applied(body)
         );
 
-        await expect(executeBlackBox(
+        await expect(runBlackBox(
             [toServerStep('crashSecondary', { action: 'stop', target: 'secondary', mode: 'crash' }, 1)],
             0,
             { dependencies: endpoint.dependencies, environment: { RALLAR_BB_SERVER_FAULTS_URL: FAULTS_URL } }

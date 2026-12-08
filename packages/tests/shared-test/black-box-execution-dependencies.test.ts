@@ -20,7 +20,7 @@ import {
     waitForRtcMessageAbsence,
     waitForRtcMessageCount
 } from '../../shared-test/black-box-runner/rtc/rtc-wait-expectations.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import { waitForWsMessageCount } from '../../shared-test/black-box-runner/ws/wait-for-ws-message-count.ts';
 import { waitForWsMessage, waitForWsMessageAbsence } from '../../shared-test/black-box-runner/ws/ws-wait-expectations.ts';
 
@@ -37,7 +37,7 @@ describe('black-box execution dependencies', () => {
     });
 
     it('uses the execution clock for report timestamps and the ID source for correlation', async () => {
-        const report = await executeBlackBox([{ SET: { request: { output: 'value', value: 1 }, response: {} }, setValue: {} }], 0, {
+        const report = await runBlackBox([{ SET: { request: { output: 'value', value: 1 }, response: {} }, setValue: {} }], 0, {
             dependencies: { ...createDefaultExecutionDependencies(), now: () => 1234, createUuid: () => 'owned-id' }
         });
         expect(report.resultsList[0]).toMatchObject({ startedAtEpochMs: 1234, endedAtEpochMs: 1234 });
@@ -46,7 +46,7 @@ describe('black-box execution dependencies', () => {
 
     it('sends an HTTP step through the fetch port of its execution dependencies', async () => {
         const requests: string[] = [];
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [{
                 HTTP: { request: { method: 'GET', path: 'http://runner.invalid/status' }, response: { statusCode: 200 } },
                 readStatus: {}
@@ -82,7 +82,7 @@ describe('black-box execution dependencies', () => {
         const result = await withPollUntil({
             request: { poll: { maxAttempts: 2, stableForMs: 10, backoffMs: 0 } },
             now: () => now,
-            execute: async () => {
+            attempt: async () => {
                 now += 10;
                 return { status: 'SUCCESS' };
             }

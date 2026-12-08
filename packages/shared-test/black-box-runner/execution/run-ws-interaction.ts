@@ -3,12 +3,12 @@ import {
     isRemoteWsInteraction,
     runRemoteWsInteraction
 } from './remote-browser-websocket-interaction.ts';
-import { executeLocalWsInteraction } from './run-local-ws-interaction.ts';
+import { runLocalWsInteraction } from './run-local-ws-interaction.ts';
 
 export { rememberWsCloseEvent };
 
-export function executeWsInteraction(interaction: any, config: any, context: any): Promise<any> {
+export function runWsInteraction(interaction: any, config: any, context: any): Promise<any> {
     return isRemoteWsInteraction(interaction, context)
         ? runRemoteWsInteraction(interaction, config, context)
-        : executeLocalWsInteraction(interaction, config, context);
+        : runLocalWsInteraction(interaction, config, context);
 }

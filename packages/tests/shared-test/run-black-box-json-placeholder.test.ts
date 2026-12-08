@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
-describe('executeBlackBox JSON string placeholders', () => {
+describe('runBlackBox JSON string placeholders', () => {
     it('preserves a resolved serialized JSON object', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     SET: {

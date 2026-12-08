@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
+import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 async function startHttpServer(
     handler: (request: IncomingMessage, response: ServerResponse) => void
@@ -86,7 +86,7 @@ function pollUntilStep(input: {
     };
 }
 
-describe('executeBlackBox http poll-until', () => {
+describe('runBlackBox http poll-until', () => {
     it('repeats the request until its expect passes', async () => {
         let calls = 0;
         const server = await tryStartHttpServer((_request, response) => {
@@ -102,7 +102,7 @@ describe('executeBlackBox http poll-until', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [pollUntilStep({
                     path: `${server.url}/state`,
                     poll: { maxAttempts: 10, maxDurationMs: 5000, backoffMs: 10, backoffMultiplier: 1 },
@@ -136,7 +136,7 @@ describe('executeBlackBox http poll-until', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [pollUntilStep({
                     path: `${server.url}/state`,
                     poll: { maxAttempts: 4, maxDurationMs: 5000, backoffMs: 5, backoffMultiplier: 1 },
@@ -170,7 +170,7 @@ describe('executeBlackBox http poll-until', () => {
         }
 
         try {
-            const report = await executeBlackBox(
+            const report = await runBlackBox(
                 [pollUntilStep({
                     path: `${server.url}/state`,
                     poll: { maxAttempts: 100, maxDurationMs: 150, backoffMs: 60, backoffMultiplier: 2 },
@@ -194,7 +194,7 @@ describe('executeBlackBox http poll-until', () => {
     });
 
     it('keeps polling across connection failures and marks the step non-blocking when asked', async () => {
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 pollUntilStep({
                     path: 'http://127.0.0.1:1/unreachable',
