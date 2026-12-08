@@ -14,6 +14,7 @@ import {
     installQueueBoxPubSubBridge,
     type CreateQueueBoxPubSubOutboxPublisherOptions,
     type InstallQueueBoxPubSubBridgeOptions,
+    type QueueBoxPubSubOutboxPublisher,
     type QueueBoxPubSubWsService
 } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';

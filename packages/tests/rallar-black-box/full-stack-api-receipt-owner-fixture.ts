@@ -217,6 +217,8 @@ class ReceiptOwnerFixture {
     private createServer(publisher: QueueBoxPubSubOutboxPublisher | undefined): WsQueueBoxServerService {
         return new WsQueueBoxServerService({
             clusterPublisher: publisher?.publish,
+            keepsVolatileMessageInMemory: undefined,
+            dequeueTiming: undefined,
             creationNow: Temporal.Now.instant,
             name: 'server',
             socket: this.socket,

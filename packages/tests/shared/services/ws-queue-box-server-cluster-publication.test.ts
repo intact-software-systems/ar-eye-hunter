@@ -8,6 +8,7 @@ import {
 
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { toALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
@@ -97,7 +98,7 @@ describe('WS server cluster publication', () => {
         const localDelivery = {} as WsQueueBoxServerClusterPublication.LocalDelivery;
 
         const result = await publication.writePreparedMessage(
-            { kind: 'cluster-receipt', message: receipt },
+            { kind: 'cluster-receipt', message: toALOutboundTransportMessage(receipt) },
             {
                 canonicalMessage: receipt,
                 deferReceiptObservation: deferObservation,
