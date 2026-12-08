@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 
+import { isJsonObject, type JsonObject, type JsonValue } from './director-frame-capture.ts';
+
 /** What the saturator sent from the director's page between its start and its stop. */
 export interface DirectorSaturatorReport {
     readonly sendsPerSecond: number;
@@ -25,7 +27,8 @@ interface SaturatorState {
 
 type SaturatorWindow = Window & { __directorSaturator?: SaturatorState; };
 
-// Runs in the page: the init script carries its source, so it may use only its argument and the page's globals.
+// Runs in the page: the init script carries its source, so it may use only its argument, the page's globals and
+// `isJsonObject`, which the init script defines beside it.
 /**
  * Keeps the last director heartbeat the app wrote on a WebSocket, and once started, writes copies of it on that
  * socket at the configured rate: each a new best-effort room message of the saturator's own type on the director's
@@ -49,44 +52,81 @@ function installDirectorSaturator(config: SaturatorConfig): void {
     };
 
     function toCopy(text: string, nowEpochMs: number): string | undefined {
-        const frame = JSON.parse(text);
-        const visit = (value: unknown, depth: number): boolean => {
-            if (depth > 12 || typeof value !== 'object' || value === null) {
-                return false;
-            }
-            const message = value as {
-                id?: { msgId?: unknown; ts?: number; };
-                payload?: { typeId?: unknown; };
-                constraints?: { expiresAtMs?: number; };
-                proof?: unknown;
-            };
-            const typeId = message.payload?.typeId;
-            if (
-                typeof typeId === 'string' && typeId.startsWith(config.heartbeatTypePrefix) &&
-                typeof message.id?.msgId === 'string'
-            ) {
-                const sentAtEpochMs = message.id.ts ?? nowEpochMs;
-                message.id = { ...message.id, msgId: crypto.randomUUID(), ts: nowEpochMs };
-                message.payload = { ...message.payload, typeId: config.typeId };
-                if (message.constraints?.expiresAtMs !== undefined) {
-                    message.constraints = {
-                        ...message.constraints,
-                        expiresAtMs: message.constraints.expiresAtMs + nowEpochMs - sentAtEpochMs
-                    };
-                }
-                delete message.proof;
-                return true;
-            }
-            return Object.values(value).some((child) => visit(child, depth + 1));
-        };
-        return visit(frame, 0) ? JSON.stringify(frame) : undefined;
+        let frame: JsonValue;
+        try {
+            frame = JSON.parse(text);
+        }
+        catch {
+            return undefined;
+        }
+        const copied = toCopiedValue(frame, 0, nowEpochMs);
+        return copied === undefined ? undefined : JSON.stringify(copied);
     }
 
+    /** The value with its first heartbeat replaced by a saturator copy, or undefined when it holds none. */
+    function toCopiedValue(value: JsonValue, depth: number, nowEpochMs: number): JsonValue | undefined {
+        if (depth > 12) {
+            return undefined;
+        }
+        if (isJsonObject(value)) {
+            const message = toSaturatorMessage(value, nowEpochMs);
+            if (message !== undefined) {
+                return message;
+            }
+            for (const [key, child] of Object.entries(value)) {
+                const copied = toCopiedValue(child, depth + 1, nowEpochMs);
+                if (copied !== undefined) {
+                    return { ...value, [key]: copied };
+                }
+            }
+            return undefined;
+        }
+        if (Array.isArray(value)) {
+            const children: readonly JsonValue[] = value;
+            for (const [index, child] of children.entries()) {
+                const copied = toCopiedValue(child, depth + 1, nowEpochMs);
+                if (copied !== undefined) {
+                    return children.map((other, at) => at === index ? copied : other);
+                }
+            }
+        }
+        return undefined;
+    }
+
+    function toSaturatorMessage(message: JsonObject, nowEpochMs: number): JsonObject | undefined {
+        const id = message['id'];
+        const payload = message['payload'];
+        if (!isJsonObject(id) || !isJsonObject(payload) || typeof id['msgId'] !== 'string') {
+            return undefined;
+        }
+        const typeId = payload['typeId'];
+        if (typeof typeId !== 'string' || !typeId.startsWith(config.heartbeatTypePrefix)) {
+            return undefined;
+        }
+        const sentAt = id['ts'];
+        const constraints = message['constraints'];
+        const expiresAt = isJsonObject(constraints) ? constraints['expiresAtMs'] : undefined;
+        const unsigned = Object.fromEntries(Object.entries(message).filter(([key]) => key !== 'proof'));
+        return {
+            ...unsigned,
+            id: { ...id, msgId: crypto.randomUUID(), ts: nowEpochMs },
+            payload: { ...payload, typeId: config.typeId },
+            ...(isJsonObject(constraints) && typeof expiresAt === 'number' && typeof sentAt === 'number'
+                ? { constraints: { ...constraints, expiresAtMs: expiresAt + nowEpochMs - sentAt } }
+                : {})
+        };
+    }
+
+    /** Paces from the first heartbeat the page sends after the start, so a wait for it leaves no debt to burst. */
     function start(): void {
-        const startedAtEpochMs = Date.now();
+        let pacedFromEpochMs: number | undefined;
         timer = setInterval(() => {
-            const due = Math.floor((Date.now() - startedAtEpochMs) * config.sendsPerSecond / 1_000);
-            while (template !== undefined && template.socket.readyState === WebSocket.OPEN && state.sent < due) {
+            if (template === undefined || template.socket.readyState !== WebSocket.OPEN) {
+                return;
+            }
+            pacedFromEpochMs ??= Date.now();
+            const due = Math.floor((Date.now() - pacedFromEpochMs) * config.sendsPerSecond / 1_000) + 1;
+            while (state.sent < due) {
                 const now = Date.now();
                 const copy = toCopy(template.text, now);
                 if (copy === undefined) {
@@ -115,7 +155,10 @@ export function prepareDirectorSaturator(page: Page, topicId: string, sendsPerSe
         sendsPerSecond
     };
     const installed = page.addInitScript({
-        content: `(${installDirectorSaturator.toString()})(${JSON.stringify(config)});`
+        content: [
+            isJsonObject.toString(),
+            `(${installDirectorSaturator.toString()})(${JSON.stringify(config)});`
+        ].join(';\n')
     });
     return {
         start: async (): Promise<void> => {
