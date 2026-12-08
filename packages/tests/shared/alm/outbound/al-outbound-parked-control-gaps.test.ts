@@ -10,6 +10,7 @@ import {
 import { createTestALOutboundControlAdmission } from '@shared-test/shared/create-test-al-outbound-work-port.ts';
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { ALAdmissionBackendConflictError } from '@shared/alm/ALAdmissionBackendConflictError.ts';
@@ -277,7 +278,7 @@ interface ParkedGapNackReplay {
 }
 
 /**
- * A room broadcast sent to `frozen-session`, whose gap NACK passes the room's repair authority and then loses every
+ * Two ordered room snapshots sent to `frozen-session`, whose gap NACK for the first passes the room's repair authority and then loses every
  * in-call commit; when `revokes`, the requester's authority is revoked as they are lost, so only the replay runs after.
  */
 async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Promise<ParkedGapNackReplay> {
@@ -297,16 +298,10 @@ async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Prom
         },
         sendPreparedMessage: async () => ({ status: 'sent', submissionAttempted: true })
     });
-    const message = newALBroadcastMessage({
-        createdAtEpochMs: Date.now(),
-        senderId: 'self',
-        route: { topicId: 'raw-snapshot', resourceId: 'room', contextId: 'parked-control-gaps' },
-        scope: 'room',
-        typeId: 'snapshot.v1',
-        resource: {},
-        options: { ttlMs: 30_000, groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' } }
-    });
+    const message = createOrderedRoomSnapshot(1);
+    const revealing = createOrderedRoomSnapshot(2);
     expect((await runtime.enqueueIfAbsent(message)).verdict).toMatchObject({ kind: 'admitted' });
+    expect((await runtime.enqueueIfAbsent(revealing)).verdict).toMatchObject({ kind: 'admitted' });
     await runOutboundWorkTask(runtime);
 
     const write = vi.spyOn(stores.backend, 'write');
@@ -319,10 +314,13 @@ async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Prom
     const nack = newALNackControlMessage(
         { v: 4, msgId: 'nack', senderId: 'frozen-session', ts: 1, traceId: 'trace-parked-control-gaps' },
         toTestALNackPayload({
-            msgId: message.id.msgId,
+            msgId: revealing.id.msgId,
             fromPeerId: 'frozen-session',
             toPeerId: 'self',
             reason: 'gap',
+            orderingKey: toALOrderingTrackKey(revealing),
+            expectedSeq: 1,
+            missingRanges: [{ from: 1, to: 1 }],
             observedAtEpochMs: 1
         })
     );
@@ -336,6 +334,20 @@ async function replayParkedGapNack(input: Readonly<{ revokes: boolean; }>): Prom
         replayRuns: admissions.map((event) => event.admission === 'direct' ? { admission: 'direct' } : { admission: event.admission, run: event.run }),
         waitingRows: await readWaitingAdmitControlRows(stores)
     };
+}
+
+/** A room snapshot on one ordered track, at `seq`. */
+function createOrderedRoomSnapshot(seq: number): ALMessage {
+    const message = newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'self',
+        route: { topicId: 'raw-snapshot', resourceId: `room-${seq}`, contextId: 'parked-control-gaps' },
+        scope: 'room',
+        typeId: 'snapshot.v1',
+        resource: {},
+        options: { ttlMs: 30_000, groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' } }
+    });
+    return { ...message, ordering: { orderingKey: 'snapshot', epoch: 0, seq } };
 }
 
 async function readWaitingAdmitControlRows(stores: ReturnType<typeof createDefaultOutboundTestStores>): Promise<readonly string[]> {
