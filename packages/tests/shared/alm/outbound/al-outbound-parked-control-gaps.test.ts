@@ -129,11 +129,11 @@ describe('a parked repair-authority control replayed after its authority is revo
         expect(waitingRows).toEqual([]);
     });
 
-    it('commits a replay on its last in-call attempt under the one repair authority its queue delivery read, though revoked during its lost commits', async () => {
+    it('commits a replay on its last in-call attempt under the one repair authority its run read, though revoked during its lost commits', async () => {
         const { outcomes, repairPlans, waitingRows } = await replayParkedGapNack({ revokes: 'during-replay' });
 
         expect(outcomes).toEqual(['pending-control', 'committed']);
-        // One read for the arrival, one for the replay's queue delivery: its later attempts ask no authority again.
+        // One read for the arrival, one for the replay's run: that run's later attempts ask no authority again.
         expect(repairPlans).toEqual(['authorized', 'authorized']);
         expect(waitingRows).toEqual([]);
     });

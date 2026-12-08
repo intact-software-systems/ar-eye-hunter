@@ -525,7 +525,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         {
           "id": "alm-inbound-admission/in-call-retries",
           "rule": "AppInbox owns the transaction and retry boundary through QueueBox redelivery, not through a loop around the handler. One queue delivery performs one mutation attempt.",
-          "departure": "A write that is lost reads, decides and writes again at once, in the same call, at most three attempts and no wait, at four sites that share one loop: a data frame's admission on arrival, a retained admission's replay, an ordered message's release and its completion, the last three each inside one queue delivery. Once the third write is lost, an arrival goes to its parked-work row, which the work queue replays, and a replay, a release or a completion hands its work back to the queue as retry.",
+          "departure": "A write that is lost reads, decides and writes again at once, in the same call, at most three attempts and no wait, at four sites that share one loop: a data frame's admission on arrival, a retained admission's replay, an ordered message's release and its completion, the last three each inside one queue delivery. A completion also runs nested inside a release attempt when the message's plan hands the application nothing, and that attempt ends the release's loop, so one release call can lose up to two release writes and then make up to three completion writes. Once the third write is lost, an arrival goes to its parked-work row, which the work queue replays, and a replay, a release or a completion hands its work back to the queue as retry.",
           "code": [
             "packages/shared/alm/inbound/admission/retry-al-inbound-lost-write.ts#retryALInboundLostWrite",
             "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore",
@@ -608,7 +608,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         {
           "id": "alm-inbound-admission/one-authorization-per-call",
           "rule": "A conflict exits that attempt; queue redelivery starts again from `read`, then recomputes and revalidates authorization, policy, capacity, lifecycle, invariants, and the complete candidate.",
-          "departure": "An arrival is authorized once, at the socket, and its in-call attempts, up to three, reuse that authorization without checking it again. The other in-call loops are not part of this departure: a retained admission's replay, which outlives the call, asks its authority again at every attempt; an ordered message's release re-reads its stored message at every attempt and checks it again against its stored WS client scope and its publication proof; a completion runs after the application was handed the message and checks no authorization.",
+          "departure": "An arrival is authorized once, at the socket, and its in-call attempts, up to three, reuse that authorization without checking it again. The other in-call loops are not part of this departure: a retained admission's replay, which outlives the call, asks its authority again at every attempt; an ordered message's release re-reads its stored message at every attempt and checks it again against its stored WS client scope and its publication proof; a completion checks no authorization, whether it runs after the application was handed the message or, for a message whose plan hands the application nothing, nested inside a release attempt, where its own up to three attempts run within that attempt.",
           "code": [
             "packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts#WsQueueBoxServerSocketIngress.admitAuthorizedMessage",
             "packages/shared/alm/inbound/lane/al-inbound-store-lane.ts#ALInboundStoreLane.admitDataInStore",
@@ -617,7 +617,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
           ],
           "evidence": [
             "Question 7 of plans/active/app-inbox-direct-writes-review.md, and \"One authorization per arrival\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md.",
-            "The sites that re-authorize: ALInboundMessageAdmission.replayOnce reads the pending admission's authority at the start of every attempt, and ALInboundOrderedDelivery.planRelease, which every release attempt runs, refuses a stored message its stored WS client scope does not authorize."
+            "The sites that re-authorize: ALInboundMessageAdmission.replayOnce reads the pending admission's authority at the start of every attempt, and ALInboundOrderedDelivery.planRelease, which every release attempt runs, refuses a stored message its stored WS client scope does not authorize and verifies its publication proof again; the publication-proof pin shows the second attempt checking again."
           ],
           "tests": [
             {
@@ -627,6 +627,10 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             {
               "path": "packages/tests/shared/alm/inbound/al-inbound-lost-admission-write.test.ts",
               "name": "a replay whose authority rejects the message after its first lost write answers the rejection"
+            },
+            {
+              "path": "packages/tests/shared/alm/inbound/al-inbound-ordered-delivery.test.ts",
+              "name": "verifies the held message's publication proof again at every attempt, refusing a release whose proof fails after its first lost write"
             }
           ],
           "answer": "One check per call (Recommended)",
@@ -880,18 +884,21 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         {
           "id": "alm-outbound-admission/in-call-retries",
           "rule": "AppInbox owns the transaction and retry boundary through QueueBox redelivery, not through a loop around the handler. One queue delivery performs one mutation attempt.",
-          "departure": "A dispatch commit that loses a fence reads, decides and writes again in the same call, three attempts in all, the first retry at once and the last after about 10 ms; past the bound the request is retained as a pending admission. Three control admissions do the same, three attempts with no wait, before they park: a peer control's, a server receipt's and an ordering report's, each on arrival and again in the replay of its parked row, which runs inside one queue delivery.",
+          "departure": "A dispatch commit that loses a fence reads, decides and writes again in the same call, three attempts in all, the first retry at once and the last after about 10 ms; past the bound the request is retained as a pending admission. Three control admissions do the same, three attempts with no wait, before they park: a peer control's, a server receipt's and an ordering report's, each on arrival and again in each run of the replay of its parked row. A control that parks on arrival has its row expedited: the running batch claims it ahead of its remaining claims, and while a run answers retry the work loop runs the same claim again, without releasing it, up to three runs in all. One claim of a parked control can therefore make up to three runs of three commit attempts, nine in all, before its retry is released to the queue.",
           "code": [
             "packages/shared/alm/outbound/al-outbound-dispatch-admission.ts#AL_OUTBOUND_COMMIT_CONFLICT_RETRY",
             "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#AL_OUTBOUND_COMMIT_ATTEMPTS",
             "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.admit",
             "packages/shared/alm/outbound/control/al-outbound-receipt-admission.ts#ALOutboundReceiptAdmission.admitReceipt",
-            "packages/shared/alm/outbound/server-control/al-outbound-ordering-report-admission.ts#ALOutboundOrderingReportAdmission.admitReport"
+            "packages/shared/alm/outbound/server-control/al-outbound-ordering-report-admission.ts#ALOutboundOrderingReportAdmission.admitReport",
+            "packages/shared/alm/outbound/lane/al-outbound-store-lane.ts#ALOutboundStoreLane.expeditePendingControl",
+            "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.rerunsExpedited"
           ],
           "evidence": [
             "Question 4 of plans/active/app-inbox-direct-writes-review.md, and \"In-call retries\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md.",
             "The question that created this ledger, which the maintainer asked with the answer: \"Should we keep a ledger of these algorithmic outliers? Brainstorm for me\" (section 8 of plans/active/alm-v1-production-readiness.md).",
-            "The three control loops share AL_OUTBOUND_COMMIT_ATTEMPTS: the server receipt's came with #869, the peer control's with R1b (#1003), ruled on 2026-11-29 \"F1 and F2 (Recommended)\", and the ordering report's with #1030."
+            "The three control loops share AL_OUTBOUND_COMMIT_ATTEMPTS: the server receipt's came with #869, the peer control's with R1b (#1003), ruled on 2026-11-29 \"F1 and F2 (Recommended)\", and the ordering report's with #1030.",
+            "The expedited re-runs came with #869, beside the receipt's loop, and reuse AL_OUTBOUND_COMMIT_ATTEMPTS as their run bound. They are inside question 4: the rule asks one mutation attempt per queue delivery, and a re-run of an unreleased claim is a further attempt within one delivery, as an in-call attempt is. The doc comment of expeditePendingControl gives the reason: the claims a parked control lost to are the running batch's own, and a page of them can outlast the deadline the control answers."
           ],
           "tests": [
             {
@@ -928,12 +935,20 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             },
             {
               "path": "packages/tests/shared/alm/outbound/al-outbound-parked-control-gaps.test.ts",
-              "name": "commits a replay on its last in-call attempt under the one repair authority its queue delivery read, though revoked during its lost commits"
+              "name": "commits a replay on its last in-call attempt under the one repair authority its run read, though revoked during its lost commits"
+            },
+            {
+              "path": "packages/tests/shared/alm/work/al-work-loop-expedite.test.ts",
+              "name": "gives an expedited row that keeps answering retry its runs, then leaves its retry to the batch release"
+            },
+            {
+              "path": "packages/tests/shared/alm/outbound-ack-conflict-replay.test.ts",
+              "name": "reads a parked $path that lost $lostCommits commits as $state when the claim queued behind the in-flight one starts"
             }
           ],
           "answer": "Option 1",
           "answeredOn": "2026-11-29",
-          "endTrigger": "The loop is removed, so that a lost write goes straight to its parked-work row; a fourth attempt in one call, or a wait longer than the bound, is a new departure and needs the maintainer's ruling first.",
+          "endTrigger": "The loop is removed, so that a lost write goes straight to its parked-work row; a fourth attempt in one call, a fourth run of an expedited claim, or a wait longer than the bound, is a new departure and needs the maintainer's ruling first.",
           "precedent": "not a precedent"
         },
         {
@@ -963,14 +978,15 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
         {
           "id": "alm-outbound-admission/one-authorization-per-call",
           "rule": "A conflict exits that attempt; queue redelivery starts again from `read`, then recomputes and revalidates authorization, policy, capacity, lifecycle, invariants, and the complete candidate.",
-          "departure": "A peer control is checked once per call, on arrival and again in each queue delivery that replays its parked row: a repair-authority control's repair authority is read once, before its in-call attempts, and its recipient proof once, and its up to three attempts reuse both without checking them again, so a replay commits under the authority its queue delivery read though that authority ends during its lost commits. The next queue delivery reads both again. A send's dispatch is planned once per enqueue, its plan naming its admitted audience or its drop, and its in-call commit attempts reuse that plan without planning again. A server receipt and an ordering report are admitted as trusted-server controls, which carry no authorization to read again.",
+          "departure": "A peer control is checked once per run, on arrival and again in each run of the replay of its parked row, an expedited claim's re-runs each counting as a run: a repair-authority control's repair authority is read once, before its in-call attempts, and its recipient proof once, and its up to three attempts reuse both without checking them again, so a run commits under the authority it read though that authority ends during its lost commits. The next run reads both again. A send's dispatch is planned once per enqueue, its plan naming its admitted audience or its drop, and its in-call commit attempts reuse that plan without planning again, unless an attempt's read finds a stored or canonical row, which it plans again under that row's captured policy, or the first plan threw, in which case every attempt plans afresh. A server receipt and an ordering report are admitted as trusted-server controls, which carry no authorization to read again.",
           "code": [
             "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.readRecipientProof",
             "packages/shared/alm/outbound/control/al-outbound-control-admission.ts#ALOutboundControlAdmission.admit",
             "packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.replayControlAdmission",
             "packages/shared/alm/outbound/al-outbound-repair-admission.ts#ALOutboundRepairAdmission.readRepairAuthority",
             "packages/shared/alm/outbound/al-outbound-message-runtime.ts#ALOutboundMessageRuntime.planAdmission",
-            "packages/shared/alm/outbound/al-outbound-message-runtime.ts#toPlannedOnce"
+            "packages/shared/alm/outbound/al-outbound-message-runtime.ts#toPlannedOnce",
+            "packages/shared/alm/outbound/admission/compute-al-outbound-dispatch-plan.ts#computeALOutboundDispatchPlan"
           ],
           "evidence": [
             "Question 7 of plans/active/app-inbox-direct-writes-review.md, and \"One authorization per arrival\" under \"The transport admission path\" in .agents/skills/rallar-code-writing/references/convergent-service-writing.md."
@@ -986,7 +1002,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
             },
             {
               "path": "packages/tests/shared/alm/outbound/al-outbound-parked-control-gaps.test.ts",
-              "name": "commits a replay on its last in-call attempt under the one repair authority its queue delivery read, though revoked during its lost commits"
+              "name": "commits a replay on its last in-call attempt under the one repair authority its run read, though revoked during its lost commits"
             },
             {
               "path": "packages/tests/shared/al-outbound-durable-effects.test.ts",
