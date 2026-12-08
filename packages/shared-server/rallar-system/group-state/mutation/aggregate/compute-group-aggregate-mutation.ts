@@ -136,9 +136,12 @@ export function computeUpdate(
     let next = computeUpdatedGroup(command, current, audit);
     const save = command.input.roomCheckpoint;
     if (save) {
-        if (current.kind !== 'room' || (current.checkpoint?.revision ?? 0) !== save.expectedRevision) {
+        if (current.kind !== 'room') {
+            return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: 'Checkpoints require a room.' });
+        }
+        if ((current.checkpoint?.revision ?? 0) !== save.expectedRevision) {
             return rejected({ command, read, facts, rejectionCode: 'room-checkpoint-revision-conflict',
-                message: 'This room cannot accept the checkpoint at the supplied revision.' });
+                message: 'Room checkpoint revision has changed.' });
         }
         next = { ...next, checkpoint: { revision: save.expectedRevision + 1, value: save.value } };
     }

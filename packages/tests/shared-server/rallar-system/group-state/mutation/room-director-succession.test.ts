@@ -141,6 +141,21 @@ it('commits only one of two simultaneous checkpoint saves based on the same revi
     expect((await snapshot()).group.checkpoint).toEqual({ revision: 1, value: { drawing: winner } });
 });
 
+it('refuses a checkpoint from the director of a group that is not a room', async () => {
+    const { writer, writerAt, owner } = await createCourt();
+    await writer.appointDirector(SCOPE, 'court', {
+        ...owner, requestId: 'appoint-room-director', succession: {
+            operation: 'appoint', expectedDirectorEpoch: 0,
+            targetPrincipalId: owner.actorPrincipalId, targetSessionId: owner.actorSessionId
+        }
+    });
+    await writer.updateGroup(SCOPE, 'court', { ...owner, requestId: 'become-party', kind: 'party' });
+    await expect(writerAt(2010).updateGroup(SCOPE, 'court', {
+        ...owner, requestId: 'party-save',
+        roomCheckpoint: { expectedDirectorEpoch: 1, expectedRevision: 0, value: { drawing: 'bridge' } }
+    })).rejects.toMatchObject({ status: 400, code: 'group-mutation-rejected' });
+});
+
 it('admits a specifically appointed spectator and refuses a session from another account', async () => {
     const { writer, owner } = await createCourt();
     await writer.updateGroup(SCOPE, 'court', { ...owner, requestId: 'allow-spectators', maxSpectators: 1 });
