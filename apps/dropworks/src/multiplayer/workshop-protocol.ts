@@ -5,10 +5,10 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import { isWorldMotion } from '../challenges/challenge-world.ts';
 import type { WorldMotion } from '../challenges/challenge-world.ts';
+import { decodeDrawingContribution } from '../drawing/drawing-event.ts';
+import type { DrawingContribution } from '../drawing/drawing-event.ts';
 import { decodeDrawingInk } from '../drawing/ink.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
-import { decodeWorkshopDraft } from './workshop-draft.ts';
-import type { WorkshopDraft } from './workshop-draft.ts';
 import type { WorkshopRound } from './workshop-round.ts';
 
 /** Bumped whenever a packet's shape changes; a peer on another protocol is asked to reload. */
@@ -96,7 +96,7 @@ export namespace WorkshopCommand {
 
     export interface Contribution {
         readonly kind: 'contribution';
-        readonly event: WorkshopDraft.Pending;
+        readonly event: DrawingContribution;
     }
 
     export interface Release {
@@ -248,7 +248,7 @@ function decodeCommandBody(value: ApiJsonObject, epoch: number): WorkshopCommand
         case 'release':
             return typeof value.strokeId === 'string' ? { kind: value.kind, strokeId: value.strokeId } : undefined;
         case 'contribution': {
-            const event = decodeWorkshopDraft(value.event).right;
+            const event = decodeDrawingContribution(value.event).right;
             return event && { kind: 'contribution', event };
         }
         case 'ready':

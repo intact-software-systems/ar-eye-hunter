@@ -9,22 +9,27 @@ import {
     readCanvasHasInk,
     readTextContent
 } from './board-browser.ts';
-import { installLiveRtcTrial, type LiveRtcTrial } from './live-rtc-trial.ts';
+import {
+    installLiveRtcFault,
+    installLiveRtcRecorder,
+    type LivePacketNumbers
+} from './live-rtc-trial.ts';
 import { workshopTest, type OpenWorkshopPlayer } from './workshop-test.ts';
 import { decodeWorkshopFrame } from './workshop-wire.ts';
 
 interface LivePlayer {
     readonly page: Page;
     /** Live packets the page received on its WebSocket. */
-    readonly ws: LiveRtcTrial['received'];
+    readonly ws: LivePacketNumbers;
 }
 
 // Observe received packets at the browser transport boundary. A blocked player can still signal and use
 // WebSocket, but cannot form an ICE pair without a TURN server.
 async function openLivePlayer(player: OpenWorkshopPlayer, url: string, blocked: boolean): Promise<LivePlayer> {
-    const ws: LiveRtcTrial['received'] = { preview: [], motion: [] };
+    const ws: LivePacketNumbers = { preview: [], motion: [] };
     const page = await player(url, async (page) => {
-        await page.evaluate(installLiveRtcTrial, blocked);
+        await page.evaluate(installLiveRtcFault, blocked);
+        await page.evaluate(installLiveRtcRecorder);
         page.on('websocket', (socket) =>
             socket.on('framereceived', ({ payload }) => {
                 const packet = decodeWorkshopFrame(payload);
@@ -36,9 +41,12 @@ async function openLivePlayer(player: OpenWorkshopPlayer, url: string, blocked: 
     return { page, ws };
 }
 
-function readReceivedRtc(page: Page): Promise<LiveRtcTrial['received']> {
-    return page.evaluate(() => window.__dropworksLiveRtcTrial.received);
+function readReceivedRtc(page: Page): Promise<LivePacketNumbers> {
+    return page.evaluate(() => window.__dropworksLiveRtcReceived);
 }
+
+// Every player opens at the config's desktop viewport rather than the workshop players' smaller default.
+workshopTest.use({ playerViewport: { width: 1200, height: 900 } });
 
 workshopTest(
     'one drop streams to an RTC guest and falls back to WebSocket for a guest without ICE connectivity',
@@ -72,8 +80,8 @@ workshopTest(
             return frames.some((number) => fallback.ws.motion.includes(number));
         }).toBe(true);
         const lastRtcFrame = await rtc.page.evaluate(() => {
-            window.__dropworksLiveRtcTrial.block();
-            return Math.max(...window.__dropworksLiveRtcTrial.received.motion);
+            window.__dropworksLiveRtcFault.block();
+            return Math.max(...window.__dropworksLiveRtcReceived.motion);
         });
         await expect.poll(() => rtc.ws.motion.some((number) => number > lastRtcFrame)).toBe(true);
         for (const seat of [host, rtc, fallback]) {

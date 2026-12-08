@@ -14,8 +14,10 @@ in full, reuses `packages/**` where a shared owner exists, and keeps no dead or 
 
 1. No JavaScript remains under `apps/dropworks/**` or `tests/playwright/dropworks/**` unless this
    file records why that file must be JavaScript. `tsconfig.json` has no `allowJs`.
-2. `npm run typecheck -w dropworks` type-checks every source, test and config file of the app, with
-   `strict` and `erasableSyntaxOnly`, as Grumpy Town and Relic Hunters do.
+2. Every Dropworks TypeScript file is type-checked with `strict` and `erasableSyntaxOnly`:
+   sources, the Vite and Playwright configs and the launcher by `npm run typecheck -w dropworks`
+   (`tsconfig.json` and `tsconfig.node.json`), unit tests and browser specs by `npm run
+   typecheck:tests` (`packages/tests/tsconfig.json`).
 3. The behavior baseline below passes: every browser journey and every unit behavior it covers
    still holds. A test that changes is classified first (regression or obsolete coupling) and the
    classification is written in the PR.
@@ -317,11 +319,17 @@ Progress:
 
 ### Slice 5 (active): tooling and CI closure
 
+Progress: done in `6980b9f` (evidence in its commit and the PR). T1 before: 13/15 in one batch of
+15 repeats (15/15 in another); after: 15/15. An independent review found no must-fix and no weakened
+assertion; its should-fix, wire edits decoded twice (`workshop-protocol.ts` and again in
+`WorkshopDrawing.edit` / `WorkshopDraft.writePending`), is in progress with the remaining nits.
+
 - Browser specs and their pose helper in TypeScript under `tests/playwright/dropworks`, with
   `apps/dropworks/playwright.config.ts` as Grumpy Town has; the `dropworks` lane in
   `games-release-gate.yml` and `test:browser` point at it; `tests/playwright/README.md` lists it.
-- T1: the live-transport spec's ICE-less guest gets a fault that stays down for the whole test,
-  instead of closing an RTC lane the runtime reopens at once. The instant reopen is a candidate
+- T1: the live-transport spec's fault stays down for the whole test: the fallback guest has no ICE
+  pair from the start, and the RTC guest's mid-test fault closes its peers and keeps every later
+  one from forming an ICE pair, instead of closing an RTC lane the runtime reopens at once. The instant reopen is a candidate
   platform question with no failing test, so it is recorded, not changed.
 - The launcher in TypeScript, run with `bun run` as the repository's other TypeScript scripts are
   (it already spawns the API with `bun`).

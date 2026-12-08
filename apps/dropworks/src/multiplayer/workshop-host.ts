@@ -2,6 +2,11 @@ import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { WorldMotion } from '../challenges/challenge-world.ts';
+import type {
+    DrawingActivateEvent,
+    DrawingEvent,
+    UnstampedDrawingEvent
+} from '../drawing/drawing-event.ts';
 import type { DrawingSeat, DrawingState } from '../drawing/drawing-model.ts';
 import type { DrawingStroke } from '../drawing/ink.ts';
 import type { WorkshopDrawing } from './workshop-drawing.ts';
@@ -23,22 +28,7 @@ export namespace WorkshopHost {
     }
 
     /** A host-side edit of the drawing, before the host stamps the attempt it works in. */
-    export type Edit =
-        | { readonly kind: 'release'; readonly strokeId: string; }
-        | { readonly kind: 'freeze'; readonly expectedSequence: number; }
-        | {
-            readonly kind: 'result';
-            readonly result: string;
-            readonly motion: WorldMotion;
-            readonly frozenSequence: number;
-        }
-        | {
-            readonly kind: 'reserve';
-            readonly strokeId: string;
-            readonly principalId: string;
-            readonly sessionId: string;
-        }
-        | Omit<WorkshopCommand.Contribution['event'], 'attempt'>;
+    export type Edit = UnstampedDrawingEvent<Exclude<DrawingEvent, DrawingActivateEvent>>;
 }
 
 interface PendingResult {

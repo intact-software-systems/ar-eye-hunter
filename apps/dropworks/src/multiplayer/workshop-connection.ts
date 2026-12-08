@@ -117,8 +117,7 @@ const WORKSHOP_EDIT_MESSAGES: Readonly<Record<WorkshopEdits.Rejection, string>> 
     'drawing-interrupted': 'Drawing interrupted',
     'attempt-changed': 'Attempt changed',
     'reservation-unavailable': 'Board full or reservation unavailable',
-    'edit-declined': 'The host declined this drawing edit.',
-    'draft-too-large': 'The pending stroke exceeds the drawing limit.'
+    'edit-declined': 'The host declined this drawing edit.'
 };
 
 const HEARTBEAT_MS = 1500;

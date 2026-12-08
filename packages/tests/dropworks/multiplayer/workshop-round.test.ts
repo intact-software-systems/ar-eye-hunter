@@ -4,11 +4,14 @@ import {
     it
 } from 'vitest';
 
-import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
-
-import { decodeDrawingEvent } from '../../../../apps/dropworks/src/drawing/drawing-event.ts';
+import type { WorldMotion } from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
+import type {
+    DrawingEvent,
+    DrawingResultEvent
+} from '../../../../apps/dropworks/src/drawing/drawing-event.ts';
 import { applyDrawingEvent, createEmptyDrawing } from '../../../../apps/dropworks/src/drawing/drawing-model.ts';
 import type { DrawingSeat, DrawingState } from '../../../../apps/dropworks/src/drawing/drawing-model.ts';
+import type { DrawingStroke } from '../../../../apps/dropworks/src/drawing/ink.ts';
 import { WorkshopRound } from '../../../../apps/dropworks/src/multiplayer/workshop-round.ts';
 
 const drawing: DrawingState = {
@@ -83,20 +86,19 @@ describe('Dropworks workshop round attempts', () => {
 });
 
 /** Applies one event the drawing must accept. */
-function applyAccepted(state: DrawingState, event: ApiJsonObject, seat: DrawingSeat): DrawingState {
-    const refuse = (rejection: string): never => {
-        throw new Error('Expected the drawing to accept ' + String(event.kind) + ', got ' + rejection);
-    };
-    return decodeDrawingEvent(event).fold(
-        refuse,
-        (decoded) => applyDrawingEvent(state, decoded, seat).fold(refuse, (next) => next)
+function applyAccepted(state: DrawingState, event: DrawingEvent, seat: DrawingSeat): DrawingState {
+    return applyDrawingEvent(state, event, seat).fold(
+        (rejection) => {
+            throw new Error('Expected the drawing to accept ' + event.kind + ', got ' + rejection);
+        },
+        (next) => next
     );
 }
 
 describe('Dropworks workshop round restore', () => {
     it('lets a new director restore the board, the frozen run and the committed result from the drawing', () => {
         const host: DrawingSeat = { principalId: 'first', sessionId: 'h' };
-        const seed = [{ owner: 'artist', strokeId: 'ramp', style: 'chalk', packed: [30, 40] }];
+        const seed: DrawingStroke[] = [{ owner: 'artist', strokeId: 'ramp', style: 'chalk', packed: [30, 40] }];
         const opened = applyAccepted(createEmptyDrawing(), { kind: 'activate', attempt: 3, board: 'pottery', seed }, host);
         const round = new WorkshopRound('drawbridge', 'replacement');
         round.restore(opened);
@@ -104,8 +106,8 @@ describe('Dropworks workshop round restore', () => {
         const frozen = applyAccepted(opened, { kind: 'freeze', attempt: 3, expectedSequence: 1 }, host);
         round.restore(frozen);
         expect(round.state.mode).toBe('running');
-        const motion = { props: {}, ink: [[1, 2, 0, true]] };
-        const result = { kind: 'result', attempt: 3, frozenSequence: 2, result: 'sheltered', motion };
+        const motion: WorldMotion = { props: {}, ink: [[1, 2, 0, true]] };
+        const result: DrawingResultEvent = { kind: 'result', attempt: 3, frozenSequence: 2, result: 'sheltered', motion };
         const finished = applyAccepted(frozen, result, host);
         round.restore(finished);
         expect(round.state).toMatchObject({ mode: 'finished', result: 'sheltered' });

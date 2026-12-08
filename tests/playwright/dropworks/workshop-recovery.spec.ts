@@ -9,14 +9,13 @@ import {
     randomUUID
 } from 'node:crypto';
 
-import type { TemporaryRoomAdmission } from '../../../packages/shared/api/room-guests/temporary-room.ts';
-import type { UpdateGroupRequest } from '../../../packages/shared/api/state-types.ts';
+import { isTemporaryRoomAdmission } from '../../../packages/shared/api/room-guests/temporary-room.ts';
 import { readBoundingBox } from './board-browser.ts';
 import { expectSharedPoses } from './expect-shared-poses.ts';
 import { workshopTest } from './workshop-test.ts';
 import {
     decodeWorkshopFrame,
-    readCheckpointSave,
+    readCheckpointUpdate,
     readSavedDrawing
 } from './workshop-wire.ts';
 
@@ -241,7 +240,11 @@ test('a player invited before the first host arrives can return to solo and star
         }
     });
     expect(created.status()).toBe(200);
-    const { room }: TemporaryRoomAdmission = await created.json();
+    const admission = await created.json();
+    if (!isTemporaryRoomAdmission(admission)) {
+        throw new Error('The server answered the room request without an admission.');
+    }
+    const { room } = admission;
 
     await page.goto('/#' + new URLSearchParams({ room: room.groupId, invite }));
     await page.getByRole('button', { name: 'Join shared workshop' }).click();
@@ -310,7 +313,7 @@ test('the invitation is available only after the host saves the first board', as
     const saving = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     await page.route('**/groups/*/requests/*', async (route) => {
-        if (readCheckpointSave(route.request()) !== undefined) {
+        if (readCheckpointUpdate(route.request()) !== undefined) {
             saving.resolve();
             await release.promise;
         }
@@ -427,13 +430,13 @@ workshopTest(
         const stored = Promise.withResolvers<void>();
         // Stands in for a director on another build that saved a board this build's catalog lacks.
         await host.route('**/groups/*/requests/*', async (route) => {
-            const update: UpdateGroupRequest | null = route.request().postDataJSON();
-            const save = update?.roomCheckpoint;
-            if (update === null || save === undefined) {
+            const update = readCheckpointUpdate(route.request());
+            if (update === undefined) {
                 return route.continue();
             }
-            const unknownBoard: UpdateGroupRequest = {
-                ...update,
+            const { body, save } = update;
+            const unknownBoard = {
+                ...body,
                 roomCheckpoint: { ...save, value: { ...save.value, board: 'postcard2-harbor-0' } }
             };
             const response = await route.fetch({ postData: JSON.stringify(unknownBoard) });

@@ -7,7 +7,7 @@ import {
 } from './board-browser.ts';
 import { expectSharedPoses } from './expect-shared-poses.ts';
 import { workshopTest } from './workshop-test.ts';
-import { readCheckpointSave, readSavedDrawing } from './workshop-wire.ts';
+import { readCheckpointUpdate, readSavedDrawing } from './workshop-wire.ts';
 
 workshopTest(
     'four guest devices draw, release one shared drop, and reopen the board',
@@ -75,7 +75,7 @@ workshopTest(
         for (const [index, page] of players.entries()) {
             page.on('response', (response) => {
                 const request = response.request();
-                if (request.method() !== 'PUT' || !response.ok() || readCheckpointSave(request) === undefined) {
+                if (request.method() !== 'PUT' || !response.ok() || readCheckpointUpdate(request) === undefined) {
                     return;
                 }
                 writers.add(index);

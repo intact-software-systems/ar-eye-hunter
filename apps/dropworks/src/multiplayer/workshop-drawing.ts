@@ -8,8 +8,10 @@ import {
     toDrawingCheckpoint
 } from '../drawing/drawing-checkpoint.ts';
 import type { DrawingCheckpointRejection } from '../drawing/drawing-checkpoint.ts';
-import { decodeDrawingEvent } from '../drawing/drawing-event.ts';
-import type { DrawingEventRejection } from '../drawing/drawing-event.ts';
+import type {
+    DrawingActivateEvent,
+    DrawingEvent
+} from '../drawing/drawing-event.ts';
 import {
     applyDrawingEvent,
     createEmptyDrawing
@@ -56,7 +58,7 @@ export namespace WorkshopDrawing {
     }
 
     /** A checkpoint rejection means the room holds a drawing this build cannot restore. */
-    export type Rejection = DrawingEventRejection | DrawingRuleRejection | DrawingCheckpointRejection;
+    export type Rejection = DrawingRuleRejection | DrawingCheckpointRejection;
 }
 
 /** One stored revision covers the board, confirmed ink and frozen physics input. */
@@ -95,23 +97,17 @@ export class WorkshopDrawing {
 
     /** Starts a round on a fresh drawing; the host advances its round only on a right. */
     activate(attempt: WorkshopRound.Attempt): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
-        const event = { kind: 'activate', attempt: attempt.epoch, board: attempt.board, seed: attempt.seed };
-        return this.writeDrawing(this.computeNext(createEmptyDrawing(), event, this.director));
+        const event: DrawingActivateEvent = {
+            kind: 'activate',
+            attempt: attempt.epoch,
+            board: attempt.board,
+            seed: attempt.seed
+        };
+        return this.writeDrawing(applyDrawingEvent(createEmptyDrawing(), event, this.director));
     }
 
-    edit(event: unknown, seat: DrawingSeat): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
-        return this.writeDrawing(this.computeNext(this.drawing, event, seat));
-    }
-
-    private computeNext(
-        drawing: DrawingState,
-        event: unknown,
-        seat: DrawingSeat
-    ): Either<WorkshopDrawing.Rejection, DrawingState> {
-        return decodeDrawingEvent(event).flatMap(
-            (rejection) => Either.ofLeft<WorkshopDrawing.Rejection, DrawingState>(rejection),
-            (decoded) => applyDrawingEvent(drawing, decoded, seat)
-        );
+    edit(event: DrawingEvent, seat: DrawingSeat): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
+        return this.writeDrawing(applyDrawingEvent(this.drawing, event, seat));
     }
 
     private async writeDrawing(

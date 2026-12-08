@@ -9,7 +9,6 @@ import {
 import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 
 import type { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
-import { decodeWorkshopDraft } from '../../../../apps/dropworks/src/multiplayer/workshop-draft.ts';
 import type { WorkshopDrawing } from '../../../../apps/dropworks/src/multiplayer/workshop-drawing.ts';
 import {
     decodeWorkshopPacket,
@@ -243,7 +242,7 @@ export class FakeWorkshopSeat {
 function createEmptyDrafts(): WorkshopConnection.Dependencies['drafts'] {
     return {
         readPending: () => undefined,
-        writePending: async (event) => decodeWorkshopDraft(event),
+        writePending: async () => {},
         clearPending: async () => {},
         close: async () => {}
     };

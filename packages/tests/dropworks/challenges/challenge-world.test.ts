@@ -4,7 +4,12 @@ import {
     it
 } from 'vitest';
 
-import { toWorldMotion } from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
+import {
+    isWorldMotion,
+    toWorldMotion
+} from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
 import { DrawbridgePhysics } from '../../../../apps/dropworks/src/challenges/drawbridge-physics.ts';
 import { computeSimplifiedStroke } from '../../../../apps/dropworks/src/drawing/ink.ts';
 
@@ -33,5 +38,20 @@ describe('Dropworks drawn ink bodies', () => {
         single.step();
         retraced.step();
         expect(retraced.world.getContactCount()).toBe(single.world.getContactCount());
+    });
+});
+
+describe('Dropworks motion frame decoding', () => {
+    it('accepts a motion frame whose every body has a finite pose', () => {
+        const motion = { props: { vase: [10.55, 2.55, 0, true] }, ink: [[9.2, 6.7, 0.1, false]] };
+        expect(isWorldMotion(motion)).toBe(true);
+        const withInk = (ink: readonly ApiJsonValue[]) => ({ props: {}, ink });
+        expect(isWorldMotion(withInk([[9.2, 6.7, 0.1]]))).toBe(false);
+        expect(isWorldMotion(withInk([[9.2, 6.7, 0.1, 'yes']]))).toBe(false);
+        expect(isWorldMotion(withInk([[9.2, '6.7', 0.1, true]]))).toBe(false);
+        expect(isWorldMotion(withInk([[9.2, Number.POSITIVE_INFINITY, 0.1, true]]))).toBe(false);
+        expect(isWorldMotion({ props: { vase: [1, 2, 3] }, ink: [] })).toBe(false);
+        expect(isWorldMotion({ props: [], ink: [] })).toBe(false);
+        expect(isWorldMotion(null)).toBe(false);
     });
 });

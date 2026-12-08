@@ -1,6 +1,10 @@
 import { Either } from '@shared/resilience/Either.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 
+import type {
+    DrawingContribution,
+    UnstampedDrawingEvent
+} from '../drawing/drawing-event.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
 import type { TimeSeededCounter } from './time-seeded-counter.ts';
 import type { WorkshopDraft } from './workshop-draft.ts';
@@ -12,8 +16,7 @@ export namespace WorkshopEdits {
         | WorkshopRole.CommandRejection
         | 'waiting-for-host'
         | 'reservation-unavailable'
-        | 'edit-declined'
-        | 'draft-too-large';
+        | 'edit-declined';
 
     export type Outcome = Either<Rejection, null>;
 
@@ -114,20 +117,17 @@ export class WorkshopEdits {
     }
 
     /** Sends a kept draft once; a call while it is being sent joins that send. */
-    sendDraft(role: WorkshopRole | undefined, pending: WorkshopDraft.Pending): Promise<WorkshopEdits.Outcome> {
+    sendDraft(role: WorkshopRole | undefined, pending: DrawingContribution): Promise<WorkshopEdits.Outcome> {
         return this.draftSends.run('draft', () => this.deliverDraft(role, pending));
     }
 
     private async contribute(
         role: WorkshopRole | undefined,
-        edit: Omit<WorkshopDraft.Pending, 'attempt'>
+        edit: UnstampedDrawingEvent<DrawingContribution>
     ): Promise<WorkshopEdits.Outcome> {
-        const attempt = role?.getDrawingAttempt() ?? 0;
-        const written = await this.dependencies.drafts.writePending({ ...edit, attempt });
-        if (written.right === undefined) {
-            return Either.ofLeft('draft-too-large');
-        }
-        return await this.sendDraft(role, written.right);
+        const pending: DrawingContribution = { ...edit, attempt: role?.getDrawingAttempt() ?? 0 };
+        await this.dependencies.drafts.writePending(pending);
+        return await this.sendDraft(role, pending);
     }
 
     /**
@@ -136,7 +136,7 @@ export class WorkshopEdits {
      */
     private async deliverDraft(
         role: WorkshopRole | undefined,
-        pending: WorkshopDraft.Pending
+        pending: DrawingContribution
     ): Promise<WorkshopEdits.Outcome> {
         const drawing = role?.getDrawing()?.state;
         if (role === undefined || drawing === undefined) {
@@ -158,7 +158,7 @@ export class WorkshopEdits {
 
     private async requestContribution(
         role: WorkshopRole,
-        pending: WorkshopDraft.Pending
+        pending: DrawingContribution
     ): Promise<WorkshopEdits.Outcome> {
         if (pending.kind === 'finish' && !isReserved(role, pending.strokeId)) {
             const reserved = await this.reserveStroke(role, pending.strokeId);
@@ -170,7 +170,7 @@ export class WorkshopEdits {
     }
 
     /** Whether the role's drawing shows the draft's stroke as the player's own. */
-    private isShown(role: WorkshopRole, pending: WorkshopDraft.Pending): boolean {
+    private isShown(role: WorkshopRole, pending: DrawingContribution): boolean {
         const strokes = role.getDrawing()?.state.strokes ?? [];
         return strokes.some((stroke) =>
             stroke.strokeId === pending.strokeId && stroke.owner === this.dependencies.principalId
