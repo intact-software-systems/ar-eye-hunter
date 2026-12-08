@@ -29,8 +29,9 @@ in full, reuses `packages/**` where a shared owner exists, and keeps no dead or 
    when a shared owner exists (see "Shared-library fit"). A decision two apps duplicate moves to
    `packages/**` only after the evidence rule below is met.
 6. `dprint check` passes for every Dropworks path.
-7. CI selects everything the app owns: the Dropworks build in `checks-games`, its unit tests in the
-   `unit` Vitest project, its browser specs in the `dropworks` game-room lane, and
+7. CI selects everything the app owns, each once: its type check in `Draft type checks` and the
+   `checks` lane (`npm run typecheck` runs every workspace's `typecheck`), its unit tests in the
+   `unit` Vitest project, its build and browser specs in the `dropworks` game-room lane, and
    `check:test-reachability` passes.
 8. `projects/dropworks/README.md` links resolve to the new owners.
 
@@ -228,7 +229,7 @@ questions are settled by evidence, so the rewrite does not carry guesses into Ty
   Playwright, `it.fails` in Vitest) with its bug id, so CI stays green and the marker must be removed
   when Slice 4's fix makes it pass.
 
-### Slice 4 (active, 4b-3 review fixes): the workshop and the composition root in TypeScript
+### Slice 4 (done): the workshop and the composition root in TypeScript
 
 - Convert `main.js` and `multiplayer/**`: `main` becomes a composition root; solo play, workshop
   admission, succession, transport, drafts, host authority and guest runtime become separate owners
@@ -289,13 +290,18 @@ Progress:
   change Dropworks' timing, so it is not one mechanism without app flags.
 - 4b-2 evidence: Vitest (dropworks, grumpy-town, shared/api, shared-web/realtime) 501/501; all
   typechecks; both builds; the Dropworks browser suite 26/26.
-- 4b-3 (active): fixes from the independent 4b-2 review: canonical verbs (`perform`, in-memory
-  `read*`); visible construction between `WorkshopPlay` and the connection (no start-time binding
-  or deferred suppliers); one owner for rejection → player message, including the silent
-  unknown-board change; the ignored `edit()` result in `writeResult` and `releaseReservations` (test
-  first); the dead `decodeWorkshopAttemptCommand`; an injected clock and a test for the guest's
-  host-silent pause; evidence on whether a seat can be absent from `members` when succession decides
-  (the old code used `ownerPrincipalId`).
+- 4b-3 (done, `14a8d5d`): the independent 4b-2 review's fixes. Construction runs one way, view
+  (board only) → connection (events at construction) → play, with no start-time binding or deferred
+  supplier. The connection alone turns a rejection into a player message; the first-attach "could
+  not open this board" message is removed because the JS at `5dc2027` ignored that result too and
+  one build cannot reach it. A refused result edit keeps the drop running (RED first). The host's
+  `catchUp` is the single bound on a command's sequence; the round's duplicate vote range check is
+  deleted, and a new connection test fails when either bound is removed. The host-silence clock is
+  injected (RED first). The dead `decodeWorkshopAttemptCommand` is deleted. Checked with no change:
+  a seat's own principal is always in `members` when succession decides (the session refresh
+  precedes it; presence and presence-only joins require an active member). Evidence: Vitest 505/505,
+  typechecks, build, the Dropworks browser suite 26/26; the API v1 medium-scale and formation gates
+  passed on `472bdaf`.
 - Not ours, verified at `a6529d0`: `check:browser-bundles` already fails for `browser/rallar.ts` and
   `rallar-room-lobby.ts`.
 - 4a evidence: the API v1 medium-scale and formation gates passed on `b5e68bb`. Grumpy Town's
@@ -309,8 +315,20 @@ Progress:
 - 4b-1 review fixes (`b5e68bb`): a seat another tab stored is kept instead of redeeming a second one
   (RED first); the checkpoint test checks optimistic revisions across two saves again.
 
-### Slice 5 (next): tooling and CI closure
+### Slice 5 (active): tooling and CI closure
 
-- Browser specs and Playwright config in TypeScript under `tests/playwright/dropworks`, with T1's
-  fault injection replaced by a fault that stays down; the launcher in TypeScript; the Dropworks build
-  in `checks-games`; formatting; README links; the `CLAUDE.md` lane count.
+- Browser specs and their pose helper in TypeScript under `tests/playwright/dropworks`, with
+  `apps/dropworks/playwright.config.ts` as Grumpy Town has; the `dropworks` lane in
+  `games-release-gate.yml` and `test:browser` point at it; `tests/playwright/README.md` lists it.
+- T1: the live-transport spec's ICE-less guest gets a fault that stays down for the whole test,
+  instead of closing an RTC lane the runtime reopens at once. The instant reopen is a candidate
+  platform question with no failing test, so it is recorded, not changed.
+- The launcher in TypeScript, run with `bun run` as the repository's other TypeScript scripts are
+  (it already spawns the API with `bun`).
+- Every new TypeScript file type-checked by `npm run typecheck -w dropworks` or `typecheck:tests`.
+- Dropped from the earlier list, as a duplicate: a Dropworks build in `checks-games`. `npm run
+  typecheck` already type-checks the workspace in CI, and the `dropworks` lane builds it.
+- Docs: `projects/dropworks/README.md` links to the TypeScript owners (two still name deleted
+  `.js` files); the `CLAUDE.md` games table names the Dropworks lane in `e2e-game-rooms`.
+- Finish: this plan file and its index entries are deleted, `npm run pr:delivery -- status`, then
+  `ready` once, and the handoff run is monitored to its result.
