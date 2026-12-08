@@ -400,9 +400,13 @@ paths' waits. A refusal spends nothing on either path. A stream's floor is held
 until it has refilled, and then its slot frees. A stream past the 16th holds no
 floor: it draws from the session buckets only and is counted `floorless`; it is
 not refused for that. The worst case a session can send is the session figures
-plus 16 floors: 52 sends a second (104 at burst) and 512 KiB a second. The
-validator refuses a stream figure whose rate exceeds the session's
-(`stream-above-session`).
+plus 16 floors: 52 sends a second (104 at burst) and 512 KiB a second. A floor
+send charges the session ledger like any other, so a sender can reach its
+unchanged 1,000 live messages or 4 MiB sooner than the shared buckets alone
+would let it, and a later send is then refused `liveMessages` or `liveBytes`;
+the maintainer re-confirmed enforcement on that premise on 2026-12-08, "Keep
+enforcing (Recommended)". The validator refuses a stream figure whose rate or
+burst exceeds the session's (`stream-above-session`).
 
 The three wiring conditions `resolveWsQueueBoxServerMessageDeadline` states hold:
 the gates read the inbound runtime's own clock (`inboundRuntime.clock`, which the

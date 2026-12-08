@@ -3273,7 +3273,8 @@ and added one row to the matrix.
     8, "Put by item 38's design"): the sender's send-rate and send-bytes buckets keep their ruled
     figures and become shared behind a floor per stream (topic and message type), 2 sends a second
     (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a session's worst case is
-    52 sends and 512 KiB a second. Built by slice A, #NNNN.
+    52 sends and 512 KiB a second. A floor send charges the sender's ledger like any other, so
+    its unchanged 1,000 live messages and 4 MiB can be reached sooner. Built by slice A, #NNNN.
 11. **The two receipt rules of R10 (decision 10).** Built in #1027. Of its two stored-row
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
     #1035; the other is a stated limit (section 8, "R10,
@@ -3709,7 +3710,10 @@ and added one row to the matrix.
     floor per stream in front of the ruled session buckets, which become shared; floors of 2 sends
     a second (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a stream past
     the 16th holds no floor and is counted `floorless`, with no new refusal; enforced with the
-    slice.
+    slice. Q8 was asked again on 2026-12-08 on the true premise and answered "Keep enforcing
+    (Recommended)": no send `main` admits is refused `send-rate` or `send-bytes`, but a floor send
+    charges the unchanged ledger, so a sender can reach 1,000 live messages or 4 MiB sooner and a
+    later send is then refused `live-messages` or `live-bytes`.
     - **Slice A, the WS server's send buckets by stream. Built: #NNNN.** A
       `KeyedRateLimiter` (`packages/shared/cache/keyed-rate-limiter.ts`) holds
       a send-rate and a send-bytes floor per stream key (`toALSendStreamKey`) in the sender gate's
@@ -4189,6 +4193,16 @@ chosen.
   counting-only slice". Options: (a) no, enforce with the slice, since it only admits more than
   today (recommended); (b) yes, count first, with a second slice and a counting branch to delete.
   Answer: (a).
+- **Question 8 again, on the true premise.** Asked again on 2026-12-08, because its premise,
+  "nothing admitted today is refused", was false. Every admitted send, a floor send too, charges
+  the sender's ledger, whose bounds are unchanged (1,000 live messages, 4 MiB). A sender admitted
+  at up to 52 a second reaches them sooner, and a later send `main` would have admitted is then
+  refused `live-messages` or `live-bytes`, both existing codes; the live total at once is bounded
+  as before (review 1 of slice A, M5; pinned in `send-admission.test.ts`). In six AR Eye runs with
+  the saturator at 60 a second no ledger refusal occurred, and the peak was 154 live messages.
+  Options: (a) keep enforcing, the risk restated (recommended); (b) a ledger allowance of the floor
+  path's own, a second ledger per sender with new figures; (c) count first, which keeps the
+  heartbeat starvation until a second slice. Answer: "Keep enforcing (Recommended)".
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
