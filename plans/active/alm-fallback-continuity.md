@@ -1124,15 +1124,16 @@ Final small round (2026-12-03, on `9319bb10d`):
   field. The multicast manager writes it at admission from the leg's carrier gap: an RTC leg whose gap is `hand-over`
   records `'ws'`, every other leg `null`. The decoder refuses a row without it or with any other value; there is no
   migration and no compatibility read (below).
-- **The read.** `readALOutboundResumedFallbacks` lists the rows that record `'ws'`, are neither ended nor superseded,
+- **The read.** A new folder, `outbound/fallback-carrier/`, owns the read, the planner that states the carrier and
+  the outcome diagnostic, so `admission/` stays at 20 files. `readALOutboundResumedFallbacks` lists the rows that record `'ws'`, are neither ended nor superseded,
   and still wait for their receipt, and returns each stored envelope with its frozen audience, deadline and msgId.
   The outbound runtime's `readResumedFallbacks` waits until the page owns the session's durable work
   (`awaitALDurableWorkOwned`, after #1070) and the durable store is ready before it reads.
 - **The watch.** A lifecycle participant, `resumed-fallback-sends` (order 46), runs at each connect:
   `BrowserRallarMessageDispatch.watchResumedLegs` opens a registry entry for each resumed RTC leg
   (`BrowserRallarDeliveryRegistry.watchResumed`) and watches it as `watchFallback` does a live leg, so D56's triggers
-  hand it over inside its deadline. Its WS re-admission is built from the stored envelope; a msgId this page already
-  observes keeps its own entry. `browser-rallar-message-sender.ts` needed no change: the strategy reaches the row
+  hand it over inside its deadline. Its WS re-admission is built from the stored envelope. A msgId this page already
+  observes (`observes`) keeps its own entry and watch: a reconnect reads the page's own live sends again. `browser-rallar-message-sender.ts` needed no change: the strategy reaches the row
   through the leg's carrier gap.
 - **The outcome (ruling 4).** No caller holds a resumed send's handle, so the dispatch writes one
   `resumed-send-outcome` outbound diagnostic (`msgId`, `state`, `atMs`, trace) when its lifecycle ends. No public API
@@ -1159,15 +1160,18 @@ Final small round (2026-12-03, on `9319bb10d`):
   while ownership or the store is still settling) ends on RTC without a hand-over.
 - **Not closed here.** A resumed send still has no handle; its end is read only from the diagnostic (ruling 4).
 - **Bundles.** Measured on code equal to `main` de62da324 (it moved only documents, skills and one repo test since
-  bac253da3): the facade 352.817 KiB (361,285 bytes) against 352.3, so its budget is 352.9; the headless agent
-  456.450 KiB (467,405 bytes) against 456, so its budget is 456.5.
+  bac253da3): the facade 352.878 KiB (361,347 bytes) against 352.3, so its budget is 352.9; the headless agent
+  456.575 KiB (467,533 bytes) against 456, so its budget is 456.6 (first raised to 456.5 at 456.450, before the
+  folder split).
 - **Validation.** `npm run typecheck` and `typecheck:tests` pass; both Vitest projects (`test:unit:main` showed two
   cell-structure reds, fixed by reading the outcomes from the cell's mark, and 179 unhandled rejections in facade tests,
   fixed in the shared API middleware double); `check:direct-writes` +0 -0 ~0 (a read-only prefix export first read as
-  an unregistered row family; the listing now reads the prefix from the sent key builder); test reachability, repo
-  governance and the control-server reload Bun test pass.
+  an unregistered row family; the listing now reads the prefix from the sent key builder); the changed-style gate
+  (seven findings first: the admission folder's density, the runtime's and the manager's length backstop, the
+  registry's load tier, a four-parameter function and a test's untyped policy, all fixed) and the structure-coupling
+  check pass; test reachability, repo governance and the control-server reload Bun test pass.
 - **Lane** (in-memory API). `hand-over-reload` ran red on main's product code (the sender's `acknowledged` wait timed
-  out), then green three times. The `rtc-with-ws-fallback` smoke scope passed (3 passed, 4 skipped), and the full scope
+  out), then green three times on the final tree. The `rtc-with-ws-fallback` smoke scope passed (3 passed, 4 skipped), and the full scope
   of the six hand-over cells, `delivery-reload` and `durable-takeover` over `ws`, `rtc` and `rtc-with-ws-fallback`
   passed (10 passed, 11 skipped).
 
