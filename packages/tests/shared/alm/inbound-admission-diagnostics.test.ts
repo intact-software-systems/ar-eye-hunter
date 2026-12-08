@@ -43,6 +43,8 @@ interface InboundDiagnosticsFixtureInput {
     readonly readPendingAdmissionAuthority?: ReadInboundPendingAuthority;
     /** Absent leaves the batches unobserved; present, a stepped pass can wait for the batches it started. */
     readonly batches?: ALWorkBatchTestObserver;
+    /** Present, every IndexedDB work release waits for it, as a loaded machine's slow release does. */
+    readonly workReleaseHold?: Promise<void>;
 }
 
 afterEach(() => {
@@ -56,7 +58,9 @@ function createRuntime(input: InboundDiagnosticsFixtureInput): InboundTestRuntim
         stores: createInboundTestStores({
             namespace: DIAGNOSTICS_NAMESPACE,
             storage: input.kind,
-            observer: createPassThroughIndexedDbOperationObserver()
+            observer: input.workReleaseHold === undefined
+                ? createPassThroughIndexedDbOperationObserver()
+                : { observe: (operation) => operation.kind === 'work-release' ? input.workReleaseHold : undefined }
         }),
         effectWorkerId: DIAGNOSTICS_WORKER_ID,
         canDispatchMessage: input.canDispatchMessage,
@@ -142,7 +146,11 @@ it('types the trace and correlation of a claim as present together or null toget
 it.each(['memory', 'indexeddb'] as const)(
     'names the message an ingress committed and the drain that delivered it over %s',
     async (kind) => {
-        const { runtime, diagnostics, delivered } = createRuntime({ kind });
+        const batches = new ALWorkBatchTestObserver();
+        // Over IndexedDB the delivering batch's release is held until the delivery is seen: the window a loaded
+        // machine opens between a claim's dispatch and the drain its batch reports when it ends.
+        const workRelease = Promise.withResolvers<void>();
+        const { runtime, diagnostics, delivered } = createRuntime({ kind, batches, workReleaseHold: workRelease.promise });
         const message = createInboundTestMessage({ msgId: 'committed-delivery', traceId: 'trace-committed-delivery' });
 
         await runtime.ready();
@@ -162,7 +170,14 @@ it.each(['memory', 'indexeddb'] as const)(
             corrId: 'committed-delivery'
         }]);
 
-        await expect.poll(() => delivered).toEqual(['dispatched']);
+        try {
+            await expect.poll(() => delivered).toEqual(['dispatched']);
+        }
+        finally {
+            workRelease.resolve();
+        }
+        // The drain and its claim are reported when the delivering batch ends, after its release: join it first.
+        await batches.waitForPublishedBatches();
         // Only batches that touched work report; the rotation's empty rounds stay silent.
         const claimed = drainsOf(diagnostics);
         expect(claimed.map((event) => ({
@@ -214,6 +229,31 @@ it.each(['memory', 'indexeddb'] as const)(
         expect(settled[0]?.queueWaitMs).toBeGreaterThanOrEqual(drain.queueWaitMs);
         expect(drain.selectionDurationMs + drain.claimDurationMs + drain.runDurationMs + drain.releaseDurationMs)
             .toBeLessThanOrEqual(drain.durationMs);
+    }
+);
+
+it.each(['memory', 'indexeddb'] as const)(
+    'reports the drain and the claim it ran with acknowledgement capture off over %s',
+    async (kind) => {
+        // No batch observer: the runtime runs without acknowledgement capture, so the drain report itself is awaited.
+        const { runtime, diagnostics, delivered } = createRuntime({ kind });
+        const message = createInboundTestMessage({ msgId: 'uncaptured-delivery', traceId: 'trace-uncaptured-delivery' });
+
+        await runtime.ready();
+        await runtime.admitIncomingMessage(message, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID });
+        await expect.poll(() => delivered).toEqual(['dispatched']);
+        await expect.poll(() => drainsOf(diagnostics)).toHaveLength(1);
+
+        expect(
+            drainsOf(diagnostics).map(({ claimedCount, completedCount, rescheduledCount, rejectedCount }) => ({
+                claimedCount,
+                completedCount,
+                rescheduledCount,
+                rejectedCount
+            }))
+        ).toEqual([{ claimedCount: 1, completedCount: 1, rescheduledCount: 0, rejectedCount: 0 }]);
+        expect(claimsOf(diagnostics).map(({ msgId, payloadKind, outcome }) => ({ msgId, payloadKind, outcome })))
+            .toEqual([{ msgId: message.id.msgId, payloadKind: 'dispatch-local', outcome: 'completed' }]);
     }
 );
 
@@ -432,7 +472,10 @@ it('names a publication refusal unauthorized, its refusal code kept in the reaso
 it.each(['memory', 'indexeddb'] as const)(
     'emits no diagnostic that carries a payload resource, delivered or refused, over %s',
     async (kind) => {
-        const delivering = createRuntime({ kind });
+        const batches = new ALWorkBatchTestObserver();
+        // Held as in the delivery case above, so the drain and its claim come after the delivery is seen.
+        const workRelease = Promise.withResolvers<void>();
+        const delivering = createRuntime({ kind, batches, workReleaseHold: workRelease.promise });
         const refusing = createRuntime({
             kind,
             plan: (plan) => ({ ...plan, dropReason: 'unauthorized: no-publish-grant', dropReasonCode: 'unauthorized' })
@@ -444,10 +487,19 @@ it.each(['memory', 'indexeddb'] as const)(
             await runtime.ready();
             await runtime.admitIncomingMessage(secret, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID });
         }
-        await expect.poll(() => delivering.delivered).toEqual(['dispatched']);
+        try {
+            await expect.poll(() => delivering.delivered).toEqual(['dispatched']);
+        }
+        finally {
+            workRelease.resolve();
+        }
+        // The drain and its claim are reported when the delivering batch ends: join it, so the check reads them too.
+        await batches.waitForPublishedBatches();
 
         const diagnostics = [...delivering.diagnostics, ...refusing.diagnostics];
         expect(admissionOutcomesOf(diagnostics).map((event) => event.outcome)).toEqual(['committed', 'unauthorized']);
+        expect(drainsOf(diagnostics)).toHaveLength(1);
+        expect(claimsOf(diagnostics)).toHaveLength(1);
         expect(JSON.stringify(diagnostics)).not.toContain('payload-resource-secret');
     }
 );

@@ -9,6 +9,7 @@ import {
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage, newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { decodeALAdmissionControlValue } from '@shared/alm/al-admission-value-validation.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
@@ -475,6 +476,7 @@ async function writeReceiptRow(fixture: TerminalNackFixture, row: object): Promi
 }
 
 /**
+ * The message is the second of its ordered track, so a recipient's gap report names the first as missing.
  * `replanExpectedPeerIds`, when given, is the expected set a peer's repair request re-plans the receipt to: its plan
  * replaces the expected set with them, as a targeted RTC repair does under `hop`.
  */
@@ -538,7 +540,7 @@ async function createTerminalNackFixture(
             };
         }
     });
-    const msg = createOutboundMessage('terminal-nack-receipt-end', { traceId: TRACE_ID });
+    const msg = { ...createOutboundMessage('terminal-nack-receipt-end', { traceId: TRACE_ID }), ordering: { orderingKey: 'terminal-track', epoch: 0, seq: 2 } };
     await enqueueOutboundOrThrow(runtime, msg);
     expect(sent).toHaveLength(1);
     return { runtime, stores, planOutgoingMessage, msg, settlements, sent, replannedFor };
@@ -667,7 +669,7 @@ function staleNack(msg: ALMessage, fromPeerId: string, logicalRecipientPeerId: s
     );
 }
 
-/** A gap report from `recipientPeerId`, one per number, each a new entry of the message's NACK history. */
+/** A gap report from `recipientPeerId` naming the track's first message, one per number, each a new entry of the message's NACK history. */
 function gapNack(msg: ALMessage, recipientPeerId: string, index: number): ALMessage {
     return newALNackControlMessage(
         { v: 4, msgId: `gap-${recipientPeerId}-${index}`, ts: Date.now(), senderId: recipientPeerId, traceId: TRACE_ID },
@@ -677,6 +679,9 @@ function gapNack(msg: ALMessage, recipientPeerId: string, index: number): ALMess
             toPeerId: 'self',
             logicalRecipientPeerId: recipientPeerId,
             reason: 'gap',
+            orderingKey: toALOrderingTrackKey(msg),
+            expectedSeq: 1,
+            missingRanges: [{ from: 1, to: 1 }],
             gapRequestNumber: index + 1,
             observedAtEpochMs: Date.now() + index
         })

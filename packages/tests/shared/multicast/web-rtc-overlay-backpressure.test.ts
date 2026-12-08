@@ -27,12 +27,12 @@ import {
     ORIGIN_ROOM,
     signRoomNackPayload,
     toOriginFrozenTargets,
+    toOriginGapNackPayload,
+    toOriginTrackFrames,
     type CapturedChannel,
     type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
 import { createRtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
-
-import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 
 function createBackpressureOriginFixture(faultPort?: TransportFaultPort): RtcOriginOverlayFixture {
     return createRtcOriginOverlayFixture({
@@ -325,28 +325,24 @@ describe('what never reads backpressure (D184)', () => {
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
         const fixture = createBackpressureOriginFixture();
         const receipted = createOriginReceiverMulticast('repaired');
-        const message = { ...receipted, qos: { ...receipted.qos, ...REJECT_UNDER_CONGESTION, repair: { algo: 'retransmit' } } } as const;
+        const [message, revealing] = toOriginTrackFrames(
+            { ...receipted, qos: { ...receipted.qos, ...REJECT_UNDER_CONGESTION, repair: { algo: 'retransmit' } } } as const
+        );
         await enqueueAndDrain(fixture.manager, message);
+        await enqueueAndDrain(fixture.manager, revealing);
         holdAtHighWatermark(fixture.channels.b!);
         holdAtHighWatermark(fixture.channels.c!);
 
         await fixture.manager.acceptControlMessage(newALNackControlMessage(
             { v: 4, msgId: 'nack-from-b', senderId: 'b', ts: Date.now(), traceId: 'trace-web-rtc-overlay-backpressure' },
-            await signRoomNackPayload(toTestALNackPayload({
-                msgId: message.id.msgId,
-                fromPeerId: 'b',
-                logicalRecipientPeerId: 'b',
-                toPeerId: 'a',
-                reason: 'gap',
-                observedAtEpochMs: Date.now()
-            }))
+            await signRoomNackPayload(toOriginGapNackPayload(revealing, 'b'))
         ));
         await vi.advanceTimersByTimeAsync(100);
         holdBuffered(fixture.channels.b!, 0);
         await vi.advanceTimersByTimeAsync(200);
 
         expect(readCongestion(fixture).map((event) => event.action)).not.toContain('drop');
-        expect(fixture.channels.b!.sent.map((sent) => sent.id.msgId)).toEqual([message.id.msgId, message.id.msgId]);
+        expect(fixture.channels.b!.sent.map((sent) => sent.id.msgId)).toEqual([message.id.msgId, revealing.id.msgId, message.id.msgId]);
     });
 
     it('forwards another session\'s best-effort message, leaving the full channel to its submission', async () => {

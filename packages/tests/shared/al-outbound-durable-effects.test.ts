@@ -24,6 +24,7 @@ import {
     InMemoryQueueBox,
     newALAckControlMessage,
     newALNackControlMessage,
+    newALRepairControlMessage,
     newALServerControlMessage,
     type ResourceEntry
 } from '@shared/mod.ts';
@@ -242,23 +243,16 @@ describe('AL outbound durable effect lifecycle', () => {
         await claimStarted.promise;
         // The control arrives while the batch that owes the send is still claiming; that batch admits it in its turn.
         const admitted = runtime.acceptControlMessage(
-            newALNackControlMessage(
-                { v: 4, msgId: 'control-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-durable-effects' },
-                toTestALNackPayload({
-                    msgId: msg.id.msgId,
-                    fromPeerId: 'peer-1',
-                    logicalRecipientPeerId: 'peer-1',
-                    toPeerId: 'self',
-                    reason: 'gap',
-                    observedAtEpochMs: 1
-                })
+            newALRepairControlMessage(
+                { v: 4, msgId: 'control-retransmit', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-durable-effects' },
+                { msgId: msg.id.msgId, fromPeerId: 'peer-1', toPeerId: 'self', reason: 'retransmit', observedAtEpochMs: 1 }
             ),
             'peer'
         );
         releaseClaim.resolve();
         expect(await admitted).toEqual({ kind: 'committed' });
 
-        // A gap NACK naming no missing range asks for the message itself, so its hint is a `repair` trigger.
+        // A retransmit request asks for the message itself, so its hint is a `repair` trigger.
         await expect.poll(() => sent).toEqual([
             { kind: 'send', msgId: msg.id.msgId, phase: 'immediate' },
             { kind: 'repair', msgId: msg.id.msgId, trigger: 'repair', phase: 'immediate' }
@@ -731,7 +725,10 @@ describe('AL outbound durable effect lifecycle', () => {
                     logicalRecipientPeerId: 'peer-1',
                     toPeerId: 'self',
                     reason: 'gap',
-                    observedAtEpochMs: 1
+                    observedAtEpochMs: 1,
+                    orderingKey: 'missing-track',
+                    expectedSeq: 1,
+                    missingRanges: [{ from: 1, to: 1 }]
                 })
             ),
             'peer'

@@ -1,5 +1,5 @@
+import type { CreateRallarMiddlewareOptions } from '@shared-server/rallar-system/middleware/rallar-middleware-construction.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
-import type { InstallQueueBoxPubSubBridgeOptions } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import {
     isRtcTopologyPublicationOutboxEntry
 } from '@shared-server/rallar-system/topology/replay/work/is-rtc-topology-publication-outbox-entry.ts';
@@ -22,14 +22,9 @@ interface CreateApiRtcTopologyQueuePubSubBridgeInput {
     readonly wakeReplay: () => void;
 }
 
-type ApiRtcTopologyQueuePubSubBridgeOptions = Omit<
-    InstallQueueBoxPubSubBridgeOptions,
-    'wsQBoxServerService' | 'capturedRecipientEligibilityFilters'
->;
-
 export function createApiRtcTopologyQueuePubSubBridge(
     input: CreateApiRtcTopologyQueuePubSubBridgeInput
-): ApiRtcTopologyQueuePubSubBridgeOptions | undefined {
+): CreateRallarMiddlewareOptions['queuePubSubBridge'] {
     if (!shouldInstallQueuePubSubBridge(input.mode)) {
         return undefined;
     }
