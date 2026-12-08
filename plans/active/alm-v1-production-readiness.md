@@ -2312,12 +2312,12 @@ Notes on the rows that need them:
   question 10's notice and socket opening as incoming.
 
   Open: (1) the receipt record's `end`, after its measurement; (2) the work these rulings create,
-  which section 7 queues: the fix slices of R1b's two gaps (#1003, open) and of the
-  `deliveredLocally` correction. The ledger in the registry is built (#NNNN). The answers to
-  questions 4, 7, 8 and 9 are
-  written into the path. The follow-up reviews of the row lock and of one transaction are done (#981, #983). Closed when
-  the rule documents and the code say the same thing and a guard fails on a new writer outside the
-  registry; the guard part is met since #959. Its class stays Decide until the `end` is ruled.
+  which section 7 queues: the fix slice of the `deliveredLocally` correction. The fix slice of
+  R1b's two gaps is merged (#1003), and the ledger in the registry is built (#NNNN). The answers to
+  questions 4, 7, 8 and 9 are written into the path. The follow-up reviews of the row lock and of
+  one transaction are done (#981, #983). Closed when the rule documents and the code say the same
+  thing and a guard fails on a new writer outside the registry; the guard part is met since #959.
+  Its class stays Decide until the `end` is ruled.
 
 ### 5.7 Carrier parity between WS and RTC
 
