@@ -892,8 +892,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
     /**
      * The state of this pair's listed sequences, read from the highest down to the first the server may still be
      * waiting for and at most `AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT` of them; the sequences below are not read. A
-     * send's receipt row is read only when its sent row is servable and tracks a receipt, so an unreceipted send costs
-     * its sent row alone.
+     * send's supersedence is read only when its sent row has not ended and names a key, and its receipt row only when
+     * it is servable and tracks a receipt, so an unreceipted send under no supersedence key costs its sent row alone.
      */
     private async readCarrierPriorWalk(
         session: ALAdmissionReadSession,
@@ -903,10 +903,11 @@ export class ALOutboundAdmissionReads<TPrepared> {
         const walked = carrierSequences.toReversed().slice(0, AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT);
         for (const { seq, msgId } of walked) {
             const stored = await this.readStoredMessage(session, msgId);
-            const receipt = stored === undefined || stored.ended || stored.policy.ackTracking === null
+            const superseded = await this.isCarrierSendSuperseded(session, msgId, stored);
+            const receipt = stored === undefined || stored.ended || superseded || stored.policy.ackTracking === null
                 ? undefined
                 : await this.readReceiptState(session, { originPeerId: stored.reference.senderId, msgId });
-            const state = toALOutboundCarrierSendState(seq, stored, receipt);
+            const state = toALOutboundCarrierSendState({ seq, stored, superseded, receipt });
             states.push(state);
             if (isALOutboundCarrierSendAwaited(state)) {
                 break;
@@ -917,6 +918,23 @@ export class ALOutboundAdmissionReads<TPrepared> {
             capped: carrierSequences.length > AL_OUTBOUND_CARRIER_PRIOR_WALK_LIMIT &&
                 !states.some(isALOutboundCarrierSendAwaited)
         };
+    }
+
+    /**
+     * Whether a newer message superseded a lower send of this pair whose sent row has not ended, by the predicate the
+     * send guards apply before a carrier runs (`readALOutboundSendGuards`), read on its canonical copy: such a send the
+     * pair never writes again. A send under no supersedence key reads nothing more; an expired one reads no copy.
+     */
+    private async isCarrierSendSuperseded(
+        session: ALAdmissionReadSession,
+        msgId: string,
+        stored: ALStoredOutboundMessage | undefined
+    ): Promise<boolean> {
+        if (stored === undefined || stored.ended || stored.supersedenceKey === undefined) {
+            return false;
+        }
+        const sent = await this.readCanonicalSentMessage(session, msgId, stored);
+        return sent !== undefined && await this.isStoredMessageSuperseded(session, sent.msg, stored);
     }
 
     /**

@@ -1222,16 +1222,19 @@ states two fields on the copy that the server reads and never forwards, and that
   that sequence's copy stated for it, since the server's own position speaks for WS sequences. A fresh send reads the
   RTC pair's positions through the store input `recordingCarrierNamespace` (the RTC pair's namespace, given to the WS
   pair alone); a handed-over envelope carries them in the record its RTC admission stamped.
-- `ordering.carrierPriorSeq`: the highest lower WS sequence of the track the server may still be waiting for -- its
-  sent row held and not ended, and, for a send that tracks a receipt, no receipt row the server's own receipt opened --
-  `0` for none, so a server that lost the track (a restart, another instance) enters at once. An `ack: 'none'` send has
-  no confirmation the pair can read, so it is named while it is servable. The pair states it again at each send of the
-  copy (`readCarrierPriorSeqAtSend`, read by the send guards, `read-al-outbound-send-guards.ts`), walking down from the
-  send the admission named, since the sends above it were not awaited then and never are again; the stored copy keeps
-  its admission's value, so a re-send writes nothing. The record is not stated again: it names, per recipient, RTC
-  sequences below the copy that were fixed when the copy was minted, and the RTC pair's positions read later may have
-  moved past the copy. A server keeps one copy of a message it parks, and a re-sent copy that differs from it by these
-  two fields alone is the same message (`al-inbound-message-admission.ts`).
+- `ordering.carrierPriorSeq`: the highest lower WS sequence of the track the server may still be waiting for -- its sent
+  row held and not ended, no newer message superseded it (the send guards never hand a superseded send to the carrier,
+  so the pair can no longer write it), and, for a send that tracks a receipt, no receipt row the server's own receipt
+  opened -- `0` for none, so a server that lost the track (a restart, another instance) enters at once. An `ack: 'none'`
+  send has no confirmation the pair can read, so it is named while it is servable. A latest-wins send superseded while
+  its send waited is therefore not named: the WS server would otherwise hold the replacement behind a send that never
+  comes (R7, `ws-queue-box-server-ws-leg-latest-wins.test.ts`). The pair states it again at each send of the copy
+  (`readCarrierPriorSeqAtSend`, read by the send guards, `read-al-outbound-send-guards.ts`), walking down from the send
+  the admission named, since the sends above it were not awaited then and never are again; the stored copy keeps its
+  admission's value, so a re-send writes nothing. The record is not stated again: it names, per recipient, RTC sequences
+  below the copy that were fixed when the copy was minted, and the RTC pair's positions read later may have moved past
+  the copy. A server keeps one copy of a message it parks, and a re-sent copy that differs from it by these two fields
+  alone is the same message (`al-inbound-message-admission.ts`).
 
 An RTC copy never states either field: the durable pairs share their canonical rows, so the row a WS leg's hand-over
 replaced holds them while the RTC pair can still send from it if its own hand-over failed, and the RTC send strips

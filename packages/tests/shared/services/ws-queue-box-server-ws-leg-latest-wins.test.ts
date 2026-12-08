@@ -50,7 +50,7 @@ describe('a browser origin\'s WS-leg latest-wins send superseded before the sock
 
         expect(server.accepted.map((copy) => [copy.id.msgId, copy.ordering?.carrierPriorSeq])).toEqual([
             ['pose-1', 0],
-            ['pose-3', 2]
+            ['pose-3', 0]
         ]);
         // Past the first gap renewal (1 s, stretched at most 1.5 times): a hold that asked the origin would have asked.
         await expect.poll(() => countCopies(server.peer, 'pose-3'), { timeout: 2_000 }).toBe(1);
