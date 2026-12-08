@@ -513,7 +513,9 @@ export class BrowserRallarMessageDispatch {
 /**
  * The WS leg that takes over a resumed RTC leg: the stored envelope, already admitted and judged once, so it carries
  * no payload issue of its own. The envelope records no channel access: the WS server judges a granted topic's
- * publication by the room's grants, as the dispatch's own topic check does, whichever access a send declared.
+ * publication by the room's grants, as the dispatch's own topic check does, whichever access a send declared. Nor
+ * does it record the channel's storage-unavailable policy, so the leg refuses: a durable send the reload resumed from
+ * storage is never downgraded to a volatile copy, which would end its durability without the caller that chose it.
  */
 function toResumedWsLeg(context: ApiMiddleware, message: ALMessage): BrowserRallarMessageDispatch.Delivery {
     return {
