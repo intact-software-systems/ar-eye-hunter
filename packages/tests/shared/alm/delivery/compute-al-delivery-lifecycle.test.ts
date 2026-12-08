@@ -882,7 +882,19 @@ describe('the hop acceptance of an RTC leg', () => {
         expect(createLifecycle('none').evidence.rtcHopAcceptance).toBeUndefined();
     });
 
-    it('still lands on a lifecycle whose transport acceptance already ended it', () => {
+    it('is not late to an admission that ends the message, since the dispatch states it first', () => {
+        const stated = computeALDeliveryLifecycle(createLifecycle('none'), toHopAcceptanceSettlement(['b'], ['c']));
+        const ended = computeALDeliveryLifecycle(
+            stated,
+            toAdmissionSettlement(stated, { kind: 'refused', reason: 'no-leader', detail: 'no-leader' }, 'none')
+        );
+
+        expect(ended.state).toBe('rejected');
+        expect(ended.evidence.rtcHopAcceptance).toEqual({ acceptedPeerIds: ['b'], refusedPeerIds: ['c'] });
+        expect(ended.lateSettlementCount).toBe(0);
+    });
+
+    it('still lands, counted late, on a lifecycle whose transport acceptance already ended it', () => {
         const ended = computeALDeliveryLifecycle(createLifecycle('none'), {
             kind: 'attempt-settled',
             msgId: MSG_ID,

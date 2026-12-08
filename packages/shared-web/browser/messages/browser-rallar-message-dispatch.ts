@@ -687,17 +687,20 @@ export function computeFallbackDisposition(
     return isALDeliveryFallbackPastDeadline(expiresAtMs, nowMs) ? 'expired' : 'retry';
 }
 
-/** A leg's admission, then the hops an RTC leg's fan-out accepted and refused, which slice 2 narrows a WS leg by. */
+/**
+ * The hops an RTC leg's fan-out accepted and refused, which slice 2 narrows a WS leg by, then the leg's admission: stated
+ * first, the hops are never late to an admission that ends the message.
+ */
 function writeCarrierAdmissionSettlements(
     sink: ALDeliverySettlementSink,
     admission: CarrierAdmission,
     atMs: number
 ): void {
-    sink(toCarrierAdmissionSettlement(admission, atMs));
     const { msgId, traceId, carrier, hopAcceptance } = admission;
     if (carrier === 'rtc' && hopAcceptance !== undefined) {
         sink({ kind: 'hop-acceptance', msgId, traceId, carrier, atMs, ...hopAcceptance });
     }
+    sink(toCarrierAdmissionSettlement(admission, atMs));
 }
 
 /** A refusal the fallback carrier takes over is evidence of the refused leg, not the verdict: `rejected` is terminal. */

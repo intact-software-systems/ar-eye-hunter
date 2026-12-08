@@ -60,6 +60,35 @@ describe('the hop acceptance an RTC origin room send states at admission', () =>
         expect(handedOver.hopAcceptance).toEqual({ acceptedPeerIds: [], refusedPeerIds: ['b', 'c', 'd'] });
     });
 
+    // With no lane open the fan-out plans every owned child, so the refusal comes from lane readiness, not its drop.
+    it('refuses every owned child on a leg without a fallback carrier when no lane is open', async () => {
+        const fixture = createHopFixture([]);
+
+        const held = await fixture.manager.enqueueLegIfAbsent(createLiveFrame('held'), 'hold');
+
+        expect(held.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
+        expect(held.hopAcceptance).toEqual({ acceptedPeerIds: [], refusedPeerIds: ['b', 'c', 'd'] });
+    });
+
+    it('names a ready owned child a fan-out limit does not address in neither list', async () => {
+        const fixture = createHopFixture(NEXT_HOP_PEER_IDS);
+
+        const admitted = await fixture.manager.enqueueLegIfAbsent(createLiveFrame('limited', 1), 'hand-over');
+
+        expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 1 });
+        expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['b'], refusedPeerIds: [] });
+    });
+
+    it.each(['dequeue', 'replan'] as const)('states none on a %s plan, which no admission returns', (stage) => {
+        const fixture = createHopFixture(['b', 'c']);
+
+        expect(fixture.manager['planOutgoingMessage'](createLiveFrame(stage), stage).hopAcceptance).toBeUndefined();
+        expect(fixture.manager['planOutgoingMessage'](createLiveFrame(stage), 'admission').hopAcceptance).toEqual({
+            acceptedPeerIds: ['b', 'c'],
+            refusedPeerIds: ['d']
+        });
+    });
+
     it('states none for a send refused before its fan-out', async () => {
         const fixture = createHopFixture(NEXT_HOP_PEER_IDS);
         const worldFrame: ALMessage = { ...createLiveFrame('world'), targets: { mode: 'broadcast', scope: 'world' } };
@@ -80,8 +109,8 @@ function createHopFixture(readyPeerIds: readonly string[]): RtcOriginOverlayFixt
     return fixture;
 }
 
-/** A best-effort latest-wins frame from the origin `a`, as a live channel sends it. */
-function createLiveFrame(resourceId: string): ALMessage {
+/** A best-effort latest-wins frame from the origin `a`, as a live channel sends it, with an optional fan-out limit. */
+function createLiveFrame(resourceId: string, fanoutLimit?: number): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -90,7 +119,7 @@ function createLiveFrame(resourceId: string): ALMessage {
             groupRef: ORIGIN_ROOM,
             typeId: 'position.frame.v1',
             resource: { resourceId },
-            options: { reliability: 'best-effort', ack: 'none', ttlMs: 1_000 }
+            options: { reliability: 'best-effort', ack: 'none', ttlMs: 1_000, fanoutLimit }
         }
     );
 }

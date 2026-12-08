@@ -178,17 +178,26 @@ Option C and the `fallback: 'per-recipient'` spelling on 2026-12-08 (section 11)
     owned children of this session's own send by whether their lane is open. It is the computation the route check
     (`isRtcOriginRouteUnavailable`) already made, so no second one was added.
   - The RTC planner (`planOverlayDispatch` in `web-rtc-overlay-multicast-manager.ts`) states that split on its plan
-    as `ALOutboundDispatchPlan.hopAcceptance`. `acceptedPeerIds` is narrowed to the next hops the plan addressed.
+    as `ALOutboundDispatchPlan.hopAcceptance`, for an `admission` or `hand-over` plan only (a stored message's `dequeue`
+    and `replan` plans state none). `acceptedPeerIds` is narrowed to the next hops the plan addressed.
   - The admission returns the split (`ALOutboundComputedDto` → `ALOutboundEnqueueResult.hopAcceptance`). This covers
     both the admitted plan and the `no-route` a hand-over leg answers when no lane is open.
-  - The dispatch states it beside the RTC leg's admission settlement as the settlement
+  - The dispatch states it just before the RTC leg's admission settlement, so it is never late to an admission that
+    ends the message, as the settlement
     `{ kind: 'hop-acceptance', carrier: 'rtc', acceptedPeerIds, refusedPeerIds }`. The lifecycle folds it into
     `ALDeliveryEvidence.rtcHopAcceptance: ALDeliveryHopAcceptance | undefined`, read from
-    `handle.lifecycle().evidence`.
+    `handle.lifecycle().evidence`. The field is an additive public field of the handle's lifecycle, and
+    `ALDeliveryHopAcceptance` is exported beside its siblings from `rallar.ts`, `rallar-core.ts` and
+    `rallar-messages.ts`.
   - Both lists are required and empty when none. The evidence is undefined until an RTC leg states one, and a leg
     refused before its fan-out, a carrier gap or a unicast states none.
   - The shape is identical when the send takes today's whole-audience fallback (accepted empty, every owned child
     refused).
+  - Refused means the owned children whose lane was not open, not what the fan-out dropped. With no lane open the
+    fan-out plans every owned child, and the frame of an `rtc`-alone leg ends `unroutable` `no-route`, yet the lists
+    still name every child refused.
+  - A ready owned child that a fan-out `limit` (or `random-k`) selection does not address is in neither list. Slice 2
+    must decide whether the WS leg covers it or the addressed hops' relay does.
   - The settlement carries no `lane`, so the session channel never relays it.
   - Side finding: today a live send under `rtc-with-ws-fallback` skips a closed-lane recipient while other peers are
     ready. Its attempts to the ready hops settle `sent`, so no fallback fires. This is the gap slice 2 closes.

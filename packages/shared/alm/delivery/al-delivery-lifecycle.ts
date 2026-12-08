@@ -377,7 +377,6 @@ export interface ALDeliveryDurabilityDowngrade {
     readonly cause: ALStorageUnavailable['cause'];
 }
 
-/** The one hand-over of an admitted message to its fallback carrier; after it the left carrier's receipt facts move nothing. */
 /**
  * What an RTC leg's fan-out decided per hop at admission, from the plan it committed: lane readiness, not the native
  * send's result. Under a mesh layout every hop is a recipient; under a relayed one a hop also carries the recipients
@@ -386,10 +385,11 @@ export interface ALDeliveryDurabilityDowngrade {
 export interface ALDeliveryHopAcceptance {
     /** The next hops the plan addressed whose lane was open. */
     readonly acceptedPeerIds: readonly string[];
-    /** The owned children the plan dropped because their lane was not open. */
+    /** The owned children whose lane was not open. */
     readonly refusedPeerIds: readonly string[];
 }
 
+/** The one hand-over of an admitted message to its fallback carrier; after it the left carrier's receipt facts move nothing. */
 export interface ALDeliveryCarrierFallback {
     readonly from: ALDeliveryCarrier;
     readonly to: ALDeliveryCarrier;

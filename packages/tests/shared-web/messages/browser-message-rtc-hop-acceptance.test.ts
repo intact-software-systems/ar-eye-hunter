@@ -12,7 +12,8 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     describe,
     expect,
-    it
+    it,
+    vi
 } from 'vitest';
 
 import {
@@ -77,6 +78,38 @@ describe('the hop acceptance a room send\'s RTC leg states on its handle', () =>
         expect(handle.lifecycle().evidence.attempts).toEqual([
             expect.objectContaining({ carrier: 'rtc', outcome: 'unroutable', unroutableReason: 'no-route' })
         ]);
+    });
+
+    it('states every hop refused on an RTC leg alone that no open lane can carry, and no late settlement', async () => {
+        const fixture = createHopAcceptanceFixture([]);
+
+        const handle = await fixture.send(createLiveFrame('alone'), false);
+
+        expect(handle.lifecycle()).toMatchObject({
+            state: 'failed',
+            lateSettlementCount: 0,
+            evidence: { rtcHopAcceptance: { acceptedPeerIds: [], refusedPeerIds: ['b', 'c', 'd'] } }
+        });
+        expect(fixture.wsAdmissions).toEqual([]);
+    });
+
+    it('states the hops before a refusal that ends an RTC leg alone, so they are not a late settlement', async () => {
+        const fixture = createHopAcceptanceFixture(['b', 'c']);
+        vi.spyOn(fixture.origin.manager, 'enqueueLegIfAbsent').mockImplementation(async (message) => ({
+            verdict: { kind: 'refused', reason: 'no-leader', detail: 'no-leader' },
+            message,
+            entries: [],
+            trackedReceiptAlgo: 'none',
+            hopAcceptance: { acceptedPeerIds: ['b', 'c'], refusedPeerIds: ['d'] }
+        }));
+
+        const handle = await fixture.send(createLiveFrame('refused'), false);
+
+        expect(handle.lifecycle()).toMatchObject({
+            state: 'rejected',
+            lateSettlementCount: 0,
+            evidence: { rtcHopAcceptance: { acceptedPeerIds: ['b', 'c'], refusedPeerIds: ['d'] } }
+        });
     });
 });
 
