@@ -3525,12 +3525,13 @@ and added one row to the matrix.
     - (g) Built in #1042: the sent row's sparse `sentPositions` is stated as the row's current
       shape; no write changes.
     - (h) Built in #NNNN: D403's `setPublisher` is replaced by construction, by the ruling
-      "Replace by construction (Recommended)". The cluster publisher is a required construction
-      input of the WS server service (absent on a single instance), built from the pub/sub bridge
-      before the service (`createQueueBoxPubSubOutboxPublisher`); the service hands itself to each
-      publication as a narrow local-delivery port, as D649 did for the connection service, and
-      `installQueueBoxPubSubBridge` only subscribes. The setter and the service's registration
-      callback are deleted. No write changes.
+      "Replace by construction (Recommended)". The cluster publisher is a construction input of the
+      WS server service, absent on a single instance; the service's built dependencies and its
+      cluster publication state that absence as `Publisher | undefined`. It is built from the
+      pub/sub bridge before the service (`createQueueBoxPubSubOutboxPublisher`); the service hands
+      itself to each publication as a narrow local-delivery port, as D649 did for the connection
+      service, and `installQueueBoxPubSubBridge` only subscribes. The setter and the service's
+      registration callback are deleted. No write changes.
     - (i) Built in #1042 (A8): the two test-only runtime factories and the unused message-input
       validator with its assertion are deleted, and `createDefaultInMemoryALInboundRuntimeStores` is
       adopted by the inbound resources' in-memory default; the public API snapshots needed no
@@ -3545,11 +3546,12 @@ and added one row to the matrix.
       diagnostics case that read its drain events before they were reported under load is fixed in
       #NNNN: it holds the delivering batch's work release until the delivery is seen, which opens
       the window on every run, and joins the batch before it reads. A test race, not a product one:
-      the drain is reported when its batch ends, after the release.
+      the drain is reported when its batch ends, after the release. The join needs acknowledgement
+      capture on, so a second case pins the same drain report with capture off.
 
-    Unblocked by: nothing for (d), (j) and (l); #1005 for (b); #1019 for (e) and
-    (f); #1002 and #1003 for (h). (e) completes a work row inside an existing commit of the
-    approved `alm-outbound-admission` store; if that commit runs on an incoming control path, as
+    Unblocked by: nothing for (d) and (j); #1005 for (b); #1019 for (e) and (f). (h) and (l) are
+    built. (e) completes a work row inside an existing commit of the approved
+    `alm-outbound-admission` store; if that commit runs on an incoming control path, as
     the message end's does (item 24), the question "This writes outside AppInbox" is put to the
     maintainer in the rule's words before any code, and it is not decided here. (f) is a read-side
     refusal and writes nothing. The other parts change no database write on an incoming path.
