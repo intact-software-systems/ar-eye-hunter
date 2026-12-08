@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 
 import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -39,6 +43,15 @@ const ROOM = { ...SCOPE, groupId: 'room-1' };
 interface ControlInstance {
     readonly service: WsQueueBoxServerService;
     readonly engine: InboxOutboxEngine;
+    readonly publisher: QueueBoxPubSubOutboxPublisher | undefined;
+}
+
+interface ControlInstanceInput {
+    readonly stores: SharedStores;
+    readonly connections: readonly ConnectionContext[];
+    readonly isClaimHeld: (() => boolean) | undefined;
+    /** The instance's end of the cluster bus; undefined, a single instance. */
+    readonly publisher: QueueBoxPubSubOutboxPublisher | undefined;
 }
 
 interface ControlClusterFixture {
@@ -302,12 +315,25 @@ async function createControlClusterFixture(
     const releaseOwnerClaims = () => {
         ownerClaimsHeld = false;
     };
-    const owner = createControlInstance(stores, [new ConnectionContext({ id: 'a', socket: alice })], () => ownerClaimsHeld);
-    if (!options.cluster) {
+    const bus = options.cluster ? createTestClusterBus() : undefined;
+    const owner = createControlInstance({
+        stores,
+        connections: [new ConnectionContext({ id: 'a', socket: alice })],
+        isClaimHeld: () => ownerClaimsHeld,
+        publisher: bus === undefined
+            ? undefined
+            : createQueueBoxPubSubOutboxPublisher({ bridge: bus, channel: 'ws', publisherId: 'instance-0' })
+    });
+    if (bus === undefined) {
         return { owner, other: undefined, alice, outbox, releaseOwnerClaims };
     }
-    const other = createControlInstance(stores, []);
-    await installTestClusterBus([owner, other]);
+    const other = createControlInstance({
+        stores,
+        connections: [],
+        isClaimHeld: undefined,
+        publisher: createQueueBoxPubSubOutboxPublisher({ bridge: bus, channel: 'ws', publisherId: 'instance-1' })
+    });
+    await installTestClusterBridges([owner, other]);
     return { owner, other, alice, outbox, releaseOwnerClaims };
 }
 
@@ -330,11 +356,8 @@ function holdWorkQueueClaims(shared: InMemoryQueueBox, isHeld: (() => boolean) |
     });
 }
 
-function createControlInstance(
-    stores: SharedStores,
-    connections: readonly ConnectionContext[],
-    isClaimHeld?: () => boolean
-): ControlInstance {
+function createControlInstance(input: ControlInstanceInput): ControlInstance {
+    const { stores, connections, isClaimHeld, publisher } = input;
     const socket = new JsonWebSocketServer();
     for (const connection of connections) {
         attachTestWebSocket(socket, connection);
@@ -342,6 +365,7 @@ function createControlInstance(
     const recipients = () => [...socket.connections.keys()].map((peerId) => ({ peerId, connectionId: peerId }));
     const engine = new InboxOutboxEngine();
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: publisher?.publish,
         inboundVolatileStores: undefined,
         outbox: stores.outbox,
         socket,
@@ -382,10 +406,10 @@ function createControlInstance(
     // Every instance runs the router; a message addressed to the server has no fanout.
     service.onAnyInboxMessageDo('router', { onMessage: async () => {} });
     onTestFinished(() => service.dispose());
-    return { service, engine };
+    return { service, engine, publisher };
 }
 
-async function installTestClusterBus(instances: readonly ControlInstance[]): Promise<void> {
+function createTestClusterBus(): QueueBoxPubSubBridge {
     const subscribers: ((message: QueueBoxPubSubMessage) => Promise<void> | void)[] = [];
     const bus: QueueBoxPubSubBridge = {
         subscribe: async (_channel, subscriber) => {
@@ -395,13 +419,14 @@ async function installTestClusterBus(instances: readonly ControlInstance[]): Pro
             await Promise.all(subscribers.map(async (subscriber) => await subscriber(message)));
         }
     };
-    for (const [index, instance] of instances.entries()) {
-        await installQueueBoxPubSubBridge({
-            wsQBoxServerService: instance.service,
-            bridge: bus,
-            channel: 'ws',
-            publisherId: `instance-${index}`
-        });
+    return bus;
+}
+
+async function installTestClusterBridges(instances: readonly ControlInstance[]): Promise<void> {
+    for (const { service, publisher } of instances) {
+        if (publisher !== undefined) {
+            await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
+        }
     }
 }
 

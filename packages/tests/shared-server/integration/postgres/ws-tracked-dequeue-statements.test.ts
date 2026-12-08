@@ -9,7 +9,11 @@ import { createPSqlALOutboundRuntimeStores } from '@shared-server/al-runtime/pos
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { computeWsOutboxInsert, writeAppOutboxInserts } from '@shared-server/rallar-system/app-outbox/app-outbox-insert.ts';
 import { readGroupTopicSubscriptionAuthority } from '@shared-server/rallar-system/group-state/persistence/subscription/read-group-topic-subscriptions.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import {
     WsOutboxProvenanceReader,
     type WsOutboxProvenanceFacts
@@ -29,7 +33,7 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsCapturedRecipientEligibilityFilter } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
-import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { createTestGroup } from '../../../create-test-group.ts';
@@ -473,7 +477,9 @@ function createTrackedDequeueLane(sql: PSqlSql, runId: string, log: PostgresStat
     const engine = new InboxOutboxEngine();
     const probe = createTrackedDequeueProbe(log, () => stores.admissionStore.getReadOperationCount());
     const authorityBatch = createMeasuredAuthorityBatchRead(repository, probe, log);
+    const publisher = createNotifyPublisher(sql, runId);
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: publisher.publish,
         name: 'server',
         inboundVolatileStores: undefined,
         socket: createPeerSocketServer(),
@@ -490,7 +496,7 @@ function createTrackedDequeueLane(sql: PSqlSql, runId: string, log: PostgresStat
             socket: async ({ candidateSessionIds }) => candidateSessionIds
         }
     });
-    installNotifyBridge(service, sql, runId);
+    void installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
     engine.start();
     return {
         sql,
@@ -530,13 +536,8 @@ function createPeerSocketServer(): JsonWebSocketServer {
 }
 
 /** The cluster bridge publishes on the recorded client, so its NOTIFYs count; nothing subscribes. */
-function installNotifyBridge(
-    service: WsQueueBoxServerService,
-    sql: PSqlSql,
-    runId: string
-): void {
-    void installQueueBoxPubSubBridge({
-        wsQBoxServerService: service,
+function createNotifyPublisher(sql: PSqlSql, runId: string): QueueBoxPubSubOutboxPublisher {
+    return createQueueBoxPubSubOutboxPublisher({
         channel: 'ws-tracked-dequeue-statements',
         publisherId: 'server',
         bridge: {

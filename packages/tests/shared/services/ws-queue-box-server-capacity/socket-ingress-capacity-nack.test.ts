@@ -36,10 +36,12 @@ describe('the NACK the WS server answers a capacity refusal with', () => {
     });
 
     it('answers no refusal on a closing connection, and writes no row for it, even with a cluster publisher installed', async () => {
-        const fixture = await createCapacityService({ limits: TWO_FRAME_LIMITS });
         let publications = 0;
-        fixture.service.onOutboxClusterPublishDo(async () => {
-            publications += 1;
+        const fixture = await createCapacityService({
+            limits: TWO_FRAME_LIMITS,
+            clusterPublisher: async () => {
+                publications += 1;
+            }
         });
         await dispatchFrame(fixture, toMessage('first'));
         await dispatchFrame(fixture, toMessage('second'));
@@ -58,15 +60,15 @@ describe('the NACK the WS server answers a capacity refusal with', () => {
 
     it('writes no row and spends no budget for a peer whose connection is open but whose socket the server cannot find', async () => {
         const reachable = { value: false };
+        let publications = 0;
         const fixture = await createCapacityService({
             targetResolver: {
                 requiresFrozenAudience: () => false,
                 resolvePeerRecipients: (peerId) => reachable.value ? [{ peerId, connectionId: peerId }] : []
+            },
+            clusterPublisher: async () => {
+                publications += 1;
             }
-        });
-        let publications = 0;
-        fixture.service.onOutboxClusterPublishDo(async () => {
-            publications += 1;
         });
 
         for (let index = 0; index < 15; index += 1) {

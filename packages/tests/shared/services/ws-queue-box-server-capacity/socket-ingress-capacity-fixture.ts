@@ -41,6 +41,7 @@ import {
     type WsQueueBoxServerCapacityLimits
 } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
+import type { WsQueueBoxServerClusterPublication } from '@shared/services/ws-queue-box-server/ws-queue-box-server-cluster-publication.ts';
 import type { WsServerTargetResolver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import { WsQueueBoxServerReceiptLosses } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-losses.ts';
 import { WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
@@ -90,6 +91,8 @@ export interface CapacityServiceInput {
     readonly volatileStores?: 'with-volatile-lane';
     /** Whom the server resolves a peer's sockets to; the connection of the same id when absent. */
     readonly targetResolver?: WsServerTargetResolver;
+    /** The cluster publisher the service is built with; a single instance's none when absent. */
+    readonly clusterPublisher?: WsQueueBoxServerClusterPublication.Publisher;
 }
 
 export async function createCapacityService(input: CapacityServiceInput): Promise<CapacityServiceFixture> {
@@ -124,6 +127,7 @@ export async function createCapacityService(input: CapacityServiceInput): Promis
         targetResolver: input.targetResolver ?? { requiresFrozenAudience: () => false },
         readProducerProvenance: undefined,
         capturedRecipientEligibilityFilters: undefined,
+        clusterPublisher: input.clusterPublisher,
         timers: createDefaultBackgroundTimers(),
         inboundRuntime: createDefaultALInboundRuntimeResources({
             selfPeerId: 'server',

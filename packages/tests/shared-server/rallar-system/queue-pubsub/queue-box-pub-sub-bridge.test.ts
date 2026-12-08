@@ -10,7 +10,10 @@ import {
 
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import {
+    createQueueBoxPubSubOutboxPublisher,
     installQueueBoxPubSubBridge,
+    type CreateQueueBoxPubSubOutboxPublisherOptions,
+    type InstallQueueBoxPubSubBridgeOptions,
     type QueueBoxPubSubWsService
 } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
@@ -36,6 +39,7 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { EntityStatus, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { WsCapturedAudienceReadDeadlineError } from '@shared/services/ws-queue-box-server/scope/read-ws-queue-box-server-eligible-audience.ts';
+import type { WsQueueBoxServerClusterPublication } from '@shared/services/ws-queue-box-server/ws-queue-box-server-cluster-publication.ts';
 import type {
     CapturedWsRecipientEligibilityInputDto,
     WsCapturedRecipientEligibilityFilter,
@@ -50,14 +54,29 @@ import { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts
 
 import { createManualTimers } from '../../../shared/resilience/manual-timers.ts';
 
-type ClusterPublisher = Parameters<QueueBoxPubSubWsService['onOutboxClusterPublishDo']>[0];
+/** A publication as the tests hand it: the bridge's publisher, bound to the fake service it passes as local delivery. */
+type ClusterPublisher = (
+    message: ALMessage,
+    entry: ResourceEntry,
+    handoff: WsQueueBoxServerClusterPublication.Handoff
+) => Promise<void>;
 
 /** A publication whose commit handed no policy, so the publisher reads the stored one. */
-const STORED_POLICY_HANDOFF: Parameters<ClusterPublisher>[2] = {
+const STORED_POLICY_HANDOFF: WsQueueBoxServerClusterPublication.Handoff = {
     committedPolicy: undefined,
     deferObservation: undefined,
     judgedDrops: undefined
 };
+
+/** The fake WS service, which hears the publisher built for its instance as the tests' handle on it. */
+interface TestQueueBoxPubSubWsService extends QueueBoxPubSubWsService {
+    readonly acceptOutboxPublisher: (publisher: ClusterPublisher) => void;
+}
+
+type InstallTestQueueBoxPubSubBridgeOptions =
+    & CreateQueueBoxPubSubOutboxPublisherOptions
+    & Omit<InstallQueueBoxPubSubBridgeOptions, 'publisher' | 'wsQBoxServerService'>
+    & { readonly wsQBoxServerService: TestQueueBoxPubSubWsService; };
 
 interface TestQueueBoxPubSubBridge extends QueueBoxPubSubBridge {
     readonly published: PublishedQueueMessage[];
@@ -80,7 +99,7 @@ describe('QueueBoxPubSubBridge', () => {
         };
         const wsQBoxServerService = createTestQueueBoxPubSubWsService();
 
-        const readiness = installQueueBoxPubSubBridge({
+        const readiness = installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -127,7 +146,7 @@ describe('QueueBoxPubSubBridge', () => {
             .mockImplementation(() => undefined);
         onTestFinished(() => reportFailure.mockRestore());
 
-        const readiness = installQueueBoxPubSubBridge({
+        const readiness = installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -165,7 +184,7 @@ describe('QueueBoxPubSubBridge', () => {
             }
         });
 
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -196,7 +215,7 @@ describe('QueueBoxPubSubBridge', () => {
     it('names the receipt control\'s trace on its cluster publication', async () => {
         const outboxPublishers: ClusterPublisher[] = [];
         const observations: WsQueueBoxServerReceiptObservation[] = [];
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher)
             }),
@@ -248,7 +267,7 @@ describe('QueueBoxPubSubBridge', () => {
         const wsQBoxServerService = createTestQueueBoxPubSubWsService({
             registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher)
         });
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -293,7 +312,7 @@ describe('QueueBoxPubSubBridge', () => {
                 return sentLiveResult(message);
             }
         });
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: service,
             bridge: createBridge(),
             channel: 'queuebox-events',
@@ -331,7 +350,7 @@ describe('QueueBoxPubSubBridge', () => {
         const outboxPublishers: ClusterPublisher[] = [];
         const timingEvents: RallarTimingEvent[] = [];
         const failure = new Error('publication unavailable');
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher)
             }),
@@ -376,7 +395,7 @@ describe('QueueBoxPubSubBridge', () => {
         });
         const holds = wsQBoxServerService.socket.expectedConnections;
         holds.expect({ id: 'awaited-session', generationId: 'generation-1', expiresAtEpochMs: Date.now() + 60_000 });
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge: createBridge(),
             channel: 'queuebox-events',
@@ -430,7 +449,7 @@ describe('QueueBoxPubSubBridge', () => {
         });
         const holds = wsQBoxServerService.socket.expectedConnections;
         holds.expect({ id: 'awaited-session', generationId: 'generation-1', expiresAtEpochMs: Date.now() + 60_000 });
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge: createBridge(),
             channel: 'queuebox-events',
@@ -475,7 +494,7 @@ describe('QueueBoxPubSubBridge', () => {
         const rows = [createCanonicalRoomOutboxEntry(Date.now()), createCanonicalRoomOutboxEntry(Date.now() + 1)];
         const [stalledMsgId, nextMsgId] = rows.map((row) => decodePersistedALMessage(row.resource).id.msgId);
         let socketOpened = false;
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: service,
             bridge: createBridge(),
             channel: 'queuebox-events',
@@ -523,7 +542,7 @@ describe('QueueBoxPubSubBridge', () => {
                 return sentLiveResult(message);
             }
         });
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -545,7 +564,7 @@ describe('QueueBoxPubSubBridge', () => {
         await persistCanonicalEntry(outbox, entry);
         const addressed: Array<readonly string[] | undefined> = [];
         const rechecked: Array<readonly string[]> = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher),
@@ -579,7 +598,7 @@ describe('QueueBoxPubSubBridge', () => {
         await persistCanonicalEntry(outbox, entry);
         const orderingReports: OrderingReportSend[] = [];
         const sends: WsServerLiveSendInputDto[] = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 readAudience: async () => ['subscriber', 'revoked'],
@@ -609,7 +628,7 @@ describe('QueueBoxPubSubBridge', () => {
         const outbox = new InMemoryQueueBox();
         await persistCanonicalEntry(outbox, entry);
         const sends: WsServerLiveSendInputDto[] = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 sends,
@@ -635,7 +654,7 @@ describe('QueueBoxPubSubBridge', () => {
         const bridge = createBridge();
         const entry = createCanonicalRoomOutboxEntry(Date.now());
         const sends: WsServerLiveSendInputDto[] = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher),
                 sends,
@@ -674,7 +693,7 @@ describe('QueueBoxPubSubBridge', () => {
         });
         service.socket.expectedConnections.expect({ id: 'late', generationId: 'generation', expiresAtEpochMs: Date.now() + 60_000 });
         let rechecks = 0;
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: service,
             bridge: createBridge(),
             channel: 'queuebox-events',
@@ -707,7 +726,7 @@ describe('QueueBoxPubSubBridge', () => {
                 recipientSessionIds?.length ? sentLiveResult(message) : noRecipientLiveSendResult(message)
         });
         service.socket.expectedConnections.expect({ id: 'late', generationId: 'generation', expiresAtEpochMs: Date.now() + 60_000 });
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: service,
             bridge: createBridge(),
             channel: 'queuebox-events',
@@ -758,7 +777,7 @@ describe('QueueBoxPubSubBridge', () => {
             }
         });
         service.socket.expectedConnections.expect({ id: 'late', generationId: 'generation', expiresAtEpochMs: Date.now() + 60_000 });
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: service,
             bridge: createBridge(),
             channel: 'queuebox-events',
@@ -796,7 +815,7 @@ describe('QueueBoxPubSubBridge', () => {
     it('sends nobody for a frozen row with no re-check wired, judgement or not', async () => {
         const outboxPublishers: ClusterPublisher[] = [];
         const sends: WsServerLiveSendInputDto[] = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher),
                 sends,
@@ -828,7 +847,7 @@ describe('QueueBoxPubSubBridge', () => {
                 return noRecipientLiveSendResult(message);
             }
         });
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge: createBridge(),
             channel: 'queuebox-events',
@@ -849,7 +868,7 @@ describe('QueueBoxPubSubBridge', () => {
         await persistCanonicalEntry(outbox, entry);
         const bridge = createBridge();
         const delivered: ALMessage[] = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 sendToTargetsWithResult: (msg) => {
@@ -879,7 +898,7 @@ describe('QueueBoxPubSubBridge', () => {
         const bridge = createBridge();
         const send = vi.fn(sentLiveResult);
         const wake = vi.fn();
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             clock: { nowMs: () => nowMs },
             wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox, sendToTargetsWithResult: send }),
             bridge,
@@ -906,7 +925,7 @@ describe('QueueBoxPubSubBridge', () => {
         const outbox = new InMemoryQueueBox();
         const read = vi.spyOn(outbox, 'getItem');
         const bridge = createBridge();
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox }),
             bridge,
             channel: 'queuebox-events',
@@ -934,7 +953,7 @@ describe('QueueBoxPubSubBridge', () => {
         const bridge = createBridge();
         const events: RallarTimingEvent[] = [];
         const sends: WsServerLiveSendInputDto[] = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox, sends, readAudience: async () => ['a'] }),
             bridge,
             channel: 'queuebox-events',
@@ -973,7 +992,7 @@ describe('QueueBoxPubSubBridge', () => {
             const bridge = createBridge();
             const wake = vi.fn();
             const send = vi.fn(sentLiveResult);
-            await installQueueBoxPubSubBridge({
+            await installTestQueueBoxPubSubBridge({
                 wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox, sendToTargetsWithResult: send }),
                 bridge,
                 channel: 'queuebox-events',
@@ -998,7 +1017,7 @@ describe('QueueBoxPubSubBridge', () => {
         const load = vi.spyOn(outbox, 'getItem');
         const bridge = createBridge();
         const send = vi.fn(sentLiveResult);
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox, sendToTargetsWithResult: send }),
             bridge,
             channel: 'queuebox-events',
@@ -1087,7 +1106,7 @@ describe('QueueBoxPubSubBridge', () => {
             },
             readAudience: () => Promise.resolve(undefined)
         });
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -1115,7 +1134,7 @@ describe('QueueBoxPubSubBridge', () => {
             }
         });
 
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -1162,7 +1181,7 @@ describe('QueueBoxPubSubBridge', () => {
         const outbox = new InMemoryQueueBox();
         await persistCanonicalEntry(outbox, entry);
         const wakeQueueEngine = vi.fn();
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 sendToTargetsWithResult: failedLiveSendResult
@@ -1189,7 +1208,7 @@ describe('QueueBoxPubSubBridge', () => {
         await persistCanonicalEntry(outbox, entry);
         const wakeQueueEngine = vi.fn();
         const send = vi.fn(sentLiveResult);
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 readAudience: async () => {
@@ -1218,7 +1237,7 @@ describe('QueueBoxPubSubBridge', () => {
         await persistCanonicalEntry(outbox, entry);
         const wakeQueueEngine = vi.fn();
         const addressed: Array<readonly string[] | undefined> = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 readAudience: async () => [],
@@ -1253,7 +1272,7 @@ describe('QueueBoxPubSubBridge', () => {
                 return noRecipientLiveSendResult(message);
             }
         });
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -1291,7 +1310,7 @@ describe('QueueBoxPubSubBridge', () => {
         const sendToTargetsWithResult = vi.fn(sentLiveResult);
         const wsQBoxServerService = createTestQueueBoxPubSubWsService({ outbox, sendToTargetsWithResult });
 
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -1333,7 +1352,7 @@ describe('QueueBoxPubSubBridge', () => {
         });
         const sendToTargetsWithResult = vi.fn(sentLiveResult);
         const wsQBoxServerService = createTestQueueBoxPubSubWsService({ outbox, sendToTargetsWithResult });
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -1366,7 +1385,7 @@ describe('QueueBoxPubSubBridge', () => {
         const sendToTargetsWithResult = vi.fn(sentLiveResult);
         const wsQBoxServerService = createTestQueueBoxPubSubWsService({ outbox, sendToTargetsWithResult });
 
-        installQueueBoxPubSubBridge({
+        installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge,
             channel: 'queuebox-events',
@@ -1400,7 +1419,7 @@ describe('QueueBoxPubSubBridge', () => {
         const entry = { ...valid, resource: '{"hello":"world"}' };
         await outbox.enqueue(entry);
         const sendToTargetsWithResult = vi.fn(sentLiveResult);
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({ outbox, sendToTargetsWithResult }),
             bridge,
             channel: 'queuebox-events',
@@ -1419,7 +1438,7 @@ describe('the send-time drops of a remote send', () => {
         const outbox = new InMemoryQueueBox();
         await persistCanonicalEntry(outbox, entry);
         const outsideWrites: NonNullable<CreateTestQueueBoxPubSubWsServiceInput['outsideWrites']> = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 readAudience: async () => ['a', 'b', 'c'],
@@ -1448,7 +1467,7 @@ describe('the send-time drops of a remote send', () => {
         const outbox = new InMemoryQueueBox();
         await persistCanonicalEntry(outbox, entry);
         const outsideWrites: NonNullable<CreateTestQueueBoxPubSubWsServiceInput['outsideWrites']> = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 readAudience: async () => ['a', 'b'],
@@ -1475,7 +1494,7 @@ describe('the send-time drops of a remote send', () => {
         const outbox = new InMemoryQueueBox();
         await persistCanonicalEntry(outbox, entry);
         const outsideWrites: NonNullable<CreateTestQueueBoxPubSubWsServiceInput['outsideWrites']> = [];
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 readAudience: () => Promise.resolve(undefined),
@@ -1524,7 +1543,7 @@ describe('the judgement a cluster notice carries', () => {
         await persistCanonicalEntry(outbox, entry);
         const outboxPublishers: ClusterPublisher[] = [];
         const publisherBridge = createBridge();
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher),
@@ -1548,7 +1567,7 @@ describe('the judgement a cluster notice carries', () => {
             });
             return recheck.candidateSessionIds.filter((sessionId) => open.has(sessionId));
         };
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 readAudience: async () => input.captured,
@@ -1677,7 +1696,7 @@ describe('the captured audience of a cluster publication', () => {
                     return sentLiveResult(sent);
                 }
             });
-            await installQueueBoxPubSubBridge({
+            await installTestQueueBoxPubSubBridge({
                 wsQBoxServerService,
                 bridge,
                 channel: 'queuebox-events',
@@ -1706,7 +1725,7 @@ describe('the captured audience of a cluster publication', () => {
         await persistCanonicalEntry(outbox, entry);
         const sends: WsServerLiveSendInputDto[] = [];
         const recipientScope = { applicationId: 'app-1', workspaceId: 'workspace-1' };
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher),
@@ -1740,7 +1759,7 @@ describe('the captured audience of a cluster publication', () => {
             supersedenceTracking: null,
             admittedAudience: ['committed-session']
         };
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher),
@@ -1790,7 +1809,7 @@ describe('the captured audience of a cluster publication', () => {
             supersedenceTracking: null,
             admittedAudience: ['committed-session']
         };
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService: createTestQueueBoxPubSubWsService({
                 outbox,
                 registerOutboxPublisher: (publisher) => outboxPublishers.push(publisher),
@@ -1830,7 +1849,7 @@ describe('the captured audience of a cluster publication', () => {
                 return sentLiveResult(message);
             }
         });
-        await installQueueBoxPubSubBridge({
+        await installTestQueueBoxPubSubBridge({
             wsQBoxServerService,
             bridge: createBridge(),
             channel: 'queuebox-events',
@@ -1916,15 +1935,40 @@ interface OrderingReportSend {
     readonly localSendsBefore: number | undefined;
 }
 
+/** Joins the fake's instance to the bridge as a composition does: the publisher first, then the subscription. */
+function installTestQueueBoxPubSubBridge(options: InstallTestQueueBoxPubSubBridgeOptions): Promise<void> {
+    const {
+        wsQBoxServerService,
+        onSubscribed,
+        clock,
+        retryPolicy,
+        jitterUnit,
+        onValidatedOutboxKeyReceived,
+        wakeQueueEngine,
+        ...publisherOptions
+    } = options;
+    const publisher = createQueueBoxPubSubOutboxPublisher(publisherOptions);
+    wsQBoxServerService.acceptOutboxPublisher((message, entry, handoff) => publisher.publish({ message, entry, ...handoff }, wsQBoxServerService));
+    return installQueueBoxPubSubBridge({
+        publisher,
+        wsQBoxServerService,
+        onSubscribed,
+        clock,
+        retryPolicy,
+        jitterUnit,
+        onValidatedOutboxKeyReceived,
+        wakeQueueEngine
+    });
+}
+
 function createTestQueueBoxPubSubWsService(
     input: CreateTestQueueBoxPubSubWsServiceInput = {}
-): QueueBoxPubSubWsService {
-    const service: QueueBoxPubSubWsService = {
+): TestQueueBoxPubSubWsService {
+    const service: TestQueueBoxPubSubWsService = {
         outbox: input.outbox ?? new InMemoryQueueBox(),
         socket: new JsonWebSocketServer(),
-        onOutboxClusterPublishDo(publisher) {
+        acceptOutboxPublisher: (publisher) => {
             input.registerOutboxPublisher?.(publisher);
-            return service;
         },
         requiresFrozenAudience: (message) => input.requiresFrozenAudience?.(message) ?? false,
         readSentPositions: () => Promise.resolve(null),

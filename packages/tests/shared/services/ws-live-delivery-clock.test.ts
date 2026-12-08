@@ -165,6 +165,7 @@ function createClockService(fixture: LiveClockFixture): WsQueueBoxServerService 
         },
         readProducerProvenance: undefined,
         capturedRecipientEligibilityFilters: undefined,
+        clusterPublisher: undefined,
         timers: createDefaultBackgroundTimers(),
         inboundRuntime: createDefaultALInboundRuntimeResources({
             selfPeerId: 'server',

@@ -764,6 +764,7 @@ async function createOwnReceiptServer(receiptClock: ReceiptClock, options: OwnRe
             socket: keepAll
         },
         receiptObserver: (observation) => observations.push(observation),
+        cluster: undefined,
         outbox,
         state,
         peerIds: options.peerIds,

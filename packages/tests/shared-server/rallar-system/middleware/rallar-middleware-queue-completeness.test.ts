@@ -56,11 +56,12 @@ describe('Rallar middleware queue registration completeness', () => {
         const store = stores.admissionStore;
         loseOutboundCommitAttempts(store);
         const claims = holdOutboundClaims(stores);
-        const input = createOutboundRuntimeWithWorkTask(() => createQueueTaskInput(stores, engine));
         const published: string[] = [];
-        input.wsQBoxServerService.onOutboxClusterPublishDo(async (msg) => {
-            published.push(msg.id.msgId);
-        });
+        const input = createOutboundRuntimeWithWorkTask(() =>
+            createQueueTaskInput(stores, engine, async ({ message }) => {
+                published.push(message.id.msgId);
+            })
+        );
         createRallarMiddlewareQueueRegistration(engine).registerExactTasks(input);
         // The runtime's own work loop is the only registered owner now; it claims admit-message
         // rows and, once committed, the WS_OUTBOX rows those commits create, in separate batch passes.
@@ -119,9 +120,8 @@ describe('Rallar middleware queue registration completeness', () => {
         });
         // The service's own work loop registers on whatever engine it is built with; give it the
         // engine this test observes so the registered owner is the one the middleware also drives.
-        const input = createQueueTaskInput(undefined, engine);
         const published: string[] = [];
-        input.wsQBoxServerService.onOutboxClusterPublishDo(async (message) => {
+        const input = createQueueTaskInput(undefined, engine, async ({ message }) => {
             published.push(message.id.msgId);
         });
         const registration = createRallarMiddlewareQueueRegistration(engine);
@@ -230,7 +230,8 @@ describe('Rallar middleware queue registration completeness', () => {
 
 function createQueueTaskInput(
     outboundStores?: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>,
-    queueEngine?: InboxOutboxEngine
+    queueEngine?: InboxOutboxEngine,
+    clusterPublisher?: WsQueueBoxServerService.Input['clusterPublisher']
 ): QueueTaskFixtureInput {
     const queue = new InMemoryQueueBox();
     const resilience = createResilience();
@@ -241,7 +242,8 @@ function createQueueTaskInput(
         socket: new JsonWebSocketServer(),
         name: 'queue-registration-test',
         outboundStores,
-        queueEngine
+        queueEngine,
+        clusterPublisher
     });
     onTestFinished(async () => {
         const cleanup = await Promise.allSettled([wsQBoxServerService.dispose(), queueEngine?.stop()]);
