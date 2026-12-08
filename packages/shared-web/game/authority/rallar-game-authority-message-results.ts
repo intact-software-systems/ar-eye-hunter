@@ -1,8 +1,9 @@
+import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarGameAuthorityCommandResult, RallarGameAuthoritySendResult } from '@shared/rallar-game/mod.ts';
 
 export function notReadyAuthoritySendResult(
     transport: 'rtc' | 'ws'
-): RallarGameAuthoritySendResult {
+): RallarGameAuthoritySendResult<RallarMessageHandle> {
     return {
         status: 'not-ready',
         transport,

@@ -7,7 +7,7 @@ import type { ReadableValue } from '../ReadableValue.ts';
 import {
     ObservableValueEventType,
     type ObservableValue,
-    type ObservableValueErrorHandler,
+    type ObservableValueErrorListener,
     type ObservableValueEvent,
     type ObservableValueListener,
     type Unsubscribe
@@ -20,7 +20,7 @@ export type ObservableLatestValueOptions<T> =
     & LatestValueOptions<T>
     & Readonly<{
         equals?: ValueEqualityChecker<T>;
-        onObserverError?: ObservableValueErrorHandler<T>;
+        onObserverError?: ObservableValueErrorListener<T>;
     }>;
 
 export class ObservableLatestValue<T> implements ReadableValue<T>, ValueSink<T>, ObservableValue<T> {

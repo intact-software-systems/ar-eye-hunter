@@ -31,7 +31,13 @@ rg -n "createRoom|rooms.create|createAndSwitch|waitForPresence|joinRoom|roomId|R
 - New game-room creation that should replace the current room should use
   `rallar.rooms.createAndSwitch(...)`, then a room-bound handle from
   `rooms.session(...)`.
-- For room-scoped game/motion traffic, prefer `rallar.realtime.room<T>(...)` and `rallar.messages.room<T>(...)`; drop to raw RTC readiness/send APIs only for low-level transport tests or custom peer targeting.
+- For room-scoped game/motion traffic, prefer typed channels on `rallar.messages`: a
+  `purpose: 'live'` channel with a `publication` policy for replaceable low-latency values
+  (poses, cursors, per-frame movement), and a `command`/`notification` channel for traffic that
+  must arrive. Prefer `rallar.realtime.room<T>(...)` only for raw-bytes lanes or custom per-peer
+  targeting a typed channel cannot express; it has no envelope, receipt, or fallback, so do not
+  hand-roll a WS fallback around it — a live channel's send strategy is that fallback. See
+  `examples/room-live-channel/README.md`.
 - Room handles scope sends, peer selection, and readiness, not receive-side
   filtering. Game message callbacks must validate the `GroupRef` in
   `message.raw.targets` with `isSameGroupRef`; each shared realtime payload

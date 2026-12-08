@@ -133,6 +133,24 @@ rg -n "export function|export const|export interface|export type|export class|cr
 rg --files apps packages examples scripts
 ```
 
+## Evidence And Reproduce-First
+
+For a reported or suspected defect, prove the defect before changing production
+code:
+
+1. Write a failing test at the lowest stable owned boundary that reproduces the
+   bug, and run it to observe the failure.
+2. Fix at the boundary that owns the defect. Do not paper over it one level up.
+3. A static-analysis theory is a hypothesis, not evidence. Make no production
+   change for a suspected bug without a reproducing test or another recorded
+   proof (log, reproduction, receipt) that the defect exists.
+
+This is reproduce-first for defects. New behavior keeps the standard's design
+authority — production code is the primary design artifact and tests are
+secondary evidence — so a new feature does not require a red test before the
+design exists; it requires behavior tests for the changed behavior (Workflow
+step 10).
+
 ## Workflow
 
 1. Identify the owning domain and side-effect boundary.

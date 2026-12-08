@@ -4,12 +4,12 @@
 
 Decide these boundaries before choosing dependencies or creating files:
 
-| Decision                   | Choose explicitly                                                                                                                               |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authority                  | Browser director for room-trusted outcomes, server authority for trusted outcomes, or CRDT for collaboratively authored truth.                  |
-| Durable/shared/local state | Put match truth in Rallar Game or server domain code, authored documents in Rallar CRDT, and browser-local latest values in Rallar Data.        |
-| Latency/reliability        | Use room messages for reliable or fallback coordination and room realtime for low-latency, replaceable traffic.                                 |
-| 3D renderer                | Compare Direct Three.js, React Three Fiber, and Babylon against the scene shape, ownership needs, lifecycle cost, and measured browser budgets. |
+| Decision                   | Choose explicitly                                                                                                                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authority                  | Browser director for room-trusted outcomes, server authority for trusted outcomes, or CRDT for collaboratively authored truth.                                                    |
+| Durable/shared/local state | Put match truth in Rallar Game or server domain code, authored documents in Rallar CRDT, and browser-local latest values in Rallar Data.                                          |
+| Latency/reliability        | Use typed room messages for both: a `purpose: 'live'` channel for low-latency, replaceable traffic, and a `command`/`notification` channel for reliable or fallback coordination. |
+| 3D renderer                | Compare Direct Three.js, React Three Fiber, and Babylon against the scene shape, ownership needs, lifecycle cost, and measured browser budgets.                                   |
 
 Write down the authoritative state, accepted inputs, snapshot shape, transport
 semantics, and presentation-only state for the first vertical slice.
@@ -109,25 +109,14 @@ Configure and start the facade once at the application boundary:
 ```ts
 import { DEFAULT_REALTIME_DATA_CHANNEL_LANE } from '@shared-web/browser/middleware.ts';
 import { rallar, type RallarStartOptions } from '@shared-web/browser/rallar.ts';
-import type { RtcDataChannelLaneConfig } from '@shared/services/web-rtc-connection-service.ts';
 
 const credentials = { username: 'alice', password: 'secret' } as const;
-
-const posesLaneConfig = {
-    id: 'poses',
-    label: 'rtc-poses',
-    init: { ordered: false, maxRetransmits: 0 },
-    flowControl: {
-        overflow: 'replace-by-key',
-        maxQueueItems: 8
-    }
-} satisfies RtcDataChannelLaneConfig;
 
 const appStartOptions = {
     connect: true,
     refreshRooms: true,
     refreshPeople: true,
-    dataChannelLanes: [DEFAULT_REALTIME_DATA_CHANNEL_LANE, posesLaneConfig]
+    dataChannelLanes: [DEFAULT_REALTIME_DATA_CHANNEL_LANE]
 } satisfies RallarStartOptions;
 
 let started = await rallar.setup({
@@ -158,8 +147,10 @@ facade, use `rallar.start(...)` to connect and refresh. Use
 Do not replace initial `rallar.setup(...)` with a `configure`/`start` sequence.
 Keep application and workspace defaults configured before connecting.
 Custom `dataChannelLanes` are start options, not `rtc` defaults. When an app
-needs them, define one shared start-options value before initial setup, pass it
-as `setup({ ..., start: startOptions })`, and reuse it for post-login
+needs them (raw-bytes traffic or custom per-peer targeting a typed channel
+cannot express — not a live pose channel, which rides the default lane), define
+one shared start-options value before initial setup, pass it as
+`setup({ ..., start: startOptions })`, and reuse it for post-login
 `rallar.start(startOptions)`. No connection may predate that configuration.
 
 ## Room-Bound Vertical Slice
@@ -169,8 +160,7 @@ Retain the scoped `roomRef` and derive traffic from the room session:
 ```ts
 import {
     rallar,
-    type RallarMessage,
-    type RallarRoomRealtimeSendResult
+    type RallarMessage
 } from '@shared-web/browser/rallar.ts';
 import {
     AL_DELIVERY_ADMITTED_STATES,
@@ -181,11 +171,7 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 type ReadyMessage = Readonly<{ ready: boolean; }>;
-type PoseUpdate = Readonly<{
-    roomRef: GroupRef;
-    seq: number;
-    position: readonly [number, number, number];
-}>;
+type PoseUpdate = Readonly<{ position: readonly [number, number, number]; }>;
 
 function isMessageForRoom<T>(
     roomRef: GroupRef,
@@ -209,15 +195,6 @@ function surfaceMessageDelivery(
     }
 }
 
-function surfaceRealtimeDelivery(
-    label: string,
-    result: RallarRoomRealtimeSendResult
-): void {
-    if (result.status !== 'sent') {
-        console.warn(`${label} delivery degraded`, result.status, result.reason);
-    }
-}
-
 async function openArena(existingRoomRef?: GroupRef): Promise<() => void> {
     const room = existingRoomRef
         ? await rallar.rooms.enter(existingRoomRef)
@@ -228,9 +205,16 @@ async function openArena(existingRoomRef?: GroupRef): Promise<() => void> {
         );
     const roomRef = room.roomRef;
     const ready = room.message<ReadyMessage>('ready');
-    const poses = room.realtime<PoseUpdate>({
-        laneId: 'poses',
-        maxAgeMs: 120
+    const poses = room.message<PoseUpdate>({
+        topicId: 'arena.pose',
+        typeId: 'arena.pose.v1',
+        purpose: 'live',
+        access: 'members',
+        publication: {
+            cadenceMs: 50,
+            retainNewest: 1,
+            drain: { messages: 8, bytes: 65_536 }
+        }
     });
 
     const subscriptions = rallar.subscriptions();
@@ -245,9 +229,9 @@ async function openArena(existingRoomRef?: GroupRef): Promise<() => void> {
                 console.info('ready', payload.ready);
             }
         }));
-        subscriptions.add(poses.on((message) => {
-            if (isSameGroupRef(message.data.roomRef, roomRef)) {
-                console.info('pose', message.peerId, message.data.position);
+        subscriptions.add(poses.onRtc((position, message) => {
+            if (isMessageForRoom(roomRef, message)) {
+                console.info('pose', message.senderId, position);
             }
         }));
 
@@ -258,13 +242,19 @@ async function openArena(existingRoomRef?: GroupRef): Promise<() => void> {
         });
         surfaceMessageDelivery('ready', readyOutcome.lifecycle);
 
-        const poseResult = await poses.send({
-            roomRef,
-            seq: 1,
-            position: [0, 0, 0]
-        });
-        if (poseResult.status !== 'sent') {
-            surfaceRealtimeDelivery('pose', poseResult);
+        const poseHandle = await poses.send(
+            { position: [0, 0, 0] },
+            { resourceId: 'alice' }
+        );
+        const poseOutcome = await poseHandle.wait({ timeoutMs: 2_000 });
+        if (
+            poseOutcome.lifecycle.state === 'rejected' || poseOutcome.lifecycle.state === 'failed'
+        ) {
+            console.warn(
+                'pose delivery degraded',
+                poseOutcome.lifecycle.state,
+                poseOutcome.lifecycle.evidence.reason
+            );
         }
 
         return () => subscriptions.unsubscribe();
@@ -292,15 +282,16 @@ identity to a bare room ID. Force `sendWs(...)` when an operation specifically
 requires reliable server-routed coordination.
 
 Room binding scopes sends, peer selection, and readiness. Message callbacks
-still subscribe by topic/type, so validate their target from
-`message.raw.targets`; realtime callbacks still subscribe by lane, so include
-and validate the full `roomRef` in the typed payload (or use a room-unique
-lane). `send(...)` returns a `RallarMessageHandle` with a stable `msgId`
-before admission resolves; `handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })`
-waits for that first verdict, and `isALDeliveryAdmitted(outcome.lifecycle)`
-reports whether it reached `accepted`, `queued`, `transport-accepted`, or
-`acknowledged`. Treat every other lifecycle state as degraded. Treat every
-room realtime status other than `sent` as degraded, including `partial`.
+subscribe by topic/type, so validate their target from `message.raw.targets`.
+A `purpose: 'live'` send is paced and conflated by its channel's `publication`
+policy, so each send names the `resourceId` of the stream it publishes, and its
+first `wait(...)` resolves at `staged` or a refusal rather than admission; see
+`examples/room-live-channel/README.md` for the exact lifecycle. `send(...)`
+returns a `RallarMessageHandle` with a stable `msgId` before admission
+resolves; `handle.wait({ until: AL_DELIVERY_ADMITTED_STATES })` waits for that
+first verdict, and `isALDeliveryAdmitted(outcome.lifecycle)` reports whether it
+reached `accepted`, `queued`, `transport-accepted`, or `acknowledged`. Treat
+every other lifecycle state as degraded.
 
 ## Runtime Adapter
 

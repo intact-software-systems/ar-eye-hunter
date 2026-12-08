@@ -1,0 +1,262 @@
+# ALM per-recipient carrier fallback product plan
+
+Prepared: 2026-12-06\
+Decided: 2026-12-08 (section 11, rulings 1 and 2)\
+Motivated by: Grumpy Town's `TownMatchTransport`, which hand-rolled a per-recipient WS
+fallback around `rallar.realtime` because no built-in carrier does it.\
+Related: `plans/active/alm-fallback-continuity.md` (one send lifecycle across the hand-over of
+`rtc-with-ws-fallback`). That plan fixes the _whole-audience_ hand-over's continuity; this one
+adds a _per-recipient_ hand-over for `live` channels. They compose, and neither blocks the other.
+
+## 1. Summary
+
+Rallar offers two delivery surfaces for room-scoped game traffic, and neither expresses the one
+pattern a real-time game most often wants — _RTC first, and WS delivers only to the peers RTC did
+not accept_:
+
+- `rallar.realtime.room<T>(...)` sends raw JSON over RTC data-channel lanes and returns per-peer
+  results, but has no envelope, receipt, or fallback (`packages/shared-web/browser/rallar-realtime-facade.ts`).
+- ALM's `rtc-with-ws-fallback` strategy hands the **whole frozen audience** to WS on a fallback
+  trigger; it cannot narrow the WS leg to the peers the RTC leg missed.
+
+The result is a split-channel anti-pattern: one typed WS channel plus one raw realtime channel,
+with the application owning carrier selection, per-peer retry, frame identity, and cross-carrier
+dedup. Grumpy Town's `TownMatchTransport`
+(`apps/grumpy-town/src/match/realtime/town-match-transport.ts`) is that pattern realized.
+
+This plan closes the gap in ALM (ruling 1, section 11): a per-recipient fallback that reuses ALM's envelope,
+dedup, and receipt machinery, while narrowing the WS leg to the peers the RTC leg did not accept.
+It leaves `rallar.realtime` exactly as it is — the raw-bytes / custom per-peer escape hatch.
+
+## 2. The gap, stated in code
+
+`rallar.realtime.room(...).send(...)` resolves to per-peer results:
+
+```102:104:packages/shared-web/browser/rallar-realtime-facade.ts
+readonly readiness?: RallarRtcRoomLaneWaitResult;
+readonly transportStatus?: RallarRoomTransportStatus;
+readonly results: readonly RallarRealtimeSendResult[];
+```
+
+Each `RallarRealtimeSendResult` carries one `peerId` and one data-channel verdict. That is exactly
+the signal a per-recipient fallback needs, and it is not reachable from ALM.
+
+ALM's fallback hands the message over whole. `watchFallbackLeg` builds the WS leg from the _same_
+admitted message, whose frozen audience travels unchanged:
+
+```326:346:packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts
+private watchFallbackLeg(
+    delivery: BrowserRallarMessageDispatch.Delivery,
+    result: CapturedMessageAdmission,
+    lifetime: BrowserDeliverySettlements.Epoch
+): void {
+    if (!delivery.canFallback || delivery.carrier !== 'rtc' || !isCarrierOwnedVerdict(result.verdict)) {
+        return;
+    }
+    const wsLeg: BrowserRallarMessageDispatch.Delivery = {
+        ...delivery,
+        carrier: 'ws',
+        message: result.message,
+        canFallback: false,
+        admittedCopy: true
+    };
+```
+
+`result.message` is the envelope whose `targets` still names the whole audience. There is no
+narrowing step, because the RTC outbox admission reports one aggregate verdict
+(`admitted` / `duplicate` / `pending`), not per-peer acceptance.
+
+Grumpy Town's fallback is the missing step, written by hand:
+
+```75:82:apps/grumpy-town/src/match/realtime/town-match-transport.ts
+const acceptedPeers = await this.writeRealtime(frame, wire);
+if (this.lifetime.signal.aborted) return;
+const missing = recipientPeerIds.filter(peer => !acceptedPeers.includes(peer));
+this.liveSend = missing.length === 0 ? 'rtc' : acceptedPeers.length > 0 ? 'mixed' : 'ws';
+if (missing.length === 0) return;
+const sent = await this.sendWs(wire, missing, 250);
+```
+
+## 3. Why `live` is the natural home
+
+A live pose channel is already the designed answer to 20 Hz replaceable values:
+best-effort, no receipt, volatile, 1 s default TTL, paced and conflated latest-wins
+(`packages/shared/al-contracts/resolve-al-channel-send-defaults.ts`). But a live send is also the exact
+traffic that a whole-audience fallback hurts most:
+
+- A live send asks for **no receipt**, so ALM has no per-recipient confirmation round trip to read.
+- Its value is replaceable, so a per-peer WS retry of the same `msgId`/`resourceId` is cheap and
+  already dedup-safe on the receiver.
+- It runs at a rate where re-fanning the whole room over WS for one missing peer is measurable
+  server cost and unnecessary duplicate traffic.
+
+So per-recipient fallback belongs with `live` first. Whether it generalizes to `command` /
+`notification` is a follow-up; their receipted semantics already have a different
+per-recipient picture (`confirmedRecipientPeerIds` in
+`packages/shared/alm/delivery/al-delivery-lifecycle.ts`).
+
+## 4. Options
+
+| Option                                         | Shape                                                                                                                                              | Reuses                                                                                    | Cost / risk                                                                                                   |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| A. Do nothing                                  | Keep `realtime` as the documented escape hatch; the skill change already routes the common case to a live channel with whole-audience fallback.    | everything                                                                                | The split-channel pattern persists for any app that needs per-peer efficiency; Grumpy Town stays hand-rolled. |
+| B. Add fallback to `realtime`                  | Give `realtime.room.send` a `fallback`/`strategy` option that consumes its per-peer results into a WS send.                                        | realtime per-peer results; WS outbox                                                      | Two envelope-free carriers still; no shared identity/dedup contract; recreates ALM's machinery outside ALM.   |
+| C. Per-recipient fallback in ALM (recommended) | A live channel send option that narrows the WS leg to the peers the RTC leg did not accept, keeping one `msgId` and ALM's dedup/receipt lifecycle. | ALM envelope, registry, dedup, live publication stage; the RTC fan-out's per-peer results | New: surfacing per-peer RTC acceptance to the dispatch layer.                                                 |
+
+Option C was chosen (ruling 1) because the fallback is, by definition, a delivery-semantics concern, and
+ALM already owns identity, dedup, deadlines, and the carrier lifecycle. B would create a second,
+envelope-free carrier pair that must independently re-learn dedup and ordering.
+
+## 5. Contract (Option C)
+
+For a `purpose: 'live'` room channel send under `rtc-with-ws-fallback`:
+
+1. **First leg unchanged.** The RTC leg is admitted as today: the whole room audience, frozen at the
+   sender's snapshot, through `rtcRxStreamer.enqueueOutboxIfAbsent`.
+2. **Per-peer acceptance is observed, not invented.** The RTC fan-out already computes a per-peer
+   data-channel verdict (the same signal `realtime.room` exposes). It is surfaced on the RTC leg's
+   admission evidence as `acceptedPeerIds` / `refusedPeerIds`, with no behavior change.
+3. **The WS leg is narrowed.** On a fallback trigger, the WS leg re-admits the same `msgId` as a
+   room broadcast with `recipientPeerIds` narrowed to the peers the RTC leg did not accept, in place
+   of today's whole-audience hand-over. A peer accepted by both carriers receives one copy, because
+   the receiver's existing dedup already drops the second (Grumpy Town relies on the same property).
+4. **No receipt, no ordering.** A live send already asks no receipt and no ordering; the narrowed WS
+   leg inherits that. It carries the same `resourceId` and deadline, so a stale value still expires
+   at the same time.
+5. **Terminal behavior unchanged.** If the RTC leg accepted nothing, the WS leg is the whole
+   audience (today's behavior). If the RTC leg accepted everything, no WS leg is written.
+6. **Evidence.** The handle's `carrierFallback` settlement names the narrowed recipient set, so a
+   consumer can tell "partial hand-over" from "whole hand-over".
+
+Out of scope for the first slice: per-recipient fallback for `command` / `notification` (receipted),
+granted topics, and `ws-then-rtc`.
+
+## 6. Settings
+
+A send-scoped opt-in on the live channel, not a new global. Decided (ruling 2, section 11): a
+`fallback: 'per-recipient'` modifier accepted beside `strategy: 'rtc-with-ws-fallback'`. The
+rejected alternative was a new `strategy` value `rtc-with-per-recipient-ws-fallback`.
+
+The modifier keeps the carrier verb (`rtc-with-ws-fallback`) and only narrows the hand-over
+granularity. Absent, behavior is unchanged — a live send keeps today's whole-audience fallback.
+
+## 7. Proof and acceptance
+
+- **Semantic tests** in `packages/tests/shared-web/messages/**` and
+  `packages/tests/shared/alm/**`:
+  - an RTC leg that accepts a strict subset produces a WS leg whose `recipientPeerIds` is exactly
+    the complement;
+  - a full RTC acceptance produces no WS leg;
+  - a full RTC miss produces a whole-audience WS leg;
+  - a receiver that gets both copies hands its application one.
+- **Conformance lane cells** (`packages/shared-test/rallar-bb-test/conformance/alm/scenarios/`):
+  - `per-recipient-fallback`: a live stream to a half-ready audience, asserting no duplicate
+    delivery and that WS reached only the missing peers;
+  - `per-recipient-fallback-duplicate`: a peer that accepts RTC then also receives WS hands one copy.
+- **Carrier matrix** rows under `rtc-with-ws-fallback` gain the per-recipient outcome
+  (`packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md`).
+- **Consumer proof:** Grumpy Town's `TownMatchTransport` collapses to one live channel with the
+  modifier, and its `match-transport.test.ts` behavior (per-missing-peer WS, no duplicate relay) is
+  re-expressed through the new path. This is the exit evidence, not a prerequisite for the slices.
+
+## 8. Delivery slices
+
+Two concrete slices; the rest stays outcome-shaped. Both are startable: the maintainer ruled for
+Option C and the `fallback: 'per-recipient'` spelling on 2026-12-08 (section 11).
+
+- **Slice 1 — observe per-peer RTC acceptance.** Surface `acceptedPeerIds` / `refusedPeerIds` on the
+  RTC leg's admission evidence from the fan-out it already performs. No fallback behavior changes.
+  Focused validation: the affected delivery-lifecycle unit tests; the live-channel send tests.
+- **Slice 2 — narrow the WS leg.** Add the `fallback: 'per-recipient'` modifier and the narrowed WS
+  re-admission for live channels, with the evidence and cells of section 7. Focused validation: the
+  new semantic tests; `npm run test:api-v1:black-box:memory` for the WS leg.
+
+Later, only after the cells pass and Grumpy Town migrates: decide whether `command` /
+`notification` get the same narrowing, and whether the skill's "custom per-peer targeting" escape
+hatch can be tightened further.
+
+## 9. Boundaries
+
+- `rallar.realtime` is **not** removed or changed; it remains the raw-bytes / custom per-peer
+  escape hatch, and its consumers (AR Eye Hunter combat, Relic Hunters motion, Rallar Game egress,
+  RallarAI delivery) are untouched.
+- The server's WS broadcast path is unchanged; the narrowed leg rides the existing
+  `recipientPeerIds` room broadcast the server already supports.
+- No new envelope field is required in Slice 1 or 2; if one becomes necessary it is a coordinated
+  cutover (the D3 rule), not a silent widening.
+
+## 10. Broader opportunities, ordered by impact
+
+Beyond the per-recipient fallback, the same evidence surfaced these. Ordered by impact for the
+agents and consumers that hit this surface every day.
+
+### Tier 1 — close the gap (API work)
+
+1. **Per-recipient carrier fallback (Option C, sections 4–8).** The one missing primitive. Grumpy
+   Town hand-rolled it because nothing built-in does it.
+2. **Per-peer RTC acceptance on the leg (Slice 1).** Surface `acceptedPeerIds` / `refusedPeerIds` on
+   the RTC leg's admission evidence. A prerequisite of (1) but independently useful for diagnostics
+   and for apps that stay on raw `realtime`.
+3. **Carrier attribution in shared diagnostics.** Games hand-build `liveSend`/`inputTransport`
+   (`rtc`/`ws`/`mixed`/`none`) and render `data-live-send`. "What fraction of a channel went RTC vs
+   WS" is a shared need; it belongs in `messages.readUsage()`, not per-app.
+4. **A sendability signal.** Games poll `rtc.status()` health to throttle. A `canSend(room, lane)`
+   or throttle-hint on the room channel removes the remaining inline readiness logic.
+5. **A `messages.live(...)` shorthand.** `purpose: 'live'` plus a required `publication` policy is
+   verbose and easy to get wrong; a thin wrapper raises the floor for every new game.
+
+### Tier 2 — make the right choice legible (guidance and examples)
+
+6. **Name the anti-pattern.** The skills say "don't hand-roll a WS fallback" but never show the
+   shape. A short "this is what it looks like" snippet (a `realtime` channel beside a `sendWs` with
+   a `recipientPeerIds`-narrowing loop) helps agents recognize and avoid it.
+7. **A transport-selection table in one place.** Raw bytes vs replaceable live vs must-arrive vs
+   per-peer, with the recommended API per row. Today that lives fragmented across `rallar-realtime`,
+   `rallar-games`, and `example-map.md`; the fragmentation is the ambiguity that caused this.
+8. **A migration example.** `examples/` shows live channels but not _migrating a `realtime.room`
+   pose loop to a live channel_. That is the decision an agent facing existing game code makes, and
+   nothing currently demonstrates it.
+9. **State the cost at the choice point.** The API reference's `realtime` section should carry the
+   same "no envelope, receipt, or repair — see live channels" note the skills now do, so docs and
+   skills agree.
+10. **One envelope-cost benchmark.** Nobody can justify staying on raw `realtime` without knowing
+    what the ALM envelope costs at 20 Hz. One figure settles "when is raw justified."
+
+### Tier 3 — hygiene (pre-existing, cheap, already red on `main`)
+
+11. **Delete `.agents/skills/.claude/.cc-writes`.** A stray directory inflating the skill-directory
+    list and failing `rallar-skill-plugin-publication-integrity.test.ts`, independent of this work.
+12. **Fix the `general-agent-guidance-evidence.test.ts` timeout** on `git rev-parse HEAD` (likely
+    `execFileSync`/sandbox-related).
+13. **A warning-only heuristic check** that flags a file calling both `realtime.room` and a
+    `recipientPeerIds`-narrowed WS send as the suspected anti-pattern, catching reproduction before
+    review.
+
+### Tier 4 — naming
+
+14. **Disambiguate `purpose` vs `strategy`.** Two axes, one required (`purpose`), one defaulted
+    (`strategy`), neither name self-explaining. A one-line "purpose = delivery defaults, strategy =
+    carrier" in the reference would preempt misuse; the `rtc-with-ws-fallback` literal is also long.
+
+## 11. Rulings
+
+Each question is recorded with the words it was asked in, the options offered, and the answer, word
+for word.
+
+1. 2026-12-08, the plan's open decision. Asked: "Rallar has no per-recipient carrier fallback:
+   `realtime.room` reports per-peer results but has no fallback, and ALM's `rtc-with-ws-fallback`
+   hands the whole audience to WS. Should ALM gain a per-recipient fallback for `live` channels
+   (Option C above), or is the split-channel pattern with `realtime` acceptable long-term?"
+   - Options:
+     - "(1) build Option C (recommended)"
+     - "(2) build Option B in `realtime`"
+     - "(3) leave as-is (Option A) and keep the skill's escape hatch"
+   - Answer: "Build Option C in ALM (Recommended)"
+   - Slices 1 and 2 (section 8) are startable.
+2. 2026-12-08, section 6's spelling, which the plan left "to be decided".
+   - Options:
+     - "a `fallback: 'per-recipient'` modifier beside `strategy: 'rtc-with-ws-fallback'`
+       (recommended)"
+     - "a new strategy value `rtc-with-per-recipient-ws-fallback`"
+   - Answer: "fallback: 'per-recipient' (Recommended)"
+   - Section 6 records the modifier; Slice 2 builds it.

@@ -87,6 +87,11 @@ as that skill describes; this is distinct from repeatedly calling it while CI ru
 
 ## Runtime split
 
+The repository is **TypeScript everywhere**: all production source, browser apps, servers, `packages/**`,
+tests, and tooling are TypeScript, on both runtimes. JavaScript-family source (`.js`, `.mjs`, `.mts`) is
+reserved for ecosystem-required entry points and configuration. Do not introduce another language
+(Python, Java, etc.) without explicit approval.
+
 This monorepo runs **two runtimes** and you must know which one owns the file you are editing:
 
 - **Node + npm workspaces** — `packages/**`, browser apps (`apps/ar-eye-hunter-v1`,

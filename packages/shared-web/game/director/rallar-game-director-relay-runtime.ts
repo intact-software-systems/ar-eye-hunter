@@ -9,7 +9,7 @@ import type {
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { RallarGameEnvelope, RallarGameEnvelopeKind } from '../envelopes.ts';
 import type {
-    RallarGameEnvelopeHandler,
+    RallarGameEnvelopeListener,
     RallarGameMatchConfig,
     RallarGameTypeIds
 } from '../match/rallar-game-match-contracts.ts';
@@ -25,7 +25,7 @@ export namespace RallarGameDirectorRelayRuntime {
     export interface EnvelopeInput<T> {
         readonly message: RallarDirectorRelayMessage<RallarGameEnvelope<T>>;
         readonly kind: RallarGameEnvelopeKind;
-        readonly handler: RallarGameEnvelopeHandler<T> | undefined;
+        readonly listener: RallarGameEnvelopeListener<T> | undefined;
         readonly requireFreshDirectorSender?: boolean;
     }
 
@@ -50,7 +50,7 @@ export namespace RallarGameDirectorRelayRuntime {
         routeEnvelope<T>(
             envelope: RallarGameEnvelope<T>,
             kind: RallarGameEnvelopeKind,
-            handler: RallarGameEnvelopeHandler<T> | undefined
+            listener: RallarGameEnvelopeListener<T> | undefined
         ): Promise<void>;
         routeRelayEnvelope<T>(input: EnvelopeInput<T>): Promise<void>;
         syncRequested(atEpochMs: number): void;
@@ -238,13 +238,13 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
                 await this.input.routeRelayEnvelope({
                     message,
                     kind: 'intent',
-                    handler: config.onIntent
+                    listener: config.onIntent
                 }),
             onOutput: async (message) =>
                 await this.input.routeRelayEnvelope({
                     message,
                     kind: 'event',
-                    handler: config.onEvent,
+                    listener: config.onEvent,
                     requireFreshDirectorSender: true
                 }),
             onOutputGap: (gap) => this.startSyncOnGap(gap),
@@ -252,14 +252,14 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
                 await this.input.routeRelayEnvelope({
                     message,
                     kind: 'snapshot',
-                    handler: config.onSnapshot,
+                    listener: config.onSnapshot,
                     requireFreshDirectorSender: true
                 }),
             onSyncRequest: async (message) =>
                 await this.input.routeRelayEnvelope({
                     message: message as RallarDirectorRelayMessage<RallarGameEnvelope<object>>,
                     kind: 'sync-request',
-                    handler: config.onSyncRequest
+                    listener: config.onSyncRequest
                 })
         });
     }

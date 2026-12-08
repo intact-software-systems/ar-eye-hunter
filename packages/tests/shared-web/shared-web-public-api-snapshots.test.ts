@@ -835,8 +835,8 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarGameEgressStatus',
                 'RallarGameEnvelope',
                 'RallarGameEnvelopeCreateInput',
-                'RallarGameEnvelopeHandler',
                 'RallarGameEnvelopeKind',
+                'RallarGameEnvelopeListener',
                 'RallarGameEnvelopeRejectReason',
                 'RallarGameHostAppointResult',
                 'RallarGameHostCandidate',
@@ -859,7 +859,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarGameSequenceAcceptConstraints',
                 'RallarGameSequenceAcceptResult',
                 'RallarGameSequenceTracker',
-                'RallarGameStatusHandler',
+                'RallarGameStatusListener',
                 'RallarGameTypeIds',
                 'RallarServerGameAuthorityRef'
             ],
