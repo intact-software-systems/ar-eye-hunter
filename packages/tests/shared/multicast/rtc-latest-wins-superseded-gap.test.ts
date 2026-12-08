@@ -34,8 +34,29 @@ describe('a member holding a position on a latest-wins ordered track whose next 
         const carried = await exchangeOver(mesh, 10_000);
 
         expect(readOriginCopies(mesh, superseded)).toBe(0);
-        expect(readControlEdges(carried)).toContain('b>a nack gap 2-2');
+        expect(readControlEdges(carried)).toEqual([]);
         expect(member.delivered.map((message) => message.id.msgId)).toEqual([first.id.msgId, replacement.id.msgId]);
+    });
+
+    it('delivers the last of a chain of replacements held behind the gap: none of the superseded is owed', async () => {
+        const mesh = createPairMesh();
+        const first = createLatestWinsFrame(1);
+        await enqueueAndDrain(mesh.origin.manager, first);
+        await exchangeUntilQuiet(mesh);
+        const member = mesh.peers.get('b')!;
+
+        mesh.origin.overlays.delete('room');
+        const held = [createLatestWinsFrame(2), createLatestWinsFrame(3), createLatestWinsFrame(4)];
+        for (const frame of held) {
+            expect((await mesh.origin.manager.enqueueLegIfAbsent(frame, 'hold')).verdict.kind).toBe('admitted');
+        }
+        mesh.origin.acceptOverlay(createOriginOverlay(PAIR_TREE.a, PAIR_TREE));
+        await vi.advanceTimersByTimeAsync(200);
+
+        const carried = await exchangeOver(mesh, 10_000);
+
+        expect(readControlEdges(carried)).toEqual([]);
+        expect(member.delivered.map((message) => message.id.msgId)).toEqual([first.id.msgId, held[2]!.id.msgId]);
     });
 });
 
