@@ -276,6 +276,10 @@ Progress:
   manual browser suite for succession and transport ran 40 of 50 green; the same 7 of the 10
   failures fail at `a6529d0` (before 4a) in this container, and the other 3 passed 18 of 18 runs both
   at `a6529d0` and at 4a, so no Grumpy regression is evidenced.
+- 4a review-fix evidence (`5dc2027`): the same Grumpy suite gave 8 failures, three not in the 4a
+  list. Fifteen repeats of those three specs each: `a6529d0` failed 4 (online-match 403 and 484,
+  online-realtime 7 twice), `5dc2027` failed 2 (online-realtime 7, rtc and ws). All three flake at
+  the baseline too, so no Grumpy regression is evidenced.
 - 4b-1 review fixes (`b5e68bb`): a seat another tab stored is kept instead of redeeming a second one
   (RED first); the checkpoint test checks optimistic revisions across two saves again.
 
