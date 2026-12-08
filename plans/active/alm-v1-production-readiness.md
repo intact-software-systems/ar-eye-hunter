@@ -69,13 +69,14 @@ it:
    scope.** Over `ws` the full scope is required since G1: the Release Gate's `alm-full` lane, on
    every pull request the lane selects (ruled by the maintainer on 2026-12-08). Over the other two
    carriers it is an observation that nothing waits for (D702). It was green on all five legs at
-   `main` `6ccebbb` (checked, run 45815136110), and four cells are known intermittents. The `rtc` three-agent leg was red on 19
-   of 28 runs on `main` on 2026-11-27; #966 gave its two relayed gap cells budgets that follow from
-   the hold, and passed 7 of 10 pinned runs against a bar of 10 (G2). The lane wait after a failed
-   cell, for the knock-on #966 left, is on `main` (#980). On its first CI run the next cell failed
-   at a later step instead; the leading candidate, not established, is that cell failing on its
-   own on a slow store, and its fix is folded into the parked control's fix slice by ruling (G2).
-   That slice is #1003, open, and its lane runs read the cell still red on slow runners.
+   `main` `6ccebbb` (checked, run 45815136110), and four cells are known intermittents. The `rtc`
+   three-agent leg was red on 19 of 28 runs on `main` on 2026-11-27; #966 gave its two relayed gap
+   cells budgets that follow from the hold, and passed 7 of 10 pinned runs against a bar of 10 (G2).
+   The lane wait after a failed cell, for the knock-on #966 left, is on `main` (#980). On its first
+   CI run the next cell failed at a later step instead; the leading candidate, not established, is
+   that cell failing on its own on a slow store, and its fix is folded into the parked control's fix
+   slice by ruling (G2). That slice is #1003, open, and its lane runs read the cell still red on
+   slow runners.
 4. **Nothing is measured at scale.** The publication workload family has fifteen local points: over
    `rtc`, one room of three agents with one publisher (#923) and two rooms of three agents with
    two publishers each (#933); that first point under seeded loss, over `ws` and over `rtc`
@@ -1790,8 +1791,9 @@ Notes on the rows that need them:
 
 - **G1.** A carrier may become required when its last ten counted runs are green with no rerun and
   every read failure has a root cause; promotion is the maintainer's decision in its own pull
-  request (D639, D702). The ledger that counts exists (#882). The workflow reports success whatever
-  the cells did, so only the ledger shows a red.
+  request (D639, D702). The ledger that counts exists (#882). Over `rtc` and the fallback, the
+  observation workflow reports success whatever the cells did, so only the ledger shows a red; over
+  `ws`, since G1, a red on a selected pull request is a red Release Gate.
 
   The count, read on 2026-12-02 over the last 40 `main` push runs (from `d904866` to `8d6d079`):
   `ws` 28 green in a row of 37 read, and each of its two reds has a recorded cause

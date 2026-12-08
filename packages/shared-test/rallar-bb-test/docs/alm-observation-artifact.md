@@ -43,15 +43,16 @@ cell's layout while it holds a send. In the
 `two-agent,addressed,same-context` and `three-agent,same-principal,four-role`, because a carrier
 whose job takes more than 30 minutes is split: `rtc` took 36.5 minutes as one job (run 45009025510)
 and `ws` 31.6 minutes (run 45055329614). The Release Gate's `alm-full` lane runs the same two `ws`
-legs. `rtc-with-ws-fallback` runs as one leg. A leg passes its
-family list to both actions as the `families` input, which sets `RALLAR_BLACK_BOX_ALM_FAMILIES`; a
-leg with an empty list runs every family. An observation lane job, in either of the observation's two
-lane jobs, is named `ALM conformance observation (<carrier>)`, or
+legs. `rtc-with-ws-fallback` runs as one leg. A leg passes its family list to both actions as the
+`families` input, which sets `RALLAR_BLACK_BOX_ALM_FAMILIES`; a leg with an empty list runs every
+family. An observation lane job, in either of the observation's two lane jobs, is named
+`ALM conformance observation (<carrier>)`, or
 `ALM conformance observation (<carrier>, <families>)` for a split leg; a Release Gate leg is named
-`ALM conformance full scope (<carrier>, <families>)`, which the ledger does not read. The job uploads the results
-through a second action, `.github/actions/alm-conformance-lane-results/action.yml`, as its next step
-with `always()`: a cancelled composite step skips its own remaining steps, so the uploads are a step
-of the job and also run for a cancelled job. Each leg uploads two artifacts, pass, fail or
+`ALM conformance full scope (<carrier>, <families>)`, which the ledger does not read. The job
+uploads the results through a second action,
+`.github/actions/alm-conformance-lane-results/action.yml`, as its next step with `always()`: a
+cancelled composite step skips its own remaining steps, so the uploads are a step of the job and
+also run for a cancelled job. Each leg uploads two artifacts, pass, fail or
 cancelled, each when it has files: the whole Playwright output root,
 `apps/rallar-black-box/test-results`, as `alm-conformance-lane-<carrier>-<scope>-<sha>` (kept seven
 days), and its `alm-lane-result/` directory alone as `alm-lane-result-<carrier>-<scope>-<sha>` (see

@@ -20,8 +20,6 @@ interface WorkflowStep {
 }
 
 interface MatrixShare {
-    readonly carrier?: string;
-    readonly families?: string;
     readonly id?: string;
     readonly scope?: string;
     readonly shard?: string;
@@ -39,7 +37,6 @@ interface WorkflowService {
 
 interface WorkflowJob {
     readonly 'continue-on-error'?: boolean;
-    readonly if?: string;
     readonly env?: Readonly<Record<string, string>>;
     readonly services?: Readonly<Record<string, WorkflowService>>;
     readonly steps: readonly WorkflowStep[];
@@ -159,15 +156,8 @@ describe('Release Gate lanes', () => {
         expect(matrix?.include).toBeUndefined();
     });
 
-    it('runs the ALM full scope only when its caller asks, over ws, the one required carrier, in two legs by family', () => {
-        const lane = releaseGate.jobs['alm-full'];
-        const legs = lane.strategy?.matrix.include ?? [];
-
-        expect(lane.if).toBe('${{ inputs.alm_full_scope }}');
-        expect(legs.map((leg) => leg.carrier)).toEqual(['ws', 'ws']);
-        expect(new Set(legs.map((leg) => leg.families)).size).toBe(legs.length);
-        expect(legs.filter((leg) => leg.shard !== undefined)).toEqual([]);
-        expect(lane.services?.postgres?.image).toBe('postgres:16');
+    it('lists the ALM full scope among the blocking lanes; its exact shape is pinned in alm-observation-workflow.test.ts', () => {
+        expect(Object.keys(releaseGate.jobs)).toContain('alm-full');
     });
 
     it('runs the standard black-box shares and the cluster profile in separate lanes', () => {
