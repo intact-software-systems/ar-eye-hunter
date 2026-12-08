@@ -1142,6 +1142,18 @@ Final small round (2026-12-03, on `9319bb10d`):
   third `not-ready` attempt. Red with main's product sources (the handle never read `acknowledged`; recipient-b's cue
   wait ran out at 90 s), green on the branch: `acknowledged`, expected two, confirmed the receiver, outside recipient-b,
   attempts `rtc, rtc, ws`. It names principals, so no hosted manifest or principal-less agent run generates it.
+- **Bundles.** The facade measured 351.925 KiB (360,371 bytes) of 352.1; no budget changed.
+- **Validation** (heavy commands under the heavy-suite lock).
+  - Unit tests red first (the outside-audience resolver, the service, the report, the dequeue authority, the api-v1
+    filter), then green.
+  - Focused Vitest outside the sandbox (shared services, alm, al-contracts, shared-test, rallar-black-box): 994 files,
+    13 734 passed, 1 skipped, 0 failed. `test:bun:platform`: 1 755 passed, 0 failed.
+  - `npm run typecheck` and `typecheck:tests`: pass, 0 errors.
+  - PostgreSQL on fresh databases: `test:optional:postgres` 134 files, 844 passed; medium-scale 2 842 of 2 842.
+  - `check:direct-writes` `+0 -0 ~2`, `check:transaction-writes`, changed-range style and coupling,
+    `check:test-reachability`, `test:repo-governance` (705 passed), the control-server reload test (39 passed): pass.
+  - Lane over `rtc-with-ws-fallback` on the in-memory API: the hand-over family passed on the branch; on main's product
+    sources every cell but `hand-over-frozen-unsubscribed` passed, which failed as written red.
 
 ## 8. Slices, in order, and the files each meets
 
