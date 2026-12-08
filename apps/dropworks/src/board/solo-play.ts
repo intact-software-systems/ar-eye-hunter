@@ -71,7 +71,7 @@ export class SoloPlay implements DropworksBoard.Play {
         board.selectChallenge(key);
     }
 
-    readResult(board: DropworksBoard): string {
+    getResult(board: DropworksBoard): string {
         return board.player.world?.result ?? '';
     }
 

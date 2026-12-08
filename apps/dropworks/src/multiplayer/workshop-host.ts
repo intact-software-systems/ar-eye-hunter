@@ -2,7 +2,6 @@ import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { WorldMotion } from '../challenges/challenge-world.ts';
-import { isDrawingCheckpointRejection } from '../drawing/drawing-checkpoint.ts';
 import type { DrawingSeat, DrawingState } from '../drawing/drawing-model.ts';
 import type { DrawingStroke } from '../drawing/ink.ts';
 import type { WorkshopDrawing } from './workshop-drawing.ts';
@@ -320,7 +319,7 @@ export class WorkshopHost implements WorkshopRole {
                 );
                 return;
             case 'ready':
-                this.round.vote({ sender, ready: command.ready, sequence: command.sequence, drawing });
+                this.round.vote({ sender, ready: command.ready, drawing });
                 await this.freezeIfReady();
                 return;
             default: {
@@ -337,7 +336,7 @@ export class WorkshopHost implements WorkshopRole {
         const activated = await this.requireDrawing().activate(transition);
         const opened = activated.right;
         if (opened === undefined) {
-            activated.foldLeft((rejection) => this.reportCheckpointRejection(rejection));
+            activated.foldLeft(this.dependencies.rejected);
             return;
         }
         if (this.retired) {
@@ -426,7 +425,16 @@ export class WorkshopHost implements WorkshopRole {
             return;
         }
         if (drawing.state.result === '') {
-            await this.edit({ ...pending, kind: 'result', frozenSequence: drawing.state.frozenSequence });
+            const recorded = await this.edit({
+                ...pending,
+                kind: 'result',
+                frozenSequence: drawing.state.frozenSequence
+            });
+            if (recorded.left !== undefined) {
+                // The drawing will refuse the same result again; the drop stays running until the host retries.
+                this.pendingResult = undefined;
+                return;
+            }
         }
         if (!current()) {
             return;
@@ -475,11 +483,12 @@ export class WorkshopHost implements WorkshopRole {
         released: (reservation: DrawingState['reservations'][number]) => boolean
     ): Promise<void> {
         for (const reservation of drawing.reservations.filter(released)) {
+            // A refused release leaves nothing held for this loop to end; edit has reported it.
             await this.edit({ kind: 'release', strokeId: reservation.strokeId });
         }
     }
 
-    /** Every host edit is fenced by this appointment; a rule rejection leaves the drawing as players see it. */
+    /** Every host edit is fenced by this appointment; the connection decides what its rejection shows. */
     private async edit(
         edit: WorkshopHost.Edit,
         seat: DrawingSeat = this.director
@@ -489,19 +498,13 @@ export class WorkshopHost implements WorkshopRole {
         }
         const edited = await this.requireDrawing().edit({ ...edit, attempt: this.drawingAttempt }, seat);
         if (edited.left !== undefined) {
-            this.reportCheckpointRejection(edited.left);
+            this.dependencies.rejected(edited.left);
         }
         return edited;
     }
 
     private refreshDrawing(): Promise<boolean> {
         return refreshWorkshopDrawing(this.requireDrawing(), this.dependencies.rejected);
-    }
-
-    private reportCheckpointRejection(rejection: WorkshopDrawing.Rejection): void {
-        if (isDrawingCheckpointRejection(rejection)) {
-            this.dependencies.rejected(rejection);
-        }
     }
 
     private requireDrawing(): WorkshopDrawing {

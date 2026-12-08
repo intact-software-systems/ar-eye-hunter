@@ -12,25 +12,25 @@ import { initDropButton } from './init-drop-button.ts';
 import { SoloPlay } from './solo-play.ts';
 
 export namespace DropworksBoard {
-    /** What the way the board is played decides: alone, or in a shared workshop. Each call names the board. */
+    /** How the board is played: alone, or in a shared workshop. A call that acts on the board names it. */
     export interface Play {
         canDraw(board: DropworksBoard): boolean;
         /** Reserves the stroke a pointer starts; undefined refuses the pointer. */
         beginStroke(board: DropworksBoard): DrawingInput.Reservation | undefined;
-        previewStroke(board: DropworksBoard, stroke: BoardStroke): void;
+        previewStroke(stroke: BoardStroke): void;
         finishStroke(
             board: DropworksBoard,
             stroke: BoardStroke | undefined,
             reservation: DrawingInput.Reservation
         ): void;
         /** A simulated frame was drawn. */
-        showFrame(board: DropworksBoard, world: ChallengeWorld, nowMs: number): void;
+        showFrame(world: ChallengeWorld, nowMs: number): void;
         finishDrop(board: DropworksBoard, result: string): void;
         undo(board: DropworksBoard): void;
         toggleDrop(board: DropworksBoard): void;
         chooseBoard(board: DropworksBoard, key: string): void;
         /** The result the latest drop ended on, or an empty string. */
-        readResult(board: DropworksBoard): string;
+        getResult(board: DropworksBoard): string;
         /** Sets the drop and undo buttons and the overlay's busy state. */
         showControls(board: DropworksBoard): void;
     }
@@ -81,7 +81,7 @@ export class DropworksBoard {
                 canDraw: () => this.canDraw(),
                 begin: () => this.canDraw() && !this.lost ? this.play.beginStroke(this) : undefined,
                 changed: () => this.refresh(false),
-                preview: (points, style) => this.play.previewStroke(this, { points, style }),
+                preview: (points, style) => this.play.previewStroke({ points, style }),
                 finish: (stroke, reservation) => this.play.finishStroke(this, stroke, reservation)
             }
         });
@@ -90,7 +90,7 @@ export class DropworksBoard {
             nowMs: () => performance.now(),
             onFrame: (world, nowMs) => {
                 scene.draw(world);
-                this.play.showFrame(this, world, nowMs);
+                this.play.showFrame(world, nowMs);
             },
             onFinish: (result) => this.play.finishDrop(this, result)
         });
@@ -143,10 +143,10 @@ export class DropworksBoard {
     }
 
     /** Shows a challenge with its kept strokes; a key no challenge has leaves the board as it is. */
-    selectChallenge(key: string): boolean {
+    selectChallenge(key: string): void {
         const challenge = resolveChallenge(key);
         if (challenge === undefined) {
-            return false;
+            return;
         }
         this.challenge = challenge;
         this.offerPostcard(key, challenge);
@@ -161,7 +161,6 @@ export class DropworksBoard {
         this.scene.setChallenge(key, createChallengeWorld(challenge, []));
         this.scene.setEdition(this.readEdition());
         this.refresh();
-        return true;
     }
 
     refresh(updateInk = true): void {
@@ -179,21 +178,21 @@ export class DropworksBoard {
         }
     }
 
-    render(): void {
-        if (this.motion !== null) {
-            this.scene.drawMotion(this.motion);
-        }
-        else {
-            this.scene.draw(this.player.world);
-        }
-    }
-
     close(): void {
         this.viewport.close();
         this.input.reset();
         this.player.pause();
         this.observer.disconnect();
         this.scene.dispose();
+    }
+
+    private render(): void {
+        if (this.motion !== null) {
+            this.scene.drawMotion(this.motion);
+        }
+        else {
+            this.scene.draw(this.player.world);
+        }
     }
 
     private listen(signal: AbortSignal): void {
@@ -211,7 +210,7 @@ export class DropworksBoard {
 
     private chooseSurprise(): void {
         const entropy = crypto.getRandomValues(new Uint32Array(1))[0];
-        const key = computeSurpriseBoard(this.page.challenge.value, entropy, this.play.readResult(this));
+        const key = computeSurpriseBoard(this.page.challenge.value, entropy, this.play.getResult(this));
         this.drafts.delete(key);
         this.play.chooseBoard(this, key);
     }

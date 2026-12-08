@@ -30,16 +30,29 @@ import type { WorkshopTransport } from './workshop-transport.ts';
 export namespace WorkshopConnection {
     /** What the board shows of the shared workshop. */
     export interface Events {
-        state(state: WorkshopRole.State, changed: boolean): void;
+        /** `changed` is false when only the roster note or liveness changed. */
+        showRound(round: Round, changed: boolean): void;
         /** A new appointment: the board waits for its round. */
-        authority(isHost: boolean): void;
-        problem(message: string, strokeId: string | undefined): void;
+        showAppointment(isHost: boolean): void;
+        /** Answers whether the board dropped the stroke it was drawing, which the other players still preview. */
+        showProblem(message: string, strokeId: string | undefined): boolean;
         /** The host speaks another protocol; this page must reload. */
-        incompatible(): void;
-        preview(sender: string, stroke: DrawingInk | null): void;
-        motion(motion: WorldMotion): void;
+        showIncompatible(): void;
+        showPreview(sender: string, stroke: DrawingInk | null): void;
+        showMotion(motion: WorldMotion): void;
         /** The seat lost its connection or its host: the board waits for the round again. */
-        waitingForHost(): void;
+        showWaitingForHost(): void;
+    }
+
+    /** The round a seat shows, with what only the connection knows of it. */
+    export interface Round {
+        readonly state: WorkshopRole.State;
+        /** The motion the host's finished round ended on; null on a guest, which is sent the motion. */
+        readonly finishedMotion: WorldMotion | null;
+        /** The host told a player on another build to reload. */
+        readonly hasIncompatiblePeers: boolean;
+        /** The seat's own undo still awaits the host. */
+        readonly undoing: boolean;
     }
 
     /** The room operations the seat uses: the drawing's saves, the director appointment, the roster and re-entry. */
@@ -86,11 +99,9 @@ export namespace WorkshopConnection {
         /** The board and ink this seat opens an empty room with when it hosts first. */
         readonly initialBoard: string;
         readonly initialInk: readonly DrawingInk[];
-    }
-
-    export interface Start {
-        readonly signal: AbortSignal;
         readonly events: Events;
+        /** The seat's lifetime: its end leaves the room. */
+        readonly signal: AbortSignal;
     }
 
     export type Action =
@@ -130,7 +141,8 @@ export class WorkshopConnection {
     private readonly initialSeed: readonly DrawingStroke[];
     private readonly succession: WorkshopSuccession;
     private readonly edits: WorkshopEdits;
-    private run: WorkshopConnection.Start | undefined = undefined;
+    private readonly events: WorkshopConnection.Events;
+    private readonly signal: AbortSignal;
     private director: WorkshopDrawing.Director | undefined = undefined;
     private role: WorkshopHost | WorkshopGuest | undefined = undefined;
     private needsRoomConnection = false;
@@ -141,6 +153,8 @@ export class WorkshopConnection {
         const { own, principalId, rallar, session, drafts } = dependencies;
         this.own = own;
         this.principalId = principalId;
+        this.events = dependencies.events;
+        this.signal = dependencies.signal;
         this.initialSeed = dependencies.initialInk.map((ink) => ({
             ...ink,
             owner: principalId,
@@ -153,12 +167,12 @@ export class WorkshopConnection {
             compareDeadline: (deadlineEpochMs) => rallar.compareDeadline(deadlineEpochMs),
             appointed: (director) => this.appoint(director)
         });
-        this.edits = new WorkshopEdits({ own, principalId, drafts, counter: this.counter, readRole: () => this.role });
+        this.edits = new WorkshopEdits({ own, principalId, drafts, counter: this.counter });
         this.input = new WorkshopInput({
-            reserve: (strokeId) => this.toInputOutcome(this.edits.reserveStroke(strokeId)),
-            settle: (strokeId, ink) => this.toInputOutcome(this.edits.settleStroke(strokeId, ink)),
+            reserve: (strokeId) => this.toInputOutcome(this.edits.reserveStroke(this.role, strokeId)),
+            settle: (strokeId, ink) => this.toInputOutcome(this.edits.settleStroke(this.role, strokeId, ink)),
             changed: () => this.renderInputChange(),
-            problem: (message, strokeId) => this.run?.events.problem(message, strokeId)
+            problem: (message, strokeId) => this.showProblem(message, strokeId)
         });
     }
 
@@ -174,20 +188,16 @@ export class WorkshopConnection {
         return this.role?.isConnected() ?? false;
     }
 
-    hasIncompatiblePeers(): boolean {
-        return this.role instanceof WorkshopHost && this.role.hasIncompatiblePeers();
+    /** The round this seat shows now, for the board to show it again. */
+    getRound(): WorkshopConnection.Round | undefined {
+        const state = this.role?.getState();
+        return state === undefined ? undefined : this.toRound(state);
     }
 
-    /** The motion the host's finished round ended on. */
-    getFinishedMotion(): WorldMotion | null {
-        return this.role instanceof WorkshopHost ? this.role.getMotion() : null;
-    }
-
-    /** Joins the room's appointment and drawing; the abort ends the seat's connection. */
-    async start(run: WorkshopConnection.Start): Promise<void> {
-        this.run = run;
+    /** Joins the room's appointment and drawing; the signal's abort ends the seat's connection. */
+    async start(): Promise<void> {
         const { rallar, transport, drafts, timers } = this.dependencies;
-        const { signal } = run;
+        const signal = this.signal;
         const stops = [
             this.succession.watch(signal),
             transport.listen((reception) => this.receive(reception)),
@@ -215,15 +225,14 @@ export class WorkshopConnection {
         if (this.role?.getState() === undefined) {
             return Promise.resolve();
         }
-        return this.input.act(action.kind, () => this.toInputOutcome(this.performAction(action)));
+        return this.input.act(action.kind, () => this.toInputOutcome(this.requestAction(action)));
     }
 
     /** Shows the stroke this player is drawing, or clears it, to the round's other players. */
     sendPreview(stroke: DrawingInk | null): void {
         const role = this.role;
         const state = role?.getState();
-        const signal = this.run?.signal;
-        if (role === undefined || state === undefined || signal === undefined) {
+        if (role === undefined || state === undefined) {
             return;
         }
         const preview = {
@@ -233,7 +242,7 @@ export class WorkshopConnection {
             number: this.counter.next(),
             stroke
         } as const;
-        void this.dependencies.transport.sendLive(preview, state.players, signal).catch(() => {});
+        void this.dependencies.transport.sendLive(preview, state.players, this.signal).catch(() => {});
     }
 
     /** Streams the host's running drop; the frame with a result finishes the round. */
@@ -252,8 +261,8 @@ export class WorkshopConnection {
         this.role?.retire();
         this.lastPreview.clear();
         this.role = this.createRole(director);
-        this.run?.events.authority(this.role.isHost);
-        if (this.run !== undefined && !this.flights.isInFlight('reconnect') && this.isSocketOpen()) {
+        this.events.showAppointment(this.role.isHost);
+        if (!this.flights.isInFlight('reconnect') && this.isSocketOpen()) {
             void this.reconnect();
         }
     }
@@ -266,10 +275,10 @@ export class WorkshopConnection {
             session,
             transport,
             enqueue: (operation) => this.enqueue(operation),
-            nowMs: () => performance.now(),
-            signal: this.requireRun().signal,
+            clock: this.dependencies.timers,
+            signal: this.signal,
             rendered: (state, changed) => this.showState(state, changed),
-            rejected: (rejection) => this.reportRejection(rejection)
+            rejected: (rejection) => this.showRejection(rejection)
         };
         if (director.principalId === principalId && director.sessionId === own) {
             const isSocketOpen = () => this.isSocketOpen();
@@ -278,7 +287,7 @@ export class WorkshopConnection {
         return new WorkshopGuest({
             ...dependencies,
             attemptOpened: () => this.input.clearStrokes(),
-            motion: (motion) => this.run?.events.motion(motion)
+            motion: (motion) => this.events.showMotion(motion)
         });
     }
 
@@ -291,7 +300,7 @@ export class WorkshopConnection {
 
     private async attach(): Promise<void> {
         const { session, rallar } = this.dependencies;
-        const signal = this.requireRun().signal;
+        const signal = this.signal;
         const join = this.counter.next();
         await session.refresh({ signal });
         await this.succession.refresh(signal);
@@ -302,7 +311,7 @@ export class WorkshopConnection {
         const drawing = new WorkshopDrawing({ rooms: rallar.rooms, session, director: role.director, signal });
         const restored = drawing.setCheckpoint(session.snapshot()?.group.checkpoint);
         if (restored.left !== undefined) {
-            this.reportRejection(restored.left);
+            this.showRejection(restored.left);
             return;
         }
         await role.attach({ drawing, join });
@@ -311,17 +320,14 @@ export class WorkshopConnection {
     private pause(): void {
         this.role?.detach();
         this.input.reset();
-        this.run?.events.waitingForHost();
+        this.events.showWaitingForHost();
     }
 
     private followSocket(isOpen: boolean): void {
         if (!isOpen) {
             this.pause();
         }
-        else if (
-            !this.isConnected() && this.run !== undefined && !this.flights.isInFlight('seat') &&
-            !this.needsRoomConnection
-        ) {
+        else if (!this.isConnected() && !this.flights.isInFlight('seat') && !this.needsRoomConnection) {
             void this.reconnect();
         }
     }
@@ -353,7 +359,7 @@ export class WorkshopConnection {
     /** The server clock retires the whole connection; the seat re-enters with the same guest access. */
     private async restoreSeat(): Promise<void> {
         const { rallar, session } = this.dependencies;
-        const signal = this.requireRun().signal;
+        const signal = this.signal;
         try {
             await rallar.connect({ signal });
             await rallar.rooms.join(session.roomRef, { presenceOnly: true, signal });
@@ -362,7 +368,7 @@ export class WorkshopConnection {
         }
         catch (error) {
             if (!signal.aborted) {
-                this.run?.events.problem(toError(error).message, undefined);
+                this.showProblem(toError(error).message, undefined);
             }
         }
     }
@@ -396,11 +402,11 @@ export class WorkshopConnection {
         }
         if (packet.type === 'incompatible') {
             if (packet.recipient === this.own && seat.sessionId === role.director.sessionId) {
-                this.run?.events.incompatible();
+                this.events.showIncompatible();
             }
         }
         else if (packet.type === 'preview') {
-            this.showPreview(role, packet, seat.sessionId);
+            this.receivePreview(role, packet, seat.sessionId);
         }
         else {
             role.receive(packet, seat);
@@ -415,7 +421,7 @@ export class WorkshopConnection {
     ): void {
         if (role instanceof WorkshopGuest) {
             if (rejection !== 'malformed-packet' && sender === role.director.sessionId) {
-                this.run?.events.incompatible();
+                this.events.showIncompatible();
             }
         }
         else if (rejection === 'other-protocol-hello') {
@@ -423,19 +429,19 @@ export class WorkshopConnection {
         }
     }
 
-    private showPreview(role: WorkshopRole, packet: WorkshopPacket.Preview, sender: string): void {
+    private receivePreview(role: WorkshopRole, packet: WorkshopPacket.Preview, sender: string): void {
         const state = role.getState();
         if (
             state?.mode === 'drawing' && state.epoch === packet.epoch && state.players.includes(sender) &&
             packet.number > (this.lastPreview.get(sender) ?? 0)
         ) {
             this.lastPreview.set(sender, packet.number);
-            this.run?.events.preview(sender, packet.stroke);
+            this.events.showPreview(sender, packet.stroke);
         }
     }
 
     private showState(state: WorkshopRole.State, changed: boolean): void {
-        this.run?.events.state(state, changed);
+        this.events.showRound(this.toRound(state), changed);
         if (!this.renderingInput) {
             this.resendDraft();
         }
@@ -456,41 +462,61 @@ export class WorkshopConnection {
     private resendDraft(): void {
         const pending = this.dependencies.drafts.readPending();
         if (pending !== undefined && this.input.pending === null && !this.edits.isSendingDraft()) {
-            void this.input.act('resend', () => this.toInputOutcome(this.edits.sendDraft(pending)));
+            void this.input.act('resend', () => this.toInputOutcome(this.edits.sendDraft(this.role, pending)));
         }
     }
 
-    private performAction(action: WorkshopConnection.Action): Promise<WorkshopEdits.Outcome> {
+    private requestAction(action: WorkshopConnection.Action): Promise<WorkshopEdits.Outcome> {
         switch (action.kind) {
             case 'undo':
-                return this.edits.undo();
+                return this.edits.undo(this.role);
             case 'ready':
-                return this.edits.toggleReady();
+                return this.edits.toggleReady(this.role);
             default:
-                return this.edits.request(action);
+                return this.edits.request(this.role, action);
         }
     }
 
     /** Runs one operation after every operation queued before it; a failure is told to the player. */
     private enqueue<T>(operation: () => Promise<T>): Promise<T> {
-        const signal = this.requireRun().signal;
+        const signal = this.signal;
         const queued = this.serial.run('workshop', () => {
             signal.throwIfAborted();
             return operation();
         });
         queued.catch((error: unknown) => {
             if (!signal.aborted) {
-                this.run?.events.problem(toError(error).message, undefined);
+                this.showProblem(toError(error).message, undefined);
             }
         });
         return queued;
     }
 
-    private reportRejection(rejection: WorkshopDrawing.Rejection): void {
-        const message = isDrawingCheckpointRejection(rejection)
-            ? DRAWING_CHECKPOINT_MESSAGES[rejection]
-            : 'The workshop could not open this board.';
-        this.run?.events.problem(message, undefined);
+    /** A stroke the board was still drawing when it failed is cleared from the other players' boards too. */
+    private showProblem(message: string, strokeId: string | undefined): void {
+        if (this.events.showProblem(message, strokeId)) {
+            this.sendPreview(null);
+        }
+    }
+
+    /**
+     * The one decision on what a player is told of a drawing rejection: a stored drawing this build cannot restore is
+     * shown; an edit the drawing's rules refused leaves the drawing as the players see it, so nothing is shown.
+     */
+    private showRejection(rejection: WorkshopDrawing.Rejection): void {
+        if (isDrawingCheckpointRejection(rejection)) {
+            this.showProblem(DRAWING_CHECKPOINT_MESSAGES[rejection], undefined);
+        }
+    }
+
+    private toRound(state: WorkshopRole.State): WorkshopConnection.Round {
+        const role = this.role;
+        return {
+            state,
+            finishedMotion: role instanceof WorkshopHost ? role.getMotion() : null,
+            hasIncompatiblePeers: role instanceof WorkshopHost && role.hasIncompatiblePeers(),
+            undoing: this.input.pending?.kind === 'undo'
+        };
     }
 
     private async toInputOutcome(outcome: Promise<WorkshopEdits.Outcome>): Promise<WorkshopInput.Outcome> {
@@ -499,12 +525,5 @@ export class WorkshopConnection {
 
     private isSocketOpen(): boolean {
         return this.dependencies.rallar.ws.status().isOpen;
-    }
-
-    private requireRun(): WorkshopConnection.Start {
-        if (this.run === undefined) {
-            throw new Error('The workshop connection has not started.');
-        }
-        return this.run;
     }
 }

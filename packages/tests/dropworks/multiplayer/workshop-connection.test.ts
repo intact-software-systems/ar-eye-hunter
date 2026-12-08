@@ -6,38 +6,41 @@ import type { DrawingState } from '../../../../apps/dropworks/src/drawing/drawin
 import { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
 import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
-import type { WorkshopRole } from '../../../../apps/dropworks/src/multiplayer/workshop-role.ts';
 import { FakeWorkshopRoom, settleWorkshop } from './fake-workshop-room.ts';
 import type { FakeWorkshopSeat } from './fake-workshop-room.ts';
 
 /** What the board would show, as the connection told it. */
 class RecordedEvents implements WorkshopConnection.Events {
-    readonly states: WorkshopRole.State[] = [];
+    readonly rounds: WorkshopConnection.Round[] = [];
     readonly problems: string[] = [];
     readonly motions: WorldMotion[] = [];
     incompatibles = 0;
+    waits = 0;
 
-    state(state: WorkshopRole.State): void {
-        this.states.push(state);
+    showRound(round: WorkshopConnection.Round): void {
+        this.rounds.push(round);
     }
 
-    authority(): void {}
+    showAppointment(): void {}
 
-    problem(message: string): void {
+    showProblem(message: string): boolean {
         this.problems.push(message);
+        return false;
     }
 
-    incompatible(): void {
+    showIncompatible(): void {
         this.incompatibles++;
     }
 
-    preview(): void {}
+    showPreview(): void {}
 
-    motion(motion: WorldMotion): void {
+    showMotion(motion: WorldMotion): void {
         this.motions.push(motion);
     }
 
-    waitingForHost(): void {}
+    showWaitingForHost(): void {
+        this.waits++;
+    }
 }
 
 interface OpenedSeat {
@@ -51,9 +54,9 @@ const UNKNOWN_BOARD = 'postcard1-orchard-12';
 
 async function openSeat(room: FakeWorkshopRoom, sessionId: string): Promise<OpenedSeat> {
     const seat = room.connect(sessionId, 'pottery');
-    const connection = new WorkshopConnection(seat.dependencies);
     const events = new RecordedEvents();
-    await connection.start({ signal: new AbortController().signal, events });
+    const connection = new WorkshopConnection({ ...seat.dependencies, events, signal: new AbortController().signal });
+    await connection.start();
     await settleWorkshop();
     return { seat, connection, events };
 }
@@ -110,9 +113,23 @@ describe('Dropworks workshop connection', () => {
         await settleWorkshop();
         expect(host.connection.getState()).toMatchObject({ epoch: 1, board: 'pottery' });
         expect(readSavedDrawing(room)).toMatchObject({ attempt: 1, board: 'pottery' });
+        expect(host.events.problems).toEqual([]);
         await host.connection.act({ kind: 'board', board: 'train' });
         await settleWorkshop();
         expect(host.connection.getState()).toMatchObject({ epoch: 2, board: 'train', mode: 'drawing' });
+    });
+
+    it('keeps the drop running for every player when the drawing refuses the result the host reports', async () => {
+        const { room, host, guests: [guest] } = await openWorkshop(['guest']);
+        await guest.connection.act({ kind: 'ready' });
+        await host.connection.act({ kind: 'ready' });
+        await settleWorkshop();
+        expect(guest.connection.getState()?.mode).toBe('running');
+        host.connection.advance({ props: {}, ink: [[1, 2, 0, true]] }, 'not-a-result');
+        await settleWorkshop();
+        expect(readSavedDrawing(room)?.result).toBe('');
+        expect(host.connection.getState()?.mode).toBe('running');
+        expect(guest.connection.getState()?.mode).toBe('running');
     });
 
     it('resolves a guest command whose acknowledgement was lost once a retransmission makes the host send its state again', async () => {
@@ -150,6 +167,22 @@ describe('Dropworks workshop connection', () => {
         expect(guest.connection.getState()).toMatchObject({ epoch: 2, board: 'train', ready: [] });
     });
 
+    it('pauses a guest whose host stays silent past the limit, and interrupts its unconfirmed command', async () => {
+        const { room, guests: [guest] } = await openWorkshop(['guest']);
+        room.delivers = (sent, to) => !(sent.from === 'host' && to === 'guest');
+        const waits = guest.events.waits;
+        const isSettled = track(guest.connection.act({ kind: 'ready' }));
+        await guest.seat.timers.advance(6000);
+        await settleWorkshop();
+        expect(guest.events.waits).toBe(waits);
+        expect(isSettled()).toBe(false);
+        await guest.seat.timers.advance(1500);
+        await settleWorkshop();
+        expect(guest.events.waits).toBe(waits + 1);
+        expect(isSettled()).toBe(true);
+        expect(guest.events.problems).toEqual(['Drawing interrupted']);
+    });
+
     it('takes poses only from the current director session for its current appointment', async () => {
         const { room, host, guests: [guest] } = await openWorkshop(['guest'], ['former-host']);
         await guest.connection.act({ kind: 'ready' });
@@ -170,6 +203,25 @@ describe('Dropworks workshop connection', () => {
         room.deliverRaw('former-host', 'guest', { ...motion, number: 2 });
         room.deliverRaw('host', 'guest', motion);
         expect(guest.events.motions).toEqual([motion.motion]);
+    });
+
+    it('counts a guest ready vote only for a drawing sequence the host can read', async () => {
+        const { room, host } = await openWorkshop(['guest']);
+        const { join } = findLastHello(room, 'guest');
+        const sequence = readSavedDrawing(room)?.sequence ?? 0;
+        const ready = (seq: number, saw: number) => ({
+            type: 'action',
+            protocol: WORKSHOP_PROTOCOL,
+            directorEpoch: 1,
+            command: { kind: 'ready', ready: true, seq, join, epoch: 1, sequence: saw }
+        });
+        room.deliverRaw('guest', 'host', ready(1, sequence + 50));
+        room.deliverRaw('guest', 'host', ready(2, 0));
+        await settleWorkshop();
+        expect(host.connection.getState()?.ready).toEqual([]);
+        room.deliverRaw('guest', 'host', ready(3, sequence));
+        await settleWorkshop();
+        expect(host.connection.getState()?.ready).toEqual(['guest']);
     });
 
     it('lets a guest claim space on the board only with a fresh bounded stroke id', async () => {
@@ -219,7 +271,7 @@ describe('Dropworks workshop connection', () => {
         expect(states.every((sent) => sent.recipients?.includes('older-build') === false)).toBe(true);
         expect(room.sent.filter((sent) => sent.packet.type === 'incompatible').map((sent) => sent.recipients))
             .toEqual([['older-build']]);
-        expect(host.connection.hasIncompatiblePeers()).toBe(true);
+        expect(host.events.rounds.at(-1)?.hasIncompatiblePeers).toBe(true);
     });
 
     it('asks a guest to reload when its host speaks another workshop version, and only then', async () => {

@@ -9,6 +9,7 @@ import { WorkshopConnection } from './workshop-connection.ts';
 import { WorkshopDraft } from './workshop-draft.ts';
 import { WorkshopPlay } from './workshop-play.ts';
 import { WorkshopTransport } from './workshop-transport.ts';
+import { WorkshopView } from './workshop-view.ts';
 
 export interface OpenWorkshopInput {
     readonly board: DropworksBoard;
@@ -19,8 +20,9 @@ export interface OpenWorkshopInput {
 }
 
 /**
- * The composition root of a shared workshop: it seats the player, then hands the board to the workshop's play. The
- * board's challenge and strokes open an empty room when this seat hosts it first.
+ * The composition root of a shared workshop: it seats the player, then the board shows the room's round through the
+ * view and asks its host through the play. The board's challenge and strokes open an empty room when this seat hosts
+ * it first.
  */
 export async function openWorkshop(input: OpenWorkshopInput): Promise<Either<WorkshopAdmission.Refusal, null>> {
     const invitation = new URLSearchParams(location.hash.slice(1));
@@ -45,6 +47,7 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
         messages: session.message<unknown>('dropworks'),
         realtime: session.realtime<unknown>({ laneId: 'realtime', waitForReady: false, openTimeoutMs: 0 })
     });
+    const view = new WorkshopView({ board, localOnly });
     const connection = new WorkshopConnection({
         session,
         own,
@@ -52,16 +55,18 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
         rallar,
         transport,
         drafts,
-        timers: createDefaultTimers(),
+        // The host's silence is measured on the page's monotonic clock, which a wall-clock change cannot move.
+        timers: { ...createDefaultTimers(), nowMs: () => performance.now() },
         isOnline: () => navigator.onLine,
         initialBoard: board.page.challenge.value,
-        initialInk: board.getStrokes().map((stroke) => toDrawingInk(stroke))
+        initialInk: board.getStrokes().map((stroke) => toDrawingInk(stroke)),
+        events: view,
+        signal
     });
-    const play = new WorkshopPlay({ board, connection, localOnly });
-    board.enterWorkshop(play);
-    play.showEntered();
+    board.enterWorkshop(new WorkshopPlay({ connection, view }));
+    view.showEntered();
     showRoomEntered(board, session.roomRef.groupId);
-    await connection.start({ signal, events: play });
+    await connection.start();
     if (admission.inviteUrl !== undefined && connection.isConnected()) {
         board.page.invite.value = admission.inviteUrl;
         board.page.sharing.hidden = false;

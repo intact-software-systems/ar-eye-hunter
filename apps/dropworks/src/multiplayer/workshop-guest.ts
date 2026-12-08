@@ -43,7 +43,8 @@ export class WorkshopGuest implements WorkshopRole {
     private connected = false;
     private retired = false;
     private drawingAttempt = 0;
-    private lastHostAtMs = 0;
+    /** When the host was last heard from; undefined while detached. */
+    private lastHostAtMs: number | undefined = undefined;
     private frameNumber = 0;
 
     constructor(dependencies: WorkshopGuest.Dependencies) {
@@ -74,7 +75,7 @@ export class WorkshopGuest implements WorkshopRole {
     async attach(attachment: WorkshopRole.Attachment): Promise<void> {
         this.attachment = attachment;
         this.drawingAttempt = attachment.drawing.state.attempt;
-        this.lastHostAtMs = this.dependencies.nowMs();
+        this.lastHostAtMs = this.dependencies.clock.nowMs();
         this.control = undefined;
         this.connected = true;
         this.hello();
@@ -82,7 +83,7 @@ export class WorkshopGuest implements WorkshopRole {
 
     detach(): void {
         this.connected = false;
-        this.lastHostAtMs = 0;
+        this.lastHostAtMs = undefined;
         const commands = [...this.commands.values()];
         this.commands.clear();
         for (const pending of commands) {
@@ -118,7 +119,8 @@ export class WorkshopGuest implements WorkshopRole {
 
     /** Asks for the host's state, resends the oldest unconfirmed command, and reports a host that went silent. */
     beat(): WorkshopGuest.Liveness {
-        if (this.lastHostAtMs === 0 || this.dependencies.nowMs() - this.lastHostAtMs > HOST_SILENCE_LIMIT_MS) {
+        const lastHostAtMs = this.lastHostAtMs;
+        if (lastHostAtMs === undefined || this.dependencies.clock.nowMs() - lastHostAtMs > HOST_SILENCE_LIMIT_MS) {
             return 'host-silent';
         }
         this.hello();
@@ -164,7 +166,7 @@ export class WorkshopGuest implements WorkshopRole {
     private showMotion(packet: WorkshopPacket.Motion): void {
         const state = this.state;
         if (state?.mode === 'running' && packet.epoch === state.epoch && packet.number > this.frameNumber) {
-            this.lastHostAtMs = this.dependencies.nowMs();
+            this.lastHostAtMs = this.dependencies.clock.nowMs();
             this.frameNumber = packet.number;
             this.dependencies.motion(packet.motion);
         }
@@ -192,7 +194,7 @@ export class WorkshopGuest implements WorkshopRole {
             return;
         }
         if (this.connected && drawing.state.sequence >= packet.sequence) {
-            this.lastHostAtMs = this.dependencies.nowMs();
+            this.lastHostAtMs = this.dependencies.clock.nowMs();
             this.render(false);
         }
     }
@@ -213,7 +215,7 @@ export class WorkshopGuest implements WorkshopRole {
         if (!this.connected || this.retired || !isDrawingCaughtUp(drawing, packet)) {
             return;
         }
-        this.lastHostAtMs = this.dependencies.nowMs();
+        this.lastHostAtMs = this.dependencies.clock.nowMs();
         this.control = next;
         this.confirmedJoin = packet.joins[this.dependencies.own];
         this.settleCommands(next);

@@ -11,8 +11,8 @@ const workshop: GroupRef = { applicationId: 'dropworks', workspaceId: 'default',
 const otherWorkshop: GroupRef = { ...workshop, groupId: 'other' };
 const hello = { type: 'hello', protocol: WORKSHOP_PROTOCOL, directorEpoch: 1, join: 7, epoch: 1, revision: -1, sequence: 1 };
 
-type WsHandler = Parameters<WorkshopTransport.Dependencies['messages']['onWs']>[0];
-type RtcHandler = Parameters<WorkshopTransport.Dependencies['realtime']['on']>[0];
+type WsHandler = Parameters<WorkshopTransport.Messages['onWs']>[0];
+type RtcHandler = Parameters<WorkshopTransport.Realtime['on']>[0];
 
 interface Carriers {
     readonly ws: WsHandler;
@@ -55,8 +55,7 @@ function listenToWorkshop(): Carriers {
 
 function receiveOverWs(targets: ALTargets): readonly string[] {
     const carriers = listenToWorkshop();
-    const message = { senderId: 'guest', raw: { targets } };
-    void carriers.ws(hello, message as Parameters<WsHandler>[1]);
+    carriers.ws(hello, { senderId: 'guest', raw: { targets } });
     return carriers.received.map((packet) => packet.type);
 }
 
@@ -76,7 +75,7 @@ describe('Dropworks workshop transport', () => {
     it('accepts only live packets for its own room over RTC', () => {
         const carriers = listenToWorkshop();
         const motion = { type: 'motion', protocol: WORKSHOP_PROTOCOL, directorEpoch: 1, epoch: 1, number: 2, motion: { props: {}, ink: [] } };
-        const deliver = (data: object) => void carriers.rtc({ peerId: 'guest', data } as Parameters<RtcHandler>[0]);
+        const deliver = (data: object) => carriers.rtc({ peerId: 'guest', data });
         deliver({ ...motion, roomRef: otherWorkshop });
         deliver({ ...hello, roomRef: workshop });
         deliver({ ...motion, roomRef: workshop });

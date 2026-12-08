@@ -134,7 +134,7 @@ export class WorkshopInput {
         }
     }
 
-    async act(kind: WorkshopInput.ActionKind, perform: () => Promise<WorkshopInput.Outcome>): Promise<void> {
+    async act(kind: WorkshopInput.ActionKind, request: () => Promise<WorkshopInput.Outcome>): Promise<void> {
         if (this.current) {
             return;
         }
@@ -142,9 +142,9 @@ export class WorkshopInput {
         this.current = action;
         this.dependencies.changed();
         try {
-            const performed = await perform();
-            if (performed.left !== undefined) {
-                this.dependencies.problem(performed.left, undefined);
+            const outcome = await request();
+            if (outcome.left !== undefined) {
+                this.dependencies.problem(outcome.left, undefined);
             }
         }
         catch (error) {

@@ -1,5 +1,6 @@
 import type { GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
 
 import type { DrawingState } from '../drawing/drawing-model.ts';
 import type { DrawingStroke } from '../drawing/ink.ts';
@@ -32,11 +33,12 @@ export namespace WorkshopRole {
         readonly session: { snapshot(): GroupSnapshot | undefined; };
         readonly transport: Pick<WorkshopTransport, 'sendControl' | 'sendLive'>;
         readonly enqueue: Enqueue;
-        readonly nowMs: () => number;
+        /** The clock the seat's heartbeat runs on. */
+        readonly clock: Pick<Timers, 'nowMs'>;
         readonly signal: AbortSignal;
         /** The seat shows this round; `changed` is false when only the roster note or liveness changed. */
         readonly rendered: (state: State, changed: boolean) => void;
-        /** The host's drawing cannot be read or written; the connection tells the player. */
+        /** The drawing refused a read or an edit; the connection decides what the player is told. */
         readonly rejected: (rejection: WorkshopDrawing.Rejection) => void;
     }
 }

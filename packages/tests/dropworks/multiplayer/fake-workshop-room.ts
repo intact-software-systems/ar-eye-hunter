@@ -172,7 +172,8 @@ type LifecycleListener = Parameters<WorkshopConnection.Socket['onLifecycle']>[0]
 
 /** One seat's socket, clock and session in the room; the test closes the socket or fails a session read. */
 export class FakeWorkshopSeat {
-    readonly dependencies: WorkshopConnection.Dependencies;
+    /** Everything a connection needs but what the board shows and the seat's lifetime, which the test supplies. */
+    readonly dependencies: Omit<WorkshopConnection.Dependencies, 'events' | 'signal'>;
     readonly timers = createManualTimers(0);
     connects = 0;
     failRefresh = false;

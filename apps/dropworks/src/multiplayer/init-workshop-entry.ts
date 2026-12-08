@@ -69,13 +69,13 @@ async function enterSharedWorkshop(input: EnterSharedWorkshopInput): Promise<voi
 }
 
 function toEntryFailureMessage(error: unknown): string {
-    if (location.hash !== '' && SEAT_UNAVAILABLE_STATUSES.includes(readErrorStatus(error) ?? 0)) {
+    if (location.hash !== '' && SEAT_UNAVAILABLE_STATUSES.includes(toErrorStatus(error) ?? 0)) {
         return 'This workshop is full or the invitation has ended.';
     }
     return toError(error).message || 'Could not join the workshop. Try again.';
 }
 
-function readErrorStatus(error: unknown): number | undefined {
+function toErrorStatus(error: unknown): number | undefined {
     return error instanceof Object && 'status' in error && typeof error.status === 'number' ? error.status : undefined;
 }
 

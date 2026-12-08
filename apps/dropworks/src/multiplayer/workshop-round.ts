@@ -1,4 +1,3 @@
-import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import type { DrawingState } from '../drawing/drawing-model.ts';
@@ -23,7 +22,6 @@ export namespace WorkshopRound {
     export interface Vote {
         readonly sender: string;
         readonly ready: boolean;
-        readonly sequence: number;
         readonly drawing: DrawingState;
     }
 
@@ -46,7 +44,7 @@ export namespace WorkshopRound {
         readonly seed: readonly DrawingStroke[];
     }
 
-    export type Rejection = 'malformed-command' | 'not-host' | 'stale-epoch' | 'drawing-not-frozen';
+    export type Rejection = 'not-host' | 'stale-epoch' | 'drawing-not-frozen';
 }
 
 /** Host-side round rules: who plays, who is ready, when the drawing freezes and which attempt comes next. */
@@ -145,7 +143,7 @@ export class WorkshopRound {
     }
 
     private isCountable(vote: WorkshopRound.Vote): boolean {
-        const { sender, ready, sequence, drawing } = vote;
+        const { sender, ready, drawing } = vote;
         const state = this.state;
         if (
             state.mode !== 'drawing' || drawing.attempt !== state.epoch || !state.players.includes(sender) ||
@@ -153,28 +151,9 @@ export class WorkshopRound {
         ) {
             return false;
         }
-        if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > drawing.sequence) {
-            return false;
-        }
         return !ready ||
             (drawing.strokes.length > 0 && !drawing.reservations.some((held) => held.sessionId === sender));
     }
-}
-
-/** Decodes the board-change and edit-and-retry commands a player sends to the host. */
-export function decodeWorkshopAttemptCommand(
-    value: unknown
-): Either<WorkshopRound.Rejection, WorkshopRound.AttemptCommand> {
-    if (!isApiJsonObject(value) || typeof value.epoch !== 'number' || !Number.isSafeInteger(value.epoch)) {
-        return Either.ofLeft('malformed-command');
-    }
-    if (value.kind === 'board' && typeof value.board === 'string') {
-        return Either.ofRight({ kind: 'board', epoch: value.epoch, board: value.board });
-    }
-    if (value.kind === 'edit') {
-        return Either.ofRight({ kind: 'edit', epoch: value.epoch });
-    }
-    return Either.ofLeft('malformed-command');
 }
 
 function toWorkshopMode(drawing: DrawingState): WorkshopRound.Mode {
