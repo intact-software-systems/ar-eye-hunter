@@ -31,6 +31,16 @@ describe('fixed-step clock', () => {
         expect(countSteps(clock)).toBe(1);
     });
 
+    // A browser stamps a frame with its start, which can precede an origin read during that frame.
+    it('counts a frame stamped before the origin as no time, so the next frame owes nothing', () => {
+        const clock = new FixedStepClock({ stepSeconds: 0.25, maxFrameSeconds: 1 }, 1000);
+
+        expect(clock.advance(950)).toBe(0);
+        expect(countSteps(clock)).toBe(0);
+        expect(clock.advance(1200)).toBe(0.25);
+        expect(countSteps(clock)).toBe(1);
+    });
+
     it('discards pending time without moving the time origin', () => {
         const clock = new FixedStepClock({ stepSeconds: 0.25, maxFrameSeconds: 1 }, 0);
 

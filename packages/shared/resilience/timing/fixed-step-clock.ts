@@ -6,7 +6,10 @@ export namespace FixedStepClock {
     }
 }
 
-/** Turns monotonic frame timestamps into whole fixed steps; the caller runs each step and owns any budget. */
+/**
+ * Turns frame timestamps into whole fixed steps; the caller runs each step and owns any budget. A browser stamps a
+ * frame with its start, which can precede an origin read during that frame, so such a frame adds no time.
+ */
 export class FixedStepClock {
     private readonly config: FixedStepClock.Config;
     private originMs: number;
@@ -17,9 +20,9 @@ export class FixedStepClock {
         this.originMs = originMs;
     }
 
-    /** Adds the capped time since the previous frame and returns it in seconds. */
+    /** Adds the time since the previous frame, at least zero and at most the cap, and returns it in seconds. */
     advance(nowMs: number): number {
-        const frameSeconds = Math.min((nowMs - this.originMs) / 1000, this.config.maxFrameSeconds);
+        const frameSeconds = Math.max(0, Math.min((nowMs - this.originMs) / 1000, this.config.maxFrameSeconds));
         this.originMs = nowMs;
         this.pendingSeconds += frameSeconds;
         return frameSeconds;
