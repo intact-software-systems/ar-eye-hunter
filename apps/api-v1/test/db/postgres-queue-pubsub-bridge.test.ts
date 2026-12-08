@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
@@ -232,3 +232,33 @@ for (const kind of ['durable', 'live'] as const) {
         assert.equal(refreshes, 2);
     });
 }
+
+test('PostgreSQL queue pub/sub bridge logs one line for each LISTEN it makes again after its first', async () => {
+    const subscribed: Array<() => void> = [];
+    const warnings = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        const bridge = createPostgresQueuePubSubBridge({
+            notify: () => Promise.resolve(),
+            listen: (_channel, _onMessage, onSubscribed) => {
+                if (onSubscribed !== undefined) {
+                    subscribed.push(onSubscribed);
+                }
+                return Promise.resolve();
+            }
+        });
+        // A subscriber that asks for no readiness still has its listener's later subscriptions logged.
+        await bridge.subscribe('ws-channel', () => undefined);
+        assert.equal(subscribed.length, 1);
+        subscribed[0]();
+        assert.deepEqual(warnings.mock.calls, []);
+        subscribed[0]();
+        subscribed[0]();
+        assert.deepEqual(warnings.mock.calls, [
+            ['PostgreSQL QueueBox notification listener subscribed again', { channel: 'ws-channel', subscriptions: 2 }],
+            ['PostgreSQL QueueBox notification listener subscribed again', { channel: 'ws-channel', subscriptions: 3 }]
+        ]);
+    }
+    finally {
+        warnings.mockRestore();
+    }
+});

@@ -19,6 +19,8 @@ export function createPostgresQueuePubSubBridge(
             await notification.notify(channel, notice);
         },
         subscribe: async (channel, onMessage, onSubscribed) => {
+            // postgres.js calls a LISTEN's readiness again each time it reopens the listener's lost session.
+            let subscriptions = 0;
             await notification.listen(
                 channel,
                 async (payload) => {
@@ -28,7 +30,16 @@ export function createPostgresQueuePubSubBridge(
                     }
                     await onMessage(message);
                 },
-                onSubscribed
+                () => {
+                    subscriptions += 1;
+                    if (subscriptions > 1) {
+                        console.warn('PostgreSQL QueueBox notification listener subscribed again', {
+                            channel,
+                            subscriptions
+                        });
+                    }
+                    onSubscribed?.();
+                }
             );
         }
     };
