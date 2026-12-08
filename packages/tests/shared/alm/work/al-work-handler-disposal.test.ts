@@ -174,7 +174,7 @@ function createHandler<TSuccession = never>(
         pageSize: 16,
         readinessMemoryMs: AL_WORK_READINESS_MEMORY_MS,
         readNextReadyAtMs: async () => undefined,
-        selectReady: async (port, size) => toTestALWorkReadySelection(await port.claim({ maxCount: size, observedEntries: undefined })),
+        selectReady: async (port, size) => toTestALWorkReadySelection(await port.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() })),
         claimSuccessor: undefined,
         runClaim: async () => ({ status: 'completed' }),
         diagnostics: undefined,

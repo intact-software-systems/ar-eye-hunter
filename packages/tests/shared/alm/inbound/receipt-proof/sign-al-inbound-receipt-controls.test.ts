@@ -5,14 +5,13 @@ import {
     newALUnicastMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
-import { AL_INBOUND_NACK_PLAN_REASONS, type ALInboundNackPlanReason } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     decodeALPeerControlMessage,
     newALAckControlMessage,
     type ALPeerControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import { toALFrozenMulticastMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
-import type { ALAckAlgo, ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
+import type { ALAckAlgo, ALInboundNackPlanReason, ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
 import type { ALReceiptProofSignerPort } from '@shared/al-contracts/receipt-proof/al-receipt-proof.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
 import { validateALInboundCommitBundle } from '@shared/alm/inbound/admission/validate-al-inbound-commit-bundle.ts';
@@ -20,6 +19,7 @@ import type { ALInboundCommitBundle } from '@shared/alm/inbound/al-inbound-admis
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundRuntimeDiagnosticsEvent } from '@shared/alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import { AL_INBOUND_NACK_PLAN_REASONS } from '@shared/alm/inbound/decode-al-inbound-plan.ts';
 import {
     signALInboundReceiptControls,
     type ALInboundReceiptProofs

@@ -2,7 +2,7 @@ import { parse } from '@babel/parser';
 import { describe, expect, it } from 'vitest';
 
 import { executeMutationPaths } from '../execution/mutation-execution-outcomes.ts';
-import type { MutationExecutionAstNode as AstNode } from '../execution/mutation-execution-path-state.ts';
+import { decodeMutationAstNode, type MutationAstNode } from '../mutation-ast.ts';
 
 describe('Mutation route owner execution state contracts', () => {
     it('coalesces equivalent states at every nested logical junction', () => {
@@ -71,6 +71,6 @@ describe('Mutation route owner execution state contracts', () => {
     });
 });
 
-function parseFunction(source: string): AstNode {
-    return parse(source, { sourceType: 'module' }).program.body[0] as AstNode;
+function parseFunction(source: string): MutationAstNode {
+    return decodeMutationAstNode(parse(source, { sourceType: 'module' }).program.body[0])!;
 }

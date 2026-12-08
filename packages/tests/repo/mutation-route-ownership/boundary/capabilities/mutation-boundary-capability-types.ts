@@ -2,9 +2,16 @@ import { parse } from '@babel/parser';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import {
+    asMutationAstNode,
+    asMutationAstNodes,
+    decodeMutationAstNode,
+    readMutationAstName,
+    readMutationAstString,
+    type MutationAstNode,
+    type MutationAstValue
+} from '../../mutation-ast.ts';
 import { readCapabilityExports } from './mutation-boundary-capability-exports.ts';
-
-type AstNode = { readonly type: string; readonly [key: string]: unknown; };
 
 export interface CapabilityTypeShape {
     readonly capability?: string;
@@ -21,14 +28,14 @@ interface ImportedType {
 
 interface ModuleTypes {
     readonly filePath: string;
-    readonly declarations: ReadonlyMap<string, AstNode>;
+    readonly declarations: ReadonlyMap<string, MutationAstNode>;
     readonly imports: ReadonlyMap<string, ImportedType>;
     readonly namespaces: ReadonlyMap<string, string>;
 }
 
 export interface CapabilityTypeResolver {
-    resolveType(value: unknown): CapabilityTypeShape | undefined;
-    resolveExpression(value: unknown): CapabilityTypeShape | undefined;
+    resolveType(value: MutationAstValue): CapabilityTypeShape | undefined;
+    resolveExpression(value: MutationAstValue): CapabilityTypeShape | undefined;
     resolveImportedCallable(
         source: string,
         imported: string
@@ -36,7 +43,7 @@ export interface CapabilityTypeResolver {
 }
 
 export function createCapabilityTypeResolver(
-    program: AstNode,
+    program: MutationAstNode,
     filePath: string
 ): CapabilityTypeResolver {
     const modules = new Map<string, ModuleTypes>();
@@ -61,7 +68,7 @@ export function createCapabilityTypeResolver(
             if (declaration?.type === 'TSInterfaceDeclaration') {
                 return mergeShapes([
                     readObjectMembers(declaration.body, module),
-                    ...asNodes(declaration.extends).map((item) => resolveType(item.expression, module))
+                    ...asMutationAstNodes(declaration.extends).map((item) => resolveType(item.expression, module))
                 ]);
             }
             if (
@@ -91,12 +98,12 @@ export function createCapabilityTypeResolver(
     };
 
     const resolveType = (
-        value: unknown,
+        value: MutationAstValue,
         module: ModuleTypes
     ): CapabilityTypeShape | undefined => {
-        let node = asNode(value);
+        let node = asMutationAstNode(value);
         if (node?.type === 'TSTypeAnnotation') {
-            node = asNode(node.typeAnnotation);
+            node = asMutationAstNode(node.typeAnnotation);
         }
         if (!node) {
             return undefined;
@@ -109,7 +116,7 @@ export function createCapabilityTypeResolver(
         }
         if (node.type === 'TSIntersectionType' || node.type === 'TSUnionType') {
             return mergeShapes(
-                asNodes(node.types).map((item) => resolveType(item, module))
+                asMutationAstNodes(node.types).map((item) => resolveType(item, module))
             );
         }
         if (
@@ -118,37 +125,37 @@ export function createCapabilityTypeResolver(
         ) {
             return undefined;
         }
-        const typeName = asNode(node.typeName) ?? asNode(node.expression);
-        const parameters = asNodes(
-            (asNode(node.typeParameters) ?? asNode(node.typeArguments))?.params
+        const typeName = asMutationAstNode(node.typeName) ?? asMutationAstNode(node.expression);
+        const parameters = asMutationAstNodes(
+            (asMutationAstNode(node.typeParameters) ?? asMutationAstNode(node.typeArguments))?.params
         );
         if (
             typeName?.type === 'Identifier' &&
-            ['Readonly', 'Required', 'Partial'].includes(readName(typeName)) &&
+            ['Readonly', 'Required', 'Partial'].includes(readMutationAstName(typeName)) &&
             parameters[0]
         ) {
             return resolveType(parameters[0], module);
         }
         if (typeName?.type === 'Identifier') {
-            return resolveNamed(module, readName(typeName));
+            return resolveNamed(module, readMutationAstName(typeName));
         }
         if (typeName?.type !== 'TSQualifiedName') {
             return undefined;
         }
-        const namespace = module.namespaces.get(readName(typeName.left));
-        const capability = readName(typeName.right);
+        const namespace = module.namespaces.get(readMutationAstName(typeName.left));
+        const capability = readMutationAstName(typeName.right);
         return namespace && readCapabilityExports(namespace).has(capability)
             ? { capability }
             : undefined;
     };
 
     const readObjectMembers = (
-        value: unknown,
+        value: MutationAstValue,
         module: ModuleTypes
     ): CapabilityTypeShape | undefined => {
-        const node = asNode(value);
+        const node = asMutationAstNode(value);
         const members = new Map<string, CapabilityTypeShape>();
-        for (const member of asNodes(node?.members ?? node?.body)) {
+        for (const member of asMutationAstNodes(node?.members ?? node?.body)) {
             if (member.type !== 'TSPropertySignature') {
                 continue;
             }
@@ -162,10 +169,10 @@ export function createCapabilityTypeResolver(
     };
 
     const resolveExpression = (
-        value: unknown,
+        value: MutationAstValue,
         module: ModuleTypes
     ): CapabilityTypeShape | undefined => {
-        const node = asNode(value);
+        const node = asMutationAstNode(value);
         if (!node) {
             return undefined;
         }
@@ -180,21 +187,21 @@ export function createCapabilityTypeResolver(
             node.type === 'CallExpression' ||
             node.type === 'OptionalCallExpression'
         ) {
-            const callee = asNode(node.callee);
-            return callee?.type === 'Identifier' ? resolveNamed(module, readName(callee)) : undefined;
+            const callee = asMutationAstNode(node.callee);
+            return callee?.type === 'Identifier' ? resolveNamed(module, readMutationAstName(callee)) : undefined;
         }
         if (node.type !== 'NewExpression') {
             return undefined;
         }
-        const callee = asNode(node.callee);
+        const callee = asMutationAstNode(node.callee);
         if (callee?.type === 'Identifier') {
-            return resolveNamed(module, readName(callee));
+            return resolveNamed(module, readMutationAstName(callee));
         }
         if (callee?.type !== 'MemberExpression') {
             return undefined;
         }
-        const namespace = module.namespaces.get(readName(callee.object));
-        const capability = readName(callee.property);
+        const namespace = module.namespaces.get(readMutationAstName(callee.object));
+        const capability = readMutationAstName(callee.property);
         return namespace && readCapabilityExports(namespace).has(capability)
             ? { capability }
             : undefined;
@@ -211,13 +218,13 @@ export function createCapabilityTypeResolver(
     };
 }
 
-function readModuleTypes(program: AstNode, filePath: string): ModuleTypes {
-    const declarations = new Map<string, AstNode>();
+function readModuleTypes(program: MutationAstNode, filePath: string): ModuleTypes {
+    const declarations = new Map<string, MutationAstNode>();
     const imports = new Map<string, ImportedType>();
     const namespaces = new Map<string, string>();
-    for (const statement of asNodes(program.body)) {
+    for (const statement of asMutationAstNodes(program.body)) {
         const declaration = statement.type === 'ExportNamedDeclaration'
-            ? asNode(statement.declaration)
+            ? asMutationAstNode(statement.declaration)
             : statement;
         if (
             declaration?.type === 'TSTypeAliasDeclaration' ||
@@ -225,7 +232,7 @@ function readModuleTypes(program: AstNode, filePath: string): ModuleTypes {
             declaration?.type === 'FunctionDeclaration' ||
             declaration?.type === 'TSDeclareFunction'
         ) {
-            const name = readName(declaration.id);
+            const name = readMutationAstName(declaration.id);
             if (name) {
                 declarations.set(name, declaration);
             }
@@ -233,16 +240,16 @@ function readModuleTypes(program: AstNode, filePath: string): ModuleTypes {
         if (statement.type !== 'ImportDeclaration') {
             continue;
         }
-        const source = readString(statement.source);
-        for (const specifier of asNodes(statement.specifiers)) {
-            const local = readName(specifier.local);
+        const source = readMutationAstString(statement.source) ?? '';
+        for (const specifier of asMutationAstNodes(statement.specifiers)) {
+            const local = readMutationAstName(specifier.local);
             if (specifier.type === 'ImportNamespaceSpecifier') {
                 if (local) {
                     namespaces.set(local, source);
                 }
                 continue;
             }
-            const imported = readName(specifier.imported) || 'default';
+            const imported = readMutationAstName(specifier.imported) || 'default';
             if (local) {
                 imports.set(local, { imported, source });
             }
@@ -264,7 +271,7 @@ function loadModule(
     if (cached) {
         return cached;
     }
-    const program = asNode(
+    const program = decodeMutationAstNode(
         parse(readFileSync(resolved, 'utf8'), {
             sourceType: 'module',
             sourceFilename: resolved,
@@ -323,33 +330,11 @@ function mergeShapes(
     };
 }
 
-function readPropertyName(value: unknown): string {
-    const node = asNode(value);
-    return readName(node) || readString(node);
+function readPropertyName(value: MutationAstValue): string {
+    const node = asMutationAstNode(value);
+    return readMutationAstName(node) || (readMutationAstString(node) ?? '');
 }
 
 function normalizePath(value: string): string {
     return value.split(path.sep).join('/').replace(/^\.\//u, '');
-}
-
-function readName(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.name === 'string' ? node.name : '';
-}
-
-function readString(value: unknown): string {
-    const node = asNode(value);
-    return node && typeof node.value === 'string' ? node.value : '';
-}
-
-function asNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value)
-        ? (value as AstNode)
-        : undefined;
-}
-
-function asNodes(value: unknown): readonly AstNode[] {
-    return Array.isArray(value)
-        ? value.map(asNode).filter((node): node is AstNode => node !== undefined)
-        : [];
 }

@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import {
     createRttGroupSnapshot,
-    executeRtcRttMutation
+    writeTestRtcRttMutation
 } from './rtc-rtt-persistence-test-fixtures.ts';
 
 describe('RTC RTT repository convergence', () => {
@@ -65,8 +65,8 @@ describe('RTC RTT repository convergence', () => {
                 degreeLimit: 1
             }
         ];
-        const execute = (command: RtcRttMutationCommand, attemptCount: number) =>
-            executeRtcRttMutation({
+        const write = (command: RtcRttMutationCommand, attemptCount: number) =>
+            writeTestRtcRttMutation({
                 repository,
                 runtime: runtimeRepository,
                 command,
@@ -78,8 +78,8 @@ describe('RTC RTT repository convergence', () => {
             });
 
         const firstAttempts = await Promise.allSettled([
-            execute(commands[0]!, 1),
-            execute(commands[1]!, 1)
+            write(commands[0]!, 1),
+            write(commands[1]!, 1)
         ]);
         const conflictIndex = firstAttempts.findIndex((result) => result.status === 'rejected');
         expect(firstAttempts.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
@@ -92,7 +92,7 @@ describe('RTC RTT repository convergence', () => {
             throw new Error('Expected one conflicted RTT delivery');
         }
 
-        await expect(execute(conflictCommand, 2)).resolves.toMatchObject({
+        await expect(write(conflictCommand, 2)).resolves.toMatchObject({
             updated: false,
             computed: { outcome: 'rejected', reason: 'over-degree' }
         });
@@ -139,7 +139,7 @@ describe('RTC RTT repository convergence', () => {
             };
 
             await expect(
-                executeRtcRttMutation({
+                writeTestRtcRttMutation({
                     repository,
                     runtime: runtimeRepository,
                     command,
@@ -230,8 +230,8 @@ describe('RTC RTT repository convergence', () => {
             }
         };
 
-        const execute = (attemptCount: number) =>
-            executeRtcRttMutation({
+        const write = (attemptCount: number) =>
+            writeTestRtcRttMutation({
                 repository,
                 runtime: runtimeRepository,
                 command,
@@ -240,8 +240,8 @@ describe('RTC RTT repository convergence', () => {
                 attemptCount
             });
 
-        await expect(execute(1)).rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
-        await expect(execute(2)).resolves.toMatchObject({
+        await expect(write(1)).rejects.toBeInstanceOf(RuntimeStateWriteConflictError);
+        await expect(write(2)).resolves.toMatchObject({
             updated: false,
             computed: {
                 outcome: 'rejected',
@@ -382,7 +382,7 @@ describe('RTC RTT repository convergence', () => {
                 rtt: divergent ? { ...baseRtt, rttMs: 2 } : baseRtt,
                 alSenderId: 'session-a'
             };
-            const executed = executeRtcRttMutation({
+            const written = writeTestRtcRttMutation({
                 repository,
                 runtime: runtimeRepository,
                 command: {
@@ -397,12 +397,12 @@ describe('RTC RTT repository convergence', () => {
             });
 
             if (divergent) {
-                await expect(executed).rejects.toMatchObject({
+                await expect(written).rejects.toMatchObject({
                     code: 'rtc-rtt-idempotency-conflict'
                 });
             }
             else {
-                await expect(executed).resolves.toMatchObject({
+                await expect(written).resolves.toMatchObject({
                     updated: false,
                     computed: { outcome: 'replay', reason: 'accepted' }
                 });

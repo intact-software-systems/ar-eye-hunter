@@ -10,7 +10,7 @@ import {
 } from '@relic-hunters/mod.ts';
 import { decodeRallarServerAiJsonRequest } from '@shared-server/rallar-ai/decode-rallar-server-ai-json-request.ts';
 import type {
-    RallarServerAiWebSocketHandler,
+    RallarServerAiWebSocketListener,
     RallarServerAiWebSocketMessageContext,
     RallarServerAiWebSocketPort,
     RallarServerAiWebSocketTopicDefinition
@@ -36,16 +36,16 @@ const MEMBER_CONTEXT: RallarServerAiWebSocketMessageContext = {
 function createRouterDouble() {
     const state: {
         topic: RallarServerAiWebSocketTopicDefinition | null;
-        handler: RallarServerAiWebSocketHandler | null;
-    } = { topic: null, handler: null };
+        listener: RallarServerAiWebSocketListener | null;
+    } = { topic: null, listener: null };
     const publications: RallarServerWsPublishInputDto[] = [];
     const requests: ALMessage[] = [];
     const port: RallarServerAiWebSocketPort = {
         defineTopic: (definition) => {
             state.topic = definition;
         },
-        on: (_selector, handler) => {
-            state.handler = handler;
+        on: (_selector, listener) => {
+            state.listener = listener;
             return () => true;
         },
         publish: (input) => {
@@ -59,8 +59,8 @@ function createRouterDouble() {
         }
     };
     async function route(requestJson: JsonWireObject, context: RallarServerAiWebSocketMessageContext): Promise<void> {
-        if (state.topic === null || state.handler === null) {
-            throw new Error('Expected the planning topic and its handler');
+        if (state.topic === null || state.listener === null) {
+            throw new Error('Expected the planning topic and its listener');
         }
         if (!state.topic.validate(requestJson)) {
             return;
@@ -81,7 +81,7 @@ function createRouterDouble() {
         if (!await state.topic.authorize(message, context)) {
             return;
         }
-        await state.handler(message, context);
+        await state.listener(message, context);
     }
     return { state, publications, requests, port, route };
 }

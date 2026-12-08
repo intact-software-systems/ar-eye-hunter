@@ -1,4 +1,5 @@
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-data.ts';
+import type { ALDeliveryFailure } from '@shared/alm/delivery/al-delivery-failure.ts';
 import {
     evaluateRallarCrdtFeaturePolicy,
     RALLAR_CRDT_APP_TOPIC_ID,
@@ -46,6 +47,8 @@ export type RallarCrdtTransportSendResult = Readonly<{
     transport: RallarCrdtTransportKind;
     status: string;
     reason?: string;
+    /** The typed failure the send ended on; absent when it did not end on one. */
+    failure?: ALDeliveryFailure;
 }>;
 
 export type RallarCrdtTransportLane = Readonly<{
@@ -270,7 +273,7 @@ export async function sendRallarCrdtLiveUpdate<TPayload extends RallarCrdtOperat
         };
     }
 
-    if (!isLiveTransportScope(options.update.document)) {
+    if (!isRallarCrdtLiveTransportScope(options.update.document)) {
         return {
             attempted: [],
             results: [],
@@ -337,7 +340,7 @@ export async function sendRallarCrdtCatchUpRequest(
         return toFailedRallarCrdtWsOutcome('missing-transport', reason);
     }
 
-    if (!isLiveTransportScope(options.request.document)) {
+    if (!isRallarCrdtLiveTransportScope(options.request.document)) {
         return toDeferredRallarCrdtWsOutcome(
             'CRDT durable catch-up supports room, app, and principal documents over WS.'
         );
@@ -573,7 +576,7 @@ async function sendRallarCrdtControlEnvelope<TEnvelope>(
         };
     }
 
-    if (!isLiveTransportScope(options.document)) {
+    if (!isRallarCrdtLiveTransportScope(options.document)) {
         return {
             attempted: [],
             results: [],
@@ -733,7 +736,8 @@ function toTransportOrder(
     }
 }
 
-function isLiveTransportScope(ref: RallarCrdtDocumentRef): boolean {
+/** Whether a live carrier sends the document at all: a room document with its room, or an app or principal document. */
+export function isRallarCrdtLiveTransportScope(ref: RallarCrdtDocumentRef): boolean {
     return (
         (ref.scope === 'room' && ref.roomRef !== undefined) ||
         ref.scope === 'app' ||

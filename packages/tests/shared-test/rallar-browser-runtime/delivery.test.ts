@@ -1248,7 +1248,7 @@ it('waits the 5,000 ms default admission budget when a send names neither timeou
     });
     const { timeoutMs: _timeoutMs, ...unbounded } = send;
     let settled = false;
-    const sending = runtime.execute({ kind: 'messages.send', commandId: 'default-budget', ...unbounded, ttlMs: 60_000 });
+    const sending = runtime.run({ kind: 'messages.send', commandId: 'default-budget', ...unbounded, ttlMs: 60_000 });
     void sending.catch(() => {});
     onTestFinished(async () => {
         facade.deliveries.releaseAll();
@@ -1289,7 +1289,7 @@ it('clamps an already-elapsed command deadline to a zero admission wait', async 
         rallarRuntime: createSpaBrowserRallarRuntime(),
         now: Date.now
     });
-    const sending = runtime.execute({ kind: 'messages.send', commandId: 'elapsed', ...send, timeoutMs: 500, deadlineEpochMs: 1_500, ttlMs: 60_000 });
+    const sending = runtime.run({ kind: 'messages.send', commandId: 'elapsed', ...send, timeoutMs: 500, deadlineEpochMs: 1_500, ttlMs: 60_000 });
     void sending.catch(() => {});
     onTestFinished(async () => {
         facade.deliveries.releaseAll();
@@ -1318,7 +1318,7 @@ it('carries the earlier absolute command deadline into a pending admission wait'
         rallarRuntime: createSpaBrowserRallarRuntime(),
         now: Date.now
     });
-    const sending = runtime.execute({ kind: 'messages.send', commandId: 'bounded', ...send, timeoutMs: 500, deadlineEpochMs: 1_037, ttlMs: 60_000 });
+    const sending = runtime.run({ kind: 'messages.send', commandId: 'bounded', ...send, timeoutMs: 500, deadlineEpochMs: 1_037, ttlMs: 60_000 });
     void sending.catch(() => {});
     onTestFinished(async () => {
         facade.deliveries.releaseAll();
@@ -1339,7 +1339,7 @@ it('carries the earlier absolute command deadline into a pending admission wait'
 it('reports a typed RTC rejection as a failed recipe command with its reason', async () => {
     const { runtime, native } = await connectRtcRecipeRuntime();
     const admission = deferRtcAdmission();
-    const running = runtime.execute({ kind: 'rtc.send', commandId: 'rejected-rtc', transport: 'messages.rtc', send: { payload: true } });
+    const running = runtime.run({ kind: 'rtc.send', commandId: 'rejected-rtc', transport: 'messages.rtc', send: { payload: true } });
     void running.catch(() => {});
     onTestFinished(async () => {
         admission.resolve({ kind: 'failed', detail: 'Test cleanup' });
@@ -1365,7 +1365,7 @@ it.each([
 ])('makes a $state typed RTC handle the value of an rtc.send that observes rejected only when it is rejected', async ({ verdict, ok, state }) => {
     const { runtime, native } = await connectRtcRecipeRuntime();
     const admission = deferRtcAdmission();
-    const running = runtime.execute({ kind: 'rtc.send', commandId: 'observed-rtc', transport: 'messages.rtc', observe: 'rejected', send: { payload: true } });
+    const running = runtime.run({ kind: 'rtc.send', commandId: 'observed-rtc', transport: 'messages.rtc', observe: 'rejected', send: { payload: true } });
     void running.catch(() => {});
     onTestFinished(async () => {
         facade.deliveries.releaseAll();
@@ -1412,7 +1412,7 @@ it('keeps the authored bounded-rejection cancellation probe aligned with a real 
     const commands = scenario.sender.commands.filter((command) => ['messages.send', 'messages.observe', 'messages.cancel'].includes(command.kind));
     expect(new Set(commands.map((command) => command.commandId)).size).toBe(commands.length);
     for (const command of commands) {
-        const result = await runtime.execute(command);
+        const result = await runtime.run(command);
         expect(result.ok, result.error?.message).toBe(true);
         if (command.kind === 'messages.observe') {
             expect(command.state).toEqual(['rejected']);
@@ -1451,7 +1451,7 @@ it.each([
     const { runtime, native } = await connectRtcRecipeRuntime();
     const admission = deferRtcAdmission();
     let settled = false;
-    const running = runtime.execute({
+    const running = runtime.run({
         kind: 'loop',
         commandId: 'admission-loop',
         count: 1,
@@ -1488,7 +1488,7 @@ it.each([
 ])('waits for delayed RTC $reason admission before evaluating stream backpressure', async ({ reason, backpressured }) => {
     const { runtime, native } = await connectRtcRecipeRuntime();
     const admission = deferRtcAdmission();
-    const running = runtime.execute({
+    const running = runtime.run({
         kind: 'rtc.stream',
         commandId: 'admission-stream',
         transport: 'messages.rtc',
@@ -1522,7 +1522,7 @@ it.each([
 it.each(['rtc.send', 'rtc.stream'] as const)('projects delayed durable admission through %s without waiting for delivery', async (kind) => {
     const { runtime, native } = await connectRtcRecipeRuntime();
     const admission = deferRtcAdmission();
-    const running = runtime.execute({ kind, commandId: 'durable', transport: 'messages.rtc', count: 1, intervalMs: 1, send: { payload: true } });
+    const running = runtime.run({ kind, commandId: 'durable', transport: 'messages.rtc', count: 1, intervalMs: 1, send: { payload: true } });
     void running.catch(() => {});
     onTestFinished(async () => {
         admission.resolve({ kind: 'failed', detail: 'Test cleanup' });
@@ -1550,7 +1550,7 @@ it.each(['messages.rtc', undefined] as const)('bounds a pending RTC admission wi
     const { runtime, native } = await connectRtcRecipeRuntime();
     const admission = deferRtcAdmission();
     let settled = false;
-    const running = runtime.execute({
+    const running = runtime.run({
         kind: 'rtc.send',
         commandId: 'bounded-rtc',
         transport,
@@ -1612,7 +1612,7 @@ it.each(['rtc.send', 'rtc.stream'] as const)('clamps an elapsed %s deadline inst
     vi.setSystemTime(2_000);
     const { runtime, native } = await connectRtcRecipeRuntime();
     const admission = deferRtcAdmission();
-    const running = runtime.execute({
+    const running = runtime.run({
         kind,
         commandId: 'elapsed-rtc',
         transport: 'messages.rtc',
@@ -1665,7 +1665,7 @@ it.each(['messages.rtc', undefined] as const)('shares the stream command deadlin
     vi.setSystemTime(1_000);
     const { runtime, native } = await connectRtcRecipeRuntime();
     const admission = deferRtcAdmission();
-    const running = runtime.execute({
+    const running = runtime.run({
         kind: 'rtc.stream',
         commandId: 'bounded-stream',
         transport,
@@ -1806,7 +1806,7 @@ it.each(
         (command.kind === 'messages.observe' && command.commandId?.includes('observe-admitted')) ||
         (command.kind === 'assert' && command.commandId?.includes('assert-admitted'))
     );
-    const running = runtime.execute({ kind: 'recipe.run', commandId: 'conformance', recipe: { ...scenario.sender, commands } });
+    const running = runtime.run({ kind: 'recipe.run', commandId: 'conformance', recipe: { ...scenario.sender, commands } });
     void running.catch(() => {});
     onTestFinished(async () => {
         facade.deliveries.releaseAll();

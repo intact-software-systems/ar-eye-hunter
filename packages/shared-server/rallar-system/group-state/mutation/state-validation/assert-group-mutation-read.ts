@@ -138,7 +138,7 @@ export function assertGroupMutationRead(
 
 function assertReadShape(read: GroupMutationRead): void {
     requireJsonSafe(read, 'Group mutation read');
-    assertExactKeys(read, [...GROUP_MUTATION_READ_KEYS, 'guestTransportRows'], 'Group mutation read');
+    assertExactKeys(read, [...GROUP_MUTATION_READ_KEYS, 'standbyLobbySeats', 'standbySwitch', 'guestTransportRows'], 'Group mutation read');
     assertRequiredKeys(read, GROUP_MUTATION_READ_KEYS, 'Group mutation read');
 }
 

@@ -44,7 +44,7 @@ export const AUTH_OUTPUTS: ApiJsonObject = {
     bobAuthHeader: 'Bearer bob-test'
 };
 
-export function executeRecipeSegment(input: RecipeSegmentInput): ReturnType<typeof executeBlackBox> {
+export function runRecipeSegment(input: RecipeSegmentInput): ReturnType<typeof executeBlackBox> {
     const recipe = readApiV1Recipe(`tests/api-v1/${input.recipe}.json`);
     const steps = recipe.steps ?? [];
     const start = steps.findIndex(({ name }) => name === input.start);

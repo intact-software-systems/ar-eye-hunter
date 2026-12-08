@@ -1432,6 +1432,14 @@ Notes on the rows that need them:
   A sender supersedes only its own streams ("Own streams only (Recommended)", 2026-11-30), and #1019
   builds it as its design was ruled on 2026-12-02: both admission stores key the latest-wins and
   replacement rows by the message's sender.
+
+  #1029 is slice 6, enforcement, on #1018: both gates refuse past a limit, a refusal is
+  stored, delivered and receipted nowhere, its caller reads the rejection code `capacity`, and its
+  sender gets at most one `overloaded` NACK, written only to a socket the server holds (no
+  `WS_OUTBOX` row) and at most 10 a second a connection. The figures are api-v1 configuration
+  (`wsCapacityLimits`, `RALLAR_WS_CAPACITY_LIMITS_JSON`). Its sixteen decisions were taken under the
+  maintainer's overnight instruction of 2026-12-02 and confirmed by the maintainer on 2026-12-03,
+  D9 changed to dropping `enforced` (rulings list, "The caps (S7), enforcement").
 - **S8.** Built in #1039 (item 33, D793). It is the room presence connect (`connectPresence`) under
   a closing socket, measured on PostgreSQL on 2026-12-03 and red on `main` in three orderings. The
   decision was fenced at commit, contrary to this plan's reading of 2026-12-02: the group high-water
@@ -1469,7 +1477,7 @@ Notes on the rows that need them:
 | P10 | Nothing is measured on a phone or a second browser engine                        | QoS plan, decision 12        | Should  |
 | P11 | One PostgreSQL with no failover; no TURN                                         | D643, decision 14            | Should  |
 | P12 | A publication boundary follows the previous opportunity, so lateness accumulates | #933, #1031                  | Closed  |
-| P13 | The RTC carrier hands on 20 of a session's own sends a second                    | #1031, #1037                 | Should  |
+| P13 | The RTC carrier hands on 20 of a session's own sends a second                    | #1031, #1037, #1078          | Should  |
 
 - **P1.** The campaign document lists thirteen prerequisites. Read against `main` today:
 
@@ -1620,7 +1628,11 @@ Notes on the rows that need them:
 - **P8.** `InMemoryQueueBox` is a production store for the volatile and checkpoint lanes. Measured
   once: 25 ms for a due probe at 20,000 rows with 2,000 pending. Read on 2026-12-02: the due probe
   filters and sorts the whole map, and `in-memory-queue-work-index.ts` keeps a key order and no due
-  order. Queued as part of item 23: a due-ordered index.
+  order. Queued as part of item 23: a due-ordered index. Built in #1046: the work index keeps each
+  type and status's due order in the immutable ordered tree of `packages/shared/ordered-tree/`,
+  and the whole-map due sort is gone. Measured at 20,000 rows with 2,000 pending: a `due` page
+  0.015 to 0.018 ms where it took 2.5 to 8.0, a claim of 16 rows 0.5 ms where it took 7.4, a claim
+  that takes nothing 0.003 ms where it took 4.8, and a write about a fifth more.
 - **P9.** 339 KiB is the budget of `browser/rallar.ts` on `main`, and 442 KiB that of the
   headless agent (checked after #973 in `packages/shared-web/bundle-budgets.json` and
   `packages/tests/rallar-black-box-headless/headless-bundle-budget.json`). They were 333 and 434
@@ -1659,6 +1671,11 @@ Notes on the rows that need them:
   `main` `f410a9c56` (#1047, #1041, #1048) then carried 345 KiB and 448 KiB itself; merged with it,
   #1035 measures 352,797 bytes (344.528 KiB), 483 bytes under the 345 KiB line, and 458,120 bytes
   (447.383 KiB), 632 bytes under the 448 KiB line.
+  #1046 (item 23) set both lines to the smallest tenth of a KiB above its measure, by the
+  maintainer's ruling of 2026-12-05, "Next tenth above (Recommended)": merged with `main`
+  `7589ec169`, which carried 348.8 KiB and 452.1 KiB, it measures 349.924 KiB for
+  `browser/rallar.ts` and 453.272 KiB for the headless agent, so the lines are 350 KiB and
+  453.3 KiB. The work index and the ordered tree ship in both bundles; no code was trimmed.
 - **P10.** Ruled on 2026-11-27 (decision 12): one phone and one second browser engine are run in
   the first rung and reported, not gated.
 - **P11.** Ruled on 2026-11-27 (decision 14): TURN and PostgreSQL failover both stay outside 1.0,
@@ -1742,6 +1759,18 @@ Notes on the rows that need them:
   whether the heartbeat still gets a bucket of its own: "Yes, queue a slice" (item 38, design
   first; #1029 does not wait for it). Both are in section 8. So P13 is a Should: two queued
   slices. #1029 stays unmerged until item 37 is on `main`.
+  [Built and run by #1078 (item 37): the same measurement, one minute, GPU-rendered, on #1078's
+  head merged with `main` and on #1029 at `c6b12a2b8` with #1078's product code applied.] The
+  director keeps the latest accepted pose of each player it hears and publishes the poses accepted
+  in the last second as one `director-pose-frame` on Rallar Game's `live` channel, at a 100 ms
+  cadence; the `director-player-state` event is gone. In rooms of 2, 3, 4 and 8 players the
+  director sent 10.6 to 10.7 messages a second of its own: 9.8 pose frames, the snapshot, the
+  heartbeat and its few events; 10.3 to 10.5 a second on RTC, at most 16 in any second, and the
+  0.2 a second of its heartbeat on WS. `main` counted no send over the server's send rate at any
+  size, and #1029 refused none and sent no NACK; every peer received every pose frame, snapshot
+  and heartbeat. A six-player frame is 7,137 bytes of payload in a 9,005-byte envelope; the frames
+  of the room of eight averaged 9.3 KB on the wire, six players' worth, as the tree layout gives.
+  Item 37's acceptance is met; item 38 remains.
 
 ### 5.4 Conformance, gates and test evidence
 
@@ -2534,11 +2563,11 @@ Product and receipt behaviour:
 | One timer commit per timeout; the WS server's `not-ready` charged (`backlog`)                 | read; the WS server part not traced       | Limit: Receipts                                                     |
 | No `expired` for a lapsed held row (`backlog`, C4)                                            | traced on 2026-12-04                      | Built in #1057 (browser lanes)                                      |
 | The sent row's `sentPositions` justified as an older build's shape (`backlog`)                | read                                      | Built in #1042                                                      |
-| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Queued: item 23                                                     |
-| A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Queued: item 23                                                     |
-| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Queued: item 23, into the claim-order document                      |
-| The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Queued: item 23                                                     |
-| The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Queued: item 23                                                     |
+| RESERVED rows are not ordered by lease end (`backlog`, product description)                   | read                                      | Sweeps built in #1046; the lease-end index queued: item 8           |
+| A claim reads past expired and spent rows with no bound (`backlog`)                           | read                                      | Built in #1046 for expired rows; spent rows: `backlog`              |
+| Three IndexedDB due-order differences (`backlog`)                                             | read                                      | Queued: item 8, into the claim-order document                       |
+| The dequeue circuit still claims gated rows (`backlog`)                                       | read                                      | Built in #1046                                                      |
+| The timeout sweep is starved under a backlog (`backlog`)                                      | read                                      | Built in #1046                                                      |
 | Commits fence the sender whatever their message (`backlog`)                                   | read for two commits; three not read      | Queued: item 24                                                     |
 | A stray `nack-retry` after a message ends (`backlog`)                                         | read                                      | Queued: item 24                                                     |
 | An unexplained second `admitted` receipt (`backlog`)                                          | read                                      | Dropped: both sources are intended, and the client ignores a repeat |
@@ -2656,7 +2685,7 @@ triage, with its class now and where it ends:
 | P5  | Decide | Ruled deferral to the first rung (decision 11), printed: Outside 1.0                                                           |
 | P6  | Decide | Limit: Capacity (the budget's figures)                                                                                         |
 | P7  | Should | Queued: items 5 and 7                                                                                                          |
-| P8  | Should | Queued: item 23                                                                                                                |
+| P8  | Should | Built in #1046; the lease-end index queued: item 8                                                                             |
 | P9  | Closed | Closed by the ruling "Accept 340 KiB (Recommended)"                                                                            |
 | P10 | Should | Limit: Outside 1.0 (decision 12); read in item 7                                                                               |
 | P11 | Should | Limit: Outside 1.0 (decision 14)                                                                                               |
@@ -3214,7 +3243,8 @@ and added one row to the matrix.
     another dedup key, whose pin is on branch `claude/alm-caps-readmission-pin` and whose design is
     ruled (#1018 builds the live-id refusal); a sender supersedes only its own streams ("Own streams only (Recommended)"), pinned
     first, its store-write change put to the maintainer in the AppInbox rule's words; then
-    enforcement. The refusal is built in #1018, a draft, and own-stream supersedence in #1019,
+    enforcement, which #1029 builds on #1018 with sixteen decisions taken overnight on 2026-12-02
+    and confirmed by the maintainer on 2026-12-03 (D9 changed). The refusal is built in #1018, a draft, and own-stream supersedence in #1019,
     ready, each with its write put in the AppInbox rule's words and approved; #1019 builds the
     own-streams supersedence, its design ruled on 2026-12-02. R1's ruling 4 (2026-11-29, "A caps
     limit, in caps work (Recommended)") adds one limit to the caps' sender gate: a send rate per
@@ -3382,15 +3412,38 @@ and added one row to the matrix.
     reserved rows per type; a claim reads past expired and spent rows with no bound; the dequeue
     circuit still claims the rows it has gated; and the timeout sweep is starved under a backlog.
     P8 joins it: the in-memory queue sorts its whole map on each due probe, and a due-ordered index
-    in `in-memory-queue-work-index.ts` replaces the sort. Built now: the IndexedDB sweep past 64
-    rows, the bounded claim read, the circuit, the starved sweep and the in-memory index. After C2's
-    reclaim (item 8): the lease-end index, a schema change on IndexedDB. When it lands, the
-    backlog's three IndexedDB due-order differences move into the queue's claim-order document.
-    The claim read's cost is measured in the first rung (item 7, P7). Unblocked by: nothing; item 8
-    for the lease-end index. Meets: `packages/shared/alm/work/` (`al-work-queue-port.ts`,
-    `read-al-work-ready-at.ts`), the three queue stores under `packages/shared/queuebox/` and
-    `packages/shared-server/queuebox/postgres/`, and the bundle budgets. No database write on an
-    incoming path changes.
+    in `in-memory-queue-work-index.ts` replaces the sort.
+    - **Built in #1046.** (1) IndexedDB: the timeout and finalization sweeps read a type's reserved
+      rows on in pages, so a lapsed or spent lease behind 64 live ones is recovered; memory and
+      PostgreSQL found it already. (2) Memory and IndexedDB: a due claim and a `due` page of NEW or
+      RETRY rows read past at most 256 expired rows of a type and status. The claim removes the
+      rows it read and takes only rows due at or before the earliest row it stopped at; the page
+      names that row's due instant, and the readiness scan takes it as a ready time. PostgreSQL's
+      statements are unchanged: they leave expired rows out, and the eviction deletes them every
+      15 s. (3) Every store: a claim leaves out the work types the open dequeue circuit holds.
+      (4) Every store: a quarter of each claim, at least one row, goes to lapsed leases first, and
+      the share they do not use returns to pending work. (5) Memory: the work index keeps each type
+      and status's due order in the immutable ordered tree of `packages/shared/ordered-tree/`, and
+      the whole-map due sort is gone; the creation-order claim and the fairness claim still filter
+      the map, and no ALM lane makes either.
+    - **Ruled on 2026-12-05.** The bound counts expired rows only: a row whose attempts are spent
+      is read past by a claim without a count on every store, and no writer leaves a pending row
+      spent. A claim at its bound takes the rows due at or before the row it stopped at. The
+      sweep's share is a quarter of the claim, read first. The ordered tree is a shared library.
+    - **The claim read's cost.** Memory, measured at 20,000 rows with 2,000 pending: a claim of 16
+      rows 0.5 ms and a claim that takes nothing 0.003 ms (P8 has the figures before). IndexedDB,
+      not measured: a claim reads the rows it counts and at most 256 expired rows of each type and
+      status. PostgreSQL, not measured: the first rung (item 7, P7).
+    - **Waits for C2's reclaim (item 8).** The lease-end index, a schema change on IndexedDB. Until
+      it lands, a lapsed lease past a page of reserved rows is advertised up to 10 s late on every
+      store, and the backlog's three IndexedDB due-order differences stay there; when it lands
+      they move into the queue's claim-order document.
+
+    Unblocked by: nothing; item 8 for the lease-end index. Meets: `packages/shared/alm/work/`
+    (`al-work-queue-port.ts`, `read-al-work-ready-at.ts`), the three queue stores under
+    `packages/shared/queuebox/` and `packages/shared-server/queuebox/postgres/`,
+    `packages/shared/ordered-tree/`, and the bundle budgets. No database write on an incoming path
+    changes.
 24. **The sender's version fence.** Ruled on 2026-12-02: "Queue it after #1003 (Recommended)".
     Several outbound commits take the sender's version fence although they touch one message's
     rows only. The item fences a commit on its sender only when its decision read a row the
@@ -3601,12 +3654,15 @@ and added one row to the matrix.
     intent it accepts. Design first, in a draft pull request of its own, its open points put to
     the maintainer one at a time (ruled the same day: "This session, design first (Recommended)"):
     the cadence, the frame's shape, what replaces the pose event, and the channel's declaration in
-    Rallar Game's authority client. Acceptance: item 36's measurement at 2, 3, 4 and 8 players
+    Rallar Game's authority client. Designed and ruled in #1078 on 2026-12-05 (section 8): 100 ms,
+    whole poses accepted in the last second, the pose event removed, a `live` channel in Rallar
+    Game's match, a frame's pose applied only when its `seq` is newer. Acceptance: item 36's measurement at 2, 3, 4 and 8 players
     shows the director's own sends inside the RTC limiter, nothing counted over the server's send
     rate on `main` and nothing refused on #1029. #1029 does not merge before this is on `main`.
     Unblocked by: nothing. Meets: `apps/ar-eye-hunter-v1/src/game/arena-runtime/`,
-    `packages/shared-web/game/authority/rallar-game-authority-client.ts`, the AR Eye browser lanes
-    and the bundle budgets.
+    `packages/shared-web/game/match/`, the AR Eye browser lanes and the bundle budgets. Built in
+    #1078: the acceptance is met at every size on `main` and on #1029, 10.6 own sends a second and
+    nothing counted over or refused; the result is under P13 in 5.3.
 38. **Limits scoped by stream, so a heartbeat has a bucket of its own (P13).** Ruled on
     2026-12-05: "Yes, queue a slice". Design first: the server's send bucket by sender session and
     topic, the RTC carrier's limiter by sender and channel, and a bound on the topics a session
@@ -3970,6 +4026,70 @@ tonight"), so nothing here was decided on the maintainer's behalf. The figures a
   the frame's shape, what replaces the pose event, the channel declaration) and put its open
   points to you one by one before building."; "This session, build directly"; "Controller assigns
   it". Answer: "This session, design first (Recommended)".
+
+### Put by #1078, ruled on 2026-12-05
+
+Asked by #1078's session on 2026-12-05, each alone, in this order, after the design in
+`playground/alm/alm-ar-eye-director-pose-frame.md` (queue item 37). Point 3 of the design, what
+replaces the pose event, was not asked: the maintainer's instruction of the same day settles it,
+"do not retain legacy, avoid duplicating code, prefer shared libraries, delete unused code, no
+migration needed", so `director-player-state` goes, with its producer, receiver and message kind.
+
+- **The cadence.** Asked as: "Item 37, point 1 of 5 — the cadence. AR Eye's director will offer
+  one pose frame (all recent poses together) to a `live` channel whose publication stage sends at
+  most one frame per cadence. The RTC carrier hands on 20 of the director's own sends a second;
+  the snapshot (≤1/s), heartbeat (0.2/s) and shot, hit and pickup events share that. What cadence
+  should the frame use?" Options: "100 ms (Recommended)": "10 frames a second; leaves about 9 of
+  the RTC carrier's 20 for the snapshot, heartbeat and combat events. A non-neighbour's pose is up
+  to 100 ms older than today."; "66 ms": "15 frames a second; about 4 left for everything else, so
+  a busy fight's events spill to WS."; "50 ms": "20 a second, the lane's own rate; nothing left
+  under the RTC limiter, so events and the snapshot go to WS."; "200 ms": "5 frames a second; the
+  most headroom, but a non-neighbour's pose is up to 200 ms older." Answer: "100 ms
+  (Recommended)".
+- **The frame's shape.** Asked as: "Item 37, point 2 of 5 — the frame's shape. A frame holds the
+  poses the director heard (at most six players' worth). A whole PlayerPose is ~1.5 KB of JSON
+  (569 bytes of it the avatar profile); six whole poses make ~11 KB of payload in a ~12 KB
+  envelope, against the 64 KiB payload and 128 KiB envelope limits. What should a frame carry?"
+  Options: "Whole poses, last 1 s (Recommended)": "Each player's latest accepted PlayerPose, only
+  if accepted in the last second. Receivers use the same validation and write as today; a player
+  who stops sending drops out within a second instead of being repeated forever."; "Motion fields
+  only": "Position, rotation, velocities, seq, sentAt: about a third of the bytes. Receivers merge
+  into a held pose, and have nothing to show for a non-neighbour they hold no pose of until the
+  next snapshot."; "Every pose in the snapshot": "All players the director's snapshot holds, fresh
+  or not. Simplest to build, but repeats stale poses and keeps departed players alive past the
+  10 s prune." Answer: "Whole poses, last 1 s (Recommended)".
+- **The channel.** Asked as: "Item 37, point 4 of 5 — the channel (point 3 is settled by your
+  instruction: the per-pose event is removed, no migration). Where should the director's live
+  pose channel be declared? Note: AR Eye's director does not use rallar-game-authority-client.ts
+  (that is the server-authority client Relic uses); its events go createRallarGameMatch → the
+  game's director relay runtime → rallar.director.createRelay, whose output channel is
+  `notification`. browser/rallar.ts measured 343.6 of its 344 KiB budget on 2026-12-03." Options:
+  "Rallar Game match (Recommended)": "createRallarGameMatch declares a `live` channel beside its
+  director relay (type <topic>.live.v1, a new envelope kind); the match handle gets a
+  director-only publish and an onLive handler with the same fresh-director, room and epoch checks
+  as events. Grows game/mod.ts's API snapshot; no measured bundle."; "Browser director relay":
+  "rallar.director.createRelay gains a live output any director app could use. Grows
+  browser/rallar.ts past its 344 KiB budget unless the budget moves."; "AR Eye app only": "AR Eye
+  declares the channel itself via rallar.messages.room and does its own director checks. No
+  shared change, but duplicates what Rallar Game owns." Answer: "Rallar Game match
+  (Recommended)".
+- **A frame older than a held pose.** Asked as: "Item 37, point 5 of 5 — a frame older than a pose
+  the page already holds. Between direct neighbours the motion lane delivers a player's pose
+  before the director's frame repeats it, up to 100 ms later. Today's guard on the remote-player
+  map drops only a strictly older seq; an equal seq overwrites and refreshes lastSeenEpochMs. What
+  should a receiver do with each pose in a frame?" Options: "Skip unless newer seq
+  (Recommended)": "Apply a frame's pose only when its seq is newer than the held pose's, so a
+  frame never moves a player back and never refreshes a pose the lane already delivered.";
+  "Today's guard": "Drop only a strictly older seq; an equal seq overwrites and refreshes
+  lastSeenEpochMs, as the per-pose event does now."; "Skip lane peers": "Ignore every player in
+  the frame that the page has a ready motion-lane peer for; apply the rest with today's guard."
+  Answer: "Skip unless newer seq (Recommended)".
+- **The subagents' model.** Asked with the last as: "Subagent model for the build: the Fable
+  weekly limit reads 98 % (all models 79 %). The brief says subagents run on Fable until the
+  reset. Which model should the implementation subagents use?" Options: "Opus (Recommended)":
+  "Fable is past your 90 % stop; Opus answers in this session now."; "Fable": "As the brief says,
+  accepting that Fable may run out mid-build."; "No subagents": "This session builds it itself,
+  test first." Answer: "Opus (Recommended)".
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
@@ -4826,6 +4946,106 @@ an item's note holds the detail, the line names the item.
   "Accept the entry (Recommended)" (S7, queue item 10). Since #1018 merged `main` with #1005, which
   removed the owner row's `originAuthenticated`, the marker holds a key and one boolean,
   `deliveredLocally`.
+- **The caps (S7), enforcement (slice 6, #1029), confirmed by the maintainer on 2026-12-03.** Taken
+  under the maintainer's overnight instruction of 2026-12-02 with no question put, then each asked
+  on its own with its options as stated here. Each is the question, every option, the option
+  taken, its cost if wrong and the maintainer's answer, word for word. Fifteen are confirmed as
+  built; D9 changed to option (c) (S7, queue item 10).
+  - D1. What a frame the connection gate refuses gets. Options: (a) dropped silently, always; (b)
+    the `overloaded` NACK when the frame decoded to a data message whose claimed sender is the
+    connection's peer, inside the 10-a-second budget, silent otherwise; (c) close the connection.
+    Taken: (b), since the ruling gives a refused sender one NACK and words its budget per
+    connection. Cost if wrong: up to 10 small frames a second written to a flooding connection;
+    switching to (a) deletes one call. Answer (2026-12-03): "NACK if it decodes (Recommended)"; (b),
+    as built.
+  - D2. The `ALMessageRejection` code of a capacity refusal. Options: (a) `oversized`, the code the
+    router's payload cap already pairs with an `overloaded` NACK, no contract change; (b) a new
+    `overloaded`; (c) a new `capacity`, the refusal's own code, the browser's word for the same
+    thing, and already in the black-box observation allowlist. Taken: (c). Cost if wrong: one
+    union member to rename; `Record<code, number>` holders (the cell's `rejectedByCode` and its
+    tests) gain a key. Answer (2026-12-03): "A new `capacity` (Recommended)"; (c), as built.
+  - D3. The NACK reason for a refusal no retry can cure (`deadline-horizon`, `id-length`, a cost
+    above a burst). Options: (a) `overloaded` for every limit, as the ruling is worded; (b) a
+    terminal reason (`unsupported`) for those, so the origin ends the send at once. Taken: (a).
+    Cost if wrong: such a receipted send is offered three more times and ends `receipt-exhausted`
+    instead of ending rejected at once; (b) is a later change of one mapping. Answer (2026-12-03):
+    "`overloaded` for all (Recommended)"; (a), as built.
+  - D4. The NACK budget's shape. Options: (a) a constant in code; (b) a figure of the limits
+    contract, `connection.refusalNackRate`, default 10 a second with a burst of 10, configurable
+    and shown in the admin read. Taken: (b), under "Limits are contract, figures are
+    configuration"; the burst of 10 is not ruled. Cost if wrong: one more figure in the admin read,
+    OpenAPI and recipe. Answer (2026-12-03): "A contract figure (Recommended)"; (b), as built; this
+    also confirms the burst of 10.
+  - D5. What a refusal past the NACK budget gets. Options: (a) refused silently and counted
+    (`refusalNacks.withheld`); (b) NACKs queued for later. Taken: (a). Cost if wrong: a receipted
+    sender learns of the refusal at its first-hop deadline instead of at once. Answer (2026-12-03):
+    "Silent, and counted (Recommended)"; (a), as built.
+  - D6. A retry-after on the wire. Options: (a) none; (b) a new optional `retryAfterMs` on
+    `ALNackPayload`. Taken: (a); (b) changes the control codec and an older client refuses the
+    NACK. Cost if wrong: clients retry on their first-hop schedule, not the bucket's. Answer
+    (2026-12-03): "No retry-after (Recommended)"; (a), as built; the refusals' internal retry-after,
+    horizon and field values, which nothing read, are deleted.
+  - D7. Where the figures become configuration. Options: (a) a top-level `wsCapacityLimits`,
+    sparse, merged over the shared defaults, with one JSON environment override; (b) every figure
+    written out in `defaults-config.json`; (c) one environment variable per figure. Taken: (a); (b)
+    puts the ruled figures in two places, (c) adds 18 names to the allowlist. Cost if wrong: a
+    reshuffle of one decoder and its tests. Answer (2026-12-03): "Sparse `wsCapacityLimits`
+    (Recommended)"; (a), as built.
+  - D8. A count-only switch. Options: (a) none: enforcement is the only mode, and an operator's
+    lever is the figures; (b) a `mode: 'count' | 'enforce'` key. Taken: (a); both need a restart,
+    and (b) keeps the counting branch alive at every refusal site. Cost if wrong: turning
+    enforcement off in an incident means raising the figures one by one, not flipping one key.
+    Answer (2026-12-03): "No switch (Recommended)"; (a), as built.
+  - D9. The admin read's names. Options: (a) rename `wouldRefuse` to `refused`, keep `enforced`
+    and report `true`; (b) keep the name `wouldRefuse` with a new meaning; (c) rename and drop
+    `enforced`. Taken: (a). Cost if wrong: a breaking rename of an admin field that is days old;
+    the recipe, cell and docs are its only readers in the repository. Answer (2026-12-03): "Rename
+    and drop `enforced`"; changed to option (c): `wouldRefuse` is `refused` and the always-true
+    `enforced` is removed from the counts, the admin read, OpenAPI, the recipe, the cell and the
+    docs.
+  - D10. Tabs from before #1008. Options: (a) enforce now and state that such a tab must reload;
+    (b) exempt `supersedenceKey` from the id rule for one release. Taken: (a); (b) is code written
+    to be deleted and leaves the one unbounded key the rule was ruled to bound. Cost if wrong: a
+    tab left open across the deploy silently loses its live-channel sends over WS until reloaded.
+    Answer (2026-12-03): "We don't have any production data to take care of. Not sure what the two
+    options are. No legacy to retain, no migration logic or code. Does this answer it?"; told that
+    it does (there is no exemption code for old tabs, and the server enforces as built): (a), as
+    built.
+  - D11. The service's public `acceptIncomingMessage`. Options: (a) the sender gate's refusal as on
+    the socket path, no connection gate; (b) leave it counting only. Taken: (a): one path, one
+    answer; its only callers are tests and the room-send cell. Cost if wrong: the cell's 1 × 10/s
+    shape shows refusals. Answer (2026-12-03): "Refuse there too (Recommended)"; (a), as built.
+  - D12. The black-box pin of a real refusal. Options: (a) a deterministic `id-length` refusal (a
+    129-character `semanticKey`) answered `overloaded`; (b) a burst of 41 sends. Taken: (a); (b)
+    depends on arrival timing. The recipe asserts the NACK on the wire only, never a count, since
+    counts are process-local and the cluster profile may read another process. Cost if wrong: the
+    rate path is pinned by unit tests alone. Answer (2026-12-03): "A too-long id (Recommended)";
+    (a), as built.
+  - D13. The room-send cell. Options: (a) no stand-in change; run the three #994 shapes locally and
+    report beside #994's table; (b) change the shape or the stand-in so the 1 × 10/s run refuses
+    nothing. Taken: (a). Cost if wrong: one shape's figures get worse and say why. Answer
+    (2026-12-03): "No change; report it (Recommended)"; (a), as built.
+  - D14. A refusal whose connection is no longer open when its NACK is due. Options: (a) counted
+    `unaddressed`, with no budget spent and no gate state started for the closed generation; (b)
+    spend the budget, starting a state for that generation that no close would drop again, and try
+    the peer's other sockets. Taken: (a). Cost if wrong: a sender whose replacing connection is
+    open here misses the NACK of a refusal on its closing one, and its first-hop wait answers
+    instead. Answer (2026-12-03): "Count it unaddressed (Recommended)"; (a), as built.
+  - D15. The direct path's NACK budget, where no frame started the connection's gate state.
+    Options: (a) the first refusal NACK starts that connection's state, which `held.connections`
+    then counts until the connection closes; (b) no NACK on the direct path; (c) a budget map of
+    its own. Taken: (a): one budget per connection whichever path refused. Cost if wrong: the cell's
+    and the tests' connections appear in `held.connections`. Answer (2026-12-03): "Start the
+    connection's state (Recommended)"; (a), as built.
+  - D16. Tests whose traffic passed a figure once refused (step 0 found 20: 13 in
+    `rtc-signaling-admission`, 2 in `rtc-signaling-relay-lane`, 3 in `ws-queue-box-server-receipt-record`,
+    1 in `ws-queue-box-server-receipt-aggregation`, 1 in `ws-queue-box-server-ingress`; none in the
+    Bun suites or the memory black-box run). Options: (a) a fixture signal carries the deadline a
+    client's carrier stamps (`toALOutboundMessage`, 30 s), as every real signal does, and a case
+    that needs a deadline past 30.5 minutes or an id past 128 characters gets its fixture's own
+    figures; (b) own figures for all; (c) rewrite each expectation to the capacity refusal. Taken:
+    (a): each case keeps its subject and no default figure changes. Cost if wrong: test-only. Answer
+    (2026-12-03): "Realistic fixture deadline (Recommended)"; (a), as built.
 - **The bundle budget, 2026-11-28.** The headless agent's budget rises from 441 to 442 KiB (#947,
   P9).
 - **The publication workload family (P1), 2026-11-27.** The campaign's fault leg 2 and its
@@ -5541,14 +5761,143 @@ caller learns that the edit did not propagate, a CRDT change in its own slice, #
 first with the limit stated; "Refuse, state it as a limit"; "Raise CRDT update to 64 KiB"; "Bind
 the WS leg only". Answer, word for word as relayed: "Refuse, and CRDT tells the app
 (Recommended)". The follow-up starts with a design note put to the maintainer, since it changes
-what the public CRDT surface returns or reports; until it lands the application learns of a
-refused update only from the document's sync error in diagnostics, and a test in #1034 pins that.
+what the public CRDT surface returns or reports; until it landed (#1044) the application learned
+of a refused update only from the document's sync error in diagnostics, which a test in #1034
+pinned.
 
-Not decided, two questions #1034 leaves: whether the router's own payload limit, which covers a
-topic that declares none, is advertised and bound as a declared one is (the ruling's words are "a
-declared topic's"; no composition sets that limit, so it equals the page's own 64 KiB today); and
-what a send that names no room on a topic declared `scope: 'room'` gets before it leaves the page
-(today the server answers `unauthorized` after the send, over WS only).
+**Decided under the maintainer's overnight instruction of 2026-12-03, to be confirmed: how CRDT
+states a refused update.** The design note (#1044) put four questions; the maintainer was away,
+and the instruction ("When there are questions, choose the recommended approach for me and
+continue. When there are approvals of design, accept them for me and continue") took the
+recommended option of each.
+
+1. **How the caller of a mutation method learns of the refusal.** Options: (A) the eleven mutation
+   methods (`applyLocal` and the ten that call it) return
+   `Promise<Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope>>`, `Left` being
+   `{ kind: 'refused', reason: 'oversized', update }` (Recommended); (B) the return type stays and
+   the refused update is listed in `failedPendingUpdates()` with `retryable: false`; (C) the
+   return value grows to `{ update, propagation }`; (D) CRDT refuses before the edit is applied,
+   which needs the engine to build an update without applying it and CRDT to read the topic policy.
+   Taken: A. Cost if wrong: eleven public return types change back, and with them the diagnostics
+   editor, the guide, the API reference and the quickstart; no game calls these methods.
+2. **What becomes of the refused update.** Options: (A) it leaves the pending set and is listed in
+   `failedPendingUpdates()` with `retryable: false`, as a server-rejected append already is; (B) it
+   stays pending and is listed as failed too; (C) it is dropped and the edit taken back, which the
+   engine cannot do. First taken: A, on a cost that was misstated. The review of the built slice
+   found it: the refused update stays a head of the local document, so the page's next update names
+   it as a parent, and a peer that applies that next update is blocked on the refused one until it
+   receives it. A sync response answers from the pending set only, so under A the peer never
+   receives it and every later edit from that page stays blocked at every peer. Under #1034 the
+   peer did receive it, in a sync response under the sync type's 64 KiB. Taken instead, on
+   2026-12-04 under the same instruction: B, which changes nothing in how an update travels
+   relative to #1034 and adds only the telling. Cost if wrong: the refused update stays in
+   `pendingUpdates()` for good, each `sync()` resends it, is refused again and ends `deferred`, and
+   `pendingUpdateCount` never returns to zero for that document; changing to A is one call and
+   brings the blocked edits back.
+3. **Which refusals are stated this way.** Options: (A) `oversized` only, the refusal the ruling is
+   about and one no retry changes (Recommended); (B) every refusal the page gives at the origin,
+   `unsupported` and `no-publish-grant` as well, of which the second can pass later. Taken: A.
+   Cost if wrong: an update refused at the origin for another reason stays pending and is stated
+   only by `health()`, as before; widening is one predicate.
+4. **Whether the list of failed updates is the application's to clear.** Options: (A) leave it as
+   it is: nothing removes a failed update today, for any kind of failure (Recommended); (B) add
+   `discardFailedUpdate(updateId)` in the same slice. Taken: A. Cost if wrong:
+   `failedPendingUpdateCount` never falls and the local store keeps the refused update; a discard
+   method is an addition, not a change.
+
+Built in #1044. What the application sees: a mutation method answers `Left`
+`{ kind: 'refused', reason: 'oversized', update }`; the edit is in the local document and, with tab
+sync on, in that browser's other tabs; the update stays pending, is listed in
+`failedPendingUpdates()` with `retryable: false`, and is counted by
+`health().failedPendingUpdateCount`; a peer receives it only inside a sync response it asked this
+page for; an update made while no carrier was up answers `Right`, and a later `sync()` that the
+page refuses lists it failed in the same way.
+Superseded by the refuse-before-applying ruling of 2026-12-05 below: `Left` now means the edit was
+not applied, and this bookkeeping stays only for an update applied before the page knew the limit.
+
+Confirmed by the maintainer on 2026-12-05, each asked on its own with every option, answers word
+for word: question 1, "Either with typed Left (Recommended)"; question 2, "Stays pending, listed
+failed (Recommended)" (against "Leaves pending, listed failed" and "Leaves pending, served on
+request"); question 3, "Oversized only (Recommended)"; question 4, "Leave as is (Recommended)".
+
+Ruled on 2026-12-05, the fork a refused update leaves. The question: a refused oversized update
+stays in the local document, the server never stores it, and the page's later updates name it as a
+parent, so that page is forked from the stored history, on `main` too. Options put: refuse before
+the edit is applied, in #1044; land #1044 as built and refuse before applying in the next slice;
+raise the update limit to 64 KiB; state the fork as a limit. Answer, word for word: "Refuse before
+applying, in #1044 (Recommended)". What it means: CRDT measures the update before the engine
+applies it; over the limit the edit never enters the document, and `Left` means "not applied". The
+bookkeeping of question 2 stays for an update that was applied before the page knew the limit. Built
+in #1044.
+
+Ruled on 2026-12-05, where the helper that unwraps a mutation's answer lives. Options put: move the
+black-box runtime's other four CRDT files into its `crdt/` folder now; leave the one-file folder;
+raise the runtime folder's reviewed cap to 22. Answer, word for word: "Move the CRDT files in now
+(Recommended)". Built in #1044.
+
+Ruled on 2026-12-05, the two questions #1034 left. The router's own payload limit, which covers a
+topic that declares none and equals the page's own 64 KiB today: options "Advertise and bind it"
+and "Leave it, state it as a limit"; answer, word for word: "Advertise and bind it (Recommended)".
+A send that names no room on a topic declared `scope: 'room'`, which today gets `unauthorized` from
+the server after the send over WS and nothing over RTC: options "Advertise scope, refuse at origin"
+and "Leave it, state it as a limit"; answer, word for word: "Advertise scope, refuse at origin
+(Recommended)". Both extend the advertised topic policy. Built in #1084: the advertised
+`wsTopicPolicy` states the router's own `maxPayloadBytes` and each topic's `scope`, and the page
+refuses both sends at the origin on every carrier (`isRallarServerWsOversizedPayload`,
+`isRallarServerWsRoomlessRoomTopicSend`). CRDT's update limit is the same rule's answer
+(`resolveRallarServerWsMaxPayloadBytes`): the update topic's declared limit, else the router's
+advertised limit, and still the smaller of that and the page's own.
+
+Asked on 2026-12-06 while building #1084, each asked alone with both options. Q1, the page reads a
+policy that states no router limit (an older server). What then? Options: "Required; the connect
+fails" (Recommended). `wsTopicPolicy.maxPayloadBytes` is a required number; a page of this build
+refuses an `/api/config` without it. The router refuses, at construction, a limit that is not a
+finite number of bytes at or above 0. "Optional; bind nothing". Absent means the page knows no limit
+and binds none. Answer, word for word: "Required; connect fails (Recommended)". Q2, what does "names
+no room" mean at the page and in the router? Options: "No room `GroupRef` in the targets"
+(Recommended). The rule is `scope === 'room'` and `readALTargetGroupRef(message) === undefined`; the
+router refuses by the same function before it calls its room authorizer. Cost: a custom
+`authorizeRoomMessage` that admits such a send by room id alone no longer sees it; API-v1's roomless
+send that stamped a snapshot floor answers `unauthorized` where it answered `not-yet-in-sync`; a
+world send on such a topic under strategy `rtc` ends `unauthorized` at the origin where its RTC leg
+said `unsupported`. "The router's rule as it is". No room id by the router's own reading
+(`route.contextId` on a `room.` topic counts). No server answer changes, and it binds no topic any
+server here declares. Answer, word for word: "No room GroupRef (Recommended)". The lane key: the
+lane could not stage a roomless send on a room-scoped topic: the lane server's only non-granted
+room-scoped topics have `room.` ids, whose world send the page refuses at the call. Asked whether to
+add an API-v1 configuration key for a room-scoped lane topic, or to prove the row by unit tests
+alone. Answer, word for word: "Can we have both?". Both are built: the row keeps its unit-test
+proofs, and `roomScopedWsTopics` / `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON` declares
+`app.alm-conformance-room-scoped` for the lane cell.
+
+Ruled on 2026-12-05, when this is built. The account's weekly usage limit stopped building on
+2026-12-04 and resets on 2026-12-09. Options put: record now and build after the reset; build now;
+record and merge `main` only. Answer, word for word: "Record now, build after the reset
+(Recommended)". #1044 stays draft until then. Asked again on 2026-12-05, once, before the reset:
+build now with subagents, or merge `main` only and build after the reset; answer, word for word:
+"Build now (Recommended)".
+
+Ruled on 2026-12-05, three points of refusing before applying, each asked alone with every option.
+Decided from the code, not asked: CRDT reads the update topic's limit from the topic policy the page
+read at its last connect, the one the dispatch binds, and measures with the same shared rule
+(`resolveRallarServerWsMaxPayloadBytes`, which the dispatch's `isRallarServerWsOversizedPayload`
+reads too); a constant in the page would copy the server's default, which
+`maxUpdateBytes` can change. What `Left` carries when nothing was applied: options "Sizes, no
+update", "Keep the update field" (an envelope that was never applied, stored or sent) and "Bare
+refusal"; answer, word for word: "Sizes, no update (Recommended)", so `Left` is
+`{ kind: 'refused', reason: 'oversized', payloadBytes, maxPayloadBytes }`. An edit made before the
+page has read any topic policy cannot be measured and is applied: options "Right, listed failed"
+(a later send the page refuses lists it in `failedPendingUpdates()` with `retryable: false`, so
+`Left` always means "not applied" and question 2's bookkeeping stays for this case only), "Measure
+against a default" and "Second Left kind"; answer, word for word: "Right, listed failed
+(Recommended)". The page's own payload limit (`messages.maxPayloadBytes`, 64 KiB by default):
+options "Check the smaller" (measure against the smaller of the declared limit and the page's own,
+with the same `Left`) and "Declared limit only"; answer, word for word: "Check the smaller
+(Recommended)".
+
+Built in #1044, with one addition from the final review: the page keeps the topic policy it read at
+its last connect through a disconnect and a logout, until its next connect reads it again, so an
+edit made while disconnected is still measured against the declared limit.
 
 ### R10, 2026-12-02: decisions taken overnight, and questions A, B and C; all ruled on 2026-12-03
 

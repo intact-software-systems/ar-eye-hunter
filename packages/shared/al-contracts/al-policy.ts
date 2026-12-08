@@ -1,5 +1,4 @@
 import type { ALMessage, ALTargets } from './al-contract.ts';
-import type { ALInboundNackPlanReason } from './al-control-value-codec.ts';
 import { isALFrozenMulticastRecipient } from './al-frozen-multicast-audience.ts';
 
 import type { ALOrderingObservation, ALSeqRange, ALSupersedenceObservation } from './al-runtime.ts';
@@ -285,6 +284,22 @@ export const AL_MESSAGE_DROP_REASON_CODES: readonly ALMessageDropReasonCode[] = 
     'membership-fenced',
     'held-by-other'
 ]);
+
+/**
+ * Every NACK reason an inbound plan names: `planNack`'s, the RTC room and publication refusals', and the two that place
+ * the receiver outside the audience, `not-subscribed` and `before-entry`.
+ */
+export type ALInboundNackPlanReason =
+    | 'resync-required'
+    | 'gap'
+    | 'expired'
+    | 'overloaded'
+    | 'held-by-other'
+    | 'not-yet-in-sync'
+    | 'membership-fenced'
+    | 'unauthorized'
+    | 'not-subscribed'
+    | 'before-entry';
 
 export interface ALMessageHandlingPlan {
     readonly requested: ALQosPolicyRequest;

@@ -31,16 +31,19 @@ export function assertSessionMutationInput(input: JsonWireObject): void {
             'startsAtEpochMs',
             'expectedScheduleRevision',
             'dueAtEpochMs',
-            'groupCreatedAtEpochMs'
+            'groupCreatedAtEpochMs',
+            ...('lobbyActivationId' in input ? ['lobbyActivationId'] : [])
         ], 'Scheduled seat settlement');
         if (input.actorPrincipalId !== null || input.actorSessionId !== null || input.startsAtEpochMs !== null) {
             throw new TypeError('Scheduled settlement is server-owned.');
         }
+        if ('lobbyActivationId' in input) requireString(input.lobbyActivationId,'Standby lobby activation');
         requirePositiveInteger(input.expectedScheduleRevision, 'Scheduled seat revision');
         requireEpoch(input.dueAtEpochMs, 'Scheduled seat deadline');
         requireEpoch(input.groupCreatedAtEpochMs, 'Scheduled group creation');
         return;
     }
+    if ('lobbyActivationId' in input) throw new TypeError('A lobby deadline belongs to the seat worker.');
     if (!isGuestTransferCommand(input.action)) {
         assertGroupSessionChange(input);
         if ('transferDigest' in input || 'windowMs' in input) {

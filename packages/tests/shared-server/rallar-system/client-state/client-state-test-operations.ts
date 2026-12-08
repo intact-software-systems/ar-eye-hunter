@@ -11,13 +11,13 @@ import type { ConnectClientSessionRequest, DisconnectClientSessionRequest, Heart
 
 import type { ClientStatePhaseTestDriver, ClientStateTestAuthorisedWsInput } from './client-state-test-driver-contracts.ts';
 
-export type ClientStateTestMutationExecutor = (
+export type ClientStateTestMutationWriter = (
     inputFactory: () => Parameters<typeof toClientMutationCommand>[0]
 ) => Promise<ClientStateWritten>;
 
 export interface ClientStateTestOperationContext {
     readonly service: ClientStateService;
-    readonly execute: ClientStateTestMutationExecutor;
+    readonly writeMutation: ClientStateTestMutationWriter;
     readonly nextId: () => string;
 }
 
@@ -43,7 +43,7 @@ export function createClientStateTestDriverOperations(
             }
             return await Promise.all(
                 page.candidates.map(
-                    async (candidate) => await context.execute(() => toExpireClientSessionMutationInput(candidate))
+                    async (candidate) => await context.writeMutation(() => toExpireClientSessionMutationInput(candidate))
                 )
             );
         }
@@ -55,7 +55,7 @@ function createPrincipalAndInstanceOperations(
 ): Pick<ClientStatePhaseTestDriver, 'upsertPrincipal' | 'upsertInstance'> {
     return {
         upsertPrincipal: async (scope, principalId, request) =>
-            await context.execute(() =>
+            await context.writeMutation(() =>
                 toUpsertClientPrincipalMutationInput({
                     scope,
                     principalId,
@@ -64,7 +64,7 @@ function createPrincipalAndInstanceOperations(
                 })
             ),
         upsertInstance: async (scope, principalId, clientInstanceId, request) =>
-            await context.execute(() =>
+            await context.writeMutation(() =>
                 toUpsertClientInstanceMutationInput({
                     scope,
                     principalId,
@@ -81,7 +81,7 @@ function createSessionOperations(
 ): Pick<ClientStatePhaseTestDriver, 'connectSession' | 'heartbeatSession' | 'disconnectSession'> {
     return {
         connectSession: async (scope, principalId, clientInstanceId, sessionId, request) =>
-            await executeConnectSession(
+            await writeConnectSession(
                 context,
                 scope,
                 principalId,
@@ -90,7 +90,7 @@ function createSessionOperations(
                 request
             ),
         heartbeatSession: async (scope, principalId, clientInstanceId, sessionId, request) =>
-            await executeHeartbeatSession(
+            await writeHeartbeatSession(
                 context,
                 scope,
                 principalId,
@@ -99,7 +99,7 @@ function createSessionOperations(
                 request
             ),
         disconnectSession: async (scope, principalId, clientInstanceId, sessionId, request) =>
-            await executeDisconnectSession(
+            await writeDisconnectSession(
                 context,
                 scope,
                 principalId,
@@ -110,7 +110,7 @@ function createSessionOperations(
     };
 }
 
-async function executeConnectSession(
+async function writeConnectSession(
     context: ClientStateTestOperationContext,
     scope: StateScope,
     principalId: string,
@@ -118,7 +118,7 @@ async function executeConnectSession(
     sessionId: string,
     request: ConnectClientSessionRequest
 ): Promise<ClientStateWritten> {
-    return await context.execute(() =>
+    return await context.writeMutation(() =>
         toConnectClientSessionMutationInput({
             operation: 'connectSession',
             scope,
@@ -132,7 +132,7 @@ async function executeConnectSession(
     );
 }
 
-async function executeHeartbeatSession(
+async function writeHeartbeatSession(
     context: ClientStateTestOperationContext,
     scope: StateScope,
     principalId: string,
@@ -140,7 +140,7 @@ async function executeHeartbeatSession(
     sessionId: string,
     request: HeartbeatClientSessionRequest
 ): Promise<ClientStateWritten> {
-    return await context.execute(() =>
+    return await context.writeMutation(() =>
         toHeartbeatClientSessionMutationInput({
             scope,
             principalId,
@@ -152,7 +152,7 @@ async function executeHeartbeatSession(
     );
 }
 
-async function executeDisconnectSession(
+async function writeDisconnectSession(
     context: ClientStateTestOperationContext,
     scope: StateScope,
     principalId: string,
@@ -160,7 +160,7 @@ async function executeDisconnectSession(
     sessionId: string,
     request: DisconnectClientSessionRequest
 ): Promise<ClientStateWritten> {
-    return await context.execute(() =>
+    return await context.writeMutation(() =>
         toDisconnectClientSessionMutationInput({
             operation: 'disconnectSession',
             scope,
@@ -177,13 +177,13 @@ function createAuthorisedWsOperations(
     context: ClientStateTestOperationContext
 ): Pick<ClientStatePhaseTestDriver, 'registerAuthorisedWsClientSession' | 'disconnectAuthorisedWsClientSession'> {
     return {
-        registerAuthorisedWsClientSession: async (auth, generationId, input = {}) => await executeAuthorisedWsConnect(context, auth, generationId, input),
+        registerAuthorisedWsClientSession: async (auth, generationId, input = {}) => await writeAuthorisedWsConnect(context, auth, generationId, input),
         disconnectAuthorisedWsClientSession: async (sessionId, generationId, reason) =>
-            await executeAuthorisedWsDisconnect(context, sessionId, generationId, reason)
+            await writeAuthorisedWsDisconnect(context, sessionId, generationId, reason)
     };
 }
 
-async function executeAuthorisedWsConnect(
+async function writeAuthorisedWsConnect(
     context: ClientStateTestOperationContext,
     auth: AuthSession,
     generationId: string,
@@ -194,7 +194,7 @@ async function executeAuthorisedWsConnect(
         workspaceId: input.workspaceId ?? 'default'
     };
     const principalId = input.principalId ?? auth.clientId;
-    return await context.execute(() =>
+    return await context.writeMutation(() =>
         toConnectClientSessionMutationInput({
             operation: 'connectAuthorisedWsSession',
             scope,
@@ -233,7 +233,7 @@ function toAuthorisedWsConnectRequest(
     };
 }
 
-async function executeAuthorisedWsDisconnect(
+async function writeAuthorisedWsDisconnect(
     context: ClientStateTestOperationContext,
     sessionId: string,
     generationId: string,
@@ -243,7 +243,7 @@ async function executeAuthorisedWsDisconnect(
     if (!session) {
         throw new Error(`Durable client connection generation not found: ${sessionId}`);
     }
-    return await context.execute(() =>
+    return await context.writeMutation(() =>
         toDisconnectClientSessionMutationInput({
             operation: 'disconnectAuthorisedWsSession',
             scope: { applicationId: session.applicationId, workspaceId: session.workspaceId },

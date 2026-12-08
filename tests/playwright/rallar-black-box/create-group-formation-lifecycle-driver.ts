@@ -114,8 +114,8 @@ export interface GroupFormationLifecycleDriver {
 export interface LiveRtcControlPort extends
     Pick<
         LiveRtcControlClient,
-        | 'executeOk'
-        | 'executeResult'
+        | 'runOk'
+        | 'runResult'
         | 'resultValue'
         | 'requireSessionId'
         | 'waitForPeerReadiness'
@@ -650,7 +650,7 @@ async function connectFormationAgent(
         commandId,
         command
     };
-    const result = await input.control.executeOk(execution);
+    const result = await input.control.runOk(execution);
     const appliedAlmDiagnostics = input.control.resultValue(result).almDiagnostics;
     if (
         result.commandId !== commandId || result.agentId !== input.agent.agentId ||
@@ -782,7 +782,7 @@ async function configureMeshTopology(
     input: GroupLifecycleCommandInput
 ): Promise<string> {
     const commandId = `topology-mesh-${input.suffix}`;
-    await input.control.executeOk({
+    await input.control.runOk({
         ...input,
         agentId: input.owner.agentId,
         commandId,
@@ -817,7 +817,7 @@ async function enterGroupConnectionCycle(
     input: GroupLifecycleCommandInput
 ): Promise<LifecycleStageReceipt> {
     const readCommandId = `group-lifecycle-read-${input.suffix}`;
-    const current = await input.control.executeOk({
+    const current = await input.control.runOk({
         ...input,
         agentId: input.owner.agentId,
         commandId: readCommandId,
@@ -829,7 +829,7 @@ async function enterGroupConnectionCycle(
     );
     const operation = lifecycleState === 'forming' ? 'plan' : 'reconfigure';
     const commandId = `group-${operation}-${input.suffix}`;
-    const result = await input.control.executeOk({
+    const result = await input.control.runOk({
         ...input,
         agentId: input.owner.agentId,
         commandId,
@@ -866,7 +866,7 @@ async function connectPublishedLayout(
         }>
 ): Promise<string> {
     const commandId = `group-connect-${input.suffix}`;
-    await input.control.executeOk({
+    await input.control.runOk({
         ...input,
         agentId: input.owner.agentId,
         commandId,
@@ -899,7 +899,7 @@ async function activateGroup(
 ): Promise<string> {
     const transport = input.transport.replace('.', '-');
     const commandId = `group-activate-${transport}-${input.suffix}`;
-    await input.control.executeOk({
+    await input.control.runOk({
         ...input,
         agentId: input.owner.agentId,
         commandId,
@@ -936,7 +936,7 @@ async function waitForPlannedLayout(
                 const commandId = `topology-planned-${input.suffix}-${attempt++}`;
                 commandIds.push(commandId);
                 const result = await input.control
-                    .executeResult({
+                    .runResult({
                         ...input,
                         agentId: input.owner.agentId,
                         commandId,
@@ -992,7 +992,7 @@ async function waitForActiveSessions(
                 const commandId = `group-presence-${input.suffix}-${expectedSessionIds.length}-${attempt++}`;
                 commandIds.push(commandId);
                 const result = await input.control
-                    .executeResult({
+                    .runResult({
                         ...input,
                         agentId: input.owner.agentId,
                         commandId,
@@ -1217,7 +1217,7 @@ async function setupGroupMembership(
     const createCommandId = `group-create-${input.suffix}`;
     const joinCommandIds: string[] = [];
 
-    await input.control.executeOk({
+    await input.control.runOk({
         runId: input.runId,
         agentId: input.owner.agentId,
         commandId: createCommandId,
@@ -1231,7 +1231,7 @@ async function setupGroupMembership(
         const commandId = `group-join-${member.agentId}-${input.suffix}`;
         const requestId = `rtc-b06-member-${member.prefix.toLowerCase()}-${input.suffix}`;
         joinCommandIds.push(commandId);
-        await input.control.executeOk({
+        await input.control.runOk({
             runId: input.runId,
             agentId: member.agentId,
             commandId,

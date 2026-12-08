@@ -171,7 +171,7 @@ export class RoomSendClientStandIn {
     acceptSocketRead(readerPeerId: string, read: RoomSendSocketRead): RoomSendClientStandIn.RepairAnswer {
         switch (read.kind) {
             case 'receipt':
-                this.acceptReceipt(readerPeerId, read.receipt);
+                this.acceptServerControl(readerPeerId, read.receipt);
                 return NO_REPAIR_ANSWER;
             case 'control':
                 if (mayALOutboundControlEndSend(read.request) && this.isSendOf(readerPeerId, read.control.msgId)) {
@@ -287,7 +287,7 @@ export class RoomSendClientStandIn {
         return this.offerByMsgId.get(msgId)?.send.publisherPeerId === publisherPeerId;
     }
 
-    private acceptReceipt(readerPeerId: string, receipt: RoomSendCellReceipt): void {
+    private acceptServerControl(readerPeerId: string, receipt: RoomSendCellReceipt): void {
         if (!this.isSendOf(readerPeerId, receipt.msgId)) {
             return;
         }

@@ -1,14 +1,14 @@
 import type { MutationBoundaryLexicalValues } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
-import type { MutationExecutionAstNode as AstNode } from './mutation-execution-path-state.ts';
+import { asMutationAstNode, readMutationAstSlots, unwrapMutationAstExpression, type MutationAstNode, type MutationAstValue } from '../mutation-ast.ts';
 
 export function readExactExecutionIterable(
-    value: unknown,
+    value: MutationAstValue,
     lexical: MutationBoundaryLexicalValues | undefined,
     resolving: Set<string>
-): readonly (AstNode | undefined)[] | undefined {
-    const node = unwrapExecutionNode(asExecutionNode(value));
+): readonly (MutationAstNode | undefined)[] | undefined {
+    const node = unwrapMutationAstExpression(asMutationAstNode(value));
     if (node?.type === 'ArrayExpression' || node?.type === 'TupleExpression') {
-        return rawExecutionValues(node.elements).map(asExecutionNode);
+        return readMutationAstSlots(node.elements);
     }
     if (node?.type !== 'Identifier' || !lexical) {
         return undefined;
@@ -18,7 +18,7 @@ export function readExactExecutionIterable(
         return undefined;
     }
     const resolved = lexical.resolveIdentifier(node);
-    return !resolved.unknown && resolved.values.length === 1
+    return !resolved.unresolved && resolved.values.length === 1
         ? readExactExecutionIterable(
             resolved.values[0],
             lexical,
@@ -27,7 +27,7 @@ export function readExactExecutionIterable(
         : undefined;
 }
 
-export function isExecutionLoop(node: AstNode | undefined): node is AstNode {
+export function isExecutionLoop(node: MutationAstNode | undefined): node is MutationAstNode {
     return !!node && [
         'DoWhileStatement',
         'ForInStatement',
@@ -37,51 +37,7 @@ export function isExecutionLoop(node: AstNode | undefined): node is AstNode {
     ].includes(node.type);
 }
 
-export function isExecutionFunction(node: AstNode): boolean {
-    return [
-        'ArrowFunctionExpression',
-        'FunctionDeclaration',
-        'FunctionExpression',
-        'ObjectMethod',
-        'ClassMethod',
-        'ClassPrivateMethod'
-    ].includes(node.type);
-}
-
-export function unwrapExecutionNode(value: AstNode | undefined): AstNode | undefined {
-    if (
-        value?.type === 'TSAsExpression' || value?.type === 'TSTypeAssertion' ||
-        value?.type === 'TypeCastExpression' || value?.type === 'TSNonNullExpression' ||
-        value?.type === 'ParenthesizedExpression'
-    ) {
-        return unwrapExecutionNode(asExecutionNode(value.expression));
-    }
-    return value;
-}
-
-export function readExecutionName(value: unknown): string | undefined {
-    const node = asExecutionNode(value);
+export function readExecutionName(value: MutationAstValue): string | undefined {
+    const node = asMutationAstNode(value);
     return node?.type === 'Identifier' && typeof node.name === 'string' ? node.name : undefined;
 }
-
-export function asExecutionNode(value: unknown): AstNode | undefined {
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as AstNode : undefined;
-}
-
-export function asExecutionNodes(value: unknown): readonly AstNode[] {
-    return rawExecutionValues(value)
-        .map(asExecutionNode)
-        .filter((node): node is AstNode => node !== undefined);
-}
-
-export function rawExecutionValues(value: unknown): readonly unknown[] {
-    return Array.isArray(value) ? value : [];
-}
-
-export const EXECUTION_IGNORED_KEYS = new Set([
-    'loc',
-    'start',
-    'end',
-    'comments',
-    'tokens'
-]);

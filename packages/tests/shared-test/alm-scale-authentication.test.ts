@@ -89,7 +89,7 @@ async function createAuthenticatedWorkerBrowser(): Promise<RallarBlackBoxBrowser
 
 async function configureWorkerBrowser(register?: 'if-needed'): Promise<RallarBlackBoxBrowserTestRuntime> {
     const browser = await createAuthenticatedWorkerBrowser();
-    await browser.execute({
+    await browser.run({
         kind: 'configure',
         config: {
             apiBaseUrl: 'https://api.example.test',
@@ -105,7 +105,7 @@ async function configureWorkerBrowser(register?: 'if-needed'): Promise<RallarBla
 async function bootstrapWorkerBrowser(role: 'director' | 'player'): Promise<RallarBlackBoxBrowserTestRuntime> {
     const browser = await configureWorkerBrowser();
     const [signIn] = createAlmScaleSetupCommands(INPUT, role);
-    const signedIn = await browser.execute(signIn!);
+    const signedIn = await browser.run(signIn!);
     expect(signedIn.ok).toBe(true);
     expect(facade.records.loginAttempts).toHaveLength(1);
     facade.behavior.restore.mockReturnValue(facade.session);
@@ -125,20 +125,20 @@ it('signs a queued director in under the setup allowance so its group requests k
     });
     const commands = createAlmScaleSetupCommands(INPUT, role);
 
-    const pending = browser.execute(commands[0]!);
+    const pending = browser.run(commands[0]!);
     await vi.advanceTimersByTimeAsync(10_000);
     const signedIn = await pending;
     const groupRequests = commands.filter((command) => /-ensure-(group|member)$/.test(command.commandId ?? ''));
-    const ensured: Awaited<ReturnType<typeof browser.execute>>[] = [];
+    const ensured: Awaited<ReturnType<typeof browser.run>>[] = [];
     for (const command of groupRequests) {
-        ensured.push(await browser.execute(command));
+        ensured.push(await browser.run(command));
     }
 
     expect(signedIn).toMatchObject({ ok: true, durationMs: 10_000 });
     expect(ensured).toHaveLength(2);
     expect(ensured.map((result) => [result.ok, result.durationMs])).toEqual([[true, 0], [true, 0]]);
     expect(facade.records.registrationAttempts).toHaveLength(1);
-    await browser.execute({ kind: 'close' });
+    await browser.run({ kind: 'close' });
 });
 
 it.each(['director', 'player'] as const)('restores the authenticated %s worker identity through the browser connect boundary', async (role) => {
@@ -149,7 +149,7 @@ it.each(['director', 'player'] as const)('restores the authenticated %s worker i
     if (connect?.kind !== 'rtc.connect') {
         throw new Error('The scale setup has no connect command.');
     }
-    const connected = await browser.execute(connect);
+    const connected = await browser.run(connect);
 
     expect(connected.error).toBeUndefined();
     expect(connected).toMatchObject({
@@ -164,7 +164,7 @@ it.each(['director', 'player'] as const)('restores the authenticated %s worker i
     expect(facade.records.roomJoins).toMatchObject([
         [GROUP.groupId, { timeoutMs: 45_000, scope: { applicationId: GROUP.applicationId, workspaceId: GROUP.workspaceId } }]
     ]);
-    await browser.execute({ kind: 'close' });
+    await browser.run({ kind: 'close' });
 });
 
 it.each<AlmScalePhaseCase>([
@@ -195,7 +195,7 @@ it.each<AlmScalePhaseCase>([
     if (connect?.kind !== 'rtc.connect') {
         throw new Error('The scale setup has no connect command.');
     }
-    const pending = browser.execute(connect);
+    const pending = browser.run(connect);
     await vi.advanceTimersByTimeAsync(95_000);
     const connected = await pending;
 
@@ -218,5 +218,5 @@ it.each<AlmScalePhaseCase>([
     }
     expect(facade.records.loginAttempts).toHaveLength(1);
     expect(facade.records.registrationAttempts).toHaveLength(0);
-    await browser.execute({ kind: 'close' });
+    await browser.run({ kind: 'close' });
 });

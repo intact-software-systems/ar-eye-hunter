@@ -13,6 +13,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import { toRtcTransportVisitedPeerIds } from '@shared/multicast/to-rtc-transport-visited-peer-ids.ts';
+import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { vi } from 'vitest';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
@@ -24,6 +25,8 @@ export namespace RoomEnvelopeCapture {
         readonly roomRef: GroupRef;
         /** Every session in the room, the sender included. */
         readonly memberSessionIds: readonly string[];
+        /** A real queue engine, for a send whose publication stage runs on it; the service double carries none. */
+        readonly queueEngine?: InboxOutboxEngine;
     }
 
     /** An envelope measured the way the product measures it. */
@@ -56,7 +59,10 @@ export class RoomEnvelopeCapture {
         const mocks = getRallarFacadeMocks();
         mocks.apiMiddleware = createDefaultApiMiddlewareTestDouble({
             session: { sessionId: input.sessionId },
-            middleware: { webSocketQueueBox: { serverPeerId: input.serverPeerId } }
+            middleware: {
+                webSocketQueueBox: { serverPeerId: input.serverPeerId },
+                ...(input.queueEngine ? { qboxEngine: input.queueEngine } : {})
+            }
         });
         setRallarFacadeRoomSnapshots([toRoomSnapshot(input)]);
         recordEnvelopes(mocks.apiMiddleware.middleware.rtcRxStreamer.enqueueOutboxIfAbsent, this.rtc);

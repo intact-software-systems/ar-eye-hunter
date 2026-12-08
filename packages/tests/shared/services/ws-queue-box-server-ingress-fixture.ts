@@ -13,6 +13,8 @@ import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-lo
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/mod.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
@@ -31,14 +33,22 @@ export interface ServerIngressFixture {
     readonly parkLosses: ALInboundParkLosses;
 }
 
+/** What a test may give the server beyond its authorizer and its one session. */
+export interface ServerIngressFixtureOptions {
+    readonly readAuthenticatedConnectionScope?: WsQueueBoxServerService.Input['readAuthenticatedConnectionScope'];
+    /** The figures its capacity gates judge by; the ruled defaults when absent. */
+    readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
+}
+
 export async function createServerIngressFixture(
     authorizeInboundMessage?: WsQueueBoxServerService.Input['authorizeInboundMessage'],
     peerId = 'session-1',
-    readAuthenticatedConnectionScope: WsQueueBoxServerService.Input['readAuthenticatedConnectionScope'] = () => ({
+    options: ServerIngressFixtureOptions = {}
+): Promise<ServerIngressFixture> {
+    const readAuthenticatedConnectionScope = options.readAuthenticatedConnectionScope ?? (() => ({
         scope: { applicationId: 'app', workspaceId: 'workspace' },
         expiresAtEpochMs: Date.now() + 60_000
-    })
-): Promise<ServerIngressFixture> {
+    }));
     const server = new JsonWebSocketServer();
     const socket = new SimulatedWebSocket('ws://server');
     await socket.open();
@@ -73,7 +83,10 @@ export async function createServerIngressFixture(
         inboundStores: { admissionStore, workQueue: admission.workQueue },
         inboundVolatileStores: undefined,
         queueEngine: engine,
-        parkLosses
+        parkLosses,
+        capacityCounts: options.capacityLimits === undefined
+            ? undefined
+            : new WsQueueBoxServerCapacityCounts(options.capacityLimits)
     };
     const service = createDefaultWsQueueBoxServerService(input);
     const delivered: ALMessage[] = [];

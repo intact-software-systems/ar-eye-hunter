@@ -1,7 +1,7 @@
 export interface ArgumentSlot<Value> {
     readonly absent: boolean;
     readonly explicitUndefined: boolean;
-    readonly unknown: boolean;
+    readonly unresolved: boolean;
     readonly values: readonly Value[];
 }
 
@@ -9,7 +9,7 @@ export function absentArgumentSlot<Value>(): ArgumentSlot<Value> {
     return {
         absent: true,
         explicitUndefined: false,
-        unknown: false,
+        unresolved: false,
         values: []
     };
 }
@@ -18,7 +18,7 @@ export function undefinedArgumentSlot<Value>(): ArgumentSlot<Value> {
     return {
         absent: false,
         explicitUndefined: true,
-        unknown: false,
+        unresolved: false,
         values: []
     };
 }
@@ -27,7 +27,7 @@ export function exactArgumentSlot<Value>(value: Value): ArgumentSlot<Value> {
     return {
         absent: false,
         explicitUndefined: false,
-        unknown: false,
+        unresolved: false,
         values: [value]
     };
 }
@@ -38,7 +38,7 @@ export function mergeArgumentSlots<Value>(
     return {
         absent: slots.some((slot) => slot.absent),
         explicitUndefined: slots.some((slot) => slot.explicitUndefined),
-        unknown: slots.some((slot) => slot.unknown),
+        unresolved: slots.some((slot) => slot.unresolved),
         values: [...new Set(slots.flatMap((slot) => slot.values))]
     };
 }
@@ -49,7 +49,7 @@ export function unknownArgumentSlot<Value>(
     return {
         absent: false,
         explicitUndefined: false,
-        unknown: true,
+        unresolved: true,
         values
     };
 }

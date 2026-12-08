@@ -60,7 +60,7 @@ async function runCommandFixture(command: RallarBlackBoxTestRecipeRunCommand): P
             now += ms;
         }
     });
-    const result = await runtime.execute(command);
+    const result = await runtime.run(command);
     const events: ControlEventEnvelope[] = runtime.state().events.filter((event) => event.severity === 'error').map((event) => ({
         kind: 'event',
         protocolVersion: 1,

@@ -572,7 +572,7 @@ async function runWaitAfterEvents(
         recipeId: 'session-removal-probe',
         commands: [{ ...wait, timeoutMs: 1 }]
     };
-    return (await runtime.execute({ kind: 'recipe.run', recipe })).ok;
+    return (await runtime.run({ kind: 'recipe.run', recipe })).ok;
 }
 
 /** Runs `commands` on a page whose history already holds `events`; each wait gets 1 ms, the history being complete. */
@@ -590,7 +590,7 @@ async function runAfterEvents(
         recipeId: 'ordering-position-probe',
         commands: commands.map((command) => ({ ...command, timeoutMs: 1 }))
     };
-    return (await runtime.execute({ kind: 'recipe.run', recipe })).ok;
+    return (await runtime.run({ kind: 'recipe.run', recipe })).ok;
 }
 
 describe('ALM ordered subscription entry conformance', () => {

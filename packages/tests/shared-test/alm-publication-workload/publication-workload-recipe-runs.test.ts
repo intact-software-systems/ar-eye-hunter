@@ -158,7 +158,7 @@ describe('the publisher\'s commands after the setup-complete barrier, run by the
                 now += ms;
             },
             readAlmUsage: async () => toPublisherAlmUsage(stageCounts),
-            commandExecutor: (command, context) => {
+            commandRunner: (command, context) => {
                 const answer = toPublisherWindowAnswer(command, droppedSends);
                 if (answer !== undefined) {
                     return { status: 'ok', value: answer, nextStatus: context.state().status };
@@ -170,7 +170,7 @@ describe('the publisher\'s commands after the setup-complete barrier, run by the
                 return { status: 'ok', value: {}, nextStatus: context.state().status };
             }
         });
-        const result = await runtime.execute(toPublisherWindowRecipeRun(point));
+        const result = await runtime.run(toPublisherWindowRecipeRun(point));
         return {
             ok: result.ok,
             ranCommands: toRanCommands(result),
@@ -284,7 +284,7 @@ describe('a subscriber\'s count and its three guards, run by the browser runtime
             .filter((command) => command.kind !== 'stats');
         const results = [];
         for (const command of commands) {
-            results.push(await runtime.execute(command));
+            results.push(await runtime.run(command));
         }
         const received = results[0]?.value;
         return {
@@ -401,10 +401,10 @@ describe('a churner\'s count, run by the browser runtime after its leave', () =>
         };
 
         receive(0, 12);
-        const closed = leave === undefined ? undefined : await runtime.execute(leave);
+        const closed = leave === undefined ? undefined : await runtime.run(leave);
         receive(18, 60);
         const [count] = toCommandsAfterBarrier(churner, 'publication-workload-complete');
-        const received = await runtime.execute(count);
+        const received = await runtime.run(count);
 
         expect(closed?.ok).toBe(true);
         // 12 copies before the leave and 42 after the rejoin; the count asks for the 12 of the first stretch.

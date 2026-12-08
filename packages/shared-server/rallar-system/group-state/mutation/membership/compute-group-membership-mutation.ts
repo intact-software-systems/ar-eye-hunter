@@ -1,3 +1,5 @@
+import { liveStandbyAdmission } from '../../schedule/reservations/live-standby-allocation.ts';
+import { occupiedSessionPlayers } from '../../schedule/reservations/settle-scheduled-seats.ts';
 import { readGroupSessionSchedule, toGroupSessionTiming } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isLiveGroupPresenceSession } from '../../policy/group-policy-primitives.ts';
 import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
@@ -60,9 +62,14 @@ export function computeJoin(
     if (command.input.guestBookingRevision !== undefined) {
         const schedule = readGroupSessionSchedule(stored.value.metadata);
         const phase = schedule && toGroupSessionTiming(schedule, facts.attemptAtEpochMs).phase;
+        const standby = schedule && read.sessionReservations && stored.value.maxMembers !== null ? liveStandbyAdmission({
+            schedule,reservations:read.sessionReservations.value,maxPlayers:stored.value.maxMembers,
+            nowEpochMs:facts.attemptAtEpochMs,activePlayerPrincipalIds:occupiedSessionPlayers(read,facts.attemptAtEpochMs),
+            lobbyPolicy:read.lobbyState?.lobby?.value.policy
+        }, command.targetPrincipalId) : null;
         if (!schedule?.guestBooking || schedule.revision !== command.input.guestBookingRevision ||
-            (phase !== 'lobby' && phase !== 'start-ready') ||
-            !read.sessionReservations?.value.principalIds.includes(command.targetPrincipalId)) {
+            !(standby?.canEnter ?? ((phase === 'lobby' || phase === 'start-ready') &&
+                read.sessionReservations?.value.principalIds.includes(command.targetPrincipalId)))) {
             throw new GroupMutationRejectedError('Claim requires an open lobby and a current guest reservation.');
         }
     }
@@ -118,6 +125,7 @@ export function computeJoin(
     const member = guestAdmission ? {
         ...joined,
         guestLease: {
+            ...(command.input.guestBookingRevision !== undefined && command.input.guestTransport && { bookingSessionId: command.input.guestTransport.sessionId }),
             ...(command.input.guestDisplayName && { displayName: command.input.guestDisplayName }),
             admittedAtEpochMs: facts.attemptAtEpochMs,
             expiresAtEpochMs: facts.attemptAtEpochMs + ROOM_GUEST_LIFETIME_MS

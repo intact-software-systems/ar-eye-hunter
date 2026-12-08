@@ -59,6 +59,22 @@ const RESETTLED_CELLS: readonly ResettledCell[] = [
         nextSend: { role: 'sender', name: 'send-0' }
     },
     {
+        scenarioKey: 'hand-over-left-out',
+        carrier: 'rtc-with-ws-fallback',
+        name: 'appoint',
+        replans: true,
+        joinsAfter: { receiver: 'director-appoint' },
+        nextSend: { role: 'sender', name: 'send-1' }
+    },
+    {
+        scenarioKey: 'hand-over-late-joiner',
+        carrier: 'rtc-with-ws-fallback',
+        name: 'appoint',
+        replans: true,
+        joinsAfter: { receiver: 'director-appoint' },
+        nextSend: { role: 'sender', name: 'send-1' }
+    },
+    {
         scenarioKey: 'granted-rtc-list-lane-roles',
         carrier: 'rtc',
         name: 'appoint',

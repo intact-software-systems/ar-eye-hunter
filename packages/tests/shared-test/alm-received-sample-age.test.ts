@@ -126,7 +126,7 @@ describe('a messages.received command that names ageFrom', () => {
             { atEpochMs: SENT_AT_EPOCH_MS + 1_000, sentAtEpochMs: '{loop.atEpochMs}' }
         ]);
 
-        const aged = await runtime.execute({ ...count, commandId: 'aged', ageFrom: 'sentAtEpochMs' });
+        const aged = await runtime.run({ ...count, commandId: 'aged', ageFrom: 'sentAtEpochMs' });
 
         const sampleAge = {
             from: 'sentAtEpochMs',
@@ -153,7 +153,7 @@ describe('a messages.received command that names ageFrom', () => {
             { atEpochMs: SENT_AT_EPOCH_MS + 5, sentAtEpochMs: SENT_AT_EPOCH_MS }
         ]);
 
-        const plain = await runtime.execute({ ...count, commandId: 'plain' });
+        const plain = await runtime.run({ ...count, commandId: 'plain' });
 
         expect(plain.ok, plain.error?.message).toBe(true);
         expect(plain.value).toMatchObject({ typeId: 'alm.conformance', count: 3, observed: 3, absent: false });

@@ -34,6 +34,11 @@ import { AL_RECEIPT_RECORD_WINDOW_MS } from '@shared/alm/receipt-record/validate
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import {
+    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+    type WsQueueBoxServerCapacityLimits
+} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsQueueBoxServerLiveDelivery } from '@shared/services/ws-queue-box-server/ws-queue-box-server-live-delivery.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
@@ -88,6 +93,8 @@ interface ReceiptFixtureOptions {
     readonly authorizedPeerIds?: readonly string[];
     /** The audience the router admits an outbox-fanned message to, which its dequeue records; none when absent. */
     readonly admittedAudience?: readonly string[];
+    /** The figures the server's capacity gates judge by; the ruled defaults when absent. */
+    readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
 }
 
 describe('WS server receipt aggregation for receiver acknowledgements', () => {
@@ -176,7 +183,12 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
     });
 
     it('caps the receipt deadline at the record window whatever deadline the message names', async () => {
-        const fixture = await createReceiptFixture({ fanout: 'forward', origin: 'local' });
+        // A deployment whose capacity horizon admits a deadline past the record window, which the default refuses.
+        const capacityLimits: WsQueueBoxServerCapacityLimits = {
+            ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, dataHorizonMs: 11 * 24 * 60 * 60_000 }
+        };
+        const fixture = await createReceiptFixture({ fanout: 'forward', origin: 'local', capacityLimits });
         const farFuture = { ...roomMessage(fixture.clock.nowMs), constraints: { expiresAtMs: fixture.clock.nowMs + 10 * 24 * 60 * 60_000 } };
         expect((await fixture.service.acceptIncomingMessage(farFuture, 'a')).right?.kind).toBe('admitted');
         await expect.poll(() => readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase)).toEqual(['admitted']);
@@ -187,6 +199,34 @@ describe('WS server receipt aggregation for receiver acknowledgements', () => {
             await fixture.engine.executeOnce();
             return readSentReceipts(fixture.sockets.a).map((receipt) => receipt.phase);
         }).toEqual(['admitted', 'timed-out']);
+    });
+
+    it('opens no receipt for a receiver room send its sender gate refuses, and receipts its resend once the bucket refills', async () => {
+        const capacityLimits: WsQueueBoxServerCapacityLimits = {
+            ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS,
+            sender: { ...WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.sender, sendRate: { perSecond: 1, burst: 1 } }
+        };
+        const fixture = await createReceiptFixture({ fanout: 'forward', origin: 'local', capacityLimits });
+        await admitRoomMessage(fixture);
+        const second = roomMessage(fixture.clock.nowMs);
+        const refused: ALMessage = { ...second, id: { ...second.id, msgId: 'room-message-2' } };
+
+        expect((await fixture.service.acceptIncomingMessage(refused, 'a')).left?.code).toBe('capacity');
+        await settleQueueEngine(fixture.engine);
+
+        expect(readSentReceipts(fixture.sockets.a).map(({ msgId, phase }) => ({ msgId, phase }))).toEqual([
+            { msgId: 'room-message-1', phase: 'admitted' }
+        ]);
+        expect(await readReceiptRows(fixture)).toEqual([]);
+        expect(fixture.sockets.b.sent.filter((frame) => decodePersistedALMessage(frame).id.msgId === 'room-message-2')).toEqual([]);
+
+        fixture.clock.nowMs += 1_000;
+        expect((await fixture.service.acceptIncomingMessage(refused, 'a')).right?.kind).toBe('admitted');
+
+        await expect.poll(() => readSentReceipts(fixture.sockets.a).map(({ msgId, phase }) => ({ msgId, phase }))).toEqual([
+            { msgId: 'room-message-1', phase: 'admitted' },
+            { msgId: 'room-message-2', phase: 'admitted' }
+        ]);
     });
 
     // The origin is connected to the admitting instance, so its admitted receipt is written to its socket and only the
@@ -1167,7 +1207,8 @@ async function createReceiptFixture(options: ReceiptFixtureOptions): Promise<Rec
         inboundStores: { admissionStore: createTestInboundStore(admission, clock), workQueue: admission.workQueue },
         outboundStores,
         outboundSettlements: (settlement) => settlements.push(settlement),
-        outboundDiagnostics: (event) => diagnostics.push(event)
+        outboundDiagnostics: (event) => diagnostics.push(event),
+        capacityCounts: options.capacityLimits === undefined ? undefined : new WsQueueBoxServerCapacityCounts(options.capacityLimits)
     });
     const remoteOrigin = options.origin === 'remote'
         ? await createRemoteOriginInstance(service, outbox, outboundStores)

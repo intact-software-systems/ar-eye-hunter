@@ -109,7 +109,7 @@ it.each(['success', 'failure'] as const)('certifies only no-data connect progres
 
     expect(published.filter((event) => event.routineBrowserDiagnostic === true).map((event) => event.topic))
         .toEqual(['rallar.browser.connect_started']);
-    const health = await recorder.execute({ kind: 'health' });
+    const health = await recorder.run({ kind: 'health' });
     expect(health.value).toMatchObject({
         browserDiagnostics: { routineBrowserDiagnostics: 'disabled', omittedRoutineBrowserDiagnostics: 1 },
         stats: { rallar: { connected: outcome === 'success' } }

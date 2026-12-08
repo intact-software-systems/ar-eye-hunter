@@ -92,7 +92,7 @@ describe('outbound IndexedDB durable queue replay', () => {
         expect(await backend.workQueue.getItem(toALOutboundWorkKey('outbound', 'valid')))
             .toMatchObject({ status: EntityStatus.COMPLETED });
         expect(await peek()).toBeUndefined();
-        expect(await port.claim({ maxCount: 3, observedEntries: undefined })).toEqual([]);
+        expect(await port.claim({ maxCount: 3, observedEntries: undefined, heldTypes: new Set() })).toEqual([]);
     });
 
     it.each(['memory', 'indexeddb'] as const)('skips a complete audience after restart while replaying an incomplete audience in %s', async (storage) => {
@@ -439,7 +439,7 @@ describe('outbound IndexedDB durable queue replay', () => {
             status: EntityStatus.FAILED,
             dequeueAudit: { attempts: DEFAULT_RESOURCE_INBOX_RETRY_POLICY.maxAttempts }
         });
-        expect(await port.claim({ maxCount: 1, observedEntries: undefined })).toEqual([]);
+        expect(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() })).toEqual([]);
         expect(await peek()).toBeUndefined();
     });
 
@@ -469,7 +469,7 @@ describe('outbound IndexedDB durable queue replay', () => {
         vi.setSystemTime(Date.now() + 10_001);
 
         // The last attempt died holding its reservation: only exhaustion finalization can end it.
-        expect(await port.claim({ maxCount: 1, observedEntries: undefined })).toEqual([]);
+        expect(await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() })).toEqual([]);
         const [finalized] = await port.finalizeExhausted(1);
         await port.releaseAll([{ claim: finalized!, outcome: { status: 'non-retryable' } }]);
         const [key] = await backend.workQueue.getAllKeys();
@@ -543,7 +543,7 @@ describe('outbound IndexedDB durable queue replay', () => {
 });
 
 async function claimOne(port: ALWorkQueuePort): Promise<readonly ALWorkClaim[]> {
-    return await port.claim({ maxCount: 1, observedEntries: undefined });
+    return await port.claim({ maxCount: 1, observedEntries: undefined, heldTypes: new Set() });
 }
 
 async function readNextRetryAtMs(

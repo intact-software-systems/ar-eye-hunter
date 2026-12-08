@@ -1,12 +1,14 @@
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
+import type { RallarServerWsTopicMetadata } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { RallarServerWsRouter } from '@shared-server/rallar-system/websocket/router/rallar-server-ws-router.ts';
 import { newALBroadcastMessage, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/ws-queue-box-server-outbound-planning.ts';
@@ -21,12 +23,22 @@ import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 
 const SCOPE = { applicationId: 'app-1', workspaceId: 'workspace-1' };
 const TOPIC_ID = 'app.pose';
+const SCOPED_TOPIC_ID = 'room.scoped';
+const ROOM_REF: GroupRef = { ...SCOPE, groupId: 'room-1' };
 
-interface IngressFixture {
+interface IngressService {
     readonly service: WsQueueBoxServerService;
-    readonly router: RallarServerWsRouter;
     readonly outboundStores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>;
     readonly sockets: Readonly<Record<'origin' | 'receiver', TestWebSocket>>;
+}
+
+interface IngressFixture extends IngressService {
+    readonly router: RallarServerWsRouter;
+}
+
+interface ScopedTopicFixture extends IngressService {
+    /** The message id of each send the room authorizer was asked about. */
+    readonly authorized: readonly string[];
 }
 
 interface SentNack {
@@ -134,7 +146,63 @@ describe('the WS ingress refusal of a live publication on an outbox topic (D482)
     });
 });
 
-function createIngressFixture(fanout: RallarServerWsFanout): IngressFixture {
+describe('the WS ingress refusal of a send that names no room on a room-scoped topic', () => {
+    // The service refuses a world send on a `room.` topic as malformed, and a room broadcast without a GroupRef does not
+    // decode, so neither reaches the router.
+    it.each([
+        ['a unicast that names no GroupRef on a room. topic', SCOPED_TOPIC_ID, toRoomlessUnicast],
+        ['a world send on an app. topic', 'app.scoped', toWorldSend]
+    ])('refuses %s declared room-scoped as unauthorized, before the room authorizer, which would admit it', async (_, topicId, createSend) => {
+        const fixture = createScopedTopicFixture({ topicId, participation: 'members', scope: 'room' });
+        const message = createSend('roomless-send', topicId);
+
+        const refused = await fixture.service.acceptIncomingMessage(message, 'origin');
+
+        expect(refused.left?.code).toBe('unauthorized');
+        await expect.poll(() => readSentNacks(fixture.sockets.origin)).toEqual([
+            { msgId: 'roomless-send', reason: 'unauthorized' }
+        ]);
+        expect(fixture.authorized).toEqual([]);
+        await settleDelivery();
+        expect(readDeliveredCount(fixture.sockets.receiver, message.id.msgId)).toBe(0);
+    });
+
+    it('takes the unicast that names no GroupRef to the room authorizer on a room. topic that declares no scope', async () => {
+        const fixture = createScopedTopicFixture({ topicId: SCOPED_TOPIC_ID, participation: 'members' });
+        const message = toRoomlessUnicast('roomless-unicast', SCOPED_TOPIC_ID);
+
+        expect((await fixture.service.acceptIncomingMessage(message, 'origin')).right).toEqual({ kind: 'admitted' });
+        expect(fixture.authorized).toEqual(['roomless-unicast']);
+    });
+
+    it('refuses a unicast that names no GroupRef on a granted room. topic as unsupported, as the page does, before the room authorizer', async () => {
+        const fixture = createScopedTopicFixture({
+            topicId: SCOPED_TOPIC_ID,
+            participation: 'granted',
+            scope: 'room',
+            serverProducerIds: []
+        });
+        const message = toRoomlessUnicast('roomless-granted', SCOPED_TOPIC_ID);
+
+        expect((await fixture.service.acceptIncomingMessage(message, 'origin')).left?.code).toBe('unsupported');
+        await expect.poll(() => readSentNacks(fixture.sockets.origin)).toEqual([
+            { msgId: 'roomless-granted', reason: 'unsupported' }
+        ]);
+        expect(fixture.authorized).toEqual([]);
+    });
+
+    it('admits a room send that names its GroupRef on the room-scoped topic, through the room authorizer', async () => {
+        const fixture = createScopedTopicFixture({ topicId: SCOPED_TOPIC_ID, participation: 'members', scope: 'room' });
+        const message = createRoomSend('room-send-on-room-topic');
+
+        expect((await fixture.service.acceptIncomingMessage(message, 'origin')).right).toEqual({ kind: 'admitted' });
+        expect(fixture.authorized).toEqual(['room-send-on-room-topic']);
+        await expect.poll(() => readDeliveredCount(fixture.sockets.receiver, message.id.msgId)).toBe(1);
+        expect(readSentNacks(fixture.sockets.origin)).toEqual([]);
+    });
+});
+
+function createIngressService(): IngressService {
     const socketServer = new JsonWebSocketServer();
     const sockets = { origin: new TestWebSocket('ws://origin'), receiver: new TestWebSocket('ws://receiver') };
     for (const [sessionId, socket] of Object.entries(sockets)) {
@@ -159,12 +227,28 @@ function createIngressFixture(fanout: RallarServerWsFanout): IngressFixture {
         }
     });
     onTestFinished(() => service.dispose());
-    const router = new RallarServerWsRouter(service, { grantedTopics: new WsGrantedTopicSet() }).install().defineTopic({
-        participation: 'members',
-        topicId: TOPIC_ID,
-        fanout
-    });
-    return { service, router, outboundStores, sockets };
+    return { service, outboundStores, sockets };
+}
+
+function createIngressFixture(fanout: RallarServerWsFanout): IngressFixture {
+    const fixture = createIngressService();
+    const router = new RallarServerWsRouter(fixture.service, { grantedTopics: new WsGrantedTopicSet() }).install()
+        .defineTopic({ participation: 'members', topicId: TOPIC_ID, fanout });
+    return { ...fixture, router };
+}
+
+/** The topic as declared, whose room authorizer admits every send and records it. */
+function createScopedTopicFixture(definition: RallarServerWsTopicMetadata): ScopedTopicFixture {
+    const fixture = createIngressService();
+    const authorized: string[] = [];
+    new RallarServerWsRouter(fixture.service, {
+        grantedTopics: new WsGrantedTopicSet(),
+        authorizeRoomMessage: ({ message }) => {
+            authorized.push(message.id.msgId);
+            return true;
+        }
+    }).install().defineTopic(definition);
+    return { ...fixture, authorized };
 }
 
 /** The wire signature of a live channel's send: best-effort, no receipt, volatile and latest-wins. */
@@ -191,6 +275,29 @@ function createWorldSend(msgId: string): ALMessage {
         resource: {}
     });
     return { ...base, id: { ...base.id, msgId } };
+}
+
+function createRoomSend(msgId: string): ALMessage {
+    const base = newALBroadcastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'origin',
+        route: newALRoute(SCOPED_TOPIC_ID, ROOM_REF.groupId, msgId),
+        scope: 'room',
+        typeId: 'pose.v1',
+        resource: {},
+        options: { groupRef: ROOM_REF }
+    });
+    return { ...base, id: { ...base.id, msgId } };
+}
+
+function toRoomlessUnicast(msgId: string, topicId: string): ALMessage {
+    const roomSend = createRoomSend(msgId);
+    return { ...roomSend, route: { ...roomSend.route, topicId }, targets: { mode: 'unicast', toPeerId: 'receiver' } };
+}
+
+function toWorldSend(msgId: string, topicId: string): ALMessage {
+    const worldSend = createWorldSend(msgId);
+    return { ...worldSend, route: { ...worldSend.route, topicId } };
 }
 
 async function settleDelivery(): Promise<void> {

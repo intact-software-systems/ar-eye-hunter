@@ -107,7 +107,7 @@ describe('the volatile pairs share a supersedence key\'s latest row, and nothing
         expect(admitted.verdict.kind, admitted.reason).toBe('admitted');
         expect(await volatile.wsClient.admissionStore.hasSentMessageAdmission(unicast.id.msgId)).toBe(true);
 
-        expect(await ws.acceptReceipt(createFirstServerReceipt({ message: unicast, phase: 'admitted', expectedRecipientPeerIds: ['b'] }))).toEqual({
+        expect(await ws.acceptServerControl(createFirstServerReceipt({ message: unicast, phase: 'admitted', expectedRecipientPeerIds: ['b'] }))).toEqual({
             kind: 'committed'
         });
 

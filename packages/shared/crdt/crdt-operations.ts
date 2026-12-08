@@ -37,30 +37,35 @@ import {
     type RallarCrdtUpdateEnvelope
 } from './crdt-types.ts';
 
-export type RallarCrdtDocument<TValue = unknown, TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch> =
-    Readonly<{
-        ref: RallarCrdtDocumentRef;
-        replicaId: string;
-        read(): TValue;
-        conflicts(): readonly RallarCrdtConflict[];
-        apply(update: RallarCrdtUpdateEnvelope<TPayload>): RallarCrdtApplyResult;
-        applyLocal(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload>;
-        snapshot(reason?: string): RallarCrdtSnapshotEnvelope<TValue>;
-        importSnapshot(snapshot: RallarCrdtSnapshotEnvelope<TValue>): void;
-        seenUpdateIds(): ReadonlySet<string>;
-        dependencyState(): RallarCrdtDependencyState;
-        observedMapUpdateIds(path: RallarCrdtPath, key: string): readonly string[];
-        observedSetAddUpdateIds(
-            path: RallarCrdtPath,
-            elementId: string
-        ): readonly string[];
-        observedSequenceUpdateIds(
-            path: RallarCrdtPath,
-            elementId: string
-        ): readonly string[];
-    }>;
+export type RallarCrdtDocument<
+    TValue = RallarCrdtJsonValue,
+    TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
+> = Readonly<{
+    ref: RallarCrdtDocumentRef;
+    replicaId: string;
+    read(): TValue;
+    conflicts(): readonly RallarCrdtConflict[];
+    apply(update: RallarCrdtUpdateEnvelope<TPayload>): RallarCrdtApplyResult;
+    /** Builds the replica's next local update from the payload and leaves the document unchanged. */
+    createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload>;
+    /** Applies an update `createLocalUpdate` built; an unseen dependency or a rejection throws and holds nothing. */
+    applyLocalUpdate(update: RallarCrdtUpdateEnvelope<TPayload>): void;
+    snapshot(reason?: string): RallarCrdtSnapshotEnvelope<TValue>;
+    importSnapshot(snapshot: RallarCrdtSnapshotEnvelope<TValue>): void;
+    seenUpdateIds(): ReadonlySet<string>;
+    dependencyState(): RallarCrdtDependencyState;
+    observedMapUpdateIds(path: RallarCrdtPath, key: string): readonly string[];
+    observedSetAddUpdateIds(
+        path: RallarCrdtPath,
+        elementId: string
+    ): readonly string[];
+    observedSequenceUpdateIds(
+        path: RallarCrdtPath,
+        elementId: string
+    ): readonly string[];
+}>;
 
-export type RallarCrdtDocumentOptions<TValue = unknown> = Readonly<{
+export type RallarCrdtDocumentOptions<TValue = RallarCrdtJsonValue> = Readonly<{
     ref: RallarCrdtDocumentRef;
     replicaId?: string;
     actorId?: string;
@@ -76,13 +81,23 @@ export type RallarCrdtDocumentOptions<TValue = unknown> = Readonly<{
 
 type InternalUpdate = RallarCrdtUpdateEnvelope<RallarCrdtOperationBatch>;
 
+/** A JSON object still being built: a fresh copy that a materialized value is written into. */
+interface MutableJsonRecord {
+    [key: string]: RallarCrdtJsonValue;
+}
+
 type MaterializedDocument = Readonly<{
-    value: unknown;
+    value: RallarCrdtJsonValue;
     conflicts: readonly RallarCrdtConflict[];
     tombstoneCount: number;
     crdtState: RallarCrdtCrdtStateSnapshot;
     sequenceState?: RallarCrdtSequenceSnapshotState;
 }>;
+
+/** A register path's value; only several concurrent survivors of a multi-value register also report a conflict. */
+type MaterializedRegister =
+    | Readonly<{ hasValue: false; }>
+    | Readonly<{ hasValue: true; value: RallarCrdtJsonValue; conflict?: RallarCrdtConflict; }>;
 
 type WriteMeta = Readonly<{
     updateId: string;
@@ -172,7 +187,7 @@ type Model = {
 };
 
 export function createRallarCrdtDocument<
-    TValue = unknown,
+    TValue = RallarCrdtJsonValue,
     TPayload extends RallarCrdtOperationBatch = RallarCrdtOperationBatch,
 >(
     options: RallarCrdtDocumentOptions<TValue>
@@ -361,7 +376,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
     private readonly dependencyBlocked = new Map<string, RallarCrdtDependencyBlockedUpdate<RallarCrdtOperationBatch>>();
     private readonly snapshotSeenUpdateIds = new Set<string>();
 
-    private baseValue: unknown;
+    private baseValue: RallarCrdtJsonValue;
     private baseCrdtState: RallarCrdtCrdtStateSnapshot | undefined;
     private sequenceBaseState: RallarCrdtSequenceSnapshotState | undefined;
 
@@ -382,7 +397,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             ...options.validation
         };
         this.clock = createRallarCrdtLamportClock(this.replicaId);
-        this.baseValue = cloneJsonValue(options.initialValue ?? {});
+        this.baseValue = toRallarCrdtJsonValue(options.initialValue ?? {});
     }
 
     public read(): TValue {
@@ -404,7 +419,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
         if (!validation.valid) {
             return {
                 status: 'rejected',
-                updateId: readUpdateId(update),
+                updateId: decodeUpdateId(update),
                 appliedUpdateIds: [],
                 releasedUpdateIds: [],
                 missingDependencyIds: [],
@@ -477,7 +492,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
         };
     }
 
-    public applyLocal(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload> {
+    public createLocalUpdate(payload: TPayload): RallarCrdtUpdateEnvelope<TPayload> {
         const payloadValidation = validateRallarCrdtOperationBatch(
             payload,
             '$.payload',
@@ -487,9 +502,8 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             throw new Error(formatRallarCrdtValidation(payloadValidation));
         }
 
-        const lamport = this.clock.tick();
+        const clock = this.clock.computeNextTick();
         const parents = this.compactParentIds(payload);
-        const clock = this.clock.snapshot();
         const updateWithoutHash: RallarCrdtUpdateEnvelope<TPayload> = {
             protocolVersion: RALLAR_CRDT_PROTOCOL_VERSION,
             document: this.ref,
@@ -497,7 +511,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             replicaId: this.replicaId,
             actorId: this.actorId,
             sessionId: this.sessionId,
-            lamport,
+            lamport: clock.maxLamport,
             parents,
             schemaVersion: this.schemaVersion,
             operationVersion: this.operationVersion,
@@ -508,23 +522,24 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             },
             payload
         };
-        const update = {
+        return {
             ...updateWithoutHash,
             hash: hashRallarCrdtUpdateEnvelope(updateWithoutHash)
         };
+    }
 
-        const result = this.apply(update);
-        if (
-            result.status === 'rejected' ||
-            result.status === 'dependency-blocked'
-        ) {
+    public applyLocalUpdate(update: RallarCrdtUpdateEnvelope<TPayload>): void {
+        // Checked before applying, so a local update that lost a dependency since its build is never held as blocked.
+        const missingDependencyIds = this.findMissingDependencies(update);
+        if (missingDependencyIds.length > 0) {
             throw new Error(
-                result.error ??
-                    `Could not apply local CRDT update: ${result.status}.`
+                `Could not apply local CRDT update: it depends on unseen updates ${missingDependencyIds.join(', ')}.`
             );
         }
-
-        return update;
+        const result = this.apply(update);
+        if (result.status === 'rejected') {
+            throw new Error(result.error ?? 'Could not apply local CRDT update: rejected.');
+        }
     }
 
     public snapshot(reason?: string): RallarCrdtSnapshotEnvelope<TValue> {
@@ -581,7 +596,7 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
             );
         }
 
-        this.baseValue = cloneJsonValue(snapshot.value);
+        this.baseValue = toRallarCrdtJsonValue(snapshot.value);
         this.baseCrdtState = snapshot.metadata.crdtState;
         this.snapshotSeenUpdateIds.clear();
         for (const updateId of snapshot.includedUpdateIds) {
@@ -673,7 +688,12 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
     ): void {
         this.dependencyBlocked.delete(update.updateId);
         this.updates.set(update.updateId, update);
-        this.clock.observe(update.lamport);
+        if (update.replicaId === this.replicaId) {
+            this.clock.observeOwn(update.lamport);
+        }
+        else {
+            this.clock.observe(update.lamport);
+        }
     }
 
     private drainDependencyBlockedUpdates(): string[] {
@@ -845,10 +865,10 @@ class OperationBackedRallarCrdtDocument<TValue, TPayload extends RallarCrdtOpera
         for (const [pathKey, values] of sortedMapEntries(model.registers)) {
             const path = model.pathLookup.get(pathKey) ?? [];
             const materialized = materializeRegister(values, path, ancestors);
-            if (materialized.conflict) {
-                conflicts.push(materialized.conflict);
-            }
             if (materialized.hasValue) {
+                if (materialized.conflict) {
+                    conflicts.push(materialized.conflict);
+                }
                 value = setJsonValueAtPath(value, path, materialized.value);
             }
         }
@@ -1211,8 +1231,8 @@ function materializeMap(
         sets: Map<string, MapSet>;
         deletes: Set<string>;
     }>
-): Record<string, unknown> {
-    const value: Record<string, unknown> = {};
+): MutableJsonRecord {
+    const value: MutableJsonRecord = {};
 
     for (const [key, entry] of sortedMapEntries(map)) {
         const liveSets = Array.from(entry.sets.values())
@@ -1232,7 +1252,7 @@ function materializeSet(
         adds: Map<string, SetAdd>;
         removes: Set<string>;
     }>
-): unknown[] {
+): RallarCrdtJsonValue[] {
     return sortedMapEntries(set)
         .flatMap(([elementId, entry]) => {
             const liveAdds = Array.from(entry.adds.values())
@@ -1264,7 +1284,7 @@ function materializeSequence(
         deletes: Set<string>;
     }>
 ): Readonly<{
-    value: unknown[];
+    value: RallarCrdtJsonValue[];
     entries: readonly RallarCrdtSequenceSnapshotEntry[];
 }> {
     const entries = sortedMapEntries(sequence)
@@ -1332,7 +1352,7 @@ function materializeCounter(adds: readonly CounterAdd[]): number {
 
 function materializeNumber(
     writes: readonly NumberWrite[]
-): Readonly<{ hasValue: boolean; value?: number; }> {
+): Readonly<{ hasValue: false; }> | Readonly<{ hasValue: true; value: number; }> {
     if (writes.length === 0) {
         return { hasValue: false };
     }
@@ -1512,22 +1532,17 @@ function materializeRegister(
     writes: readonly RegisterWrite[],
     path: RallarCrdtPath,
     ancestors: (updateId: string) => ReadonlySet<string>
-): Readonly<{
-    hasValue: boolean;
-    value?: unknown;
-    conflict?: RallarCrdtConflict;
-}> {
-    if (writes.length === 0) {
+): MaterializedRegister {
+    const ordered = [...writes].sort(compareWrites);
+    const winner = ordered.at(-1);
+    if (winner === undefined) {
         return { hasValue: false };
     }
 
-    const ordered = [...writes].sort(compareWrites);
-    const effectivePolicy = ordered.at(-1)?.policy ?? 'lww';
-    if (effectivePolicy === 'lww') {
-        const winner = ordered[ordered.length - 1];
+    if (winner.policy === 'lww') {
         return {
             hasValue: true,
-            value: cloneJsonValue(winner?.value)
+            value: cloneJsonValue(winner.value)
         };
     }
 
@@ -1543,9 +1558,7 @@ function materializeRegister(
     if (survivors.length <= 1) {
         return {
             hasValue: true,
-            value: cloneJsonValue(
-                (survivors[0] ?? ordered[ordered.length - 1])?.value
-            )
+            value: cloneJsonValue((survivors[0] ?? winner).value)
         };
     }
 
@@ -1693,10 +1706,10 @@ function toPathKey(path: RallarCrdtPath): string {
 }
 
 function setJsonValueAtPath(
-    current: unknown,
+    current: RallarCrdtJsonValue,
     path: RallarCrdtPath,
-    value: unknown
-): unknown {
+    value: RallarCrdtJsonValue
+): RallarCrdtJsonValue {
     const next = cloneJsonValue(current);
 
     if (path.length === 0) {
@@ -1704,7 +1717,7 @@ function setJsonValueAtPath(
     }
 
     const root = isPlainRecord(next) ? next : {};
-    let cursor: Record<string, unknown> = root;
+    let cursor: MutableJsonRecord = root;
 
     for (let index = 0; index < path.length - 1; index += 1) {
         const segment = path[index] ?? '';
@@ -1713,7 +1726,7 @@ function setJsonValueAtPath(
             cursor = child;
         }
         else {
-            const created: Record<string, unknown> = {};
+            const created: MutableJsonRecord = {};
             cursor[segment] = created;
             cursor = created;
         }
@@ -1727,7 +1740,12 @@ function cloneJsonValue<T>(value: T): T {
     return JSON.parse(canonicalRallarCrdtJson(value)) as T;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
+/** A caller-typed value as the JSON it is stored as; a value that is not JSON throws, as canonical JSON does. */
+function toRallarCrdtJsonValue<TValue>(value: TValue): RallarCrdtJsonValue {
+    return JSON.parse(canonicalRallarCrdtJson(value)) as RallarCrdtJsonValue;
+}
+
+function isPlainRecord(value: RallarCrdtJsonValue | undefined): value is MutableJsonRecord {
     return (
         !!value &&
         typeof value === 'object' &&
@@ -1744,8 +1762,8 @@ function createRandomId(prefix: string): string {
         : `${prefix}-${Math.random().toString(36).slice(2)}`;
 }
 
-function readUpdateId(value: unknown): string {
+function decodeUpdateId(value: unknown): string {
     return value && typeof value === 'object' && 'updateId' in value
-        ? String((value as { updateId?: unknown; }).updateId ?? 'unknown')
+        ? String(value.updateId ?? 'unknown')
         : 'unknown';
 }

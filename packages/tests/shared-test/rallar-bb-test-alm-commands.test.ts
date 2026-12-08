@@ -944,13 +944,13 @@ describe('ALM browser adapter execution', () => {
             readSession: () => undefined,
             rallarRuntime: createAlmBrowserRuntimeFake(captures)
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'alm-configure',
             config: { defaults: { connection: 'aliceRtc' } }
         });
 
-        const sent = await runtime.execute({
+        const sent = await runtime.run({
             kind: 'messages.send',
             commandId: 'alm-send',
             carrier: 'ws',
@@ -958,7 +958,7 @@ describe('ALM browser adapter execution', () => {
             payload: { n: 1 },
             handleId: 'handle-1'
         });
-        const observed = await runtime.execute({
+        const observed = await runtime.run({
             kind: 'messages.observe',
             commandId: 'alm-observe',
             handleId: 'handle-1',
@@ -1015,7 +1015,7 @@ describe('ALM browser adapter execution', () => {
             }
         });
 
-        const observed = await runtime.execute({
+        const observed = await runtime.run({
             kind: 'messages.observe',
             commandId: 'alm-observe-server-refusal',
             handleId: 'handle-1',
@@ -1048,7 +1048,7 @@ describe('ALM browser adapter execution', () => {
             }
         });
 
-        const observed = await runtime.execute({
+        const observed = await runtime.run({
             kind: 'messages.observe',
             commandId: 'alm-observe-fenced-refusal',
             handleId: 'handle-1',
@@ -1076,7 +1076,7 @@ describe('ALM browser adapter execution', () => {
             }
         });
 
-        const observed = await runtime.execute({
+        const observed = await runtime.run({
             kind: 'messages.observe',
             commandId: 'alm-observe-hand-over',
             handleId: 'handle-1',
@@ -1108,7 +1108,7 @@ describe('ALM browser adapter execution', () => {
             }
         });
 
-        const result = await runtime.execute(replayCommand);
+        const result = await runtime.run(replayCommand);
 
         expect(result.ok, result.error?.message).toBe(true);
         expect(result.value).toEqual(replayed);
@@ -1122,7 +1122,7 @@ describe('ALM browser adapter execution', () => {
                 sendMessage: async () => ({ ...replayed, verdict: 'delivered' })
             }
         });
-        const refused = await refusing.execute({ ...replayCommand, commandId: 'alm-replay-unknown-verdict' });
+        const refused = await refusing.run({ ...replayCommand, commandId: 'alm-replay-unknown-verdict' });
         expect(refused.error).toMatchObject({
             code: 'RALLAR_BLACK_BOX_ALM_INVALID_RUNTIME_RESULT',
             message: 'The page runtime returned no usable messages.send replay result.verdict.'
@@ -1133,7 +1133,7 @@ describe('ALM browser adapter execution', () => {
         const captures = createAlmRuntimeCaptures();
         const runtime = createDefaultRallarBlackBoxBrowserTestRuntime({ readSession: () => undefined, rallarRuntime: createAlmBrowserRuntimeFake(captures) });
 
-        const result = await runtime.execute(RAW_CONTROL_COMMAND);
+        const result = await runtime.run(RAW_CONTROL_COMMAND);
 
         expect(result.ok, result.error?.message).toBe(true);
         expect(result.value).toEqual(CONTROL_SUBMISSION);
@@ -1159,7 +1159,7 @@ describe('ALM browser adapter execution', () => {
                 })
             }
         });
-        const unknownAck = await unadmitted.execute({ ...RAW_CONTROL_COMMAND, commandId: 'alm-raw-control-unknown-ack' });
+        const unknownAck = await unadmitted.run({ ...RAW_CONTROL_COMMAND, commandId: 'alm-raw-control-unknown-ack' });
         expect(unknownAck.value).toEqual({
             msgId: 'control-1',
             typeId: 'al.control.ack.v1',
@@ -1188,7 +1188,7 @@ describe('ALM browser adapter execution', () => {
                     ...createAlmBrowserRuntimeFake(createAlmRuntimeCaptures()),
                     submitControl: async () => submission as never
                 }
-            }).execute({ ...RAW_CONTROL_COMMAND, commandId: 'alm-raw-control-malformed-trace' });
+            }).run({ ...RAW_CONTROL_COMMAND, commandId: 'alm-raw-control-malformed-trace' });
             expect(malformed.error, label).toMatchObject({
                 code: 'RALLAR_BLACK_BOX_ALM_INVALID_RUNTIME_RESULT',
                 message: 'The page runtime returned no usable messages.control result.traceId.'
@@ -1202,7 +1202,7 @@ describe('ALM browser adapter execution', () => {
                 submitControl: async () => ({ ...CONTROL_SUBMISSION, verdict: 'delivered' })
             }
         });
-        const refused = await refusing.execute({ ...RAW_CONTROL_COMMAND, commandId: 'alm-raw-control-unknown-verdict' });
+        const refused = await refusing.run({ ...RAW_CONTROL_COMMAND, commandId: 'alm-raw-control-unknown-verdict' });
         expect(refused.error).toMatchObject({
             code: 'RALLAR_BLACK_BOX_ALM_INVALID_RUNTIME_RESULT',
             message: 'The page runtime returned no usable messages.control result.verdict.'
@@ -1220,7 +1220,7 @@ describe('ALM browser adapter execution', () => {
         };
         const send = { kind: 'messages.send', commandId: 'alm-send', carrier: 'ws', typeId: 'alm.test', payload: {} } as const;
 
-        const resolved = await runtime.execute({
+        const resolved = await runtime.run({
             kind: 'recipe.run',
             recipe: { schemaVersion: 1, recipeId: 'raw-control-answer', name: 'raw control answer', commands: [send, answer] }
         });
@@ -1235,7 +1235,7 @@ describe('ALM browser adapter execution', () => {
         const unresolved = await createDefaultRallarBlackBoxBrowserTestRuntime({
             readSession: () => undefined,
             rallarRuntime: createAlmBrowserRuntimeFake(createAlmRuntimeCaptures())
-        }).execute({ ...answer, commandId: 'alm-raw-control-unresolved' });
+        }).run({ ...answer, commandId: 'alm-raw-control-unresolved' });
         expect(unresolved.error).toMatchObject({
             code: 'RALLAR_BLACK_BOX_ALM_INVALID_COMMAND_INPUT',
             message: 'messages.control names resultCache.alm-send.value.msgId, which no earlier command of this recipe returned.'
@@ -1248,7 +1248,7 @@ describe('ALM browser adapter execution', () => {
         const answer = { ...RAW_CONTROL_COMMAND, logicalRecipientPeerId: 'session-{resultCache.alm-send.value.carrier}' };
         const send = { kind: 'messages.send', commandId: 'alm-send', carrier: 'ws', typeId: 'alm.test', payload: {} } as const;
 
-        const resolved = await runtime.execute({
+        const resolved = await runtime.run({
             kind: 'recipe.run',
             recipe: { schemaVersion: 1, recipeId: 'raw-control-recipient', name: 'raw control recipient', commands: [send, answer] }
         });
@@ -1260,7 +1260,7 @@ describe('ALM browser adapter execution', () => {
         const unresolved = await createDefaultRallarBlackBoxBrowserTestRuntime({
             readSession: () => undefined,
             rallarRuntime: createAlmBrowserRuntimeFake(missingCaptures)
-        }).execute({
+        }).run({
             ...RAW_CONTROL_COMMAND,
             commandId: 'alm-raw-control-missing-recipient',
             logicalRecipientPeerId: '{resultCache.alm-missing.value.senderId}'
@@ -1284,13 +1284,13 @@ describe('ALM browser adapter execution', () => {
                 }
             }
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'alm-configure-rejected',
             config: { defaults: { connection: 'aliceRtc' } }
         });
 
-        const sent = await runtime.execute({
+        const sent = await runtime.run({
             kind: 'messages.send',
             commandId: 'alm-send-rejected',
             carrier: 'ws',
@@ -1318,20 +1318,20 @@ describe('ALM browser adapter execution', () => {
             readSession: () => undefined,
             rallarRuntime: createAlmBrowserRuntimeFake(captures)
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'alm-configure-defaults',
             config: { defaults: { connection: 'aliceRtc' } }
         });
 
-        await runtime.execute({
+        await runtime.run({
             kind: 'messages.send',
             commandId: 'alm-send-defaults',
             carrier: 'rtc',
             typeId: 'alm.conformance',
             payload: { n: 2 }
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'messages.observe',
             commandId: 'alm-observe-defaults',
             handleId: 'alm-send-defaults',
@@ -1359,14 +1359,14 @@ describe('ALM browser adapter execution', () => {
             readSession: () => undefined,
             rallarRuntime: createAlmBrowserRuntimeFake(captures)
         });
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'alm-configure-received',
             config: { defaults: { connection: 'aliceRtc' } }
         });
         runtime.receiveRallarBrowserEvent(inboundMessageEvent('msg-1'));
 
-        const matched = await runtime.execute({
+        const matched = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-matched',
             typeId: 'alm.conformance',
@@ -1374,7 +1374,7 @@ describe('ALM browser adapter execution', () => {
             count: 1,
             windowMs: 40
         });
-        const short = await runtime.execute({
+        const short = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-short',
             typeId: 'alm.conformance',
@@ -1405,7 +1405,7 @@ describe('ALM browser adapter execution', () => {
         runtime.receiveRallarBrowserEvent(inboundMessageEvent('msg-other', 'alm.other', 'trace-other'));
         runtime.receiveRallarBrowserEvent(inboundMessageEvent('msg-2', 'alm.conformance', 'trace-second'));
 
-        const counted = await runtime.execute({
+        const counted = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-listed',
             connection: 'aliceRtc',
@@ -1449,7 +1449,7 @@ describe('ALM browser adapter execution', () => {
             });
         });
 
-        const ordered = await runtime.execute({
+        const ordered = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-ordered',
             connection: 'aliceRtc',
@@ -1474,7 +1474,7 @@ describe('ALM browser adapter execution', () => {
         const event = inboundMessageEvent('msg-1');
         runtime.receiveRallarBrowserEvent({ ...event, data: { ...event.data, payload: { seq: 1 } } });
 
-        const short = await runtime.execute({
+        const short = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-short-ordered',
             connection: 'aliceRtc',
@@ -1497,7 +1497,7 @@ describe('ALM browser adapter execution', () => {
         runtime.receiveRallarBrowserEvent(inboundMessageEvent('msg-1'));
 
         const startedAt = Date.now();
-        const stalled = await runtime.execute({
+        const stalled = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-stalled',
             connection: 'aliceRtc',
@@ -1532,7 +1532,7 @@ describe('ALM browser adapter execution', () => {
         })();
 
         const startedAt = Date.now();
-        const counted = await runtime.execute({
+        const counted = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-progressing',
             connection: 'aliceRtc',
@@ -1557,7 +1557,7 @@ describe('ALM browser adapter execution', () => {
         const others = sendOtherTypeMessages(runtime, 2_000);
 
         const startedAt = Date.now();
-        const stalled = await runtime.execute({
+        const stalled = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-stalled-among-others',
             connection: 'aliceRtc',
@@ -1588,7 +1588,7 @@ describe('ALM browser adapter execution', () => {
             }
         })();
 
-        const counted = await runtime.execute({
+        const counted = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-evicting',
             connection: 'aliceRtc',
@@ -1618,7 +1618,7 @@ describe('ALM browser adapter execution', () => {
         })();
 
         const startedAt = Date.now();
-        const stalled = await runtime.execute({
+        const stalled = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-copy-evicted',
             connection: 'aliceRtc',
@@ -1641,7 +1641,7 @@ describe('ALM browser adapter execution', () => {
         });
         runtime.receiveRallarBrowserEvent(inboundMessageEvent('msg-1', 'alm.conformance', 'trace:not-in-grammar'));
 
-        const counted = await runtime.execute({
+        const counted = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-untraced',
             connection: 'aliceRtc',
@@ -1665,7 +1665,7 @@ describe('ALM browser adapter execution', () => {
         });
 
         const startedAt = Date.now();
-        const pending = runtime.execute({
+        const pending = runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-cancelled',
             typeId: 'alm.conformance',
@@ -1673,7 +1673,7 @@ describe('ALM browser adapter execution', () => {
             windowMs: 60_000
         });
         await sleepMs(20);
-        await runtime.execute({
+        await runtime.run({
             kind: 'recipe.cancel',
             commandId: 'cancel-received',
             reason: 'operator requested stop'
@@ -1696,7 +1696,7 @@ describe('ALM browser adapter execution', () => {
         });
         runtime.receiveRallarBrowserEvent(inboundMessageEvent('msg-9'));
 
-        const violated = await runtime.execute({
+        const violated = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-absent',
             connection: 'aliceRtc',
@@ -1705,7 +1705,7 @@ describe('ALM browser adapter execution', () => {
             absent: true,
             windowMs: 20
         });
-        const clean = await runtime.execute({
+        const clean = await runtime.run({
             kind: 'messages.received',
             commandId: 'alm-received-absent-clean',
             connection: 'aliceRtc',
@@ -1728,7 +1728,7 @@ describe('ALM browser adapter execution', () => {
             rallarRuntime: createAlmBrowserRuntimeFake(captures)
         });
 
-        const injected = await runtime.execute({
+        const injected = await runtime.run({
             kind: 'fault.inject',
             commandId: 'alm-fault',
             faultId: 'drop-first-ack',
@@ -1737,12 +1737,12 @@ describe('ALM browser adapter execution', () => {
             action: 'drop',
             remaining: 1
         });
-        const counters = await runtime.execute({
+        const counters = await runtime.run({
             kind: 'storage.counters',
             commandId: 'alm-counters',
             reset: true
         });
-        const reload = await runtime.execute({
+        const reload = await runtime.run({
             kind: 'agent.reload',
             commandId: 'alm-reload',
             readyTimeoutMs: 30_000
@@ -1786,7 +1786,7 @@ describe('ALM browser adapter execution', () => {
             rallarRuntime: { ...createAlmBrowserRuntimeFake(captures), injectFault: async () => answer }
         });
 
-        const injected = await runtime.execute({
+        const injected = await runtime.run({
             kind: 'fault.inject',
             commandId: 'alm-fault',
             faultId: 'lose-some',
@@ -1815,8 +1815,8 @@ describe('ALM browser adapter execution', () => {
             }
         });
 
-        const replied = await runtime.execute({ kind: 'messages.awaitReply', commandId: 'alm-await-reply', handleId: 'handle-1', timeoutMs: 2_000 });
-        const timedOut = await runtime.execute({ kind: 'messages.awaitReply', commandId: 'alm-await-timeout', handleId: 'handle-2', timeoutMs: 2_000 });
+        const replied = await runtime.run({ kind: 'messages.awaitReply', commandId: 'alm-await-reply', handleId: 'handle-1', timeoutMs: 2_000 });
+        const timedOut = await runtime.run({ kind: 'messages.awaitReply', commandId: 'alm-await-timeout', handleId: 'handle-2', timeoutMs: 2_000 });
 
         expect(replied.ok, replied.error?.message).toBe(true);
         expect(replied.value).toEqual(REPLY_OUTCOME);
@@ -1843,7 +1843,7 @@ describe('ALM browser adapter execution', () => {
             rallarRuntime: { ...createAlmBrowserRuntimeFake(createAlmRuntimeCaptures()), awaitReply: async () => value }
         });
 
-        const result = await runtime.execute({ kind: 'messages.awaitReply', commandId: 'alm-await-malformed', handleId: 'handle-1', timeoutMs: 2_000 });
+        const result = await runtime.run({ kind: 'messages.awaitReply', commandId: 'alm-await-malformed', handleId: 'handle-1', timeoutMs: 2_000 });
 
         expect(result.ok).toBe(false);
         expect(result.error).toMatchObject({
@@ -1859,7 +1859,7 @@ describe('ALM browser adapter execution', () => {
             rallarRuntime: createAlmBrowserRuntimeFake(captures)
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'messages.reply',
             commandId: 'alm-reply',
             typeId: 'alm.conformance',
@@ -1883,12 +1883,12 @@ describe('ALM browser adapter execution', () => {
             rallarRuntime: createAlmBrowserRuntimeFake(captures)
         });
 
-        const receipts = await runtime.execute({
+        const receipts = await runtime.run({
             kind: 'messages.receipts',
             commandId: 'alm-receipts',
             handleId: 'handle-1'
         });
-        const cancelled = await runtime.execute({
+        const cancelled = await runtime.run({
             kind: 'messages.cancel',
             commandId: 'alm-cancel',
             handleId: 'handle-1'
@@ -1911,10 +1911,10 @@ describe('ALM browser adapter execution', () => {
             rallarRuntime: createAlmBrowserRuntimeFake(captures)
         });
 
-        const subscribed = await runtime.execute({ kind: 'messages.subscribe', commandId: 'subscribe-t1', subscriptionId: 't1' });
-        const read = await runtime.execute({ kind: 'messages.subscriptions', commandId: 'read-subscriptions' });
-        const unsubscribed = await runtime.execute({ kind: 'messages.unsubscribe', commandId: 'unsubscribe-t1', subscriptionId: 't1' });
-        const dropped = await runtime.execute({
+        const subscribed = await runtime.run({ kind: 'messages.subscribe', commandId: 'subscribe-t1', subscriptionId: 't1' });
+        const read = await runtime.run({ kind: 'messages.subscriptions', commandId: 'read-subscriptions' });
+        const unsubscribed = await runtime.run({ kind: 'messages.unsubscribe', commandId: 'unsubscribe-t1', subscriptionId: 't1' });
+        const dropped = await runtime.run({
             kind: 'fault.inject',
             commandId: 'drop-socket',
             faultId: 'drop-product-socket',
@@ -1964,7 +1964,7 @@ describe('ALM browser adapter execution', () => {
             rallarRuntime: { ...fake, subscribeTopic: async () => value, readTopicSubscriptions: async () => value }
         });
 
-        const result = await runtime.execute(
+        const result = await runtime.run(
             kind === 'messages.subscribe'
                 ? { kind, commandId: 'malformed-subscription', subscriptionId: 't1' }
                 : { kind: 'messages.subscriptions', commandId: 'malformed-subscription' }
@@ -1984,7 +1984,7 @@ describe('ALM browser adapter execution', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'storage.counters',
             commandId: 'alm-counters-malformed',
             reset: false
@@ -2023,7 +2023,7 @@ describe('ALM browser adapter execution', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'messages.observe',
             commandId: 'alm-observe-malformed-recipients',
             handleId: 'handle-1',
@@ -2051,7 +2051,7 @@ describe('ALM browser adapter execution', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'messages.send',
             commandId: 'alm-send-unusable-identity',
             connection: 'aliceRtc',
@@ -2078,7 +2078,7 @@ describe('ALM browser adapter execution', () => {
             rallarRuntime: { ...createAlmBrowserRuntimeFake(createAlmRuntimeCaptures()), reply: async () => value }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'messages.reply',
             commandId: 'alm-reply-unusable-identity',
             typeId: 'alm.conformance',
@@ -2104,7 +2104,7 @@ describe('ALM browser adapter execution', () => {
             }
         });
 
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'messages.send',
             commandId: 'alm-send-unknown-carrier',
             connection: 'aliceRtc',
@@ -2217,7 +2217,7 @@ describe('ALM browser adapter execution', () => {
                 }
             });
 
-            const result = await runtime.execute({
+            const result = await runtime.run({
                 kind: 'messages.receipts',
                 commandId: testCase.commandId,
                 handleId: 'h-1'

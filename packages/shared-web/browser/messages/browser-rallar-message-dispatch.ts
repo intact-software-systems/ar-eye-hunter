@@ -31,6 +31,9 @@ import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-ral
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
 import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
+import { isRallarServerWsRoomlessRoomTopicSend } from '@shared/api/ws-topic-policy/is-rallar-server-ws-roomless-room-topic-send.ts';
+import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import { resolveRallarServerWsTopicDeclaration } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-topic-declaration.ts';
 import type { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/browser-server-clock-session.ts';
@@ -389,12 +392,14 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * The advertised topic policy, asked in the WS server's own order: the topic, its declared payload limit, its
-     * fanout, then participation. A declared limit binds every leg; a topic the server does not carry declares none. A
-     * fanout is what the WS server does with its own copy, so it binds no leg on a topic the server does not carry;
-     * participation binds a granted topic id on every leg, carried or not. A topic is granted exactly when the policy
-     * declares it so; a granted delivery names its room, and the cached snapshot's publish refusal is advisory and
-     * spares either carrier; without one the server decides (D500).
+     * The advertised topic policy, asked in the WS server's own order: the topic, its payload limit, its fanout, then
+     * participation and scope. A topic's limit is its declared one, else the WS server's own on a topic the server
+     * carries; it binds every leg, and a topic the server does not carry has none. A fanout is what the WS server does
+     * with its own copy, so it binds no leg on a topic the server does not carry; participation binds a granted topic id
+     * on every leg, carried or not. A topic is granted exactly when the policy declares it so; a granted delivery names
+     * its room, and the cached snapshot's publish refusal is advisory and spares either carrier; without one the server
+     * decides (D500). Any other topic's declared `room` scope binds every leg: its send names a room `GroupRef`, as the
+     * server asks before its room authorizer.
      */
     private readPublicationRefusal(
         delivery: BrowserRallarMessageDispatch.Delivery
@@ -406,15 +411,22 @@ export class BrowserRallarMessageDispatch {
         if (!carried && delivery.carrier === 'ws') {
             return toUnsupported('The WS server carries no such topic.');
         }
-        if (isRallarServerWsOversizedPayload(policy.topics, message, Infinity)) {
-            return { kind: 'refused', reason: 'oversized', detail: 'The payload is over its topic\'s declared limit.' };
+        const declaration = resolveRallarServerWsTopicDeclaration(policy.topics, message);
+        const payloadLimitRefusal = resolvePayloadLimitRefusal(policy, declaration, message);
+        if (payloadLimitRefusal !== undefined) {
+            return payloadLimitRefusal;
         }
         // A connect that knows no server peer addresses no unicast to it.
         if (carried && isRallarServerWsRefusedLivePublication(policy, message, webSocketQueueBox.serverPeerId ?? '')) {
             return toUnsupported('A live publication never enters the outbox this topic is stored in.');
         }
         if (!isRallarServerWsGrantedTopic(policy.topics, topicId)) {
-            return access === 'granted' ? toUnsupported('The server does not declare this topic granted.') : undefined;
+            if (access === 'granted') {
+                return toUnsupported('The server does not declare this topic granted.');
+            }
+            return isRallarServerWsRoomlessRoomTopicSend(declaration, message)
+                ? { kind: 'refused', reason: 'unauthorized', detail: 'A room-scoped topic\'s send names a room.' }
+                : undefined;
         }
         const roomRef = readALTargetGroupRef(message);
         if (roomRef === undefined) {
@@ -424,6 +436,24 @@ export class BrowserRallarMessageDispatch {
             ? { kind: 'refused', reason: 'no-publish-grant', detail: 'The room grants this principal no publish.' }
             : undefined;
     }
+}
+
+/** An oversized payload's refusal names the limit it is over: its topic's declared one, else the WS server's own. */
+function resolvePayloadLimitRefusal(
+    policy: RallarServerWsTopicPolicy,
+    declaration: RallarServerWsTopicPolicy.Topic | undefined,
+    message: ALMessage
+): ALDeliveryAdmissionVerdict | undefined {
+    if (!isRallarServerWsOversizedPayload(policy, message)) {
+        return undefined;
+    }
+    return {
+        kind: 'refused',
+        reason: 'oversized',
+        detail: declaration?.maxPayloadBytes !== undefined
+            ? 'The payload is over its topic\'s declared limit.'
+            : 'The payload is over the WS server\'s own limit.'
+    };
 }
 
 function toUnsupported(detail: string): ALDeliveryAdmissionVerdict {

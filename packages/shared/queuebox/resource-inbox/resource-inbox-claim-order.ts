@@ -19,8 +19,21 @@ import { EntityStatus, type ResourceEntry } from '../ResourceEntry.ts';
  * does: an expired row is not pending work, so it never takes a live row's place on the page. Expired means what the
  * store's claim means by it, at the store's own clock: the injected clock in memory and in IndexedDB, the database's
  * `now()` in PostgreSQL. A `key` page returns expired rows, for the cleanup that pages by key.
+ *
+ * How many expired rows one read passes, in memory and in IndexedDB: at most `RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST`
+ * of one type and status. A `due` claim that has read past that many stops reading the type and status. It takes only
+ * rows due at or before the earliest row it stopped at, so no later row is taken in place of one still unread behind
+ * the bound, and it removes the expired rows it read, so the next claim reads on. A `due` page of NEW or RETRY rows
+ * that has read past that many stops and names the due instant of the row it stopped at
+ * (`ResourceInboxWorkPage.expiredBoundDueTs`): a page reads rows due or not and a claim only rows due by now, so the
+ * instant is when a claim first removes every row in the way. A row whose attempts are spent is read past by a claim
+ * on every store without a count and is not removed; a `due` page returns it. PostgreSQL leaves expired rows out
+ * inside its statements and deletes them on its own schedule: it has no such bound and names no instant.
  */
 export type ResourceInboxClaimOrder = 'creation' | 'due';
+
+/** The expired rows of one type and status a `due` claim or a `due` page reads past before it stops. */
+export const RESOURCE_INBOX_MAX_EXPIRED_ROWS_READ_PAST = 256;
 
 export function resolveResourceInboxClaimOrder(statusIds: ReadonlySet<EntityStatus>): ResourceInboxClaimOrder {
     return statusIds.has(EntityStatus.RETRY) ? 'due' : 'creation';
@@ -30,6 +43,24 @@ export function resolveResourceInboxClaimOrder(statusIds: ReadonlySet<EntityStat
 export function toResourceEntryDueInstant(entry: ResourceEntry): Temporal.Instant {
     return entry.dequeueAudit.nextTs ??
         Temporal.Instant.fromEpochMilliseconds(toCreatedAtEpochMs(entry.audit.createdTs));
+}
+
+const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
+const UNREADABLE_CREATION_DUE_EPOCH_NANOSECONDS = BigInt(Number.MIN_SAFE_INTEGER);
+
+/**
+ * `toResourceEntryDueInstant` in epoch nanoseconds, for an order kept in numbers as rows are written. The memory store
+ * holds whatever row it is given, so it holds an undated row whose creation time is not a time: no instant can be made
+ * of it, and it is placed before every other row rather than refused.
+ */
+export function toResourceEntryDueEpochNanoseconds(entry: ResourceEntry): bigint {
+    if (entry.dequeueAudit.nextTs !== undefined) {
+        return entry.dequeueAudit.nextTs.epochNanoseconds;
+    }
+    const createdAtMs = toCreatedAtEpochMs(entry.audit.createdTs);
+    return Number.isInteger(createdAtMs)
+        ? BigInt(createdAtMs) * NANOSECONDS_PER_MILLISECOND
+        : UNREADABLE_CREATION_DUE_EPOCH_NANOSECONDS;
 }
 
 /** Due order as the IndexedDB and memory stores keep it: by `toResourceEntryDueInstant`; 0 on a tie. */

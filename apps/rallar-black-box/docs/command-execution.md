@@ -33,8 +33,8 @@ Local UI actions follow this path:
 UI panel
   -> command builder or JSON parser
   -> runtime store
-  -> rallar-bb-test runtime.execute(...)
-  -> SPA command executor
+  -> rallar-bb-test runtime.run(...)
+  -> SPA command runner
   -> runtime result, events, stats, and failures
   -> React selectors and panels
 ```
@@ -108,7 +108,7 @@ REST client or runner
   -> WebSocket /control
   -> browser control client
   -> parse and validate command envelope
-  -> rallar-bb-test runtime.execute(...)
+  -> rallar-bb-test runtime.run(...)
   -> result envelope plus event, stats, and report envelopes
   -> control server run snapshot
 ```

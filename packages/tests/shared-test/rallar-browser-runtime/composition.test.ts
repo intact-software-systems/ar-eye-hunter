@@ -142,7 +142,7 @@ it('fresh authored reconnect overrides configured credentials and restores the s
     vi.stubGlobal('window', { __blackBoxRallar: fresh } satisfies BlackBoxRallarRuntimeInstallationTarget);
     const adapter = createDefaultRallarBlackBoxBrowserTestRuntime({ rallarRuntime: createSpaBrowserRallarRuntime() });
     try {
-        await adapter.execute({
+        await adapter.run({
             kind: 'configure',
             config: {
                 apiBaseUrl: 'https://api.example.test',
@@ -164,7 +164,7 @@ it('fresh authored reconnect overrides configured credentials and restores the s
         }
         const recipe = scenario.sender;
         const reconnect = recipe.commands[recipe.commands.findIndex((command) => command.kind === 'agent.reload') + 1];
-        const after = await adapter.execute(reconnect);
+        const after = await adapter.run(reconnect);
         expect(after.ok, JSON.stringify(after.error)).toBe(true);
         expect(after.value).toMatchObject({
             clientId: before.clientId,
@@ -174,7 +174,7 @@ it('fresh authored reconnect overrides configured credentials and restores the s
         expect(await fresh.health()).toMatchObject({ session: { clientId: before.clientId, sessionId: before.sessionId } });
     }
     finally {
-        await adapter.execute({ kind: 'close' });
+        await adapter.run({ kind: 'close' });
         localStorage.removeItem('auth.session');
     }
 });

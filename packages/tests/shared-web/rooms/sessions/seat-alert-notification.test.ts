@@ -20,3 +20,12 @@ it('distinguishes an expired notification from a newer offer for the same sessio
     expect(openedSeatOffer(new URL(notice.url), room)).toBe(4);
     expect(openedSeatOffer(new URL(notice.url), { ...room, groupId: 'sun' })).toBeNull();
 });
+
+it('opens a standby invitation without presenting a stale offer or treating the alert as consent to join', async () => {
+    const { openedSeatOffer } = await import('@shared-web/browser/rooms/sessions/seat-alert-notification.ts');
+    const room = { applicationId: 'club', workspaceId: 'north', groupId: 'sat' };
+    const notice = seatAlertNotification('https://club.example/', { type: 'rallar-standby-open', room, tag: 'a'.repeat(32) });
+    expect(notice.title).toBe('Standby is open');
+    expect(new URL(notice.url).hash).toContain('#rallar-session?');
+    expect(openedSeatOffer(new URL(notice.url), room)).toBeNull();
+});

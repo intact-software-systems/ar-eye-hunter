@@ -598,7 +598,7 @@ it('settles the scale recipe\'s audience wait on the page\'s own change event on
         .recipes[1].commands.find((command) => command.commandId === 'alm-scale-player-audience-ready')!;
 
     harness.emitChange({ snapshot: createGroupSnapshotFixture({ ...roomRef, sessionIds: cohort.slice(1) }) });
-    const waiting = runtime.execute(audienceWait);
+    const waiting = runtime.run(audienceWait);
     harness.emitChange({ snapshot: createGroupSnapshotFixture({ ...roomRef, sessionIds: cohort }) });
 
     expect(await waiting).toMatchObject({ status: 'ok', value: { matched: true } });

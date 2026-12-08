@@ -16,8 +16,8 @@ export class RetentionLiveRtcControlClient extends LiveRtcControlClient {
         this.releaseAfterCapture = releaseAfterCapture;
     }
 
-    override async executeResult(command: LiveRtcControlClient.ExecuteInput): Promise<LiveRtcControlClient.Result> {
-        const result = await super.executeResult(command);
+    override async runResult(command: LiveRtcControlClient.RunInput): Promise<LiveRtcControlClient.Result> {
+        const result = await super.runResult(command);
         if (!this.releaseAfterCapture || command.command.kind === 'agent.reload') {
             return result;
         }

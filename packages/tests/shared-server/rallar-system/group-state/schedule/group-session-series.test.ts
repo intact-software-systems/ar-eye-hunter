@@ -47,12 +47,12 @@ it('publishes real bookable rooms atomically through AppInbox and applies a prev
     try {
         const first = new Date(f.nowEpochMs + 7 * 86_400_000).toISOString().slice(0, 10);
         const end = new Date(f.nowEpochMs + 21 * 86_400_000).toISOString().slice(0, 10);
-        const publish = { action: 'publish', displayName: 'Club', capacity: 4, schedule: { ...schedule, firstDate: first, endDate: end } } as const;
+        const publish = { action: 'publish', displayName: 'Club', capacity: 4, liveStandby: true, schedule: { ...schedule, firstDate: first, endDate: end } } as const;
         expect((await send('create-series', publish)).right).toEqual({ revision: 1 });
         const dates = (await series.read(ref))!.occurrences;
         expect(dates).toHaveLength(3);
         for (const date of dates) expect((await f.repository.findGroup(date.roomRef))?.metadata.rallarSessionSchedule)
-            .toMatchObject({ startsAtEpochMs: date.startsAtEpochMs, guestBooking: true, seriesId: ref.groupId });
+            .toMatchObject({ startsAtEpochMs: date.startsAtEpochMs, guestBooking: true, liveStandby: true, seriesId: ref.groupId });
         const edit = { scope: 'date', ordinal: 2, schedule: null } as const;
         const preview = await series.preview(ref, actor, edit);
         expect(preview.changes).toMatchObject([{ ordinal: 2, outcome: 'cancel' }]);

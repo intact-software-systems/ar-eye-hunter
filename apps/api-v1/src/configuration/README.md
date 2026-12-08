@@ -121,6 +121,19 @@ The configuration reader recognizes only these operational overrides:
   room-scoped `participation: 'granted'` topic (D499): only principals holding a publication grant publish, only the
   live sessions of principals granted `subscribe` that subscribed to the topic receive, and an invalid entry rejects
   startup.
+- Room-scoped WS topics: `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`, overriding the top-level `roomScopedWsTopics` (empty by
+  default). Each entry is exactly `{ topicId, typeId?, fanout }`, decoded as a granted entry is. api-v1 installs each
+  with `scope: 'room'` and `participation: 'members'`: every member of the room publishes, and a send whose targets name
+  no room `GroupRef` is refused `unauthorized`. A topic id the granted list also names, or an invalid entry, rejects
+  startup.
+- WS capacity figures: `RALLAR_WS_CAPACITY_LIMITS_JSON`, overriding the top-level `wsCapacityLimits` (`{}` by
+  default). The override replaces the whole `wsCapacityLimits` value of the configuration source, and that value is
+  then merged over the defaults: a figure the source named and the override leaves out goes back to its default. The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact
+  keys at both levels, a rate always whole as `{ perSecond, burst }`. `decodeApiV1WsCapacityLimits` merges the figures
+  it names over `WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS`, the one home of the ruled figures, and judges the result
+  with `validateWsQueueBoxServerCapacityLimits`; an unknown key, a non-number, a half-given rate or a figure the limits
+  refuse rejects startup. The figures are not divided by `http.replicaCount`: the gates' state is in memory on the
+  server holding the socket, and a socket is on one server. Like every key here, a change needs a restart.
 - Black-box token issue: `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS`,
   `RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS`.
 

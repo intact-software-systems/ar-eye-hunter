@@ -111,6 +111,7 @@ export interface CreateGroupRequest extends MutationActorInput {
     /** Creates a scheduled room; lobby and reservation windows are server policy. */
     readonly scheduledStartAtEpochMs?: number;
     readonly guestBooking?: boolean;
+    readonly liveStandby?: boolean;
     readonly maxMembers?: number;
     readonly maxSpectators?: number;
     readonly maxSessionsPerMember?: number;

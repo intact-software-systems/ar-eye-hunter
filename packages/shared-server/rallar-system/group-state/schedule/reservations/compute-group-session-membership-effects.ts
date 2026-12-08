@@ -1,3 +1,4 @@
+import { allocateScheduledSeats } from './group-session-reservations.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { isGroupSpectator } from '@shared/api/group-spectating.ts';
 import type { Group } from '@shared/api/group-types.ts';
@@ -14,7 +15,6 @@ import { groupSessionIntentPrincipal } from '../../mutation/read/group-mutation-
 import { GROUP_SESSION_INTENTS_NAMESPACE, groupSessionIntentKey } from '../group-session-intent-storage.ts';
 import { withPendingTransfers, withScheduledDeviceConsents } from './group-session-reservation-storage.ts';
 import {
-    allocateScheduledSeats,
     replaceSessionWaitlist,
     transferableSessionPrincipals
 } from './group-session-waitlist.ts';
@@ -72,6 +72,7 @@ export function computeGroupSessionMembershipEffects(
             reservations: replaceSessionWaitlist(next, eligible),
             schedule,
             maxPlayers: group.maxMembers,
+            lobbyPolicy: lobby?.policy,
             allocationRevision: group.snapshotVersion,
             cutoffEpochMs: lobby?.registration.atEpochMs ?? undefined,
             activePlayerPrincipalIds: activePlayers,

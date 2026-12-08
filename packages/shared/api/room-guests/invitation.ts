@@ -69,6 +69,8 @@ export interface RoomGuestLease {
     readonly temporaryManager?: true;
     /** The court admission binds this seat to its own secret-derived transport session. */
     readonly courtSessionId?: string;
+    /** The booked seat accepts only the credential derived for this room. */
+    readonly bookingSessionId?: string;
     readonly displayName?: string;
     readonly admittedAtEpochMs: number;
     readonly expiresAtEpochMs: number;
@@ -89,7 +91,9 @@ export function hasValidRoomGuestLease(member: object): boolean {
         (!('displayName' in value) || isRoomGuestDisplayName(value.displayName)) &&
         (!('courtSessionId' in value) || ((member.role === 'member' || member.role === 'owner') && typeof value.courtSessionId === 'string' &&
             /^guest-session-[0-9a-f]{64}$/u.test(value.courtSessionId))) &&
-        Object.keys(value).every(key => ['courtSessionId', 'temporaryManager', 'admittedAtEpochMs', 'expiresAtEpochMs', 'displayName'].includes(key));
+        (!('bookingSessionId' in value) || (member.role === 'member' && !('courtSessionId' in value) &&
+            typeof value.bookingSessionId === 'string' && /^guest-session-[0-9a-f]{64}$/u.test(value.bookingSessionId))) &&
+        Object.keys(value).every(key => ['courtSessionId', 'bookingSessionId', 'temporaryManager', 'admittedAtEpochMs', 'expiresAtEpochMs', 'displayName'].includes(key));
 }
 
 /** Admission to one room, redeemable without issuing a registered-account session. */

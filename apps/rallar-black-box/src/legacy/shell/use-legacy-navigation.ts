@@ -28,9 +28,9 @@ export function useLegacyNavigation() {
             return;
         }
 
-        const handlePopState = (): void => setNavigation(readInitialAppNavigation());
-        window.addEventListener('popstate', handlePopState);
-        return () => window.removeEventListener('popstate', handlePopState);
+        const onPopState = (): void => setNavigation(readInitialAppNavigation());
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
     }, []);
 
     const selectNavigation = (nextNavigation: AppNavigationState): void => {

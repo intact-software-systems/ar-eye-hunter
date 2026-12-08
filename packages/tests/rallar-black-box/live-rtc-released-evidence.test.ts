@@ -37,7 +37,7 @@ async function releasedFixture(failed: boolean) {
     const storage = join(repoRoot, 'tmp/perf/rtc-b06-recorder', baselineId, 'retention-100/retained-1/runs', runId);
     await mkdir(storage, { recursive: true });
     const runtime = createDefaultRallarBlackBoxTestRuntime();
-    const fullResult = await runtime.execute({ kind: 'loop', commandId: 'root', count: 2, commands: [{ kind: 'health', commandId: 'child' }] }, {
+    const fullResult = await runtime.run({ kind: 'loop', commandId: 'root', count: 2, commands: [{ kind: 'health', commandId: 'child' }] }, {
         runId,
         agentId
     });

@@ -1,7 +1,7 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type {
-    WsQueueBoxServerCapacityIdLengthRefusal,
-    WsQueueBoxServerCapacityKeyField
+    WsQueueBoxServerCapacityKeyField,
+    WsQueueBoxServerCapacityRefusal
 } from './ws-queue-box-server-capacity-limits.ts';
 
 /**
@@ -14,13 +14,11 @@ import type {
 export function validateWsQueueBoxServerMessageKeys(
     message: ALMessage,
     maxCharacters: number
-): readonly WsQueueBoxServerCapacityIdLengthRefusal[] {
+): readonly WsQueueBoxServerCapacityRefusal[] {
     return toWsQueueBoxServerMessageKeys(message).flatMap(([field, key]) =>
         key === undefined || key.length <= maxCharacters ? [] : [{
             code: 'capacity' as const,
             limit: 'id-length' as const,
-            field,
-            maxCharacters,
             message: `The ${field} is ${key.length} characters, over the limit of ${maxCharacters}.`
         }]
     );

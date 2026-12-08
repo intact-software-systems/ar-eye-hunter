@@ -9,7 +9,7 @@ import {
 } from './compute-ws-queue-box-server-send-admission.ts';
 import {
     createWsQueueBoxServerRateLimiter,
-    toWsQueueBoxServerHorizonRefusal,
+    WS_QUEUE_BOX_SERVER_HORIZON_REFUSAL,
     type WsQueueBoxServerCapacityRefusal,
     type WsQueueBoxServerSenderCapacityLimits
 } from './ws-queue-box-server-capacity-limits.ts';
@@ -76,7 +76,7 @@ export function admitWsQueueBoxServerSend(
         trackKey: undefined
     });
     if (charged.left !== undefined) {
-        return Either.ofLeft(toLedgerRefusal(charged.left, input));
+        return Either.ofLeft(toLedgerRefusal(charged.left));
     }
     // The compute read both buckets at this instant in this turn, with no `await` since, so both spends succeed.
     state.sendRate.allowAt(nowEpochMs);
@@ -88,10 +88,7 @@ export function admitWsQueueBoxServerSend(
 }
 
 /** The ledger holds no track and its age equals the data horizon, so only its count and bytes can refuse here. */
-function toLedgerRefusal(
-    refusal: ALVolatileSessionBudget.Refusal,
-    input: WsQueueBoxServerSendAdmitInput
-): WsQueueBoxServerCapacityRefusal {
+function toLedgerRefusal(refusal: ALVolatileSessionBudget.Refusal): WsQueueBoxServerCapacityRefusal {
     const { usage, limits } = refusal;
     switch (refusal.limit) {
         case 'admissions':
@@ -110,6 +107,6 @@ function toLedgerRefusal(
         case 'tracks':
             return { code: 'capacity', limit: 'tracks', message: `The sender holds ${usage.tracks} ordering tracks.` };
         case 'age':
-            return toWsQueueBoxServerHorizonRefusal(input.nowEpochMs + limits.maxAgeMs);
+            return WS_QUEUE_BOX_SERVER_HORIZON_REFUSAL;
     }
 }

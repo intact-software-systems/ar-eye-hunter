@@ -215,7 +215,7 @@ describe('shared rallar black-box control client', () => {
             expect(toSentEnvelopes(socket).find((message) => message.kind === 'register')).toMatchObject({
                 identity: { capabilities: { rtcCapture: { configurationVersion: 1, modes: ['off', 'signaling', 'native'] } } }
             });
-            await runtime.execute({ kind: 'configure', config: { control: { providerMode: 'simulated' } } });
+            await runtime.run({ kind: 'configure', config: { control: { providerMode: 'simulated' } } });
             await vi.advanceTimersByTimeAsync(60_000);
             expect(toSentEnvelopes(socket).filter((message) => message.kind === 'heartbeat').at(-1)).toMatchObject({
                 identity: { providerMode: 'simulated', capabilities: { rtcCapture: { configurationVersion: 1, modes: ['off', 'signaling', 'native'] } } }
@@ -336,7 +336,7 @@ describe('shared rallar black-box control client', () => {
         try {
             expect(await agent.start()).toMatchObject({ right: 'connecting' });
             socket.open();
-            await runtime.execute({ kind: 'configure', config: { control: { providerMode: 'browser-rallar' }, rallar: { crdt: true } } });
+            await runtime.run({ kind: 'configure', config: { control: { providerMode: 'browser-rallar' }, rallar: { crdt: true } } });
             await vi.advanceTimersByTimeAsync(60_000);
             const envelopes = toSentEnvelopes(socket).filter((message) => message.kind === 'register' || message.kind === 'heartbeat');
             expect(envelopes.length).toBeGreaterThan(1);
@@ -403,7 +403,7 @@ describe('shared rallar black-box control client', () => {
         const runtime = kind === 'simulated' ? createDefaultRallarBlackBoxTestRuntime() : createDefaultRallarBlackBoxBrowserTestRuntime({
             ...(kind === 'unverified custom' ? { rallarRuntime: custom } : {})
         });
-        await runtime.execute({ kind: 'configure', config: { control: { providerMode: 'browser-rallar' }, rallar: { crdt: true } } });
+        await runtime.run({ kind: 'configure', config: { control: { providerMode: 'browser-rallar' }, rallar: { crdt: true } } });
         const socket = new FakeControlSocket();
         const client = new RallarBlackBoxControlClient(toClientOptions(runtime, () => socket));
         try {
@@ -727,7 +727,7 @@ describe('shared rallar black-box control client', () => {
     it('names the agent identity from the configured actor, session and scope, reading no key a configuration never writes', async () => {
         const socket = new FakeControlSocket();
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-identity-agent',
             config: {
@@ -786,7 +786,7 @@ describe('shared rallar black-box control client', () => {
     it('reports CRDT runtime capability in register identity when configured for browser Rallar', async () => {
         const socket = new FakeControlSocket();
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-crdt-agent',
             config: {
@@ -1109,7 +1109,7 @@ describe('shared rallar black-box control client', () => {
         const sockets: FakeControlSocket[] = [];
         const releases: ((label: string) => void)[] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: (command) =>
+            commandRunner: (command) =>
                 command.kind === 'health'
                     ? new Promise((resolve) => {
                         releases.push((label) => resolve({ status: 'ok', value: { label } }));
@@ -1248,7 +1248,7 @@ describe('shared rallar black-box control client', () => {
 
             expect(toEventEnvelopes(socket, 'stats')).toHaveLength(1);
 
-            await runtime.execute({
+            await runtime.run({
                 ...toConfigureCommand(),
                 commandId: 'configure-local-1'
             });
@@ -1364,7 +1364,7 @@ describe('shared rallar black-box control client', () => {
             });
             socket.open();
 
-            await runtime.execute({
+            await runtime.run({
                 kind: 'configure',
                 commandId: 'configure-secret-1',
                 config: {
@@ -1480,7 +1480,7 @@ describe('shared rallar black-box control client', () => {
         const client = new RallarBlackBoxControlClient({ ...toClientOptions(runtime, () => socket), statsIntervalMs: 0 });
 
         try {
-            await runtime.execute({
+            await runtime.run({
                 kind: 'loop',
                 commandId: 'loop-1',
                 count: 1,
@@ -1501,7 +1501,7 @@ describe('shared rallar black-box control client', () => {
         vi.useFakeTimers();
         const socket = new FakeControlSocket();
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        await runtime.execute({
+        await runtime.run({
             kind: 'configure',
             commandId: 'configure-fleet',
             config: {

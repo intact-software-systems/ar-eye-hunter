@@ -26,7 +26,7 @@ describe('explicit browser recipe format', () => {
             messages: [`${kind}.recipe.schemaVersion must be 1.`]
         });
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const result = await runtime.execute(command);
+        const result = await runtime.run(command);
         expect.soft(result.ok).toBe(false);
         expect.soft(result.error?.message).toContain('schemaVersion must be 1');
         expect(runtime.state().loadedRecipe).toBeUndefined();
@@ -43,7 +43,7 @@ describe('explicit browser recipe format', () => {
             const command = { kind, recipe };
             expect.soft(validateRallarBlackBoxTestCommand(command).ok).toBe(false);
             const runtime = createDefaultRallarBlackBoxTestRuntime();
-            const result = await runtime.execute(command);
+            const result = await runtime.run(command);
             expect.soft(result.ok).toBe(false);
             expect.soft(result.error?.message).toContain('schemaVersion must be 1');
             expect.soft(runtime.state().loadedRecipe).toBeUndefined();
@@ -102,12 +102,12 @@ describe('recipe field admission', () => {
             }
             const effects: string[] = [];
             const runtime = createDefaultRallarBlackBoxTestRuntime({
-                commandExecutor: async (child) => {
+                commandRunner: async (child) => {
                     effects.push(child.kind);
                     return undefined;
                 }
             });
-            const result = await runtime.execute(command);
+            const result = await runtime.run(command);
             expect.soft(result.status).toBe('failed');
             for (const field of ['name', 'description', 'continueOnFailure', 'metadata']) {
                 expect.soft(result.error?.message).toContain(`.${field} must be`);
@@ -147,7 +147,7 @@ describe('recipe field admission', () => {
         }
         const effects: RallarBlackBoxTestRtcSendCommand['send'][] = [];
         const runtime = createDefaultRallarBlackBoxTestRuntime({
-            commandExecutor: async (command) => {
+            commandRunner: async (command) => {
                 if (command.kind !== 'rtc.send') {
                     return undefined;
                 }
@@ -155,7 +155,7 @@ describe('recipe field admission', () => {
                 return { status: command.send === 'fail' ? 'failed' : 'ok' };
             }
         });
-        const result = await runtime.execute(parsed.envelope.command);
+        const result = await runtime.run(parsed.envelope.command);
         expect(result.status).toBe(continueOnFailure ? 'ok' : 'failed');
         expect(effects).toEqual(continueOnFailure ? ['fail', payload] : ['fail']);
     });

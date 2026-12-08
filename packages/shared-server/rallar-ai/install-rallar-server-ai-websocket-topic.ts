@@ -2,13 +2,15 @@ import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-co
 import { newALReplyMessage } from '@shared/al-contracts/reply/new-al-reply-message.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import type {
+    RallarServerWsFanout,
+    RallarServerWsTopicScope
+} from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import { assertRallarAiAuthorized, type RallarAiAuthorize } from '@shared/rallar-ai/mod.ts';
 import type { JsonWireValue } from '../rallar-system/protocol/json-wire-identity.ts';
 import type {
     RallarServerWsPublishInputDto,
-    RallarServerWsPublishResult,
-    RallarServerWsTopicScope
+    RallarServerWsPublishResult
 } from '../rallar-system/websocket/router/rallar-server-ws-router-contracts.ts';
 import { isRallarServerAiJsonRequest, type RallarServerAiJsonRequest } from './decode-rallar-server-ai-json-request.ts';
 import type { RallarServerAi } from './rallar-server-ai-contracts.ts';
@@ -17,7 +19,7 @@ export interface RallarServerAiWebSocketPort {
     defineTopic(definition: RallarServerAiWebSocketTopicDefinition): void;
     on(
         selector: RallarServerAiWebSocketSelector,
-        handler: RallarServerAiWebSocketHandler
+        listener: RallarServerAiWebSocketListener
     ): () => boolean;
     publish(
         input: RallarServerWsPublishInputDto
@@ -41,7 +43,7 @@ export interface RallarServerAiWebSocketMessageContext {
     readonly authenticatedScope: StateScope | undefined;
 }
 
-export type RallarServerAiWebSocketHandler = (
+export type RallarServerAiWebSocketListener = (
     message: RallarServerAiWebSocketMessage,
     context: RallarServerAiWebSocketMessageContext
 ) => void | Promise<void>;
@@ -54,10 +56,10 @@ export interface RallarServerAiWebSocketTopicDefinition {
     readonly fanout: RallarServerWsFanout;
     readonly maxPayloadBytes: number;
     readonly validate: (value: JsonWireValue) => boolean;
-    readonly authorize: RallarServerAiWebSocketHandlerAuthorization;
+    readonly authorize: RallarServerAiWebSocketListenerAuthorization;
 }
 
-export type RallarServerAiWebSocketHandlerAuthorization = (
+export type RallarServerAiWebSocketListenerAuthorization = (
     message: RallarServerAiWebSocketMessage,
     context: RallarServerAiWebSocketMessageContext
 ) => boolean | Promise<boolean>;

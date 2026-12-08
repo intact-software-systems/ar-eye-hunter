@@ -27,7 +27,7 @@ import {
     readFullStackConfig
 } from '../full-stack-helpers.ts';
 import { RESTORED_SESSION_LIFETIME_MS } from '../restored-session-lifetime-ms.ts';
-import { executeOk } from './distributed-control.ts';
+import { runOk } from './distributed-control.ts';
 
 type ProviderUnderTest = 'simulated' | 'browser-rallar';
 
@@ -326,17 +326,17 @@ export async function openScriptedControlAgent(
 
         function cleanup() {
             clearTimeout(timeout);
-            socket.removeEventListener('open', handleOpen);
-            socket.removeEventListener('error', handleError);
+            socket.removeEventListener('open', onOpen);
+            socket.removeEventListener('error', onError);
         }
 
-        function handleOpen() {
+        function onOpen() {
             socket.send(JSON.stringify(toScriptedRegistration(input, Date.now())));
             cleanup();
             resolve();
         }
 
-        function handleError() {
+        function onError() {
             cleanup();
             reject(new Error(`Scripted control agent ${input.agentId} WebSocket failed.`));
         }
@@ -346,8 +346,8 @@ export async function openScriptedControlAgent(
             socket.close();
             reject(new Error(`Scripted control agent ${input.agentId} did not open.`));
         }, SCRIPTED_CONTROL_AGENT_OPEN_TIMEOUT_MS);
-        socket.addEventListener('open', handleOpen);
-        socket.addEventListener('error', handleError);
+        socket.addEventListener('open', onOpen);
+        socket.addEventListener('error', onError);
     });
     return socket;
 }
@@ -390,7 +390,7 @@ export function scriptedControlResult(
 async function configureAgentForDistributedGroup(input: ConfigureAgentForDistributedGroupInput): Promise<void> {
     const { request, runId, agent, provider, group, suffix } = input;
 
-    await executeOk({
+    await runOk({
         request,
         runId,
         agentId: agent.agentId,
@@ -469,7 +469,7 @@ export async function setupGroupMembership(
             },
             timeoutMs: DISTRIBUTED_GROUP_REQUEST_TIMEOUT_MS
         };
-        const joinResult = await executeOk({
+        const joinResult = await runOk({
             request,
             runId,
             agentId: member.agentId,
@@ -543,7 +543,7 @@ async function createDistributedGroup(
     input: SetupGroupMembershipInput
 ): Promise<void> {
     const command = toGroupCreationCommand(input);
-    const createResult = await executeOk({
+    const createResult = await runOk({
         request,
         runId,
         agentId: input.owner.agentId,

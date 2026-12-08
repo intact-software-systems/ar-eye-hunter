@@ -3,7 +3,8 @@ import { isALControlTypeId } from '../../al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import { type ALControlAcceptance, type ALNackPayload } from '../../al-contracts/al-control.ts';
 import { decodeALMessageValue, type ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
-import { type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import { type ALMessageDropReasonCode, type ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import { toALOrderingTrackKey, type ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
 import type { StateScope } from '../../api/state-types.ts';
 import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-types.ts';
 import type { ResourceEntry } from '../../queuebox/ResourceEntry.ts';
@@ -95,7 +96,12 @@ export namespace ALInboundMessageRuntime {
         | { readonly kind: 'admitted' | 'resync-required' | 'disposed' | 'pending-admission'; }
         /** `own-echo`: at a WS client, its own message the server echoed back, which it never plans. */
         | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause | 'own-echo'; }
-        | { readonly kind: 'not-admitted'; readonly reason: string; }
+        | {
+            readonly kind: 'not-admitted';
+            readonly reason: string;
+            /** The plan's drop code; absent for a refusal before any plan (expiry, storage, a terminated retention). */
+            readonly dropReasonCode?: ALMessageDropReasonCode;
+        }
         | { readonly kind: 'control'; readonly handled: boolean; };
 
     /** What ingress decided; a control its store could not persist is answered as an unhandled control. */
@@ -372,6 +378,15 @@ export class ALInboundMessageRuntime {
         this.recordVolatileBudget(lane, msg, retained);
         this.recordAdmissionOutcome(msg, source, Either.ofRight(retained));
         return retained;
+    }
+
+    /** The live position on `msg`'s ordering track of the lane that admits it; undefined for a message on no track. */
+    async readOrderingSnapshot(msg: ALMessage): Promise<ALOrderingTrackSnapshot | undefined> {
+        const trackKey = toALOrderingTrackKey(msg);
+        if (this.disposed || trackKey === undefined) {
+            return undefined;
+        }
+        return await this.resolveDataLane(msg).readOrderingSnapshot(trackKey, this.dependencies.clock.nowMs());
     }
 
     async writeRetainedDeliveriesDueNow(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {

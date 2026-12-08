@@ -1,5 +1,6 @@
 import '../../setup-browser-indexeddb.ts';
 
+import { AL_ORDERING_REPORT_WAIT_MS } from '@shared/alm/outbound/admission/sequencing/al-outbound-room-sent-floor.ts';
 import { describe, expect, it, vi } from 'vitest';
 
 import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
@@ -271,9 +272,14 @@ function toNotYetInSyncExhausted(handle: RallarMessageHandle): ALDeliverySettlem
     };
 }
 
-/** The handle once its first leg is admitted on some carrier. */
+/**
+ * The handle once its first leg is admitted on some carrier. An RTC leg behind a WS sequence whose ordering report
+ * never lands here waits out the report bound first.
+ */
 async function waitForLeg(handle: RallarMessageHandle): Promise<void> {
-    await vi.waitFor(() => expect(handle.lifecycle().state).not.toBe('submitted'));
+    await vi.waitFor(() => expect(handle.lifecycle().state).not.toBe('submitted'), {
+        timeout: AL_ORDERING_REPORT_WAIT_MS + 2_000
+    });
 }
 
 /** The WS pair's admitted sequences of the track, in commit order, with their entry. */

@@ -19,20 +19,20 @@ describe.each([
         throw new Error(`Lifecycle mutation route is absent: ${enqueueMarker}`);
     }
     const source = readFileSync(item.sourcePath, 'utf8');
-    const live = readFlexibleAnchor(source, `this.handlers.${enqueueMarker}(input)`);
+    const live = readFlexibleAnchor(source, `this.dependencies.${enqueueMarker}(input)`);
     const routeKey = `${item.transport}:${item.entrypoint}:${item.type}`;
 
     it.each(
         [
-            ['async arrow invocation', '(async () => await this.handlers.HANDOFF(input))()', true],
-            ['synchronous function invocation', '(function (handlers) { return handlers.HANDOFF(input); })(this.handlers)', true],
-            ['stored then invoked async closure', '(() => { const later = async () => await this.handlers.HANDOFF(input); return later(); })()', true],
+            ['async arrow invocation', '(async () => await this.dependencies.HANDOFF(input))()', true],
+            ['synchronous function invocation', '(function (dependencies) { return dependencies.HANDOFF(input); })(this.dependencies)', true],
+            ['stored then invoked async closure', '(() => { const later = async () => await this.dependencies.HANDOFF(input); return later(); })()', true],
             [
                 'stored async closure',
-                '(() => { const stored = async () => await this.handlers.HANDOFF(input); void stored; return Promise.resolve(); })()',
+                '(() => { const stored = async () => await this.dependencies.HANDOFF(input); void stored; return Promise.resolve(); })()',
                 false
             ],
-            ['uncalled function expression', '(function (handlers) { return handlers.HANDOFF(input); })', false]
+            ['uncalled function expression', '(function (dependencies) { return dependencies.HANDOFF(input); })', false]
         ] as const
     )('%s preserves executed handoff reachability', (_name, expression, connected) => {
         const replacement = expression.replaceAll('HANDOFF', enqueueMarker);

@@ -1,3 +1,4 @@
+import { decodeStandbyCommitment, STANDBY_COMMITMENTS_NAMESPACE } from '../schedule/standby/standby-commitments.ts';
 import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-directory-types.ts';
 import { projectGroupLobbyOccupancy } from '../directory/compute-group-directory-page.ts';
 import { GROUP_LOBBIES_NAMESPACE, GROUP_LOBBY_COMMITMENTS_NAMESPACE, lobbyCommitmentKey, decodeStoredLobby, decodeStoredCommitment } from '../lobby/group-lobby-storage.ts';
@@ -386,6 +387,16 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
     async findGroupLobbyEntry(ref: GroupRef) {
         const stored = await this.getJsonEntryValue(GROUP_LOBBIES_NAMESPACE, groupStateGroupStorageKey(ref));
         return stored ? decodeStoredLobby(stored, ref) : undefined;
+    }
+
+    async readStandbySlots(scope: GroupScope, principals: readonly string[]) {
+        const players = [...new Set(principals)];
+        const rows = await this.listJsonEntryValuesByKeys(STANDBY_COMMITMENTS_NAMESPACE, players.map(id => lobbyCommitmentKey(scope, id)));
+        const byId = new Map(rows.map(row => {
+            const stored = decodeStandbyCommitment(row, scope);
+            return [stored.value.principalId, stored] as const;
+        }));
+        return players.map(principalId => ({ principalId, stored: byId.get(principalId) ?? null }));
     }
 
     async findLobbyCommitmentEntry(scope: GroupScope, principalId: string) {

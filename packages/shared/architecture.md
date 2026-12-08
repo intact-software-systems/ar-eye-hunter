@@ -23,6 +23,10 @@ without pulling in DOM, HTTP-server, Postgres, or app-specific runtime wiring.
 - `queuebox/`, `services/`, `repository/`, `persistence/`, and `resilience/`
   provide runtime-neutral persistence, queue, retry, clock, and utility
   contracts used by browser and server packages.
+- `ordered-tree/` owns the immutable ordered tree (`immutable-ordered-tree.ts`):
+  a balanced tree over any item type in an order its caller supplies, whose
+  update answers a new root and leaves every earlier root reading the tree as
+  it was. The memory queue's work index keeps its key order and due order in it.
 - `random/` owns the seeded generator (`createSeededRandom`) and the shuffle
   over a generator (`computeShuffledOrder`): one seed gives one sequence on
   every machine. The black-box runner's scenario workload, the ALM conformance

@@ -5,9 +5,14 @@ import type {
     RallarCrdtTransportSendInput,
     RallarCrdtTransportSendResult
 } from '@shared-web/browser/crdt/browser-crdt-transport.ts';
-import type { RallarCrdtOpenScope } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import type {
+    RallarCrdtFacadeOptions,
+    RallarCrdtOpenScope,
+    RallarCrdtUpdateRefusal
+} from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
 import { createRallarCrdtFacade } from '@shared-web/browser/rallar-crdt.ts';
 import { createRallarDataFacade, type RallarDataScope } from '@shared-web/browser/rallar-data.ts';
+import { RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import {
     RALLAR_CRDT_APPEND_RESPONSE_TYPE_ID,
@@ -21,8 +26,10 @@ import {
     type RallarCrdtCatchUpResponseEnvelope,
     type RallarCrdtDocumentTypePolicy,
     type RallarCrdtEncryptionKeyring,
+    type RallarCrdtOperationBatch,
     type RallarCrdtUpdateEnvelope
 } from '@shared/crdt/mod.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 import { expect } from 'vitest';
 
 interface TransportDocumentOptions {
@@ -65,7 +72,7 @@ interface FakeCrdtTransportListener {
     handler(message: RallarCrdtTransportMessage<object>): void | Promise<void>;
 }
 
-interface CrdtTestDocument {
+export interface CrdtTestDocument {
     readonly [key: string]: string | number | boolean | null | object | undefined;
 }
 
@@ -76,6 +83,12 @@ const roomRef = {
 };
 
 const resolveTestDataScopeKey = (scope: RallarDataScope): string => String(scope);
+
+/** A page that has read no topic policy: its CRDT documents measure each edit against the default message limit. */
+export const UNCONNECTED_PAGE_LIMITS: Pick<RallarCrdtFacadeOptions, 'readWsTopicPolicy' | 'readMessageMaxPayloadBytes'> = {
+    readWsTopicPolicy: () => undefined,
+    readMessageMaxPayloadBytes: () => RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES
+};
 
 export class FakeBroadcastChannel {
     private static readonly channels = new Map<string, Set<FakeBroadcastChannel>>();
@@ -119,6 +132,28 @@ export class FakeBroadcastChannel {
     }
 }
 
+/** A WS lane that answers every send as the page's dispatch answers one over a declared payload limit. */
+export function createOversizedRefusingCrdtTransport(reason: string): RallarCrdtMessageTransport {
+    return {
+        ws: {
+            send: async () => ({ transport: 'ws', status: 'failed', reason, failure: { kind: 'refused', reason: 'oversized' } }),
+            onMessage: () => () => {}
+        }
+    };
+}
+
+/** The refusal a mutation answered `Left` with; throws when the update was not refused. */
+export function requireRefusal<TPayload extends RallarCrdtOperationBatch>(
+    result: Either<RallarCrdtUpdateRefusal, RallarCrdtUpdateEnvelope<TPayload>>
+): RallarCrdtUpdateRefusal {
+    return result.fold(
+        (refusal) => refusal,
+        (update) => {
+            throw new Error(`The page did not refuse update ${update.updateId}.`);
+        }
+    );
+}
+
 export async function waitFor(predicate: () => boolean): Promise<void> {
     for (let attempt = 0; attempt < 20; attempt += 1) {
         if (predicate()) {
@@ -138,6 +173,7 @@ export async function createTransportDocument(input: CreateTransportDocumentInpu
             manager: new RepositoryManager(),
             resolveScopeKey: resolveTestDataScopeKey
         }),
+        ...UNCONNECTED_PAGE_LIMITS,
         readTransport: () => endpoint
     }).open<CrdtTestDocument>('room-checklist', {
         applicationId: 'rallar-test',

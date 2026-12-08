@@ -190,7 +190,7 @@ it('satisfies the authored newest-N wait using actual session-wide publication d
     for (const { kind, topic, severity, atEpochMs, data } of recorded.emitted) {
         runtime.recordEvent(toRallarBrowserEventInput({ kind, topic, severity, atEpochMs, data }));
     }
-    expect(await runtime.execute(wait)).toMatchObject({
+    expect(await runtime.run(wait)).toMatchObject({
         ok: true,
         value: {
             event: {

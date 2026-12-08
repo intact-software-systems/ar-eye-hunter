@@ -25,7 +25,10 @@ import type { RallarCrdtAdminReadRepository, RallarCrdtDocumentTypePolicy } from
 import type { EnqueueResourceEntryController } from '@shared/queuebox/queue-box-types.ts';
 import { DEFAULT_RESOURCE_INBOX_RETRY_POLICY } from '@shared/queuebox/ResourceInboxRetryPolicy.ts';
 
-import type { ApiV1GrantedWsTopicConfiguration } from '../configuration/api-v1-configuration.ts';
+import type {
+    ApiV1GrantedWsTopicConfiguration,
+    ApiV1RoomScopedWsTopicConfiguration
+} from '../configuration/api-v1-configuration.ts';
 import { toAuthorisedWsClientDisconnectInput, toGroupPresenceSessionCleanupInput } from '../routes/ws-routes.ts';
 import {
     createCurrentAuthorisedWsConnectionReader,
@@ -45,6 +48,7 @@ export interface CreateApiV1SystemInstallersInput {
     readonly crdtLogRepository: RallarCrdtAdminReadRepository;
     readonly crdtPolicies: readonly RallarCrdtDocumentTypePolicy[];
     readonly grantedWsTopics: readonly ApiV1GrantedWsTopicConfiguration[];
+    readonly roomScopedWsTopics: readonly ApiV1RoomScopedWsTopicConfiguration[];
     readonly livePublication: RallarServerWsRouterOptions['livePublication'];
     readonly timing: RallarTimingSink;
     /** The topology recompute decision line's sink, present only while timing is on. */
@@ -99,6 +103,9 @@ function installApiV1SystemTopics(
     });
     for (const topic of input.grantedWsTopics) {
         ws.defineTopic({ ...topic, scope: 'room', participation: 'granted' });
+    }
+    for (const topic of input.roomScopedWsTopics) {
+        ws.defineTopic({ ...topic, scope: 'room', participation: 'members' });
     }
     ws.install();
 }

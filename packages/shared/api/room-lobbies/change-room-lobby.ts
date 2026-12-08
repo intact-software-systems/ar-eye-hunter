@@ -39,7 +39,7 @@ export function changeRoomLobby(lobby: RoomLobby, command: RoomLobby.Command, no
         else if (command.kind === 'release' && waiter) {
             waiters = waiters.filter(candidate => candidate !== waiter);
         }
-        else if (!existing && !reservedPlace && allocated.registration.closed && (command.kind === 'reserve' || command.kind === 'arrive')) {
+        else if (!existing && !reservedPlace && allocated.registration.closed && (command.kind === 'arrive' || (command.kind === 'reserve' && !command.scheduledAdmission))) {
             rejection = 'registration-closed';
         }
         else if ((command.kind === 'arrive' || (command.kind === 'reserve' && prior?.offerWindow)) && prior && !existing) {

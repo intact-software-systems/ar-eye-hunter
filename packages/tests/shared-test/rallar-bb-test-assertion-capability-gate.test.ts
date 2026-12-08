@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decodeBlackBoxRallarCrdtOpenInput } from '../../shared-test/black-box-runner/browser/rallar-browser-runtime/decode-black-box-rallar-crdt-input.ts';
+import { decodeBlackBoxRallarCrdtOpenInput } from '../../shared-test/black-box-runner/browser/rallar-browser-runtime/crdt/decode-black-box-rallar-crdt-input.ts';
 import type {
     RallarBlackBoxBrowserRallarConnectionConfig,
     RallarBlackBoxBrowserRallarRuntime
@@ -633,7 +633,7 @@ it('capture admission fix1 covers a parallel sibling Configure consumed by a del
         }
     });
     try {
-        const pending = runtime.execute({ kind: 'recipe.run', recipe, rtcCaptureMode: 'native' });
+        const pending = runtime.run({ kind: 'recipe.run', recipe, rtcCaptureMode: 'native' });
         await vi.advanceTimersByTimeAsync(10);
         const execution = await pending;
         expect(execution.ok).toBe(false);
@@ -652,7 +652,7 @@ it('capture admission fix1 covers a parallel sibling Configure consumed by a del
         expect(resolution.targetAgentIds).toEqual([]);
     }
     finally {
-        await runtime.execute({ kind: 'close' });
+        await runtime.run({ kind: 'close' });
         vi.useRealTimers();
         vi.unstubAllGlobals();
     }
@@ -698,7 +698,7 @@ it('capture admission fix1 covers a parallel sibling Configure selecting a delay
         }
     });
     try {
-        const pending = runtime.execute({ kind: 'recipe.run', recipe, rtcCaptureMode: 'native' });
+        const pending = runtime.run({ kind: 'recipe.run', recipe, rtcCaptureMode: 'native' });
         await vi.advanceTimersByTimeAsync(10);
         const execution = await pending;
         expect(execution.ok).toBe(false);
@@ -718,7 +718,7 @@ it('capture admission fix1 covers a parallel sibling Configure selecting a delay
         expect(resolution.targetAgentIds).toEqual([]);
     }
     finally {
-        await runtime.execute({ kind: 'close' });
+        await runtime.run({ kind: 'close' });
         vi.useRealTimers();
         vi.unstubAllGlobals();
     }
@@ -952,7 +952,7 @@ it('capture admission fix1 preserves sole-writer local-only reset within a concu
         }
     });
     try {
-        const pending = runtime.execute({ kind: 'recipe.run', recipe, rtcCaptureMode: 'native' });
+        const pending = runtime.run({ kind: 'recipe.run', recipe, rtcCaptureMode: 'native' });
         await vi.advanceTimersByTimeAsync(10);
         const execution = await pending;
         expect(execution.ok).toBe(false);
@@ -971,7 +971,7 @@ it('capture admission fix1 preserves sole-writer local-only reset within a concu
         expect(resolution.targetAgentIds).toEqual(['gate-agent']);
     }
     finally {
-        await runtime.execute({ kind: 'close' });
+        await runtime.run({ kind: 'close' });
         vi.useRealTimers();
         vi.unstubAllGlobals();
     }
@@ -1018,7 +1018,7 @@ it('refuses required capture when a parallel sibling replaces the loaded Health 
         }
     });
     try {
-        const pending = runtime.execute({ kind: 'recipe.run', recipe, rtcCaptureMode: 'native' });
+        const pending = runtime.run({ kind: 'recipe.run', recipe, rtcCaptureMode: 'native' });
         await vi.advanceTimersByTimeAsync(10);
         const execution = await pending;
         expect(execution.ok).toBe(false);
@@ -1038,7 +1038,7 @@ it('refuses required capture when a parallel sibling replaces the loaded Health 
         expect(resolution.blockers.some((blocker) => blocker.status === 'missing-rtc-capture-capability')).toBe(true);
     }
     finally {
-        await runtime.execute({ kind: 'close' });
+        await runtime.run({ kind: 'close' });
         vi.useRealTimers();
         vi.unstubAllGlobals();
     }
@@ -1090,7 +1090,7 @@ it('refuses a sibling-loaded Native recipe with omitted ambient capture during a
         }
     });
     try {
-        const pending = runtime.execute({ kind: 'recipe.run', recipe });
+        const pending = runtime.run({ kind: 'recipe.run', recipe });
         await vi.advanceTimersByTimeAsync(10);
         const execution = await pending;
         expect(execution.ok).toBe(false);
@@ -1110,7 +1110,7 @@ it('refuses a sibling-loaded Native recipe with omitted ambient capture during a
         expect(resolution.blockers.some((blocker) => blocker.status === 'missing-rtc-capture-capability')).toBe(true);
     }
     finally {
-        await runtime.execute({ kind: 'close' });
+        await runtime.run({ kind: 'close' });
         vi.useRealTimers();
         vi.unstubAllGlobals();
     }

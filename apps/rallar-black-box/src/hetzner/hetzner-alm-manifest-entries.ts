@@ -46,6 +46,8 @@ import { lostStreamStart } from '@shared-test/rallar-bb-test/conformance/alm/sce
 import { seededJitterStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/seeded-jitter-stream.ts';
 import { seededLossStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/seeded-loss-stream.ts';
 import { seededLossUnreceiptedStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/fault-streams/seeded-loss-unreceipted-stream.ts';
+import { handOverLateJoiner } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-late-joiner.ts';
+import { handOverLeftOut } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-left-out.ts';
 import { handOverMidStream } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-mid-stream.ts';
 import { handOverTrackOrder } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-track-order.ts';
 import { handOverWsLegReorder } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/hand-over/hand-over-ws-leg-reorder.ts';
@@ -77,6 +79,7 @@ import { roomRtcMissingProof } from '@shared-test/rallar-bb-test/conformance/alm
 import { serverOriginated } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/server-originated.ts';
 import { livePublicationOnOutboxTopic } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/topic-policy/live-publication-on-outbox-topic.ts';
 import { payloadOverDeclaredTopicLimit } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/topic-policy/payload-over-declared-topic-limit.ts';
+import { roomScopedSendWithoutRoom } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/topic-policy/room-scoped-send-without-room.ts';
 import { capacityAge } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/capacity-age.ts';
 import { capacityTracks } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/capacity-tracks.ts';
 import { orderedTrackRate } from '@shared-test/rallar-bb-test/conformance/alm/scenarios/volatile-bound/ordered-track-rate.ts';
@@ -146,6 +149,8 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     { scenarioKey: 'hand-over-ws-leg-reorder', carriers: handOverWsLegReorder.carriers },
     { scenarioKey: 'hand-over-track-order', carriers: handOverTrackOrder.carriers },
     { scenarioKey: 'hand-over-mid-stream', carriers: handOverMidStream.carriers },
+    { scenarioKey: 'hand-over-left-out', carriers: handOverLeftOut.carriers },
+    { scenarioKey: 'hand-over-late-joiner', carriers: handOverLateJoiner.carriers },
     // The edge order cells' lane evidence is local too: a combined recipe shares one connect, which declares no order.
     { scenarioKey: 'edge-order-stream', carriers: edgeOrderStream.carriers },
     { scenarioKey: 'edge-order-jitter-stream', carriers: edgeOrderJitterStream.carriers },
@@ -177,6 +182,8 @@ const HETZNER_WITHHELD_ALM_SCENARIOS: readonly HetznerWithheldAlmScenario[] = [
     // granted topic's cell names a principal, so no hosted manifest has it anyway.
     { scenarioKey: 'live-publication-on-outbox-topic', carriers: livePublicationOnOutboxTopic.carriers },
     { scenarioKey: 'payload-over-declared-topic-limit', carriers: payloadOverDeclaredTopicLimit.carriers },
+    // A hosted Hetzner API declares no room-scoped topic; its lane evidence is local and the hosted full read's.
+    { scenarioKey: 'room-scoped-send-without-room', carriers: roomScopedSendWithoutRoom.carriers },
     // The reply cells' lane evidence is local and the hosted full read's; manifests 18 and 22 stay as recorded.
     { scenarioKey: 'reply-correlated', carriers: replyCorrelated.carriers },
     { scenarioKey: 'reply-timeout-late', carriers: replyTimeoutLate.carriers },

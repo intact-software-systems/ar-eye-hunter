@@ -1,4 +1,3 @@
-import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import type { GroupMutationDescriptor } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { decodeGroupSessionDeadline, toSessionSeatSettlement } from '@shared-server/rallar-system/group-state/schedule/group-session-deadline.ts';
@@ -17,57 +16,15 @@ import { SessionViewObservers } from '@shared/services/ws-queue-box-server/sessi
 import { describe, expect, it } from 'vitest';
 import { createSqlServerAppInbox } from '../../../rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../../app-inbox/test-support/app-inbox-resource-fixtures.ts';
-import { createTestAuthSession } from '../group-state-test-runtime.ts';
 import {
     commitMutation,
     createRetentionDatabaseFixture,
     prepareMutation,
     requireMutationWrite,
-    retryMutation,
-    type RetentionDatabaseFixture
+    retryMutation
 } from '../retention/group-retention-database-fixture.ts';
 
-const ref = { applicationId: 'scheduled-tests', workspaceId: 'default', groupId: 'last-seat' };
-
-async function createScheduledFixture(
-    startOffsetMs = 3_600_000,
-    managed = false,
-    guestBooking = false,
-    options: { joinMode?: 'open' | 'invite-only'; seatAlerts?: boolean; } = {}
-) {
-    const fixture = await createRetentionDatabaseFixture({ capacity: { defaultMaxMembers: null, scheduledSeatAlertsEnabled: options.seatAlerts === true } });
-    const create = await prepareMutation(
-        fixture,
-        mutationDescriptor({
-            operation: 'createGroup',
-            scope: ref,
-            groupId: ref.groupId,
-            request: {
-                requestId: 'create-session',
-                groupId: ref.groupId,
-                displayName: 'Last seat',
-                kind: 'room',
-                joinMode: options.joinMode ?? 'open',
-                maxMembers: 2,
-                ...(managed ? { roomLobby: { returnWindowMs: 5000, claimWindowMs: 10000 } } : {}),
-                createdByPrincipalId: 'owner',
-                actorPrincipalId: 'owner',
-                retention: { mode: 'temporary' },
-                scheduledStartAtEpochMs: fixture.nowEpochMs + startOffsetMs,
-                ...(guestBooking && { guestBooking: true })
-            }
-        })
-    );
-    await commitMutation(fixture, requireMutationWrite(create.computed));
-    return fixture;
-}
-
-async function prepareForAccount(fixture: RetentionDatabaseFixture, principalId: string, descriptor: GroupMutationDescriptor) {
-    const session = createTestAuthSession(principalId);
-    await new AuthSessionRepository(fixture.runtime).putSession(session);
-    const ingress = await fixture.mutations.captureMutationIngress(descriptor, session);
-    return { ingress, computed: await retryMutation(fixture, ingress) };
-}
+import { createScheduledFixture, prepareForAccount, ref } from './group-session-database-fixture.ts';
 
 function reservation(principalId: string, requestId: string) {
     return mutationDescriptor({
@@ -201,6 +158,95 @@ describe('scheduled-session SQL concurrency and rollback', () => {
             await expect(fixture.mutations.captureMutationIngress(request, fixture.owner)).rejects.toThrow(/alerts are unavailable/);
         }
         finally {
+            await fixture.storage.close();
+        }
+    });
+
+    it('shares one authority for a managed standby lobby when active members no longer hold their seats', async () => {
+        const fixture = await createScheduledFixture(30_000,true,true,{liveStandby:true});
+        const join = (id: string) => mutationDescriptor({
+            operation:'joinGroup',groupId:ref.groupId,scope:ref,request:{requestId:'join-'+id,actorPrincipalId:id}
+        });
+        try {
+            fixture.nowEpochMs += 20_000;
+            await commitMutation(fixture,requireMutationWrite((await prepareForAccount(fixture,'bob',join('bob'))).computed));
+            expect((await fixture.mutations.sessionDirectory.read(ref,'sue','account'))?.canEnter).toBe(true);
+            fixture.nowEpochMs++;
+            const filled = requireMutationWrite((await prepareForAccount(fixture,'sue',join('sue'))).computed);
+            await commitMutation(fixture,filled);
+            expect((await fixture.mutations.sessionDirectory.read(ref,'another','account'))?.canEnter).toBe(false);
+            const wait = mutationDescriptor({operation:'changeGroupSession',groupId:ref.groupId,scope:ref,
+                request:{requestId:'standby',actorPrincipalId:'another',action:'confirm-standby',expectedScheduleRevision:1,startsAtEpochMs:null}});
+            await commitMutation(fixture,requireMutationWrite((await prepareForAccount(fixture,'another',wait)).computed));
+            const wake = filled.outboxWrites.map(row=>JSON.parse(JSON.parse(row.entry.resource).payload.resource))
+                .find(payload=>payload.kind==='seat-settlement');
+            expect(wake).toBeDefined();
+            const deadline = decodeGroupSessionDeadline(wake);
+            if (deadline.kind !== 'seat-settlement') throw new Error('Expected a queue wake at the lobby seat deadline.');
+            fixture.nowEpochMs = deadline.dueAtEpochMs;
+            const ingress = await fixture.mutations.captureSessionSeatDeadlineMutationIngress(toSessionSeatSettlement(deadline),fixture.nowEpochMs);
+            await commitMutation(fixture,requireMutationWrite(await retryMutation(fixture,ingress)));
+            expect((await fixture.mutations.sessionDirectory.read(ref,'another','account'))?.participation).toBe('standby-offered');
+        } finally {
+            await fixture.storage.close();
+        }
+    });
+
+    it('protects outstanding standby offers when the organizer lowers managed capacity', async () => {
+        const fixture = await createScheduledFixture(30_000,true,true,{liveStandby:true});
+        try {
+            fixture.nowEpochMs += 10_001;
+            for (const principalId of ['alice','bob']) {
+                const wait = mutationDescriptor({operation:'changeGroupSession',groupId:ref.groupId,scope:ref,
+                    request:{requestId:'wait-'+principalId,actorPrincipalId:principalId,action:'confirm-standby',expectedScheduleRevision:1,startsAtEpochMs:null}});
+                await commitMutation(fixture,requireMutationWrite((await prepareForAccount(fixture,principalId,wait)).computed));
+            }
+            const downsize = mutationDescriptor({operation:'updateGroup',groupId:ref.groupId,scope:ref,
+                request:{requestId:'shrink',actorPrincipalId:'owner',maxMembers:1}});
+            expect((await prepareForAccount(fixture,'owner',downsize)).computed.outcome).toBe('rejected');
+        } finally {
+            await fixture.storage.close();
+        }
+    });
+
+    it.each([false, true])('keeps an accepted no-show replacement through host start (managed lobby %s)', async managed => {
+        const fixture = await createScheduledFixture(1_200_000,managed,true,{liveStandby:true});
+        const guest = 'guest-'+'a'.repeat(64);
+        const change = async (id: string, action:'wait'|'reserve'|'start-session'|'confirm-standby'|'accept-standby', offerRevision?:number) => {
+            const computed = (await prepareForAccount(fixture,id,mutationDescriptor({
+                operation:'changeGroupSession',scope:ref,groupId:ref.groupId,
+                request:{requestId:crypto.randomUUID(),actorPrincipalId:id,action,startsAtEpochMs:null,expectedScheduleRevision:1,
+                    ...(offerRevision !== undefined && {offerRevision})}
+            }))).computed;
+            if (computed.outcome === 'write') await commitMutation(fixture,computed);
+            return computed.outcome;
+        };
+        try {
+            fixture.nowEpochMs += 30_000;
+            expect(await change('holder','reserve')).toBe('write');
+            // With no online owner the managed roster has already released the unused owner seat.
+            if (managed) expect(await change('second-holder','reserve')).toBe('write');
+            expect(await change(guest,'wait')).toBe('write');
+            fixture.nowEpochMs += 570_000;
+            expect(await change(guest,'confirm-standby')).toBe('write');
+            expect((await fixture.mutations.sessionDirectory.read(ref,guest,'guest-booking'))?.participation).toBe('standby-waiting');
+            fixture.nowEpochMs += 1_200_000;
+            const earlyClaim = toGuestBookingCommand({roomRef:ref,principalId:guest,requestId:'arrive',expectedScheduleRevision:1,
+                action:'claim',guestTransport:{sessionId:'guest-session-'+'d'.repeat(64),accessTokenDigest:'A'.repeat(43)}});
+            const claim = await fixture.mutations.captureGuestMembershipMutationIngress(earlyClaim,fixture.nowEpochMs);
+            await expect(retryMutation(fixture,claim)).rejects.toThrow('current guest reservation');
+            expect(await change(guest,'confirm-standby')).toBe('write');
+            const offered = await fixture.mutations.sessionDirectory.read(ref,guest,'guest-booking');
+            expect(offered?.participation).toBe('standby-offered');
+            expect(await change(guest,'accept-standby',offered?.offer?.revision)).toBe('write');
+            expect(await change('owner','start-session')).toBe('write');
+            expect(await fixture.mutations.sessionDirectory.read(ref,guest,'guest-booking')).toMatchObject({
+                participation:'standby-accepted',canEnter:true,standbyOpen:false
+            });
+            const arrival = requireMutationWrite(await retryMutation(fixture,claim));
+            await commitMutation(fixture,arrival);
+            expect((await fixture.repository.findMember({...ref,principalId:guest}))?.status).toBe('active');
+        } finally {
             await fixture.storage.close();
         }
     });
@@ -1072,4 +1118,36 @@ it('redeems after the receiver’s offer expires before cleanup and revokes the 
     finally {
         await fixture.storage.close();
     }
+});
+
+it('requires the current admitted guest date host to close standby through the guest booking path', async () => {
+    const fixture = await createScheduledFixture(5_000, false, true, { liveStandby: true });
+    const host = 'guest-' + '3'.repeat(64);
+    const visitor = 'guest-' + '4'.repeat(64);
+    try {
+        const submit = async (booking: Parameters<typeof toGuestBookingCommand>[0]) => {
+            const ingress = await fixture.mutations.captureGuestMembershipMutationIngress(toGuestBookingCommand(booking), fixture.nowEpochMs);
+            const computed = await retryMutation(fixture, ingress);
+            if (computed.outcome === 'write') await commitMutation(fixture, computed);
+            return computed.outcome;
+        };
+        const who = (principalId: string) => ({ principalId, roomRef: ref, expectedScheduleRevision: 1, requestId: crypto.randomUUID() });
+        await submit({ ...who(host), action: 'claim', guestTransport: { sessionId: 'guest-session-' + 'c'.repeat(64), accessTokenDigest: 'A'.repeat(43) } });
+        const group = await fixture.repository.findGroup(ref);
+        if (!group) throw new Error('Scheduled test room missing.');
+        const { readGroupSessionSchedule, GROUP_SESSION_SCHEDULE_METADATA_KEY } = await import('@shared/api/group-sessions/group-session-schedule.ts');
+        const schedule = readGroupSessionSchedule(group.metadata)!;
+        await fixture.repository.putGroup({ ...group, metadata: { ...group.metadata,
+            [GROUP_SESSION_SCHEDULE_METADATA_KEY]: { ...schedule, seriesId: 'weekly', seriesHostId: host } } });
+        fixture.nowEpochMs += 5_000;
+        expect(await submit({ ...who(visitor), action: 'start-session' })).toBe('rejected');
+        const playable = fixture.nowEpochMs;
+        fixture.nowEpochMs += 14_400_000;
+        expect((await fixture.mutations.sessionDirectory.read(ref, host, 'guest-booking'))?.attendance).toBeUndefined();
+        expect(await submit({ ...who(host), action: 'start-session' })).toBe('rejected');
+        fixture.nowEpochMs = playable;
+        expect((await fixture.mutations.sessionDirectory.read(ref, host, 'guest-booking'))?.standbyOpen).toBe(true);
+        expect(await submit({ ...who(host), action: 'start-session' })).toBe('write');
+        expect((await fixture.mutations.sessionDirectory.read(ref, host, 'guest-booking'))?.standbyOpen).toBe(false);
+    } finally { await fixture.storage.close(); }
 });

@@ -213,16 +213,16 @@ describe('browser control-agent reload', () => {
                 await agent.start();
                 sockets[0].open();
                 if (source === 'configured') {
-                    await executeAgentCommand(sockets[0], {
+                    await runAgentCommand(sockets[0], {
                         ...root,
                         commandId: 'configured-choice',
                         command: { kind: 'configure', config: { eventHistory: { mode: 'recent', maxEvents: 2 } } }
                     });
                 }
-                const prefix = await executeAgentCommand(sockets[0], segments[0]);
+                const prefix = await runAgentCommand(sockets[0], segments[0]);
                 const before = agent.getSnapshot().state.eventHistory;
                 expect(prefix.result?.value).toMatchObject({ invocation: { eventHistory: { mode: 'recent', maxEvents: 2 } } });
-                await executeAgentCommand(sockets[0], segments[1]);
+                await runAgentCommand(sockets[0], segments[1]);
                 await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
                 expect(readStoredResumeRecord()).toMatchObject({
                     recipeExecutions: {
@@ -235,7 +235,7 @@ describe('browser control-agent reload', () => {
                 agent = createReloadAgent(sockets);
                 await agent.start();
                 sockets[1].open();
-                const suffix = await executeAgentCommand(sockets[1], segments[2]);
+                const suffix = await runAgentCommand(sockets[1], segments[2]);
                 const after = agent.getSnapshot().state.eventHistory;
                 expect(suffix.result?.value).toMatchObject({ invocation: { eventHistory: { mode: 'recent', maxEvents: 2 } } });
                 expect(after.policy).toEqual({ mode: 'recent', maxEvents: 2 });
@@ -249,7 +249,7 @@ describe('browser control-agent reload', () => {
                         source === 'authored' ? { mode: 'recent', maxEvents: 2 } : source === 'run' ? { mode: 'full' } : undefined
                     );
                 }
-                const unrelated = await executeAgentCommand(sockets[1], {
+                const unrelated = await runAgentCommand(sockets[1], {
                     ...root,
                     commandId: 'unrelated',
                     command: {
@@ -262,7 +262,7 @@ describe('browser control-agent reload', () => {
                     }
                 });
                 expect(unrelated.result?.value).toMatchObject({ invocation: { eventHistory: { mode: 'full' } } });
-                await executeAgentCommand(sockets[1], toReloadCommandEnvelope('settled-reload'));
+                await runAgentCommand(sockets[1], toReloadCommandEnvelope('settled-reload'));
                 await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
                 expect(readStoredResumeRecord()?.recipeExecutions).toEqual({});
             }
@@ -304,7 +304,7 @@ describe('browser control-agent reload', () => {
         try {
             await agent.start();
             sockets[0].open();
-            const prefix = await executeAgentCommand(sockets[0], toControlRecipeReloadCommands(root)[0]);
+            const prefix = await runAgentCommand(sockets[0], toControlRecipeReloadCommands(root)[0]);
             expect(prefix.ok).toBe(false);
             expect(agent.getSnapshot().state.resultCache['earlier-prefix']).toBeUndefined();
             expect(agent.getSnapshot().state.eventHistory.policy).toEqual({ mode: 'full' });
@@ -338,7 +338,7 @@ describe('browser control-agent reload', () => {
         try {
             await agent.start();
             sockets[0].open();
-            await executeAgentCommand(sockets[0], {
+            await runAgentCommand(sockets[0], {
                 ...root,
                 commandId: 'configure-first',
                 command: {
@@ -347,15 +347,15 @@ describe('browser control-agent reload', () => {
                 }
             });
             const segments = toControlRecipeReloadCommands(root);
-            const admitted = await executeAgentCommand(sockets[0], segments[0]);
+            const admitted = await runAgentCommand(sockets[0], segments[0]);
             expect(admitted.result?.value).toMatchObject({ invocation: { eventHistory: { mode: 'recent', maxEvents: 2 } } });
-            await executeAgentCommand(sockets[0], segments[1]);
+            await runAgentCommand(sockets[0], segments[1]);
             await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
             agent.dispose();
             agent = createReloadAgent(sockets);
             await agent.start();
             sockets[1].open();
-            const suffix = await executeAgentCommand(sockets[1], segments[2]);
+            const suffix = await runAgentCommand(sockets[1], segments[2]);
             expect(suffix.result?.value).toMatchObject({ invocation: { eventHistory: { mode: 'recent', maxEvents: 2 } } });
         }
         finally {
@@ -370,7 +370,7 @@ describe('browser control-agent reload', () => {
         try {
             await agent.start();
             sockets[0].open();
-            const result = await executeAgentCommand(sockets[0], {
+            const result = await runAgentCommand(sockets[0], {
                 ...toReloadCommandEnvelope('missing-continuation'),
                 recipeExecution: { rootCommandId: 'unowned', first: false, last: false }
             });
@@ -395,26 +395,26 @@ describe('browser control-agent reload', () => {
         try {
             await agent.start();
             sockets[0].open();
-            const prefix = await executeAgentCommand(sockets[0], segments[0]);
+            const prefix = await runAgentCommand(sockets[0], segments[0]);
             expect(prefix.ok).toBe(true);
             expect(prefix.result?.value).toMatchObject({
                 invocation: { eventHistory: { mode: 'recent', maxEvents: 2 }, segment: { start: 0, end: 1, first: true } }
             });
-            const locked = await executeAgentCommand(sockets[0], toFullConfigureEnvelope('locked'));
+            const locked = await runAgentCommand(sockets[0], toFullConfigureEnvelope('locked'));
             expect(locked.result?.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
             const storage = vi.spyOn(sessionStorage, 'setItem').mockImplementation(() => {
                 throw new Error('Owned storage failure.');
             });
-            const reload = await executeAgentCommand(sockets[0], segments[1]);
+            const reload = await runAgentCommand(sockets[0], segments[1]);
             storage.mockRestore();
             expect(reload.result?.error?.code).toBe('RALLAR_BLACK_BOX_AGENT_RELOAD_UNAVAILABLE');
             expect(readStoredResumeRecord()).toBeUndefined();
-            const configured = await executeAgentCommand(sockets[0], toFullConfigureEnvelope('released'));
+            const configured = await runAgentCommand(sockets[0], toFullConfigureEnvelope('released'));
             expect(configured.ok).toBe(true);
-            const suffix = await executeAgentCommand(sockets[0], segments[2]);
+            const suffix = await runAgentCommand(sockets[0], segments[2]);
             expect(suffix.result?.error?.code).toBe('RALLAR_BLACK_BOX_RELOAD_HISTORY_UNAVAILABLE');
             expect(agent.getSnapshot().state.resultCache['after-owned-reload']).toBeUndefined();
-            const ordinary = await executeAgentCommand(sockets[0], {
+            const ordinary = await runAgentCommand(sockets[0], {
                 ...toReloadCommandEnvelope('ordinary'),
                 command: { kind: 'recipe.run', recipe: { schemaVersion: 1, recipeId: 'ordinary', commands: [{ kind: 'health' }] } }
             });
@@ -435,19 +435,19 @@ describe('browser control-agent reload', () => {
         try {
             await agent.start();
             sockets[0].open();
-            const prefix = await executeAgentCommand(sockets[0], segments[0]);
+            const prefix = await runAgentCommand(sockets[0], segments[0]);
             expect(prefix.ok).toBe(true);
             expect(prefix.result?.value).toMatchObject({
                 invocation: { eventHistory: { mode: 'recent', maxEvents: 2 }, segment: { start: 0, end: 1, first: true } }
             });
-            const locked = await executeAgentCommand(sockets[0], toFullConfigureEnvelope('locked'));
+            const locked = await runAgentCommand(sockets[0], toFullConfigureEnvelope('locked'));
             expect(locked.result?.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
-            const cleanup = await executeAgentCommand(sockets[0], { ...toReloadCommandEnvelope('settle'), command: { kind } });
+            const cleanup = await runAgentCommand(sockets[0], { ...toReloadCommandEnvelope('settle'), command: { kind } });
             expect(cleanup.ok).toBe(true);
             expect(cleanup.result?.value).toMatchObject(kind === 'reset' ? { reset: true } : kind === 'close' ? { closed: true } : { cancelRequested: true });
-            const configured = await executeAgentCommand(sockets[0], toFullConfigureEnvelope('released'));
+            const configured = await runAgentCommand(sockets[0], toFullConfigureEnvelope('released'));
             expect(configured.ok).toBe(true);
-            const suffix = await executeAgentCommand(sockets[0], segments[2]);
+            const suffix = await runAgentCommand(sockets[0], segments[2]);
             expect(suffix.result?.error?.code).toBe('RALLAR_BLACK_BOX_RELOAD_HISTORY_UNAVAILABLE');
             expect(agent.getSnapshot().state.resultCache['after-owned-reload']).toBeUndefined();
         }
@@ -523,7 +523,7 @@ describe('browser control-agent reload', () => {
             agent.dispose();
             release.resolve();
             await vi.waitFor(() => expect(runtime.state().resultCache.pending).toBeDefined());
-            const configured = await runtime.execute({ kind: 'configure', config: { eventHistory: { mode: 'full' } } }, {
+            const configured = await runtime.run({ kind: 'configure', config: { eventHistory: { mode: 'full' } } }, {
                 runId: 'run-reload',
                 agentId: 'agent-reload'
             });
@@ -629,7 +629,7 @@ describe('browser control-agent reload', () => {
     });
 });
 
-async function executeAgentCommand(socket: FakeControlSocket, envelope: ControlCommandEnvelope): Promise<ControlResultEnvelope> {
+async function runAgentCommand(socket: FakeControlSocket, envelope: ControlCommandEnvelope): Promise<ControlResultEnvelope> {
     socket.publishMessage(JSON.stringify(envelope));
     await vi.waitFor(() => expect(toResultEnvelopes(socket.sent, envelope.commandId)).toHaveLength(1));
     return toResultEnvelopes(socket.sent, envelope.commandId)[0];

@@ -11,7 +11,7 @@ import {
     decodeALControlMessage,
     newALAckControlMessage,
     newALNackControlMessage,
-    newALReceiptControlMessage,
+    newALServerControlMessage,
     type ALNackPayload,
     type ALReceiptPayload
 } from '@shared/al-contracts/al-control.ts';
@@ -110,7 +110,7 @@ describe('AL control value codec', () => {
     });
 
     it('round-trips a receipt that lists the recipients outside the audience', () => {
-        const message = newALReceiptControlMessage({ ...controlId, senderId: 'server' }, receipt);
+        const message = newALServerControlMessage({ ...controlId, senderId: 'server' }, { type: 'receipt', payload: receipt });
 
         expect(decodeALControlMessage(message).right).toEqual({ type: 'receipt', payload: receipt });
     });
@@ -170,7 +170,7 @@ describe('AL control value codec', () => {
 
     it('refuses a receipt whose outside-audience list names an empty recipient as malformed', () => {
         const message = withResource(
-            newALReceiptControlMessage(controlId, receipt),
+            newALServerControlMessage(controlId, { type: 'receipt', payload: receipt }),
             { ...receipt, outsideAudienceRecipientPeerIds: [''] }
         );
 

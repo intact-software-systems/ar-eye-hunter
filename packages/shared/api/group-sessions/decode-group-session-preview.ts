@@ -1,3 +1,4 @@
+import { decodeSessionAttendance } from './session-attendance.ts';
 import {
     requireEpoch,
     requireExactKeys,
@@ -7,6 +8,9 @@ import {
     requireRecord,
     requireString
 } from '../exact-object-decoding.ts';
+import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
+import { isSameGroupScope } from '../api-type-utils.ts';
+import type { GroupRef } from '../group-types.ts';
 import { GROUP_POLICY_REASON_CODES } from '../group-policy-types.ts';
 import { toCanonicalGroupRef } from '../group-types.ts';
 import { assertValidRallarGroupRef } from '../rallar-validation.ts';
@@ -35,7 +39,7 @@ export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
         'canReserve',
         'canEnter',
         'admissionDenial'
-    ], optional: ['offer','reconfirmByEpochMs'], label: 'Session preview' });
+    ], optional: ['attendance','offer','reconfirmByEpochMs','standbyOpen','entryByEpochMs','previousStandbyRoom','previousSeatRoom'], label: 'Session preview' });
     const ref = requireRecord(preview.roomRef, 'Session room');
     requireExactKeys(ref, ['applicationId', 'workspaceId', 'groupId'], 'Session room');
     const roomRef = toCanonicalGroupRef(assertValidRallarGroupRef(ref));
@@ -56,7 +60,7 @@ export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
         throw new TypeError('Session permissions must be booleans');
     }
     let offer: GroupSessionPreview['offer'];
-    if (preview.participation === 'offered') {
+    if (preview.participation === 'offered' || preview.participation === 'standby-offered') {
         const current = requireRecord(preview.offer, 'Private scheduled offer');
         requireExactKeys(current, ['revision','expiresAtEpochMs'], 'Private scheduled offer');
         requirePositiveInteger(current.revision, 'Scheduled offer revision');
@@ -67,7 +71,23 @@ export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
         requireEpoch(preview.reconfirmByEpochMs, 'Reconfirmation deadline');
         if (preview.participation !== 'needs-confirmation') throw new TypeError('A reconfirmation deadline requires a pending decision.');
     }
+    if (preview.standbyOpen !== undefined && typeof preview.standbyOpen !== 'boolean') throw new TypeError('Invalid standby status.');
+    if (preview.participation === 'standby-accepted') requireEpoch(preview.entryByEpochMs, 'Standby entry deadline');
+    else if ('entryByEpochMs' in preview) throw new TypeError('An entry deadline requires an accepted standby seat.');
+    if (preview.previousSeatRoom !== undefined && preview.participation !== 'standby-offered') {
+        throw new TypeError('Only an offered player can release a previous seat.');
+    }
+    const priorRoom = (field: 'previousSeatRoom' | 'previousStandbyRoom'): GroupRef => {
+        const ref = decodeExactGroupRef(preview[field], 'Previous room');
+        if (!isSameGroupScope(ref, roomRef) || ref.groupId === roomRef.groupId) throw new TypeError('Invalid previous room.');
+        return ref;
+    };
     return {
+        ...(preview.standbyOpen !== undefined && { standbyOpen: preview.standbyOpen }),
+        ...(typeof preview.entryByEpochMs === 'number' && { entryByEpochMs: preview.entryByEpochMs }),
+        ...(preview.previousSeatRoom !== undefined && { previousSeatRoom: priorRoom('previousSeatRoom') }),
+        ...(preview.previousStandbyRoom !== undefined && { previousStandbyRoom: priorRoom('previousStandbyRoom') }),
+        ...(preview.attendance !== undefined && { attendance: decodeSessionAttendance(preview.attendance) }),
         ...(offer && { offer }),
         ...(preview.reconfirmByEpochMs !== undefined && { reconfirmByEpochMs: preview.reconfirmByEpochMs }),
         roomRef,
@@ -79,7 +99,7 @@ export function decodeGroupSessionPreview(value: unknown): GroupSessionPreview {
         availableSeats: preview.availableSeats,
         participation: requireOneOf(
             preview.participation,
-            ['none', 'reserved', 'admitted', 'needs-confirmation', 'transferred', 'waiting', 'offered', 'offer-expired'],
+            ['none', 'reserved', 'admitted', 'needs-confirmation', 'transferred', 'waiting', 'offered', 'offer-expired', 'standby-waiting', 'standby-offered', 'standby-accepted'],
             'Session participation'
         ),
         isOrganizer: preview.isOrganizer,

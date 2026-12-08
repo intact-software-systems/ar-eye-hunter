@@ -454,6 +454,44 @@ test('grantedWsTopics defaults to empty, decodes the JSON environment value and 
     }
 });
 
+test('roomScopedWsTopics defaults to empty, decodes the JSON environment value and refuses what a granted topic refuses, a producer list and a topic id also configured granted', () => {
+    assert.deepEqual(decodeApiV1Configuration(validDecodeApiV1ConfigurationInput()).roomScopedWsTopics, []);
+
+    const environment = readApiV1ConfigurationEnvironment({
+        RALLAR_ROOM_SCOPED_WS_TOPICS_JSON: '[{"topicId":"app.room-feed","fanout":"none"},' +
+            '{"topicId":"app.room-feed","typeId":"scores.v1","fanout":"live-only"}]'
+    });
+    const configured = decodeApiV1Configuration({
+        ...validDecodeApiV1ConfigurationInput(),
+        environmentSource: environment.environmentSource
+    });
+    assert.deepEqual(configured.roomScopedWsTopics, [
+        { topicId: 'app.room-feed', fanout: 'none' },
+        { topicId: 'app.room-feed', typeId: 'scores.v1', fanout: 'live-only' }
+    ]);
+    assert.deepEqual(environment.appliedEnvironmentOverrideNames, ['RALLAR_ROOM_SCOPED_WS_TOPICS_JSON']);
+
+    for (
+        const topics of [
+            [{ topicId: 'app.feed', fanout: 'none', serverProducerIds: [] }],
+            [{ topicId: 'rallar.feed', fanout: 'none' }],
+            [{ topicId: 'app.feed', fanout: 'broadcast' }],
+            [{ topicId: 'app.feed', fanout: 'none' }, { topicId: 'app.feed', fanout: 'outbox' }],
+            [{ topicId: 'room.alm-conformance-granted', typeId: 'feed.v1', fanout: 'none' }]
+        ]
+    ) {
+        const input = validDecodeApiV1ConfigurationInput();
+        setPath(input.defaultsSource, 'grantedWsTopics', [
+            { topicId: 'room.alm-conformance-granted', fanout: 'outbox', serverProducerIds: [] }
+        ]);
+        setPath(input.defaultsSource, 'roomScopedWsTopics', topics);
+        const error = captureConfigurationError(() => decodeApiV1Configuration(input));
+        assert.deepEqual(error.issues.map((issue) => [issue.source, issue.path, issue.code]), [
+            ['defaults', 'roomScopedWsTopics', 'invalid-room-scoped-ws-topic']
+        ], JSON.stringify(topics));
+    }
+});
+
 test('configuration decoder reports malformed CRDT and topology values instead of defaulting', () => {
     const input = validDecodeApiV1ConfigurationInput();
     setPath(input.defaultsSource, 'crdt.documentTypePolicies', [

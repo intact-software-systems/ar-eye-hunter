@@ -50,8 +50,8 @@ describe('black-box runtime event history', () => {
             runtime.recordEvent({ kind: 'message', topic: 'history.message' });
         }
 
-        const health = await runtime.execute({ kind: 'health', commandId: 'health' });
-        const stats = await runtime.execute({ kind: 'stats', commandId: 'stats' });
+        const health = await runtime.run({ kind: 'health', commandId: 'health' });
+        const stats = await runtime.run({ kind: 'stats', commandId: 'stats' });
 
         expect(health.value).toMatchObject({ eventCount: 10, eventHistory: { policy: { mode: 'full' }, totalEvents: 10 } });
         expect(stats.value).toMatchObject({ counters: { events: 11, messages: 10 }, eventHistory: { evictedEvents: 0 } });
@@ -63,10 +63,10 @@ describe('black-box runtime event history', () => {
         for (let index = 0; index < 5; index++) {
             runtime.recordEvent({ kind: 'diagnostic', topic: 'history.reconnect' });
         }
-        await runtime.execute({ kind: 'close', commandId: 'close' });
+        await runtime.run({ kind: 'close', commandId: 'close' });
         expect(runtime.state().eventHistory).toMatchObject({ totalEvents: 7, reconnects: 5 });
 
-        await runtime.execute({ kind: 'reset', commandId: 'reset' });
+        await runtime.run({ kind: 'reset', commandId: 'reset' });
 
         expect(runtime.state().eventHistory).toMatchObject({
             policy: { mode: 'recent', maxEvents: 2 },
@@ -101,11 +101,11 @@ describe('black-box runtime event history', () => {
         for (let index = 0; index < 5; index++) {
             runtime.recordEvent({ kind: 'event', topic: 'history.event' });
         }
-        const connected = await runtime.execute({ kind: 'stats', commandId: 'connected' });
+        const connected = await runtime.run({ kind: 'stats', commandId: 'connected' });
         expect(connected.value).toMatchObject({ counters: { events: 6, diagnostics: 1 }, rallar: { connected: true, peerCount: 2 } });
 
-        await runtime.execute({ kind: 'close', commandId: 'close' });
-        const closed = await runtime.execute({ kind: 'stats', commandId: 'closed' });
+        await runtime.run({ kind: 'close', commandId: 'close' });
+        const closed = await runtime.run({ kind: 'stats', commandId: 'closed' });
         expect(closed.value).toMatchObject({ rallar: { connected: false } });
     });
 
@@ -117,8 +117,8 @@ describe('black-box runtime event history', () => {
             runtime.recordEvent({ kind: 'event', topic: 'new.event' });
         }
 
-        const wait = await runtime.execute({ kind: 'wait', commandId: 'old-wait', timeoutMs: 0, absent: true, match: { topic: 'old.forbidden' } });
-        const assertion = await runtime.execute({ kind: 'assert', commandId: 'old-assert', source: 'messages.length', operator: 'equals', expected: 0 });
+        const wait = await runtime.run({ kind: 'wait', commandId: 'old-wait', timeoutMs: 0, absent: true, match: { topic: 'old.forbidden' } });
+        const assertion = await runtime.run({ kind: 'assert', commandId: 'old-assert', source: 'messages.length', operator: 'equals', expected: 0 });
 
         expect(wait.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_UNAVAILABLE');
         expect(assertion.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_UNAVAILABLE');
@@ -131,12 +131,12 @@ describe('black-box runtime event history', () => {
         { source: 'config.defaults.recipients', comparisonSource: 'recentMessages.0.payload.recipients' }
     ])('refuses set equality over truncated history in $source or $comparisonSource', async ({ source, comparisonSource }) => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({ eventHistory: { mode: 'recent', maxEvents: 2 } });
-        await runtime.execute({ kind: 'configure', config: { defaults: { recipients: ['b'] } } });
+        await runtime.run({ kind: 'configure', config: { defaults: { recipients: ['b'] } } });
         runtime.recordEvent({ kind: 'message', topic: 'earlier.audience', payload: { recipients: ['a', 'b'] } });
         runtime.recordEvent({ kind: 'message', topic: 'latest.audience', payload: { recipients: ['b'] } });
         runtime.recordEvent({ kind: 'event', topic: 'later.event' });
 
-        const result = await runtime.execute({ kind: 'assert', source, operator: 'sameUniqueStringSet', comparisonSource });
+        const result = await runtime.run({ kind: 'assert', source, operator: 'sameUniqueStringSet', comparisonSource });
 
         expect(result.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_UNAVAILABLE');
     });
@@ -146,12 +146,12 @@ describe('black-box runtime event history', () => {
         { source: 'config.defaults.recipients', comparisonSource: 'recentMessages.0.payload.recipients' }
     ])('compares covered recent message sets after other event kinds are evicted in $source or $comparisonSource', async ({ source, comparisonSource }) => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({ eventHistory: { mode: 'recent', maxEvents: 2 } });
-        await runtime.execute({ kind: 'configure', config: { defaults: { recipients: ['b', 'a'] } } });
+        await runtime.run({ kind: 'configure', config: { defaults: { recipients: ['b', 'a'] } } });
         runtime.recordEvent({ kind: 'event', topic: 'earlier.event' });
         runtime.recordEvent({ kind: 'message', topic: 'current.audience', payload: { recipients: ['a', 'b'] } });
         runtime.recordEvent({ kind: 'event', topic: 'later.event' });
 
-        const result = await runtime.execute({ kind: 'assert', source, operator: 'sameUniqueStringSet', comparisonSource });
+        const result = await runtime.run({ kind: 'assert', source, operator: 'sameUniqueStringSet', comparisonSource });
 
         expect(result.ok).toBe(true);
         expect(result.value).toMatchObject({ exists: true, comparisonExists: true, passed: true });
@@ -163,7 +163,7 @@ describe('black-box runtime event history', () => {
         for (let index = 0; index < 5; index++) {
             runtime.recordEvent({ kind: 'message', topic: 'history.message' });
         }
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'wait',
             commandId: 'retained-wait',
             timeoutMs: 0,
@@ -186,7 +186,7 @@ describe('black-box runtime event history', () => {
                 now += ms;
             }
         });
-        const pending = runtime.execute({
+        const pending = runtime.run({
             kind: 'wait',
             commandId: 'absence',
             absent: true,
@@ -228,15 +228,15 @@ describe('black-box runtime event history', () => {
             }
         });
         try {
-            const first = await runtime.execute({ kind: 'barrier', commandId: 'first', barrierId: 'one', timeoutMs: 1 });
+            const first = await runtime.run({ kind: 'barrier', commandId: 'first', barrierId: 'one', timeoutMs: 1 });
             expect(first.status).toBe('ok');
             for (let index = 0; index < 8; index++) {
                 runtime.recordEvent({ kind: 'event', topic: 'later' });
             }
-            const reused = await runtime.execute({ kind: 'barrier', commandId: 'reuse', barrierId: 'one', timeoutMs: 1 });
+            const reused = await runtime.run({ kind: 'barrier', commandId: 'reuse', barrierId: 'one', timeoutMs: 1 });
             expect(reused.error?.code).toBe('RALLAR_BLACK_BOX_BARRIER_REUSED');
-            await runtime.execute({ kind: 'reset', commandId: 'reset' });
-            const fresh = await runtime.execute({ kind: 'barrier', commandId: 'fresh', barrierId: 'one', timeoutMs: 1 });
+            await runtime.run({ kind: 'reset', commandId: 'reset' });
+            const fresh = await runtime.run({ kind: 'barrier', commandId: 'fresh', barrierId: 'one', timeoutMs: 1 });
             expect(fresh.status).toBe('ok');
         }
         finally {
@@ -275,13 +275,13 @@ describe('black-box runtime event history', () => {
         for (let index = 0; index < 5; index++) {
             runtime.recordEvent({ kind: 'event', topic: 'other' });
         }
-        const healthy = await runtime.execute({ kind: 'stats', commandId: 'healthy' });
+        const healthy = await runtime.run({ kind: 'stats', commandId: 'healthy' });
         expect(healthy.value).toMatchObject({ rallar: { laneHealth: 'open' } });
         runtime.recordEvent({ kind: 'diagnostic', topic: 'rallar.bb.rtc.connected', payload: { laneHealth: { ready: true } } });
-        const ready = await runtime.execute({ kind: 'stats', commandId: 'ready' });
+        const ready = await runtime.run({ kind: 'stats', commandId: 'ready' });
         expect(ready.value).toMatchObject({ rallar: { laneHealth: { ready: true } } });
-        await runtime.execute({ kind: 'close', commandId: 'close' });
-        const closed = await runtime.execute({ kind: 'stats', commandId: 'closed' });
+        await runtime.run({ kind: 'close', commandId: 'close' });
+        const closed = await runtime.run({ kind: 'stats', commandId: 'closed' });
         expect(closed.value).toMatchObject({ rallar: { connected: false, laneHealth: undefined } });
     });
 
@@ -290,19 +290,19 @@ describe('black-box runtime event history', () => {
         for (let index = 0; index < 8; index++) {
             runtime.recordEvent({ kind: 'message', topic: 'history.message' });
         }
-        const recent = await runtime.execute({ kind: 'configure', commandId: 'recent', config: { eventHistory: { mode: 'recent', maxEvents: 3 } } });
+        const recent = await runtime.run({ kind: 'configure', commandId: 'recent', config: { eventHistory: { mode: 'recent', maxEvents: 3 } } });
         expect(recent.status).toBe('ok');
         expect(runtime.state().events).toHaveLength(3);
         expect(runtime.state().eventHistory).toMatchObject({ policy: { mode: 'recent', maxEvents: 3 }, countsByKind: { message: 8 } });
 
-        const full = await runtime.execute({ kind: 'configure', commandId: 'full', config: { eventHistory: { mode: 'full' } } });
+        const full = await runtime.run({ kind: 'configure', commandId: 'full', config: { eventHistory: { mode: 'full' } } });
         expect(full.status).toBe('ok');
-        const unavailable = await runtime.execute({ kind: 'assert', commandId: 'all', source: 'messages.length', operator: 'equals', expected: 0 });
+        const unavailable = await runtime.run({ kind: 'assert', commandId: 'all', source: 'messages.length', operator: 'equals', expected: 0 });
         expect(unavailable.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_UNAVAILABLE');
         const evicted = runtime.state().eventHistory.evictedEvents;
-        await runtime.execute({ kind: 'configure', commandId: 'unrelated', config: { actor: 'alice' } });
+        await runtime.run({ kind: 'configure', commandId: 'unrelated', config: { actor: 'alice' } });
         expect(runtime.state().eventHistory).toMatchObject({ policy: { mode: 'full' }, evictedEvents: evicted });
-        await runtime.execute({ kind: 'reset', commandId: 'reset-full' });
+        await runtime.run({ kind: 'reset', commandId: 'reset-full' });
         expect(runtime.state().eventHistory).toMatchObject({ policy: { mode: 'full' }, evictedEvents: 0 });
     });
 
@@ -315,12 +315,12 @@ describe('black-box runtime event history', () => {
                 await release.promise;
             }
         });
-        const waiting = runtime.execute({ kind: 'wait', commandId: 'pending', absent: true, timeoutMs: 1_000, match: { topic: 'forbidden' } });
+        const waiting = runtime.run({ kind: 'wait', commandId: 'pending', absent: true, timeoutMs: 1_000, match: { topic: 'forbidden' } });
         await started.promise;
-        const refused = await runtime.execute({ kind: 'configure', commandId: 'refused', config: { eventHistory: { mode: 'recent', maxEvents: 2 } } });
+        const refused = await runtime.run({ kind: 'configure', commandId: 'refused', config: { eventHistory: { mode: 'recent', maxEvents: 2 } } });
         expect(refused.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_ACTIVE');
         expect(runtime.state().eventHistory.policy).toEqual({ mode: 'full' });
-        const unchanged = await runtime.execute({ kind: 'configure', commandId: 'same', config: { eventHistory: { mode: 'full' } } });
+        const unchanged = await runtime.run({ kind: 'configure', commandId: 'same', config: { eventHistory: { mode: 'full' } } });
         expect(unchanged.status).toBe('ok');
         release.resolve();
         expect((await waiting).status).toBe('ok');
@@ -328,14 +328,14 @@ describe('black-box runtime event history', () => {
 
     it('refuses malformed configure limits without changing the retained view', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime({ eventHistory: { mode: 'recent', maxEvents: 3 } });
-        const result = await runtime.execute({ kind: 'configure', commandId: 'invalid', config: { eventHistory: { mode: 'recent', maxEvents: 0 } } });
+        const result = await runtime.run({ kind: 'configure', commandId: 'invalid', config: { eventHistory: { mode: 'recent', maxEvents: 0 } } });
         expect(result.error?.code).toBe('RALLAR_BLACK_BOX_HISTORY_POLICY_INVALID');
         expect(runtime.state().eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 3 });
     });
 
     it('refuses a null policy as a policy failure rather than a runtime exception', async () => {
         const runtime = createDefaultRallarBlackBoxTestRuntime();
-        const result = await runtime.execute({
+        const result = await runtime.run({
             kind: 'configure',
             commandId: 'null-policy',
             config: {

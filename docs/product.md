@@ -358,6 +358,16 @@ A future session survives an empty room until the reservation deadline, then rec
 reconnect grace. Live presence keeps the room active. Normal temporary-room archival and seven-day
 deletion apply afterward, including private session records and room-owned game saves.
 
+### Live standby
+
+Organizers can enable live standby for a scheduled session or as the default for dates in a weekly series. The invitation shows that choice. When the lobby opens, scheduled waiters can confirm from their current room. Confirmed scheduled waiters retain their original order and receive priority over newcomers. If there were scheduled waiters at opening, they have one lobby claim window before newcomers can receive offers. Issued offers stay valid when an earlier waiter confirms later.
+
+Each vacant seat can have one exclusive offer. Accepting it starts the lobby return window for entry. Players choose when to enter. Switching standby queues or giving up a prior seat requires reviewing the prior room. The server commits both sides of the change together. Players who miss either deadline can rejoin at the back. After the opening priority window, a free seat with no eligible waiter is available for direct entry.
+
+WebSocket updates let a player follow standby from another room. Opted-in devices can receive an opening prompt and a seat offer via Web Push. Opening either reads current state. A guest can transfer their place to a new device, retaining queue priority or the original deadline. The receiving device chooses its own notification settings.
+
+Starting the session closes standby and withdraws outstanding offers. Players who already accepted retain their displayed entry deadlines. The current host sees counts of players checked in, players awaiting entry, offers outstanding and waiters, plus the next offer or entry expiry. A replacement host receives the same view.
+
 ## Keep a seat while visiting another room
 
 For a finite-capacity player lobby, set `roomLobby: { returnWindowMs: 120000, claimWindowMs: 60000 }`

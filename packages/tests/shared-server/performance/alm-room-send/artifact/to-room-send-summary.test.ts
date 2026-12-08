@@ -485,9 +485,10 @@ describe('toRoomSendSummary', () => {
             .toEqual([]);
     });
 
-    it('prints what each instance\'s sender gate counted, unenforced, before the process lines', () => {
+    it('prints what each instance\'s sender gate refused and what became of its NACKs, before the process lines', () => {
         const counted = createDefaultWsQueueBoxServerCapacityCounts();
-        counted.recordRefusal({ code: 'capacity', limit: 'send-rate', retryAfterMs: 50, message: 'send-rate' });
+        counted.recordRefusal({ code: 'capacity', limit: 'send-rate', message: 'send-rate' });
+        counted.recordRefusalNack('sent');
         counted.recordSendAdmission({
             liveMessages: 40,
             liveBytes: 20_000,
@@ -509,12 +510,12 @@ describe('toRoomSendSummary', () => {
         const processLine = lines.findIndex((line) => line.startsWith('send window:'));
 
         expect(lines.slice(processLine - 2, processLine)).toEqual([
-            'capacity, instance a (counted, not enforced): the sender gate would refuse send rate 1, send bytes 0, ' +
-            'live messages 0, live bytes 0, tracks 0, deadline horizon 0, id length 0; peaks live messages 40, ' +
-            'live bytes 20000, tracks 5, farthest data deadline 30.0 s',
-            'capacity, instance b (counted, not enforced): the sender gate would refuse send rate 0, send bytes 0, ' +
-            'live messages 0, live bytes 0, tracks 0, deadline horizon 0, id length 0; peaks live messages 0, ' +
-            'live bytes 0, tracks 0, farthest data deadline 0.0 s'
+            'capacity, instance a: the sender gate refused send rate 1, send bytes 0, live messages 0, ' +
+            'live bytes 0, tracks 0, deadline horizon 0, id length 0; its NACKs sent 1, withheld 0, unaddressed 0; ' +
+            'peaks live messages 40, live bytes 20000, tracks 5, farthest data deadline 30.0 s',
+            'capacity, instance b: the sender gate refused send rate 0, send bytes 0, live messages 0, ' +
+            'live bytes 0, tracks 0, deadline horizon 0, id length 0; its NACKs sent 0, withheld 0, unaddressed 0; ' +
+            'peaks live messages 0, live bytes 0, tracks 0, farthest data deadline 0.0 s'
         ]);
     });
 

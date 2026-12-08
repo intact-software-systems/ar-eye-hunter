@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
     describe,
     expect,
@@ -206,6 +207,7 @@ describe('exact RTC ACK boundary observations', () => {
                     });
                     const manager = new WebRtcOverlayMulticastManager({
                         quotaNow: Date.now,
+                        timers: createDefaultTimers(),
                         creationNow: Temporal.Now.instant,
                         connectionService: connection.service,
                         groupCache,

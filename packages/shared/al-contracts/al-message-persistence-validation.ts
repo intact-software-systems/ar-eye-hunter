@@ -23,8 +23,9 @@ import {
 } from './al-message-resource-limits.ts';
 import { decodeALTraceId } from './trace/al-trace-id.ts';
 
+/** `capacity`: the WS server's capacity gates refused it, and its sender reads an `overloaded` NACK. */
 export interface ALMessageRejection {
-    readonly code: 'malformed' | 'oversized' | 'unauthorized' | 'unsupported';
+    readonly code: 'malformed' | 'oversized' | 'unauthorized' | 'unsupported' | 'capacity';
     readonly message: string;
 }
 
@@ -196,7 +197,8 @@ function assertDeliverySections(message: PersistedALRecord): void {
             'seq',
             'priorSeqByRecipient',
             'originPriorSeqByRecipient',
-            'carrierPriorSeq'
+            'carrierPriorSeq',
+            'reportAudience'
         ], []);
         requireOptionalPersistedALNonEmptyString(section.orderingKey, 'ordering key');
         requireOptionalPersistedALSafeInteger(section.epoch, 0, 'ordering epoch');
@@ -225,11 +227,18 @@ function assertPriorSeqRecord(value: PersistedALValue): void {
 
 /**
  * The origin's word to the WS server: its record and carrier prior, stated together, each naming sequences below the
- * copy's own, so neither stands without it.
+ * copy's own, so neither stands without it; and its ask for the dequeue's audience report, which stands only beside
+ * them.
  */
 function assertOriginOrderingFields(section: PersistedALRecord): void {
-    const { seq, originPriorSeqByRecipient, carrierPriorSeq } = section;
+    const { seq, originPriorSeqByRecipient, carrierPriorSeq, reportAudience } = section;
+    if (reportAudience !== undefined && reportAudience !== true) {
+        throw new TypeError('Persisted AL origin ordering asks for its audience report with true or not at all');
+    }
     if (originPriorSeqByRecipient === undefined && carrierPriorSeq === undefined) {
+        if (reportAudience !== undefined) {
+            throw new TypeError('Persisted AL origin ordering asks for its audience report only beside its word');
+        }
         return;
     }
     if (originPriorSeqByRecipient === undefined || carrierPriorSeq === undefined) {

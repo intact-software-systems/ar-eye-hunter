@@ -63,7 +63,7 @@ it.each([
             scope: event.scope === undefined ? undefined : { ...event.scope }
         });
     }
-    expect(await recorder.execute({ kind: 'stats' })).toMatchObject({
+    expect(await recorder.run({ kind: 'stats' })).toMatchObject({
         ok: true,
         value: { counters: { messages: deliveries } }
     });

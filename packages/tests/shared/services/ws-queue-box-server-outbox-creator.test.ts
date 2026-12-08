@@ -5,7 +5,7 @@ import {
 } from 'vitest';
 
 import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
-import { newALReceiptControlMessage } from '@shared/al-contracts/al-control.ts';
+import { newALServerControlMessage } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -77,17 +77,20 @@ it('enqueues a server receipt with a queue creator that fits the durable column'
     });
     onTestFinished(() => service.dispose());
     const nowMs = Date.now();
-    const message = newALReceiptControlMessage(
+    const message = newALServerControlMessage(
         { v: 4, msgId: 'receipt-1', senderId: serverId, ts: nowMs, traceId: 'trace-ws-queue-box-server-outbox-creator' },
         {
-            msgId: 'message-1',
-            originPeerId: 'origin',
-            expectedRecipientPeerIds: ['recipient'],
-            confirmedRecipientPeerIds: [],
-            outsideAudienceRecipientPeerIds: [],
-            snapshotVersion: 1,
-            phase: 'admitted',
-            observedAtEpochMs: nowMs
+            type: 'receipt',
+            payload: {
+                msgId: 'message-1',
+                originPeerId: 'origin',
+                expectedRecipientPeerIds: ['recipient'],
+                confirmedRecipientPeerIds: [],
+                outsideAudienceRecipientPeerIds: [],
+                snapshotVersion: 1,
+                phase: 'admitted',
+                observedAtEpochMs: nowMs
+            }
         }
     );
 

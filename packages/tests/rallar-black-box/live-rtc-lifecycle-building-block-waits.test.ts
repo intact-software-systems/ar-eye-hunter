@@ -119,9 +119,9 @@ function createLifecycleRun(
     refusedConnectHoldsMs: readonly number[] = []
 ): LiveRtcLifecycleOperations.Run {
     const recording = new RecordingLiveRtcControl({ lifecycleState: 'active', acceptedSessions: [] }, spendBoundedWait);
-    const recordCommand = recording.executeOk;
+    const recordCommand = recording.runOk;
     let refusals = 0;
-    const executeOk = async (input: LiveRtcControlClient.ExecuteInput): Promise<LiveRtcControlClient.Result> => {
+    const runOk = async (input: LiveRtcControlClient.RunInput): Promise<LiveRtcControlClient.Result> => {
         const recorded = await recordCommand(input);
         const { command } = input;
         const refusalHoldMs = refusedConnectHoldsMs[refusals];
@@ -146,8 +146,8 @@ function createLifecycleRun(
         refreshRoom: async (options: { readonly timeoutMs: number; }) => await spendBoundedWait(options.timeoutMs)
     }));
     const control = Object.assign(recording, {
-        executeOk,
-        executeResult: executeOk,
+        runOk,
+        runResult: runOk,
         fetchRun: async () => {
             await spendBoundedWait(CONTROL_REQUEST_TIMEOUT_MS);
             return toDialedRun(agents);

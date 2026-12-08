@@ -60,7 +60,7 @@ export function useExecuteOperations(
             setStartOpen(false);
         }
     }, [busyAction, input.policy.start.enabled]);
-    const perform = useCallback(async (
+    const runAction = useCallback(async (
         action: ExecuteAction,
         operation: (signal: AbortSignal) => Promise<void>,
         refreshMode: 'await' | 'background' | 'none' = 'await'
@@ -163,13 +163,13 @@ export function useExecuteOperations(
         if (!input.policy.resolve.enabled) {
             return;
         }
-        await perform('resolve', async (signal) => void await resolveFresh(signal), 'background');
+        await runAction('resolve', async (signal) => void await resolveFresh(signal), 'background');
     }
     async function createRun(): Promise<void> {
         if (!input.policy.create.enabled || !input.manifest) {
             return;
         }
-        await perform('create', async (signal) => {
+        await runAction('create', async (signal) => {
             await resolveFresh(signal);
             assertCurrentOperation(signal, operationContextRef, input.operationContextKey);
             const result = await requiredExecution(input.connection).createRun({
@@ -184,7 +184,7 @@ export function useExecuteOperations(
         if (!input.policy.stage.enabled || !input.run) {
             return;
         }
-        await perform('stage', async (signal) => {
+        await runAction('stage', async (signal) => {
             await resolveFresh(signal);
             assertCurrentOperation(signal, operationContextRef, input.operationContextKey);
             const result = await requiredExecution(input.connection).stageRun({
@@ -199,7 +199,7 @@ export function useExecuteOperations(
         if (!input.policy.start.enabled || !input.run) {
             return;
         }
-        const succeeded = await perform('start', async (signal) => {
+        const succeeded = await runAction('start', async (signal) => {
             const result = await requiredExecution(input.connection).startRun({
                 distributedRunId: input.run!.distributedRunId,
                 signal
@@ -215,7 +215,7 @@ export function useExecuteOperations(
         if (!input.policy.cancel.enabled || !input.run) {
             return;
         }
-        const succeeded = await perform('cancel', async (signal) => {
+        const succeeded = await runAction('cancel', async (signal) => {
             const result = await requiredExecution(input.connection).cancelRun({
                 distributedRunId: input.run!.distributedRunId,
                 reason: 'Cancelled by Recipe Console operator.',
@@ -232,7 +232,7 @@ export function useExecuteOperations(
         if (!input.policy.export.enabled || !input.run) {
             return;
         }
-        await perform('export', async (signal) => {
+        await runAction('export', async (signal) => {
             const artifact = await requiredExecution(input.connection).exportRunArtifact({
                 distributedRunId: input.run!.distributedRunId,
                 signal
