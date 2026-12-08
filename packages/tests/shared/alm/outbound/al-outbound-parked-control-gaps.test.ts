@@ -202,7 +202,8 @@ async function seedUnicastObligation(admissionStore: ALOutboundAdmissionStore<AL
                     timeoutMs: 2_000,
                     maxAttempts: 3,
                     attempts: 0,
-                    deadlineAtMs: Date.now() + 2_000
+                    deadlineAtMs: Date.now() + 2_000,
+                    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
                 },
                 expireAtTimestamp: Date.now() + 30_000
             }],

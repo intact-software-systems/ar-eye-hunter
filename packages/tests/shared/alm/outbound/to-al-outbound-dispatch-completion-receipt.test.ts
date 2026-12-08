@@ -30,7 +30,8 @@ const HOP_ROW: ALOutboundPendingAckSnapshot = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 1,
-    deadlineAtMs: 5_000
+    deadlineAtMs: 5_000,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 const HOP_REPLACING: ALOutboundAckTrackingPlan = {
     enabled: true,

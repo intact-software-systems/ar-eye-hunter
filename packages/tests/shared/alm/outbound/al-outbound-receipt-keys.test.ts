@@ -225,7 +225,8 @@ function toPendingSnapshot(obligation: ReceiptTestObligation, observedAtMs: numb
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,
-        deadlineAtMs: observedAtMs + 2_000
+        deadlineAtMs: observedAtMs + 2_000,
+        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
     };
 }
 

@@ -562,18 +562,19 @@ function toCompletedRowWrites(msg: ALMessage): ALOutboundReceiptWrites<never> {
     };
 }
 
+/** A row this dispatch opens waits first for this dispatch's sends; a row already open keeps the attempt it names. */
 function toOpenReceiptWrites<TPrepared>(
     input: ComputeALOutboundDispatchInput<TPrepared>,
-    pending: ALOutboundPendingAckSnapshot,
+    pending: Omit<ALOutboundPendingAckSnapshot, 'firstAttempt'>,
     messageExpiresAtMs: number
 ): ALOutboundReceiptWrites<TPrepared> {
     const { read } = input;
-    const opened: ALOutboundPendingAckSnapshot = read.pendingAck === undefined
-        ? {
-            ...pending,
-            firstAttempt: { attemptIdentity: toALOutboundAttemptIdentity(input.options), phase: input.phase }
-        }
-        : pending;
+    const opened: ALOutboundPendingAckSnapshot = {
+        ...pending,
+        firstAttempt: read.pendingAck === undefined
+            ? { attemptIdentity: toALOutboundAttemptIdentity(input.options), phase: input.phase }
+            : read.pendingAck.firstAttempt
+    };
     return {
         completesReceipt: false,
         mutations: [{

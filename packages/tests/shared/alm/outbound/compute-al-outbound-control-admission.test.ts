@@ -522,7 +522,8 @@ describe('the end of the message a control admission writes', () => {
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,
-        deadlineAtMs: 3_000
+        deadlineAtMs: 3_000,
+        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
     };
 
     function nack(reason: 'gap' | 'not-subscribed' | 'expired' | 'resync-required') {
@@ -975,7 +976,8 @@ function toReceipt(mode: ALOutboundPendingAckSnapshot['mode'], ackedPeerIds: rea
         timeoutMs: 2_000,
         maxAttempts: 3,
         attempts: 0,
-        deadlineAtMs: 3_000
+        deadlineAtMs: 3_000,
+        firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
     };
 }
 

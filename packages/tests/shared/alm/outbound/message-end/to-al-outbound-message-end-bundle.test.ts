@@ -46,7 +46,8 @@ const OPEN_RECEIPT: ALOutboundPendingAckSnapshot = {
     timeoutMs: 2_000,
     maxAttempts: 3,
     attempts: 1,
-    deadlineAtMs: 4_000
+    deadlineAtMs: 4_000,
+    firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' }
 };
 
 const FIRST_HOP_WAIT: ALOutboundFirstHopWaitSnapshot = {

@@ -450,7 +450,8 @@ async function admitDurably(
             timeoutMs: 2_000,
             maxAttempts: 3,
             attempts: 0,
-            deadlineAtMs: 900
+            deadlineAtMs: 900,
+            firstAttempt: { attemptIdentity: 'initial', phase: 'immediate' as const }
         },
         expireAtTimestamp: message.constraints!.expiresAtMs!
     };

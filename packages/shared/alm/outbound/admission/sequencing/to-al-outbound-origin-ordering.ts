@@ -56,7 +56,7 @@ export function toALOutboundCarrierSendState(
     return {
         seq,
         servable: stored !== undefined && !stored.ended,
-        confirmed: receipt !== undefined && receipt.firstAttempt === undefined
+        confirmed: receipt !== undefined && receipt.firstAttempt === null
     };
 }
 

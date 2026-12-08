@@ -82,10 +82,10 @@ export function toALOutboundTrackedReceiptAlgo(
     return isALOutboundAckTrackingWritable(ackTracking) ? ackTracking.mode : 'none';
 }
 
-/** The receipt row a dispatch's tracking leaves, complete or not. */
+/** The receipt row a dispatch's tracking leaves, complete or not, but for the first attempt the dispatch names. */
 export function toALOutboundTrackedReceipt(
     input: TrackALOutboundPendingAckSnapshotInput
-): ALOutboundPendingAckSnapshot {
+): Omit<ALOutboundPendingAckSnapshot, 'firstAttempt'> {
     const { mode } = input.tracking;
     const replace = input.tracking.expectedPeerIdsUpdate === 'replace';
     const expectedPeerIds = new Set(replace ? [] : input.current?.expectedPeerIds);
@@ -122,14 +122,13 @@ export function toALOutboundTrackedReceipt(
         timeoutMs: input.tracking.timeoutMs,
         maxAttempts: input.tracking.maxAttempts,
         attempts: input.current?.attempts ?? 0,
-        deadlineAtMs: input.nowMs + input.tracking.timeoutMs,
-        ...(input.current?.firstAttempt === undefined ? {} : { firstAttempt: input.current.firstAttempt })
+        deadlineAtMs: input.nowMs + input.tracking.timeoutMs
     };
 }
 
 export function trackALOutboundPendingAckSnapshot(
     input: TrackALOutboundPendingAckSnapshotInput
-): ALOutboundPendingAckSnapshot | undefined {
+): Omit<ALOutboundPendingAckSnapshot, 'firstAttempt'> | undefined {
     const pending = toALOutboundTrackedReceipt(input);
     return isALOutboundReceiptComplete(pending) ? undefined : pending;
 }

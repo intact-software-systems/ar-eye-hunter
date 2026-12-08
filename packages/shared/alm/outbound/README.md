@@ -723,8 +723,8 @@ A receipt row is keyed by its origin and message id
 store namespace never collide on a message id. Its `mode` is the send's resolved ack algorithm
 and types its peer lists: next hops under `hop` and `subtree`, logical recipients under
 `receiver` and `leader`. Its `firstAttempt` names the dispatch that opened it, its attempt identity and phase, so its
-first deadline can read that attempt's send rows (below); the field is absent on a row a server's receipt opened, which
-no timer here retries. An ACK confirms the peer that mode names -- its `logicalRecipientPeerId` under
+first deadline can read that attempt's send rows (below); it is `null` on a row a server's receipt opened, which no
+timer here retries. A row without the field is a previous build's and is refused as a corrupt record, whatever reads it. An ACK confirms the peer that mode names -- its `logicalRecipientPeerId` under
 `receiver` and `leader`, its sender under `hop`, and under `subtree` its sender only on that hop's own
 completion ACK (a leaf's `delivered`, a relay's terminal `subtree-complete`), never on a
 control the hop forwards for a recipient below it -- so a hop ACK never stands in for a
@@ -2018,8 +2018,7 @@ only the next window, so a carrier that takes nothing does not spend a send's re
 attempt it stands on. The receipt reads only the dispatch that opened it (`firstAttempt`), and only while it has
 charged nothing: a retry is planned for whoever is still unconfirmed and no row names its copies, so a retry is charged
 at every deadline whether or not its copy left. Charged as before: a held retry; a first attempt of which one copy
-left; a first attempt the message is no longer planned with (a route lost, an overlay change); a receipt row that
-names no first attempt. The copies a gap repair or a not-yet-in-sync retry queues for a held message are their own, so a
+left; a first attempt the message is no longer planned with (a route lost, an overlay change). The copies a gap repair or a not-yet-in-sync retry queues for a held message are their own, so a
 release can still hand the carrier more than one frame of it. A deadline that runs in the batch that hands the copy
 over reads its row reserved and waits one timeout more.
 
