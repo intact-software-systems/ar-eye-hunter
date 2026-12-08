@@ -1,0 +1,323 @@
+# Adaptive ALM
+
+A product plan for adaptiveness in Rallar ALM: what it promises, what it may change, what it never
+changes, and the order the work is done in. It follows ALM 1.0 and takes nothing from the
+[1.0 readiness plan](./alm-v1-production-readiness.md), which lists "Broader QoS" under "After 1.0"
+(section 5.8). The pull request is the delivery record; this file is not a status list.
+
+## 1. The product statement
+
+Nobody knows in advance which QoS figures work. An ACK timeout, a retry count, a live cadence and a
+wait window are each right for one network, one device and one room size, and wrong for the next.
+Today ALM takes every such figure as a constant, so a developer who cannot know the right value
+still has to choose one, and the room behaves well only where the guess holds.
+
+Adaptive ALM changes what a configured figure means:
+
+> **Configuration is guidance. A configured figure is the target for good conditions. ALM observes
+> the path and moves the effective figure inside bounds, so that data keeps flowing when the
+> environment is severe, and a room stays online at a minimum level of QoS before it goes offline.**
+
+Three kinds of thing are kept apart, and the whole plan follows from the split:
+
+| Kind        | What it is                                                                                | What adaptiveness does                                                        |
+| ----------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| **Promise** | What a send asked for: its receipt mode, durability, ordering, audience and deadline.     | Never changes it. A promise ALM cannot keep ends as a typed value.            |
+| **Figure**  | How ALM tries: timeouts, backoff, cadence, carrier choice, wait windows, what is shed.    | Moves it inside bounds, from observation, and states the effective value.     |
+| **Floor**   | The traffic a room needs to be online at all, and the application traffic declared vital. | Protects it last. Everything else is slowed or shed first, in a stated order. |
+
+## 2. Rulings
+
+Asked on 2026-12-01 in the session that wrote this plan. Each question is quoted with every option
+and the maintainer's answer.
+
+1. **What a configured value means.** "When a developer sets a QoS value in ALM (an ACK timeout, a
+   retry count, a live cadence, a wait window), how should adaptive ALM treat that value?"
+   - "Target within bounds (Recommended)": adaptive by default. A configured value is the target
+     for good conditions; ALM may move the effective value inside bounds (a floor and a ceiling,
+     defaulted by the platform, overridable by the developer). A developer can pin a value as
+     fixed.
+   - "Fixed unless opted in": today's behaviour stays the default. A channel or send becomes
+     adaptive only when the developer declares it. Safest rollout, but developers who don't know
+     what works get no help.
+   - "Fully automatic": the developer declares intent only (purpose, deadline, priority). ALM owns
+     every timing and rate figure; individual figures are no longer configurable except by
+     operators.
+   - Answer: **"Target within bounds (Recommended)"**.
+2. **The floor.** "Under severe conditions, what is the 'minimum QoS level that keeps a room
+   online': what must ALM protect last, when everything else has been slowed or shed?"
+   - "Platform floor + declared priorities (Recommended)": ALM always protects a fixed platform set
+     (room membership, presence, topology/layout control, receipts and repair control). Above that,
+     application channels are shed in priority order: `live` first, then `notification`, then
+     `command` last; a channel can declare itself essential.
+   - "Platform floor only": ALM protects only its own room-control traffic. Application traffic is
+     slowed or refused evenly under pressure; the app decides what to stop sending from a QoS-level
+     signal.
+   - "Per-channel declared floors": every channel declares its own minimum. ALM guarantees each
+     floor in priority order and reports which floors it can no longer hold.
+   - Answer: **"Platform floor + declared priorities (Recommended)"**.
+3. **Promises.** "When conditions are severe, may adaptive ALM weaken a promise a send asked for
+   (its receipt mode, durability, ordering or deadline), or only change timing, rate and carrier?"
+   - "Never weaken; fail typed (Recommended)": adaptation changes only how ALM tries: timeouts,
+     backoff, cadence, carrier, wait windows, what is shed first. A promise that cannot be met ends
+     as a typed value (expired, refused, capacity). Expiry is never extended. The app always knows.
+   - "Weaken only if declared": as above, plus a channel may declare an allowed downgrade ladder;
+     ALM steps down it under pressure and states the effective level on the handle.
+   - "Weaken automatically": ALM may downgrade receipts or durability on its own to keep data
+     flowing, and reports it in diagnostics.
+   - Answer: **"Never weaken; fail typed (Recommended)"**.
+4. **Timing against 1.0.** "Where does adaptiveness sit relative to ALM 1.0, which is scoped but
+   not yet called?"
+   - "After 1.0, measure now (Recommended)": adaptiveness is a post-1.0 product line. Only
+     measurement-only slices that change no behaviour (link estimates, a severe-environment
+     conformance profile) may land before 1.0, so the evidence exists when 1.0 is called.
+   - "Strictly after 1.0": nothing lands until 1.0 is called.
+   - "Selected slices in 1.0": pull the slices that reduce a stated 1.0 limit into the 1.0 work,
+     behind a benefit gate; the rest follows 1.0.
+   - Answer: **"After 1.0, measure now (Recommended)"**.
+
+## 3. Principles
+
+1. **A promise is never adapted** (ruling 3). Receipt mode, durability, ordering, audience and
+   deadline stay what the send asked. Expiry is a promise to the audience about staleness, so
+   adaptation may only shorten a lifetime, never extend it.
+2. **A figure is a target inside bounds** (ruling 1). Each adaptive figure has a target (what the
+   developer configured, or the platform default), a floor and a ceiling. The effective value never
+   leaves the bounds. A developer can pin a figure, and a pinned figure is exactly today's
+   behaviour.
+3. **The wire carries intent and bounds, never a measurement.** The envelope already separates the
+   requested policy from the effective one (`ALQosPolicyRequest` and `ALQosEffectivePolicy` in
+   [`al-policy.ts`](../../packages/shared/al-contracts/al-policy.ts)). Adaptive values are computed
+   by each node from its own observations. This agrees with the ruling of 2026-11-28, "Limits are
+   contract, figures are configuration".
+4. **The effective value is fixed at admission and stated.** A message's adapted figures are
+   decided once, when it is admitted, recorded with it, and reported as a normalization note. A
+   stored message replays with the figures it was admitted with, and a test injects the clock and
+   the observations.
+5. **Shedding has a stated order and a floor** (ruling 2). Under pressure ALM slows before it
+   sheds, sheds `live` before `notification` before `command`, and protects the platform floor and
+   every channel declared essential last.
+6. **Every adaptation is visible.** The application reads the room's current QoS level and each
+   effective figure; an operator reads the same per process. A shed or refused send ends as a
+   typed value, as every ALM refusal does.
+7. **An adaptive mechanism earns its place by measurement.** The repository has falsified an
+   adaptive algorithm before: the four-arm gate of D262 showed no gain for the adaptive RETRY
+   quota and the default became fixed, and the backlog admits a dynamic reservation hold "only
+   behind an A-B-B-A benefit gate". Each mechanism here is adopted only when it beats the fixed
+   figures on the severe profile and does not regress the nominal one (section 7).
+8. **Estimator state is bounded, in memory and process-local**, as every ALM counter is. This plan
+   adds no database write.
+
+## 4. What exists today
+
+`normalizeALQosPolicy`
+([`normalize-al-qos-policy.ts`](../../packages/shared/al-contracts/normalize-al-qos-policy.ts))
+resolves a message's policy in stages: requested, defaults, capability clamp, authorization, live
+state, consistency. `ALQosInputProvider.liveForMessage` feeds the live stage with `overloaded`,
+`backpressured`, `connectedNeighborCount` and `hasAlternateRoute`. The stage is nearly empty:
+`applyLiveState` clamps fanout to the connected neighbours, and `overloaded` and `backpressured`
+feed the congestion plan. That stage is where adaptive figures are computed.
+
+The figures, as the code has them on 2026-12-01:
+
+| Figure            | Today                                                                                                         | Source                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| ACK timeout       | 2,000 ms for at-least-once, on every carrier and every path.                                                  | `toDefaultDeliveryPolicy`                                                                                                                |
+| Retry             | `exp-backoff`, 3 attempts. The timer re-arms at `nowMs + timeoutMs` each time: no growth and no jitter.       | [`compute-al-outbound-attempt-deadline.ts`](../../packages/shared/alm/outbound/attempt-deadline/compute-al-outbound-attempt-deadline.ts) |
+| Lifetime          | `live` 1 s; `command` and `notification` 30 s; `fresh-until` 60 s, or 5 s when the type id ends `.typing.v1`. | `AL_CHANNEL_SEND_DEFAULTS`; `toDefaultMaxStalenessMs`                                                                                    |
+| Live cadence      | `cadenceMs`, `retainNewest` and `drain`, fixed by the application, with no default.                           | [`al-publication-policy.ts`](../../packages/shared/al-contracts/publication/al-publication-policy.ts)                                    |
+| Carrier hand-over | Per message, from counted triggers; no memory between messages and no reading of the deadline left.           | [`resolve-al-delivery-fallback-trigger.ts`](../../packages/shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts)                  |
+| Receiver waits    | Edge-order entry window 500 ms; gap hold 7 to 10.5 s; repair budget 4.                                        | The [limits page](../../docs/rallar-alm-limits.md#ordering)                                                                              |
+| Overload          | The application is told to "poll `rallar.messages.readUsage()` and slow down while `overloaded`".             | The [limits page](../../docs/rallar-alm-limits.md#capacity)                                                                              |
+
+Two findings from reading them:
+
+- **`exp-backoff` names a behaviour the timer does not have.** Every consumer reads the retry
+  algorithm only as `none` or not `none`; the interval is the ACK timeout each time. Section 9 asks
+  what to do about the name before 1.0.
+- **The fixed ACK timeout has a measured cost.** The limits page states that when ACK counting on
+  the server runs more than one ACK timeout behind, the resend writes copies again: 987 of 8,400
+  copies written twice at 30 sends a second with +5 ms a round trip.
+
+Signals ALM already produces and no policy reads: congestion episodes
+([`al-outbound-congestion-episodes.ts`](../../packages/shared/alm/outbound/congestion/al-outbound-congestion-episodes.ts)),
+dequeue timing and the open circuit's backoff in the outbound lane, receipt settlements, the server
+clock samples of the browser connection, and the topology's RTT. Rallar Motion's adaptive
+interpolation delay is a working jitter estimator, used for presentation only.
+
+Clocks are not part of this plan. A deadline compared across devices is owned by
+[shared time](./rallar-shared-time.md) and the browser's server clock
+(`packages/shared-web/browser/connection/server-clock/`). An earlier note in this session said ALM
+has no skew correction; that reading was of `packages/shared/alm` alone and is withdrawn.
+
+## 5. The model
+
+### 5.1 QoS levels
+
+A session holds one QoS level per room and carrier, derived from observation with hysteresis so
+that it does not flap. The level orders what ALM does; the names and thresholds are a proposal
+until the slice that builds them.
+
+| Level           | Meaning                                             | What ALM does                                                                                               |
+| --------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **nominal**     | The path meets the targets.                         | Every figure is at its target.                                                                              |
+| **constrained** | Latency, loss or backpressure is above the targets. | Timing figures move inside their bounds. `live` cadence slows toward its ceiling. Nothing is shed.          |
+| **severe**      | The bounds no longer absorb the conditions.         | Sheds in order: `live` first, then `notification`. `command` and essential channels keep flowing.           |
+| **floor**       | Only the minimum fits.                              | The platform floor and essential channels only. Every other send is refused at the call with a typed value. |
+| **offline**     | The floor does not fit.                             | Today's behaviour: the room is left or reconnects. Adaptive ALM adds nothing below the floor.               |
+
+The room is **online** while the floor holds. Section 7 turns that into a measured definition.
+
+### 5.2 The floor
+
+By ruling 2 the floor has two parts:
+
+- **The platform floor**, fixed by ALM: room membership, presence, topology and layout control,
+  and the receipt and repair controls of messages already admitted. Which frames these are on each
+  carrier is not written down anywhere today; identifying them is part of slice 2.
+- **Essential application channels**, declared by the developer. A `command` channel is shed last
+  by default; a channel of any purpose may declare itself essential.
+
+A channel's place in the shed order is `live`, then `notification`, then `command`, then
+essential. The envelope already carries a congestion priority (`ALCongestionOptions.priority`, 0
+for best-effort and 5 for at-least-once today); whether the shed order reuses it or replaces it is
+a design question of the shedding slice.
+
+### 5.3 What adapts and what does not
+
+| Figure         | Signal                                            | Direction under pressure                                       | Bounded by                                              |
+| -------------- | ------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------- |
+| ACK timeout    | Receipt latency and its variation, first attempts | Follows the path, up or down                                   | A floor, the configured timeout's ceiling, the deadline |
+| Retry interval | The ACK timeout above, the attempt number         | Grows per attempt, with jitter                                 | The message's remaining lifetime                        |
+| `live` cadence | Backpressure, congestion episodes, the QoS level  | Slower; recovers in steps when clean                           | `cadenceMs` as the floor, a declared ceiling            |
+| Carrier choice | Lifetime left against each carrier's estimate     | Hands over while the other carrier can still meet the deadline | The carriers the send allows                            |
+| Doomed send    | Lifetime left against the estimated one-way delay | Ends `expired` at the sender instead of being sent             | The deadline (shortens only)                            |
+| Receiver waits | Inter-arrival jitter per stream                   | Follows the stream                                             | A floor, today's fixed value as the ceiling             |
+| Shed order     | The QoS level                                     | `live`, `notification`, `command`, essential                   | The platform floor                                      |
+
+Never adapted: the receipt mode, durability tier, ordering, audience, deadline, retry count and
+repair budget of a send; the size limits; the server's capacity figures, which the ruling of
+2026-11-28 makes configuration; and the ceiling of one hop-ordered track, whose ruling is a typed
+refusal (#1002). Adaptiveness must not hide a stated limit: a limit stays stated, and a refusal
+stays a refusal.
+
+### 5.4 Where it lives
+
+1. **The contract.** A figure gains bounds and a pin beside its target in the requested policy.
+   Where an adaptive mode is a new algorithm name, the existing `supported*` capability lists let
+   a peer without it fall back with a `downgraded` note. The [upgrade rule](../../docs/rallar-alm-upgrade-rule.md)
+   keeps no compatibility window, so the addition needs no migration; the persisted-policy
+   validation is updated in the same change.
+2. **Estimators.** One bounded, in-memory estimate per carrier and room or peer: receipt latency
+   and its variation, loss, jitter, backpressure. Pure update functions over settlement
+   observations; only a first attempt's receipt counts as a latency sample.
+3. **Normalization.** The live stage reads an estimate snapshot and writes the effective figures,
+   each with a note that states target and effective value.
+4. **Admission.** The effective figures are recorded with the admitted message, beside the retry
+   timing it already records.
+5. **The application and the operator.** The QoS level and effective figures are read through
+   `rallar.messages.readUsage()` and the admin realtime read.
+
+## 6. Delivery horizon
+
+Only the next two slices are concrete. Both are measurement only and change no behaviour, so by
+ruling 4 they may land before 1.0 is called. Each is a pull request of its own with its own design.
+
+### Slice 1: link estimates, observed and reported
+
+A browser session computes, per carrier and room, a bounded estimate of receipt latency and its
+variation, loss and backpressure from the settlements it already observes, and reports it. No
+policy reads it.
+
+- Acceptance: the estimate is a pure function of injected observations and clock; its state is
+  capped and returns to baseline when a room is left; `readUsage()` states it; no send's effective
+  policy, timing or outcome changes, which the existing ALM unit and lane suites show unchanged.
+- Validation: unit tests of the estimate under seeded latency, loss and retransmission (a retried
+  receipt is not a sample); the shared-web public API snapshots and browser bundle-boundary checks
+  for the `readUsage()` addition.
+
+### Slice 2: the severe-environment profile and the definition of online
+
+The ALM conformance lane gains a profile that runs existing cells under stated impairments
+(latency, jitter, loss, a bandwidth cap, backpressure) as an observation that no merge waits on,
+and records how today's fixed figures behave: completion within the deadline, copies written
+twice, delivered age, time to recover after the impairment ends.
+
+- It writes down the platform floor per carrier (section 5.2) and a measured definition of a room
+  being online: which leases, layout and sends must keep completing.
+- Acceptance: the profile is reproducible from a seed; its record is the baseline every later
+  mechanism is compared against; it claims nothing about hosted scale.
+- Validation: the lane's own run of the profile, plus the reachability check for any new test file.
+
+### Later outcomes, after 1.0
+
+Outcome-shaped, in the order current evidence suggests. Each needs its own design and its own
+benefit gate, and the order follows what slice 2 measures.
+
+- **Timing follows the path.** Retries grow with jitter, and the ACK timeout follows observed
+  receipt latency inside its bounds. Aimed at the duplicate copies of the stated limit above.
+- **`live` slows before it fails.** A `live` channel's cadence stretches toward a declared ceiling
+  under backpressure and recovers in steps, so "slow down while overloaded" becomes the platform's
+  work.
+- **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
+  shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
+- **Deadline-aware carrier choice.** A hand-over happens while the other carrier can still meet
+  the deadline, and a send that cannot arrive in time ends at the sender. It follows the fallback
+  continuity design (#1006).
+- **Receiver waits follow the stream.** The edge-order entry window and wait cap follow observed
+  jitter, with today's values as ceilings.
+- **The server's slow-down hint.** The server states a retry-after or slow-down to a sender it is
+  about to refuse, once capacity enforcement (the counting-only gates of #994) is built.
+- **The documents.** The guide gains "What adapts and what you can rely on"; the limits page
+  states each bound; the runbook names the level and estimates an operator reads.
+
+## 7. Evidence
+
+- **The baseline** is slice 2's record of the fixed figures on the nominal and the severe profile.
+- **The benefit gate.** A mechanism is adopted when, at equal work, it improves a named measure on
+  the severe profile (completion within the deadline, copies written twice, delivered age, time
+  online) and regresses none on the nominal profile, in an A-B-B-A comparison as D262 used. A
+  mechanism that fails the gate is not merged as a default, and the finding is recorded.
+- **Determinism.** Every estimator and every adaptive computation is a pure function with an
+  injected clock; the lane seeds its impairments.
+- **Hosted runs are guidance** until the first hosted rung of the readiness plan has passed.
+
+## 8. Risks
+
+- **Feedback between mechanisms.** A longer ACK timeout delays the hand-over that waits for a
+  spent receipt. The carrier choice therefore takes its own bound from the deadline, not from the
+  receipt.
+- **Oscillation.** A level or a cadence that flaps is worse than a fixed one. Hysteresis and step
+  sizes are part of each mechanism's gate.
+- **Hidden limits.** Adaptation can make a stated limit look absent in a good environment. The
+  limits page keeps every limit, and each bound is stated beside it.
+- **A harder model to reason about.** Bounds, the pin, notes on every effective value and the
+  recorded admission figures are the answer; a developer who wants today's behaviour pins.
+- **Unfair shedding between sessions.** Each session adapts alone, so one member can slow while
+  another does not. The capacity ruling of 2026-11-28 keeps the threat model at one member; a
+  room-wide level is not planned.
+
+## 9. Open questions
+
+None blocks the two slices above. Each is put to the maintainer when its slice is designed.
+
+1. `exp-backoff` is a fixed interval today (section 4). Before 1.0, is the name kept and the
+   behaviour stated in the limits page, or is the algorithm renamed? The behaviour itself changes
+   only after 1.0, by ruling 4.
+2. The default bounds of each figure, and whether a developer overrides them per channel, per
+   send or both.
+3. How a channel declares itself essential, and whether the count of essential channels is capped
+   so that the floor stays small.
+4. Whether the shed order reuses the envelope's congestion priority or replaces it.
+5. Whether the QoS level is pushed to the application as an event or only read.
+6. Whether a shed `live` value reports per value or as a counted run, as an edge-order gap does.
+
+## 10. Boundaries
+
+- Not a 1.0 mode, and no 1.0 exit criterion waits on it.
+- No promise is weakened, automatically or by declaration (ruling 3).
+- No change to clocks or deadlines across devices; [shared time](./rallar-shared-time.md) owns
+  them.
+- No change to `rallar.realtime`, which is not ALM, or to Rallar Motion, whose estimator is
+  presentation only.
+- No server-side adaptive capacity figure, no room-wide coordination, and no database write.
