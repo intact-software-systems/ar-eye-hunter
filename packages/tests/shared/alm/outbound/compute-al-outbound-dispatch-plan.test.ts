@@ -143,6 +143,7 @@ function storedMessage(message: ALMessage, key: Key): ALStoredOutboundMessage {
             admittedAudience: ['alice', 'bob', 'carol']
         },
         creationExpiry: new Date(Date.now() + 30_000).toISOString(),
+        sendEffectIds: [],
         ended: false
     };
 }

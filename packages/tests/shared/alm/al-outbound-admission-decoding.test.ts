@@ -211,19 +211,11 @@ describe('outbound admission persisted-record validation', () => {
         const effect = createEffect(msg);
         await writeRawOutboundWork(backend, effect.effectId, effect);
         await backend.write(async (tx) => {
+            const sent = toRawSentRow(msg, effect);
             await tx.set(`outbound:sent:${msg.id.msgId}`, {
-                msgId: msg.id.msgId,
-                reference: effect.payload.message,
-                unicastPeerId: 'peer',
-                orderingTrackKey: null,
-                orderingSeq: null,
-                creationExpiry: captureALOutboundCreationExpiry(msg),
+                ...sent,
                 policy: {
-                    persist: true,
-                    ackTracking: null,
-                    retryTracking: null,
-                    repairTracking: null,
-                    supersedenceTracking: null,
+                    ...sent.policy,
                     [field]: field === 'repairTracking' ? { enabled: true, algo, maxAttempts: 3 } : { enabled: true, algo }
                 }
             });
@@ -235,6 +227,33 @@ describe('outbound admission persisted-record validation', () => {
         expect(state.data).toEqual(before);
         expect((await backend.workQueue.getItem(toALOutboundWorkKey('outbound', effect.effectId)))?.status)
             .toBe(EntityStatus.NEW);
+    });
+
+    it.each([
+        { label: 'no send ids', sendEffectIds: undefined },
+        { label: 'an empty send id', sendEffectIds: [''] },
+        { label: 'a repeated send id', sendEffectIds: ['send-1', 'send-1'] }
+    ])('rejects a sent row that keeps $label', async ({ sendEffectIds }) => {
+        const { backend, store } = createAdmission();
+        const msg = createMessage();
+        const effect = createEffect(msg);
+        const { sendEffectIds: _kept, ...sent } = toRawSentRow(msg, effect);
+        await backend.write(async (tx) => {
+            await tx.set(`outbound:sent:${msg.id.msgId}`, sendEffectIds === undefined ? sent : { ...sent, sendEffectIds });
+        });
+
+        await expect(store.readSentMessage(msg.id.msgId)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
+
+    it('reads the send ids a sent row keeps', async () => {
+        const { backend, store } = createAdmission();
+        const msg = createMessage();
+        const effect = createEffect(msg);
+        await backend.write(async (tx) => {
+            await tx.set(`outbound:sent:${msg.id.msgId}`, toRawSentRow(msg, effect));
+        });
+
+        expect((await store.readStoredMessage(msg.id.msgId))?.sendEffectIds).toEqual([effect.effectId]);
     });
 
     it.each([undefined, 'none'])('rejects a pending receipt whose mode is %s', async (mode) => {
@@ -702,4 +721,18 @@ function toCorruptReplayEffectId(kind: string, msg: ALMessage, sendEffectId: str
         return toALOutboundEffectId(['nack-retry', msg.id.msgId, 'not-yet-in-sync', 1]);
     }
     return kind === 'end-message' ? toALOutboundEndMessageEffectId(msg.id.msgId) : sendEffectId;
+}
+
+/** A sent row as an admission writes it for the effect's message, keeping the effect's send. */
+function toRawSentRow(msg: ALMessage, effect: OutboundEffectFixture) {
+    return {
+        msgId: msg.id.msgId,
+        reference: effect.payload.message,
+        unicastPeerId: 'peer',
+        orderingTrackKey: null,
+        orderingSeq: null,
+        creationExpiry: captureALOutboundCreationExpiry(msg),
+        sendEffectIds: [effect.effectId],
+        policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null }
+    };
 }

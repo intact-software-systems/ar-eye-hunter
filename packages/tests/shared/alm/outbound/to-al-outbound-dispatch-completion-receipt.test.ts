@@ -78,6 +78,7 @@ function toCompletingSentMessage(): ALOutboundAdmissionMutation {
         policy: captureALOutboundPolicy(toRead(HOP_REPLACING, HOP_ROW).plan),
         sentPositions: null,
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         snapshot: { msgId: MSG_ID, msg: MESSAGE, outboxKey: MESSAGE.route, supersedenceKey: null },
         ended: true
     };

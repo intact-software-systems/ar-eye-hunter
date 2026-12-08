@@ -53,7 +53,8 @@ async function writeStoredRow(fixture: IndexFixture, msgId: string, sentPosition
             orderingSeq: 1,
             sentPositions,
             policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null, admittedAudience: ['b'] },
-            creationExpiry: 'creation-expiry'
+            creationExpiry: 'creation-expiry',
+            sendEffectIds: []
         }, LIVE_UNTIL_MS)
     );
 }

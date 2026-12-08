@@ -88,6 +88,7 @@ function superseded(seq: number, canonical: ResourceEntry | undefined, trackKey 
         sentPositions: { b: seq - 1 },
         policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null },
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         ended: false
     };
     return { stored, canonical };

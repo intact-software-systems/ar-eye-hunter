@@ -78,14 +78,17 @@ const WORKLOAD = {
  *
  * `AL_ADMISSION` moved from 106,900 bytes for one reason: every message keeps a version row, about 269 bytes, which
  * each commit of it moves, so a control of one message is fenced on that message alone (ruling 24).
+ *
+ * `AL_ADMISSION`, and the total with it, moved from 126,270 bytes for one reason: every sent row keeps the ids of the
+ * send rows its dispatches wrote, about 100 bytes for the one send each message here writes (R7, option 1b).
  */
 const EXPECTED_BYTES_BY_TOPIC = {
     AL_OUTBOUND: 1_820_740,
     AL_OUTBOUND_MESSAGE: 1_746_530,
-    AL_ADMISSION: 126_270,
+    AL_ADMISSION: 133_530,
     AL_OUTBOUND_IDENTITY: 71_770
 } as const;
-const EXPECTED_TOTAL_BYTES = 3_765_310;
+const EXPECTED_TOTAL_BYTES = 3_772_570;
 const BYTES_TOLERANCE = 0.02;
 
 /**

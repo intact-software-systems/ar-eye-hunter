@@ -102,6 +102,12 @@ interface ComputeALOutboundDispatchWritesInput<TPrepared> {
     readonly completesReceiptAtAdmission: boolean;
 }
 
+/** What a dispatch's sent row records of its commit: whether it completes the receipt, and the sends it writes. */
+interface ALOutboundSentRowWrite {
+    readonly completesReceipt: boolean;
+    readonly sendEffectIds: readonly string[];
+}
+
 /** How a dispatch with no early exit is routed. */
 interface ALOutboundRouteInput {
     readonly durable: boolean;
@@ -211,15 +217,17 @@ function computeDispatchWrites<TPrepared>(
     const messageExpiresAtMs = toALOutboundMessageReference(read.canonicalScope, canonicalEntry, read.msg).expiresAtMs;
     const receipt = computeReceiptWrites(input, messageExpiresAtMs);
     const firstHop = computeALOutboundFirstHopWaitWrites(dispatch, messageExpiresAtMs);
+    const sends = computePreparedEffects(dispatch, canonicalEntry);
+    const sent = { completesReceipt: receipt.completesReceipt, sendEffectIds: sends.map((send) => send.effectId) };
     return {
         mutations: [
-            ...computeMessageMutations(read, canonicalEntry, receipt.completesReceipt),
+            ...computeMessageMutations(read, canonicalEntry, sent),
             ...input.repairCharge,
             ...receipt.mutations,
             ...firstHop.mutations
         ],
         durableEffects: [
-            ...computePreparedEffects(dispatch, canonicalEntry),
+            ...sends,
             ...receipt.durableEffects,
             ...firstHop.durableEffects
         ]
@@ -271,7 +279,7 @@ function computeALOutboundRouteVerdict<TPrepared>(
 function computeMessageMutations<TPrepared>(
     read: ALOutboundMessageReadDto<TPrepared>,
     canonicalEntry: ResourceEntry,
-    completesReceipt: boolean
+    sent: ALOutboundSentRowWrite
 ): ALOutboundAdmissionMutation[] {
     const expiresAtMs = resolveALMessageExpireAtMs(read.msg);
     const mutations: ALOutboundAdmissionMutation[] = [
@@ -281,7 +289,7 @@ function computeMessageMutations<TPrepared>(
             senderId: read.msg.id.senderId,
             expireAtTimestamp: expiresAtMs
         },
-        toSentMessageMutation(read, canonicalEntry, completesReceipt)
+        toSentMessageMutation(read, canonicalEntry, sent)
     ];
     mutations.push(...toALOutboundOrderingTrackMutations(read, expiresAtMs));
     appendSupersedenceMutations(mutations, read);
@@ -382,7 +390,7 @@ function toDuplicateDispatchResult<TPrepared>(
         ...duplicate,
         entries: [canonicalEntry],
         bundle: toDispatchBundle(input, canonicalEntry, {
-            mutations: [toSentMessageMutation(read, canonicalEntry, false)],
+            mutations: [toSentMessageMutation(read, canonicalEntry, { completesReceipt: false, sendEffectIds: [] })],
             durableEffects: []
         })
     };
@@ -595,20 +603,22 @@ function toOpenReceiptWrites<TPrepared>(
 function toSentMessageMutation<TPrepared>(
     read: ALOutboundMessageReadDto<TPrepared>,
     canonicalEntry: ResourceEntry,
-    ended: boolean
+    sent: ALOutboundSentRowWrite
 ): ALOutboundAdmissionMutation {
+    const storedSendEffectIds = read.storedMessage?.sendEffectIds ?? [];
     return {
         kind: 'set-sent-message',
         reference: toALOutboundMessageReference(read.canonicalScope, canonicalEntry, read.msg),
         policy: toALOutboundSentPolicy(read.storedMessage?.policy, read.plan),
         sentPositions: toALOutboundRecordedSentPositions(read),
         creationExpiry: read.creationExpiry,
+        sendEffectIds: [...new Set([...storedSendEffectIds, ...sent.sendEffectIds])],
         snapshot: {
             msgId: read.msg.id.msgId,
             msg: read.msg,
             outboxKey: canonicalEntry.key,
             supersedenceKey: read.plan.supersedenceTracking?.key ?? null
         } satisfies ALOutboundSentMessageSnapshot,
-        ended
+        ended: sent.completesReceipt
     };
 }

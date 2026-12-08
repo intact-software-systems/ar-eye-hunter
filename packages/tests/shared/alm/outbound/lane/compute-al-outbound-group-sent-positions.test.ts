@@ -251,6 +251,7 @@ function storedRow(
             ...(admittedAudience === undefined ? {} : { admittedAudience })
         },
         creationExpiry: 'creation-expiry',
+        sendEffectIds: [],
         ended: false
     };
 }

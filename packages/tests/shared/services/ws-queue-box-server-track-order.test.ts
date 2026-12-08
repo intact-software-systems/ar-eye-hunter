@@ -126,7 +126,8 @@ function storedRowValue(seq: number, sentPositions: Readonly<Record<string, numb
         orderingSeq: seq,
         sentPositions,
         policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null, admittedAudience: ['b'] },
-        creationExpiry: 'creation-expiry'
+        creationExpiry: 'creation-expiry',
+        sendEffectIds: []
     };
 }
 

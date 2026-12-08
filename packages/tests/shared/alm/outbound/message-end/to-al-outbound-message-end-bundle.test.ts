@@ -33,6 +33,7 @@ const STORED: ALStoredOutboundMessage = {
         supersedenceTracking: null
     },
     creationExpiry: 'creation-expiry',
+    sendEffectIds: [],
     ended: false
 };
 
