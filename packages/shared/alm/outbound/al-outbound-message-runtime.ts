@@ -693,8 +693,8 @@ export namespace ALOutboundMessageRuntime {
 
     /** What a committed dequeue hands its after-admission beside the row. */
     export interface DequeuedAdmission {
-        /** The captured policy the row's own commit wrote; absent when the commit wrote none. */
-        readonly committedPolicy: ALOutboundCapturedPolicy | undefined;
+        /** The captured policy the row's own commit wrote with its sent admission. */
+        readonly committedPolicy: ALOutboundCapturedPolicy;
         /** The authority this attempt's dequeue read planned from, when the plan applied it; absent otherwise. */
         readonly dequeueAuthority: ALOutboundDequeueAuthority | undefined;
     }

@@ -472,7 +472,7 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
             member.evidence?.recordStage('dequeue-after-admission');
             this.recordOrderedDispatchStart(member, entry.key, computed.verdict.kind);
             await this.dependencies.runtime.afterDequeueAdmission?.(computed.msg, entry, {
-                committedPolicy: toBundleSentPolicy(computed.bundle),
+                committedPolicy: assertBundleSentPolicy(computed.bundle),
                 dequeueAuthority: resolveALOutboundAppliedDequeueAuthority(
                     admission.dispatch.dequeueAuthority,
                     entry.key,
@@ -564,12 +564,18 @@ async function readMemberSupersedence(
     return settled.value;
 }
 
-/** The captured policy a bundle writes with its message's sent admission; none for a bundle that writes none. */
-function toBundleSentPolicy<TPrepared>(
+/**
+ * The captured policy a committed dequeue dispatch writes with its message's sent admission: every dequeue result that
+ * hands a row on (the admitted dispatch and the signed held row) writes one.
+ */
+function assertBundleSentPolicy<TPrepared>(
     bundle: ALOutboundCommitBundle<TPrepared> | undefined
-): ALOutboundCapturedPolicy | undefined {
+): ALOutboundCapturedPolicy {
     const sent = bundle?.mutations.find((mutation) => mutation.kind === 'set-sent-message');
-    return sent?.kind === 'set-sent-message' ? sent.policy : undefined;
+    if (sent?.kind !== 'set-sent-message') {
+        throw new TypeError('A committed dequeue dispatch wrote no sent admission');
+    }
+    return sent.policy;
 }
 
 /** The members' indexes in the order they finish: a track that holds a follower by ascending sequence. */

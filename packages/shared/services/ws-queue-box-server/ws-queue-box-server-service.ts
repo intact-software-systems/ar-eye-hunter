@@ -116,6 +116,7 @@ import {
 import { WsQueueBoxServerControlDelivery } from './ws-queue-box-server-control-delivery.ts';
 import { WsQueueBoxServerDeliveryReporting } from './ws-queue-box-server-delivery-reporting.ts';
 import {
+    assertWsQueueBoxServerCapturedPolicyAuthorizesRow,
     WsQueueBoxServerDequeueAuthority,
     type WsOutboxProducerProvenanceReader
 } from './ws-queue-box-server-dequeue-authority.ts';
@@ -592,7 +593,7 @@ export class WsQueueBoxServerService {
                 committedPolicy: admission.committedPolicy,
                 judgedDrops
             });
-            this.sendOrderingReport(message, admission.committedPolicy?.admittedAudience, judgedDrops);
+            this.sendOrderingReport(message, admission.committedPolicy.admittedAudience, judgedDrops);
             await this.deferUnpublishedRowToAwaitedRecipients(message, entry, admission.committedPolicy);
         }
     }
@@ -990,15 +991,12 @@ export class WsQueueBoxServerService {
     private async deferUnpublishedRowToAwaitedRecipients(
         message: ALMessage,
         entry: ResourceEntry,
-        committedPolicy: ALOutboundCapturedPolicy | undefined
+        policy: ALOutboundCapturedPolicy
     ): Promise<void> {
         if (this.clusterPublication.hasPublisher() || !this.socket.expectedConnections.hasExpectations()) {
             return;
         }
-        const policy = await this.dequeueAuthority.readCapturedPolicy(message, entry, committedPolicy);
-        if (policy === undefined) {
-            return;
-        }
+        assertWsQueueBoxServerCapturedPolicyAuthorizesRow(message, entry, policy);
         const sentPositions = await this.trackOrder.readSentPositions(message);
         const awaited = this.heldSends.holdForAudience(this.socket.expectedConnections, policy.admittedAudience ?? [], {
             expiresAtEpochMs: entry.audit.expiryTs.epochMilliseconds,

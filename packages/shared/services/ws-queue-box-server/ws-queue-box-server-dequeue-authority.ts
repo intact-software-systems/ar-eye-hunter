@@ -286,10 +286,21 @@ export class WsQueueBoxServerDequeueAuthority {
         committedPolicy: ALOutboundCapturedPolicy | undefined
     ): Promise<ALOutboundCapturedPolicy | undefined> {
         const policy = committedPolicy ?? await this.dependencies.admissionStore.readCapturedPolicy(message, entry);
-        if (policy !== undefined && validateWsQueueBoxServerRecipientAuthority(message, policy, entry.key).length > 0) {
-            throw toDequeueCorruption(entry, 'Captured recipient authority differs from the WS row');
+        if (policy !== undefined) {
+            assertWsQueueBoxServerCapturedPolicyAuthorizesRow(message, entry, policy);
         }
         return policy;
+    }
+}
+
+/** A captured policy that no longer authorizes the row's recipients is a corrupt admission. */
+export function assertWsQueueBoxServerCapturedPolicyAuthorizesRow(
+    message: ALMessage,
+    entry: ResourceEntry,
+    policy: ALOutboundCapturedPolicy
+): void {
+    if (validateWsQueueBoxServerRecipientAuthority(message, policy, entry.key).length > 0) {
+        throw toDequeueCorruption(entry, 'Captured recipient authority differs from the WS row');
     }
 }
 
