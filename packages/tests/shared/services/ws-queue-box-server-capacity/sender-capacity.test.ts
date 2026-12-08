@@ -77,7 +77,9 @@ describe('the WS server sender gate', () => {
             admitted += admit(gate, { message, nowEpochMs }).left === undefined ? 1 : 0;
         }
 
-        expect(admitted).toBeGreaterThan(40 + 10 * 20);
+        // The session's buckets admit 239, as without floors; each of the 16 floor slots admits one send and frees
+        // at its 500 ms refill, 2 a second for 10 s.
+        expect(admitted).toBe(239 + 16 * 2 * 10);
         expect(admitted).toBeLessThanOrEqual(104 + 10 * 52);
     });
 

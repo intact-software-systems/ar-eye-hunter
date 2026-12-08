@@ -115,6 +115,13 @@ export interface WsQueueBoxServerCapacityBucketReading {
     readonly nowEpochMs: number;
 }
 
+/** A cost of `tokens` on the bucket of `limit`, and how long that bucket waits until it holds the cost. */
+export interface WsQueueBoxServerCapacityWait {
+    readonly limit: WsQueueBoxServerCapacityRateLimit;
+    readonly tokens: number;
+    readonly waitMs: number;
+}
+
 export type WsQueueBoxServerCapacityLimitsIssueCode =
     | 'not-a-positive-integer'
     | 'burst-below-rate'
@@ -193,7 +200,7 @@ export function computeWsQueueBoxServerRateRefusal(
 
 /** The refusal of a cost that waits `waitMs` to be held; `undefined` when it waits nothing. */
 export function toWsQueueBoxServerRateRefusal(
-    wait: Readonly<{ limit: WsQueueBoxServerCapacityRateLimit; tokens: number; waitMs: number; }>
+    wait: WsQueueBoxServerCapacityWait
 ): WsQueueBoxServerCapacityRefusal | undefined {
     if (wait.waitMs === 0) {
         return undefined;
