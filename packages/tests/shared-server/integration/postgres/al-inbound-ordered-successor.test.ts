@@ -92,7 +92,7 @@ describe('Postgres hand-on of an ordered successor across two instances', () => 
         await hold.entered;
         await admitPostgresInboundTestMessage(b.stores.admissionStore, second);
         clearStatementLog(logB);
-        expect(await b.queueEngine.executeOnce()).toBe(false);
+        expect(await b.queueEngine.runOnce()).toBe(false);
         expect(logB.statements.map((statement) => toNamedStatementShape(statement, namespace)))
             .toEqual(toProbeBehindPredecessor(second, first));
         expect(readReceived(b)).toEqual([]);
@@ -136,7 +136,7 @@ describe('Postgres hand-on of an ordered successor across two instances', () => 
         await hold.entered;
         await admitPostgresInboundTestMessage(b.stores.admissionStore, second);
         clearStatementLog(logB);
-        expect(await b.queueEngine.executeOnce()).toBe(false);
+        expect(await b.queueEngine.runOnce()).toBe(false);
         expect(logB.statements.map((statement) => toNamedStatementShape(statement, namespace)))
             .toEqual(toProbeBehindPredecessor(second, first));
         expect(await readWorkRow(b, second)).toEqual({ status: EntityStatus.NEW, attempts: 0 });
@@ -153,7 +153,7 @@ describe('Postgres hand-on of an ordered successor across two instances', () => 
         ).toBe('held at the hand-on\'s reservation');
         logB.statements.length = 0;
         await expect.poll(async () => {
-            await b.queueEngine.executeOnce();
+            await b.queueEngine.runOnce();
             return readLockedReads(logB, rowId).length;
         }).toBeGreaterThan(0);
         const reachedAt = logA.statements.length;
@@ -266,7 +266,7 @@ describe('Postgres statements of an ordered completion', () => {
         await expect.poll(() => readDrainsNaming(a, first)).toHaveLength(1);
         await admitPostgresInboundTestMessage(a.stores.admissionStore, second);
 
-        await b.queueEngine.executeOnce();
+        await b.queueEngine.runOnce();
         await expect.poll(() => readDrainsNaming(b, second)).toHaveLength(1);
 
         expect(readReceived(b)).toEqual(['m-2']);

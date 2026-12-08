@@ -218,7 +218,7 @@ describe('a replay of a retained admission', () => {
         await retainForReplay(replay, FIRST, () => loseNextInboundAdmissionWritesOf(replay.fixture.stores.admissionStore, { msg: FIRST, count: 3 }));
 
         // One round only: the row it retries is due at once, and the next claim's write is the store's own.
-        await replay.fixture.queueEngine.executeOnce();
+        await replay.fixture.queueEngine.runOnce();
 
         // The round's claim is released after the round answers; nothing else can claim it.
         await expect.poll(async () => await readRetainedAdmissions(replay.fixture.stores))

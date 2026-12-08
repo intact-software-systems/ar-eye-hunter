@@ -58,7 +58,7 @@ function toPoseSend(resourceId: string, seq: number, text = 'pose') {
 
 /** Runs one engine pass and joins the runnable it started: `stop` awaits the work the engine owns. */
 async function runEnginePass(engine: InboxOutboxEngine): Promise<void> {
-    await engine.executeOnce();
+    await engine.runOnce();
     await engine.stop();
 }
 

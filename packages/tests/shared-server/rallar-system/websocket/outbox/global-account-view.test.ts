@@ -80,7 +80,7 @@ it.each(['prepared', 'cluster-local', 'cluster-remote'] as const)(
             await installQueueBoxPubSubBridge({ wsQBoxServerService: receiver.service, bridge: remoteBridge, channel: 'views', publisherId: 'receiver' });
         }
         await stores.workQueue.enqueue(fixture.entry);
-        await publisher.engine.executeOnce();
+        await publisher.engine.runOnce();
         await expect.poll(async () => (await stores.workQueue.getItem(fixture.entry.key))?.status).toBe('COMPLETED');
         if (path === 'cluster-remote') {
             connect(receiver, 'new-workspace');
@@ -116,7 +116,7 @@ it.each(['prepared', 'cluster'] as const)('denies a replacement generation durin
         await installQueueBoxPubSubBridge({ wsQBoxServerService: node.service, bridge: new RecordingBridge(), channel: 'views', publisherId: 'publisher' });
     }
     await stores.workQueue.enqueue(fixture.entry);
-    await node.engine.executeOnce();
+    await node.engine.runOnce();
     await expect.poll(async () => (await stores.workQueue.getItem(fixture.entry.key))?.status).toBe('COMPLETED');
     expect(first.sent).toHaveLength(0);
     expect(replacement?.sent).toHaveLength(0);
@@ -193,7 +193,7 @@ it('retries a retained prepared account send for a scope opened after the first 
         throw new Error('temporary native failure');
     });
     await stores.workQueue.enqueue(fixture.entry);
-    await node.engine.executeOnce();
+    await node.engine.runOnce();
     node.engine.start();
     await expect.poll(() => second?.sent.length, { timeout: 10000 }).toBe(1);
     const captured = await node.service.readCapturedPolicy(fixture.message, fixture.entry, undefined);

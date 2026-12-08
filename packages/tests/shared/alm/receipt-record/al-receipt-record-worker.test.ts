@@ -131,7 +131,7 @@ function setNowMs(fixture: WorkerFixture, nowMs: number): void {
  */
 async function runRounds(fixture: Pick<WorkerFixture, 'engine'>): Promise<void> {
     for (let round = 0; round < 2; round += 1) {
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
 }

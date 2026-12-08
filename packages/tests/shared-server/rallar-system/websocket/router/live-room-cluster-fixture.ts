@@ -304,7 +304,7 @@ export async function settleLiveRoomCluster(fixture: Pick<LiveRoomClusterFixture
     for (let round = 0; round < MAX_SETTLE_ROUNDS; round += 1) {
         let started = false;
         for (const instance of [fixture.instances.a, fixture.instances.b].filter((running) => !running.isStopped())) {
-            started = await instance.engine.executeOnce() || started;
+            started = await instance.engine.runOnce() || started;
             await new Promise((resolve) => setTimeout(resolve, 0));
         }
         if (!started) {

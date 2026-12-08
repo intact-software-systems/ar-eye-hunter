@@ -98,7 +98,7 @@ async function runProbedRound(
 ): Promise<void> {
     const observed = probesOf(diagnostics).length;
     await expect.poll(async () => {
-        await engine.executeOnce();
+        await engine.runOnce();
         return probesOf(diagnostics).length;
     }).toBeGreaterThan(observed);
 }
@@ -172,7 +172,7 @@ it.each(['memory', 'indexeddb'] as const)(
         const drain = await sendThroughOwnBatch(runtime, diagnostics, 'msg-readiness-probe');
         expect(drain).toMatchObject({ lane: 'durable', claimedCount: 1, completedCount: 1 });
         for (let round = 0; round < 25; round += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         expect(probesOf(diagnostics)).toHaveLength(1);
 
@@ -277,7 +277,7 @@ it.each(['memory', 'indexeddb'] as const)(
         clock.atMs += ACK_TIMEOUT_MS;
         const drained = drainsOf(diagnostics).length;
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return drainsOf(diagnostics).slice(drained).reduce((claimed, { claimedCount }) => claimed + claimedCount, 0);
         }).toBeGreaterThanOrEqual(3);
 
@@ -309,7 +309,7 @@ it('spends only age-bound probes over twenty idle seconds after a warm send over
 
     for (let elapsedMs = IDLE_PASS_MS; elapsedMs <= IDLE_WINDOW_MS; elapsedMs += IDLE_PASS_MS) {
         clock.atMs = CLOCK_START_MS + elapsedMs;
-        await engine.executeOnce();
+        await engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
 

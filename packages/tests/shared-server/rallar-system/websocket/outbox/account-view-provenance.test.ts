@@ -156,7 +156,7 @@ describe('account view invalidation authority', () => {
             }
         });
         await stores.workQueue.enqueue(entry);
-        await engine.executeOnce();
+        await engine.runOnce();
         await expect.poll(() => bridge.published.length).toBe(1);
         if (placement === 'remote') {
             for (const [id, native] of natives) {

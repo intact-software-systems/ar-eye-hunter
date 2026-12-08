@@ -102,7 +102,7 @@ describe('WS server ordering report', () => {
             recipientScope: undefined
         });
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(admitted.entries[0]!.key))?.status)
             .toBe(EntityStatus.COMPLETED);
 
@@ -125,7 +125,7 @@ describe('WS server ordering report', () => {
             return await enqueue(entry);
         });
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(async () => (await fixture.stores.workQueue.getItem(admitted.entries[0]!.key))?.status)
             .toBe(EntityStatus.COMPLETED);
 
@@ -148,7 +148,7 @@ describe('WS server ordering report', () => {
             recipientScope: undefined
         });
 
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
         await expect.poll(() => fixture.peer.sent.length).toBe(1);
 
         expect(fixture.origin.sent.map(decodeSent).map((sent) => sent.payload.typeId)).not.toContain('al.control.ordering-report.v1');

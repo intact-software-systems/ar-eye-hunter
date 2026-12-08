@@ -234,8 +234,8 @@ async function assertFanoutFirstDequeue(
     let primaryFailure: Error | undefined;
     try {
         await stores.workQueue.enqueue(entry);
-        await engine.executeOnce();
-        // executeOnce submits tracked work; it does not await every task's completion.
+        await engine.runOnce();
+        // runOnce submits tracked work; it does not await every task's completion.
         const deadline = performance.now() + 10_000;
         while (performance.now() < deadline) {
             const status = (await stores.workQueue.getItem(entry.key))?.status;

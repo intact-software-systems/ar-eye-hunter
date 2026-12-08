@@ -300,7 +300,7 @@ async function runPastAckTimeout(fixture: RelayFixture): Promise<void> {
 
 async function runEnginePasses(fixture: RelayFixture): Promise<void> {
     for (let pass = 0; pass < 12; pass += 1) {
-        await fixture.engine.executeOnce();
+        await fixture.engine.runOnce();
     }
     await settleQueueEngine(fixture.engine);
 }

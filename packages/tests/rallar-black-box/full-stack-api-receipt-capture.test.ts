@@ -192,7 +192,7 @@ function toReceiptOwnerChildSource({ msgId, expectedRecipientPeerIds }: ReceiptO
                 }
             ));
             for (let round = 0; round < 4; round += 1) {
-                await engine.executeOnce();
+                await engine.runOnce();
                 await new Promise((resolve) => setTimeout(resolve, 0));
             }
         }

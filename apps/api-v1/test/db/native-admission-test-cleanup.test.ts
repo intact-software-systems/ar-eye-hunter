@@ -408,7 +408,7 @@ test('native cleanup keeps database closure behind real engine computation and r
             }
         }
     });
-    await engine.executeOnce();
+    await engine.runOnce();
     await entered.promise;
     const stopping = stopNativeAdmissionTestRuntime({
         ...fixture.cleanup,
@@ -422,7 +422,7 @@ test('native cleanup keeps database closure behind real engine computation and r
     });
     try {
         await fixture.cleanup.backgroundProducersStopped;
-        await engine.executeOnce();
+        await engine.runOnce();
         for (let index = 0; index < 6; index += 1) {
             await Promise.resolve();
         }

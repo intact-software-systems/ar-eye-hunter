@@ -75,13 +75,13 @@ export function toExponentialBackoffMs(
 // Submit: compute number of tasks to create and start them
 // ------------------------------------------------------------
 
-export type AsyncTaskExecutor = (runnable: AsyncRunnable) => Promise<void>;
+export type AsyncTaskRunner = (runnable: AsyncRunnable) => Promise<void>;
 
 export interface SubmitAsyncTasksInputDto {
     runnable: AsyncRunnable;
     ongoingTasks: readonly TrackedTask[];
     maxConcurrency: number;
-    executor?: AsyncTaskExecutor;
+    runner?: AsyncTaskRunner;
 }
 
 export interface SubmitAsyncTasksComputedDto {
@@ -89,7 +89,7 @@ export interface SubmitAsyncTasksComputedDto {
     tasksCreated: number;
 }
 
-const defaultExecutor: AsyncTaskExecutor = async (r) => {
+const defaultRunner: AsyncTaskRunner = async (r) => {
     // Ensure async scheduling, but do not block.
     await Promise.resolve().then(r);
 };
@@ -102,11 +102,11 @@ export function submitAsyncTasks(input: SubmitAsyncTasksInputDto): SubmitAsyncTa
         return { tasksInFlight: active, tasksCreated: 0 };
     }
 
-    const exec = input.executor ?? defaultExecutor;
+    const runner = input.runner ?? defaultRunner;
 
     const created: TrackedTask[] = [];
     for (let i = 0; i < toCreate; i++) {
-        const p = exec(input.runnable);
+        const p = runner(input.runnable);
         created.push(track(p));
     }
 
@@ -128,7 +128,7 @@ export interface LoopInputDto {
     maxBackoffMs: number;
     maxIsWorkIterations: number;
     sleep?: SleepFn;
-    executor?: AsyncTaskExecutor;
+    runner?: AsyncTaskRunner;
 }
 
 export interface LoopComputedDto {
@@ -166,7 +166,7 @@ export async function runLoopWhileWork(input: LoopInputDto): Promise<LoopCompute
                 runnable: input.runnable,
                 ongoingTasks: tasksInFlight,
                 maxConcurrency: maxConc,
-                executor: input.executor
+                runner: input.runner
             });
 
             tasksInFlight = computed.tasksInFlight;
@@ -207,7 +207,7 @@ export interface LoopsTaskDto {
     isWork: AsyncSupplier<boolean>;
     runnable: AsyncRunnable;
     ongoingTasks: readonly TrackedTask[];
-    executor?: AsyncTaskExecutor;
+    runner?: AsyncTaskRunner;
 }
 
 export interface LoopsInputDto {
@@ -308,7 +308,7 @@ function submitReadyTask(ct: LoopsComputedTaskDto, maxConc: number, ready: boole
         runnable: ct.inputTask.runnable,
         ongoingTasks: ct.tasksInFlight,
         maxConcurrency: maxConc,
-        executor: ct.inputTask.executor
+        runner: ct.inputTask.runner
     });
     ct.tasksInFlight = computed.tasksInFlight;
     ct.tasksCreated = computed.tasksCreated;

@@ -139,7 +139,7 @@ function createStorageAvailabilityDouble(
         });
 }
 
-// A real engine a test built (to drive with `executeOnce` on its own clock) passes through as it is, for the
+// A real engine a test built (to drive with `runOnce` on its own clock) passes through as it is, for the
 // reason the storage availability does.
 function createQboxEngineDouble(
     override: Partial<RallarBrowserMiddleware['qboxEngine']> = {}

@@ -65,7 +65,7 @@ test('PGlite AppInbox dequeue pass reports its statements outside the handler pe
         const enqueued = await runtime.enqueue(REQUEST_ID);
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
         const countersBeforePass = sql.getExecutorCounters?.();
-        await engine.executeOnce();
+        await engine.runOnce();
         await engine.stop();
         const countersAfterPass = sql.getExecutorCounters?.();
 
@@ -123,7 +123,7 @@ test('PGlite AppInbox dequeue pass claims an overdue retry on the FAIRNESS lane'
             where ri_resource_id = ${OVERDUE_REQUEST_ID}
         `;
 
-        await engine.executeOnce();
+        await engine.runOnce();
         await engine.stop();
 
         assert.equal((await queueInbox.entries.findAnyByKey(enqueued.key))?.status, EntityStatus.COMPLETED);

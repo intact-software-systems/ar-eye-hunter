@@ -413,7 +413,7 @@ describe('ALWorkHandler', () => {
         dueAtMs = Date.now() - 1;
 
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return released;
         }).toEqual(['engine-driven:completed']);
     });
@@ -465,7 +465,7 @@ describe('ALWorkHandler', () => {
         // A future probe answer only reschedules: the engine must not run the batch that would claim it.
         pending.push(toFakeALWorkClaim('later'));
         probedReadyAtMs = nowMs + 60_000;
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(wakeAtCalls).toContain(nowMs + 60_000);
         expect(released).toEqual([]);
 
@@ -474,7 +474,7 @@ describe('ALWorkHandler', () => {
         nowMs += AL_WORK_READINESS_MEMORY_MS;
         probedReadyAtMs = nowMs;
         await expect.poll(async () => {
-            await engine.executeOnce();
+            await engine.runOnce();
             return released;
         }).toEqual(['later:completed']);
     });
@@ -878,18 +878,18 @@ describe('ALWorkHandler', () => {
 
         // Engine passes are unbounded; the lost attempt is bounded by the port's retry schedule alone.
         for (let pass = 0; pass < 25; pass += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         expect(attemptCount).toBe(1);
 
         nowMs = 10_001;
-        expect(await engine.executeOnce()).toBe(true);
+        expect(await engine.runOnce()).toBe(true);
         await engine.stop();
         expect(attemptCount).toBe(2);
 
         // The second loss earns the policy's second delay, so the same passes still buy no attempt.
         for (let pass = 0; pass < 25; pass += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         expect(attemptCount).toBe(2);
         expect((await port.readEntry(newWorkEntry('AL_TEST', 'cas-loser').key))?.dequeueAudit.nextTs?.epochMilliseconds)
@@ -941,7 +941,7 @@ describe('ALWorkHandler', () => {
         expect(wakeCalls).toEqual([]);
 
         for (let pass = 0; pass < 25; pass += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         expect(selectCallCount).toBe(1);
         expect(new Set(wakeAtCalls)).toEqual(new Set([readyAtMs]));
@@ -975,7 +975,7 @@ describe('ALWorkHandler', () => {
         probeCount = 0;
 
         for (let round = 0; round < 1_000; round += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
 
         expect(probeCount).toBe(1);
@@ -1013,7 +1013,7 @@ describe('ALWorkHandler', () => {
         await handler.ready();
         probeCount = 0;
         for (let round = 0; round < 25; round += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         expect(probeCount).toBe(1);
 
@@ -1024,7 +1024,7 @@ describe('ALWorkHandler', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(released).toEqual(['committed-row:completed']);
         for (let round = 0; round < 25; round += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         expect(probeCount).toBe(1);
 
@@ -1032,7 +1032,7 @@ describe('ALWorkHandler', () => {
         pending.push(toFakeALWorkClaim('engine-row'));
         engine.wakeAfterExternalWrite(AL_TEST_TYPES);
         for (let round = 0; round < 25; round += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         expect(released).toEqual(['committed-row:completed', 'engine-row:completed']);
         expect(probeCount).toBe(3);
@@ -1067,28 +1067,28 @@ describe('ALWorkHandler', () => {
 
         // The bootstrap batch empties nothing: no probe has taken a memory for it to invalidate.
         await handler.ready();
-        await engine.executeOnce();
+        await engine.runOnce();
 
         // A commit whose batch completes everything it claimed costs no probe at all.
         pending.push(toFakeALWorkClaim('committed-row'));
         handler.committed({ dueByMs: nowMs, writtenKeys: [toFakeALWorkKey('committed-row')] });
         await new Promise((resolve) => setTimeout(resolve, 0));
-        await engine.executeOnce();
+        await engine.runOnce();
 
         // A row nothing can claim yet: the probe reports the time it comes due, not that there is none.
         nextReadyAtMs = 15_000;
         engine.wakeAfterExternalWrite(AL_TEST_TYPES);
-        await engine.executeOnce();
+        await engine.runOnce();
 
         nowMs += AL_WORK_READINESS_MEMORY_MS;
-        await engine.executeOnce();
+        await engine.runOnce();
 
         // A commit whose batch leaves a row behind runs that batch, and the batch's own invalidation
         // must not take the commit's credit.
         pending.push(toFakeALWorkClaim('retried-row'));
         handler.committed({ dueByMs: nowMs, writtenKeys: [toFakeALWorkKey('retried-row')] });
         await new Promise((resolve) => setTimeout(resolve, 0));
-        await engine.executeOnce();
+        await engine.runOnce();
 
         // The clock never moves here, so every probe reports the read it made as free.
         expect(probes).toEqual([
@@ -1137,7 +1137,7 @@ describe('ALWorkHandler', () => {
         await handler.ready();
         probeCount = 0;
         for (let round = 0; round < 25; round += 1) {
-            await engine.executeOnce();
+            await engine.runOnce();
         }
         expect(probeCount).toBe(1);
         expect(released).toEqual([]);
@@ -1147,7 +1147,7 @@ describe('ALWorkHandler', () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(released).toEqual(['retained-row:retry']);
 
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(probeCount).toBe(2);
         // The release, not the batch that ended long before it, is what emptied the standing memory.
         expect(probes.map((probe) => probe.cause)).toEqual(['no-memory', 'retained-release']);
@@ -1188,13 +1188,13 @@ describe('ALWorkHandler', () => {
         onTestFinished(() => handler.dispose());
 
         await handler.ready();
-        await engine.executeOnce();
+        await engine.runOnce();
 
         // Nobody's runtime wrote this: a server AppInbox transaction or a pub/sub requeue puts the
         // row in the queue and announces it with the engine's external-write wake alone.
         await queue.enqueue(newWorkEntry('AL_TEST', 'externally-written'));
         engine.wakeAfterExternalWrite(AL_TEST_TYPES);
-        await engine.executeOnce();
+        await engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
 
         expect(claimed).toEqual(['externally-written']);
@@ -1228,18 +1228,18 @@ describe('ALWorkHandler', () => {
             onTestFinished(() => handler.dispose());
             await handler.ready();
         }
-        await engine.executeOnce();
+        await engine.runOnce();
         const afterBootstrap = { ...probeCounts };
 
         // The inbound owner's own progress: it reschedules the engine and announces nothing.
         engine.wake();
-        await engine.executeOnce();
+        await engine.runOnce();
 
         // The outbound owner still answers from memory; only an external write costs it a read.
         expect(probeCounts.outbound).toBe(afterBootstrap.outbound);
 
         engine.wakeAfterExternalWrite(AL_TEST_TYPES);
-        await engine.executeOnce();
+        await engine.runOnce();
 
         expect(probeCounts.outbound).toBeGreaterThan(afterBootstrap.outbound);
     });
@@ -1278,12 +1278,12 @@ describe('ALWorkHandler', () => {
         probeCount = 0;
         pending.push(toFakeALWorkClaim('later'));
 
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(probeCount).toBe(1);
         expect(released).toEqual([]);
 
         nowMs = 10_500;
-        await engine.executeOnce();
+        await engine.runOnce();
         await new Promise((resolve) => setTimeout(resolve, 0));
 
         expect(released).toEqual(['later:completed']);
@@ -1317,16 +1317,16 @@ describe('ALWorkHandler', () => {
         await handler.ready();
         probeCount = 0;
 
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(probeCount).toBe(1);
 
         nowMs = 10_000 + AL_WORK_READINESS_MEMORY_MS - 1;
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(probeCount).toBe(1);
 
         // Work another tab wrote, or a lease a crashed owner left, is found on the engine's idle cadence.
         nowMs = 10_000 + AL_WORK_READINESS_MEMORY_MS;
-        await engine.executeOnce();
+        await engine.runOnce();
         expect(probeCount).toBe(2);
     });
 

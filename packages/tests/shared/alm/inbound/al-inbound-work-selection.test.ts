@@ -162,7 +162,7 @@ describe('ALInboundWorkSelector readiness', () => {
             fixture.selector.requestHeadRead();
             const roundReadAtMs = clock.readStoreMs();
 
-            expect(await engine.executeOnce()).toBe(true);
+            expect(await engine.runOnce()).toBe(true);
             expect(probes.map((probe) => probe.readyAtMs)).toEqual([roundReadAtMs]);
         }
         finally {
@@ -858,7 +858,7 @@ describe('ALInboundWorkSelector claim order', () => {
         onTestFinished(() => releaseHeld?.());
 
         for (let round = 0; round < ROTATION_ROUND_LIMIT && !heldEntered; round += 1) {
-            await fixture.queueEngine.executeOnce();
+            await fixture.queueEngine.runOnce();
             await new Promise((resolve) => setTimeout(resolve, 0));
         }
         // New committed work does not rewind the rotation or split its already claimed control batch.
@@ -918,7 +918,7 @@ describe('ALInboundWorkSelector claim order', () => {
             expect(wake).toHaveBeenCalledTimes(2);
 
             releaseHeld?.();
-            // No `start()` and no `executeOnce()` run in this test. The running batch read the head of
+            // No `start()` and no `runOnce()` run in this test. The running batch read the head of
             // NEW, so its follow-up batch is a rotation read, and the head read `second` is owed runs
             // in the batch the handler starts after that one.
             await expect.poll(() => dispatchedIds).toEqual(['held', 'second']);
@@ -1199,7 +1199,7 @@ async function createControlRoundFixture(
 
 async function runRotationUntilControlSent(fixture: InboundTestRuntime): Promise<void> {
     for (let round = 0; round < ROTATION_ROUND_LIMIT && fixture.sequence.length === 0; round += 1) {
-        await fixture.queueEngine.executeOnce();
+        await fixture.queueEngine.runOnce();
         // The engine pass that starts a batch does not await it: let it run.
         await new Promise((resolve) => setTimeout(resolve, 0));
     }

@@ -74,7 +74,7 @@ describe('ALOutboundStoreLane readiness', () => {
         const probed = probes.length;
         const roundReadAtMs = atMs;
 
-        expect(await engine.executeOnce()).toBe(true);
+        expect(await engine.runOnce()).toBe(true);
         expect(probes.slice(probed).map((probe) => probe.readyAtMs)).toEqual([roundReadAtMs]);
     });
 });

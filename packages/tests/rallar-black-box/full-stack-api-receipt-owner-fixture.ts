@@ -276,7 +276,7 @@ class ReceiptOwnerFixture {
         // batch still runs answers no work). The send follows in a batch the dequeue starts, which the pass does not
         // await. The fixture awaits the send's transport and release and runs no further pass; it states the number of
         // passes, which every sink's run must match, as it does the clock reads they make.
-        await this.engine.executeOnce();
+        await this.engine.runOnce();
         await awaitFact(this.receiptAdmissionReleased.promise, 'The complete receipt\'s retained admission was never released');
         this.effects.enginePasses = 1 + await this.runPassesUntilDequeueClaimed();
         await Promise.all([
@@ -328,7 +328,7 @@ class ReceiptOwnerFixture {
     /** The passes run until one hands out the complete receipt's dequeue; a bound that passes fails the run loudly. */
     private async runPassesUntilDequeueClaimed(): Promise<number> {
         for (let passes = 1; passes <= MAX_DEQUEUE_PASSES; passes += 1) {
-            await this.engine.executeOnce();
+            await this.engine.runOnce();
             if (this.receiptDequeueClaimed) {
                 return passes;
             }

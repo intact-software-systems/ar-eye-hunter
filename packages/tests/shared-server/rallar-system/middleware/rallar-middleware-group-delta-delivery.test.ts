@@ -44,7 +44,7 @@ describe('Rallar middleware group-state delta delivery', () => {
         infrastructure.wsQBoxServerService.onOutboxClusterPublishDo(async (message) => {
             published.push(message.route.resourceId);
         });
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
         for (const index of [0, 1, 2]) {
             await fixture.outbox.enqueueIfAbsent(QueueBoxUtilities.toResourceEntryFromMsg(
                 toDeltaMessage(index),
@@ -54,7 +54,7 @@ describe('Rallar middleware group-state delta delivery', () => {
         }
 
         infrastructure.wakeQueueEngine();
-        await queueEngine.executeOnce();
+        await queueEngine.runOnce();
 
         // The outbound owner's batch runs after the engine pass that woke it: observe its settled publications.
         await expect.poll(() => published, { timeout: 2_000 }).toHaveLength(3);
