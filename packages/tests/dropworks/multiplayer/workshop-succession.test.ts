@@ -8,7 +8,10 @@ import {
 } from '@shared/api/group-director.ts';
 import type { GroupRole, GroupSnapshot } from '@shared/api/group-types.ts';
 import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
-import { resolveRoomDirectorSuccessionCommand } from '@shared/api/room-directors/resolve-room-director-succession-command.ts';
+import {
+    resolveRoomDirectorSuccessionCommand,
+    type ResolveRoomDirectorSuccessionCommandInput
+} from '@shared/api/room-directors/resolve-room-director-succession-command.ts';
 import { observeRoomDirectorPresence } from '@shared/api/room-directors/room-director-succession-presence.ts';
 import {
     decodeRoomDirectorSuccessionCommand,
@@ -24,6 +27,13 @@ interface Seat {
     readonly principalId: string;
     readonly sessionId: string;
     readonly role: GroupRole;
+}
+
+/** A command as Dropworks' JavaScript returns it, before the server decodes it. */
+interface SentCommand {
+    readonly seat: Seat;
+    readonly command: unknown;
+    readonly atMs: number;
 }
 
 const owner: Seat = { principalId: 'owner', sessionId: 'owner', role: 'owner' };
@@ -56,7 +66,7 @@ function compareAt(nowMs: number) {
     return (deadlineMs: number) => nowMs >= deadlineMs ? 'at-or-after' as const : 'before' as const;
 }
 
-function readDirectorView(room: GroupSnapshot) {
+function readDirectorView(room: GroupSnapshot): Pick<ResolveRoomDirectorSuccessionCommandInput, 'appointment' | 'succession'> {
     const metadata = room.group.metadata;
     return { appointment: readRallarGroupDirectorAppointment(metadata) ?? null, succession: readRoomDirectorSuccession(metadata) };
 }
@@ -77,7 +87,7 @@ function decideInSharedRule(room: GroupSnapshot, seat: Seat, nowMs: number) {
 }
 
 /** Sends a chosen command as `rooms.changeDirector` does: decoded first, then judged. */
-function acceptOnServer(room: GroupSnapshot, seat: Seat, command: unknown, nowMs: number) {
+function acceptOnServer(room: GroupSnapshot, { seat, command, atMs }: SentCommand): GroupSnapshot {
     if (command === undefined) {
         throw new Error('Expected a director command.');
     }
@@ -85,7 +95,7 @@ function acceptOnServer(room: GroupSnapshot, seat: Seat, command: unknown, nowMs
         snapshot: room,
         actor: seat,
         command: decodeRoomDirectorSuccessionCommand(command),
-        nowEpochMs: nowMs
+        nowEpochMs: atMs
     });
     if ('rejectionCode' in decision) {
         throw new Error(decision.message);
@@ -100,8 +110,8 @@ function withMetadata(room: GroupSnapshot, metadata: ApiJsonObject): GroupSnapsh
 /** The owner's workshop as Dropworks opens it: its own first two commands, both accepted by the server. */
 function createWorkshop(): GroupSnapshot {
     const empty = createRoom();
-    const configured = acceptOnServer(empty, owner, decideInDropworks(empty, owner, appointedAtMs), appointedAtMs);
-    return acceptOnServer(configured, owner, decideInDropworks(configured, owner, appointedAtMs), appointedAtMs);
+    const configured = acceptOnServer(empty, { seat: owner, command: decideInDropworks(empty, owner, appointedAtMs), atMs: appointedAtMs });
+    return acceptOnServer(configured, { seat: owner, command: decideInDropworks(configured, owner, appointedAtMs), atMs: appointedAtMs });
 }
 
 describe('director succession decisions in Dropworks against the shared succession decision', () => {
