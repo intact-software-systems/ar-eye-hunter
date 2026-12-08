@@ -139,7 +139,7 @@ describe('PostgreSQL full-row integrity', () => {
             reservationInput: 1
         })).rejects.toBeInstanceOf(ResourceInboxRowCorruptionError);
         if (status === EntityStatus.RETRY) {
-            await expect(queue.reserveOverdueRetryEntries(new Set(['WORK']), Date.now(), 1))
+            await expect(queue.reserveOverdueRetryEntries(new Set(['WORK']), 0, 1))
                 .rejects.toBeInstanceOf(ResourceInboxRowCorruptionError);
         }
         expect(await sql`select * from resource_inbox`).toEqual(before);

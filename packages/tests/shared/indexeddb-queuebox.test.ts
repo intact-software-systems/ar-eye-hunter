@@ -811,7 +811,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set([typeId]),
-                Number(now.epochMilliseconds) - 30_000,
+                30_000,
                 1
             )
         );
@@ -834,7 +834,7 @@ describe('IndexedDbQueueBox', () => {
 
         const selected = await queue.reserveOverdueRetryEntries(
             new Set([typeId]),
-            Number(now.epochMilliseconds) - 30_000,
+            30_000,
             { maxToReserve: 2, maxAttempts: 20, maxToScan: 4, excludedContextIds: new Set(['ctx-held']) }
         );
 
@@ -854,7 +854,7 @@ describe('IndexedDbQueueBox', () => {
 
         const selected = await queue.reserveOverdueRetryEntries(
             new Set([typeId]),
-            Number(now.epochMilliseconds) - 30_000,
+            30_000,
             { maxToReserve: 1, maxAttempts: 20, maxToScan: 1, excludedContextIds: new Set(['ctx-held']) }
         );
 
@@ -902,7 +902,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set([typeId]),
-                Number(now.epochMilliseconds) - 30_000,
+                30_000,
                 1
             )
         );
@@ -927,7 +927,7 @@ describe('IndexedDbQueueBox', () => {
 
         await expect(queue.reserveOverdueRetryEntries(
             new Set(['type-a']),
-            Date.now(),
+            0,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 0 }
         )).rejects.toThrow(/at least the number of requested types/u);
         expect(cursorOpened).toBe(false);
@@ -942,7 +942,7 @@ describe('IndexedDbQueueBox', () => {
 
         await expect(queue.reserveOverdueRetryEntries(
             new Set(['type-a', 'type-b', 'type-c']),
-            Date.now(),
+            0,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 2 }
         )).rejects.toThrow(/at least the number of requested types/u);
     });
@@ -962,7 +962,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 types,
-                Number(now.epochMilliseconds),
+                0,
                 1
             )
         );
@@ -1002,7 +1002,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set(['type-a', 'type-b', 'type-c']),
-                Number(now.epochMilliseconds),
+                0,
                 { maxToReserve: 1, maxAttempts: 2, maxToScan: 3 }
             )
         );
@@ -1048,12 +1048,12 @@ describe('IndexedDbQueueBox', () => {
 
         const bounded = await queue.reserveOverdueRetryEntries(
             new Set([requestedType]),
-            Number(now.epochMilliseconds) - 30_000,
+            30_000,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 2 }
         );
         const extended = await queue.reserveOverdueRetryEntries(
             new Set([requestedType]),
-            Number(now.epochMilliseconds) - 30_000,
+            30_000,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 3 }
         );
 
@@ -1079,7 +1079,7 @@ describe('IndexedDbQueueBox', () => {
 
         await queue.reserveOverdueRetryEntries(
             new Set(typeIds),
-            Number(now.epochMilliseconds),
+            0,
             { maxToReserve: 1, maxAttempts: 2, maxToScan: 7 }
         );
 
@@ -1110,7 +1110,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set([newer.typeId, older.typeId]),
-                Number(now.epochMilliseconds) - 30_000,
+                30_000,
                 { maxToReserve: 1, maxAttempts: 2, maxToScan: 8 }
             )
         );
@@ -1143,7 +1143,7 @@ describe('IndexedDbQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set(entries.map((entry) => entry.typeId)),
-                Number(now.epochMilliseconds),
+                0,
                 { maxToReserve: 1, maxAttempts: 2, maxToScan: entries.length }
             )
         );

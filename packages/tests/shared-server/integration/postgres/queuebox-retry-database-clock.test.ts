@@ -28,10 +28,14 @@ import {
 const RUN_ID = `queuebox-retry-database-clock-${crypto.randomUUID()}`;
 /** How far the API process's clock stands from the database's: far beyond any retry delay below. */
 const APP_CLOCK_SKEW_MS = 10 * 60_000;
-const RETRY_DELAY_MS = 1_500;
+/** Long enough to cover the release, the timing read and the first claim on a loaded runner; far short of the skew. */
+const RETRY_DELAY_MS = 5_000;
 /** Long enough for a slow machine to claim the row once it is due, far short of the skew. */
 const DUE_CLAIM_WAIT_MS = RETRY_DELAY_MS + 5_000;
 const RETRY: ResourceInboxReleaseDisposition = { status: EntityStatus.RETRY, delayMs: RETRY_DELAY_MS };
+/** How long a due retry waits before the fairness lane takes it ahead of the RETRY lane. */
+const STALE_DUE_THRESHOLD_MS = 5_000;
+const CASE_TIMEOUT_MS = 30_000;
 
 /** The row's due time and end against the database's clock when it is read. */
 interface StoredRetryTiming {
@@ -73,7 +77,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL que
         expect(released.get(reserved.key)?.status).toBe(EntityStatus.RETRY);
         expectDueWithinDelay(await readStoredRetryTiming(sql!, reserved), RETRY_DELAY_MS);
         await expectClaimedOnlyOnceDue(queue, reserved);
-    });
+    }, CASE_TIMEOUT_MS);
 
     it.each([
         ['ahead of', APP_CLOCK_SKEW_MS],
@@ -88,7 +92,22 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL que
         expect(requeued?.status).toBe(EntityStatus.RETRY);
         expectDueWithinDelay(await readStoredRetryTiming(sql!, reserved), RETRY_DELAY_MS);
         await expectClaimedOnlyOnceDue(queue, reserved);
-    });
+    }, CASE_TIMEOUT_MS);
+
+    it.each([
+        ['ahead of', APP_CLOCK_SKEW_MS],
+        ['behind', -APP_CLOCK_SKEW_MS]
+    ])('takes a retry as overdue only its threshold after its due time on the database\'s clock with the application clock %s it', async (_label, skewMs) => {
+        const queue = createSkewedQueue(sql!, skewMs);
+        const reserved = await enqueueAndReserve(queue, `fairness-${skewMs}`);
+        await queue.releaseEntries([{ entry: reserved, disposition: { status: EntityStatus.RETRY, delayMs: 1 } }]);
+
+        expect(await reserveOverdueOfType(queue, reserved.typeId)).toBeUndefined();
+        await expect.poll(
+            async () => (await reserveOverdueOfType(queue, reserved.typeId))?.key,
+            { timeout: STALE_DUE_THRESHOLD_MS + 5_000, interval: 100 }
+        ).toEqual(reserved.key);
+    }, CASE_TIMEOUT_MS);
 
     it('caps a not-ready retry\'s due time at its row\'s expiry', async () => {
         const queue = createSkewedQueue(sql!, 0);
@@ -158,6 +177,12 @@ async function reserveOfType(
         reservationInput: 1
     });
     return [...reserved.values()][0];
+}
+
+/** The fairness lane's claim, as the dequeuer makes it. */
+async function reserveOverdueOfType(queue: PSqlQueueBox, typeId: string): Promise<ResourceEntry | undefined> {
+    const selected = await queue.reserveOverdueRetryEntries(new Set([typeId]), STALE_DUE_THRESHOLD_MS, 1);
+    return [...selected.values()][0]?.entry;
 }
 
 /** Not claimable while the database's clock is before its due time, and claimed soon after. */

@@ -447,7 +447,7 @@ describe('IndexedDbQueueBox due order', () => {
         const queue = createQueueAt('fairness-undated');
         await queue.enqueue(createDueEntry('undated-retry', { nextTs: undefined, status: EntityStatus.RETRY }));
 
-        const selected = await queue.reserveOverdueRetryEntries(new Set([DUE_TYPE_ID]), Number(DUE_NOW.epochMilliseconds), 1);
+        const selected = await queue.reserveOverdueRetryEntries(new Set([DUE_TYPE_ID]), 0, 1);
 
         expect([...selected.values()].map((selection) => selection.selectedDueTs?.toString())).toEqual([DUE_CREATED_AT.toString()]);
     });

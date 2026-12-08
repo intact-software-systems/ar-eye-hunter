@@ -475,13 +475,13 @@ describe('PSqlQueueBox', () => {
 
         const reserved = await queue.reserveOverdueRetryEntries(
             new Set(['type-1']),
-            123_000,
+            30_000,
             4
         );
 
         expect(findOverdueRetryEntriesSkipLocked).toHaveBeenCalledWith(
             new Set(['type-1']),
-            123_000,
+            30_000,
             { maxToReserve: 4, maxAttempts: 20, excludedContextIds: new Set() }
         );
         const selected = reserved.get(retry.key);

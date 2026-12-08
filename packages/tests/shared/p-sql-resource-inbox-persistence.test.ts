@@ -86,7 +86,7 @@ describe('PostgreSQL resource inbox persistence', () => {
         await storage.sql`update resource_inbox set fk_ext_bank_id = 'active-context' where ri_resource_id = 'excluded'`;
         const selected = await repo.reservations.findOverdueRetryEntriesSkipLocked(
             new Set(['APP_INBOX']),
-            Date.now() - 30_000,
+            30_000,
             { maxToReserve: 3, maxAttempts: 2, excludedContextIds: new Set(['active-context']) }
         );
         expect([...selected.values()].map((entry) => entry.key.resourceId)).toEqual(['oldest', 'older']);

@@ -605,7 +605,7 @@ describe('InMemoryQueueBox', () => {
         const selected = firstValue(
             await queue.reserveOverdueRetryEntries(
                 new Set([overdue.typeId]),
-                Date.now() - 30_000,
+                30_000,
                 1
             )
         );
@@ -649,11 +649,11 @@ describe('InMemoryQueueBox', () => {
         expect(
             (await queue.reserveOverdueRetryEntries(
                 new Set([overdue.typeId]),
-                Date.now() - 30_000,
+                30_000,
                 { ...options, excludedContextIds: new Set([overdue.key.contextId]) }
             )).size
         ).toBe(0);
-        expect((await queue.reserveOverdueRetryEntries(new Set([overdue.typeId]), Date.now() - 30_000, options)).size).toBe(1);
+        expect((await queue.reserveOverdueRetryEntries(new Set([overdue.typeId]), 30_000, options)).size).toBe(1);
     });
 });
 

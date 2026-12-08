@@ -298,7 +298,7 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
 
     async reserveOverdueRetryEntries(
         typeIds: Set<string>,
-        overdueBeforeEpochMs: number,
+        staleDueThresholdMs: number,
         reservationInput: ResourceInboxFairnessReservationInput
     ): Promise<Map<Key, ResourceInboxFairnessSelection>> {
         const options = toResourceInboxFairnessReservationOptions(
@@ -309,7 +309,7 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
             async (txRepo: PSqlResourceInboxRepository) => {
                 const foundEntries = await txRepo.reservations.findOverdueRetryEntriesSkipLocked(
                     typeIds,
-                    overdueBeforeEpochMs,
+                    staleDueThresholdMs,
                     {
                         allowedTopicIds: options.allowedTopicIds,
                         maxToReserve: options.maxToReserve,

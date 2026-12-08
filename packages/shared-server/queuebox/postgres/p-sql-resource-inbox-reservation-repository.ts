@@ -248,7 +248,7 @@ export class PSqlResourceInboxReservationRepository {
 
     async findOverdueRetryEntriesSkipLocked(
         typeIds: ReadonlySet<string>,
-        overdueBeforeEpochMs: number,
+        staleDueThresholdMs: number,
         reservation: PSqlResourceInboxReservationRepository.OverdueRetryReservation
     ): Promise<Map<string, ResourceEntry>> {
         const { maxToReserve, maxAttempts, excludedContextIds, allowedTopicIds } = reservation;
@@ -256,7 +256,6 @@ export class PSqlResourceInboxReservationRepository {
             return new Map();
         }
 
-        const overdueBefore = new Date(overdueBeforeEpochMs);
         const statement = PSqlFragment.of`
             select *
             from resource_inbox
@@ -264,7 +263,7 @@ export class PSqlResourceInboxReservationRepository {
               and (${allowedTopicIds === undefined} or ri_topic_id = any(${[...allowedTopicIds ?? []]}::text[]))
               and ri_status = ${EntityStatus.RETRY}
               and expire_ts > (now() at time zone 'UTC')
-              and next_ts <= ${overdueBefore}
+              and next_ts <= (now() - (${staleDueThresholdMs} * interval '1 millisecond')) at time zone 'UTC'
               and ri_attempts < ${maxAttempts}
               and fk_ext_bank_id <> all(${[...excludedContextIds]}::varchar[])
             order by next_ts asc, ri_row_id asc
