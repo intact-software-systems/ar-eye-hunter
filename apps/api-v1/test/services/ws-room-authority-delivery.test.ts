@@ -227,7 +227,8 @@ test('a room send behind the server snapshot is retained at ingress with its adv
                 authenticatedScope: { applicationId: 'app-1', workspaceId: 'workspace-1' },
                 scopeDisposition: 'authorized',
                 outcome: 'pending-admission',
-                rejectionCode: undefined
+                rejectionCode: undefined,
+                notAdmittedReason: undefined
             };
             console.log(
                 'Pending business socket effects:',
@@ -1222,23 +1223,27 @@ function createRoomSnapshot(principalIds: readonly string[] = ['alice', 'bob']):
 
 test('expired room presence records the typed room denial even while the account socket scope is authorized', async () => {
     const events: WsQueueBoxServerReceiptObservation[] = [];
-    const harness = createRoomDeliveryHarness(undefined, event => events.push(event));
+    const harness = createRoomDeliveryHarness(undefined, (event) => events.push(event));
     let bodyFailed = false;
     try {
         harness.router.install();
         addRecordingConnection(harness.server, 'alice');
         const snapshot = createRoomSnapshot();
-        harness.state.current = { ...snapshot, activeSessions: snapshot.activeSessions.map(session =>
-            session.sessionId === 'alice' ? { ...session, expiresAtEpochMs: 1 } : session) };
+        harness.state.current = {
+            ...snapshot,
+            activeSessions: snapshot.activeSessions.map((session) => session.sessionId === 'alice' ? { ...session, expiresAtEpochMs: 1 } : session)
+        };
         const accepted = await harness.service.acceptIncomingMessage(roomMessage({}), 'alice');
         assert.equal(accepted.left?.code, 'unauthorized');
-        const decision = events.find(event => event.kind === 'business-socket-decision');
+        const decision = events.find((event) => event.kind === 'business-socket-decision');
         assert.equal(decision?.scopeDisposition, 'authorized');
         assert.equal(decision?.roomNackReason, 'membership-fenced');
-    } catch (error) {
+    }
+    catch (error) {
         bodyFailed = true;
         throw error;
-    } finally {
+    }
+    finally {
         await disposeRoomDeliveryHarness(harness, bodyFailed);
     }
 });
