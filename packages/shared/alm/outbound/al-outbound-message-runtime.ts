@@ -28,8 +28,7 @@ import type { ALCheckpointPort } from '../checkpoint/al-checkpoint.ts';
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliverySettlement,
-    ALDeliverySettlementSink,
-    ALDeliveryState
+    ALDeliverySettlementSink
 } from '../delivery/al-delivery-lifecycle.ts';
 import type { ALStorageResetListeners } from '../open-indexed-db-admission-database.ts';
 import type { ALStorageHealth } from '../storage/al-storage-health.ts';
@@ -55,6 +54,8 @@ import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
+import type { ALOutboundResumedSendOutcomeDiagnostic } from './fallback-carrier/al-outbound-resumed-send-outcome-diagnostic.ts';
+import { toALOutboundFallbackCarrierPlanner } from './fallback-carrier/to-al-outbound-fallback-carrier-planner.ts';
 import { admitALOutboundVolatileBudget } from './lane/admit-al-outbound-volatile-budget.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
 import type { ALOutboundMessageDeadlineKind } from './lane/al-outbound-held-send-deadlines.ts';
@@ -239,10 +240,7 @@ export interface ALOutboundDispatchPlan<TPrepared> {
      * there; absent, nothing is charged.
      */
     readonly chargesOrderedTrackRate?: true;
-    /**
-     * The carrier a browser RTC leg hands its send to after admission (D56): stated only for the RTC leg of an
-     * `rtc-with-ws-fallback` send, and kept with the captured policy, so a send a reload resumed still hands over (P4).
-     */
+    /** The carrier an `rtc-with-ws-fallback` RTC leg hands over to after admission (D56), kept for a reload (P4). */
     readonly fallbackCarrier?: 'ws';
     /**
      * The recipients whose sent positions this admission records on the message's track: a first admission reads
@@ -392,17 +390,6 @@ export interface ALOutboundHeldSendExpiredDiagnostic extends ALMessageTrace {
     /** The work the lane held: a prepared copy, a retained admission or a dequeued row. */
     readonly effectKind: ALOutboundMessageDeadlineKind;
     readonly deadlineAtMs: number;
-}
-
-/**
- * The terminal state a send a reload resumed with a WS fallback reached (P4), in the page that resumed it: no handle
- * exists for such a send, so this is where its outcome is read (ruling 4).
- */
-export interface ALOutboundResumedSendOutcomeDiagnostic extends ALMessageTrace {
-    readonly kind: 'resumed-send-outcome';
-    readonly msgId: string;
-    readonly state: ALDeliveryState;
-    readonly atMs: number;
 }
 
 /** A new high of the bytes an RTC data channel of the session held queued when a submission read it. */
@@ -874,13 +861,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return this.sendControls.signal;
     }
 
-    /**
-     * The sends of the durable pair that hand over to WS after admission and are still to settle (P4), read once this
-     * runtime owns the session's durable work: a reload resumes them there. None when it is disposed first.
-     */
+    /** The resumed sends of the durable pair that hand over to WS (P4), once this runtime owns the durable work. */
     async readResumedFallbacks(): Promise<readonly ALMessage[]> {
-        const owned = await awaitALDurableWorkOwned(this.dependencies.durableWorkOwnership, this.sendSignal);
-        if (!owned) {
+        if (!await awaitALDurableWorkOwned(this.dependencies.durableWorkOwnership, this.sendSignal)) {
             return [];
         }
         await this.durable.ready();
@@ -927,7 +910,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(msg);
         }
         const admission = dispatchPlan === undefined
-            ? this.planAdmission(msg, this.dependencies.planOutgoingMessage)
+            ? this.planAdmission(msg)
             : { lane: this.resolveLaneForPlan(dispatchPlan), planner: () => dispatchPlan };
         await admission.lane.ready();
         if (this.disposed) {
@@ -966,10 +949,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return ALOutboundMessageRuntime.toEnqueueResult(computed, retransmission.msg);
     }
 
-    /**
-     * One sender's logical group; each message is planned once, commits may split by lane or member, and results keep
-     * input order. A `fallbackCarrier` is stated by every plan of the group, so each admission records it (P4).
-     */
+    /** One sender's logical group; each message is planned once, commits may split by lane or member, and results keep input order. */
     async enqueueAllIfAbsent(
         msgs: readonly ALMessage[],
         fallbackCarrier: 'ws' | null
@@ -977,12 +957,10 @@ export class ALOutboundMessageRuntime<TPrepared> {
         if (this.disposed) {
             return msgs.map((msg) => ALOutboundMessageRuntime.toDisposedEnqueueResult(msg));
         }
-        const planOutgoingMessage = fallbackCarrier === null
-            ? this.dependencies.planOutgoingMessage
-            : toFallbackCarrierPlanner(this.dependencies.planOutgoingMessage, fallbackCarrier);
         const planned = msgs.map((msg) => {
-            const { lane, planner } = this.planAdmission(msg, planOutgoingMessage);
-            return { lane, dispatch: this.toEnqueueDispatch(msg, planner, false) };
+            const { lane, planner } = this.planAdmission(msg);
+            const carried = toALOutboundFallbackCarrierPlanner(planner, fallbackCarrier);
+            return { lane, dispatch: this.toEnqueueDispatch(msg, carried, false) };
         });
         const lanes = [...new Set(planned.map(({ lane }) => lane))];
         // A batch waits for the lanes its messages are admitted to; an empty one names none and waits for them all.
@@ -1045,10 +1023,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
      * commits nowhere, and states a congestion drop of that plan. A planner that throws is left to the durable lane's
      * admission, which plans it again and states that failure where a single send always has.
      */
-    private planAdmission(
-        msg: ALMessage,
-        planOutgoingMessage: ALOutboundPlanner<TPrepared>
-    ): ALOutboundPlannedAdmission<TPrepared> {
+    private planAdmission(msg: ALMessage): ALOutboundPlannedAdmission<TPrepared> {
+        const planOutgoingMessage = this.dependencies.planOutgoingMessage;
         let plan: ALOutboundDispatchPlan<TPrepared>;
         try {
             plan = planOutgoingMessage(msg, undefined);
@@ -1182,14 +1158,6 @@ export class ALOutboundMessageRuntime<TPrepared> {
 }
 
 /** The plan the router already made for this message, so its admission does not plan it twice. */
-/** Every plan of a send that hands over to `fallbackCarrier` after admission states that carrier. */
-function toFallbackCarrierPlanner<TPrepared>(
-    planner: ALOutboundPlanner<TPrepared>,
-    fallbackCarrier: 'ws'
-): ALOutboundPlanner<TPrepared> {
-    return (msg, authority) => ({ ...planner(msg, authority), fallbackCarrier });
-}
-
 function toPlannedOnce<TPrepared>(
     planned: ALMessage,
     plan: ALOutboundDispatchPlan<TPrepared>,

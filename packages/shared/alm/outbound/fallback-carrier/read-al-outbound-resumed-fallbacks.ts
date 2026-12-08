@@ -1,8 +1,8 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALAdmissionReadSession } from '../../al-admission-work-backend.ts';
+import type { ALOutboundAdmissionReads } from '../admission/al-outbound-admission-reads.ts';
+import { readALOutboundSendGuards } from '../admission/read-al-outbound-send-guards.ts';
 import { isALOutboundReceiptComplete } from '../transition-al-outbound-pending-ack.ts';
-import type { ALOutboundAdmissionReads } from './al-outbound-admission-reads.ts';
-import { readALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
 
 /**
  * The sends of this pair that hand over to WS after admission (P4) and are still to settle: each live sent row that

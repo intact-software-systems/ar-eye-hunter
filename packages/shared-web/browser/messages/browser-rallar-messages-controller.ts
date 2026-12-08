@@ -94,7 +94,7 @@ export class BrowserRallarMessagesController {
             publicationStages: input.publicationStages,
             readPublicationPermissions: input.readPublicationPermissions
         });
-        const sender = createMessageSender(input, this.dispatch, inputValidator, edgeOrderStreams);
+        const sender = createMessageSender(input, { dispatch: this.dispatch, inputValidator, edgeOrderStreams });
         this.sender = sender;
         const sendReply: RallarMessageReplySender = async (request, payload, options) =>
             await sender.sendReply(request, payload, options);
@@ -184,19 +184,24 @@ export class BrowserRallarMessagesController {
     }
 }
 
+/** What the controller builds once and shares with its sender. */
+interface MessageSenderParts {
+    readonly dispatch: BrowserRallarMessageDispatch;
+    readonly inputValidator: BrowserMessageInputValidator;
+    readonly edgeOrderStreams: EdgeOrderSendStreams;
+}
+
 function createMessageSender(
     input: BrowserRallarMessagesController.Input,
-    dispatch: BrowserRallarMessageDispatch,
-    inputValidator: BrowserMessageInputValidator,
-    edgeOrderStreams: EdgeOrderSendStreams
+    parts: MessageSenderParts
 ): BrowserRallarMessageSender {
     return new BrowserRallarMessageSender({
         creation: input.creation,
         deliveries: input.deliveries,
-        dispatch,
+        dispatch: parts.dispatch,
         sessionDeliveries: input.sessionDeliveries,
-        inputValidator,
-        edgeOrderStreams,
+        inputValidator: parts.inputValidator,
+        edgeOrderStreams: parts.edgeOrderStreams,
         connect: input.connect,
         requireSession: input.requireSession,
         resolveDefaultRoom: input.resolveDefaultRoom,

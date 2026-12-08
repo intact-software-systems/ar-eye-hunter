@@ -160,16 +160,15 @@ export class BrowserRallarMessageDispatch {
         if (lifetime === undefined) {
             return;
         }
-        for (const message of resumed) {
+        // A send this page already observes keeps its own entry and watch, and its caller holds its handle.
+        for (const message of resumed.filter(({ id }) => !this.input.deliveries.observes(id.msgId))) {
             const wsLeg = toResumedWsLeg(context, message);
             const handle = this.input.deliveries.watchResumed({
                 message,
                 context,
                 readmit: (turn) => this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg))
-            });
-            if (handle !== undefined) {
-                void writeResumedSendOutcome(context, message, handle);
-            }
+            }, () => context.serverTime.readWindow().right?.latestEpochMs);
+            void writeResumedSendOutcome(context, message, handle);
         }
     }
 

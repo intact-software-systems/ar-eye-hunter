@@ -508,10 +508,7 @@ export class WebRtcOverlayMulticastManager {
         });
     }
 
-    /**
-     * An already-open circuit spends no quota token; local quota refusals never enter failure accounting. A
-     * `fallbackCarrier` is recorded with each admission, so a send a reload resumed still hands over to it.
-     */
+    /** An already-open circuit spends no quota token; local quota refusals never enter failure accounting. */
     private async enqueueCarriedIfAbsent(
         msgs: readonly ALMessage[],
         fallbackCarrier: 'ws' | null

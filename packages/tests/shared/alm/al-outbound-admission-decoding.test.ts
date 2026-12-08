@@ -694,12 +694,15 @@ function createEffect(msg: ALMessage): OutboundEffectFixture {
     };
 }
 
-/** A sent row as an earlier admission wrote it: a null policy except for the fields a case states. */
+/**
+ * A sent row as an earlier admission wrote it: a null policy except for the fallback carrier a case states, which may
+ * be absent or one no admission writes.
+ */
 async function writeRawSentMessage(
     backend: InMemoryAdmissionBackend,
     msg: ALMessage,
     effect: OutboundEffectFixture,
-    policy: Readonly<Record<string, unknown>>
+    policy: Readonly<{ fallbackCarrier?: string | null; }>
 ) {
     await backend.write(async (tx) => {
         await tx.set(`outbound:sent:${msg.id.msgId}`, {
