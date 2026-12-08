@@ -29,7 +29,7 @@ You can start your next stroke while the room confirms a previous stroke or Undo
 
 ### How the devices agree
 
-Each browser joins a temporary Rallar room with its own guest seat. A phone displays its ink immediately and keeps its pending edit in a local Rallar CRDT. It sends the edit to the host over the room channel. The host resolves the author from the sending session, applies the drawing rules and saves the board through `rallar.rooms.update`. An edit becomes confirmed when Rallar acknowledges that save.
+Each browser joins a temporary Rallar room with its own guest seat. A phone displays its ink immediately and keeps its pending edit in a Rallar Data store on that device, keyed to its seat, so a reload resends it. It sends the edit to the host over the room channel. The host resolves the author from the sending session, applies the drawing rules and saves the board through `rallar.rooms.update`. An edit becomes confirmed when Rallar acknowledges that save.
 
 Each room holds one checkpoint with a revision. Rallar checks the appointed director and the previous revision in its existing room transaction. The checkpoint contains the challenge, ink, frozen drawing and any finished result. It excludes ready votes. On reconnect a phone reads the room snapshot. A connected artist can resend a pending stroke to the new host. If both the artist and the host leave before a stroke was saved, the other players can lose that stroke.
 

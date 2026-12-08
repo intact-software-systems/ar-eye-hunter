@@ -1,3 +1,4 @@
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
@@ -59,8 +60,11 @@ export namespace WorkshopDrawing {
         readonly signal: AbortSignal;
     }
 
-    /** A checkpoint rejection means the room holds a drawing this build cannot restore. */
-    export type Rejection = DrawingRuleRejection | DrawingCheckpointRejection;
+    /**
+     * A checkpoint rejection means the room holds a drawing this build cannot restore; `director-changed` means the
+     * room appointed another director, so this appointment's work ends.
+     */
+    export type Rejection = DrawingRuleRejection | DrawingCheckpointRejection | 'director-changed';
 }
 
 /** One stored revision covers the board, confirmed ink and frozen physics input. */
@@ -124,7 +128,7 @@ export class WorkshopDrawing {
     }
 
     /** The stored checkpoint after the save, as the reply or a recovering read gives it back. */
-    private async writeCheckpoint(next: DrawingState): Promise<Either<DrawingCheckpointRejection, DrawingState>> {
+    private async writeCheckpoint(next: DrawingState): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
         const { rooms, session, signal } = this.dependencies;
         const expectedRevision = this.revision;
         let snapshot: WorkshopDrawing.Room;
@@ -140,6 +144,9 @@ export class WorkshopDrawing {
             });
         }
         catch (error) {
+            if (error instanceof ApiHttpError && error.mutationFailure?.code === 'room-director-changed') {
+                return Either.ofLeft('director-changed');
+            }
             return await this.recoverLostReply(next, expectedRevision, toError(error));
         }
         return this.setCheckpoint(snapshot.group.checkpoint);

@@ -224,6 +224,31 @@ describe('Dropworks workshop connection', () => {
         expect(host.connection.getState()?.ready).toEqual(['guest']);
     });
 
+    it('ends the host drawing work quietly once the room appoints another director, and saves nothing more', async () => {
+        const { room, host, guests: [guest, second] } = await openWorkshop(['guest', 'second']);
+        for (const sender of ['guest', 'second']) {
+            const { join } = findLastHello(room, sender);
+            const sequence = readSavedDrawing(room)?.sequence ?? 0;
+            const command = { kind: 'reserve', strokeId: crypto.randomUUID(), seq: 1, join, epoch: 1, sequence };
+            room.deliverRaw(sender, 'host', { type: 'action', protocol: WORKSHOP_PROTOCOL, directorEpoch: 1, command });
+            await settleWorkshop();
+        }
+        expect(readSavedDrawing(room)?.reservations).toHaveLength(2);
+        // The host reattaches and starts releasing both reservations while the appointment moves to the guest.
+        const releaseSaves = room.holdSaves();
+        host.seat.closeSocket();
+        host.seat.openSocket();
+        await settleWorkshop();
+        const appoint = { operation: 'appoint', targetPrincipalId: 'guest', targetSessionId: 'guest', expectedDirectorEpoch: 1 } as const;
+        await host.seat.dependencies.rallar.rooms.changeDirector(room.roomRef, appoint, 'appoint-guest');
+        releaseSaves();
+        await settleWorkshop();
+        expect(host.events.problems).toEqual([]);
+        expect([guest, second].flatMap((seat) => seat.events.problems)).toEqual([]);
+        expect(readSavedDrawing(room)?.reservations).toEqual([]);
+        expect(guest.connection.getState()).toMatchObject({ epoch: 1, mode: 'drawing' });
+    });
+
     it('lets a guest claim space on the board only with a fresh bounded stroke id', async () => {
         const { room, guests: [guest] } = await openWorkshop(['guest']);
         const { join } = findLastHello(room, 'guest');

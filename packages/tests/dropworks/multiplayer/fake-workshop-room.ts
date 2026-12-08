@@ -1,3 +1,4 @@
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -49,6 +50,7 @@ export class FakeWorkshopRoom {
     private directorRevision = 0;
     private readonly receivers = new Map<string, WorkshopTransport.Receiver>();
     private readonly directorWatchers = new Set<(observation: RoomDirectorOperations.Observation) => void>();
+    private savesHeld: Promise<void> | undefined;
 
     /** The first session owns the room; principal and session ids are the same. */
     constructor(sessionIds: readonly string[]) {
@@ -74,6 +76,16 @@ export class FakeWorkshopRoom {
         });
     }
 
+    /** Holds every checkpoint save until the returned release runs; the saves then reach the server in order. */
+    holdSaves(): () => void {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        this.savesHeld = promise;
+        return () => {
+            this.savesHeld = undefined;
+            resolve();
+        };
+    }
+
     /** Delivers a value another build sent, decoded as this build decodes it. */
     deliverRaw(from: string, to: string, value: object): void {
         this.receivers.get(to)?.({ packet: decodeWorkshopPacket(value), senderId: from });
@@ -82,7 +94,10 @@ export class FakeWorkshopRoom {
     private createRooms(sessionId: string): WorkshopConnection.Rooms {
         const seat = { principalId: sessionId, sessionId };
         return {
-            update: async (save) => this.saveCheckpoint(save),
+            update: async (save) => {
+                await this.savesHeld;
+                return this.saveCheckpoint(seat, save);
+            },
             readDirector: async () => this.readView(),
             watchDirector: (_room, listener) => this.watchDirector(listener),
             changeDirector: async (_room, command) => this.changeDirector(seat, command),
@@ -112,9 +127,19 @@ export class FakeWorkshopRoom {
         }
     }
 
-    /** The server's optimistic revision check, then the save. */
-    private saveCheckpoint(save: WorkshopDrawing.CheckpointSave): GroupSnapshot {
-        const { expectedRevision, value } = save.roomCheckpoint;
+    /** The server's director fence and optimistic revision check, then the save. */
+    private saveCheckpoint(
+        seat: { principalId: string; sessionId: string; },
+        save: WorkshopDrawing.CheckpointSave
+    ): GroupSnapshot {
+        const { expectedDirectorEpoch, expectedRevision, value } = save.roomCheckpoint;
+        const appointment = readRallarGroupDirectorAppointment(this.room.group.metadata);
+        if (
+            appointment?.epoch !== expectedDirectorEpoch || appointment.sessionId !== seat.sessionId ||
+            appointment.principalId !== seat.principalId
+        ) {
+            throw createDirectorChangedError();
+        }
         if (expectedRevision !== (this.room.group.checkpoint?.revision ?? 0)) {
             throw new Error('The checkpoint revision moved on.');
         }
@@ -213,6 +238,13 @@ export class FakeWorkshopSeat {
         }
     }
 
+    openSocket(): void {
+        this.open = true;
+        for (const listener of this.statusListeners) {
+            listener({ isOpen: true });
+        }
+    }
+
     /** The server clock retires the connection, as it does when a session's lease ends. */
     endByServerClock(): void {
         for (const listener of this.lifecycleListeners) {
@@ -240,6 +272,21 @@ export class FakeWorkshopSeat {
             }
         };
     }
+}
+
+/** The refusal the server sends for a save under an appointment that has ended. */
+function createDirectorChangedError(): ApiHttpError {
+    const failure = {
+        type: 'api-mutation-failure',
+        version: 'canonical.v2',
+        code: 'room-director-changed',
+        status: 409,
+        message: 'The requesting session no longer holds this room director appointment.',
+        issues: null,
+        denial: null,
+        retry: null
+    };
+    return new ApiHttpError('PUT', '/groups/workshop', 409, JSON.stringify(failure));
 }
 
 function createEmptyDrafts(): WorkshopConnection.Dependencies['drafts'] {

@@ -1,5 +1,5 @@
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
-import type { Either } from '@shared/resilience/Either.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import type { WorldMotion } from '../../challenges/challenge-world.ts';
 import type {
@@ -289,10 +289,9 @@ export class WorkshopHostDrawing {
         edit: WorkshopHostDrawing.Edit,
         seat: DrawingSeat = this.dependencies.director
     ): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
-        if (this.retired) {
-            throw new Error('The room director changed.');
-        }
-        const edited = await this.requireDrawing().edit({ ...edit, attempt: this.drawingAttempt }, seat);
+        const edited = this.retired
+            ? Either.ofLeft<WorkshopDrawing.Rejection, DrawingState>('director-changed')
+            : await this.requireDrawing().edit({ ...edit, attempt: this.drawingAttempt }, seat);
         if (edited.left !== undefined) {
             this.dependencies.rejected(edited.left);
         }
