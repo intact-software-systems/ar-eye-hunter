@@ -30,7 +30,7 @@ interface ObservedWorkLoopFixture {
     readonly engine: InboxOutboxEngine;
 }
 
-function observedWorkLoop(input: ObservationCase): ObservedWorkLoopFixture {
+function createObservedWorkLoop(input: ObservationCase): ObservedWorkLoopFixture {
     const order: string[] = [];
     let nowMs = 1000;
     let deferSink: ALWorkObservationDeferral | undefined;
@@ -95,7 +95,7 @@ function observedWorkLoop(input: ObservationCase): ObservedWorkLoopFixture {
 
 describe('AL work observation boundary', () => {
     it.each([false, true])('preserves retry classification and release before optional capture enabled=%s', async (enabled) => {
-        const fixture = observedWorkLoop({ enabled, result: new Error('carrier failure') });
+        const fixture = createObservedWorkLoop({ enabled, result: new Error('carrier failure') });
         try {
             await fixture.workLoop.ready();
             expect(fixture.order).toEqual(
@@ -114,7 +114,7 @@ describe('AL work observation boundary', () => {
     });
 
     it('continues in insertion order after a throwing sink, including callbacks appended during drain', async () => {
-        const fixture = observedWorkLoop({ enabled: true, result: { status: 'completed' }, reentrant: true });
+        const fixture = createObservedWorkLoop({ enabled: true, result: { status: 'completed' }, reentrant: true });
         try {
             await fixture.workLoop.ready();
             expect(fixture.order).toEqual([
@@ -137,7 +137,7 @@ describe('AL work observation boundary', () => {
 
     it('preserves the original release corruption despite a throwing deferred sink', async () => {
         const original = new ALAdmissionCorruptionError('key', new Error('corruption'));
-        const fixture = observedWorkLoop({ enabled: true, result: { status: 'completed' }, releaseError: original });
+        const fixture = createObservedWorkLoop({ enabled: true, result: { status: 'completed' }, releaseError: original });
         try {
             await expect(fixture.workLoop.ready()).rejects.toBe(original);
             expect(fixture.order).toEqual(['capture-present', 'release:completed:1000', 'batch:failed:1000', 'sink']);
@@ -153,7 +153,7 @@ describe('AL work observation boundary', () => {
 
     it.each([false, true])('loses optional diagnostics on construction failure and preserves release failure=%s', async (releaseFails) => {
         const original = new ALAdmissionCorruptionError('key', new Error('corruption'));
-        const fixture = observedWorkLoop({
+        const fixture = createObservedWorkLoop({
             enabled: true,
             constructorThrows: true,
             result: new Error('carrier failure'),
@@ -187,7 +187,7 @@ describe('AL work observation boundary', () => {
             complete = resolve;
         }
         const settled = new Promise<{ status: 'completed'; }>(captureRetainedCompletion);
-        const fixture = observedWorkLoop({ enabled: true, result: { status: 'retained', settled } });
+        const fixture = createObservedWorkLoop({ enabled: true, result: { status: 'retained', settled } });
         try {
             await fixture.workLoop.ready();
             expect(fixture.order).toEqual(['capture-present', 'batch:drained:1000', 'sink']);
