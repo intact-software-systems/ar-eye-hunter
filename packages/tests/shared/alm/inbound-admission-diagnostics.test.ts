@@ -43,6 +43,8 @@ interface InboundDiagnosticsFixtureInput {
     readonly readPendingAdmissionAuthority?: ReadInboundPendingAuthority;
     /** Absent leaves the batches unobserved; present, a stepped pass can wait for the batches it started. */
     readonly batches?: ALWorkBatchTestObserver;
+    /** Present, every IndexedDB work release waits for it, as a loaded machine's slow release does. */
+    readonly workReleaseHold?: Promise<void>;
 }
 
 afterEach(() => {
@@ -56,7 +58,9 @@ function createRuntime(input: InboundDiagnosticsFixtureInput): InboundTestRuntim
         stores: createInboundTestStores({
             namespace: DIAGNOSTICS_NAMESPACE,
             storage: input.kind,
-            observer: createPassThroughIndexedDbOperationObserver()
+            observer: input.workReleaseHold === undefined
+                ? createPassThroughIndexedDbOperationObserver()
+                : { observe: (operation) => operation.kind === 'work-release' ? input.workReleaseHold : undefined }
         }),
         effectWorkerId: DIAGNOSTICS_WORKER_ID,
         canDispatchMessage: input.canDispatchMessage,
@@ -142,7 +146,11 @@ it('types the trace and correlation of a claim as present together or null toget
 it.each(['memory', 'indexeddb'] as const)(
     'names the message an ingress committed and the drain that delivered it over %s',
     async (kind) => {
-        const { runtime, diagnostics, delivered } = createRuntime({ kind });
+        const batches = new ALWorkBatchTestObserver();
+        // Over IndexedDB the delivering batch's release is held until the delivery is seen: the window a loaded
+        // machine opens between a claim's dispatch and the drain its batch reports when it ends.
+        const workRelease = Promise.withResolvers<void>();
+        const { runtime, diagnostics, delivered } = createRuntime({ kind, batches, workReleaseHold: workRelease.promise });
         const message = createInboundTestMessage({ msgId: 'committed-delivery', traceId: 'trace-committed-delivery' });
 
         await runtime.ready();
@@ -162,7 +170,14 @@ it.each(['memory', 'indexeddb'] as const)(
             corrId: 'committed-delivery'
         }]);
 
-        await expect.poll(() => delivered).toEqual(['dispatched']);
+        try {
+            await expect.poll(() => delivered).toEqual(['dispatched']);
+        }
+        finally {
+            workRelease.resolve();
+        }
+        // The drain and its claim are reported when the delivering batch ends, after its release: join it first.
+        await batches.waitForPublishedBatches();
         // Only batches that touched work report; the rotation's empty rounds stay silent.
         const claimed = drainsOf(diagnostics);
         expect(claimed.map((event) => ({
