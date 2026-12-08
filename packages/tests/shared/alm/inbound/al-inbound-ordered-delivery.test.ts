@@ -196,9 +196,10 @@ function createAcknowledgedMessage(seq: number): ALMessage {
 
 // Sequence 2 is held behind the gap at 1, released by sequence 1, and its copy on another carrier arrives during its
 // completion. The slot is still stored, so the copy is held as while the gap stood (item 17, ruled 2026-12-08): its carrier
-// is recorded after the release answered, it draws no answer until a retry after the completion, and the completion
-// loses once to the recorded carrier and completes on a fresh read, delivering nothing twice.
-it('records a copy on another carrier that arrives during a released message\'s completion, which still completes once', async () => {
+// is recorded after the release answered, so it draws no answer then. The completion does not lose to that record ("Narrow
+// the guard", ruled 2026-12-08): it completes at its first write and delivers nothing twice, and the copy's retry on that
+// carrier is answered delivered.
+it('answers a copy on another carrier that arrives during a released message\'s completion at its retry, and completes once', async () => {
     const fixture = createInboundTestRuntime({
         carrier: 'ws',
         stores: createInboundTestStores({
@@ -226,6 +227,7 @@ it('records a copy on another carrier that arrives during a released message\'s 
         return read;
     });
     onTestFinished(() => releaseCompletion.resolve());
+    const completionWrites = vi.spyOn(admissionStore, 'commitDeliveryCompletion');
     expect((await fixture.runtime.admitIncomingMessage(released, INBOUND_TEST_SOURCE)).right?.kind).toBe('admitted');
     expect(await admissionStore.readOrderingSnapshot(TRACK_KEY, Date.now())).toMatchObject({
         lastContiguousSeq: 0,
@@ -239,7 +241,8 @@ it('records a copy on another carrier that arrives during a released message\'s 
     const read = await readBufferedRelease({ trackKey: TRACK_KEY, seq: 2, nowMs: Date.now() });
     expect(read?.snapshot.msg.id.msgId).toBe('message-2');
 
-    const copy = await fixture.runtime.admitIncomingMessage(released, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID });
+    const rtcSource = { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID } as const;
+    const copy = await fixture.runtime.admitIncomingMessage(released, rtcSource);
     expect(copy.right?.kind).toBe('duplicate');
     expect((await readBufferedRelease({ trackKey: TRACK_KEY, seq: 2, nowMs: Date.now() }))?.snapshot.copyCarriers).toEqual([
         { carrier: 'ws', ackToPeerId: INBOUND_TEST_SENDER_PEER_ID },
@@ -251,9 +254,18 @@ it('records a copy on another carrier that arrives during a released message\'s 
 
     expect(fixture.deliveredMessages.map((delivered) => delivered.id.msgId)).toEqual(['message-1', 'message-2']);
     expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
+    expect(completionWrites.mock.calls.filter(([completion]) => completion.seq === 2)).toHaveLength(1);
     expect(await readStoredAcks(fixture.stores, released.id.msgId)).toEqual([
         { carrier: 'ws', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' }
     ]);
+
+    expect((await fixture.runtime.admitIncomingMessage(released, rtcSource)).right?.kind).toBe('duplicate');
+
+    expect(await readStoredAcks(fixture.stores, released.id.msgId)).toEqual([
+        { carrier: 'ws', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' },
+        { carrier: 'rtc', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' }
+    ]);
+    expect(fixture.deliveredMessages.map((delivered) => delivered.id.msgId)).toEqual(['message-1', 'message-2']);
 });
 
 const SECOND = createInboundTestMessage({ msgId: 'message-2', seq: 2 });
