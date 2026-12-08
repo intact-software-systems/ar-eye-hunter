@@ -40,6 +40,7 @@ export const TEST_GROUP_SCOPE: StateScope = {
 export interface GroupStateRouteTestRuntimeInput {
     readonly isTemporaryGroupAvailable?: GroupStateRouteDependencies['isTemporaryGroupAvailable'];
     readonly readLobbyOccupancy?: GroupStateRouteDependencies['readLobbyOccupancy'];
+    readonly findRoomCheckpointEntry?: GroupStateRouteDependencies['findRoomCheckpointEntry'];
     readonly session?: AuthSession & GroupStateRouteAuthSession;
     readonly groupDefaultMaxMembers?: number | null;
     readonly nowEpochMs?: () => number;
@@ -116,6 +117,7 @@ export function createGroupStateRouteTestDependencies(
     return {
         isTemporaryGroupAvailable: input.isTemporaryGroupAvailable ?? (() => Promise.reject(new Error('Unexpected temporary room availability read'))),
         readLobbyOccupancy: input.readLobbyOccupancy ?? (() => Promise.reject(new Error('Unexpected lobby occupancy read'))),
+        findRoomCheckpointEntry: input.findRoomCheckpointEntry ?? (() => Promise.reject(new Error('Unexpected room checkpoint read'))),
         groupStateService: createGroupStateRouteService(input.groupService),
         sessionDirectory: {
             read: () => Promise.reject(new Error('Unexpected session preview')),

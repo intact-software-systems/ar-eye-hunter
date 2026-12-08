@@ -1,4 +1,3 @@
-import { validatedRoomCheckpointFields } from '@shared/api/room-directors/room-checkpoint.ts';
 import { validatedRoomEventFields } from '@shared/api/room-events/room-event-binding.ts';
 import { GROUP_ACTIVATION_CONDITIONS } from '@shared/api/group-lifecycle/activation-status/compute-group-activation-condition.ts';
 import {
@@ -96,7 +95,7 @@ const STORED_MEMBER_KEYS = [
 
 export function validateStoredGroup(group: unknown, ref: GroupRef): asserts group is Group {
     const value = requireRecord(group, 'Stored group value');
-    assertExactKeys(value, [...STORED_GROUP_KEYS, ...validatedRoomGuestFields(value), ...validatedRoomEventFields(value), ...validatedRoomCheckpointFields(value)], 'Stored group value');
+    assertExactKeys(value, [...STORED_GROUP_KEYS, ...validatedRoomGuestFields(value), ...validatedRoomEventFields(value)], 'Stored group value');
     assertRequiredKeys(value, STORED_GROUP_KEYS, 'Stored group value');
     validateScopedRecord(value, ref, 'Stored group');
     nullableNonEmptyString(value.slug, 'Stored group slug');

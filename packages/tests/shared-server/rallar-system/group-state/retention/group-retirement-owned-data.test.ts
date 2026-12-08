@@ -17,6 +17,7 @@ import {
     SUBSCRIPTIONS_NAMESPACE
 } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
 import { groupStatePublicationGrantStorageKey } from '@shared-server/rallar-system/group-state/persistence/publication/group-publication-grant-storage-key.ts';
+import { ROOM_CHECKPOINTS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/room-checkpoint-storage.ts';
 import { groupStateTopicSubscriptionStorageKey } from '@shared-server/rallar-system/group-state/persistence/subscription/group-topic-subscription-storage-key.ts';
 import { GroupRetentionService } from '@shared-server/rallar-system/group-state/retention/group-retention-service.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
@@ -105,6 +106,20 @@ describe('transactional deletion of room-owned rows', () => {
         expect(await fixture.runtime.findEntry(SUBSCRIPTIONS_NAMESPACE, foreignSubscription)).toBeDefined();
     }, 30_000);
 
+    it('retirement deletes the room\'s checkpoint row', async () => {
+        fixture = await createRetentionDatabaseFixture();
+        await archive(fixture);
+        const ownedCheckpoint = await seedCheckpoint(fixture, RETENTION_REF);
+        const foreignCheckpoint = await seedCheckpoint(fixture, { ...RETENTION_REF, groupId: 'another-room' });
+
+        const { computed } = await prepareRetention(fixture, 'delete-checkpoint');
+        await commitRetention(fixture, computed);
+
+        expect(await fixture.repository.findGroup(RETENTION_REF)).toBeUndefined();
+        expect(await fixture.runtime.findEntry(ROOM_CHECKPOINTS_NAMESPACE, ownedCheckpoint)).toBeUndefined();
+        expect(await fixture.runtime.findEntry(ROOM_CHECKPOINTS_NAMESPACE, foreignCheckpoint)).toBeDefined();
+    }, 30_000);
+
     it('rolls back group retirement and child deletion when an observed save revision loses', async () => {
         fixture = await createRetentionDatabaseFixture();
         await archive(fixture);
@@ -176,6 +191,13 @@ async function seedLatch(fixture: RetentionDatabaseFixture, groupRef: typeof RET
         expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
     });
     expect(key.startsWith(groupStateGroupStorageKey(groupRef))).toBe(true);
+    return key;
+}
+
+async function seedCheckpoint(fixture: RetentionDatabaseFixture, groupRef: typeof RETENTION_REF): Promise<string> {
+    const key = groupStateGroupStorageKey(groupRef);
+    const value = JSON.stringify({ ...groupRef, checkpoint: { revision: 1, value: { drawing: 'bridge' } } });
+    await fixture.runtime.upsert({ namespace: ROOM_CHECKPOINTS_NAMESPACE, key, value, expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP });
     return key;
 }
 

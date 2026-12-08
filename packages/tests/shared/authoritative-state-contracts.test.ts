@@ -44,7 +44,7 @@ type _RtcResultHasNoOptionalFields = Assert<Equal<OptionalKeys<RtcRttAppInboxRes
 
 /** Every entry names a reviewed semantic absence, never construction convenience. */
 type AuthoritativeOptionalKeyAllowlist = Readonly<{
-    Group: 'guestInvitation' | 'temporaryPlayerRoom' | 'eventRoom' | 'checkpoint'; // A room has a checkpoint only after its director saves one.
+    Group: 'guestInvitation' | 'temporaryPlayerRoom' | 'eventRoom'; // Regular rooms may have no invitation, temporary manager, or event binding.
     GroupMember: 'guestLease'; // Ordinary account members have no guest lease.
     SerializedGraphInfoSnapshot: 'measured';
 }>;

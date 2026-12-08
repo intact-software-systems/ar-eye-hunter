@@ -49,6 +49,7 @@ import type {
     GroupTopicSubscriptionDeleteEffect,
     PresenceAdmissionCandidate,
     PresenceGuardCandidate,
+    RoomCheckpointWrite,
     SubscriptionGuardCandidate
 } from './group-mutation-contracts.ts';
 import { GroupAlreadyExistsError, GroupMutationRejectedError } from './group-mutation-contracts.ts';
@@ -74,6 +75,7 @@ export interface GroupMutationWriteInput {
     readonly revisedLobby?: RoomLobby;
     readonly sessionIntentEffects?: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionReservationWrite?: GroupSessionReservationWrite;
+    readonly roomCheckpointWrite?: RoomCheckpointWrite;
     readonly command: GroupMutationCommand;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;
@@ -195,6 +197,7 @@ export function computeGroupMutationWriteResult(
         lobbyEffects: [...lobby.effects, ...standbyLobby.effects],
         sessionIntentEffects: [...(input.sessionIntentEffects ?? sessionEffects.sessionIntentEffects), ...standby.effects],
         sessionReservationWrite,
+        roomCheckpointWrite: input.roomCheckpointWrite ?? null,
         guard: input.guard,
         members: input.members,
         initialPresenceSummary: input.initialPresenceSummary,

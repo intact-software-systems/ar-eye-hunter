@@ -35,7 +35,8 @@ import type {
     GroupMutationCommand,
     GroupMutationComputed,
     GroupMutationFacts,
-    GroupMutationRead
+    GroupMutationRead,
+    RoomCheckpointWrite
 } from '../group-mutation-contracts.ts';
 import {
     type GroupMutationWriteInput,
@@ -49,6 +50,7 @@ import {
 } from '../group-mutation-result.ts';
 import { computeGroupClockUpdate } from './compute-group-clock-update.ts';
 import { computeGroupDeadlineChange } from './compute-group-deadline-change.ts';
+import { computeRoomCheckpointWrite } from './compute-room-checkpoint-write.ts';
 import { toPolicySnapshot } from './group-aggregate-mutation-policy.ts';
 import { resolveRoomDirectorUpdate, validateRoomDirectorUpdate } from './room-director-update.ts';
 
@@ -61,6 +63,7 @@ interface GroupWriteInput {
     readonly group: Group;
     readonly eventType: GroupEventType | null;
     readonly revisedLobby?: RoomLobby;
+    readonly roomCheckpointWrite?: RoomCheckpointWrite;
     readonly departure?: Pick<GroupMutationWriteInput, 'presenceAdmission' | 'publicationGrantEffects' | 'subscriptionEffects'>;
 }
 
@@ -134,15 +137,11 @@ export function computeUpdate(
     const current = stored.value;
     let next = computeUpdatedGroup(command, current, audit);
     const save = command.input.roomCheckpoint;
-    if (save) {
-        if (current.kind !== 'room') {
-            return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: 'Checkpoints require a room.' });
-        }
-        if ((current.checkpoint?.revision ?? 0) !== save.expectedRevision) {
-            return rejected({ command, read, facts, rejectionCode: 'room-checkpoint-revision-conflict',
-                message: 'Room checkpoint revision has changed.' });
-        }
-        next = { ...next, checkpoint: { revision: save.expectedRevision + 1, value: save.value } };
+    const checkpoint = save
+        ? computeRoomCheckpointWrite({ ref: command.aggregateRef, group: current, stored: read.roomCheckpoint, save })
+        : undefined;
+    if (checkpoint && 'rejectionCode' in checkpoint) {
+        return rejected({ command, read, facts, ...checkpoint });
     }
     if (next.guestInvitation && (next.kind !== 'room' || next.status !== 'active')) {
         const { guestInvitation: _closedInvitation, ...closedGroup } = next;
@@ -196,7 +195,7 @@ export function computeUpdate(
     if (capacityRefusal !== null) {
         return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: capacityRefusal });
     }
-    if (sameGroupIgnoringVersions(current, next)) {
+    if (checkpoint === undefined && sameGroupIgnoringVersions(current, next)) {
         return noOp(command, read, facts);
     }
     return groupWrite({
@@ -205,6 +204,7 @@ export function computeUpdate(
         facts,
         group: next,
         revisedLobby: registration?.lobby,
+        roomCheckpointWrite: checkpoint,
         eventType: next.status === 'archived'
             ? 'group-archived'
             : next.status === 'deleted'
@@ -355,6 +355,7 @@ export function groupWrite(input: GroupWriteInput): GroupMutationComputed {
         subscriptionOutcome: null,
         ...input.departure,
         ...(input.revisedLobby ? { revisedLobby: input.revisedLobby } : {}),
+        ...(input.roomCheckpointWrite ? { roomCheckpointWrite: input.roomCheckpointWrite } : {}),
         presenceSummaryWork: eventType === null ? 'none' : 'enqueue'
     });
 }

@@ -34,6 +34,7 @@ import {
     canonicalStoredSummary
 } from './presence/group-presence-repository.ts';
 import { canonicalStoredPublicationGrant } from './publication/group-publication-grant-codec.ts';
+import { canonicalStoredRoomCheckpoint, ROOM_CHECKPOINTS_NAMESPACE } from './room-checkpoint-storage.ts';
 import { canonicalStoredTopicSubscription } from './subscription/group-topic-subscription-codec.ts';
 
 export interface GroupRetirementEntry {
@@ -68,7 +69,12 @@ export async function readGroupRetirementEntries(
             namespace,
             keyPrefix: `${key}:`
         })),
-        ...[PRESENCE_SUMMARIES_NAMESPACE, GROUP_LIFECYCLE_POLICIES_NAMESPACE, GROUP_SESSION_RESERVATIONS_NAMESPACE].map(
+        ...[
+            PRESENCE_SUMMARIES_NAMESPACE,
+            GROUP_LIFECYCLE_POLICIES_NAMESPACE,
+            GROUP_SESSION_RESERVATIONS_NAMESPACE,
+            ROOM_CHECKPOINTS_NAMESPACE
+        ].map(
             (namespace) => ({
                 selectorId: namespace,
                 kind: 'key' as const,
@@ -109,6 +115,9 @@ function validateRetirementEntry(namespace: string, entry: RuntimeStateEntry, re
                 return;
             case GROUP_SESSION_RESERVATIONS_NAMESPACE:
                 canonicalStoredGroupSessionReservations(stored, ref);
+                return;
+            case ROOM_CHECKPOINTS_NAMESPACE:
+                canonicalStoredRoomCheckpoint(stored, ref);
                 return;
             case SUBSCRIPTIONS_NAMESPACE:
                 canonicalStoredTopicSubscription(stored, ref);

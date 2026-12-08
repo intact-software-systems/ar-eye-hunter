@@ -108,6 +108,11 @@ export function readsGroupSessionReservations(operation: GroupMutationCommand['o
         operation === 'banGroupMember' || operation === 'removeGroupMember' || operation === 'revokeGroupInvite';
 }
 
+/** Only a checkpoint save compares the room's stored checkpoint, so no other command pays for the row. */
+export function readsRoomCheckpoint(command: GroupMutationCommand): boolean {
+    return command.operation === 'updateGroup' && command.input.roomCheckpoint !== undefined;
+}
+
 /** Membership target discovery uses the same exact predecessor read as its admission transaction. */
 export function groupSessionIntentPrincipal(command: GroupMutationCommand): string | null {
     if (command.operation === 'changeGroupSession') {

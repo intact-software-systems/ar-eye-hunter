@@ -38,6 +38,7 @@ import {
     groupStateUpdatePresenceSummaryDescriptor
 } from '../../persistence/presence/group-presence-write-descriptors.ts';
 import { toPublicationGrantBatchEffect } from '../../persistence/publication/group-publication-grant-write-descriptors.ts';
+import { ROOM_CHECKPOINTS_NAMESPACE } from '../../persistence/room-checkpoint-storage.ts';
 import {
     groupStateDeleteTopicSubscriptionDescriptor,
     groupStateInsertTopicSubscriptionDescriptor,
@@ -49,7 +50,8 @@ import type {
     GroupMutationDomainWrite,
     GroupMutationFacts,
     GroupMutationPersistence,
-    GroupMutationRead
+    GroupMutationRead,
+    RoomCheckpointWrite
 } from '../group-mutation-contracts.ts';
 
 export function computeGroupMutationPersistence(
@@ -197,7 +199,23 @@ function computeSessionEffects(computed: GroupMutationDomainWrite): RuntimeState
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         });
     }
+    if (computed.roomCheckpointWrite !== null) {
+        effects.push(toRoomCheckpointEffect(computed.roomCheckpointWrite));
+    }
     return effects;
+}
+
+/** The save commits behind the same group CAS that fences the director epoch, so a deposed director's save never lands. */
+function toRoomCheckpointEffect(write: RoomCheckpointWrite): RuntimeStateGuardedBatchEffect {
+    const row = {
+        namespace: ROOM_CHECKPOINTS_NAMESPACE,
+        key: groupStateGroupStorageKey(write.value),
+        value: encodeRuntimeStateJsonValue({ ...write.value }),
+        expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
+    };
+    return write.operation === 'insert'
+        ? { effectId: 'room-checkpoint', operation: 'insert', ...row }
+        : { effectId: 'room-checkpoint', operation: 'update', expectedRevision: write.expectedRevision, ...row };
 }
 
 function computeGroupMutationGuard(

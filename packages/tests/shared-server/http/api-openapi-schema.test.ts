@@ -154,7 +154,8 @@ it('describes the WS topic policy on /api/config exactly as the server states it
 
 it('describes checkpoint saves as standalone group updates', () => {
     const validate = addFormats(new Ajv({ strict: false, formats: { int64: true } })).compile({
-        $ref: '#/components/schemas/UpdateGroupRequest', components
+        $ref: '#/components/schemas/UpdateGroupRequest',
+        components
     });
     const save = { roomCheckpoint: { expectedDirectorEpoch: 1, expectedRevision: 0, value: {} } };
     expect(validate(save)).toBe(true);

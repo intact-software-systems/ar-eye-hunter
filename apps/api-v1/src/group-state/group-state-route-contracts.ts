@@ -383,6 +383,7 @@ export interface GroupStateRouteScopeContext {
 export interface GroupStateRouteDependencies {
     readonly isTemporaryGroupAvailable: GroupStateRepository['isTemporaryGroupAvailable'];
     readonly readLobbyOccupancy: GroupStateRepository['readLobbyOccupancy'];
+    readonly findRoomCheckpointEntry: GroupStateRepository['findRoomCheckpointEntry'];
     readonly sessionDirectory: Pick<GroupSessionDirectory, 'read' | 'listForPrincipal'>;
     readonly groupStateService: GroupStateRouteService;
     readonly rtcRttRepository: Pick<RtcRttRepository, 'listMeasurementEntriesForEndpoints'>;

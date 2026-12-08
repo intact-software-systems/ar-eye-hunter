@@ -1,4 +1,3 @@
-import type { RoomCheckpoint } from './room-directors/room-checkpoint.ts';
 import type { RoomEventBinding } from './room-events/room-event-binding.ts';
 import type { RoomGuestInvitation, RoomGuestLease } from './room-guests/invitation.ts';
 import type { EcdsaP256PublicJwk } from '../signature/ecdsa-p256-signature.ts';
@@ -142,8 +141,6 @@ type GroupBase =
         temporaryPlayerRoom?: true;
         /** Event-owned lobby or court; organizer membership is administrative until a court seat is claimed. */
         eventRoom?: RoomEventBinding;
-        /** The most recent save acknowledged to the appointed room director. */
-        checkpoint?: RoomCheckpoint;
     }>;
 
 export type Group =

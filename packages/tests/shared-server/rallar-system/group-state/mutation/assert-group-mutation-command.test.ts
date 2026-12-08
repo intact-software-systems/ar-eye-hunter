@@ -219,16 +219,18 @@ describe('room checkpoint save commands', () => {
         expect(() => validateCheckpointSave(save)).not.toThrow();
     });
 
-    it.each([
-        ['null', null],
-        ['missing revision', { expectedDirectorEpoch: 1, value: {} }],
-        ['unknown field', { ...save, revision: 1 }],
-        ['array value', { ...save, value: [] }],
-        ['zero director epoch', { ...save, expectedDirectorEpoch: 0 }],
-        ['negative revision', { ...save, expectedRevision: -1 }],
-        ['fractional revision', { ...save, expectedRevision: 0.5 }],
-        ['exhausted revision', { ...save, expectedRevision: Number.MAX_SAFE_INTEGER }]
-    ] as const)('rejects a checkpoint save with %s', (_name, invalid) => {
+    it.each(
+        [
+            ['null', null],
+            ['missing revision', { expectedDirectorEpoch: 1, value: {} }],
+            ['unknown field', { ...save, revision: 1 }],
+            ['array value', { ...save, value: [] }],
+            ['zero director epoch', { ...save, expectedDirectorEpoch: 0 }],
+            ['negative revision', { ...save, expectedRevision: -1 }],
+            ['fractional revision', { ...save, expectedRevision: 0.5 }],
+            ['exhausted revision', { ...save, expectedRevision: Number.MAX_SAFE_INTEGER }]
+        ] as const
+    )('rejects a checkpoint save with %s', (_name, invalid) => {
         expect(() => validateCheckpointSave(invalid)).toThrow();
     });
 });

@@ -67,6 +67,11 @@ import {
     canonicalStoredPrincipalTopicSubscriptions,
     canonicalStoredTopicSubscription
 } from './subscription/group-topic-subscription-codec.ts';
+import {
+    canonicalStoredRoomCheckpoint,
+    ROOM_CHECKPOINTS_NAMESPACE,
+    type StoredRoomCheckpoint
+} from './room-checkpoint-storage.ts';
 import { groupStateTopicSubscriptionStorageKey } from './subscription/group-topic-subscription-storage-key.ts';
 
 export interface GroupStateMutationExactReadInput {
@@ -76,6 +81,7 @@ export interface GroupStateMutationExactReadInput {
     readonly includePresenceSummary: boolean;
     readonly includeLifecyclePolicy: boolean;
     readonly includeSessionReservations: boolean;
+    readonly includeRoomCheckpoint: boolean;
     readonly includeScheduledLobby?: boolean;
     /** The whole roster and every session as well, so the group's snapshot comes from the same statement. */
     readonly includeGroupSnapshot: boolean;
@@ -125,6 +131,7 @@ export interface GroupStateMutationExactEntries {
     readonly scheduledLobby?: ReturnType<typeof decodeStoredLobby>['value'];
     readonly sessionIntent: RuntimeStateEntryValue<StoredGroupSessionIntent> | null;
     readonly sessionReservations: RuntimeStateEntryValue<StoredGroupSessionReservations> | null;
+    readonly roomCheckpoint: RuntimeStateEntryValue<StoredRoomCheckpoint> | null;
     readonly groups: readonly RuntimeStateEntryValue<Group>[];
     readonly retiredGroup: RetiredGroupIdentity | null;
     readonly expiredGroupEntry: RuntimeStateEntry | null;
@@ -186,6 +193,7 @@ type AggregateSlotKind =
     | 'lifecycle-policy'
     | 'session-intent'
     | 'session-reservations'
+    | 'room-checkpoint'
     | 'scheduled-lobby'
     | 'roster'
     | 'sessions'
@@ -270,8 +278,10 @@ function toExactReadResult(
     const summary = findSlotSelection(selections, 'presence-summary');
     const records = (group?.entries ?? []).map((entry) => decoders.group(entry));
     const retirement = records.find((entry) => isRetiredGroupIdentity(entry.value));
+    const checkpoint = liveSlotEntries(selections, 'room-checkpoint')[0];
     return {
         ...readScheduledEntries(input.aggregateRef, selections),
+        roomCheckpoint: checkpoint ? canonicalStoredRoomCheckpoint(checkpoint, input.aggregateRef) : null,
         groups: records.flatMap((entry) =>
             isRetiredGroupIdentity(entry.value) ? [] : [{ entry: entry.entry, value: entry.value }]
         ),
@@ -462,6 +472,12 @@ function addAggregateSelectors(input: GroupStateMutationExactReadInput, add: Exa
             namespace: GROUP_SESSION_RESERVATIONS_NAMESPACE,
             key: groupKey
         }, { kind: 'session-reservations' });
+    }
+    if (input.includeRoomCheckpoint) {
+        add(
+            { selectorId: 'room-checkpoint', kind: 'key', namespace: ROOM_CHECKPOINTS_NAMESPACE, key: groupKey },
+            { kind: 'room-checkpoint' }
+        );
     }
     if (input.includeLifecyclePolicy) {
         add(

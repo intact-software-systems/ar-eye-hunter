@@ -19,6 +19,7 @@ import {
     readsGroupActiveMembers,
     readsGroupLifecyclePolicy,
     readsGroupSessionReservations,
+    readsRoomCheckpoint,
     readsTargetPublicationGrant
 } from './group-mutation-read-scope.ts';
 import {
@@ -57,6 +58,7 @@ export async function readExactGroupMutation({
         includeLifecyclePolicy: readsGroupLifecyclePolicy(command),
         sessionIntentPrincipalId: groupSessionIntentPrincipal(command),
         includeSessionReservations: readsGroupSessionReservations(command.operation),
+        includeRoomCheckpoint: readsRoomCheckpoint(command),
         includeGroupSnapshot: includeGroupSnapshot || readsGroupActiveMembers(command.operation),
         authSessionId,
         requestIds: idempotencyKey === null ? [] : [idempotencyKey],
@@ -113,6 +115,7 @@ function assembleExactGroupMutationRead(
         ...toGroupMutationSubscriptionRead(command, read),
         lifecyclePolicy: read.lifecyclePolicy,
         sessionReservations: read.sessionReservations,
+        roomCheckpoint: read.roomCheckpoint,
         sessionViewAudience: null,
         sessionIntent: read.sessionIntent,
         activeMemberPrincipalIds: readsGroupActiveMemberPrincipalIds(command.operation)
