@@ -726,11 +726,12 @@ describe('a frozen recipient whose gap closed before the held copy\'s release', 
         expect(toRepeatedAcks(retried)).toEqual([]);
     });
 
-    // A pair a held copy records leaves the completion's guard alone ("Narrow the guard", ruled 2026-12-08). Before, each
-    // new parent recorded between a completion attempt's read and its write made that attempt lose, and three in a row
-    // handed the delivered message back to be dispatched again. A copy recorded there draws no answer; its retry does. The
-    // release still answers every pair recorded before it.
-    it('completes at once while three new parents record their copies inside its write, and answers a retry delivered', async () => {
+    // A pair a held copy records leaves the completion's guard alone ("Narrow the guard", ruled 2026-12-08). Before, a
+    // new parent's copy recorded between each completion attempt's read and its write made every attempt lose, and the
+    // completion handed the delivered message back to be dispatched again. A copy recorded there draws no answer; it and
+    // the other parents' copies are answered delivered at their retry, and none is dispatched. The release still answers
+    // every pair recorded before it.
+    it('completes while a new parent records its copy inside each attempt, and answers each parent at its retry', async () => {
         const reshapeParentPeerIds = ['relay-2', 'relay-3', 'relay-4'];
         const beforeReleaseParentPeerId = 'relay-5';
         const peer: ReceivingPeer = {
@@ -772,34 +773,37 @@ describe('a frozen recipient whose gap closed before the held copy\'s release', 
         expect(await admissionStore.commitBundle(release)).toBe('committed');
         const orderedDelivery = createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: peer.planner });
         expect(await orderedDelivery.complete(predecessor)).toMatchObject({ kind: 'completed' });
-        const copies: ALInboundCommitBundle[] = [];
+        const pendingParentPeerIds = [...reshapeParentPeerIds];
+        const inWindowCopies: ALInboundCommitBundle[] = [];
         const readBufferedRelease = admissionStore.readBufferedRelease.bind(admissionStore);
         vi.spyOn(admissionStore, 'readBufferedRelease').mockImplementation(async (input) => {
             const read = await readBufferedRelease(input);
-            for (const parentPeerId of copies.length === 0 ? reshapeParentPeerIds : []) {
+            const parentPeerId = input.seq === 2 ? pendingParentPeerIds.shift() : undefined;
+            if (parentPeerId !== undefined) {
                 const copy = await computeArrival(admissionStore, toRetriedHopCopy(held), fromParent(parentPeerId));
                 expect(await admissionStore.commitBundle(copy)).toBe('committed');
-                copies.push(copy);
+                inWindowCopies.push(copy);
             }
             return read;
         });
-        const completionWrites = vi.spyOn(admissionStore, 'commitDeliveryCompletion');
 
         expect(await orderedDelivery.complete(held)).toEqual({
             kind: 'completed',
             position: { trackKey: toALOrderingTrackKey(held), completedThrough: 2 }
         });
 
-        expect(completionWrites).toHaveBeenCalledTimes(1);
-        expect(copies.map((copy) => copy.durableEffects)).toEqual([[], [], []]);
-        expect(copies.flatMap((copy) => toBufferedCopyCarriers(copy).map((copyCarriers) => copyCarriers.at(-1)))).toEqual(
-            reshapeParentPeerIds.map((ackToPeerId) => ({ carrier: 'rtc', ackToPeerId }))
-        );
-        vi.restoreAllMocks();
-        const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), fromParent('relay-2'));
-        expect(toRepeatedAcks(retried).map(({ carrier, toPeerId, status }) => ({ carrier, toPeerId, status }))).toEqual([
-            { carrier: 'rtc', toPeerId: 'relay-2', status: 'delivered' }
+        expect(inWindowCopies.map((copy) => copy.durableEffects)).toEqual([[]]);
+        expect(toBufferedCopyCarriers(inWindowCopies[0]!).map((copyCarriers) => copyCarriers.at(-1))).toEqual([
+            { carrier: 'rtc', ackToPeerId: 'relay-2' }
         ]);
+        vi.restoreAllMocks();
+        for (const parentPeerId of reshapeParentPeerIds) {
+            const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), fromParent(parentPeerId));
+            expect(retried.durableEffects.map((effect) => effect.payload.kind)).toEqual(['send-control']);
+            expect(toRepeatedAcks(retried).map(({ carrier, toPeerId, status }) => ({ carrier, toPeerId, status }))).toEqual([
+                { carrier: 'rtc', toPeerId: parentPeerId, status: 'delivered' }
+            ]);
+        }
     });
 
     // Limit (item 17, question 5): a copy admitted in order is answered at its admission, so its retry is too.

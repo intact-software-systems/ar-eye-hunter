@@ -196,9 +196,9 @@ function createAcknowledgedMessage(seq: number): ALMessage {
 
 // Sequence 2 is held behind the gap at 1, released by sequence 1, and its copy on another carrier arrives during its
 // completion. The slot is still stored, so the copy is held as while the gap stood (item 17, ruled 2026-12-08): its carrier
-// is recorded after the release answered, so it draws no answer then. The completion does not lose to that record ("Narrow
-// the guard", ruled 2026-12-08): it completes at its first write and delivers nothing twice, and the copy's retry on that
-// carrier is answered delivered.
+// is recorded after the release answered, so it draws no answer then. The completion is expected to complete and deliver
+// nothing twice; its guard leaves that record out ("Narrow the guard", ruled 2026-12-08), pinned on every backend by the
+// delivery completion guard contract. The copy's retry on that carrier is answered delivered.
 it('answers a copy on another carrier that arrives during a released message\'s completion at its retry, and completes once', async () => {
     const fixture = createInboundTestRuntime({
         carrier: 'ws',
@@ -227,7 +227,6 @@ it('answers a copy on another carrier that arrives during a released message\'s 
         return read;
     });
     onTestFinished(() => releaseCompletion.resolve());
-    const completionWrites = vi.spyOn(admissionStore, 'commitDeliveryCompletion');
     expect((await fixture.runtime.admitIncomingMessage(released, INBOUND_TEST_SOURCE)).right?.kind).toBe('admitted');
     expect(await admissionStore.readOrderingSnapshot(TRACK_KEY, Date.now())).toMatchObject({
         lastContiguousSeq: 0,
@@ -254,7 +253,6 @@ it('answers a copy on another carrier that arrives during a released message\'s 
 
     expect(fixture.deliveredMessages.map((delivered) => delivered.id.msgId)).toEqual(['message-1', 'message-2']);
     expect((await admissionStore.readOrderedDelivery(TRACK_KEY, 3)).completedThrough).toBe(2);
-    expect(completionWrites.mock.calls.filter(([completion]) => completion.seq === 2)).toHaveLength(1);
     expect(await readStoredAcks(fixture.stores, released.id.msgId)).toEqual([
         { carrier: 'ws', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' }
     ]);
