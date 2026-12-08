@@ -21,7 +21,10 @@ const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1'
 const ADMITTED = { admittedAudience: ['b', 'c', 'd'], admittedConnectionGenerationIds: undefined, recipientScope: undefined, sessionInvalidation: undefined };
 const keepsBAndD: WsCapturedRecipientEligibilityFilter = (captured) => Promise.resolve(captured.candidateSessionIds.filter((sessionId) => sessionId !== 'c'));
 const keepsB: WsCapturedRecipientEligibilityFilter = (captured) => Promise.resolve(captured.candidateSessionIds.filter((sessionId) => sessionId === 'b'));
-const KEEPS_B_AND_D: WsCapturedRecipientEligibilityFilters = { durable: keepsBAndD, local: keepsB, socket: keepsB };
+/** The room holds `e` connected; `f` never connected. */
+const keepsE: WsCapturedRecipientEligibilityFilter = (candidates) => Promise.resolve(candidates.candidateSessionIds.filter((sessionId) => sessionId === 'e'));
+const neverRead: WsCapturedRecipientEligibilityFilter = () => Promise.reject(new Error('the room\'s audience is never read'));
+const KEEPS_B_AND_D: WsCapturedRecipientEligibilityFilters = { durable: keepsBAndD, local: keepsB, socket: keepsB, roomAudience: keepsE };
 const SESSION_INVALIDATION: ALSessionInvalidationAuthority = {
     kind: 'auth-session-invalidation',
     sessionId: 'b',
@@ -65,6 +68,45 @@ function feedEvent(): ALMessage {
         options: { groupRef: ROOM }
     });
 }
+
+/** `a`'s handed-over send froze `b`, `e` and `f`; its route admitted `b` alone, the one subscribed. */
+function frozenFeedEvent(): ALMessage {
+    const message = feedEvent();
+    return { ...message, targets: { mode: 'multicast', groupRef: ROOM, recipientPeerIds: ['a', 'b', 'e', 'f'], snapshotVersion: 3, granted: true } };
+}
+
+const FROZEN_ADMITTED = { ...ADMITTED, admittedAudience: ['a', 'b'] };
+
+describe('the frozen recipients a dequeue records outside the receipt though its route left them out (B6)', () => {
+    it('names the left-out frozen recipients the room holds connected, and keeps one that never connected expected', async () => {
+        const outside = await createAuthority(true, KEEPS_B_AND_D).readUnroutedFrozenRecipients(frozenFeedEvent(), FROZEN_ADMITTED);
+
+        expect(outside).toEqual(['e']);
+    });
+
+    it('reads nothing when the route left no frozen recipient out', async () => {
+        const authority = createAuthority(true, { ...KEEPS_B_AND_D, roomAudience: neverRead });
+
+        await expect(authority.readUnroutedFrozenRecipients(frozenFeedEvent(), { ...ADMITTED, admittedAudience: ['b', 'e', 'f'] })).resolves.toEqual([]);
+    });
+
+    it('names nobody for a row whose route decided its audience alone, or with no filters wired', async () => {
+        const notFrozen = createAuthority(false, { ...KEEPS_B_AND_D, roomAudience: neverRead });
+
+        await expect(notFrozen.readUnroutedFrozenRecipients(frozenFeedEvent(), FROZEN_ADMITTED)).resolves.toEqual([]);
+        await expect(createAuthority(true, undefined).readUnroutedFrozenRecipients(frozenFeedEvent(), FROZEN_ADMITTED)).resolves.toEqual([]);
+    });
+
+    it('rejects at the read deadline, so the row retries', async () => {
+        const timers = createManualTimers(1_000);
+        const authority = createAuthority(true, { ...KEEPS_B_AND_D, roomAudience: () => new Promise(() => undefined) }, timers);
+
+        const read = authority.readUnroutedFrozenRecipients(frozenFeedEvent(), FROZEN_ADMITTED);
+        await timers.advance(5_000);
+
+        await expect(read).rejects.toBeInstanceOf(WsCapturedAudienceReadDeadlineError);
+    });
+});
 
 describe('the audience one dequeue attempt finds for a row', () => {
     it('names beside the sessions the re-check keeps those it dropped, which the attempt sends nothing', async () => {
@@ -122,7 +164,7 @@ describe('the audience one dequeue attempt finds for a row', () => {
     it('rejects the attempt at the read deadline when the durable re-check never settles, so the row retries', async () => {
         const timers = createManualTimers(1_000);
         const never: WsCapturedRecipientEligibilityFilter = () => new Promise(() => undefined);
-        const authority = createAuthority(true, { durable: never, local: keepsB, socket: keepsB }, timers);
+        const authority = createAuthority(true, { durable: never, local: keepsB, socket: keepsB, roomAudience: keepsE }, timers);
         const settlements: string[] = [];
 
         const read = authority.readCurrentAudience(feedEvent(), ADMITTED, 'durable');
@@ -146,7 +188,7 @@ describe('the audience one dequeue attempt finds for a row', () => {
                         ? () => resolve(captured.candidateSessionIds)
                         : () => reject(new Error('snapshot probe failed late'));
                 });
-            const authority = createAuthority(true, { durable: late, local: keepsB, socket: keepsB }, timers);
+            const authority = createAuthority(true, { durable: late, local: keepsB, socket: keepsB, roomAudience: keepsE }, timers);
 
             const read = authority.readCurrentAudience(feedEvent(), ADMITTED, 'durable');
             await timers.advance(5_000);

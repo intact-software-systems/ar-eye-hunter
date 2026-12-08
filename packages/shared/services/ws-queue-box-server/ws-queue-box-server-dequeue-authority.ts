@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { resolveALFrozenRecipientsOutsideAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { ALAdmissionCorruptionError } from '../../alm/al-admission-decoder.ts';
 import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
@@ -103,7 +104,10 @@ export namespace WsQueueBoxServerDequeueAuthority {
         readonly judged: boolean;
     }
 
-    /** A dequeued row's authority, and the admitted sessions its attempt sends nothing. */
+    /**
+     * A dequeued row's authority, and the sessions its attempt sends nothing that its receipt records outside: the
+     * admitted ones the re-check dropped, and the frozen ones the route left out that the room holds connected.
+     */
     export interface DequeueRead {
         readonly authority: ALOutboundDequeueAuthority;
         readonly dropped: readonly string[];
@@ -134,6 +138,7 @@ export class WsQueueBoxServerDequeueAuthority {
         if (facts.sentAdmission) {
             const policy = await this.readCapturedPolicy(message, entry, undefined);
             const audience = await this.readCurrentAudience(message, policy, 'durable');
+            const unrouted = await this.readUnroutedFrozenRecipients(message, policy);
             return {
                 authority: {
                     admittedAudience: audience.eligible,
@@ -143,7 +148,7 @@ export class WsQueueBoxServerDequeueAuthority {
                     sessionInvalidation: policy.sessionInvalidation,
                     accountView: policy.accountView
                 },
-                dropped: audience.dropped
+                dropped: [...audience.dropped, ...unrouted]
             };
         }
         if (entry.key.topicId === 'AL_OUTBOUND_MESSAGE' || facts.canonicalIdentity) {
@@ -201,6 +206,38 @@ export class WsQueueBoxServerDequeueAuthority {
             dropped: admittedAudience.filter((sessionId) => !eligible.includes(sessionId)),
             judged: true
         };
+    }
+
+    /**
+     * The frozen recipients of a frozen-audience row (a granted topic) that its route left out of the admitted audience
+     * though the room's audience holds them connected: sessions that hold no subscription (B6). The dequeue sends them
+     * nothing and records them outside the receipt, as RTC's not-subscribed answer does. A left-out frozen recipient
+     * the room does not hold connected stays expected, as it does over RTC. With no filters wired, nothing is judged.
+     * The read is bounded and rejects as the re-check does, so the row retries.
+     */
+    async readUnroutedFrozenRecipients(
+        message: ALMessage,
+        authority: WsQueueBoxServerDequeueAuthority.AudienceAuthority
+    ): Promise<readonly string[]> {
+        const { targetResolution, capturedRecipientEligibilityFilters, timers } = this.dependencies;
+        if (
+            capturedRecipientEligibilityFilters === undefined || authority.admittedAudience === undefined ||
+            authority.sessionInvalidation !== undefined || !targetResolution.requiresFrozenAudience(message)
+        ) {
+            return [];
+        }
+        const leftOut = resolveALFrozenRecipientsOutsideAudience(message, authority.admittedAudience);
+        if (leftOut.length === 0) {
+            return [];
+        }
+        return await readWsQueueBoxServerEligibleAudience({
+            message,
+            admittedAudience: leftOut,
+            admittedConnectionGenerationIds: undefined,
+            provenScope: authority.recipientScope,
+            filterEligibleCapturedSessionIds: capturedRecipientEligibilityFilters.roomAudience,
+            timers
+        });
     }
 
     /**

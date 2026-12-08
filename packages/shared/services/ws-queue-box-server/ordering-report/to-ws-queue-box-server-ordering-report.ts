@@ -1,5 +1,6 @@
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '../../../al-contracts/al-contract.ts';
 import { newALServerControlMessage } from '../../../al-contracts/al-control.ts';
+import { resolveALFrozenRecipientsOutsideAudience } from '../../../al-contracts/al-frozen-multicast-audience.ts';
 import { decodePersistedALMessageValue } from '../../../al-contracts/al-message-persistence-validation.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
 import { normalizeALQosPolicy, resolveALMessageExpireAtMs } from '../../../al-contracts/al-policy.ts';
@@ -24,7 +25,8 @@ export function toWsQueueBoxServerOrderingReportControlId(originPeerId: string, 
 
 /**
  * The ordering report a WS-leg row that asked for one (`ordering.reportAudience`) earns: the audience the server routed
- * it to, its origin left out, and which of those sessions it sent nothing. Undefined for a row that asked for none,
+ * it to, its origin left out, and which of those sessions it sent nothing. A frozen recipient the routed audience left
+ * out (B6) is named in both: the server sent it nothing. Undefined for a row that asked for none,
  * whose audience the server never captured, or whose audience a control cannot carry (past `collectionEntries`): the
  * origin's bounded wait then covers it. It lives as long as the row.
  */
@@ -38,7 +40,9 @@ export function toWsQueueBoxServerOrderingReport(input: ToWsQueueBoxServerOrderi
         return undefined;
     }
     const originPeerId = message.id.senderId;
-    const audiencePeerIds = input.audiencePeerIds.filter((peerId) => peerId !== originPeerId);
+    const leftOutPeerIds = resolveALFrozenRecipientsOutsideAudience(message, input.audiencePeerIds);
+    const audiencePeerIds = [...input.audiencePeerIds, ...leftOutPeerIds].filter((peerId) => peerId !== originPeerId);
+    const droppedPeerIds = [...input.droppedPeerIds, ...leftOutPeerIds];
     if (audiencePeerIds.length > AL_MESSAGE_RESOURCE_LIMITS.collectionEntries) {
         return undefined;
     }
@@ -57,7 +61,7 @@ export function toWsQueueBoxServerOrderingReport(input: ToWsQueueBoxServerOrderi
             orderingKey: ordering.orderingKey,
             seq: ordering.seq,
             audiencePeerIds,
-            droppedPeerIds: input.droppedPeerIds.filter((peerId) => audiencePeerIds.includes(peerId)),
+            droppedPeerIds: droppedPeerIds.filter((peerId) => audiencePeerIds.includes(peerId)),
             observedAtEpochMs: input.nowMs
         }
     });

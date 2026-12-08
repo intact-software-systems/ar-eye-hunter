@@ -761,7 +761,8 @@ async function createOwnReceiptServer(receiptClock: ReceiptClock, options: OwnRe
         capturedRecipientEligibilityFilters: left === undefined ? undefined : {
             durable: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => !left.has(sessionId)),
             local: keepAll,
-            socket: keepAll
+            socket: keepAll,
+            roomAudience: keepAll
         },
         receiptObserver: (observation) => observations.push(observation),
         outbox,

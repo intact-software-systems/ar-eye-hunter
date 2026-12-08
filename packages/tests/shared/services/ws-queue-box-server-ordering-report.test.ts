@@ -69,6 +69,33 @@ describe('WS server ordering report', () => {
         });
     });
 
+    it('reports each frozen recipient the routed audience left out among its audience and its drops (B6)', () => {
+        const message = createOrderedRoomSend({ reportAudience: true });
+        if (message.targets?.mode !== 'broadcast' || message.targets.groupRef === undefined) {
+            throw new Error('The ordered room send names its room');
+        }
+        const frozen: ALMessage = {
+            ...message,
+            targets: {
+                mode: 'multicast',
+                groupRef: message.targets.groupRef,
+                recipientPeerIds: ['origin', 'peer', 'gone', 'unsubscribed'],
+                snapshotVersion: 2,
+                granted: true
+            }
+        };
+
+        expect(readReport(
+            toWsQueueBoxServerOrderingReport({
+                message: frozen,
+                audiencePeerIds: ['origin', 'peer', 'gone'],
+                droppedPeerIds: ['gone'],
+                serverPeerId: 'server',
+                nowMs: NOW_MS
+            })!
+        )).toMatchObject({ audiencePeerIds: ['peer', 'gone', 'unsubscribed'], droppedPeerIds: ['gone', 'unsubscribed'] });
+    });
+
     it.each([
         { label: 'a row that asked for no report', message: createOrderedRoomSend({}), audience: ['peer'] },
         { label: 'a row whose audience was never captured', message: createOrderedRoomSend({ reportAudience: true }), audience: undefined }
@@ -409,7 +436,7 @@ function createFixture(recheck: WsCapturedRecipientEligibilityFilter): OrderingR
             ]
         },
         readAuthenticatedConnectionScope: () => ({ scope: SCOPE, expiresAtEpochMs: Date.now() + 30_000 }),
-        capturedRecipientEligibilityFilters: { durable: recheck, local: recheck, socket: recheck }
+        capturedRecipientEligibilityFilters: { durable: recheck, local: recheck, socket: recheck, roomAudience: recheck }
     });
     onTestFinished(async () => {
         await Promise.allSettled([service.dispose(), engine.stop()]);
