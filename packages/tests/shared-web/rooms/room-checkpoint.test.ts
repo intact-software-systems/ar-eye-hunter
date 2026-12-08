@@ -69,11 +69,9 @@ it('rejects an acknowledgement for another room', async () => {
 
 it('refuses a save that is not a JSON object before any request', async () => {
     const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('A refused save reached the network')));
     const { rooms } = createRallarFacade();
     await expect(rooms.saveCheckpoint(room, { ...save, value: ['bridge'] as never }, requestId)).rejects.toThrow(/checkpoint/i);
-    expect(fetch).not.toHaveBeenCalled();
 });
 
 it('reads the latest save with the captured credential and distinguishes a room never saved', async () => {
