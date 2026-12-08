@@ -6,7 +6,17 @@ import {
     it
 } from 'vitest';
 
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 const repoRoot = process.cwd();
+
+interface RootPackageJson {
+    readonly scripts: Readonly<Record<string, string>>;
+}
+
+interface RootTsconfig {
+    readonly referencePaths: readonly string[];
+}
 
 describe('Rallar skill app and example integrity', () => {
     it('provides the greenfield app workflow and audited evidence map', () => {
@@ -58,9 +68,9 @@ describe('Rallar skill app and example integrity', () => {
             .soft({
                 verticalMessageTargets: verticalSlice.includes('message.raw.targets'),
                 verticalMessageGroupRefCheck: verticalSlice.includes('isSameGroupRef'),
-                verticalMessageCallbackValidations: verticalSlice.match(/isMessageForRoom\(roomRef, message\)/g)?.length === 2,
-                scaffoldingRealtimePayloadRoomRef: scaffolding.includes('roomRef: GroupRef'),
-                scaffoldingRealtimeGroupRefCheck: scaffolding.includes('message.data.roomRef'),
+                verticalMessageCallbackValidations: verticalSlice.match(/isMessageForRoom\(roomRef, message\)/g)?.length === 3,
+                scaffoldingLiveChannelPurpose: scaffolding.includes('purpose: \'live\''),
+                scaffoldingLivePublication: scaffolding.includes('publication: {'),
                 messageExampleTargets: messageExample.includes('message.raw.targets'),
                 messageExampleGroupRefCheck: messageExample.includes('isSameGroupRef'),
                 realtimeExamplePayloadRoomRef: realtimeExample.includes('message.data.roomRef'),
@@ -71,8 +81,8 @@ describe('Rallar skill app and example integrity', () => {
                 verticalMessageTargets: true,
                 verticalMessageGroupRefCheck: true,
                 verticalMessageCallbackValidations: true,
-                scaffoldingRealtimePayloadRoomRef: true,
-                scaffoldingRealtimeGroupRefCheck: true,
+                scaffoldingLiveChannelPurpose: true,
+                scaffoldingLivePublication: true,
                 messageExampleTargets: true,
                 messageExampleGroupRefCheck: true,
                 realtimeExamplePayloadRoomRef: true,
@@ -82,20 +92,20 @@ describe('Rallar skill app and example integrity', () => {
         expect
             .soft({
                 readyHandle: scaffolding.includes('const readyHandle = await ready.send'),
-                poseResult: scaffolding.includes('const poseResult = await poses.send'),
+                livePoseHandle: scaffolding.includes('const poseHandle = await poses.send'),
                 readyHandleWait: scaffolding.includes('readyHandle.wait({'),
                 admittedStatesHelper: scaffolding.includes('isALDeliveryAdmitted'),
-                degradedRealtimeResult: scaffolding.includes('poseResult.status !== \'sent\''),
+                degradedLivePose: scaffolding.includes('poseOutcome.lifecycle.state === \'rejected\''),
                 messageExampleWait: messageExample.includes('sendHandle.wait({ until: AL_DELIVERY_ADMITTED_STATES'),
                 messageExampleOutcome: messageExample.includes('sendOutcome.lifecycle'),
                 realtimeExampleResult: realtimeExample.includes('sendResult.status !== \'sent\'')
             })
             .toEqual({
                 readyHandle: true,
-                poseResult: true,
+                livePoseHandle: true,
                 readyHandleWait: true,
                 admittedStatesHelper: true,
-                degradedRealtimeResult: true,
+                degradedLivePose: true,
                 messageExampleWait: true,
                 messageExampleOutcome: true,
                 realtimeExampleResult: true
@@ -120,21 +130,15 @@ describe('Rallar skill app and example integrity', () => {
         expect
             .soft({
                 oneAppStartOptions: initialBoot.match(/const appStartOptions/g)?.length === 1,
-                posesLaneConfig: initialBoot.includes('const posesLaneConfig'),
-                posesLaneId: initialBoot.includes('id: \'poses\''),
                 defaultRealtimeLane: initialBoot.includes('DEFAULT_REALTIME_DATA_CHANNEL_LANE'),
-                laneBearingStartOptions: initialBoot.includes(
-                    'dataChannelLanes: [DEFAULT_REALTIME_DATA_CHANNEL_LANE, posesLaneConfig]'
-                ),
+                defaultLaneOnly: initialBoot.includes('dataChannelLanes: [DEFAULT_REALTIME_DATA_CHANNEL_LANE]'),
                 setupStartOptions: initialBoot.includes('start: appStartOptions'),
                 postLoginStartOptions: initialBoot.includes('rallar.start(appStartOptions)')
             })
             .toEqual({
                 oneAppStartOptions: true,
-                posesLaneConfig: true,
-                posesLaneId: true,
                 defaultRealtimeLane: true,
-                laneBearingStartOptions: true,
+                defaultLaneOnly: true,
                 setupStartOptions: true,
                 postLoginStartOptions: true
             });
@@ -227,19 +231,17 @@ describe('Rallar skill app and example integrity', () => {
     });
 
     it('does not expose root commands or project references for removed apps', () => {
-        const packageJson = readJson('package.json') as { scripts?: Record<string, string>; };
-        const tsconfig = readJson('tsconfig.json') as {
-            references?: readonly { path?: string; }[];
-        };
+        const packageJson = decodeRootPackageJson(readJson('package.json'));
+        const tsconfig = decodeRootTsconfig(readJson('tsconfig.json'));
 
         expect(packageJson.scripts).not.toHaveProperty('dev:web');
         expect(packageJson.scripts).not.toHaveProperty('build:web');
         expect(packageJson.scripts).not.toHaveProperty('dev:api');
-        for (const command of Object.values(packageJson.scripts ?? {})) {
+        for (const command of Object.values(packageJson.scripts)) {
             expect(command).not.toContain('apps/web');
             expect(command).not.toMatch(/\bapps\/api(?:\s|$)/);
         }
-        expect(tsconfig.references?.map((reference) => reference.path)).not.toContain('apps/web');
+        expect(tsconfig.referencePaths).not.toContain('apps/web');
     });
 });
 
@@ -251,8 +253,39 @@ function readAbsolute(filePath: string): string {
     return readFileSync(filePath, 'utf8');
 }
 
-function readJson(filePath: string): unknown {
+function readJson(filePath: string): ApiJsonValue {
     return JSON.parse(readRepo(filePath));
+}
+
+function decodeRootPackageJson(value: ApiJsonValue): RootPackageJson {
+    const scripts = isApiJsonObject(value) ? value.scripts : undefined;
+    if (!isApiJsonObject(scripts)) {
+        throw new TypeError('package.json scripts must be an object');
+    }
+    const decodedScripts: Record<string, string> = {};
+    for (const [name, command] of Object.entries(scripts)) {
+        if (typeof command !== 'string') {
+            throw new TypeError(`package.json script ${name} must be a string`);
+        }
+        decodedScripts[name] = command;
+    }
+    return { scripts: decodedScripts };
+}
+
+function decodeRootTsconfig(value: ApiJsonValue): RootTsconfig {
+    const references = isApiJsonObject(value) ? value.references : undefined;
+    if (!Array.isArray(references)) {
+        throw new TypeError('tsconfig.json references must be an array');
+    }
+    return { referencePaths: references.map(decodeProjectReferencePath) };
+}
+
+function decodeProjectReferencePath(reference: ApiJsonValue): string {
+    const referencePath = isApiJsonObject(reference) ? reference.path : undefined;
+    if (typeof referencePath !== 'string') {
+        throw new TypeError('tsconfig.json reference path must be a string');
+    }
+    return referencePath;
 }
 
 function expectAll(haystack: string, needles: readonly string[]): void {
