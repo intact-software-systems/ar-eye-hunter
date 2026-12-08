@@ -1,11 +1,12 @@
 # ALM per-recipient carrier fallback product plan
 
 Prepared: 2026-12-06\
+Decided: 2026-12-08 (section 11, rulings 1 and 2)\
 Motivated by: Grumpy Town's `TownMatchTransport`, which hand-rolled a per-recipient WS
 fallback around `rallar.realtime` because no built-in carrier does it.\
 Related: `plans/active/alm-fallback-continuity.md` (one send lifecycle across the hand-over of
 `rtc-with-ws-fallback`). That plan fixes the _whole-audience_ hand-over's continuity; this one
-proposes a _per-recipient_ hand-over for `live` channels. They compose, and neither blocks the other.
+adds a _per-recipient_ hand-over for `live` channels. They compose, and neither blocks the other.
 
 ## 1. Summary
 
@@ -23,7 +24,7 @@ with the application owning carrier selection, per-peer retry, frame identity, a
 dedup. Grumpy Town's `TownMatchTransport`
 (`apps/grumpy-town/src/match/realtime/town-match-transport.ts`) is that pattern realized.
 
-This plan proposes closing the gap in ALM: a per-recipient fallback that reuses ALM's envelope,
+This plan closes the gap in ALM (ruling 1, section 11): a per-recipient fallback that reuses ALM's envelope,
 dedup, and receipt machinery, while narrowing the WS leg to the peers the RTC leg did not accept.
 It leaves `rallar.realtime` exactly as it is — the raw-bytes / custom per-peer escape hatch.
 
@@ -102,11 +103,11 @@ per-recipient picture (`confirmedRecipientPeerIds` in
 | B. Add fallback to `realtime`                  | Give `realtime.room.send` a `fallback`/`strategy` option that consumes its per-peer results into a WS send.                                        | realtime per-peer results; WS outbox                                                      | Two envelope-free carriers still; no shared identity/dedup contract; recreates ALM's machinery outside ALM.   |
 | C. Per-recipient fallback in ALM (recommended) | A live channel send option that narrows the WS leg to the peers the RTC leg did not accept, keeping one `msgId` and ALM's dedup/receipt lifecycle. | ALM envelope, registry, dedup, live publication stage; the RTC fan-out's per-peer results | New: surfacing per-peer RTC acceptance to the dispatch layer.                                                 |
 
-Option C is recommended because the fallback is, by definition, a delivery-semantics concern, and
+Option C was chosen (ruling 1) because the fallback is, by definition, a delivery-semantics concern, and
 ALM already owns identity, dedup, deadlines, and the carrier lifecycle. B would create a second,
 envelope-free carrier pair that must independently re-learn dedup and ordering.
 
-## 5. Recommended contract (Option C)
+## 5. Contract (Option C)
 
 For a `purpose: 'live'` room channel send under `rtc-with-ws-fallback`:
 
@@ -132,14 +133,12 @@ granted topics, and `ws-then-rtc`.
 
 ## 6. Settings
 
-A send-scoped opt-in on the live channel, not a new global. Two candidate spellings, to be decided:
+A send-scoped opt-in on the live channel, not a new global. Decided (ruling 2, section 11): a
+`fallback: 'per-recipient'` modifier accepted beside `strategy: 'rtc-with-ws-fallback'`. The
+rejected alternative was a new `strategy` value `rtc-with-per-recipient-ws-fallback`.
 
-- a `strategy` value `rtc-with-per-recipient-ws-fallback`; or
-- a `fallback: 'per-recipient'` modifier accepted beside `strategy: 'rtc-with-ws-fallback'`.
-
-The modifier is preferred: it keeps the carrier verb (`rtc-with-ws-fallback`) and only narrows the
-hand-over granularity. Absent, behavior is unchanged — a live send keeps today's whole-audience
-fallback.
+The modifier keeps the carrier verb (`rtc-with-ws-fallback`) and only narrows the hand-over
+granularity. Absent, behavior is unchanged — a live send keeps today's whole-audience fallback.
 
 ## 7. Proof and acceptance
 
@@ -162,7 +161,8 @@ fallback.
 
 ## 8. Delivery slices
 
-Two concrete slices; the rest stays outcome-shaped.
+Two concrete slices; the rest stays outcome-shaped. Both are startable: the maintainer ruled for
+Option C and the `fallback: 'per-recipient'` spelling on 2026-12-08 (section 11).
 
 - **Slice 1 — observe per-peer RTC acceptance.** Surface `acceptedPeerIds` / `refusedPeerIds` on the
   RTC leg's admission evidence from the fan-out it already performs. No fallback behavior changes.
@@ -238,14 +238,25 @@ agents and consumers that hit this surface every day.
     (`strategy`), neither name self-explaining. A one-line "purpose = delivery defaults, strategy =
     carrier" in the reference would preempt misuse; the `rtc-with-ws-fallback` literal is also long.
 
-## 11. Open decision for the maintainer
+## 11. Rulings
 
-Question put verbatim, with every option:
+Each question is recorded with the words it was asked in, the options offered, and the answer, word
+for word.
 
-> Rallar has no per-recipient carrier fallback: `realtime.room` reports per-peer results but has no
-> fallback, and ALM's `rtc-with-ws-fallback` hands the whole audience to WS. Should ALM gain a
-> per-recipient fallback for `live` channels (Option C above), or is the split-channel pattern with
-> `realtime` acceptable long-term?
-
-Options: (1) build Option C (recommended); (2) build Option B in `realtime`; (3) leave as-is
-(Option A) and keep the skill's escape hatch.
+1. 2026-12-08, the plan's open decision. Asked: "Rallar has no per-recipient carrier fallback:
+   `realtime.room` reports per-peer results but has no fallback, and ALM's `rtc-with-ws-fallback`
+   hands the whole audience to WS. Should ALM gain a per-recipient fallback for `live` channels
+   (Option C above), or is the split-channel pattern with `realtime` acceptable long-term?"
+   - Options:
+     - "(1) build Option C (recommended)"
+     - "(2) build Option B in `realtime`"
+     - "(3) leave as-is (Option A) and keep the skill's escape hatch"
+   - Answer: "Build Option C in ALM (Recommended)"
+   - Slices 1 and 2 (section 8) are startable.
+2. 2026-12-08, section 6's spelling, which the plan left "to be decided".
+   - Options:
+     - "a `fallback: 'per-recipient'` modifier beside `strategy: 'rtc-with-ws-fallback'`
+       (recommended)"
+     - "a new strategy value `rtc-with-per-recipient-ws-fallback`"
+   - Answer: "fallback: 'per-recipient' (Recommended)"
+   - Section 6 records the modifier; Slice 2 builds it.
