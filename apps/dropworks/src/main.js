@@ -1,7 +1,7 @@
 import { BoardViewport } from './board/board-viewport.ts';
-import { connectDropButton } from './board/connect-drop-button.ts';
 import { DrawingInput } from './board/drawing-input.ts';
 import { DropSimulation } from './board/drop-simulation.ts';
+import { initDropButton } from './board/init-drop-button.ts';
 import { FIXED_CHALLENGES, resolveChallenge } from './challenges/challenge-catalog.ts';
 import { toWorldMotion } from './challenges/challenge-world.ts';
 import { computeSurpriseBoard } from './challenges/postcard-layout.ts';
@@ -64,11 +64,14 @@ function start() {
     }
 
     const viewport = new BoardViewport({
-        playArea: document.querySelector('#play-area'),
-        canvas,
-        fullScreen: document.querySelector('#full-screen'),
-        showTools: document.querySelector('#show-tools')
-    }, events.signal);
+        elements: {
+            playArea: document.querySelector('#play-area'),
+            canvas,
+            fullScreen: document.querySelector('#full-screen'),
+            showTools: document.querySelector('#show-tools')
+        },
+        signal: events.signal
+    });
     const input = new DrawingInput({
         elements: { canvas, palette: document.querySelector('.brushes') },
         viewport,
@@ -253,7 +256,7 @@ function start() {
         refresh();
         status.textContent = strokes.length ? 'Last shape removed.' : 'Draw a new shape on the board.';
     }, listen);
-    connectDropButton(drop, toggleDrop, events.signal);
+    initDropButton({ button: drop, activate: toggleDrop, signal: events.signal });
     hint.addEventListener('click', () => {
         hintText.hidden = !hintText.hidden;
         hint.setAttribute('aria-expanded', String(!hintText.hidden));

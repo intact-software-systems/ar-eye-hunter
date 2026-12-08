@@ -121,6 +121,24 @@ describe('Dropworks drop simulation', () => {
         expect(world.steps).toBe(9);
     });
 
+    it('a resumed drop steps from the resume time and does not catch up the paused interval', () => {
+        const rig = new DropRig('none');
+        const world = new ScriptedWorld(rig.time, Number.POSITIVE_INFINITY);
+        rig.simulation.start(world);
+
+        // 40 ms holds four whole 1/120 s steps.
+        rig.deliverFrame(40);
+        expect(world.steps).toBe(4);
+
+        rig.simulation.pause();
+        rig.time.nowMs = 1000;
+        rig.simulation.resume();
+
+        // The first frame 30 ms after resuming runs three steps, not a capped 80 ms of the pause.
+        rig.deliverFrame(1030);
+        expect(world.steps).toBe(7);
+    });
+
     it('a frame callback that starts another drop ends the replaced drop without reporting it', () => {
         const rig = new DropRig('start-another-drop');
         const replaced = new ScriptedWorld(rig.time, 1);

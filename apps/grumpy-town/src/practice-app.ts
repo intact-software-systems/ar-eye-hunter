@@ -14,6 +14,7 @@ import type { TownRaid } from './town/state.ts';
 import { TownRoutes } from './town/town-routes.ts';
 
 const PRACTICE_STEP_SECONDS = 1 / 60;
+const PRACTICE_MAX_FRAME_SECONDS = 0.05;
 
 export class PracticeApp {
     private readonly routes = new TownRoutes();
@@ -34,7 +35,7 @@ export class PracticeApp {
     private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     private state = createPracticeState();
     private readonly clock = new FixedStepClock(
-        { stepSeconds: PRACTICE_STEP_SECONDS, maxFrameSeconds: 0.05 },
+        { stepSeconds: PRACTICE_STEP_SECONDS, maxFrameSeconds: PRACTICE_MAX_FRAME_SECONDS },
         performance.now()
     );
     private paused = false;
@@ -65,12 +66,12 @@ export class PracticeApp {
         this.dash = requirePracticeElement(root, '#dash');
         this.pause = requirePracticeElement(root, '#pause');
         this.overlay = requirePracticeElement(root, '#pause-overlay');
-        this.bindLifecycle(canvas);
+        this.initLifecycleListeners(canvas);
         requirePracticeElement(root, '#start-game').addEventListener('click', onStartGame, {
             signal: this.lifetime.signal
         });
         requirePracticeElement(root, '#online').addEventListener('click', onOnline, { signal: this.lifetime.signal });
-        this.scene.engine.runRenderLoop(() => this.frame());
+        this.scene.engine.runRenderLoop(() => this.renderFrame());
     }
 
     stop(): void {
@@ -84,20 +85,20 @@ export class PracticeApp {
         this.scene.stop();
     }
 
-    private bindLifecycle(canvas: HTMLCanvasElement): void {
+    private initLifecycleListeners(canvas: HTMLCanvasElement): void {
         const options = { signal: this.lifetime.signal };
-        this.pause.addEventListener('click', () => this.setPaused(!this.paused), options);
-        requirePracticeElement(this.root, '#resume').addEventListener('click', () => this.setPaused(false), options);
+        this.pause.addEventListener('click', () => this.paused ? this.resumePractice() : this.pausePractice(), options);
+        requirePracticeElement(this.root, '#resume').addEventListener('click', () => this.resumePractice(), options);
         requirePracticeElement(this.root, '#reset').addEventListener('click', () => {
             this.routes.clear();
             this.state = { ...createPracticeState(), consumedDash: this.controls.getInput().dash };
-            this.setPaused(false);
+            this.resumePractice();
         }, options);
         window.addEventListener('resize', () => this.scene.resize(), options);
-        window.addEventListener('blur', () => this.setPaused(true), options);
+        window.addEventListener('blur', () => this.pausePractice(), options);
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
-                this.setPaused(true);
+                this.pausePractice();
             }
         }, options);
         canvas.addEventListener('webglcontextlost', (event) => {
@@ -108,17 +109,32 @@ export class PracticeApp {
         }, options);
     }
 
-    private setPaused(paused: boolean): void {
-        this.controls.clear();
-        this.state = { ...this.state, consumedDash: this.controls.getInput().dash };
-        this.paused = paused;
-        this.clock.reset(performance.now());
-        this.pause.textContent = paused ? 'Resume' : 'Pause';
-        this.overlay.hidden = !paused;
-        this.root.dataset.paused = String(paused);
+    private pausePractice(): void {
+        this.paused = true;
+        this.restartPracticeTiming();
+        this.renderPauseControls();
     }
 
-    private frame(): void {
+    private resumePractice(): void {
+        this.paused = false;
+        this.restartPracticeTiming();
+        this.renderPauseControls();
+    }
+
+    // Held input and elapsed time from before a pause change must not act on the next frame.
+    private restartPracticeTiming(): void {
+        this.controls.clear();
+        this.state = { ...this.state, consumedDash: this.controls.getInput().dash };
+        this.clock.reset(performance.now());
+    }
+
+    private renderPauseControls(): void {
+        this.pause.textContent = this.paused ? 'Resume' : 'Pause';
+        this.overlay.hidden = !this.paused;
+        this.root.dataset.paused = String(this.paused);
+    }
+
+    private renderFrame(): void {
         const seconds = this.clock.advance(performance.now());
         if (this.paused) {
             this.clock.discardPending();
@@ -135,10 +151,10 @@ export class PracticeApp {
             seconds,
             reducedMotion: this.reducedMotion.matches
         });
-        this.updateHud();
+        this.renderHud();
     }
 
-    private updateHud(): void {
+    private renderHud(): void {
         const state = this.state;
         this.points.textContent = String(state.town.score);
         this.rescues.textContent = String(state.town.rescues);
@@ -147,7 +163,7 @@ export class PracticeApp {
         this.power.textContent = state.power === 'fart'
             ? 'TEAL HOODIE / FART LOADED'
             : `${state.power.toUpperCase()} LOADED / DASH TO USE`;
-        this.status.textContent = describePracticeStatus(state);
+        this.status.textContent = toPracticeStatusMessage(state);
         const dashLabel = state.frozenUntil > state.elapsed
             ? `<span class="action-icon">❄</span><strong>FROZEN<br>${
                 Math.ceil(state.frozenUntil - state.elapsed)
@@ -222,7 +238,7 @@ function createPracticeMarkup(): string {
     </main>`;
 }
 
-function describePracticeStatus(state: PracticeState): string {
+function toPracticeStatusMessage(state: PracticeState): string {
     const { town, elapsed } = state;
     if (state.frozenUntil > elapsed) {
         return `FROZEN ${Math.ceil(state.frozenUntil - elapsed)}s — stay close to a friend to thaw.`;
@@ -233,7 +249,7 @@ function describePracticeStatus(state: PracticeState): string {
     if (town.companion && town.companion.frozenUntil > elapsed) {
         return 'BOT PAL FROZEN! Stand beside the orange coat to rescue.';
     }
-    const raid = describeRaidStatus(town.raid, elapsed);
+    const raid = toRaidStatusMessage(town.raid, elapsed);
     if (raid !== undefined) {
         return raid;
     }
@@ -262,7 +278,7 @@ function describePracticeStatus(state: PracticeState): string {
     return 'Six fresh messes = +50 points… and TEN POLICE.';
 }
 
-function describeRaidStatus(raid: TownRaid, elapsed: number): string | undefined {
+function toRaidStatusMessage(raid: TownRaid, elapsed: number): string | undefined {
     if (raid.phase === 'alarm') {
         return `+50 MISCHIEF BONUS! Ten police dispatched in ${Math.ceil(raid.until - elapsed)}s!`;
     }

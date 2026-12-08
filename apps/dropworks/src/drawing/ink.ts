@@ -1,7 +1,10 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-export type BrushStyle = 'paint' | 'pencil' | 'chalk';
+/** Every brush, in the order the palette offers them. */
+export const BRUSH_STYLES = ['paint', 'pencil', 'chalk'] as const;
+
+export type BrushStyle = (typeof BRUSH_STYLES)[number];
 
 export interface Brush {
     readonly label: string;
@@ -41,9 +44,6 @@ export const BRUSHES: Readonly<Record<BrushStyle, Brush>> = {
     pencil: { label: 'Pencil', color: '#514b58', edge: '#24242f', shine: '#c2b6a9' },
     chalk: { label: 'Chalk', color: '#bfeff0', edge: '#38737d', shine: '#fcf9dc' }
 };
-
-/** Every brush, in the order the palette offers them. */
-export const BRUSH_STYLES: readonly BrushStyle[] = Object.keys(BRUSHES).filter(isBrushStyle);
 
 // Compact hundredths of a board unit keep a full sixteen-stroke snapshot below
 // the room transport limit. Every device renders the same accepted coordinates.

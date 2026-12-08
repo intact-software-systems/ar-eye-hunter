@@ -1,7 +1,15 @@
+export interface InitDropButtonInput {
+    readonly button: HTMLButtonElement;
+    readonly activate: () => void;
+    /** Ends every listener the button registers. */
+    readonly signal: AbortSignal;
+}
+
 const TAP_SLOP = 12;
 
 /** Activates on click, and on a touch tap that Chromium completes without a compatibility click. */
-export function connectDropButton(button: HTMLButtonElement, activate: () => void, signal: AbortSignal): void {
+export function initDropButton(input: InitDropButtonInput): void {
+    const { button, activate, signal } = input;
     // Consume only a tap that stays on this button. Mouse and keyboard still use click.
     let dropTouch: Touch | undefined;
     function staysNearTouchStart(touch: Touch): boolean {

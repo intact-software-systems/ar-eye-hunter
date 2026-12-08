@@ -173,7 +173,7 @@ one typed owner (`POSTCARD_RESULTS`) that the catalog's result keys are checked 
 time; world internals are private and tests observe them through `toWorldMotion`; `allowJs` is
 gone, so no TypeScript module imports JavaScript. Result: 40 unit tests, 21 browser tests pass.
 
-### Slice 2 (active): board, rendering and a shared fixed-step clock
+### Slice 2 (done): board, rendering and a shared fixed-step clock
 
 Without `allowJs`, a TypeScript module cannot import JavaScript, so conversion runs from the leaves
 inward. `main.js` interleaves solo and workshop state in one closure, so it converts together with
@@ -207,13 +207,26 @@ Slice 2 (passed on retry and six of six with retries off). It closes the guest's
 waits five seconds for a newer WebSocket motion frame, which races the end of the drop. The spec is
 rewritten in the tooling slice, where this race is removed or proven to be an app defect.
 
-### Slice 3 (next): the workshop and the composition root
+### Slice 3 (active): workshop evidence
+
+The workshop (`main.js`, `multiplayer/**`, about 1,900 lines) is rewritten only after its open
+questions are settled by evidence, so the rewrite does not carry guesses into TypeScript.
+
+- For each bug theory B1 to B9: a reproducing test at the lowest owner that shows the failure on the
+  current code (RED output recorded here), or a recorded disproof with the code path and test that
+  shows it cannot happen.
+- For each "decide by evidence" row of the shared-library fit table: the experiment named there, run
+  against the current code, with the result recorded.
+- Characterization of the workshop behaviors the rewrite must keep, at the lowest stable boundary,
+  where the browser baseline does not already prove them.
+- No production change in this slice; no `packages/**` change without a failing test.
+
+### Slice 4 (next): the workshop and the composition root in TypeScript
 
 - Convert `main.js` and `multiplayer/**`: `main` becomes a composition root; solo play, workshop
   admission, succession, transport, drafts, host authority and guest runtime become separate owners
-  with typed protocol decoding and `Either` failures, reusing the shared owners the fit table
-  settles. Bug theories B1 to B9 are each proven by a failing test at the lowest owner before a fix,
-  or recorded as disproven; no `packages/**` change without that evidence.
+  with typed protocol decoding and `Either` failures, reusing the shared owners Slice 3 settled.
+  Each proven bug is fixed at the owner its test names, turning its RED test green.
 - Proof: workshop unit tests at `packages/tests/dropworks/**`; the full browser baseline passes,
   with each changed assertion classified.
 

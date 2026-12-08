@@ -9,6 +9,11 @@ export namespace BoardViewport {
         readonly fullScreen: HTMLButtonElement;
         readonly showTools: HTMLButtonElement;
     }
+
+    export interface Input {
+        readonly elements: Elements;
+        readonly signal: AbortSignal;
+    }
 }
 
 /** Owns the in-page full-screen board and maps pointer positions onto board coordinates. */
@@ -17,7 +22,8 @@ export class BoardViewport {
     private readonly portrait = matchMedia('(orientation: portrait)');
     private readonly touchFirst = matchMedia('(pointer: coarse)').matches;
 
-    constructor(elements: BoardViewport.Elements, signal: AbortSignal) {
+    constructor(input: BoardViewport.Input) {
+        const { elements, signal } = input;
         this.elements = elements;
         const { playArea, fullScreen, showTools } = elements;
         fullScreen.addEventListener('click', () => void this.toggleExpanded(), { signal });
