@@ -20,8 +20,8 @@ describe('room checkpoint storage', () => {
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         });
 
-        expect((await harness.repository.findRoomCheckpointEntry(ref))?.value).toEqual(value);
-        expect(await harness.repository.findRoomCheckpointEntry({ ...ref, groupId: 'empty-room' })).toBeUndefined();
+        expect((await harness.repository.findGroupCheckpointEntry(ref))?.value).toEqual(value);
+        expect(await harness.repository.findGroupCheckpointEntry({ ...ref, groupId: 'empty-room' })).toBeUndefined();
     });
 
     it.each([
@@ -37,7 +37,7 @@ describe('room checkpoint storage', () => {
         const harness = await createAuthorityHarness([]);
         await harness.runtimeRepository.upsert({ namespace, key, value: JSON.stringify(corrupt), expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP });
 
-        await expect(harness.repository.findRoomCheckpointEntry(ref)).rejects.toMatchObject({
+        await expect(harness.repository.findGroupCheckpointEntry(ref)).rejects.toMatchObject({
             code: 'group-state-repository-invariant-corruption'
         });
         await expect(harness.repository.readRetirementEntries(ref)).rejects.toMatchObject({

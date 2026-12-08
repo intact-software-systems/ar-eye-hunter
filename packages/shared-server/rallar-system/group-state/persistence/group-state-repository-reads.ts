@@ -47,10 +47,10 @@ import {
 import { isRetiredGroupIdentity, type RetiredGroupIdentity } from './aggregate/retired-group-identity.ts';
 import { toGroupLifecyclePolicyRead } from './group-lifecycle-policy-repository.ts';
 import {
-    canonicalStoredRoomCheckpoint,
-    ROOM_CHECKPOINTS_NAMESPACE,
-    type StoredRoomCheckpoint
-} from './room-checkpoint-storage.ts';
+    canonicalStoredGroupCheckpoint,
+    GROUP_CHECKPOINTS_NAMESPACE,
+    type StoredGroupCheckpoint
+} from './group-checkpoint-storage.ts';
 import {
     decodeStoredGroupStateKey,
     decodeStoredGroupStateValue,
@@ -420,9 +420,9 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
     }
 
     /** An exact, uncached read of the room's checkpoint row. */
-    async findRoomCheckpointEntry(ref: GroupRef): Promise<RuntimeStateEntryValue<StoredRoomCheckpoint> | undefined> {
-        const stored = await this.getJsonEntryValue(ROOM_CHECKPOINTS_NAMESPACE, groupStateGroupStorageKey(ref));
-        return stored ? canonicalStoredRoomCheckpoint(stored, ref) : undefined;
+    async findGroupCheckpointEntry(ref: GroupRef): Promise<RuntimeStateEntryValue<StoredGroupCheckpoint> | undefined> {
+        const stored = await this.getJsonEntryValue(GROUP_CHECKPOINTS_NAMESPACE, groupStateGroupStorageKey(ref));
+        return stored ? canonicalStoredGroupCheckpoint(stored, ref) : undefined;
     }
 
     async listPresenceAdmissions(ref: GroupRef): Promise<readonly GroupPresenceAdmission[]> {

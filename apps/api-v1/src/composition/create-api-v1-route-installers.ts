@@ -102,7 +102,7 @@ export interface ApiV1RouteInstallerTopology {
     readonly groupStateRepository:
         & Pick<
             ApiV1TopologyServices['groupStateRepository'],
-            'findLobbyCommitmentEntry' | 'readLobbyOccupancy' | 'isTemporaryGroupAvailable' | 'findRoomCheckpointEntry'
+            'findLobbyCommitmentEntry' | 'readLobbyOccupancy' | 'isTemporaryGroupAvailable' | 'findGroupCheckpointEntry'
         >
         & Readonly<{
             readLifecyclePolicy: graphTopologyRoutes.GraphTopologyRouteDependencies['readLifecyclePolicy'];
@@ -314,7 +314,7 @@ function createApiV1SnapshotReadRouteRegistrars<
         isTemporaryGroupAvailable: (group, now) =>
             input.topology.groupStateRepository.isTemporaryGroupAvailable(group, now),
         readLobbyOccupancy: (rooms, now) => input.topology.groupStateRepository.readLobbyOccupancy(rooms, now),
-        findRoomCheckpointEntry: (ref) => input.topology.groupStateRepository.findRoomCheckpointEntry(ref),
+        findGroupCheckpointEntry: (ref) => input.topology.groupStateRepository.findGroupCheckpointEntry(ref),
         requireApiAuthSession: operations.requireApiAuthSession
     }, {
         guestTransferWindowMsByApplication: input.guestTransferWindowMsByApplication,

@@ -68,10 +68,10 @@ import {
     canonicalStoredTopicSubscription
 } from './subscription/group-topic-subscription-codec.ts';
 import {
-    canonicalStoredRoomCheckpoint,
-    ROOM_CHECKPOINTS_NAMESPACE,
-    type StoredRoomCheckpoint
-} from './room-checkpoint-storage.ts';
+    canonicalStoredGroupCheckpoint,
+    GROUP_CHECKPOINTS_NAMESPACE,
+    type StoredGroupCheckpoint
+} from './group-checkpoint-storage.ts';
 import { groupStateTopicSubscriptionStorageKey } from './subscription/group-topic-subscription-storage-key.ts';
 
 export interface GroupStateMutationExactReadInput {
@@ -81,7 +81,7 @@ export interface GroupStateMutationExactReadInput {
     readonly includePresenceSummary: boolean;
     readonly includeLifecyclePolicy: boolean;
     readonly includeSessionReservations: boolean;
-    readonly includeRoomCheckpoint: boolean;
+    readonly includeGroupCheckpoint: boolean;
     readonly includeScheduledLobby?: boolean;
     /** The whole roster and every session as well, so the group's snapshot comes from the same statement. */
     readonly includeGroupSnapshot: boolean;
@@ -131,7 +131,7 @@ export interface GroupStateMutationExactEntries {
     readonly scheduledLobby?: ReturnType<typeof decodeStoredLobby>['value'];
     readonly sessionIntent: RuntimeStateEntryValue<StoredGroupSessionIntent> | null;
     readonly sessionReservations: RuntimeStateEntryValue<StoredGroupSessionReservations> | null;
-    readonly roomCheckpoint: RuntimeStateEntryValue<StoredRoomCheckpoint> | null;
+    readonly checkpoint: RuntimeStateEntryValue<StoredGroupCheckpoint> | null;
     readonly groups: readonly RuntimeStateEntryValue<Group>[];
     readonly retiredGroup: RetiredGroupIdentity | null;
     readonly expiredGroupEntry: RuntimeStateEntry | null;
@@ -278,10 +278,13 @@ function toExactReadResult(
     const summary = findSlotSelection(selections, 'presence-summary');
     const records = (group?.entries ?? []).map((entry) => decoders.group(entry));
     const retirement = records.find((entry) => isRetiredGroupIdentity(entry.value));
-    const checkpoint = liveSlotEntries(selections, 'room-checkpoint')[0];
     return {
         ...readScheduledEntries(input.aggregateRef, selections),
-        roomCheckpoint: checkpoint ? canonicalStoredRoomCheckpoint(checkpoint, input.aggregateRef) : null,
+        checkpoint: toOptionalSlotEntry(
+            selections,
+            'room-checkpoint',
+            (entry) => canonicalStoredGroupCheckpoint(entry, input.aggregateRef)
+        ),
         groups: records.flatMap((entry) =>
             isRetiredGroupIdentity(entry.value) ? [] : [{ entry: entry.entry, value: entry.value }]
         ),
@@ -353,15 +356,19 @@ function toExactReadResult(
 
 function readScheduledEntries(aggregateRef: GroupRef, selections: readonly SlotSelection[]):
     Pick<GroupStateMutationExactEntries, 'scheduledLobby' | 'sessionIntent' | 'sessionReservations'> {
-    const intent = liveSlotEntries(selections, 'session-intent')[0];
     const scheduledLobby = liveSlotEntries(selections, 'scheduled-lobby')[0];
-    const reservations = liveSlotEntries(selections, 'session-reservations')[0];
     return {
         ...(scheduledLobby && { scheduledLobby: decodeStoredLobby(scheduledLobby, aggregateRef).value }),
-        sessionIntent: intent ? canonicalStoredGroupSessionIntent(intent, aggregateRef) : null,
-        sessionReservations: reservations
-            ? canonicalStoredGroupSessionReservations(reservations, aggregateRef)
-            : null
+        sessionIntent: toOptionalSlotEntry(
+            selections,
+            'session-intent',
+            (entry) => canonicalStoredGroupSessionIntent(entry, aggregateRef)
+        ),
+        sessionReservations: toOptionalSlotEntry(
+            selections,
+            'session-reservations',
+            (entry) => canonicalStoredGroupSessionReservations(entry, aggregateRef)
+        )
     };
 }
 
@@ -383,6 +390,15 @@ function findSlotSelection(
 
 function liveSlotEntries(selections: readonly SlotSelection[], kind: ReadSlot['kind']) {
     return findSlotSelection(selections, kind)?.entries ?? [];
+}
+
+function toOptionalSlotEntry<Value>(
+    selections: readonly SlotSelection[],
+    kind: AggregateSlotKind,
+    decode: (entry: RuntimeStateEntryValue<JsonWireValue>) => RuntimeStateEntryValue<Value>
+): RuntimeStateEntryValue<Value> | null {
+    const entry = liveSlotEntries(selections, kind)[0];
+    return entry ? decode(entry) : null;
 }
 
 function toExactEntries<Value>(
@@ -473,9 +489,9 @@ function addAggregateSelectors(input: GroupStateMutationExactReadInput, add: Exa
             key: groupKey
         }, { kind: 'session-reservations' });
     }
-    if (input.includeRoomCheckpoint) {
+    if (input.includeGroupCheckpoint) {
         add(
-            { selectorId: 'room-checkpoint', kind: 'key', namespace: ROOM_CHECKPOINTS_NAMESPACE, key: groupKey },
+            { selectorId: 'room-checkpoint', kind: 'key', namespace: GROUP_CHECKPOINTS_NAMESPACE, key: groupKey },
             { kind: 'room-checkpoint' }
         );
     }

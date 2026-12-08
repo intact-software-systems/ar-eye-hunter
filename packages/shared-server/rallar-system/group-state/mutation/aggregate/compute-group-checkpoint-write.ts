@@ -1,24 +1,24 @@
 import type { Group, GroupRef } from '@shared/api/group-types.ts';
 import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
 
-import type { GroupMutationRead, RoomCheckpointWrite } from '../group-mutation-contracts.ts';
+import type { GroupCheckpointWrite, GroupMutationRead } from '../group-mutation-contracts.ts';
 
-interface ComputeRoomCheckpointWriteInput {
+interface ComputeGroupCheckpointWriteInput {
     readonly ref: GroupRef;
     readonly group: Group;
-    readonly stored: GroupMutationRead['roomCheckpoint'];
+    readonly stored: GroupMutationRead['checkpoint'];
     readonly save: RoomCheckpoint.Save;
 }
 
-interface RoomCheckpointRefusal {
+interface GroupCheckpointRefusal {
     readonly rejectionCode: 'group-mutation-rejected' | 'room-checkpoint-revision-conflict';
     readonly message: string;
 }
 
 /** The enclosing group CAS fences the director epoch; the row's own revision fences the save it replaces. */
-export function computeRoomCheckpointWrite(
-    { ref, group, stored, save }: ComputeRoomCheckpointWriteInput
-): RoomCheckpointRefusal | RoomCheckpointWrite {
+export function computeGroupCheckpointWrite(
+    { ref, group, stored, save }: ComputeGroupCheckpointWriteInput
+): GroupCheckpointRefusal | GroupCheckpointWrite {
     if (group.kind !== 'room') {
         return { rejectionCode: 'group-mutation-rejected', message: 'Checkpoints require a room.' };
     }

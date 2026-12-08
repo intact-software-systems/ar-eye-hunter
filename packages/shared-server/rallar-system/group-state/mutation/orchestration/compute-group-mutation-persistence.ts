@@ -20,6 +20,7 @@ import {
     groupStateUpdateGroupDescriptor
 } from '../../persistence/aggregate/group-aggregate-write-descriptors.ts';
 import { decodeCurrentGroupLifecyclePolicy } from '../../persistence/decode-stored-group-lifecycle-policy.ts';
+import { GROUP_CHECKPOINTS_NAMESPACE } from '../../persistence/group-checkpoint-storage.ts';
 import { GROUP_LIFECYCLE_POLICIES_NAMESPACE } from '../../persistence/group-lifecycle-policy-repository.ts';
 import { groupStateInsertIdempotencyDescriptor } from '../../persistence/idempotency/group-idempotency-write-descriptor.ts';
 import {
@@ -38,7 +39,6 @@ import {
     groupStateUpdatePresenceSummaryDescriptor
 } from '../../persistence/presence/group-presence-write-descriptors.ts';
 import { toPublicationGrantBatchEffect } from '../../persistence/publication/group-publication-grant-write-descriptors.ts';
-import { ROOM_CHECKPOINTS_NAMESPACE } from '../../persistence/room-checkpoint-storage.ts';
 import {
     groupStateDeleteTopicSubscriptionDescriptor,
     groupStateInsertTopicSubscriptionDescriptor,
@@ -47,11 +47,11 @@ import {
 } from '../../persistence/subscription/group-topic-subscription-write-descriptors.ts';
 import { GROUP_SESSION_RESERVATIONS_NAMESPACE } from '../../schedule/reservations/group-session-reservation-storage.ts';
 import type {
+    GroupCheckpointWrite,
     GroupMutationDomainWrite,
     GroupMutationFacts,
     GroupMutationPersistence,
-    GroupMutationRead,
-    RoomCheckpointWrite
+    GroupMutationRead
 } from '../group-mutation-contracts.ts';
 
 export function computeGroupMutationPersistence(
@@ -199,16 +199,16 @@ function computeSessionEffects(computed: GroupMutationDomainWrite): RuntimeState
             expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
         });
     }
-    if (computed.roomCheckpointWrite !== null) {
-        effects.push(toRoomCheckpointEffect(computed.roomCheckpointWrite));
+    if (computed.checkpointWrite !== null) {
+        effects.push(toGroupCheckpointEffect(computed.checkpointWrite));
     }
     return effects;
 }
 
 /** The save commits behind the same group CAS that fences the director epoch, so a deposed director's save never lands. */
-function toRoomCheckpointEffect(write: RoomCheckpointWrite): RuntimeStateGuardedBatchEffect {
+function toGroupCheckpointEffect(write: GroupCheckpointWrite): RuntimeStateGuardedBatchEffect {
     const row = {
-        namespace: ROOM_CHECKPOINTS_NAMESPACE,
+        namespace: GROUP_CHECKPOINTS_NAMESPACE,
         key: groupStateGroupStorageKey(write.value),
         value: encodeRuntimeStateJsonValue({ ...write.value }),
         expireAtTimestamp: NEVER_EXPIRE_AT_TIMESTAMP
