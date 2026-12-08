@@ -2,7 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALOutboundAdmissionStore, ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import type { ALOutboundAdmissionStore } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch, type ALOutboundComputedDto } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { toALOutboundReadMessageEndBundle } from '@shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts';
@@ -12,20 +12,11 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import {
     createOutboundCanonicalEntry,
     createOutboundMessage,
-    readOutboundTestAdmission,
-    trackOutboundTestAcks
+    OUTBOUND_TEST_RECEIPTED_PLANNER,
+    readOutboundTestAdmission
 } from '../../../shared/alm/outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../../../shared/alm/outbound-test-payload.ts';
 import { createPSqlOutboundTestStore } from './create-p-sql-outbound-test-store.ts';
-
-/** One durable copy whose `hop` receipt expects the receiver. */
-const RECEIPTED_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
-    msg,
-    dropReasonCode: undefined,
-    lane: 'durable',
-    preparedMessages: [{ text: msg.id.msgId }],
-    ackTracking: trackOutboundTestAcks(['receiver'])
-});
 
 const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.skip;
 
@@ -40,12 +31,12 @@ describe('Postgres outbound message end', () => {
                     message,
                     creationNow: () => Temporal.Now.instant(),
                     clock: { nowMs: () => Date.now() },
-                    planner: RECEIPTED_PLANNER
+                    planner: OUTBOUND_TEST_RECEIPTED_PLANNER
                 })
             )
         ).toBe('committed');
         const decidedBeforeTheEnd = await decideRepair(store, message);
-        const read = await store.readRepairMessage(message.id.msgId, RECEIPTED_PLANNER);
+        const read = await store.readRepairMessage(message.id.msgId, OUTBOUND_TEST_RECEIPTED_PLANNER);
         const timeoutKey = toALOutboundWorkKey(store.namespace, toALOutboundAckTimeoutEffectId(read.pendingAck!));
         expect((await store.readWork(timeoutKey))?.status).toBe(EntityStatus.NEW);
 
@@ -67,7 +58,7 @@ async function decideRepair(
 ): Promise<ALOutboundComputedDto<OutboundTestPayload>> {
     const read = await store.readOutgoingMessage({
         msg: message,
-        planner: RECEIPTED_PLANNER,
+        planner: OUTBOUND_TEST_RECEIPTED_PLANNER,
         observedCanonicalEntry: undefined,
         intent: 'repair',
         stampsAppliedSupersedence: false

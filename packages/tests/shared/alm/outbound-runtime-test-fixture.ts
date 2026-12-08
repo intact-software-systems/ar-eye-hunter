@@ -824,6 +824,15 @@ export const OUTBOUND_TEST_SEND_PLANNER: ALOutboundPlanner<OutboundTestPayload> 
     preparedMessages: [{ peer: 'receiver' }]
 });
 
+/** One durable copy whose `hop` receipt expects the receiver. */
+export const OUTBOUND_TEST_RECEIPTED_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
+    msg,
+    dropReasonCode: undefined,
+    lane: 'durable',
+    preparedMessages: [{ text: msg.id.msgId }],
+    ackTracking: trackOutboundTestAcks(['receiver'])
+});
+
 /**
  * A runtime that sends with `OUTBOUND_TEST_SEND_PLANNER` and records each canonical message its
  * carrier ran; like every fixture-built runtime it is disposed when the test finishes.

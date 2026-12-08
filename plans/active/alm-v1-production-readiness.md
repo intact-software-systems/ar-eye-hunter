@@ -3562,10 +3562,20 @@ and added one row to the matrix.
       capture on, so a second case pins the same drain report with capture off.
 
     Unblocked by: nothing for (d) and (j); #1005 for (b). (e), (f), (h) and (l) are built. (e)
-    completes a work row inside an existing commit of the approved `alm-outbound-admission` store
-    on incoming paths, asked as "This writes outside AppInbox" and approved by the maintainer on
-    2026-12-08. (f) is a read-side refusal and writes nothing. The other parts change no database
-    write on an incoming path.
+    writes outside AppInbox, departing from "AppInbox is mandatory for every incoming database
+    mutation": it marks the `AL_OUTBOUND` `ack-timeout` work row (`resource_inbox`) of a receipt
+    whose deadline a dispatch moves, or whose receipt it completes, NEW or RETRY to COMPLETED, in
+    the dispatch's commit (`writeALOutboundTimeoutCompletions` in
+    `ALOutboundAdmissionStore.writeCommit`) of the approved `alm-outbound-admission` store. On the
+    WS server that commit runs on the incoming NACK and repair path (`acceptServerControl` →
+    `outboundRuntime.acceptControlMessage` → the `repair-hint` claim →
+    `ALOutboundRepairRetransmission.commitRepairPlan` → `dispatchAdmission.commit`) and on the
+    incoming frame path (`enqueueOutboxIfAbsent` → `outboundRuntime.enqueueIfAbsent` → the
+    `dequeue-message` claim's dispatch). What AppInbox would cost instead was not measured. The
+    maintainer approved it on 2026-12-08, "Cancel old timer (Recommended)"; the question, its
+    options and both askings are recorded word for word in the registry entry
+    (`docs/app-inbox-direct-write-registry.md:508`). (f) is a read-side refusal and writes
+    nothing. The other parts change no database write on an incoming path.
     `npm run check:direct-writes` is run; it sees only the write surfaces it computes.
 27. **A relay re-sends to a child that answered `not-yet-in-sync` (R6).** Ruled by the maintainer
     on 2026-11-14 as its own slice after make-before-break (roadmap row D646), which is built, and

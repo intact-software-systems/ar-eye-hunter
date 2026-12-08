@@ -33,10 +33,11 @@ export function toALOutboundSupersededAckTimeoutEffectIds(
 }
 
 /**
- * Completes each waiting timer of a receipt or a first-hop wait this commit ends: left pending, it would find nothing
- * to retry at its deadline, and until then it holds a slot of the key-ordered claim page. The deadline batch it
- * replaces also cleared a complete receipt row; that row now waits for its expiry, which every reader treats as ended.
- * A timer a batch already leased is left to that batch, which finds what it waited on ended.
+ * Completes each waiting timer of a receipt or a first-hop wait this commit ends, and of a receipt deadline this
+ * commit's re-tracking moves: left pending, it would find nothing to retry at its deadline, and until then it holds a
+ * slot of the key-ordered claim page. The deadline batch it replaces also cleared a complete receipt row; that row now
+ * waits for its expiry, which every reader treats as ended. A timer a batch already leased is left to that batch, which
+ * finds what it waited on ended.
  */
 export async function writeALOutboundTimeoutCompletions(
     tx: ALAdmissionWorkWriteContext,

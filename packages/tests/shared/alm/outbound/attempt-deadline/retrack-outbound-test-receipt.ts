@@ -1,6 +1,6 @@
 import { Temporal } from '@js-temporal/polyfill';
 
-import type { ALOutboundAdmissionStore, ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import type { ALOutboundAdmissionStore } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { toALOutboundAckTimeoutEffectId } from '@shared/alm/outbound/to-al-outbound-effect-id.ts';
@@ -9,21 +9,12 @@ import type { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import {
     createOutboundCanonicalEntry,
     createOutboundMessage,
-    readOutboundTestAdmission,
-    trackOutboundTestAcks
+    OUTBOUND_TEST_RECEIPTED_PLANNER,
+    readOutboundTestAdmission
 } from '../../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../../outbound-test-payload.ts';
 
 import { toTestALAckPayload } from '../../../../al-control-test-payloads.ts';
-
-/** One durable copy whose `hop` receipt expects the receiver. */
-const RECEIPTED_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
-    msg,
-    dropReasonCode: undefined,
-    lane: 'durable',
-    preparedMessages: [{ text: msg.id.msgId }],
-    ackTracking: trackOutboundTestAcks(['receiver'])
-});
 
 /** How the repair dispatch re-tracks the open receipt: a later deadline, or the receiver's ACK it read completes it. */
 export type OutboundTestRetrack = 'moves-deadline' | 'completes-receipt';
@@ -50,12 +41,12 @@ export async function retrackOutboundTestReceipt(
         message,
         creationNow: () => Temporal.Now.instant(),
         clock: { nowMs: Date.now },
-        planner: RECEIPTED_PLANNER
+        planner: OUTBOUND_TEST_RECEIPTED_PLANNER
     });
     requireCommitted(await store.commitBundle(admission));
     const read = await store.readOutgoingMessage({
         msg: message,
-        planner: RECEIPTED_PLANNER,
+        planner: OUTBOUND_TEST_RECEIPTED_PLANNER,
         observedCanonicalEntry: undefined,
         intent: 'repair',
         stampsAppliedSupersedence: false
