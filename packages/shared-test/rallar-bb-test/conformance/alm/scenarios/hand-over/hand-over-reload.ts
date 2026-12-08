@@ -26,13 +26,14 @@ import {
     toRestoredReconnectCommand
 } from '../../cell/to-alm-reload-checkpoint.ts';
 import { toSequences } from '../fault-streams/ordered-stream.ts';
+import { SUBSCRIPTION_ABSENCE_MS } from '../topic-subscription/topic-subscription-budgets.ts';
 import { HAND_OVER_SEND_OPTIONS, toInOrderOnceRecipientCommands } from './hand-over-commands.ts';
 
 /** Two sends, the ordered track rate's shipped burst, so the stream is admitted at once at the shipped figure. */
 const STREAM_LENGTH = 2;
 const STREAM = toSequences(1, STREAM_LENGTH);
-/** The resumed sends' ends a fault of the cell could leave, which the reloaded page must state for none of them. */
-const UNACKNOWLEDGED_ENDS = ['expired', 'failed'] as const;
+/** Every terminal delivery state but `acknowledged`: the reloaded page must state none of them for a resumed send. */
+const UNACKNOWLEDGED_ENDS = ['rejected', 'expired', 'superseded', 'failed', 'cancelled', 'unobservable'] as const;
 
 /**
  * A durable RTC send a reload resumed hands over to WS (P4). The receiver withholds its RTC ACKs, so the sender's
@@ -45,7 +46,7 @@ const UNACKNOWLEDGED_ENDS = ['expired', 'failed'] as const;
  *
  * The lane carries no result across a reload, so the reloaded page cannot name a send by the id the old page's send
  * returned: the receiver proves each send's hand-over by its WS duplicate, named by the id its own arrival read, and
- * the sender reads that the resumed outcomes it states are `acknowledged`, none `expired` or `failed`.
+ * the sender reads that the resumed outcomes it states are `acknowledged`, and none ends in any other terminal state.
  */
 export const handOverReload: AlmConformanceScenarioDefinition = {
     scenarioId: 'hand-over-reload',
@@ -59,7 +60,7 @@ export const handOverReload: AlmConformanceScenarioDefinition = {
     toReloadCheckpoint: (step) =>
         toAlmReloadCheckpoint(step, {
             senderPrefixEnd: `assert-admitted-${STREAM_LENGTH}`,
-            senderSuffixEnd: `no-resumed-${UNACKNOWLEDGED_ENDS[UNACKNOWLEDGED_ENDS.length - 1]}`,
+            senderSuffixEnd: 'no-resumed-unacknowledged',
             receiverReadyEnd: 'health-before',
             receiverAbsenceEnd: `arrived-${STREAM_LENGTH}`,
             receiverRecoveryEnd: 'health-after'
@@ -78,11 +79,22 @@ function toHandOverReloadSenderCommands(sender: AlmConformanceStepInput): readon
         toReloadCommand(sender),
         toRestoredReconnectCommand(sender),
         toResumedOutcomeWait(sender, 'acknowledged'),
-        ...UNACKNOWLEDGED_ENDS.map((state) => toResumedOutcomeWait(sender, state))
+        {
+            kind: 'parallel',
+            commandId: toCommandId(sender, 'no-resumed-unacknowledged'),
+            timeoutMs: SUBSCRIPTION_ABSENCE_MS + RESPONSE_MARGIN_MS,
+            groups: UNACKNOWLEDGED_ENDS.map((state) => ({
+                groupId: `no-resumed-${state}`,
+                commands: [toResumedOutcomeWait(sender, state)]
+            }))
+        }
     ];
 }
 
-/** A `resumed-send-outcome` the reloaded page states, or, for an unacknowledged end, its absence. */
+/**
+ * A `resumed-send-outcome` the reloaded page states, or, for an unacknowledged end, its absence; the absences run side by
+ * side, so the cell waits one absence window for all of them.
+ */
 function toResumedOutcomeWait(
     sender: AlmConformanceStepInput,
     state: 'acknowledged' | typeof UNACKNOWLEDGED_ENDS[number]
