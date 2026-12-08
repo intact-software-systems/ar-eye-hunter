@@ -311,7 +311,8 @@ describe('Browser transport cleanup', () => {
 
         await expect(fixture.connection.connect(toConnectionInput(fixture.middleware.session, 'operation')))
             .rejects.toThrow('Rallar is not connected. Call rallar.connect() first.');
-        expect(mocks.initialiseMiddleware).toHaveBeenCalledTimes(1);
+        expect(fixture.middlewareInitialisations).toEqual(['initialised']);
+        expect(fixture.events).toEqual(['attached', 'connected', 'detached', 'room-cleared', 'disconnected']);
         expect(fixture.runtime.readConnectState()).toBe('idle');
 
         await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
@@ -319,7 +320,7 @@ describe('Browser transport cleanup', () => {
         await fixture.connection.disconnect();
         await fixture.connection.connect(toConnectionInput(fixture.middleware.session, 'operation'));
 
-        expect(mocks.initialiseMiddleware).toHaveBeenCalledTimes(3);
+        expect(fixture.middlewareInitialisations).toEqual(['initialised', 'initialised', 'initialised']);
         expect(fixture.runtime.readConnectState()).toBe('connected');
     });
 
@@ -1162,6 +1163,8 @@ interface ReplaceableConnectionFixture {
     readonly socketCallbacks: ReadonlyMap<string, WebSocketClientCallbacks>;
     readonly events: string[];
     readonly ends: RallarConnectionEnd[];
+    /** One entry each time a connect initialised the session's middleware. */
+    readonly middlewareInitialisations: string[];
 }
 
 /** One session connection over the middleware double, with an observer of its lifecycle and of each end's reason. */
@@ -1182,12 +1185,16 @@ function createReplaceableConnection(
     });
     vi.mocked(webSocketQueueBox.socket.removeWebsocketCallbackById).mockImplementation((id) => socketCallbacks.delete(id));
     mocks.readSession.mockReturnValue(middleware.session);
-    mocks.initialiseMiddleware.mockImplementation(async () => ({
-        middleware: middleware.middleware,
-        rtcCaptureReceipt,
-        checkpoints: [],
-        serverClock: createDefaultBrowserServerClockFixture()
-    }));
+    const middlewareInitialisations: string[] = [];
+    mocks.initialiseMiddleware.mockImplementation(async () => {
+        middlewareInitialisations.push('initialised');
+        return {
+            middleware: middleware.middleware,
+            rtcCaptureReceipt,
+            checkpoints: [],
+            serverClock: createDefaultBrowserServerClockFixture()
+        };
+    });
     const transportRuntime = new BrowserTransportRuntime({ openSessionChannelPort: () => undefined });
     const runtime = new BrowserFacadeRuntimeState(transportRuntime);
     const lifecycle = createRallarLifecycleCoordinator();
@@ -1217,7 +1224,7 @@ function createReplaceableConnection(
         clearCurrentRoom: () => events.push('room-cleared')
     });
     onTestFinished(() => connection.disconnect());
-    return { middleware, transportRuntime, runtime, connection, lifecycle, socketCallbacks, events, ends };
+    return { middleware, transportRuntime, runtime, connection, lifecycle, socketCallbacks, events, ends, middlewareInitialisations };
 }
 
 type SocketCloseDouble = Pick<CloseEvent, 'code' | 'reason'>;
