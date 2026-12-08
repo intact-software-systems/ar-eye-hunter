@@ -6,7 +6,17 @@ import {
     it
 } from 'vitest';
 
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 const repoRoot = process.cwd();
+
+interface RootPackageJson {
+    readonly scripts: Readonly<Record<string, string>>;
+}
+
+interface RootTsconfig {
+    readonly referencePaths: readonly string[];
+}
 
 describe('Rallar skill app and example integrity', () => {
     it('provides the greenfield app workflow and audited evidence map', () => {
@@ -221,19 +231,17 @@ describe('Rallar skill app and example integrity', () => {
     });
 
     it('does not expose root commands or project references for removed apps', () => {
-        const packageJson = readJson('package.json') as { scripts?: Record<string, string>; };
-        const tsconfig = readJson('tsconfig.json') as {
-            references?: readonly { path?: string; }[];
-        };
+        const packageJson = decodeRootPackageJson(readJson('package.json'));
+        const tsconfig = decodeRootTsconfig(readJson('tsconfig.json'));
 
         expect(packageJson.scripts).not.toHaveProperty('dev:web');
         expect(packageJson.scripts).not.toHaveProperty('build:web');
         expect(packageJson.scripts).not.toHaveProperty('dev:api');
-        for (const command of Object.values(packageJson.scripts ?? {})) {
+        for (const command of Object.values(packageJson.scripts)) {
             expect(command).not.toContain('apps/web');
             expect(command).not.toMatch(/\bapps\/api(?:\s|$)/);
         }
-        expect(tsconfig.references?.map((reference) => reference.path)).not.toContain('apps/web');
+        expect(tsconfig.referencePaths).not.toContain('apps/web');
     });
 });
 
@@ -245,8 +253,39 @@ function readAbsolute(filePath: string): string {
     return readFileSync(filePath, 'utf8');
 }
 
-function readJson(filePath: string): unknown {
+function readJson(filePath: string): ApiJsonValue {
     return JSON.parse(readRepo(filePath));
+}
+
+function decodeRootPackageJson(value: ApiJsonValue): RootPackageJson {
+    const scripts = isApiJsonObject(value) ? value.scripts : undefined;
+    if (!isApiJsonObject(scripts)) {
+        throw new TypeError('package.json scripts must be an object');
+    }
+    const decodedScripts: Record<string, string> = {};
+    for (const [name, command] of Object.entries(scripts)) {
+        if (typeof command !== 'string') {
+            throw new TypeError(`package.json script ${name} must be a string`);
+        }
+        decodedScripts[name] = command;
+    }
+    return { scripts: decodedScripts };
+}
+
+function decodeRootTsconfig(value: ApiJsonValue): RootTsconfig {
+    const references = isApiJsonObject(value) ? value.references : undefined;
+    if (!Array.isArray(references)) {
+        throw new TypeError('tsconfig.json references must be an array');
+    }
+    return { referencePaths: references.map(decodeProjectReferencePath) };
+}
+
+function decodeProjectReferencePath(reference: ApiJsonValue): string {
+    const referencePath = isApiJsonObject(reference) ? reference.path : undefined;
+    if (typeof referencePath !== 'string') {
+        throw new TypeError('tsconfig.json reference path must be a string');
+    }
+    return referencePath;
 }
 
 function expectAll(haystack: string, needles: readonly string[]): void {
