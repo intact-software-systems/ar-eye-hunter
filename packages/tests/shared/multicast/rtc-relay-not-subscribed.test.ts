@@ -10,7 +10,6 @@ import {
     type ALPeerControlMessage
 } from '@shared/al-contracts/al-control.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import type { ALOutboundSettlementFact } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { RtcCarrierGapAdmission } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
@@ -50,7 +49,7 @@ interface ReceiptedPublicationInput {
 /** The origin's receipt for a frame, fed the controls its next hop sent it. */
 interface OriginReceipt {
     accept(controls: readonly ALMessage[]): Promise<void>;
-    readonly facts: readonly ALOutboundSettlementFact[];
+    readonly facts: readonly ALDeliverySettlement[];
 }
 
 const ACTIVE_TOKEN = createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID]);
@@ -637,7 +636,7 @@ async function createOriginReceipt(
     signed: ALMessage,
     tracking: Readonly<{ expectedPeerIds: readonly string[]; nextHopPeerIds: readonly string[]; }>
 ): Promise<OriginReceipt> {
-    const facts: ALOutboundSettlementFact[] = [];
+    const facts: ALDeliverySettlement[] = [];
     const runtime = createDefaultOutboundTestRuntime({
         settlements: (fact) => facts.push(fact),
         sendPreparedMessage: async () => ({ status: 'sent' as const, submissionAttempted: true }),
@@ -680,7 +679,7 @@ function toDeliveryReceiptStatement(settlements: readonly ALDeliverySettlement[]
         : undefined;
 }
 
-function toReceiptStatement(facts: readonly ALOutboundSettlementFact[]) {
+function toReceiptStatement(facts: readonly ALDeliverySettlement[]) {
     const last = facts.filter((fact) => fact.kind === 'acknowledgement').at(-1);
     return last?.kind === 'acknowledgement'
         ? { confirmed: last.confirmedRecipientPeerIds, outside: last.outsideAudienceRecipientPeerIds, complete: last.complete }

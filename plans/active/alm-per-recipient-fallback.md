@@ -1,7 +1,7 @@
 # ALM per-recipient carrier fallback product plan
 
 Prepared: 2026-12-06\
-Decided: 2026-12-08 (section 11, rulings 1 and 2)\
+Decided: 2026-12-08 (section 11, rulings 1, 2 and 3)\
 Motivated by: Grumpy Town's `TownMatchTransport`, which hand-rolled a per-recipient WS
 fallback around `rallar.realtime` because no built-in carrier does it.\
 Related: `plans/active/alm-fallback-continuity.md` (one send lifecycle across the hand-over of
@@ -116,6 +116,8 @@ For a `purpose: 'live'` room channel send under `rtc-with-ws-fallback`:
 2. **Per-peer acceptance is observed, not invented.** The RTC fan-out already computes a per-peer
    data-channel verdict (the same signal `realtime.room` exposes). It is surfaced on the RTC leg's
    admission evidence as `acceptedPeerIds` / `refusedPeerIds`, with no behavior change.
+   Corrected by ruling 3 (section 11) and "Slice 1 as built" (section 8): the signal is the fan-out's
+   per-hop lane readiness at admission, not the data-channel send verdict `realtime.room` returns.
 3. **The WS leg is narrowed.** On a fallback trigger, the WS leg re-admits the same `msgId` as a
    room broadcast with `recipientPeerIds` narrowed to the peers the RTC leg did not accept, in place
    of today's whole-audience hand-over. A peer accepted by both carriers receives one copy, because
@@ -167,6 +169,44 @@ Option C and the `fallback: 'per-recipient'` spelling on 2026-12-08 (section 11)
 - **Slice 1 — observe per-peer RTC acceptance.** Surface `acceptedPeerIds` / `refusedPeerIds` on the
   RTC leg's admission evidence from the fan-out it already performs. No fallback behavior changes.
   Focused validation: the affected delivery-lifecycle unit tests; the live-channel send tests.
+  **Slice 1 as built.** Section 5.2's "the same signal `realtime.room` exposes" was wrong. ALM's RTC leg has no
+  per-peer data-channel verdict at admission. The fan-out plans the owned children whose lane is open as next hops
+  (`resolveNextHopPeerIds` in `packages/shared/al-contracts/al-policy.ts`) and dropped the rest without recording them.
+  The native per-hop send result arrives later on `attempt-settled`, which names no peer. Under a relayed layout a hop
+  is not a recipient. Ruling 3 chose hop-level acceptance at admission, from the plan the fan-out commits:
+  - `computeRtcOriginHopAcceptance` (`packages/shared/multicast/compute-rtc-origin-hop-acceptance.ts`) splits the
+    owned children of this session's own send by whether their lane is open. It is the computation the route check
+    (`isRtcOriginRouteUnavailable`) already made, so no second one was added.
+  - The RTC planner (`planOverlayDispatch` in `web-rtc-overlay-multicast-manager.ts`) states that split on its plan
+    as `ALOutboundDispatchPlan.hopAcceptance`, for an `admission` or `hand-over` plan only (a stored message's `dequeue`
+    and `replan` plans state none). `acceptedPeerIds` is narrowed to the next hops the plan addressed.
+  - The admission returns the split (`ALOutboundComputedDto` → `ALOutboundEnqueueResult.hopAcceptance`). This covers
+    both the admitted plan and the `no-route` a hand-over leg answers when no lane is open.
+  - The dispatch states it just before the RTC leg's admission settlement, so it is never late to an admission that
+    ends the message, as the settlement
+    `{ kind: 'hop-acceptance', carrier: 'rtc', acceptedPeerIds, refusedPeerIds }`. The lifecycle folds it into
+    `ALDeliveryEvidence.rtcHopAcceptance: ALDeliveryHopAcceptance | undefined`, read from
+    `handle.lifecycle().evidence`. The field is an additive public field of the handle's lifecycle, and
+    `ALDeliveryHopAcceptance` is exported beside its siblings from `rallar.ts`, `rallar-core.ts` and
+    `rallar-messages.ts`.
+  - Both lists are required and empty when none. The evidence is undefined until an RTC leg states one, and a leg
+    refused before its fan-out, a carrier gap or a unicast states none.
+  - The shape is identical when the send takes today's whole-audience fallback (accepted empty, every owned child
+    refused).
+  - Refused means the owned children whose lane was not open, not what the fan-out dropped. With no lane open the
+    fan-out plans every owned child, and the frame of an `rtc`-alone leg ends `unroutable` `no-route`, yet the lists
+    still name every child refused.
+  - A ready owned child that a fan-out `limit` (or `random-k`) selection does not address is in neither list. Slice 2
+    must decide whether the WS leg covers it or the addressed hops' relay does.
+  - The settlement carries no `lane`, so the session channel never relays it.
+  - Side finding: today a live send under `rtc-with-ws-fallback` skips a closed-lane recipient while other peers are
+    ready. Its attempts to the ready hops settle `sent`, so no fallback fires. This is the gap slice 2 closes.
+  - Slice 2 hands the whole audience over when a refused hop relays other recipients. The lists name hops, and only
+    under a mesh layout are those exactly recipients.
+  - Tests:
+    - `packages/tests/shared/multicast/compute-rtc-origin-hop-acceptance.test.ts`
+    - `packages/tests/shared-web/messages/browser-message-rtc-hop-acceptance.test.ts`
+    - `packages/tests/shared/alm/delivery/compute-al-delivery-lifecycle.test.ts`
 - **Slice 2 — narrow the WS leg.** Add the `fallback: 'per-recipient'` modifier and the narrowed WS
   re-admission for live channels, with the evidence and cells of section 7. Focused validation: the
   new semantic tests; `npm run test:api-v1:black-box:memory` for the WS leg.
@@ -260,3 +300,20 @@ for word.
      - "a new strategy value `rtc-with-per-recipient-ws-fallback`"
    - Answer: "fallback: 'per-recipient' (Recommended)"
    - Section 6 records the modifier; Slice 2 builds it.
+3. 2026-12-08, the premise of Slice 1. Asked: "Per-recipient fallback slice 1 hit a wrong premise in the plan.
+   ALM's RTC leg has no per-peer data-channel verdict at admission: the fan-out only plans next hops whose lane is open
+   (dropping the rest unrecorded), the native per-hop send result arrives later on attempt-settled with no peer id, and
+   under a relayed layout a hop is not a recipient. Which per-peer acceptance should slice 1 surface on the RTC leg?"
+   - Options:
+     - "Hop-level at admission (Recommended)" — "accepted = planned next hops (lane open), refused = owned children
+       dropped for a closed lane; exact in a mesh layout. Lane readiness, not the send result. Slice 2 hands the
+       whole audience over when a refused hop relays others. ~1 day; minimal touch of T1 slice 4's dispatch file."
+     - "Recipient-level at admission" — "accepted = frozen recipients reached through an open-lane hop (direct or in
+       its subtree); exact in any layout. Needs a new reachability computation over the layout adjacency. ~1.5–2
+       days."
+     - "Hop-level after the send" — "Each RTC attempt-settled names its hop and folds realtime's sent/queued/replaced
+       verdict into evidence. Asynchronous; bumps the cross-tab session-channel envelope version; still hop-level and
+       blind to unplanned peers. ~1.5 days."
+   - Recommended: "Hop-level at admission".
+   - Answer: "Hop-level at admission (Recommended)"
+   - Section 5.2 is corrected by section 8's "Slice 1 as built".

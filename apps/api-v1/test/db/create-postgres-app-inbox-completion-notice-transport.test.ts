@@ -1,4 +1,4 @@
-import { test } from 'bun:test';
+import { spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import type { AppInboxCompletionNotice } from '@shared-server/rallar-system/queue-pubsub/app-inbox-completion-notice.ts';
@@ -13,6 +13,7 @@ import {
 interface RecordingNotificationPort extends ApiV1DatabaseNotificationPort {
     readonly notified: Array<{ readonly channel: string; readonly message: object; }>;
     readonly listeners: Array<(payload: string) => void | Promise<void>>;
+    readonly readinesses: Array<() => void>;
 }
 
 const NOTICE: AppInboxCompletionNotice = {
@@ -56,18 +57,46 @@ test('the PostgreSQL completion transport notifies the notice and delivers only 
     assert.deepEqual(received, [NOTICE]);
 });
 
+test('the PostgreSQL completion transport logs one line for each LISTEN it makes again after its first', async () => {
+    const notification = createRecordingNotificationPort();
+    const warnings = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        const transport = createPostgresAppInboxCompletionNoticeTransport(notification);
+        await transport.subscribe(API_V1_APP_INBOX_COMPLETION_CHANNEL, () => undefined);
+        const [readiness] = notification.readinesses;
+        assert.ok(readiness);
+        readiness();
+        assert.deepEqual(warnings.mock.calls, []);
+        readiness();
+        assert.deepEqual(warnings.mock.calls, [
+            [
+                'PostgreSQL AppInbox completion notice listener subscribed again',
+                { channel: API_V1_APP_INBOX_COMPLETION_CHANNEL, subscriptions: 2 }
+            ]
+        ]);
+    }
+    finally {
+        warnings.mockRestore();
+    }
+});
+
 function createRecordingNotificationPort(): RecordingNotificationPort {
     const notified: RecordingNotificationPort['notified'] = [];
     const listeners: RecordingNotificationPort['listeners'] = [];
+    const readinesses: RecordingNotificationPort['readinesses'] = [];
     return {
         notified,
         listeners,
+        readinesses,
         notify: (channel, message) => {
             notified.push({ channel, message });
             return Promise.resolve();
         },
-        listen: (_channel, onMessage) => {
+        listen: (_channel, onMessage, onSubscribed) => {
             listeners.push(onMessage);
+            if (onSubscribed !== undefined) {
+                readinesses.push(onSubscribed);
+            }
             return Promise.resolve();
         }
     };

@@ -133,7 +133,9 @@ outbox, receipt work, transport and publication results. An ACK refusal names it
 owner, the inbound authority (currentness) or the receipt aggregation (the hook's
 guards); a count names no source, since every instance counts the ACKs it receives
 and none is relayed to another. The authority carries its already-read
-peer/scope/clock facts; the socket ingress reports its final actual socket result.
+peer/scope/clock facts; the socket ingress reports its final actual socket result, and a
+business message's `not-admitted` answer with its reason (`notAdmittedReason`, as
+`admission-outcome` states it).
 
 `acceptControlMessage`, the one path that counts an ACK, reports what its count
 read (the outcome, and the view a counted ACK returned) in `finally` after any
