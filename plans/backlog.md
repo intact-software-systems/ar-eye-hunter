@@ -329,14 +329,14 @@ and it has no status list.
   `receipt-exhausted`, when its retries are spent, unless a resent copy is
   admitted; one with `ack: 'none'` or retry `none` is never resent. The client
   side, a server that answers nothing, is pinned by
-  `al-outbound-first-hop-wait.test.ts`; the server's `not-admitted` half of the
-  path is not tested. What a relay's refusal of a
+  `al-outbound-first-hop-wait.test.ts`; the server's half, a socket frame its
+  store cannot persist, by `ws-queue-box-server-ingress.test.ts` (#NNNN). No
+  server store answers `storage-unavailable`: the PostgreSQL store's failed
+  write throws, and the socket logs `Callback onMessage failed:` and records no
+  decision. What a relay's refusal of a
   held send means was the held-send slice's, which is built (D696–D700): a send
   the server keeps and its room then refuses is answered with the refusal's
   NACK when the refusal sends one (D698).
-- The WS server's `business-socket-decision` timing record omits the
-  `not-admitted` reason (S9-ii; `recordSocketDecision` in
-  `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`).
 - `capacity-tracks`' receiver role observes nothing (S9-ii, D641): it exists
   only because every conformance scenario requires a receiver recipe and the
   sender's connect waits for one ready peer; a scenario shape without a
@@ -1260,9 +1260,12 @@ and it has no status list.
   held is not shown: the PostgreSQL cluster cases lose an instance by disposing
   it, and only the black-box cluster recipe kills a process.
 - The database-session recipe (D666) proves delivery to the cut process's
-  socket resumes; it does not say by which path. The secondary's log shows one
-  `listener-subscribe`, at start, and no error after the cut, so whether the
-  notification listener was re-established or a poll delivered is unread.
+  socket resumes; it does not say by which path. Read once locally on
+  2026-12-08 (#NNNN): the cut process logs `PostgreSQL QueueBox notification
+  listener subscribed again` (`subscriptions: 2`) after the cut and before the
+  recipient's ACK of the second broadcast, so the listener is re-established.
+  Which path carried that broadcast stays unread: the cut process records no
+  `cluster-receive` and no outbox send for it before the ACK.
 - A black-box recipe has no cleanup phase: `cleanupSteps` is in the recipe
   schema and nothing executes it. The runner restores faulted servers itself
   (D666); any other leftover of a failed recipe stays.
