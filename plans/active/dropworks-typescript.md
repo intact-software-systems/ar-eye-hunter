@@ -80,20 +80,21 @@ Bug theories follow the register below: evidence first, then the failing test, t
 
 Recorded so each item ends `removed`, `resolved`, or `minimized-boundary`:
 
-| Item                                                                 | Where                                                                                                  | Exit                                                                        |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| JavaScript source and tests                                          | 38 `.js` files under `apps/dropworks`                                                                  | converted or deleted                                                        |
-| `allowJs`, `types: ["node", "emscripten"]`                           | `apps/dropworks/tsconfig.json`                                                                         | removed                                                                     |
-| `vite.config.js`, `playwright.config.js`, `scripts/start-rallar.mjs` | `apps/dropworks`                                                                                       | TypeScript                                                                  |
-| Browser specs beside the app                                         | `apps/dropworks/tests/*.spec.js`                                                                       | `tests/playwright/dropworks/*.spec.ts`, the repository's game-spec location |
-| `start()` of about 400 lines                                         | `src/main.js`                                                                                          | composition root plus owned controllers                                     |
-| `WorkshopConnection`, 537 lines, `Object.assign(this, admission)`    | `src/multiplayer/workshop-connection.js`                                                               | split by owner, explicit dependencies                                       |
-| Expected failures thrown as `Error`                                  | reservation, host decline, waiting for host                                                            | `Either` values                                                             |
-| Non-canonical names                                                  | `validDrawingInk`, `emptyDrawing`, `workshopCheckpoint`, `activationFromCheckpoint`, ...               | canonical verbs                                                             |
-| Dead parameter                                                       | four `drawing.refresh(sequence)` calls; `refresh()` takes none                                         | deleted                                                                     |
-| Test-only wiring                                                     | `tests/workshop-protocol.test.js` assigns private fields, stubs `localStorage`, passes unread `isHost` | replaced by tests at an owned boundary                                      |
-| Unformatted files                                                    | 48 Dropworks files fail `dprint check`                                                                 | formatted                                                                   |
-| Stale lane count                                                     | `CLAUDE.md` says seven game-room lanes                                                                 | eight                                                                       |
+| Item                                                                 | Where                                                                                                  | Exit                                                                                                                                                                    |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JavaScript source and tests                                          | 38 `.js` files under `apps/dropworks`                                                                  | converted or deleted                                                                                                                                                    |
+| `allowJs`, `types: ["node", "emscripten"]`                           | `apps/dropworks/tsconfig.json`                                                                         | removed                                                                                                                                                                 |
+| `vite.config.js`, `playwright.config.js`, `scripts/start-rallar.mjs` | `apps/dropworks`                                                                                       | TypeScript                                                                                                                                                              |
+| Unit tests beside the app, plus a Dropworks-only Vitest include      | `apps/dropworks/tests/*.test.{js,ts}`, `vitest.config.ts`                                              | `packages/tests/dropworks/**`, mirroring `src`, as Grumpy Town does (`packages/tests/grumpy-town`); type-checked by `npm run typecheck:tests`; the include line removed |
+| Browser specs beside the app                                         | `apps/dropworks/tests/*.spec.js`                                                                       | `tests/playwright/dropworks/*.spec.ts`, the repository's game-spec location                                                                                             |
+| `start()` of about 400 lines                                         | `src/main.js`                                                                                          | composition root plus owned controllers                                                                                                                                 |
+| `WorkshopConnection`, 537 lines, `Object.assign(this, admission)`    | `src/multiplayer/workshop-connection.js`                                                               | split by owner, explicit dependencies                                                                                                                                   |
+| Expected failures thrown as `Error`                                  | reservation, host decline, waiting for host                                                            | `Either` values                                                                                                                                                         |
+| Non-canonical names                                                  | `validDrawingInk`, `emptyDrawing`, `workshopCheckpoint`, `activationFromCheckpoint`, ...               | canonical verbs                                                                                                                                                         |
+| Dead parameter                                                       | four `drawing.refresh(sequence)` calls; `refresh()` takes none                                         | deleted                                                                                                                                                                 |
+| Test-only wiring                                                     | `tests/workshop-protocol.test.js` assigns private fields, stubs `localStorage`, passes unread `isHost` | replaced by tests at an owned boundary                                                                                                                                  |
+| Unformatted files                                                    | 48 Dropworks files fail `dprint check`                                                                 | formatted                                                                                                                                                               |
+| Stale lane count                                                     | `CLAUDE.md` says seven game-room lanes                                                                 | eight                                                                                                                                                                   |
 
 ## Shared-library fit
 
@@ -135,9 +136,14 @@ Only the next two are concrete. Later outcomes stay outcome-shaped until evidenc
   and checkpoint encoding, round rules, the board-key director, the challenge catalog, and every
   planck world (`drawing-world`, `workshop-props`, the four challenges and three postcard worlds).
   Folder ownership follows features, not roles.
-- Convert their unit tests to TypeScript and apply the semantic test gate: keep, merge or delete each
+- Move their unit tests to `packages/tests/dropworks/**` in TypeScript and apply the semantic test gate: keep, merge or delete each
   test by the independent break it catches.
-- Proof: unit tests pass; app typecheck covers the converted files; the full browser baseline still
+- Expected rule rejections (drawing events, checkpoint decoding) become `Either` values; wire values
+  are decoded once by the owning model's decoder, and no call site loses validation in any
+  intermediate commit. JavaScript consumers not yet converted change only import specifiers and the
+  minimum needed to consume the new return types; they are converted in their own slices, and
+  closure is judged for the pull request as a whole.
+- Proof: unit tests pass; app typecheck and `npm run typecheck:tests` cover the converted files; the full browser baseline still
   passes (solo and workshop both consume this core).
 
 ### Slice 2 (next): board, rendering and solo play
