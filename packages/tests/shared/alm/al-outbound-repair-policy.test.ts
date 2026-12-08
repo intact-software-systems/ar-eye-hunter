@@ -6,6 +6,7 @@ import {
 
 import { newALBroadcastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type {
     ALOutboundAckTrackingPlan,
     ALOutboundRepairTrackingPlan
@@ -36,7 +37,7 @@ const repairCases: readonly RepairPolicyCase[] = [
 describe('AL outbound repair policy', () => {
     it.each(repairCases)('does not broaden repair into a retransmit after $name', async (scenario) => {
         const sent: OutboundTestPayload[] = [];
-        const message = createOutboundMessage('repair-policy');
+        const [message, revealing] = createOrderedPair(createOutboundMessage, 'repair-policy');
         const runtime = createDefaultOutboundTestRuntime({
             planOutgoingMessage: (msg) => ({
                 msg: msg,
@@ -61,85 +62,79 @@ describe('AL outbound repair policy', () => {
             }
         });
         await enqueueOutboundOrThrow(runtime, message);
+        await enqueueOutboundOrThrow(runtime, revealing);
 
-        await runtime.acceptControlMessage(
-            newALNackControlMessage(
-                { v: 4, msgId: 'gap-control', senderId: 'peer-1', ts: 1, traceId: 'trace-al-outbound-repair-policy' },
-                toTestALNackPayload({
-                    msgId: message.id.msgId,
-                    fromPeerId: 'peer-1',
-                    logicalRecipientPeerId: 'peer-1',
-                    toPeerId: 'self',
-                    reason: 'gap',
-                    observedAtEpochMs: 1
-                })
-            ),
-            'peer'
-        );
+        await runtime.acceptControlMessage(toGapNack(revealing, 'peer-1'), 'peer');
 
-        expect(sent).toEqual([{ kind: 'send', msgId: message.id.msgId }]);
+        expect(sent).toEqual([{ kind: 'send', msgId: message.id.msgId }, { kind: 'send', msgId: revealing.id.msgId }]);
     });
 
     it('leaves a room gap NACK unhandled without a planner when its requester is not one of the next hops', async () => {
         const sent: OutboundTestPayload[] = [];
-        const roomSend = createRoomSend();
+        const [roomSend, revealing] = createOrderedPair(createRoomSend, 'room');
         const runtime = createRoomSendRuntime({
             sent,
             ackTracking: trackRoomSendHops({ expectedPeerIds: ['peer-1', 'peer-2'], nextHopPeerIds: [] }),
             hopPeerIds: undefined
         });
         await enqueueOutboundOrThrow(runtime, roomSend);
+        await enqueueOutboundOrThrow(runtime, revealing);
 
-        const admitted = await runtime.acceptControlMessage(roomGapNack(roomSend, 'peer-1'), 'peer');
+        const admitted = await runtime.acceptControlMessage(toGapNack(revealing, 'peer-1'), 'peer');
 
         expect(admitted).toEqual({ kind: 'not-handled' });
-        expect(sent).toEqual([{ kind: 'send', msgId: roomSend.id.msgId }]);
+        expect(sent).toEqual([{ kind: 'send', msgId: roomSend.id.msgId }, { kind: 'send', msgId: revealing.id.msgId }]);
     });
 
     it('admits a room gap NACK without a planner when its requester is one of the next hops, and retransmits along that hop', async () => {
         const sent: OutboundTestPayload[] = [];
-        const roomSend = createRoomSend();
+        const [roomSend, revealing] = createOrderedPair(createRoomSend, 'room');
         const runtime = createRoomSendRuntime({
             sent,
             ackTracking: trackRoomSendHops({ expectedPeerIds: ['hop-1'], nextHopPeerIds: ['hop-1'] }),
             hopPeerIds: undefined
         });
         await enqueueOutboundOrThrow(runtime, roomSend);
+        await enqueueOutboundOrThrow(runtime, revealing);
 
-        const admitted = await runtime.acceptControlMessage(roomGapNack(roomSend, 'hop-1'), 'peer');
+        const admitted = await runtime.acceptControlMessage(toGapNack(revealing, 'hop-1'), 'peer');
         await settleRetransmission(runtime);
 
         expect(admitted).toEqual({ kind: 'committed' });
         expect(sent).toEqual([
             { kind: 'send', msgId: roomSend.id.msgId },
+            { kind: 'send', msgId: revealing.id.msgId },
             { kind: 'send', msgId: roomSend.id.msgId }
         ]);
     });
 
     it('leaves a room gap NACK unhandled without a planner when the send tracks no receipt and the composition declares no hop', async () => {
         const sent: OutboundTestPayload[] = [];
-        const roomSend = createRoomSend();
+        const [roomSend, revealing] = createOrderedPair(createRoomSend, 'room');
         const runtime = createRoomSendRuntime({ sent, ackTracking: undefined, hopPeerIds: undefined });
         await enqueueOutboundOrThrow(runtime, roomSend);
+        await enqueueOutboundOrThrow(runtime, revealing);
 
-        const admitted = await runtime.acceptControlMessage(roomGapNack(roomSend, 'hop-1'), 'peer');
+        const admitted = await runtime.acceptControlMessage(toGapNack(revealing, 'hop-1'), 'peer');
 
         expect(admitted).toEqual({ kind: 'not-handled' });
-        expect(sent).toEqual([{ kind: 'send', msgId: roomSend.id.msgId }]);
+        expect(sent).toEqual([{ kind: 'send', msgId: roomSend.id.msgId }, { kind: 'send', msgId: revealing.id.msgId }]);
     });
 
     it('admits a room gap NACK from the hop the composition declares when the send tracks no receipt, and retransmits along it', async () => {
         const sent: OutboundTestPayload[] = [];
-        const roomSend = createRoomSend();
+        const [roomSend, revealing] = createOrderedPair(createRoomSend, 'room');
         const runtime = createRoomSendRuntime({ sent, ackTracking: undefined, hopPeerIds: ['hop-1'] });
         await enqueueOutboundOrThrow(runtime, roomSend);
+        await enqueueOutboundOrThrow(runtime, revealing);
 
-        const admitted = await runtime.acceptControlMessage(roomGapNack(roomSend, 'hop-1'), 'peer');
+        const admitted = await runtime.acceptControlMessage(toGapNack(revealing, 'hop-1'), 'peer');
         await settleRetransmission(runtime);
 
         expect(admitted).toEqual({ kind: 'committed' });
         expect(sent).toEqual([
             { kind: 'send', msgId: roomSend.id.msgId },
+            { kind: 'send', msgId: revealing.id.msgId },
             { kind: 'send', msgId: roomSend.id.msgId }
         ]);
     });
@@ -158,12 +153,12 @@ interface RoomSendRuntimeInput {
     readonly hopPeerIds: readonly string[] | undefined;
 }
 
-function createRoomSend() {
+function createRoomSend(resourceId: string): ALMessage {
     return newALBroadcastMessage(
         {
             createdAtEpochMs: Date.now(),
             senderId: 'self',
-            route: { topicId: 'room.chat', resourceId: 'repair-policy-room', contextId: 'room-1' },
+            route: { topicId: 'room.chat', resourceId, contextId: 'room-1' },
             scope: 'room',
             typeId: 'chat.message.v1',
             resource: { text: 'room' },
@@ -209,9 +204,29 @@ async function settleRetransmission(runtime: ReturnType<typeof createRoomSendRun
     await runOutboundWorkTask(runtime);
 }
 
-function roomGapNack(roomSend: ALMessage, fromPeerId: string): ALMessage {
+/** Seq 1 and seq 2 of one ordered track: the message a gap NACK asks for, and the message whose arrival revealed the gap. */
+function createOrderedPair(createMessage: (resourceId: string) => ALMessage, resourceId: string): readonly [ALMessage, ALMessage] {
+    const toOrdered = (seq: number): ALMessage => ({
+        ...createMessage(`${resourceId}-${seq}`),
+        ordering: { orderingKey: 'repair-policy-track', epoch: 0, seq }
+    });
+    return [toOrdered(1), toOrdered(2)];
+}
+
+/** The gap NACK `fromPeerId` sends when seq 2 arrives without seq 1: about seq 2, naming seq 1 missing. */
+function toGapNack(revealing: ALMessage, fromPeerId: string): ALMessage {
     return newALNackControlMessage(
-        { v: 4, msgId: `room-gap-control-${fromPeerId}`, senderId: fromPeerId, ts: 1, traceId: 'trace-al-outbound-repair-policy' },
-        toTestALNackPayload({ msgId: roomSend.id.msgId, fromPeerId, logicalRecipientPeerId: fromPeerId, toPeerId: 'self', reason: 'gap', observedAtEpochMs: 1 })
+        { v: 4, msgId: `gap-control-${fromPeerId}`, senderId: fromPeerId, ts: 1, traceId: 'trace-al-outbound-repair-policy' },
+        toTestALNackPayload({
+            msgId: revealing.id.msgId,
+            fromPeerId,
+            logicalRecipientPeerId: fromPeerId,
+            toPeerId: 'self',
+            reason: 'gap',
+            observedAtEpochMs: 1,
+            orderingKey: toALOrderingTrackKey(revealing),
+            expectedSeq: 1,
+            missingRanges: [{ from: 1, to: 1 }]
+        })
     );
 }

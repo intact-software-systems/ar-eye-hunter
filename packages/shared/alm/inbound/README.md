@@ -391,8 +391,9 @@ recorded outside nor relayed a confirmation for by the same statement. When the 
 that recorded the recipient outside, no recorder is left: the relay forwards the control and the origin judges it,
 refusing one for a recipient it holds outside. A non-gap NACK is
 refused as past the persistence limits when the row's outside list is full (256) and does not already name its
-recipient, since the list gains a recipient only when it is absent. A `gap` NACK must carry its `orderingKey`,
-`expectedSeq` and `missingRanges` (else it is refused as malformed); the relay writes no row for it and forwards it,
+recipient, since the list gains a recipient only when it is absent. A `gap` NACK must carry its `orderingKey` and
+`expectedSeq` (else it is refused as malformed), and the control decoder refuses one that names no `missingRanges`;
+the relay writes no row for it and forwards it,
 one relay hop lower and otherwise as the recipient signed it, to its current upstream peer, or to the row's parent when
 none resolves, so the origin repairs that recipient through the relay (S4ii-R3). A send
 that asks for no receipt leaves no relay row: on a lane that passes a copy down again (it supplies
