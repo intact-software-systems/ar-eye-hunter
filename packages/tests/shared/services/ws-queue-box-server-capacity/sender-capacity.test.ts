@@ -23,6 +23,8 @@ const LATE_DEADLINE_MS = T0 + 20 * 60_000;
 interface SendInput {
     readonly msgId?: string;
     readonly topicId?: string;
+    readonly typeId?: string;
+    readonly text?: string;
     readonly deadlineAtMs?: number;
 }
 
@@ -33,24 +35,78 @@ interface CountedSend {
 }
 
 describe('the WS server sender gate', () => {
-    it('counts the 41st data send of one instant once as send-rate and spends nothing for it', () => {
+    it('counts the 45th data send of one stream at one instant, past its floor of 4 and the session\'s 40, once as send-rate and spends nothing for it', () => {
         const { gate, counts } = createGate();
 
-        const decisions = Array.from({ length: 41 }, (_, index) => admit(gate, { message: toSend({ msgId: `m-${index}` }) }));
+        const decisions = Array.from({ length: 45 }, (_, index) => admit(gate, { message: toSend({ msgId: `m-${index}` }) }));
 
         expect(decisions.filter((decision) => decision.left !== undefined).map((decision) => decision.left?.limit))
             .toEqual(['send-rate']);
         expect(counts.getCounts().refused).toMatchObject({ sendRate: 1, sendBytes: 0, liveMessages: 0, tracks: 0 });
-        expect(counts.getCounts().peaks).toMatchObject({ liveMessages: 40, deepestDraws: { sendRate: 40 } });
-        expect(admit(gate, { message: toSend({ msgId: 'm-41' }) }).left?.limit).toBe('send-rate');
-        expect(counts.getCounts().peaks.liveMessages).toBe(40);
-        expect(admit(gate, { message: toSend({ msgId: 'm-42' }), nowEpochMs: T0 + 50 }).right?.kind).toBe('data');
+        expect(counts.getCounts().peaks).toMatchObject({ liveMessages: 44, streams: 1, deepestDraws: { sendRate: 40 } });
+        expect(admit(gate, { message: toSend({ msgId: 'm-45' }) }).left?.limit).toBe('send-rate');
+        expect(counts.getCounts().peaks.liveMessages).toBe(44);
+        expect(admit(gate, { message: toSend({ msgId: 'm-46' }), nowEpochMs: T0 + 50 }).right?.kind).toBe('data');
         expect(counts.getCounts().refused.sendRate).toBe(2);
+    });
+
+    // Item 38, the heartbeat case: a saturating stream takes its own floor and the session's buckets, and a quiet stream
+    // keeps a floor of its own.
+    it('admits every send of a stream sent every 5 s while another stream offers 60 a second for a minute', () => {
+        const { gate, counts } = createGate();
+        const heartbeats: (string | undefined)[] = [];
+        for (let index = 0; index < 3_600; index += 1) {
+            const nowEpochMs = T0 + Math.round(index * 1_000 / 60);
+            admit(gate, { message: toSend({ msgId: `busy-${index}`, typeId: 'busy.v1', deadlineAtMs: nowEpochMs + 1_000 }), nowEpochMs });
+            if (index % 300 === 0) {
+                const heartbeat = toSend({ msgId: `heartbeat-${index}`, typeId: 'heartbeat.v1', deadlineAtMs: nowEpochMs + 1_000 });
+                heartbeats.push(admit(gate, { message: heartbeat, nowEpochMs }).left?.limit);
+            }
+        }
+
+        expect(heartbeats).toEqual(Array<undefined>(12).fill(undefined));
+        expect(counts.getCounts().refused.sendRate).toBeGreaterThan(0);
+    });
+
+    it('admits a sender rotating through 1,000 topics for 10 s no more than both bursts and then both rates: 104 and 52 a second', () => {
+        const { gate } = createGate();
+        let admitted = 0;
+        for (let index = 0; index < 10_000; index += 1) {
+            const nowEpochMs = T0 + index;
+            const message = toSend({ msgId: `rotating-${index}`, topicId: `topic-${index % 1_000}`, deadlineAtMs: nowEpochMs + 1_000 });
+            admitted += admit(gate, { message, nowEpochMs }).left === undefined ? 1 : 0;
+        }
+
+        expect(admitted).toBeGreaterThan(40 + 10 * 20);
+        expect(admitted).toBeLessThanOrEqual(104 + 10 * 52);
+    });
+
+    it('gives the seventeenth live stream no floor, admits it from the session\'s buckets and counts it floorless', () => {
+        const { gate, counts } = createGate();
+        for (let stream = 0; stream < 17; stream += 1) {
+            expect(admit(gate, { message: toSend({ msgId: `m-${stream}`, typeId: `stream-${stream}.v1` }) }).right?.kind).toBe('data');
+        }
+
+        expect(counts.getCounts().floorless).toBe(1);
+        expect(counts.getCounts().peaks).toMatchObject({ streams: 16, deepestDraws: { sendRate: 1 } });
+    });
+
+    it('keeps a sender whose stream still holds its floor, though its ledger is empty and its session buckets full', () => {
+        const { gate, counts } = createGate();
+        admit(gate, { message: toSend({ msgId: 'first' }), peerId: 'other' });
+        const sweepAtMs = T0 + IDLE_SWEEP_INTERVAL_MS;
+        // 100 ms before the sweep: a session bucket's token refills in 50 ms, a stream floor's in 500 ms.
+        const floor = toSend({ msgId: 'floor', deadlineAtMs: sweepAtMs });
+        admit(gate, { message: floor, peerId: 'floor-peer', nowEpochMs: sweepAtMs - 100 });
+
+        admit(gate, { message: toSend({ msgId: 'sweep', deadlineAtMs: LATE_DEADLINE_MS + IDLE_SWEEP_INTERVAL_MS }), peerId: 'other', nowEpochMs: sweepAtMs });
+
+        expect(counts.getCounts().held.senders).toBe(2);
     });
 
     it('keeps one state per proven peer id across that peer\'s connections, and none for a claimed sender id', () => {
         const { gate, counts } = createGate();
-        for (let index = 0; index < 40; index += 1) {
+        for (let index = 0; index < 44; index += 1) {
             admit(gate, { message: toSend({ msgId: `m-${index}` }), peerId: 'peer-a' });
         }
 
@@ -109,10 +165,12 @@ describe('the WS server sender gate', () => {
         expect(counts.getCounts().peaks).toMatchObject({ liveMessages: 0, deepestDraws: { sendRate: 0, sendBytes: 0 } });
     });
 
-    it('records the live bytes, the tracks and the byte draw the sender holds at its peak', () => {
+    it('records the live bytes, the tracks and the session\'s byte draw the sender holds at its peak', () => {
         const { gate, counts } = createGate();
-        const first = { ...toSend({ msgId: 'first' }), ordering: { orderingKey: 'track-a', seq: 1 } };
-        const second = { ...toSend({ msgId: 'second' }), ordering: { orderingKey: 'track-b', seq: 1 } };
+        // Each is past the stream floor's 32 KiB burst, so each takes the session's buckets.
+        const text = 'x'.repeat(40 * 1024);
+        const first = { ...toSend({ msgId: 'first', text }), ordering: { orderingKey: 'track-a', seq: 1 } };
+        const second = { ...toSend({ msgId: 'second', text }), ordering: { orderingKey: 'track-b', seq: 1 } };
 
         admit(gate, { message: first });
         admit(gate, { message: second });
@@ -136,7 +194,7 @@ describe('the WS server sender gate', () => {
         ['a', 'b', 'c'].forEach((msgId) => admit(gate, { message: toSend({ msgId }) }));
 
         expect(counts.getCounts().refused).toMatchObject({ liveMessages: 1, sendRate: 0 });
-        expect(counts.getCounts().peaks).toMatchObject({ liveMessages: 2, deepestDraws: { sendRate: 2 } });
+        expect(counts.getCounts().peaks).toMatchObject({ liveMessages: 2, streams: 1, deepestDraws: { sendRate: 0 } });
     });
 
     it('evicts a sender that holds nothing once a minute passes, on a later call of the gate', () => {
@@ -205,8 +263,8 @@ function toSend(input: SendInput): ALMessage {
         senderId: 'claimed-sender',
         route: { topicId, resourceId: 'resource-1', contextId: 'room' },
         scope: 'room',
-        typeId: topicId,
-        resource: { text: 'hello' },
+        typeId: input.typeId ?? topicId,
+        resource: { text: input.text ?? 'hello' },
         options: { groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' } }
     });
     return {

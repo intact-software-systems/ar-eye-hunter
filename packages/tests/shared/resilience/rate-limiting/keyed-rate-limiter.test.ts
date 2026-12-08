@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { KeyedRateLimiter } from '@shared/resilience/keyed-rate-limiter.ts';
+import { KeyedRateLimiter } from '@shared/resilience/rate-limiting/keyed-rate-limiter.ts';
 
 const T0 = 1_791_883_286_000;
 /** Two a second with a burst of four: one token every 500 ms, the whole burst in 2 s. */

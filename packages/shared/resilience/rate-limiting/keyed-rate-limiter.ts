@@ -1,5 +1,5 @@
-import { LatestRepository } from '../cache/LatestRepository.ts';
-import { RateLimiter } from './rate-limiter.ts';
+import { LatestRepository } from '../../cache/LatestRepository.ts';
+import { RateLimiter } from '../rate-limiter.ts';
 
 export namespace KeyedRateLimiter {
     export interface Limits {
