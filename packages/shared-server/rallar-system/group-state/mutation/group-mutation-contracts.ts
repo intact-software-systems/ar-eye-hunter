@@ -58,6 +58,7 @@ import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-rep
 import type { AppOutboxInsert } from '../../app-outbox/app-outbox-insert.ts';
 import type { RetiredGroupIdentity } from '../persistence/aggregate/retired-group-identity.ts';
 import type { GroupConnectTriggerLatchRow } from '../persistence/group-connect-trigger-latch-repository.ts';
+import type { StoredRoomCheckpoint } from '../persistence/room-checkpoint-storage.ts';
 import type { GroupLifecyclePolicyRead } from '../persistence/group-lifecycle-policy-repository.ts';
 import type { InitialGroupPresenceSummaryCandidate } from '../presence/group-initial-presence-summary.ts';
 import type {
@@ -541,6 +542,8 @@ export interface GroupMutationRead {
     readonly sessionViewAudience: GroupSessionViewAudience | null;
     readonly sessionIntent: RuntimeStateEntryValue<StoredGroupSessionIntent> | null;
     readonly sessionReservations: RuntimeStateEntryValue<StoredGroupSessionReservations> | null;
+    /** The room's stored checkpoint row, loaded only for a checkpoint save; null there before the first save. */
+    readonly roomCheckpoint: RuntimeStateEntryValue<StoredRoomCheckpoint> | null;
     readonly idempotency: RuntimeStateEntryValue<GroupMutationIdempotencyRecord> | null;
     readonly group: RuntimeStateEntryValue<Group> | null;
     readonly retiredGroup: RetiredGroupIdentity | null;
@@ -739,6 +742,11 @@ export interface GroupSessionReservationWrite {
     readonly expectedRevision: number;
 }
 
+/** A director's save: the first one inserts the room's checkpoint row, a later one replaces the revision it read. */
+export type RoomCheckpointWrite =
+    | Readonly<{ operation: 'insert'; value: StoredRoomCheckpoint; }>
+    | Readonly<{ operation: 'update'; value: StoredRoomCheckpoint; expectedRevision: number; }>;
+
 /** One subscription row a revoke of subscribe or a departure deletes, guarded by the revision the read observed. */
 export type GroupTopicSubscriptionDeleteEffect = Readonly<{
     ref: GroupRef;
@@ -754,6 +762,7 @@ export interface GroupMutationDomainWrite {
     readonly lobbyEffects: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionIntentEffects: readonly RuntimeStateGuardedBatchEffect[];
     readonly sessionReservationWrite: GroupSessionReservationWrite | null;
+    readonly roomCheckpointWrite: RoomCheckpointWrite | null;
     readonly outcome: 'write';
     readonly guard: GroupGuardCandidate | PresenceGuardCandidate | SubscriptionGuardCandidate;
     readonly members: readonly GroupMember[];

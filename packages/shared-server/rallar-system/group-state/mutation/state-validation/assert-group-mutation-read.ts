@@ -25,13 +25,14 @@ import {
     validatePresenceSession,
     validatePresenceSummaryValue
 } from '../../persistence/validate-persisted-group-presence.ts';
+import { canonicalStoredRoomCheckpoint } from '../../persistence/room-checkpoint-storage.ts';
 import { validateStoredGroup } from '../../persistence/validate-persisted-group.ts';
 import { validateGroupExpiredStateAuthority } from '../../presence/group-expired-state-authority.ts';
 import { canonicalStoredGroupSessionReservations } from '../../schedule/reservations/group-session-reservation-storage.ts';
 import type { GroupMutationCommand, GroupMutationRead } from '../group-mutation-contracts.ts';
 import { groupMutationIdempotencyKey } from '../group-mutation-idempotency-key.ts';
 import { readsTargetMoveClaim } from '../presence/compute-group-presence-move-departure.ts';
-import { readsGroupSessionReservations } from '../read/group-mutation-read-scope.ts';
+import { readsGroupSessionReservations, readsRoomCheckpoint } from '../read/group-mutation-read-scope.ts';
 import { resolveGroupMutationReadIdentities } from '../read/resolve-group-mutation-read-identities.ts';
 import { assertGroupMutationAuthorityReads } from './assert-group-mutation-authority-reads.ts';
 import { assertGroupMutationMemberReads } from './assert-group-mutation-member-reads.ts';
@@ -43,6 +44,7 @@ const GROUP_MUTATION_READ_KEYS = [
     'sessionViewAudience',
     'sessionIntent',
     'sessionReservations',
+    'roomCheckpoint',
     'idempotency',
     'group',
     'actorMember',
@@ -103,6 +105,7 @@ export function assertGroupMutationRead(
         }
     }
     assertSessionReservationRead(read, command);
+    assertRoomCheckpointRead(read, command);
     if (read.sessionIntent !== null) {
         if (
             read.sessionIntent.value.principalId !== groupSessionIntentPrincipal(command)
@@ -261,4 +264,19 @@ function assertSessionReservationRead(read: GroupMutationRead, command: GroupMut
     if (stored.value.scheduleRevision !== schedule.revision) {
         throw new TypeError('Session reservation state differs from the current schedule revision');
     }
+}
+
+function assertRoomCheckpointRead(read: GroupMutationRead, command: GroupMutationCommand): void {
+    const stored = read.roomCheckpoint;
+    if (stored === null) {
+        return;
+    }
+    if (!readsRoomCheckpoint(command)) {
+        throw new TypeError('A room checkpoint was read outside a checkpoint save');
+    }
+    validateGroupStateRuntimeEntry(stored, 'Stored room checkpoint', groupStateGroupStorageKey(command.aggregateRef));
+    canonicalStoredRoomCheckpoint(
+        { entry: stored.entry, value: encodeJsonWireValue(stored.value) },
+        command.aggregateRef
+    );
 }

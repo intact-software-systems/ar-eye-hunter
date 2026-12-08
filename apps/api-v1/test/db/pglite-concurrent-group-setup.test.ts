@@ -227,6 +227,7 @@ function createGroupSetupApp(mutation: ApiV1MutationRuntime, groupInbox: GroupSt
         groupStateService: mutation.groupStateService,
         sessionDirectory: mutation.groupStateService.sessionDirectory,
         readLobbyOccupancy: (rooms, now) => mutation.groupsRepository.readLobbyOccupancy(rooms, now),
+        findRoomCheckpointEntry: (ref) => mutation.groupsRepository.findRoomCheckpointEntry(ref),
         rtcRttRepository: new RtcRttRepository(mutation.runtimeStateRepository),
         requireApiAuthSession: (request) => requireApiAuthSession(request, mutation.authSessionRepository),
         writeGroupAppInbox: async (authority, enqueue) => {

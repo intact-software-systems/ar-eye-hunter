@@ -80,6 +80,7 @@ export interface ApiV1StateSnapshotRouteOperations<Runtime extends ApiV1StateSna
     readonly createGuestEvent: GroupStateRouteDependencies['createGuestEvent'];
     readonly isTemporaryGroupAvailable: GroupStateRouteDependencies['isTemporaryGroupAvailable'];
     readonly readLobbyOccupancy: GroupStateRouteDependencies['readLobbyOccupancy'];
+    readonly findRoomCheckpointEntry: GroupStateRouteDependencies['findRoomCheckpointEntry'];
     readonly requireApiAuthSession: (
         request: ApiV1StateSnapshotAuthRequest,
         repository: Runtime['authSessionRepository']
@@ -127,6 +128,7 @@ export function createStateSnapshotReadRouteRegistrars<Runtime extends ApiV1Stat
                 groupStateService: runtime.groupStateService,
                 isTemporaryGroupAvailable: operations.isTemporaryGroupAvailable,
                 readLobbyOccupancy: operations.readLobbyOccupancy,
+                findRoomCheckpointEntry: operations.findRoomCheckpointEntry,
                 sessionDirectory: runtime.groupStateService.sessionDirectory,
                 rtcRttRepository: runtime.topologyServices.rttRepository,
                 strictReadAuthorization: policy.strictReadAuthorization,

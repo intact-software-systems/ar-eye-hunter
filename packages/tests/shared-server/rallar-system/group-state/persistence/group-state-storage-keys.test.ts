@@ -351,6 +351,7 @@ function createMutationRead(): GroupMutationRead {
         presenceSummary: null,
         targetPublicationGrant: null,
         sessionReservations: null,
+        roomCheckpoint: null,
         sessionIntent: null,
         sessionViewAudience: null,
         targetTopicSubscription: null,

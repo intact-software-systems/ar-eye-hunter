@@ -1,5 +1,5 @@
-import { requestJson, requireRecord } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
-import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
+import { requestJson } from '../../topology-replay/api-v1-rtc-topology-proof-api.mts';
+import { decodeRoomCheckpointRead, type RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -69,8 +69,8 @@ async function proveCheckpointHandoff({ first, second, room, creator, guest }: C
         requestJson(second, path(room), { method: 'PUT', headers: headers(actor), expectedStatus,
             body: { roomCheckpoint } });
     const read = async () => {
-        const snapshot = await requestJson(first, room, { method: 'GET', headers: headers(guest) });
-        return requireRecord(snapshot.group, 'guest room').checkpoint;
+        const stored = await requestJson(first, room + '/checkpoint', { method: 'GET', headers: headers(guest) });
+        return decodeRoomCheckpointRead(stored).checkpoint;
     };
     await appoint(creator, 0);
     await save(creator, { expectedDirectorEpoch: 1, expectedRevision: 0, value: { drawing: 'bridge' } });

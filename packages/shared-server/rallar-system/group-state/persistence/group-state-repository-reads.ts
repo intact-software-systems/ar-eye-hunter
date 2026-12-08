@@ -47,6 +47,11 @@ import {
 import { isRetiredGroupIdentity, type RetiredGroupIdentity } from './aggregate/retired-group-identity.ts';
 import { toGroupLifecyclePolicyRead } from './group-lifecycle-policy-repository.ts';
 import {
+    canonicalStoredRoomCheckpoint,
+    ROOM_CHECKPOINTS_NAMESPACE,
+    type StoredRoomCheckpoint
+} from './room-checkpoint-storage.ts';
+import {
     decodeStoredGroupStateKey,
     decodeStoredGroupStateValue,
     toGroupStateReadBatchLiveSelections
@@ -412,6 +417,12 @@ export class GroupStateRepositoryReads extends GroupStateSnapshotRepository {
             groupStateGroupStorageKey(ref)
         );
         return stored ? canonicalStoredGroupSessionReservations(stored, ref) : undefined;
+    }
+
+    /** An exact, uncached read of the room's checkpoint row. */
+    async findRoomCheckpointEntry(ref: GroupRef): Promise<RuntimeStateEntryValue<StoredRoomCheckpoint> | undefined> {
+        const stored = await this.getJsonEntryValue(ROOM_CHECKPOINTS_NAMESPACE, groupStateGroupStorageKey(ref));
+        return stored ? canonicalStoredRoomCheckpoint(stored, ref) : undefined;
     }
 
     async listPresenceAdmissions(ref: GroupRef): Promise<readonly GroupPresenceAdmission[]> {

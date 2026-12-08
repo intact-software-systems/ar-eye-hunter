@@ -1244,6 +1244,39 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/checkpoint:
+    get:
+      tags: [Group State]
+      summary: Read the room's latest director checkpoint
+      description: Anyone who may read the group snapshot, including a room guest through its seat, may read its checkpoint.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: The room's checkpoint, or null before its first save.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomCheckpointRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/room-event-alerts/public-key:
     get:
       tags: [Group State]
@@ -9071,6 +9104,26 @@ components:
         hasMore:
           type: boolean
 
+    RoomCheckpoint:
+      type: object
+      additionalProperties: false
+      required: [revision, value]
+      description: The latest application save the room's appointed director confirmed.
+      properties:
+        revision: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        value: { type: object, additionalProperties: true }
+
+    RoomCheckpointRead:
+      type: object
+      additionalProperties: false
+      required: [checkpoint]
+      properties:
+        checkpoint:
+          description: Null until the room's first accepted save.
+          oneOf:
+            - $ref: '#/components/schemas/RoomCheckpoint'
+            - type: 'null'
+
     RoomDeadline:
       type: object
       additionalProperties: false
@@ -9147,14 +9200,6 @@ components:
             deleted:
               $ref: '#/components/schemas/AuditStamp'
       properties:
-        checkpoint:
-          type: object
-          additionalProperties: false
-          required: [revision, value]
-          description: Latest application save from the appointed director. Present after the first successful save.
-          properties:
-            revision: { type: integer, minimum: 1 }
-            value: { type: object, additionalProperties: true }
         temporaryPlayerRoom:
           description: Present on a private room created by a temporary player with a fixed expiry.
           type: boolean
@@ -11005,7 +11050,7 @@ components:
           type: object
           additionalProperties: false
           required: [expectedDirectorEpoch, expectedRevision, value]
-          description: The active room director saves up to 64 KiB of JSON in a standalone update. Only actorPrincipalId, actorSessionId and reason may accompany roomCheckpoint. Use revision zero for the first save. Each accepted save advances the revision. A superseded director or revision receives HTTP 409.
+          description: The active room director saves up to 64 KiB of JSON in a standalone update. Only actorPrincipalId, actorSessionId and reason may accompany roomCheckpoint. Use revision zero for the first save. Each accepted save advances the revision. A superseded director or revision receives HTTP 409. The group snapshot does not carry the save; read it back from GET .../groups/{groupId}/checkpoint.
           properties:
             expectedDirectorEpoch: { type: integer, minimum: 1 }
             expectedRevision: { type: integer, minimum: 0 }

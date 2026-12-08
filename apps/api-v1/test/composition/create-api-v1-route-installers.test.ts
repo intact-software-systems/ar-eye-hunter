@@ -446,6 +446,7 @@ function createTopology(): ApiV1RouteInstallerTopology {
         groupStateRepository: {
             isTemporaryGroupAvailable: rejectUnusedOperation,
             readLobbyOccupancy: rejectUnusedOperation,
+            findRoomCheckpointEntry: rejectUnusedOperation,
             findLobbyCommitmentEntry: async () => undefined,
             readLifecyclePolicy: () => Promise.resolve({ status: 'absent' as const })
         }
