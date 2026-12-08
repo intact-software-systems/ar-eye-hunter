@@ -50,28 +50,28 @@ it('saves through the scoped room update receipt and returns the next revision o
     });
     const { rooms } = createRallarFacade();
     const saved = { revision: 2, value: save.value };
-    await expect(rooms.saveCheckpoint(room, save, requestId)).resolves.toEqual(saved);
-    await expect(rooms.saveCheckpoint(room, save, requestId)).resolves.toEqual(saved);
+    await expect(rooms.saveCheckpoint({ room, save, requestId })).resolves.toEqual(saved);
+    await expect(rooms.saveCheckpoint({ room, save, requestId })).resolves.toEqual(saved);
 });
 
 it.each(['room-director-changed', 'room-checkpoint-revision-conflict'])('exposes %s to the saving director', async (code) => {
     const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
     vi.stubGlobal('fetch', () => Promise.resolve(conflictResponse(code)));
-    await expect(createRallarFacade().rooms.saveCheckpoint(room, save, requestId))
+    await expect(createRallarFacade().rooms.saveCheckpoint({ room, save, requestId }))
         .rejects.toMatchObject({ status: 409, mutationFailure: { code } });
 });
 
 it('rejects an acknowledgement for another room', async () => {
     const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
     vi.stubGlobal('fetch', () => Promise.resolve(snapshotResponse('other')));
-    await expect(createRallarFacade().rooms.saveCheckpoint(room, save, requestId)).rejects.toThrow(/another room/i);
+    await expect(createRallarFacade().rooms.saveCheckpoint({ room, save, requestId })).rejects.toThrow(/another room/i);
 });
 
 it('refuses a save that is not a JSON object before any request', async () => {
     const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
     vi.stubGlobal('fetch', () => Promise.reject(new Error('A refused save reached the network')));
     const { rooms } = createRallarFacade();
-    await expect(rooms.saveCheckpoint(room, { ...save, value: ['bridge'] as never }, requestId)).rejects.toThrow(/checkpoint/i);
+    await expect(rooms.saveCheckpoint({ room, save: { ...save, value: ['bridge'] as never }, requestId })).rejects.toThrow(/checkpoint/i);
 });
 
 it('reads the latest save with the captured credential and distinguishes a room never saved', async () => {

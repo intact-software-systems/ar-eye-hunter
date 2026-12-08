@@ -16,14 +16,19 @@ import { roomGroupStateHttpApi } from '../rooms/room-group-state-http-api.ts';
 import { captureRoomSession } from '../rooms/room-session-fence.ts';
 import { explicitRoomRef } from '../state-read/observed-room.ts';
 
+export namespace RoomCheckpointOperations {
+    export interface SaveInput {
+        readonly room: GroupRef;
+        readonly save: RoomCheckpoint.Save;
+        /** Reuse the same request ID to retry one save after a lost acknowledgement. */
+        readonly requestId: string;
+        readonly signal?: AbortSignal;
+    }
+}
+
 export interface RoomCheckpointOperations {
-    /** Saves as the appointed director. Reuse the same request ID to retry one save after a lost acknowledgement. */
-    saveCheckpoint(
-        room: GroupRef,
-        save: RoomCheckpoint.Save,
-        requestId: string,
-        options?: { readonly signal?: AbortSignal; }
-    ): Promise<RoomCheckpoint>;
+    /** Saves as the appointed director. */
+    saveCheckpoint(input: RoomCheckpointOperations.SaveInput): Promise<RoomCheckpoint>;
     /** Reads the room's latest save; null before its first save. */
     readCheckpoint(room: GroupRef, options?: { readonly signal?: AbortSignal; }): Promise<RoomCheckpoint | null>;
 }
@@ -33,7 +38,7 @@ export function createRoomCheckpointOperations(
 ): RoomCheckpointOperations {
     const { requireSession } = services;
     return {
-        async saveCheckpoint(roomRef, save, requestId, { signal } = {}) {
+        async saveCheckpoint({ room: roomRef, save, requestId, signal }) {
             const room = explicitRoomRef(roomRef);
             const roomCheckpoint = structuredClone(save);
             assertOptionalRoomCheckpointSave(roomCheckpoint);
