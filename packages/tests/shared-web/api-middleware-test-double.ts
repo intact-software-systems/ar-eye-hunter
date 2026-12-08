@@ -247,6 +247,7 @@ function createRtcRxStreamerDouble(
             trackedReceiptAlgo: resolveALDeliveryReceiptAlgo(message)
         })),
         handOverOutbox: vi.fn(async () => undefined),
+        readResumedFallbacks: vi.fn(async () => []),
         onInboxMessageDo: vi.fn(() => rtcRxStreamer),
         removeInboxMessageCallback: vi.fn(() => true),
         onRemoteStreamDo: vi.fn(() => rtcRxStreamer),
