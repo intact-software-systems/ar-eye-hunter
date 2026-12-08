@@ -554,7 +554,10 @@ describe('WS server bounded and authorized admission', () => {
         const fixture = await createServerIngressFixture(undefined, 'session-1', {
             receiptObserver: (observation) => observations.push(observation)
         });
-        authorizeSessionOne(fixture);
+        fixture.service.authorizeInboundMessagesWith({
+            sendNacks: false,
+            authorize: async () => ({ authorized: true, roomAudience: { recipientPeerIds: ['session-1', 'session-2'], snapshotVersion: 1 } })
+        });
         vi.spyOn(fixture.admissionStore, 'commitBundle').mockRejectedValue(
             new ALStorageUnavailableError({ cause: 'transaction-failed', detail: 'the inbound store is offline' })
         );
