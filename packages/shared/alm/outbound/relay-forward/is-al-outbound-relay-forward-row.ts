@@ -25,6 +25,8 @@ export function isALOutboundRelayChildControl(read: ALControlAdmissionRead): boo
 }
 
 /** What a relay's child answers a forwarded copy with that the relay's own row admits: an ACK, or not yet in sync. */
-function isRelayChildAnswer(control: ALPeerControlMessage): boolean {
+function isRelayChildAnswer(
+    control: ALPeerControlMessage
+): control is Extract<ALPeerControlMessage, Readonly<{ type: 'ack' | 'nack'; }>> {
     return control.type === 'ack' || (control.type === 'nack' && control.payload.reason === 'not-yet-in-sync');
 }
