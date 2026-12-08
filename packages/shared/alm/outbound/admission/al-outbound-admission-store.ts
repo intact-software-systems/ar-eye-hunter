@@ -56,6 +56,7 @@ import {
 import type { ALOutboundReceiptAdmissionSurface } from '../control/compute-al-outbound-receipt-admission.ts';
 import { writeALOutboundTimeoutCompletions } from '../control/write-al-outbound-timeout-completions.ts';
 import { readALOutboundResumedFallbacks } from '../fallback-carrier/read-al-outbound-resumed-fallbacks.ts';
+import { readALOutboundWorkingMessages } from '../fallback-carrier/read-al-outbound-working-messages.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import type { ALOutboundEndedReason } from '../lane/al-outbound-send-controls.ts';
 import type {
@@ -796,7 +797,10 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
     }
 
     async readResumedFallbacks(): Promise<readonly ALMessage[]> {
-        return await this.backend.readWithin((session) => readALOutboundResumedFallbacks(this.reads, session));
+        const working = await readALOutboundWorkingMessages(this.backend.workQueue, this.namespace);
+        return await this.backend.readWithin((session) =>
+            readALOutboundResumedFallbacks({ reads: this.reads, session, working })
+        );
     }
 
     async readStoredMessage(msgId: string): Promise<ALStoredOutboundMessage | undefined> {
