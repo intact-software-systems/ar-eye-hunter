@@ -631,19 +631,6 @@ async function writeCompetingAdmission(
     }
 }
 
-/** Every admission row the backend holds, expired or not, by key. */
-/** Every audience the server holds a dequeued row for, in order. */
-function recordHeldAudiences(fixture: DequeueAuthorityFixture): readonly (readonly string[])[] {
-    const heldAudiences: (readonly string[])[] = [];
-    const expected = fixture.socket.expectedConnections;
-    const holdForAudience = expected.holdForAudience.bind(expected);
-    vi.spyOn(expected, 'holdForAudience').mockImplementation((audience, send) => {
-        heldAudiences.push(audience);
-        return holdForAudience(audience, send);
-    });
-    return heldAudiences;
-}
-
 /** Runs `moveStoreClock` once, just before the store answers the named read of the dequeue. */
 function moveStoreClockToDeadlineBefore(
     stores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>,
@@ -666,6 +653,7 @@ function moveStoreClockToDeadlineBefore(
     });
 }
 
+/** Every admission row the backend holds, expired or not, by key. */
 function peekAdmissionRows(backend: InMemoryAdmissionBackend): ReadonlyMap<string, ALAdmissionStoredValue | undefined> {
     return new Map(backend.peekKeys().map((key) => [key, backend.peek(key)]));
 }
