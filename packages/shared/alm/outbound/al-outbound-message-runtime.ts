@@ -87,8 +87,10 @@ export interface ALOutboundDequeueAuthority {
     readonly principalTargetId?: string;
 }
 
-/** Runs once per dequeue attempt before dispatch admission; failures return to the existing work owner. */
-/** `expired`: the row's sent admission expired with its message before the read, so nothing remains to send. */
+/**
+ * Runs once per dequeue attempt before dispatch admission; failures return to the existing work owner. `expired`: the
+ * row's sent admission expired with its message before the read, so nothing remains to send.
+ */
 export type ALOutboundDequeueAuthorityReader = (
     message: ALMessage,
     entry: ResourceEntry
