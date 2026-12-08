@@ -2,7 +2,7 @@ import { decodePersistedALMessageRow } from '../../../al-contracts/al-message-pe
 
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { hasSameResourceEntryValue } from '../../../queuebox/resource-entry-observations.ts';
-import type { ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
+import { EntityStatus, type Key, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { jsonEquals } from '../../../repository/state-utils.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import { ALAdmissionCorruptionError } from '../../al-admission-decoder.ts';
@@ -32,6 +32,7 @@ import type {
     ALOutboundEffectSnapshot,
     ALOutboundPreparedMessageDecoder
 } from './al-outbound-admission-store.ts';
+import type { ALOutboundEndedSend } from './sequencing/to-al-outbound-priors-past-superseded.ts';
 
 export interface ALOutboundEffectIssue {
     readonly code: string;
@@ -44,6 +45,26 @@ export interface ALOutboundEffectObservation<TPrepared> {
     readonly existing: ResourceEntry | undefined;
     readonly message: ALMessage | undefined;
     readonly existingPayload: ALOutboundEffectSnapshot<TPrepared>['payload'] | undefined;
+}
+
+/** A work row as a read found it, absent for none: a commit that depends on it re-reads it. */
+interface ALOutboundObservedWork {
+    readonly key: Key;
+    readonly observed: ResourceEntry | undefined;
+}
+
+/** Re-reads each observed work row inside the write at once: whether each moved since its read. */
+async function readALOutboundMovedWork(
+    tx: ALAdmissionWorkWriteContext,
+    rows: readonly ALOutboundObservedWork[]
+): Promise<readonly boolean[]> {
+    const current = await Promise.all(rows.map((row) => tx.readWork(row.key)));
+    return rows.map(({ observed }, index) => {
+        const existing = current[index];
+        return existing === undefined || observed === undefined
+            ? existing !== observed
+            : !hasSameResourceEntryValue(existing, observed);
+    });
 }
 
 export interface ALOutboundEffectCandidate<TPrepared> {
@@ -158,20 +179,43 @@ export class ALOutboundAdmissionEffectStore<TPrepared> {
         tx: ALAdmissionWorkWriteContext,
         candidates: readonly ALOutboundEffectCandidate<TPrepared>[]
     ): Promise<readonly ALOutboundEffectIssue[]> {
-        const current = await Promise.all(candidates.map((candidate) => tx.readWork(candidate.entry.key)));
-        return candidates.flatMap((candidate, index): readonly ALOutboundEffectIssue[] => {
-            const existing = current[index];
-            const expected = candidate.read.existing;
-            return (existing === undefined || expected === undefined
-                    ? existing !== expected
-                    : !hasSameResourceEntryValue(existing, expected))
+        const moved = await readALOutboundMovedWork(
+            tx,
+            candidates.map((candidate) => ({ key: candidate.entry.key, observed: candidate.read.existing }))
+        );
+        return candidates.flatMap((candidate, index): readonly ALOutboundEffectIssue[] =>
+            moved[index]
                 ? [{
                     code: 'observation-changed',
                     effectId: candidate.read.effect.effectId,
                     message: 'Outbound queue observation changed'
                 }]
-                : [];
-        });
+                : []
+        );
+    }
+
+    /**
+     * Re-reads the superseded sends a commit ends inside the write at once. One a carrier holds under its lease, or one
+     * that moved since the read, is a conflict, never a throw: the admission retries until the send settles, and so keeps
+     * its place, or its lease is reclaimed.
+     */
+    async validateEndedSends(
+        tx: ALAdmissionWorkWriteContext,
+        sends: readonly ALOutboundEndedSend[]
+    ): Promise<readonly ALOutboundEffectIssue[]> {
+        const moved = await readALOutboundMovedWork(
+            tx,
+            sends.map((send) => ({ key: send.observed.key, observed: send.observed }))
+        );
+        return sends.flatMap((send, index): readonly ALOutboundEffectIssue[] =>
+            moved[index] || send.observed.status === EntityStatus.RESERVED
+                ? [{
+                    code: 'ended-send-taken',
+                    effectId: send.effectId,
+                    message: 'A superseded send a commit ends moved or is held by a carrier'
+                }]
+                : []
+        );
     }
 
     writeEffects(

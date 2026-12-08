@@ -1,14 +1,17 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
-import type { ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
+import type { ALAdmissionReadSession, ALAdmissionWorkWriteContext } from '@shared/alm/al-admission-work-backend.ts';
+import type { ALOutboundCommitBundle, ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundSentPositionKey } from '@shared/alm/outbound/admission/al-outbound-ordering-track-keys.ts';
 import { decodeALOutboundTrackPositionRow } from '@shared/alm/outbound/admission/decode-al-outbound-track-position-row.ts';
 import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { EntityStatus, toKeyAsString, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import {
@@ -31,6 +34,12 @@ const PROOF = { alg: 'ES256', keyId: 'k'.repeat(43), signature: 'Q'.repeat(86) }
 const RECORDING_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg, authority) => ({
     ...OUTBOUND_TEST_SEND_PLANNER(msg, authority),
     recordsSentPositions: msg.targets?.mode === 'multicast' ? msg.targets.recipientPeerIds : undefined
+});
+
+/** The recording origin's admission of a latest-wins track: each frame replaces the one before it. */
+const LATEST_WINS_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg, authority) => ({
+    ...RECORDING_PLANNER(msg, authority),
+    supersedenceTracking: { enabled: true, algo: 'latest-wins', key: 'feed-slot' }
 });
 
 type SignAdmittedMessage = NonNullable<ALOutboundMessageRuntime.Dependencies<OutboundTestPayload>['signAdmittedMessage']>;
@@ -155,6 +164,59 @@ describe('the sent positions an admission records on its track', () => {
     });
 });
 
+describe('a latest-wins replacement of a frame whose send waits for its carrier', () => {
+    it('conflicts while a carrier holds the replaced send, and once its lease is reclaimed ends it and names its member past it', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const waiting = await admitWaitingReplacedFrame(stores);
+        await writeSendStatus(stores, waiting, EntityStatus.RESERVED);
+
+        const leased = await readReplacement(stores);
+
+        expect(leased.endedSends.map((send) => send.observed.status)).toEqual([EntityStatus.RESERVED]);
+        expect(await stores.admissionStore.commitBundle(leased)).toBe('conflict');
+        expect((await readSend(stores, waiting)).status).toBe(EntityStatus.RESERVED);
+        await writeSendStatus(stores, waiting, EntityStatus.RETRY);
+
+        const retried = await readReplacement(stores);
+
+        expect(await stores.admissionStore.commitBundle(retried)).toBe('committed');
+        expect((await readSend(stores, waiting)).status).toBe(EntityStatus.COMPLETED);
+        expect((await stores.admissionStore.readSentMessage('seq-3'))?.msg.ordering?.priorSeqByRecipient).toEqual({ b: 1 });
+        expect(await readSentPositions(stores, createFeedFrame('seq-3', 3, ['b']), ['b'])).toEqual({ b: 3 });
+    });
+
+    it('never names a member past a replaced frame its carrier finished, nor past the delivered frame before it', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const waiting = await admitWaitingReplacedFrame(stores);
+        await writeSendStatus(stores, waiting, EntityStatus.RESERVED);
+        const leased = await readReplacement(stores);
+        expect(await stores.admissionStore.commitBundle(leased)).toBe('conflict');
+        const transported = await writeSendStatus(stores, waiting, EntityStatus.COMPLETED);
+
+        const retried = await readReplacement(stores);
+
+        expect(retried.endedSends).toEqual([]);
+        expect(await stores.admissionStore.commitBundle(retried)).toBe('committed');
+        expect(await readSend(stores, waiting)).toEqual(transported);
+        expect((await stores.admissionStore.readSentMessage('seq-3'))?.msg.ordering?.priorSeqByRecipient).toEqual({});
+        expect((await stores.admissionStore.readSentMessage('seq-2'))?.msg.ordering?.priorSeqByRecipient).toEqual({});
+    });
+
+    it('reads the replaced send once to admit the replacement, and its commit reads it twice and writes it once', async () => {
+        const stores = createDefaultOutboundTestStores();
+        const waiting = await admitWaitingReplacedFrame(stores);
+        const sendKey = toKeyAsString(toALOutboundWorkKey(NAMESPACE, waiting));
+        const reads = countWorkReads(stores, sendKey);
+
+        const bundle = await readReplacement(stores);
+
+        expect(reads).toEqual({ reads: 1, writes: 0 });
+        const commit = countCommitWork(stores, sendKey);
+        expect(await stores.admissionStore.commitBundle(bundle)).toBe('committed');
+        expect(commit).toEqual({ reads: 2, writes: 1 });
+    });
+});
+
 describe('the signing of an admitted frame', () => {
     it('signs a first admission once, after its read stamped the record, and stores and sends that envelope', async () => {
         const stores = createDefaultOutboundTestStores();
@@ -274,4 +336,100 @@ async function readCanonicalMessage(stores: OutboundTestStores, message: ALMessa
         throw new Error(`Expected a canonical row for ${message.id.msgId}`);
     }
     return decodePersistedALMessage(entry.resource);
+}
+
+/**
+ * Sequence 1 of the latest-wins track, sent to `b`, and sequence 2 replacing it, whose one send the carrier refused
+ * under back pressure, so it waits to retry. Returns that send's effect id.
+ */
+async function admitWaitingReplacedFrame(stores: OutboundTestStores): Promise<string> {
+    const runtime = createDefaultOutboundTestRuntime({
+        stores,
+        planOutgoingMessage: LATEST_WINS_PLANNER,
+        sendPreparedMessage: async (_prepared, _phase, lifecycle) =>
+            lifecycle.canonicalMessage.id.msgId === 'seq-1'
+                ? { status: 'sent', submissionAttempted: true }
+                : { status: 'not-ready', submissionAttempted: false, retryAfterMs: 60_000 }
+    });
+    await runtime.enqueueIfAbsent(createFeedFrame('seq-1', 1, ['b']));
+    await runOutboundWorkTask(runtime);
+    await waitForOutboundWorkDrained(stores);
+    await runtime.enqueueIfAbsent(createFeedFrame('seq-2', 2, ['b']));
+    const [effectId, ...others] = (await stores.admissionStore.readStoredMessage('seq-2'))!.sendEffectIds;
+    expect(others).toEqual([]);
+    await vi.waitFor(async () => expect((await readSend(stores, effectId!)).status).toBe(EntityStatus.RETRY));
+    return effectId!;
+}
+
+/** The commit bundle of sequence 3 as the admission reads it, replacing sequence 2. */
+async function readReplacement(stores: OutboundTestStores): Promise<ALOutboundCommitBundle<OutboundTestPayload>> {
+    return await readOutboundTestAdmission({
+        store: stores.admissionStore,
+        message: createFeedFrame('seq-3', 3, ['b']),
+        creationNow: () => Temporal.Now.instant(),
+        clock: { nowMs: () => Date.now() },
+        planner: LATEST_WINS_PLANNER
+    });
+}
+
+async function readSend(stores: OutboundTestStores, effectId: string): Promise<ResourceEntry> {
+    const entry = await stores.workQueue.getItem(toALOutboundWorkKey(NAMESPACE, effectId));
+    if (entry === undefined) {
+        throw new Error(`Expected the send row ${effectId}`);
+    }
+    return entry;
+}
+
+/** Moves the send as its carrier would: leased under a claim, back to retry once the lease is reclaimed, or finished. */
+async function writeSendStatus(stores: OutboundTestStores, effectId: string, status: EntityStatus): Promise<ResourceEntry> {
+    const entry = await readSend(stores, effectId);
+    const moved = { ...entry, status, dequeueAudit: { ...entry.dequeueAudit, attempts: entry.dequeueAudit.attempts + 1 } };
+    await stores.workQueue.setItem(entry.key, moved, { expireAtTimestamp: entry.audit.expiryTs.epochMilliseconds });
+    return await readSend(stores, effectId);
+}
+
+/** How many times the admission reads that follow read the work row `key`. */
+function countWorkReads(stores: OutboundTestStores, key: string): WorkCounts {
+    const counts = { reads: 0, writes: 0 };
+    const readWithin = stores.backend.readWithin.bind(stores.backend);
+    vi.spyOn(stores.backend, 'readWithin').mockImplementation(async (read) =>
+        await readWithin(async (session) => await read(withCountedWork(session, key, counts)))
+    );
+    return counts;
+}
+
+/** How many times the next commit reads and writes the work row `key` inside its write. */
+function countCommitWork(stores: OutboundTestStores, key: string): WorkCounts {
+    const counts = { reads: 0, writes: 0 };
+    const write = stores.backend.write.bind(stores.backend);
+    vi.spyOn(stores.backend, 'write').mockImplementationOnce(async (body, executionExpiresAtMs) =>
+        await write(async (tx) => await body(withCountedWork(tx as ALAdmissionWorkWriteContext, key, counts)), executionExpiresAtMs)
+    );
+    return counts;
+}
+
+interface WorkCounts {
+    reads: number;
+    writes: number;
+}
+
+function withCountedWork<T extends ALAdmissionReadSession>(session: T, key: string, counts: WorkCounts): T {
+    return new Proxy(session, {
+        get(target, property) {
+            const value: unknown = Reflect.get(target, property, target);
+            if (typeof value !== 'function') {
+                return value;
+            }
+            if (property !== 'readWork' && property !== 'writeWork') {
+                return value.bind(target);
+            }
+            return (named: ResourceEntry['key'] | ResourceEntry) => {
+                if (toKeyAsString('audit' in named ? named.key : named) === key) {
+                    counts.reads += property === 'readWork' ? 1 : 0;
+                    counts.writes += property === 'writeWork' ? 1 : 0;
+                }
+                return value.call(target, named);
+            };
+        }
+    });
 }

@@ -6,30 +6,53 @@ import { computeALOrderingObservation, type ALOrderingAcceptance } from '@shared
 import type { ALStoredOutboundMessage } from '@shared/alm/outbound/admission/al-outbound-admission-validation.ts';
 import {
     toALOutboundPriorsPastUnsent,
-    toALOutboundUnsentSupersededCopies
+    toALOutboundUnsentSuperseded,
+    type ALOutboundEndedSend,
+    type ALOutboundSupersededSend
 } from '@shared/alm/outbound/admission/sequencing/to-al-outbound-priors-past-superseded.ts';
 import { EntityStatus, toResourceEntryWithKey, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const NOW_MS = 1_000;
 
-describe('the superseded copies a latest-wins admission names a recipient past', () => {
-    it('reads the stamped copy of a superseded row whose canonical row still awaits its dispatch: no carrier has it', () => {
+describe('the superseded rows a latest-wins admission names a recipient past', () => {
+    it('reads the stamped copy of a held row, which has no send: no carrier has it, and the commit ends nothing', () => {
         const copy = latestWinsCopy(2, 1);
 
-        expect(toALOutboundUnsentSupersededCopies('track', [superseded(2, canonicalRow(copy, EntityStatus.RESERVED))]))
-            .toEqual([copy]);
+        expect(toALOutboundUnsentSuperseded('track', [superseded(2, canonicalRow(copy, EntityStatus.RESERVED), [])]))
+            .toEqual({ copies: [copy], endedSends: [] });
     });
 
-    it('skips a dispatched row, a row on another track, and a row whose canonical row the read did not find', () => {
+    it('reads the stamped copy of a dispatched row whose every send still waits for a carrier, and ends each send', () => {
+        const copy = latestWinsCopy(2, 1);
+        const sends = [
+            send('send-new', EntityStatus.NEW),
+            send('send-retry', EntityStatus.RETRY),
+            send('send-leased', EntityStatus.RESERVED)
+        ];
+
+        expect(toALOutboundUnsentSuperseded('track', [superseded(2, canonicalRow(copy, EntityStatus.COMPLETED), sends)]))
+            .toEqual({ copies: [copy], endedSends: sends });
+    });
+
+    it('keeps the place of a row a carrier finished a send of, or whose send row is gone, and ends none of its sends', () => {
+        const copy = latestWinsCopy(2, 1);
+        const dispatched = canonicalRow(copy, EntityStatus.COMPLETED);
+
+        expect(toALOutboundUnsentSuperseded('track', [
+            superseded(2, dispatched, [send('send-retry', EntityStatus.RETRY), send('send-done', EntityStatus.COMPLETED)]),
+            superseded(2, dispatched, [send('send-retry', EntityStatus.RETRY), { effectId: 'send-gone', observed: undefined }])
+        ])).toEqual({ copies: [], endedSends: [] });
+    });
+
+    it('skips a row on another track, and a row whose canonical row or stored row the read did not find', () => {
         const copy = latestWinsCopy(2, 1);
 
-        expect(toALOutboundUnsentSupersededCopies('track', [
-            superseded(2, canonicalRow(copy, EntityStatus.COMPLETED)),
-            superseded(2, canonicalRow(copy, EntityStatus.NEW), 'other'),
-            superseded(2, undefined),
-            { stored: undefined, canonical: undefined }
-        ])).toEqual([]);
+        expect(toALOutboundUnsentSuperseded('track', [
+            superseded(2, canonicalRow(copy, EntityStatus.NEW), [], 'other'),
+            superseded(2, undefined, []),
+            { stored: undefined, canonical: undefined, sends: [] }
+        ])).toEqual({ copies: [], endedSends: [] });
     });
 });
 
@@ -69,7 +92,12 @@ describe('a member reading the replacement of sequence 2, which names the prior 
     });
 });
 
-function superseded(seq: number, canonical: ResourceEntry | undefined, trackKey = 'track') {
+function superseded(
+    seq: number,
+    canonical: ResourceEntry | undefined,
+    sends: readonly ALOutboundSupersededSend[],
+    trackKey = 'track'
+) {
     const stored: ALStoredOutboundMessage = {
         msgId: `msg-${seq}`,
         reference: {
@@ -88,10 +116,19 @@ function superseded(seq: number, canonical: ResourceEntry | undefined, trackKey 
         sentPositions: { b: seq - 1 },
         policy: { persist: true, ackTracking: null, retryTracking: null, repairTracking: null, supersedenceTracking: null },
         creationExpiry: 'creation-expiry',
-        sendEffectIds: [],
+        sendEffectIds: sends.map((row) => row.effectId),
         ended: false
     };
-    return { stored, canonical };
+    return { stored, canonical, sends };
+}
+
+function send(effectId: string, status: EntityStatus): ALOutboundEndedSend {
+    const entry = toResourceEntryWithKey(
+        { topicId: 'AL_OUTBOUND', resourceId: 'scope', contextId: effectId },
+        'AL_OUTBOUND',
+        { effectId }
+    );
+    return { effectId, observed: { ...entry, status } };
 }
 
 function canonicalRow(copy: ALMessage, status: EntityStatus): ResourceEntry {

@@ -442,7 +442,8 @@ describe('PostgreSQL outbound admission', () => {
                 }
             ],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         });
 
         const admissionNamespace = `${namespace}:outbound:admission`;

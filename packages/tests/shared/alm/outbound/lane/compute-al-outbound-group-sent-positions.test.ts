@@ -107,7 +107,8 @@ describe('the sent positions of one commit group', () => {
                 message: { originPeerId: 'a', msgId: 'event', expectedVersion: undefined, expiresAtMs: undefined },
                 mutations,
                 durableEffects: [],
-                endedTimeoutEffectIds: []
+                endedTimeoutEffectIds: [],
+                endedSends: []
             }) satisfies ALOutboundCommitBundle<never>;
 
         const bundles = toALOutboundGroupPositionWrites([

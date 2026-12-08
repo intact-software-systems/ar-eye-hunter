@@ -189,7 +189,8 @@ function toDispatchBundle<TPrepared>(
             ...effect,
             retryAtMs: effect.retryAtMs ?? input.dispatchAtMs
         })),
-        endedTimeoutEffectIds: []
+        endedTimeoutEffectIds: [],
+        endedSends: read.endedSends
     };
 }
 

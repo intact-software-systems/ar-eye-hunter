@@ -54,7 +54,7 @@ import {
     type CreateALOutboundControlAdmissionInput
 } from '../control/al-outbound-control-admission.ts';
 import type { ALOutboundReceiptAdmissionSurface } from '../control/compute-al-outbound-receipt-admission.ts';
-import { writeALOutboundTimeoutCompletions } from '../control/write-al-outbound-timeout-completions.ts';
+import { writeALOutboundWorkCompletions } from '../control/write-al-outbound-work-completions.ts';
 import type { ALOutboundFirstHopWaitSnapshot } from '../first-hop/compute-al-outbound-first-hop-wait.ts';
 import type { ALOutboundEndedReason } from '../lane/al-outbound-send-controls.ts';
 import type {
@@ -91,6 +91,7 @@ import type {
     ALOutboundRoomSentFloorChange,
     ALOutboundRoomSentFloorRow
 } from './sequencing/al-outbound-room-sent-floor.ts';
+import type { ALOutboundEndedSend } from './sequencing/to-al-outbound-priors-past-superseded.ts';
 
 export type { ALOutboundSendGuards } from './read-al-outbound-send-guards.ts';
 
@@ -298,6 +299,8 @@ export interface ALOutboundMessageReadDto<TPrepared> {
     readonly orderingHead: ALOutboundOrderingHead | undefined;
     /** The recipients' positions `msg` was recorded against on this read; undefined when the read recorded none. */
     readonly sentPositions: ALOutboundSentPositions | undefined;
+    /** The sends of the rows this admission supersedes that no carrier has finished: its commit ends them. */
+    readonly endedSends: readonly ALOutboundEndedSend[];
     readonly sentSnapshot?: ALOutboundSentMessageSnapshot;
     readonly pendingAck?: ALOutboundPendingAckSnapshot;
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
@@ -443,6 +446,11 @@ export interface ALOutboundCommitBundle<TPrepared> {
     readonly durableEffects: readonly ALOutboundDurableEffectWrite<TPrepared>[];
     /** The timer rows this commit ends, each completed unless a batch already leased it; empty when it ends none. */
     readonly endedTimeoutEffectIds: readonly string[];
+    /**
+     * The superseded sends this commit ends, as its read found them: it conflicts while a carrier holds one or once one
+     * moved, and completes each; empty when it ends none.
+     */
+    readonly endedSends: readonly ALOutboundEndedSend[];
 }
 
 export interface ALOutboundNotYetInSyncRetrySchedule {
@@ -1030,7 +1038,10 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         const canonicalWrites = candidates.flatMap((candidate) => candidate.canonicalWrites);
         const effects = candidates.flatMap((candidate) => candidate.effects);
         const mutations = candidates.flatMap((candidate) => candidate.mutations);
-        const endedTimeoutEffectIds = candidates.flatMap((candidate) => candidate.bundle.endedTimeoutEffectIds);
+        const endedWorkEffectIds = candidates.flatMap(({ bundle }) => [
+            ...bundle.endedTimeoutEffectIds,
+            ...bundle.endedSends.map((send) => send.effectId)
+        ]);
         try {
             return await this.backend.write(async (tx) => {
                 // A deadline the reads above already crossed answers before any fence: the message is
@@ -1050,7 +1061,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
                 }
                 this.effectStore.writeEffects(tx, effects);
                 await this.mutations.writeStateWrites(tx, mutations);
-                await writeALOutboundTimeoutCompletions(tx, this.namespace, endedTimeoutEffectIds);
+                await writeALOutboundWorkCompletions(tx, this.namespace, endedWorkEffectIds);
                 if (bundle.fencesSender) {
                     await tx.setFence(
                         toALOutboundVersionKey(this.namespace, bundle.senderId),
@@ -1107,25 +1118,31 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
         }
     }
 
-    /** One bundle's message version, pending-admission row, observed effect rows, guarded shared rows and message identity. */
+    /**
+     * One bundle's message version, pending-admission row, observed effect rows, ended superseded sends, guarded shared
+     * rows and message identity.
+     */
     private async readBundleFenceError(
         tx: ALAdmissionWorkWriteContext,
         candidate: ALOutboundCommitCandidate<TPrepared>
     ): Promise<Error | undefined> {
         const { bundle, effects, mutations } = candidate;
-        const [messageVersion, pending, issues, guardConflict, identityConflict] = await Promise.all([
-            this.reads.readMessageVersion(tx, bundle.message),
-            bundle.pendingAdmission ? tx.readWork(bundle.pendingAdmission.key) : undefined,
-            this.effectStore.validateObservedWork(tx, effects),
-            this.mutations.readGuardConflict(tx, mutations),
-            this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
-        ]);
+        const [messageVersion, pending, effectIssues, endedSendIssues, guardConflict, identityConflict] = await Promise
+            .all([
+                this.reads.readMessageVersion(tx, bundle.message),
+                bundle.pendingAdmission ? tx.readWork(bundle.pendingAdmission.key) : undefined,
+                this.effectStore.validateObservedWork(tx, effects),
+                this.effectStore.validateEndedSends(tx, bundle.endedSends),
+                this.mutations.readGuardConflict(tx, mutations),
+                this.mutations.readMessageIdentityConflict(tx, bundle.mutations)
+            ]);
         if (messageVersion?.version !== bundle.message.expectedVersion) {
             return new ALAdmissionBackendConflictError('Outbound message version changed');
         }
         if (bundle.pendingAdmission && (!pending || !hasSameResourceEntryValue(pending, bundle.pendingAdmission))) {
             return new ALAdmissionBackendConflictError('Outbound pending admission changed');
         }
+        const issues = [...effectIssues, ...endedSendIssues];
         if (issues.length > 0) {
             return new ALAdmissionBackendConflictError(issues.map((issue) => issue.message).join('; '));
         }

@@ -392,7 +392,8 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                 expireAtTimestamp: Date.now() + 30_000
             }],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })).rejects.toThrow(
             `An outbound bundle of ${message.id.msgId} writes a set-sent-position row outside its fences`
         );
@@ -429,7 +430,8 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                 { kind: 'set-room-sent-floor', trackKey: 'track', observed: floor, value: floor, expireAtTimestamp }
             ],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })).rejects.toThrow(
             `An outbound bundle of ${message.id.msgId} writes a set-sent-position row outside its fences`
         );
@@ -866,7 +868,8 @@ async function commitRecipientOutside(
             expireAtTimestamp: stored.reference.expiresAtMs
         }],
         durableEffects: [],
-        endedTimeoutEffectIds: []
+        endedTimeoutEffectIds: [],
+        endedSends: []
     });
 }
 

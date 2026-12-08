@@ -75,7 +75,8 @@ function committed(
             message: { originPeerId: 'a', msgId: msg.id.msgId, expectedVersion: undefined, expiresAtMs: undefined },
             mutations,
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         }
     };
 }

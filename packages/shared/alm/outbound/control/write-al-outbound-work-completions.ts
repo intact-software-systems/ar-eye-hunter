@@ -20,12 +20,14 @@ export function toALOutboundEndedTimeoutEffectIds(
 }
 
 /**
- * Completes each waiting timer of a receipt or a first-hop wait this commit ends: left pending, it would find nothing
- * to retry at its deadline, and until then it holds a slot of the key-ordered claim page. The deadline batch it
- * replaces also cleared a complete receipt row; that row now waits for its expiry, which every reader treats as ended.
- * A timer a batch already leased is left to that batch, which finds what it waited on ended.
+ * Completes each waiting work row a commit ends: a timer of a receipt or a first-hop wait, and a send of a message a
+ * latest-wins admission superseded before a carrier took it. Left pending, a timer would find nothing to retry at its
+ * deadline, and until then it holds a slot of the key-ordered claim page. The deadline batch it replaces also cleared a
+ * complete receipt row; that row now waits for its expiry, which every reader treats as ended. A timer a batch already
+ * leased is left to that batch, which finds what it waited on ended; a commit that ends a send fences it on the row its
+ * read found, which no lease holds.
  */
-export async function writeALOutboundTimeoutCompletions(
+export async function writeALOutboundWorkCompletions(
     tx: ALAdmissionWorkWriteContext,
     namespace: string,
     effectIds: readonly string[]

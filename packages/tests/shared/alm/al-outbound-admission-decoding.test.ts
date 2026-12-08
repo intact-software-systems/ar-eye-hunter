@@ -304,7 +304,8 @@ describe('outbound admission persisted-record validation', () => {
             message: { originPeerId: msg.id.senderId, msgId: msg.id.msgId, expectedVersion: undefined, expiresAtMs: undefined },
             mutations: [],
             durableEffects: [{ effectId: effect.effectId, payload: effect.payload }],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         })).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
         const persisted = await backend.workQueue.getItem(toALOutboundWorkKey('outbound', effect.effectId));
         expect(persisted?.status).toBe(EntityStatus.NON_RETRYABLE);

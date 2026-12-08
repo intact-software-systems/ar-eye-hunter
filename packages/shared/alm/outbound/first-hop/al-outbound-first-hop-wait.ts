@@ -159,7 +159,8 @@ export class ALOutboundFirstHopWait<TPrepared> {
             ...toALOutboundReadCommitFences({ originPeerId: senderId, msgId }, read),
             mutations: [{ kind: 'delete-first-hop-wait', msgId }],
             durableEffects: [],
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         });
     }
 
@@ -191,7 +192,8 @@ export class ALOutboundFirstHopWait<TPrepared> {
             ...toALOutboundReadCommitFences({ originPeerId: live.msg.id.senderId, msgId: live.msg.id.msgId }, read),
             mutations,
             durableEffects,
-            endedTimeoutEffectIds: []
+            endedTimeoutEffectIds: [],
+            endedSends: []
         });
     }
 

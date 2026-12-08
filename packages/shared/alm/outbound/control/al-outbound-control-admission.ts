@@ -69,7 +69,7 @@ import {
     type ALOutboundControlAdmissionResult,
     type ALOutboundRecipientAuthentication
 } from './read-al-outbound-recipient-proof.ts';
-import { writeALOutboundTimeoutCompletions } from './write-al-outbound-timeout-completions.ts';
+import { writeALOutboundWorkCompletions } from './write-al-outbound-work-completions.ts';
 
 export interface ALOutboundPendingControl {
     readonly kind: 'admit-control';
@@ -446,7 +446,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         if (candidate.removeFirstHopWait) {
             await tx.remove(toALOutboundFirstHopWaitKey(this.namespace, read.targetMsgId));
         }
-        await writeALOutboundTimeoutCompletions(tx, this.namespace, candidate.endedTimeoutEffectIds);
+        await writeALOutboundWorkCompletions(tx, this.namespace, candidate.endedTimeoutEffectIds);
         await this.mutations.writeMessageVersion(tx, candidate.messageFence!, read.nowMs);
     }
 

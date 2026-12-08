@@ -128,7 +128,8 @@ import {
 } from './sequencing/to-al-outbound-origin-ordering.ts';
 import {
     toALOutboundPriorsPastUnsent,
-    toALOutboundUnsentSupersededCopies
+    toALOutboundUnsentSuperseded,
+    type ALOutboundSupersededRow
 } from './sequencing/to-al-outbound-priors-past-superseded.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
@@ -307,7 +308,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
             supersededMsgIds: supersedence.supersedenceAcceptance?.replacementWrites.map((write) => write.msgId) ?? []
         });
         const plan = await this.readOriginOrdering(session, recorded.plan, { recording, head: minted.orderingHead });
-        const { sentPositions } = recorded;
+        const { sentPositions, endedSends } = recorded;
         const fences = {
             ...supersedence,
             repairAttemptCommitted: input.repairAttempt !== undefined &&
@@ -335,6 +336,7 @@ export class ALOutboundAdmissionReads<TPrepared> {
                 ? minted.orderingHead
                 : toALOutboundReportedOrderingHead(minted.orderingHead, plan.msg),
             sentPositions,
+            endedSends,
             sentSnapshot: stored && canonical ? this.toLiveSentSnapshot(stored, canonical, this.nowMs()) : undefined,
             ...control,
             repairAttempt,
@@ -789,14 +791,14 @@ export class ALOutboundAdmissionReads<TPrepared> {
         session: ALAdmissionReadSession,
         plan: ALOutboundDispatchPlan<TPrepared>,
         recording: ALOutboundSentPositionRecording & { readonly supersededMsgIds: readonly string[]; }
-    ): Promise<Pick<ALOutboundMessageReadDto<TPrepared>, 'plan' | 'sentPositions'>> {
+    ): Promise<Pick<ALOutboundMessageReadDto<TPrepared>, 'plan' | 'sentPositions' | 'endedSends'>> {
         const trackKey = toALOrderingTrackKey(plan.msg);
         const seq = plan.msg.ordering?.seq;
         if (
             plan.recordsSentPositions === undefined || !recording.unrecorded || trackKey === undefined ||
             seq === undefined
         ) {
-            return { plan, sentPositions: undefined };
+            return { plan, sentPositions: undefined, endedSends: [] };
         }
         const sentPositions = {
             trackKey,
@@ -804,21 +806,34 @@ export class ALOutboundAdmissionReads<TPrepared> {
             priorSeqByRecipient: await this.readSentPositions(session, trackKey, plan.recordsSentPositions)
         };
         if (!recording.stampsCopy) {
-            return { plan, sentPositions };
+            return { plan, sentPositions, endedSends: [] };
         }
-        const superseded = await Promise.all(recording.supersededMsgIds.map(async (msgId) => {
-            const stored = await this.readStoredMessage(session, msgId);
-            return { stored, canonical: stored && await this.readQueueItem(session, stored.reference.key) };
-        }));
+        const unsent = toALOutboundUnsentSuperseded(
+            trackKey,
+            await Promise.all(recording.supersededMsgIds.map((msgId) => this.readSupersededRow(session, msgId)))
+        );
         const stamped = {
             ...sentPositions,
-            priorSeqByRecipient: toALOutboundPriorsPastUnsent(
-                sentPositions.priorSeqByRecipient,
-                toALOutboundUnsentSupersededCopies(trackKey, superseded)
-            )
+            priorSeqByRecipient: toALOutboundPriorsPastUnsent(sentPositions.priorSeqByRecipient, unsent.copies)
         };
         const ordering = { ...plan.msg.ordering, priorSeqByRecipient: computeALOrderingPriorSeqRecord(stamped) };
-        return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions };
+        return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions, endedSends: unsent.endedSends };
+    }
+
+    /** A row a latest-wins admission supersedes, with its canonical row and every send its dispatches wrote. */
+    private async readSupersededRow(session: ALAdmissionReadSession, msgId: string): Promise<ALOutboundSupersededRow> {
+        const stored = await this.readStoredMessage(session, msgId);
+        if (stored === undefined) {
+            return { stored, canonical: undefined, sends: [] };
+        }
+        const [canonical, sends] = await Promise.all([
+            this.readQueueItem(session, stored.reference.key),
+            Promise.all(stored.sendEffectIds.map(async (effectId) => ({
+                effectId,
+                observed: await this.readQueueItem(session, toALOutboundWorkKey(this.namespace, effectId))
+            })))
+        ]);
+        return { stored, canonical, sends };
     }
 
     /**
