@@ -9,7 +9,12 @@ import {
 } from 'vitest';
 
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type CreateQueueBoxPubSubOutboxPublisherOptions,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { requeueRemoteWsOutboxDeliveryFailure } from '@shared-server/rallar-system/queue-pubsub/requeue-remote-ws-outbox-delivery-failure.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -54,11 +59,13 @@ interface CreateWsOutboxServiceInput {
     readonly socket: WsOutboxTestSocket;
     readonly name: string;
     readonly resolveRecipients: () => readonly WsServerResolvedRecipient[];
+    readonly cluster: Pick<CreateQueueBoxPubSubOutboxPublisherOptions, 'bridge' | 'publisherId' | 'timing'>;
 }
 
 interface WsOutboxServiceFixture {
     readonly service: WsQueueBoxServerService;
     readonly engine: InboxOutboxEngine;
+    readonly publisher: QueueBoxPubSubOutboxPublisher;
 }
 
 describe('durable WS outbox owner misses', () => {
@@ -225,14 +232,16 @@ describe('durable WS outbox owner misses', () => {
         const outboundStores = createSharedOutboundStores(outbox);
         const bus = createBridgeBus();
         const ownerSocket = createSocket();
-        const { service: nonOwner, engine: nonOwnerEngine } = createService({
+        const { service: nonOwner, engine: nonOwnerEngine, publisher: nonOwnerPublisher } = createService({
+            cluster: { bridge: bus, publisherId: 'non-owner' },
             outbox,
             outboundStores,
             socket: createSocket(),
             name: 'non-owner',
             resolveRecipients: () => []
         });
-        const { service: owner } = createService({
+        const { service: owner, publisher: ownerPublisher } = createService({
+            cluster: { bridge: bus, publisherId: 'owner' },
             outbox,
             outboundStores,
             socket: ownerSocket,
@@ -242,16 +251,12 @@ describe('durable WS outbox owner misses', () => {
             ]
         });
         await installQueueBoxPubSubBridge({
-            wsQBoxServerService: nonOwner,
-            bridge: bus,
-            channel: 'ws',
-            publisherId: 'non-owner'
+            publisher: nonOwnerPublisher,
+            wsQBoxServerService: nonOwner
         });
         await installQueueBoxPubSubBridge({
-            wsQBoxServerService: owner,
-            bridge: bus,
-            channel: 'ws',
-            publisherId: 'owner'
+            publisher: ownerPublisher,
+            wsQBoxServerService: owner
         });
         const admittedEntry = await enqueueDurableOutboxEntry(nonOwner, createUnicastMessage());
 
@@ -269,7 +274,8 @@ describe('durable WS outbox owner misses', () => {
         const timing: RallarTimingEvent[] = [];
         const claimantSocket = createSocket();
         const remoteSocket = createSocket();
-        const { service: claimant, engine: claimantEngine } = createService({
+        const { service: claimant, engine: claimantEngine, publisher: claimantPublisher } = createService({
+            cluster: { bridge: bus, publisherId: 'claimant', timing: (event) => timing.push(event) },
             outbox,
             outboundStores,
             socket: claimantSocket,
@@ -278,7 +284,8 @@ describe('durable WS outbox owner misses', () => {
                 { peerId: 'local-session', connectionId: 'local-session' }
             ]
         });
-        const { service: remote } = createService({
+        const { service: remote, publisher: remotePublisher } = createService({
+            cluster: { bridge: bus, publisherId: 'remote', timing: (event) => timing.push(event) },
             outbox,
             outboundStores,
             socket: remoteSocket,
@@ -288,20 +295,12 @@ describe('durable WS outbox owner misses', () => {
             ]
         });
         await installQueueBoxPubSubBridge({
-            wsQBoxServerService: claimant,
-            bridge: bus,
-            channel: 'ws',
-            publisherId: 'claimant',
-
-            timing: (event) => timing.push(event)
+            publisher: claimantPublisher,
+            wsQBoxServerService: claimant
         });
         await installQueueBoxPubSubBridge({
-            wsQBoxServerService: remote,
-            bridge: bus,
-            channel: 'ws',
-            publisherId: 'remote',
-
-            timing: (event) => timing.push(event)
+            publisher: remotePublisher,
+            wsQBoxServerService: remote
         });
 
         const admittedEntry = await enqueueDurableOutboxEntry(claimant, broadcast);
@@ -325,7 +324,8 @@ describe('durable WS outbox owner misses', () => {
         const outbox = new InMemoryQueueBox();
         const outboundStores = createSharedOutboundStores(outbox);
         const bus = createDelayedSecondSubscriberBridgeBus();
-        const { service: claimant, engine: claimantEngine } = createService({
+        const { service: claimant, engine: claimantEngine, publisher: claimantPublisher } = createService({
+            cluster: { bridge: bus, publisherId: 'claimant' },
             outbox,
             outboundStores,
             socket: createSocket(),
@@ -333,7 +333,8 @@ describe('durable WS outbox owner misses', () => {
             resolveRecipients: () => []
         });
         const remoteSocket = createSocket();
-        const { service: remote } = createService({
+        const { service: remote, publisher: remotePublisher } = createService({
+            cluster: { bridge: bus, publisherId: 'remote' },
             outbox,
             outboundStores,
             socket: remoteSocket,
@@ -343,17 +344,13 @@ describe('durable WS outbox owner misses', () => {
             ]
         });
         const claimantReadiness = installQueueBoxPubSubBridge({
-            wsQBoxServerService: claimant,
-            bridge: bus,
-            channel: 'ws',
-            publisherId: 'claimant'
+            publisher: claimantPublisher,
+            wsQBoxServerService: claimant
         });
         await claimantReadiness;
         const remoteReadiness = installQueueBoxPubSubBridge({
-            wsQBoxServerService: remote,
-            bridge: bus,
-            channel: 'ws',
-            publisherId: 'remote'
+            publisher: remotePublisher,
+            wsQBoxServerService: remote
         });
         onTestFinished(async () => {
             bus.releaseSecondSubscription();
@@ -393,7 +390,8 @@ describe('durable WS outbox owner misses', () => {
         const outbox = new InMemoryQueueBox();
         const invalid = { ...createUnicastMessage(), targets: undefined };
         await outbox.enqueue(QueueBoxUtilities.toResourceEntryFromMsg(invalid, EnqueuedType.WS_OUTBOX, Temporal.Now.instant()));
-        const { service, engine } = createService({
+        const { service, engine, publisher } = createService({
+            cluster: { bridge: createBridgeBus(), publisherId: 'claimant' },
             outbox,
             outboundStores: createSharedOutboundStores(outbox),
             socket: createSocket(),
@@ -401,10 +399,8 @@ describe('durable WS outbox owner misses', () => {
             resolveRecipients: () => []
         });
         await installQueueBoxPubSubBridge({
-            wsQBoxServerService: service,
-            bridge: createBridgeBus(),
-            channel: 'ws',
-            publisherId: 'claimant'
+            publisher,
+            wsQBoxServerService: service
         });
 
         // A malformed direct producer row is not an admitted message with a temporary owner miss.
@@ -421,24 +417,23 @@ describe('durable WS outbox owner misses', () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(1_000);
         const outbox = new InMemoryQueueBox();
-        const { service, engine } = createService({
-            outbox,
-            outboundStores: createSharedOutboundStores(outbox),
-            socket: createSocket(),
-            name: 'claimant',
-            resolveRecipients: () => []
-        });
         const bus = {
             ...createBridgeBus(),
             publish: async () => {
                 throw new Error('simulated pub/sub outage');
             }
         };
+        const { service, engine, publisher } = createService({
+            cluster: { bridge: bus, publisherId: 'claimant' },
+            outbox,
+            outboundStores: createSharedOutboundStores(outbox),
+            socket: createSocket(),
+            name: 'claimant',
+            resolveRecipients: () => []
+        });
         await installQueueBoxPubSubBridge({
-            wsQBoxServerService: service,
-            bridge: bus,
-            channel: 'ws',
-            publisherId: 'claimant'
+            publisher,
+            wsQBoxServerService: service
         });
         const entry = await enqueueDurableOutboxEntry(service, createUnicastMessage());
 
@@ -456,7 +451,8 @@ describe('durable WS outbox owner misses', () => {
             const bus: DrainableBridgeBus = race === 'before'
                 ? createBridgeBus()
                 : createFireAndForgetBridgeBus();
-            const { service: claimant, engine: claimantEngine } = createService({
+            const { service: claimant, engine: claimantEngine, publisher: claimantPublisher } = createService({
+                cluster: { bridge: bus, publisherId: 'claimant' },
                 outbox,
                 outboundStores,
                 socket: createSocket(),
@@ -467,7 +463,8 @@ describe('durable WS outbox owner misses', () => {
             vi.spyOn(remoteSocket.connections.get('writer-session')!, 'send').mockImplementationOnce(() => {
                 throw new Error('simulated remote socket failure');
             });
-            const { service: remote } = createService({
+            const { service: remote, publisher: remotePublisher } = createService({
+                cluster: { bridge: bus, publisherId: 'remote' },
                 outbox,
                 outboundStores,
                 socket: remoteSocket,
@@ -482,17 +479,12 @@ describe('durable WS outbox owner misses', () => {
                 maxDelayMs: 50
             };
             await installQueueBoxPubSubBridge({
-                wsQBoxServerService: claimant,
-                bridge: bus,
-                channel: 'ws',
-                publisherId: 'claimant'
+                publisher: claimantPublisher,
+                wsQBoxServerService: claimant
             });
             await installQueueBoxPubSubBridge({
+                publisher: remotePublisher,
                 wsQBoxServerService: remote,
-                bridge: bus,
-                channel: 'ws',
-                publisherId: 'remote',
-
                 retryPolicy: remoteRetryPolicy,
                 jitterUnit: () => 0
             });
@@ -578,7 +570,9 @@ function expectNativeUnicast(socket: WsOutboxTestSocket, msgId: string, resource
 
 function createService(input: CreateWsOutboxServiceInput): WsOutboxServiceFixture {
     const engine = new InboxOutboxEngine();
+    const publisher = createQueueBoxPubSubOutboxPublisher({ ...input.cluster, channel: 'ws' });
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: publisher.publish,
         inboundVolatileStores: undefined,
         outbox: input.outbox,
         outboundStores: input.outboundStores,
@@ -593,7 +587,7 @@ function createService(input: CreateWsOutboxServiceInput): WsOutboxServiceFixtur
         queueEngine: engine
     });
     onTestFinished(() => service.dispose());
-    return { service, engine };
+    return { service, engine, publisher };
 }
 
 function createSharedOutboundStores(outbox: InMemoryQueueBox): ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage> {

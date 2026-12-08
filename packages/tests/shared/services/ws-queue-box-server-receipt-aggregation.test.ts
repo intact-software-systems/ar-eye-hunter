@@ -1,7 +1,11 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 
 import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -1188,7 +1192,11 @@ async function createReceiptFixture(options: ReceiptFixtureOptions): Promise<Rec
         decodePrepared: decodeWsQueueBoxServerPreparedMessage,
         outboundBackend: new InMemoryAdmissionBackend(createInMemoryALAdmissionState(outbox), nowMs)
     });
+    const localPublisher = options.origin === 'remote'
+        ? createQueueBoxPubSubOutboxPublisher({ bridge: createLoopbackClusterBus(), channel: 'ws', publisherId: 'local' })
+        : undefined;
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: localPublisher?.publish,
         inboundVolatileStores: undefined,
         outbox,
         socket: server,
@@ -1210,9 +1218,9 @@ async function createReceiptFixture(options: ReceiptFixtureOptions): Promise<Rec
         outboundDiagnostics: (event) => diagnostics.push(event),
         capacityCounts: options.capacityLimits === undefined ? undefined : new WsQueueBoxServerCapacityCounts(options.capacityLimits)
     });
-    const remoteOrigin = options.origin === 'remote'
-        ? await createRemoteOriginInstance(service, outbox, outboundStores)
-        : undefined;
+    const remoteOrigin = localPublisher === undefined
+        ? undefined
+        : await createRemoteOriginInstance({ service, publisher: localPublisher }, outbox, outboundStores);
     registerReceiptFixtureRouting(service, options);
     onTestFinished(async () => {
         await service.dispose();
@@ -1275,9 +1283,15 @@ function trackedRoomMessage(msgId: string, seq: number, nowMs: number): ALMessag
     return { ...message, id: { ...message.id, msgId }, ordering: { orderingKey: 'game-1', epoch: 1, seq } };
 }
 
+/** The instance a remote origin joins: its service and its end of the cluster bus. */
+interface LocalClusterInstance {
+    readonly service: WsQueueBoxServerService;
+    readonly publisher: QueueBoxPubSubOutboxPublisher;
+}
+
 /** A second instance holding the origin's live socket; both instances share durable outbox and admission state. */
 async function createRemoteOriginInstance(
-    local: WsQueueBoxServerService,
+    local: LocalClusterInstance,
     outbox: InMemoryQueueBox,
     outboundStores: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>
 ): Promise<SimulatedWebSocket> {
@@ -1287,7 +1301,13 @@ async function createRemoteOriginInstance(
     attachTestWebSocket(server, new ConnectionContext({ id: 'a', socket: origin }));
     const engine = new InboxOutboxEngine();
     engine.start();
+    const remotePublisher = createQueueBoxPubSubOutboxPublisher({
+        bridge: local.publisher.bridge,
+        channel: 'ws',
+        publisherId: 'remote'
+    });
     const remote = createDefaultWsQueueBoxServerService({
+        clusterPublisher: remotePublisher.publish,
         inboundVolatileStores: undefined,
         outbox,
         socket: server,
@@ -1304,8 +1324,15 @@ async function createRemoteOriginInstance(
         await remote.dispose();
         await engine.stop();
     });
+    await installQueueBoxPubSubBridge({ publisher: local.publisher, wsQBoxServerService: local.service });
+    await installQueueBoxPubSubBridge({ publisher: remotePublisher, wsQBoxServerService: remote });
+    return origin;
+}
+
+/** A bus that hands each publication to every subscribed instance, the publishing one included. */
+function createLoopbackClusterBus(): QueueBoxPubSubBridge {
     const subscribers: ((message: QueueBoxPubSubMessage) => Promise<void> | void)[] = [];
-    const bus: QueueBoxPubSubBridge = {
+    return {
         subscribe: async (_channel, subscriber) => {
             subscribers.push(subscriber);
         },
@@ -1313,9 +1340,6 @@ async function createRemoteOriginInstance(
             await Promise.all(subscribers.map(async (subscriber) => await subscriber(message)));
         }
     };
-    await installQueueBoxPubSubBridge({ wsQBoxServerService: local, bridge: bus, channel: 'ws', publisherId: 'local' });
-    await installQueueBoxPubSubBridge({ wsQBoxServerService: remote, bridge: bus, channel: 'ws', publisherId: 'remote' });
-    return origin;
 }
 
 function createTestInboundStore(admission: ALAdmissionMemoryState, clock: { nowMs: number; }): ALInboundAdmissionStore {

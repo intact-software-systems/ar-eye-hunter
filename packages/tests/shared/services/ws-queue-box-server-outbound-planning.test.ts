@@ -192,7 +192,7 @@ describe('WS server outbound planning', () => {
         const plan = planning.planOutboundMessage({
             message,
             phase: 'dequeue',
-            clusterPublisherRegistered: true,
+            hasClusterPublisher: true,
             admittedAudience: ['a', 'c'],
             admittedConnectionGenerationIds: undefined,
             audienceJudged: true
@@ -227,7 +227,7 @@ describe('WS server outbound planning', () => {
             planning.planOutboundMessage({
                 message,
                 phase: 'dequeue',
-                clusterPublisherRegistered: false,
+                hasClusterPublisher: false,
                 admittedAudience,
                 admittedConnectionGenerationIds: undefined,
                 audienceJudged: admittedAudience !== undefined
@@ -254,7 +254,7 @@ describe('WS server outbound planning', () => {
             planning.planOutboundMessage({
                 message,
                 phase: 'dequeue',
-                clusterPublisherRegistered: false,
+                hasClusterPublisher: false,
                 admittedAudience: ['b'],
                 admittedConnectionGenerationIds: undefined,
                 audienceJudged,
@@ -285,7 +285,7 @@ describe('WS server outbound planning', () => {
         const plan = planning.planOutboundMessage({
             message,
             phase: 'dequeue',
-            clusterPublisherRegistered: false,
+            hasClusterPublisher: false,
             admittedAudience: undefined,
             admittedConnectionGenerationIds: undefined,
             audienceJudged: false
@@ -307,9 +307,9 @@ describe('WS server outbound planning', () => {
         const unfrozen = createSocketPlanning(['b'], {
             requiresFrozenAudience: () => false,
             resolveGroupRecipients: () => [{ peerId: 'b', connectionId: 'b' }]
-        }).planOutboundMessage({ ...request, clusterPublisherRegistered: false });
+        }).planOutboundMessage({ ...request, hasClusterPublisher: false });
         const published = createFrozenAudiencePlanning(['b'])
-            .planOutboundMessage({ ...request, clusterPublisherRegistered: true });
+            .planOutboundMessage({ ...request, hasClusterPublisher: true });
 
         expect(unfrozen.preparedMessages).toMatchObject([{ peerId: 'b' }]);
         expect(published.preparedMessages).toMatchObject([{ kind: 'cluster-local-complete' }]);
@@ -393,7 +393,7 @@ describe('WS server outbound planning', () => {
             planning.planOutboundMessage({
                 message,
                 phase,
-                clusterPublisherRegistered: false,
+                hasClusterPublisher: false,
                 admittedAudience: ['b'],
                 admittedConnectionGenerationIds: undefined,
                 audienceJudged: phase === 'dequeue'
@@ -428,7 +428,7 @@ describe('WS server outbound planning', () => {
             planning.planOutboundMessage({
                 message,
                 phase: 'dequeue',
-                clusterPublisherRegistered: false,
+                hasClusterPublisher: false,
                 admittedAudience: ['server', 'b'],
                 admittedConnectionGenerationIds: undefined,
                 audienceJudged: true,
@@ -464,7 +464,7 @@ describe('WS server outbound planning', () => {
             planning.planOutboundMessage({
                 message,
                 phase,
-                clusterPublisherRegistered: false,
+                hasClusterPublisher: false,
                 admittedAudience,
                 admittedConnectionGenerationIds: undefined,
                 audienceJudged: phase === 'dequeue' && admittedAudience !== undefined,
@@ -502,7 +502,7 @@ describe('WS server outbound planning', () => {
             planning.planOutboundMessage({
                 message: planned,
                 phase: 'immediate',
-                clusterPublisherRegistered: false,
+                hasClusterPublisher: false,
                 admittedAudience: ['b'],
                 admittedConnectionGenerationIds: undefined,
                 audienceJudged: false
@@ -540,7 +540,7 @@ describe('WS server outbound planning', () => {
         const plan = planning.planOutboundMessage({
             message,
             phase: 'immediate',
-            clusterPublisherRegistered: false,
+            hasClusterPublisher: false,
             admittedAudience: undefined,
             admittedConnectionGenerationIds: undefined,
             audienceJudged: false

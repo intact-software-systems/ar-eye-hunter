@@ -11,7 +11,6 @@ import {
 import { readALOutboundReferenceExpiredInStore } from '@shared/alm/outbound/al-outbound-canonical-storage.ts';
 import type { ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { toALOutboundReceiptFacts } from '@shared/alm/outbound/lane/al-outbound-receipt-observation.ts';
-import type { ALWorkObservationDeferral } from '@shared/alm/work/al-work-loop.ts';
 import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
 import { isKeysEqual, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
@@ -27,7 +26,6 @@ import {
 import type { WsQueueBoxServerClusterPublication } from '@shared/services/ws-queue-box-server/ws-queue-box-server-cluster-publication.ts';
 import type {
     WsCapturedRecipientEligibilityFilters,
-    WsServerLiveSendInputDto,
     WsServerLiveSendResult
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import {
@@ -35,10 +33,8 @@ import {
     type WsQueueBoxServerReceiptObserver
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 import { isWsQueueBoxServerReceiptRow } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-row.ts';
-import type { WsOutsideAudienceJudgement } from '@shared/services/ws-queue-box-server/ws-queue-box-server-track-order.ts';
 import type { ExpectedConnectionHolds } from '@shared/websocket/expected-connection-holds.ts';
 import { HeldSendChain } from '@shared/websocket/held-send-chain.ts';
-import type { JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 import {
     recordRallarTiming,
     timeRallarAsync,
@@ -56,26 +52,9 @@ import {
 import { readCapturedSendEligibility, toCapturedSendDrops } from './read-captured-send-eligibility.ts';
 import { requeueRemoteWsOutboxDeliveryFailure } from './requeue-remote-ws-outbox-delivery-failure.ts';
 
-export interface QueueBoxPubSubWsService {
+/** The WS service the subscription delivers the other instances' rows through, beyond what a publication reaches. */
+export interface QueueBoxPubSubWsService extends WsQueueBoxServerClusterPublication.LocalDelivery {
     readonly outbox: QueueBoxResourceEntryRepository;
-    readonly socket: Pick<JsonWebSocketServer, 'expectedConnections'>;
-    onOutboxClusterPublishDo(publisher: WsQueueBoxServerClusterPublication.Publisher): QueueBoxPubSubWsService;
-    /** The policy the row's own commit handed over is checked instead of read back; undefined once it expired. */
-    readCapturedPolicy(
-        message: ALMessage,
-        entry: ResourceEntry,
-        committedPolicy: ALOutboundCapturedPolicy | undefined
-    ): Promise<ALOutboundCapturedPolicy | undefined>;
-    sendToTargetsWithResult(input: WsServerLiveSendInputDto): WsServerLiveSendResult;
-    requiresFrozenAudience(message: ALMessage): boolean;
-    /** The positions the row's first dequeue recorded, from which each local copy takes its entry. */
-    readSentPositions(message: ALMessage): Promise<Readonly<Record<string, number>> | null>;
-    /** Records each session a send reached nothing of outside the audience of the receipt its origin awaits. */
-    writeOutsideAudience(
-        message: ALMessage,
-        sessionIds: readonly string[],
-        judgement: WsOutsideAudienceJudgement
-    ): Promise<void>;
     /** Sends a row's ordering report live to its origin, when that origin's socket is on this instance. */
     sendOrderingReport(
         message: ALMessage,
@@ -84,18 +63,12 @@ export interface QueueBoxPubSubWsService {
     ): void;
 }
 
-export interface InstallQueueBoxPubSubBridgeOptions {
-    readonly onSubscribed?: () => void;
-    readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
-    readonly clock?: ALOutboundMessageRuntime.Clock;
-    readonly wsQBoxServerService: QueueBoxPubSubWsService;
+export interface CreateQueueBoxPubSubOutboxPublisherOptions {
     readonly bridge: QueueBoxPubSubBridge;
     readonly channel: string;
     readonly publisherId: string;
     readonly timing?: RallarTimingSink;
-    readonly retryPolicy?: ResourceInboxRetryPolicy;
-    readonly jitterUnit?: () => number;
-    readonly onValidatedOutboxKeyReceived?: (entry: ResourceEntry) => void;
+    readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
     /**
      * Re-checks a row's captured sessions before each local send: every scoped row's, and a frozen-audience row's (D498).
      * A send its dequeue judged narrows by `socket`; any other send by `local`.
@@ -103,6 +76,37 @@ export interface InstallQueueBoxPubSubBridgeOptions {
     readonly capturedRecipientEligibilityFilters?: Pick<WsCapturedRecipientEligibilityFilters, 'local' | 'socket'>;
     /** Bounds each re-check's read; background timers by default. */
     readonly timers?: Timers;
+}
+
+/**
+ * This instance's publishing end of the bridge, built before the WS service that publishes through it. The
+ * subscription `installQueueBoxPubSubBridge` starts shares its bridge, channel and held sends.
+ */
+export interface QueueBoxPubSubOutboxPublisher {
+    readonly bridge: QueueBoxPubSubBridge;
+    readonly channel: string;
+    readonly publisherId: string;
+    readonly timing: RallarTimingSink | undefined;
+    readonly receiptObserver: WsQueueBoxServerReceiptObserver | undefined;
+    readonly capturedRecipientEligibilityFilters:
+        CreateQueueBoxPubSubOutboxPublisherOptions['capturedRecipientEligibilityFilters'];
+    readonly timers: Timers;
+    /**
+     * One session's held sends, run one after the other so they reach it in the order they were held, whether this
+     * instance published the row or another did.
+     */
+    readonly heldSends: HeldSendChain;
+    readonly publish: WsQueueBoxServerClusterPublication.Publisher;
+}
+
+export interface InstallQueueBoxPubSubBridgeOptions {
+    readonly publisher: QueueBoxPubSubOutboxPublisher;
+    readonly wsQBoxServerService: QueueBoxPubSubWsService;
+    readonly onSubscribed?: () => void;
+    readonly clock?: ALOutboundMessageRuntime.Clock;
+    readonly retryPolicy?: ResourceInboxRetryPolicy;
+    readonly jitterUnit?: () => number;
+    readonly onValidatedOutboxKeyReceived?: (entry: ResourceEntry) => void;
     /**
      * Announces a requeued row to the engine that owns the outbox. A requeue writes outside every ALM
      * runtime, so absence leaves the row waiting out the owner's idle ceiling.
@@ -110,18 +114,9 @@ export interface InstallQueueBoxPubSubBridgeOptions {
     readonly wakeQueueEngine?: () => void;
 }
 
-interface RegisterQueueBoxOutboxPublisherInput {
-    readonly receiptObserver: WsQueueBoxServerReceiptObserver | undefined;
-    readonly wsQBoxServerService: QueueBoxPubSubWsService;
-    readonly bridge: QueueBoxPubSubBridge;
-    readonly channel: string;
-    readonly publisherId: string;
-    readonly timing?: RallarTimingSink;
-    readonly capturedRecipientEligibilityFilters?:
-        InstallQueueBoxPubSubBridgeOptions['capturedRecipientEligibilityFilters'];
-    readonly timers: Timers;
-    /** One session's held sends, run one after the other so they reach it in the order they were held. */
-    readonly heldSends: HeldSendChain;
+/** A publication's options: the publisher's, with the service that passed itself as this publication's local delivery. */
+interface QueueBoxOutboxPublicationOptions extends Omit<QueueBoxPubSubOutboxPublisher, 'publish'> {
+    readonly wsQBoxServerService: WsQueueBoxServerClusterPublication.LocalDelivery;
 }
 
 interface ReceiveQueueBoxPubSubMessageDependencies {
@@ -129,13 +124,16 @@ interface ReceiveQueueBoxPubSubMessageDependencies {
     readonly wsQBoxServerService: QueueBoxPubSubWsService;
     readonly channel: string;
     readonly publisherId: string;
-    readonly timing?: RallarTimingSink;
+    /** Absent, the subscription's stages are not timed. */
+    readonly timing: RallarTimingSink | undefined;
     readonly retryPolicy: ResourceInboxRetryPolicy;
     readonly jitterUnit: () => number;
-    readonly onValidatedOutboxKeyReceived?: (entry: ResourceEntry) => void;
-    readonly wakeQueueEngine?: () => void;
-    readonly capturedRecipientEligibilityFilters?:
-        InstallQueueBoxPubSubBridgeOptions['capturedRecipientEligibilityFilters'];
+    /** Absent, no one is told which outbox keys a received notice validated. */
+    readonly onValidatedOutboxKeyReceived: ((entry: ResourceEntry) => void) | undefined;
+    /** Absent, a requeued row waits out the owner's idle ceiling. */
+    readonly wakeQueueEngine: (() => void) | undefined;
+    readonly capturedRecipientEligibilityFilters:
+        CreateQueueBoxPubSubOutboxPublisherOptions['capturedRecipientEligibilityFilters'];
     readonly timers: Timers;
     /** One session's held sends, run one after the other so they reach it in the order they were held. */
     readonly heldSends: HeldSendChain;
@@ -144,12 +142,14 @@ interface ReceiveQueueBoxPubSubMessageDependencies {
 interface SendRemoteQueueBoxOutboxEntryDependencies {
     readonly wsQBoxServerService: QueueBoxPubSubWsService;
     readonly publisherId: string;
-    readonly timing?: RallarTimingSink;
+    /** Absent, the remote send's stages are not timed. */
+    readonly timing: RallarTimingSink | undefined;
     readonly retryPolicy: ResourceInboxRetryPolicy;
     readonly jitterUnit: () => number;
-    readonly wakeQueueEngine?: () => void;
-    readonly capturedRecipientEligibilityFilters?:
-        InstallQueueBoxPubSubBridgeOptions['capturedRecipientEligibilityFilters'];
+    /** Absent, a requeued row waits out the owner's idle ceiling. */
+    readonly wakeQueueEngine: (() => void) | undefined;
+    readonly capturedRecipientEligibilityFilters:
+        CreateQueueBoxPubSubOutboxPublisherOptions['capturedRecipientEligibilityFilters'];
     readonly timers: Timers;
     /** One session's held sends, run one after the other so they reach it in the order they were held. */
     readonly heldSends: HeldSendChain;
@@ -171,14 +171,6 @@ interface SendToCapturedLocalTargetsInput {
     readonly judgedDrops: readonly string[] | undefined;
 }
 
-interface QueueBoxOutboxPublication {
-    readonly message: ALMessage;
-    readonly entry: ResourceEntry;
-    readonly committedPolicy: ALOutboundCapturedPolicy | undefined;
-    readonly deferObservation: ALWorkObservationDeferral | undefined;
-    readonly judgedDrops: readonly string[] | undefined;
-}
-
 interface ObserveCapturedLocalSendInput extends SendToCapturedLocalTargetsInput {
     readonly result: WsServerLiveSendResult;
     readonly envelope: QueueBoxPubSubMessage;
@@ -196,36 +188,41 @@ interface ResolveResourceEntryFromPubSubMessageDependencies {
     ) => Promise<ResourceEntry | undefined>;
     /** Whether the store's own clock has reached the deadline: the message's rows then expire with it there. */
     readonly readDeadlineReachedInStore: (expiresAtMs: number) => Promise<boolean>;
-    readonly timing?: RallarTimingSink;
+    /** Absent, the resolution's stages are not timed. */
+    readonly timing: RallarTimingSink | undefined;
+}
+
+export function createQueueBoxPubSubOutboxPublisher(
+    options: CreateQueueBoxPubSubOutboxPublisherOptions
+): QueueBoxPubSubOutboxPublisher {
+    const publisher = {
+        bridge: options.bridge,
+        channel: options.channel,
+        publisherId: options.publisherId,
+        timing: options.timing,
+        receiptObserver: options.receiptObserver,
+        capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters,
+        timers: options.timers ?? createDefaultBackgroundTimers(),
+        heldSends: new HeldSendChain()
+    };
+    return {
+        ...publisher,
+        publish: (publication, localDelivery) =>
+            writeQueueBoxOutboxPublication(publication, { ...publisher, wsQBoxServerService: localDelivery })
+    };
 }
 
 export function installQueueBoxPubSubBridge(
     options: InstallQueueBoxPubSubBridgeOptions
 ): Promise<void> {
     const {
+        publisher,
         wsQBoxServerService,
-        bridge,
-        channel,
-        publisherId,
-        timing,
         retryPolicy = DEFAULT_RESOURCE_INBOX_RETRY_POLICY,
         jitterUnit = Math.random,
-        clock = { nowMs: Date.now },
-        timers = createDefaultBackgroundTimers()
+        clock = { nowMs: Date.now }
     } = options;
-    const heldSends = new HeldSendChain();
-
-    registerQueueBoxOutboxPublisher({
-        wsQBoxServerService,
-        bridge,
-        channel,
-        publisherId,
-        timing,
-        capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters,
-        timers,
-        heldSends,
-        receiptObserver: options.receiptObserver
-    });
+    const { bridge, channel, publisherId, timing } = publisher;
     const readiness = timeRallarAsync(
         timing,
         {
@@ -245,9 +242,9 @@ export function installQueueBoxPubSubBridge(
                     jitterUnit,
                     onValidatedOutboxKeyReceived: options.onValidatedOutboxKeyReceived,
                     wakeQueueEngine: options.wakeQueueEngine,
-                    capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters,
-                    timers,
-                    heldSends
+                    capturedRecipientEligibilityFilters: publisher.capturedRecipientEligibilityFilters,
+                    timers: publisher.timers,
+                    heldSends: publisher.heldSends
                 });
             }, options.onSubscribed);
         }
@@ -259,17 +256,9 @@ export function installQueueBoxPubSubBridge(
     return readiness;
 }
 
-function registerQueueBoxOutboxPublisher(
-    options: RegisterQueueBoxOutboxPublisherInput
-): void {
-    options.wsQBoxServerService.onOutboxClusterPublishDo((message, entry, handoff) =>
-        writeQueueBoxOutboxPublication({ message, entry, ...handoff }, options)
-    );
-}
-
 async function writeQueueBoxOutboxPublication(
-    publication: QueueBoxOutboxPublication,
-    options: RegisterQueueBoxOutboxPublisherInput
+    publication: WsQueueBoxServerClusterPublication.Publication,
+    options: QueueBoxOutboxPublicationOptions
 ): Promise<void> {
     const { message, entry, deferObservation, judgedDrops } = publication;
     const facts = options.receiptObserver === undefined ? undefined : toALOutboundReceiptFacts(message);
@@ -327,9 +316,9 @@ async function writeQueueBoxOutboxPublication(
 
 /** One endpoint separates the captured-policy read from synchronous send and deferred-audience bookkeeping. */
 async function readLocalPublicationPolicy(
-    publication: QueueBoxOutboxPublication,
+    publication: WsQueueBoxServerClusterPublication.Publication,
     envelope: QueueBoxPubSubMessage,
-    options: RegisterQueueBoxOutboxPublisherInput
+    options: QueueBoxOutboxPublicationOptions
 ): Promise<CapturedPublicationPolicy> {
     let status: 'ok' | 'error' = 'error';
     try {
@@ -353,7 +342,7 @@ async function readLocalPublicationPolicy(
 /** Holds awaited local recipients and records the completed direct-send boundary. */
 function observeCapturedLocalSend(
     input: ObserveCapturedLocalSendInput,
-    options: RegisterQueueBoxOutboxPublisherInput
+    options: QueueBoxOutboxPublicationOptions
 ): void {
     const { result, envelope, ...local } = input;
     const awaited = deferAwaitedCapturedRecipients(local, result, options);
@@ -376,7 +365,7 @@ function observeCapturedLocalSend(
 /** The actual cluster publish call and its existing return endpoint share one side-effect boundary. */
 async function publishOutboxClusterNotice(
     envelope: QueueBoxPubSubMessage,
-    options: RegisterQueueBoxOutboxPublisherInput
+    options: QueueBoxOutboxPublicationOptions
 ): Promise<void> {
     if (options.timing !== undefined) {
         recordPubSubTiming({ timing: options.timing, operation: 'outbox-cluster-publish-start', message: envelope });
@@ -560,8 +549,8 @@ async function requeueFailedRemoteOutboxEntry(
 
 /** A receipt row answers its origin and carries no captured policy of its own. */
 async function readCapturedPublicationPolicy(
-    service: QueueBoxPubSubWsService,
-    row: Pick<QueueBoxOutboxPublication, 'message' | 'entry' | 'committedPolicy'>
+    service: WsQueueBoxServerClusterPublication.LocalDelivery,
+    row: Pick<WsQueueBoxServerClusterPublication.Publication, 'message' | 'entry' | 'committedPolicy'>
 ): Promise<CapturedPublicationPolicy> {
     if (isWsQueueBoxServerReceiptRow(row.message)) {
         return { kind: 'sendable', policy: undefined };
@@ -575,7 +564,7 @@ function deferAwaitedCapturedRecipients(
     input: SendToCapturedLocalTargetsInput,
     result: Pick<WsServerLiveSendResult, 'failedCount'>,
     options: Pick<
-        SendRemoteQueueBoxOutboxEntryDependencies,
+        QueueBoxOutboxPublicationOptions,
         'wsQBoxServerService' | 'capturedRecipientEligibilityFilters' | 'timers' | 'heldSends'
     >
 ): ExpectedConnectionHolds.AudienceHold {
@@ -605,7 +594,7 @@ function deferAwaitedCapturedRecipients(
 async function sendToCapturedLocalTargets(
     input: SendToCapturedLocalTargetsInput,
     options: Pick<
-        SendRemoteQueueBoxOutboxEntryDependencies,
+        QueueBoxOutboxPublicationOptions,
         'wsQBoxServerService' | 'capturedRecipientEligibilityFilters' | 'timers'
     >
 ): Promise<WsServerLiveSendResult> {

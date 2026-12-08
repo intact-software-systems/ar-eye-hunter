@@ -108,7 +108,8 @@ it:
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
    #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of rulings
    are recorded as provisional or made on the maintainer's behalf, of which the maintainer
-   confirmed nine groups of decision rows and changed one, D403, on 2026-12-02 (section 8, A3),
+   confirmed nine groups of decision rows and changed one, D403, on 2026-12-02 (section 8, A3;
+   built in #1118),
    the upgrade rule is written
    (decision 5, #1001) and its signal, reclaim and rehearsal are not built, the developer guide,
    limits page and runbook exist (#1001, #1012), and no game uses a capability delivered after
@@ -1952,7 +1953,12 @@ Notes on the rows that need them:
   decoder still accepts a gap NACK that names no range (`packages/tests/shared/al-control.test.ts`,
   read on 2026-12-02), and the backlog lists 13 tests built on that shape, which no producer
   emits. Ruled on 2026-12-02, "Restate, then refuse (Recommended)", which changes D692's call on
-  this point: queue item 31.
+  this point: queue item 31. Built (#1117). As built:
+  the restated tests use a ranged gap NACK on an ordered track, or a `retransmit` repair request
+  where they asked for the whole message; `decodeALNackPayload` refuses a gap NACK whose missing
+  ranges are absent or empty ("NACK missing ranges are required on a gap"), a malformed decode under
+  the same control type ids; the two paths that existed only for that shape are gone (the inbound
+  relay's `missingRanges` hint check, and the hint's rangeless no-number guard).
 - **G9.** [Read.] The worker reserves every `WS_OUTBOX` row whatever store namespace wrote it
   (`packages/shared/alm/outbound/lane/al-outbound-store-lane.ts`). That is correct across the
   instances of one deployment. It is a constraint for tests and tooling that share a database:
@@ -2003,8 +2009,10 @@ Notes on the rows that need them:
   replay, `admission-outcome` carries `fromPeerId`, and a retained control's replay records the
   verdict it reached. A first forward dropped with no forwarding plan, and a pending forward whose
   deadline passes before any replay, are still not reported (`plans/backlog.md`). The lapsed held
-  row is built in #1057: the lane that released it states it from memory at the deadline. The socket
-  decision's reason and the two leftovers stay queued.
+  row is built in #1057: the lane that released it states it from memory at the deadline. The rest
+  is built in #1116: the socket decision's `notAdmittedReason`, an ingress test of an unavailable
+  store, and a log line for each `LISTEN` the notification listener makes again, read once in the
+  database-session recipe; which path then carried the delivery stays unread (`plans/backlog.md`).
 - **C5.** A released row's `next_ts` is written from the API process's clock
   (`p-sql-queue-box.ts`) and the next claim compares it with PostgreSQL's `now()` (read on
   2026-12-02), so each retry comes early or late by the drift between the two clocks. The expiry
@@ -2072,7 +2080,8 @@ Notes on the rows that need them:
   ("Confirm, fix two (Recommended)": two fixes queued in item 26, and the rangeless gap NACK
   changed by G8's ruling, item 31); D696, D698, D699 and D701; D704, D705, D707, D708, D722, D727,
   D728, D729 and D734; and Slice 8's D601 to D606 with the controller parts of D582, D586, D595
-  and D597. Changed: D403, `setPublisher` replaced by construction (item 26). Of the rows the
+  and D597. Changed: D403, `setPublisher` replaced by construction (item 26 (h), built in
+  #1118). Of the rows the
   lists named, D664, D665 and D667 were already confirmed by D672, and D662's L-7 needed no
   question: deleting unused helpers is the maintainer's standing rule. What remains is the
   list above, PL9 to PL25, PL27 and PL28, every Slice 4 ruling, the builder calls in Slices 5 to 7,
@@ -2551,7 +2560,7 @@ Product and receipt behaviour:
 | A forwarded hop-end lost on the way leaves its recipient unconfirmed (`backlog`)              | read                                      | Queued: item 11                                                     |
 | A dequeue re-plan refused `unsupported` after a reload ends a sent message (`backlog`)        | read                                      | Built in #1042 with an open receipt; without: `backlog`             |
 | A page that cannot sign gets no RTC room send repaired through a relay (`backlog`, D728)      | read                                      | Limit: Carriers                                                     |
-| The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Queued: item 28                                                     |
+| The WS server's `storage-unavailable` answer has no ingress test (`backlog`)                  | read                                      | Built in #1116                                                      |
 | The hint-dependent repair planner at the default budget (`backlog`, D573)                     | read                                      | Queued: item 11                                                     |
 | A witnessing session resynchronizes at its next delivered copy (`backlog`, D528)              | read                                      | Limit: Preview capabilities                                         |
 | A re-subscribe on one connection counts as one subscription (`backlog`, D503)                 | read                                      | Limit: Preview capabilities                                         |
@@ -2622,13 +2631,14 @@ Roadmap and D642 leftovers:
 | Whole-formation loss before the join, busy share, polls (roadmap D411)              | read                      | Dropped: paused by D434 (issue #693), carried in the backlog     |
 
 Of the six deferrals of D410, `setPublisher` stayed by D403's call; that call is changed by the
-ruling "Replace by construction (Recommended)" and is item 26 (h).
+ruling "Replace by construction (Recommended)" and is item 26 (h), built in #1118: the setter is
+deleted.
 
 Lane, harness and hosted:
 
 | Leftover                                                                        | Checked                        | Outcome                               |
 | ------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------- |
-| The IndexedDB diagnostics test's load flake (`backlog`)                         | read; cause likely, not proven | Queued: item 26                       |
+| The IndexedDB diagnostics test's load flake (`backlog`)                         | read; cause reproduced locally | Built in #1118                        |
 | `control-generated-alm-reload` cases never assert their result (`backlog`)      | read                           | Dropped: fixed by #853                |
 | The `al-durable-work-ownership` takeover test races a running batch (`backlog`) | read                           | Built in #1047                        |
 | Authored role timeouts exceed the lane's 180 s role deadline (`backlog`)        | read; count not redone         | Dropped: a guard deadline, by design  |
@@ -2637,7 +2647,7 @@ Lane, harness and hosted:
 | About 160 refused room creates a full lane run (`backlog`)                      | read; count not redone         | Queued: item 1                        |
 | The restart proof has no reload witness in the lane (`backlog`)                 | read                           | Queued: item 1                        |
 | The lost-race outbox write is unmeasured (`backlog`)                            | read                           | Queued: item 7                        |
-| The database-session recipe's delivery path is unread (`backlog`)               | read                           | Queued: item 28                       |
+| The database-session recipe's delivery path is unread (`backlog`)               | read                           | Built in #1116; the path: `backlog`   |
 | Hosted workers share the api host with the API (`backlog`)                      | read                           | Queued: item 7                        |
 | No hosted 15-agent delivery pass on record (campaign targets)                   | not checked                    | Queued: item 7                        |
 | Whether the live API returns Metered ICE servers (campaign targets)             | read; not settled              | Queued: item 7                        |
@@ -2707,9 +2717,9 @@ triage, with its class now and where it ends:
 | G4  | Should | Queued: item 4                                                                                                                 |
 | G5  | Should | Queued: item 8                                                                                                                 |
 | G6  | Should | Queued: item 1                                                                                                                 |
-| G8  | Should | Queued: item 31                                                                                                                |
+| G8  | Should | Built: item 31 (#1117)                                                                                                         |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
-| C4  | Should | Three fields built in #1048 and the held row in #1057; the rest queued: item 28                                                |
+| C4  | Should | Three fields built in #1048, the held row in #1057 and the rest in #1116; which path a delivery took after a cut: `backlog`    |
 | C5  | Should | Built in #1121 (item 30); the limits page lists it under Closed                                                                |
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                       |
 | A3  | Decide | Queued: item 35                                                                                                                |
@@ -3525,9 +3535,14 @@ and added one row to the matrix.
       slice names and the receipt row's decoder.
     - (g) Built in #1042: the sent row's sparse `sentPositions` is stated as the row's current
       shape; no write changes.
-    - (h) D403's `setPublisher` is replaced by construction, by the ruling "Replace by construction
-      (Recommended)", after #1002 and #1003. Meets `ws-queue-box-server-cluster-publication.ts` and
-      `ws-queue-box-server-service.ts`.
+    - (h) Built in #1118: D403's `setPublisher` is replaced by construction, by the ruling
+      "Replace by construction (Recommended)". The cluster publisher is a construction input of the
+      WS server service, absent on a single instance; the service's built dependencies and its
+      cluster publication state that absence as `Publisher | undefined`. It is built from the
+      pub/sub bridge before the service (`createQueueBoxPubSubOutboxPublisher`); the service hands
+      itself to each publication as a narrow local-delivery port, as D649 did for the connection
+      service, and `installQueueBoxPubSubBridge` only subscribes. The setter and the service's
+      registration callback are deleted. No write changes.
     - (i) Built in #1042 (A8): the two test-only runtime factories and the unused message-input
       validator with its assertion are deleted, and `createDefaultInMemoryALInboundRuntimeStores` is
       adopted by the inbound resources' in-memory default; the public API snapshots needed no
@@ -3538,13 +3553,16 @@ and added one row to the matrix.
     - (k) Closed by ruling as a limit (R13): the test was red on `main`, and the maintainer's words
       were "Leave R13 as the stated limit."
     - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
-      might still run is fixed in #1047: it joins its bootstrap batch before it reads. Still queued:
-      the IndexedDB diagnostics case that reads its drain events before they are reported under
-      load. Meets `inbound-admission-diagnostics.test.ts`.
+      might still run is fixed in #1047: it joins its bootstrap batch before it reads. The IndexedDB
+      diagnostics case that read its drain events before they were reported under load is fixed in
+      #1118: it holds the delivering batch's work release until the delivery is seen, which opens
+      the window on every run, and joins the batch before it reads. A test race, not a product one:
+      the drain is reported when its batch ends, after the release. The join needs acknowledgement
+      capture on, so a second case pins the same drain report with capture off.
 
-    Unblocked by: nothing for (d), (j) and (l); #1005 for (b); #1019 for (e) and
-    (f); #1002 and #1003 for (h). (e) completes a work row inside an existing commit of the
-    approved `alm-outbound-admission` store; if that commit runs on an incoming control path, as
+    Unblocked by: nothing for (d) and (j); #1005 for (b); #1019 for (e) and (f). (h) and (l) are
+    built. (e) completes a work row inside an existing commit of the approved
+    `alm-outbound-admission` store; if that commit runs on an incoming control path, as
     the message end's does (item 24), the question "This writes outside AppInbox" is put to the
     maintainer in the rule's words before any code, and it is not decided here. (f) is a read-side
     refusal and writes nothing. The other parts change no database write on an incoming path.
@@ -3555,24 +3573,33 @@ and added one row to the matrix.
     which changed the same multicast folder, is on `main`. Meets:
     `packages/shared/alm/outbound/validate-al-outbound-control-admission.ts`, the relay's forward
     retry in `packages/shared/multicast/` and the bundle budgets. Browser stores only.
-28. **Observability: an exhausted outbox row is counted, and C4's fields (R14, C4).** R14 ruled on
-    2026-12-02: "Count and report (Recommended)". Built in #1048: the outbox reader counts and logs
-    each exhausted outbox row by type, the admin read reports it, and the runbook has the line; and
-    of C4, a relayed forward that later ends refused is reported, `admission-outcome` carries
-    `fromPeerId`, and a retained control's replay records its verdict. Built in #1057 by the ruling
-    of 2026-12-04, "Build it with no new stored row (Recommended)": a browser lane states `expired`
-    to the handle and the `held-send-expired` outbound diagnostic at the deadline of a send it
-    released held, from memory; no row, column or write is added. Two more rulings of 2026-12-04
-    shape it: "Should the WS server's lane also state a held send's deadline?", answered "Browser
-    lanes only (Recommended)"; and "should the ALM smoke cell `deadline-expiry` wait for the new
-    `held-send-expired` diagnostic over `rtc`?", answered "Add the wait (Recommended)". Still
-    queued: the socket-decision timing carries the `not-admitted` reason, with the missing
-    ingress test of an unavailable store (`storage-unavailable`); and each re-subscribe of the
-    notification listener is logged and one local run of the database-session recipe read. Unblocked
-    by: nothing; #1018 and #1019 for the socket ingress part. Meets:
-    `packages/shared/services/outbox-queue-reader.ts` and its composition,
-    `al-inbound-runtime-diagnostics.ts`, `ws-queue-box-server-socket-ingress.ts`, the pub/sub bridge
-    and the runbook. Counting writes no row.
+28. **Observability: an exhausted outbox row is counted, and C4's fields (R14, C4). Done: #1116.**
+    R14 ruled on 2026-12-02: "Count and report (Recommended)". Built in #1048: the outbox reader
+    counts and logs each exhausted outbox row by type, the admin read reports it, and the runbook
+    has the line; and of C4, a relayed forward that later ends refused is reported,
+    `admission-outcome` carries `fromPeerId`, and a retained control's replay records its verdict.
+    Built in #1057 by the ruling of 2026-12-04, "Build it with no new stored row (Recommended)": a
+    browser lane states `expired` to the handle and the `held-send-expired` outbound diagnostic at
+    the deadline of a send it released held, from memory; no row, column or write is added. Two more
+    rulings of 2026-12-04 shape it: "Should the WS server's lane also state a held send's
+    deadline?", answered "Browser lanes only (Recommended)"; and "should the ALM smoke cell
+    `deadline-expiry` wait for the new `held-send-expired` diagnostic over `rtc`?", answered "Add
+    the wait (Recommended)". Built in #1116, as built: a business message's
+    `business-socket-decision` record carries `notAdmittedReason`, the reason `admission-outcome`
+    states, required and `undefined` for every other outcome (an ACK never ends `not-admitted` at
+    socket ingress, so its record has none); an ingress test sends a receipted room message to a
+    store that throws `ALStorageUnavailableError` and reads `not-admitted`, `storage-unavailable`
+    recorded and no frame sent (it passed on main but for the field; no server store raises that
+    error, so the PostgreSQL store's failure stays `Callback onMessage failed:`); and the PostgreSQL
+    QueueBox bridge logs `PostgreSQL QueueBox notification listener subscribed again`, with the
+    channel and the count of subscriptions, for each `LISTEN` after the first, and the live WS
+    notice and AppInbox completion notice listeners log `PostgreSQL live WS notice listener
+    subscribed again` and `PostgreSQL AppInbox completion notice listener subscribed again` the same
+    way. One local cluster run's database-session recipe logged the first with `subscriptions: 2`
+    before the recipient's ACK of the second broadcast. Unblocked by: nothing; #1018 and #1019 for
+    the socket ingress part. Meets: `packages/shared/services/outbox-queue-reader.ts` and its
+    composition, `al-inbound-runtime-diagnostics.ts`, `ws-queue-box-server-socket-ingress.ts`, the
+    pub/sub bridge and the runbook. Counting writes no row.
 29. **A latest-wins ordered track stalls on a sequence superseded before it was sent (R7).** Red
     first, then one of the backlog's two options. The receiver-side rule, a `superseded` repair
     answer read as an omission, also covers a server-originated latest-wins send that the server's
@@ -3603,7 +3630,12 @@ and added one row to the matrix.
     (Recommended)". The 13 tests the backlog lists are restated to production shapes, then the
     decoder refuses a gap NACK with no range; no producer emits one. It changes D692's call on this
     point. Unblocked by: #1003. Meets: the 13 test files and the control decode in
-    `packages/shared/al-contracts/`.
+    `packages/shared/al-contracts/`. Built (#1117). As
+    built: the probe of the refusal found more tests on the shape than the 13 (control admission,
+    inbound authorization, fence contention, parked control gaps, terminal NACK receipt end, the two
+    volatile budgets, the inbound relay's gap admission and the repair hint), each restated or, where
+    the shape was its only subject, deleted; the decoder refuses it as malformed under the same type
+    ids, with no compatibility read.
 32. **RTC routing: the cap and a stale planned layout.** Ruled on 2026-12-02 with D645 and D646:
     "Confirm, fix the two (Recommended)". An incoming accepted offer at a full cap closes
     replaced-layout edges oldest first, as an outgoing one does; and one predicate, "the planned
@@ -5673,6 +5705,7 @@ leaves A3's list; the roadmap's rows are not rewritten, by the maintainer's note
   registered". Answer: "Replace by construction (Recommended)". That option read: "D403's call is
   changed: the publisher is constructed before the cluster publication, as D649 did for the
   connection service. It joins the small-fixes queue item, after #1002 and #1003." (queue item 26).
+  Built in #1118.
 
 ### Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed
 

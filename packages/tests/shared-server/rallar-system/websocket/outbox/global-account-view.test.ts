@@ -15,7 +15,11 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import { TestWebSocket } from '../../../../shared/websocket/test-web-socket.ts';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
@@ -66,18 +70,24 @@ it.each(['prepared', 'cluster-local', 'cluster-remote'] as const)(
     async (path) => {
         const fixture = await createPublication();
         const stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
-        const publisher = createNode(fixture.reader, stores);
-        const receiver = path === 'cluster-remote' ? createNode(fixture.reader, stores) : publisher;
+        const bridge = new RecordingBridge();
+        const remoteBridge = new RecordingBridge();
+        const publisherCluster = path === 'prepared'
+            ? undefined
+            : createQueueBoxPubSubOutboxPublisher({ bridge, channel: 'views', publisherId: 'publisher' });
+        const receiverCluster = path === 'cluster-remote'
+            ? createQueueBoxPubSubOutboxPublisher({ bridge: remoteBridge, channel: 'views', publisherId: 'receiver' })
+            : undefined;
+        const publisher = createNode(fixture.reader, stores, publisherCluster);
+        const receiver = path === 'cluster-remote' ? createNode(fixture.reader, stores, receiverCluster) : publisher;
         for (const id of ['ar', 'relic', 'bob', 'expired', 'anonymous']) {
             connect(receiver, id);
         }
-        const bridge = new RecordingBridge();
-        const remoteBridge = new RecordingBridge();
-        if (path !== 'prepared') {
-            await installQueueBoxPubSubBridge({ wsQBoxServerService: publisher.service, bridge, channel: 'views', publisherId: 'publisher' });
+        if (publisherCluster !== undefined) {
+            await installQueueBoxPubSubBridge({ publisher: publisherCluster, wsQBoxServerService: publisher.service });
         }
-        if (path === 'cluster-remote') {
-            await installQueueBoxPubSubBridge({ wsQBoxServerService: receiver.service, bridge: remoteBridge, channel: 'views', publisherId: 'receiver' });
+        if (receiverCluster !== undefined) {
+            await installQueueBoxPubSubBridge({ publisher: receiverCluster, wsQBoxServerService: receiver.service });
         }
         await stores.workQueue.enqueue(fixture.entry);
         await publisher.engine.runOnce();
@@ -104,7 +114,10 @@ it.each(['prepared', 'cluster-local', 'cluster-remote'] as const)(
 it.each(['prepared', 'cluster'] as const)('denies a replacement generation during %s native encoding', async (path) => {
     const fixture = await createPublication();
     const stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage });
-    const node = createNode(fixture.reader, stores);
+    const cluster = path === 'cluster'
+        ? createQueueBoxPubSubOutboxPublisher({ bridge: new RecordingBridge(), channel: 'views', publisherId: 'publisher' })
+        : undefined;
+    const node = createNode(fixture.reader, stores, cluster);
     const first = connect(node, 'ar');
     const encode = node.socket.encode.bind(node.socket);
     let replacement: TestWebSocket | undefined;
@@ -112,8 +125,8 @@ it.each(['prepared', 'cluster'] as const)('denies a replacement generation durin
         replacement = connect(node, 'ar');
         return encode(message);
     });
-    if (path === 'cluster') {
-        await installQueueBoxPubSubBridge({ wsQBoxServerService: node.service, bridge: new RecordingBridge(), channel: 'views', publisherId: 'publisher' });
+    if (cluster !== undefined) {
+        await installQueueBoxPubSubBridge({ publisher: cluster, wsQBoxServerService: node.service });
     }
     await stores.workQueue.enqueue(fixture.entry);
     await node.engine.runOnce();
@@ -274,13 +287,15 @@ async function createPublication(): Promise<AccountPublicationFixture> {
 
 function createNode(
     reader: WsOutboxProvenanceReader,
-    stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage })
+    stores = createDefaultInMemoryALOutboundRuntimeStores({ decodePrepared: decodeWsQueueBoxServerPreparedMessage }),
+    cluster: QueueBoxPubSubOutboxPublisher | undefined = undefined
 ): AccountNodeFixture {
     const socket = new JsonWebSocketServer();
     const engine = new InboxOutboxEngine();
     const proofs = new Map<string, WsServerInboundConnectionScopeProof>();
     const natives = new Map<string, TestWebSocket>();
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: cluster?.publish,
         name: 'server',
         socket,
         inboundVolatileStores: undefined,

@@ -15,6 +15,7 @@ import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
 import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import type { WsQueueBoxServerReceiptObserver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { SimulatedWebSocket } from '../native-websocket-fixture.ts';
@@ -38,6 +39,8 @@ export interface ServerIngressFixtureOptions {
     readonly readAuthenticatedConnectionScope?: WsQueueBoxServerService.Input['readAuthenticatedConnectionScope'];
     /** The figures its capacity gates judge by; the ruled defaults when absent. */
     readonly capacityLimits?: WsQueueBoxServerCapacityLimits;
+    /** Records each socket decision and receipt fact the server reports; none is observed when absent. */
+    readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
 }
 
 export async function createServerIngressFixture(
@@ -86,7 +89,8 @@ export async function createServerIngressFixture(
         parkLosses,
         capacityCounts: options.capacityLimits === undefined
             ? undefined
-            : new WsQueueBoxServerCapacityCounts(options.capacityLimits)
+            : new WsQueueBoxServerCapacityCounts(options.capacityLimits),
+        receiptObserver: options.receiptObserver
     };
     const service = createDefaultWsQueueBoxServerService(input);
     const delivered: ALMessage[] = [];

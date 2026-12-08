@@ -126,6 +126,10 @@ export type WsQueueBoxServerReceiptObservation =
         readonly scopeDisposition: WsQueueBoxServerReceiptSocketFacts['scopeDisposition'];
         readonly outcome: 'rejected' | Exclude<ALInboundMessageRuntime.Acceptance['kind'], 'control'>;
         readonly rejectionCode: ALMessageRejection['code'] | undefined;
+        /**
+         * The `not-admitted` answer's reason, as `admission-outcome` states it; `undefined` for every other outcome.
+         */
+        readonly notAdmittedReason: string | undefined;
     })
     | (WsQueueBoxServerReceiptAckFacts & WsQueueBoxServerReceiptSocketFacts & {
         readonly kind: 'socket-decision';

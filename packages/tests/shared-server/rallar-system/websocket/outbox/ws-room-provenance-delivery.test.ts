@@ -8,7 +8,11 @@ import {
     vi
 } from 'vitest';
 
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import {
     computeWsOutboxProvenanceDigest,
@@ -29,9 +33,13 @@ import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type {
     WsCapturedRecipientEligibilityFilter,
+    WsCapturedRecipientEligibilityFilters,
     WsOutboxDeliveryOutcome
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
-import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import {
+    createDefaultWsQueueBoxServerService,
+    type WsQueueBoxServerService
+} from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { attachTestWebSocket } from '../../../../shared/websocket/attach-test-web-socket.ts';
@@ -40,21 +48,15 @@ import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/
 
 const SCOPE = { applicationId: 'app', workspaceId: 'workspace' };
 const ROOM = { ...SCOPE, groupId: 'room' };
+const PASS_THROUGH_FILTERS: Pick<WsCapturedRecipientEligibilityFilters, 'local' | 'socket'> = {
+    local: async (input) => input.candidateSessionIds,
+    socket: async (input) => input.candidateSessionIds
+};
 
 describe('verified direct room row delivery', () => {
     it('keeps direct row exclusions at the cluster socket boundary', async () => {
-        const fixture = new RoomFixture();
         const bridge = new RecordingBridge();
-        await installQueueBoxPubSubBridge({
-            wsQBoxServerService: fixture.service,
-            bridge,
-            channel: 'events',
-            publisherId: 'local',
-            capturedRecipientEligibilityFilters: {
-                local: async (input) => input.candidateSessionIds,
-                socket: async (input) => input.candidateSessionIds
-            }
-        });
+        const fixture = await createBridgedRoomFixture(bridge, PASS_THROUGH_FILTERS);
         await fixture.publish(['session', 'late'], 'excluded');
         await fixture.engine.runOnce();
         await expect.poll(() => bridge.published.length).toBe(1);
@@ -103,18 +105,8 @@ describe('verified direct room row delivery', () => {
         }]);
     });
     it('publishes the winning canonical row when its admission races the verified direct dequeue', async () => {
-        const fixture = new RoomFixture();
         const bridge = new RecordingBridge();
-        await installQueueBoxPubSubBridge({
-            wsQBoxServerService: fixture.service,
-            bridge,
-            channel: 'events',
-            publisherId: 'local',
-            capturedRecipientEligibilityFilters: {
-                local: async (input) => input.candidateSessionIds,
-                socket: async (input) => input.candidateSessionIds
-            }
-        });
+        const fixture = await createBridgedRoomFixture(bridge, PASS_THROUGH_FILTERS);
         const winnerEngine = new InboxOutboxEngine();
         const winnerService = createDefaultWsQueueBoxServerService({
             inboundVolatileStores: undefined,
@@ -156,18 +148,8 @@ describe('verified direct room row delivery', () => {
         expect(fixture.native.get('late')!.sent).toEqual([]);
     });
     it('keeps canonical room bridge delivery peer-based with the same captured IDs', async () => {
-        const fixture = new RoomFixture();
         const bridge = new RecordingBridge();
-        await installQueueBoxPubSubBridge({
-            wsQBoxServerService: fixture.service,
-            bridge,
-            channel: 'events',
-            publisherId: 'local',
-            capturedRecipientEligibilityFilters: {
-                local: async (input) => input.candidateSessionIds,
-                socket: async (input) => input.candidateSessionIds
-            }
-        });
+        const fixture = await createBridgedRoomFixture(bridge, PASS_THROUGH_FILTERS);
         const message = newALBroadcastMessage({
             createdAtEpochMs: Date.now(),
             senderId: 'server',
@@ -269,18 +251,8 @@ describe('verified direct room row delivery', () => {
     });
 
     it('decodes a dequeued room row once from its claim to its bridge publication and socket send', async () => {
-        const fixture = new RoomFixture();
         const bridge = new RecordingBridge();
-        await installQueueBoxPubSubBridge({
-            wsQBoxServerService: fixture.service,
-            bridge,
-            channel: 'events',
-            publisherId: 'local',
-            capturedRecipientEligibilityFilters: {
-                local: async (input) => input.candidateSessionIds,
-                socket: async (input) => input.candidateSessionIds
-            }
-        });
+        const fixture = await createBridgedRoomFixture(bridge, PASS_THROUGH_FILTERS);
         const { message, entry } = await fixture.publish(['session']);
         const decodes = countMessageDecodes(message);
 
@@ -294,20 +266,13 @@ describe('verified direct room row delivery', () => {
     });
 
     it.each(['local', 'remote'] as const)('carries frozen room sessions and scope through the %s bridge send', async (placement) => {
-        const fixture = new RoomFixture();
         const bridge = new RecordingBridge();
         const captured: { audience: readonly string[]; scope: StateScope | undefined; }[] = [];
         const recheck: WsCapturedRecipientEligibilityFilter = async (input) => {
             captured.push({ audience: input.candidateSessionIds, scope: input.recipientScope });
             return input.candidateSessionIds;
         };
-        await installQueueBoxPubSubBridge({
-            wsQBoxServerService: fixture.service,
-            bridge,
-            channel: 'events',
-            publisherId: 'local',
-            capturedRecipientEligibilityFilters: { local: recheck, socket: recheck }
-        });
+        const fixture = await createBridgedRoomFixture(bridge, { local: recheck, socket: recheck });
         if (placement === 'remote') {
             fixture.socket.connections.clear();
         }
@@ -328,6 +293,17 @@ describe('verified direct room row delivery', () => {
     });
 });
 
+/** A room fixture whose service publishes through, and subscribes to, the given bridge. */
+async function createBridgedRoomFixture(
+    bridge: QueueBoxPubSubBridge,
+    capturedRecipientEligibilityFilters: Pick<WsCapturedRecipientEligibilityFilters, 'local' | 'socket'>
+): Promise<RoomFixture> {
+    const publisher = createQueueBoxPubSubOutboxPublisher({ bridge, channel: 'events', publisherId: 'local', capturedRecipientEligibilityFilters });
+    const fixture = new RoomFixture(publisher);
+    await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: fixture.service });
+    return fixture;
+}
+
 namespace RoomFixture {
     export interface Publication {
         readonly message: ALMessage;
@@ -344,10 +320,13 @@ class RoomFixture {
     readonly reader = new WsOutboxProvenanceReader({ repository: this.repository, nowMs: Date.now, readPrincipalSessionIds: async () => [] });
     readonly outcomes: WsOutboxDeliveryOutcome[] = [];
     readonly retiredCompletions: Promise<PromiseSettledResult<void>[]>[] = [];
+    readonly publisher: QueueBoxPubSubOutboxPublisher | undefined;
     engine = new InboxOutboxEngine();
-    service = this.createService();
+    service: WsQueueBoxServerService;
 
-    constructor() {
+    constructor(publisher: QueueBoxPubSubOutboxPublisher | undefined = undefined) {
+        this.publisher = publisher;
+        this.service = this.createService();
         for (const id of ['session', 'peer-socket', 'late']) {
             this.addSocket(id);
         }
@@ -369,8 +348,9 @@ class RoomFixture {
         attachTestWebSocket(this.socket, new ConnectionContext({ id, socket: native }));
     }
 
-    createService() {
+    createService(): WsQueueBoxServerService {
         return createDefaultWsQueueBoxServerService({
+            clusterPublisher: this.publisher?.publish,
             inboundVolatileStores: undefined,
             name: 'server',
             socket: this.socket,

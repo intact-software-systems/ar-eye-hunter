@@ -458,7 +458,15 @@ On the server:
   decision, ACK refusal, count, receipt outbox, receipt work, transport and publication result
   ([`create-api-v1-ws-receipt-observer.ts`](../apps/api-v1/src/composition/create-api-v1-ws-receipt-observer.ts),
   [Private receipt evidence](../packages/shared/services/ws-queue-box-server/README.md#private-receipt-evidence)).
-  `0` or `false` turns all of it off. Missing records do not prove missing ACKs.
+  `0` or `false` turns all of it off. Missing records do not prove missing ACKs. A
+  `business-socket-decision` record whose `outcome` is `not-admitted` says why in
+  `notAdmittedReason`, the reason the inbound `admission-outcome` states: `expired`,
+  `unauthorized`, `pending admission has terminated`, the inbound plan's drop reason, or
+  `storage-unavailable` for a store that states its failures so. The server sends the sender no
+  frame for it: a receipted send with retries is offered again by its first-hop wait and ends
+  `receipt-exhausted` if no copy is admitted; a send with `ack: 'none'` or retry `none` is lost.
+  The PostgreSQL inbound store states no `storage-unavailable`: a write it fails throws, and the
+  instance logs `Callback onMessage failed:` with the error instead of recording a decision.
 - **`RALLAR_APP_INBOX_PHASE_TIMING`**: phase timing in AppInbox processing
   ([environment variables](environment-variables.md)).
 - Always on, with no switch: the receipt losses, the park losses, the receipt diagnostics of the
@@ -473,6 +481,21 @@ On the server:
   `postgres` publishes live notices and counts them, and a room publication sent on the outbox is
   never counted. It is non-zero in normal use, as a member alone in a room sends to nobody else, so
   it explains a missing delivery after the fact and is no alarm.
+- Always on, on a server with `database.pubSub` `postgres`: one line each time one of its three
+  notification listeners makes its `LISTEN` again after a lost database session, with
+  `{ channel, subscriptions }`
+  ([`create-postgres-resubscription-log.ts`](../apps/api-v1/src/db/create-postgres-resubscription-log.ts)):
+  `PostgreSQL QueueBox notification listener subscribed again` (channel `ws-channel`),
+  `PostgreSQL live WS notice listener subscribed again` (channel `ws-live-notice`) and
+  `PostgreSQL AppInbox completion notice listener subscribed again` (channel
+  `app-inbox-completion`). None logs its first `LISTEN`, at start; the QueueBox listener's is the
+  `listener-subscribe` timing record (`RALLAR_TIMING_LOGS`). Each `LISTEN` of the QueueBox and live
+  WS notice listeners sends the instance's signed-in sessions a view resync
+  ([`write-view-resync.ts`](../packages/shared-server/rallar-system/websocket/write-view-resync.ts)),
+  so they read again what the notifications lost with the session would have told them. Three
+  lines, one per listener, after a database restart or failover are expected; lines that keep
+  coming mean the instance keeps losing its database sessions: check the database's availability
+  and its connection limits.
 - The middleware accepts an inbound diagnostics sink (`wsInboundDiagnostics` in
   [`rallar-middleware-construction.ts`](../packages/shared-server/rallar-system/middleware/rallar-middleware-construction.ts)),
   but api-v1 wires none, and no setting turns it on.
