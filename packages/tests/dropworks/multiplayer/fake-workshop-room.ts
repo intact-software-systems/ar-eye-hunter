@@ -1,0 +1,256 @@
+import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
+import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
+import {
+    decodeRoomDirectorSuccessionCommand,
+    readRoomDirectorSuccession
+} from '@shared/api/room-directors/room-director-succession-record.ts';
+import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
+
+import type { WorkshopConnection } from '../../../../apps/dropworks/src/multiplayer/workshop-connection.ts';
+import { decodeWorkshopDraft } from '../../../../apps/dropworks/src/multiplayer/workshop-draft.ts';
+import type { WorkshopDrawing } from '../../../../apps/dropworks/src/multiplayer/workshop-drawing.ts';
+import {
+    decodeWorkshopPacket,
+    WORKSHOP_PROTOCOL
+} from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
+import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
+import type { WorkshopTransport } from '../../../../apps/dropworks/src/multiplayer/workshop-transport.ts';
+import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
+import { createManualTimers } from '../../shared/resilience/manual-timers.ts';
+
+export namespace FakeWorkshopRoom {
+    /** One control packet a seat sent, as the room's WebSocket topic carried it. */
+    export interface Sent {
+        readonly from: string;
+        readonly packet: WorkshopPacket.Control;
+        readonly recipients: readonly string[] | undefined;
+    }
+
+    /** Whether the wire delivers a packet; a false answer loses it. */
+    export type Delivery = (sent: Sent, to: string) => boolean;
+}
+
+/** Every seat holds its presence lease through the test. */
+const LEASE_END_MS = 1_000_000_000;
+
+/**
+ * One workshop room shared by every seat a test opens: its roster, its director metadata judged by the server rule,
+ * its saved drawing with the server's revision check, and a WebSocket topic that decodes what it carries as a
+ * receiving build would.
+ */
+export class FakeWorkshopRoom {
+    readonly roomRef: GroupRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
+    readonly sent: FakeWorkshopRoom.Sent[] = [];
+    delivers: FakeWorkshopRoom.Delivery = () => true;
+    nowMs = 1_000;
+    private room: GroupSnapshot;
+    private directorRevision = 0;
+    private readonly receivers = new Map<string, WorkshopTransport.Receiver>();
+    private readonly directorWatchers = new Set<(observation: RoomDirectorOperations.Observation) => void>();
+
+    /** The first session owns the room; principal and session ids are the same. */
+    constructor(sessionIds: readonly string[]) {
+        const room = createGroupSnapshotFixture({ ...this.roomRef, sessionIds });
+        this.room = {
+            ...room,
+            activeSessions: room.activeSessions.map((session) => ({ ...session, expiresAtEpochMs: LEASE_END_MS }))
+        };
+    }
+
+    snapshot(): GroupSnapshot {
+        return this.room;
+    }
+
+    /** A seat's connection over this room, with no draft kept and a heartbeat the test runs by hand. */
+    connect(sessionId: string, initialBoard: string): FakeWorkshopSeat {
+        return new FakeWorkshopSeat({
+            sessionId,
+            initialBoard,
+            room: this,
+            rooms: this.createRooms(sessionId),
+            transport: this.createTransport(sessionId)
+        });
+    }
+
+    /** Delivers a value another build sent, decoded as this build decodes it. */
+    deliverRaw(from: string, to: string, value: object): void {
+        this.receivers.get(to)?.({ packet: decodeWorkshopPacket(value), senderId: from });
+    }
+
+    private createRooms(sessionId: string): WorkshopConnection.Rooms {
+        const seat = { principalId: sessionId, sessionId };
+        return {
+            update: async (save) => this.saveCheckpoint(save),
+            readDirector: async () => this.readView(),
+            watchDirector: (_room, listener) => this.watchDirector(listener),
+            changeDirector: async (_room, command) => this.changeDirector(seat, command),
+            onChange: () => () => {},
+            join: async () => this.room
+        };
+    }
+
+    private createTransport(own: string): WorkshopConnection.Dependencies['transport'] {
+        return {
+            listen: (receiver) => {
+                this.receivers.set(own, receiver);
+                return () => this.receivers.delete(own);
+            },
+            sendControl: (packet, recipients) => this.carry({ from: own, packet, recipients }),
+            sendLive: async () => {}
+        };
+    }
+
+    private carry(sent: FakeWorkshopRoom.Sent): void {
+        this.sent.push(sent);
+        for (const to of [...this.receivers.keys()]) {
+            const addressed = sent.recipients?.includes(to) ?? true;
+            if (to !== sent.from && addressed && this.delivers(sent, to)) {
+                this.deliverRaw(sent.from, to, { ...sent.packet, protocol: WORKSHOP_PROTOCOL });
+            }
+        }
+    }
+
+    /** The server's optimistic revision check, then the save. */
+    private saveCheckpoint(save: WorkshopDrawing.CheckpointSave): GroupSnapshot {
+        const { expectedRevision, value } = save.roomCheckpoint;
+        if (expectedRevision !== (this.room.group.checkpoint?.revision ?? 0)) {
+            throw new Error('The checkpoint revision moved on.');
+        }
+        this.room = { ...this.room, group: { ...this.room.group, checkpoint: { revision: expectedRevision + 1, value } } };
+        return this.room;
+    }
+
+    private watchDirector(listener: (observation: RoomDirectorOperations.Observation) => void): () => void {
+        this.directorWatchers.add(listener);
+        return () => this.directorWatchers.delete(listener);
+    }
+
+    private changeDirector(
+        seat: { principalId: string; sessionId: string; },
+        command: RoomDirectorSuccession.Command
+    ): RoomDirectorOperations.View {
+        const decision = changeRoomDirectorSuccession({
+            snapshot: this.room,
+            actor: seat,
+            command: decodeRoomDirectorSuccessionCommand(command),
+            nowEpochMs: this.nowMs
+        });
+        if ('rejectionCode' in decision) {
+            throw new Error(decision.message);
+        }
+        this.room = { ...this.room, group: { ...this.room.group, metadata: decision.metadata } };
+        this.directorRevision++;
+        const view = this.readView();
+        for (const watcher of this.directorWatchers) {
+            watcher({ status: 'current', value: view });
+        }
+        return view;
+    }
+
+    private readView(): RoomDirectorOperations.View {
+        const metadata = this.room.group.metadata;
+        return {
+            revision: this.directorRevision,
+            appointment: readRallarGroupDirectorAppointment(metadata) ?? null,
+            succession: readRoomDirectorSuccession(metadata)
+        };
+    }
+}
+
+interface FakeWorkshopSeatInput {
+    readonly sessionId: string;
+    readonly initialBoard: string;
+    readonly room: FakeWorkshopRoom;
+    readonly rooms: WorkshopConnection.Rooms;
+    readonly transport: WorkshopConnection.Dependencies['transport'];
+}
+
+type StatusListener = Parameters<WorkshopConnection.Socket['onStatus']>[0];
+type LifecycleListener = Parameters<WorkshopConnection.Socket['onLifecycle']>[0];
+
+/** One seat's socket, clock and session in the room; the test closes the socket or fails a session read. */
+export class FakeWorkshopSeat {
+    readonly dependencies: WorkshopConnection.Dependencies;
+    readonly timers = createManualTimers(0);
+    connects = 0;
+    failRefresh = false;
+    private open = true;
+    private readonly statusListeners = new Set<StatusListener>();
+    private readonly lifecycleListeners = new Set<LifecycleListener>();
+
+    constructor(input: FakeWorkshopSeatInput) {
+        const { sessionId, initialBoard, room, rooms, transport } = input;
+        this.dependencies = {
+            session: { roomRef: room.roomRef, snapshot: () => room.snapshot(), refresh: async () => this.refresh() },
+            own: sessionId,
+            principalId: sessionId,
+            rallar: {
+                rooms,
+                ws: this.createSocket(),
+                compareDeadline: (deadlineMs) => room.nowMs >= deadlineMs ? 'at-or-after' : 'before',
+                connect: async () => {
+                    this.connects++;
+                },
+                disconnect: async () => {}
+            },
+            transport,
+            drafts: createEmptyDrafts(),
+            timers: this.timers,
+            isOnline: () => true,
+            initialBoard,
+            initialInk: [{ style: 'chalk', packed: [300, 400] }]
+        };
+    }
+
+    closeSocket(): void {
+        this.open = false;
+        for (const listener of this.statusListeners) {
+            listener({ isOpen: false });
+        }
+    }
+
+    /** The server clock retires the connection, as it does when a session's lease ends. */
+    endByServerClock(): void {
+        for (const listener of this.lifecycleListeners) {
+            listener({ kind: 'disconnected', reason: 'server-clock-ended:lease' });
+        }
+    }
+
+    private refresh(): void {
+        if (this.failRefresh) {
+            throw new Error('Connection lost after presence admission');
+        }
+    }
+
+    private createSocket(): WorkshopConnection.Socket {
+        return {
+            status: () => ({ isOpen: this.open }),
+            onStatus: (listener) => {
+                this.statusListeners.add(listener);
+                return () => this.statusListeners.delete(listener);
+            },
+            onLifecycle: (listener) => {
+                this.lifecycleListeners.add(listener);
+                return () => this.lifecycleListeners.delete(listener);
+            }
+        };
+    }
+}
+
+function createEmptyDrafts(): WorkshopConnection.Dependencies['drafts'] {
+    return {
+        readPending: () => undefined,
+        writePending: async (event) => decodeWorkshopDraft(event),
+        clearPending: async () => {},
+        close: async () => {}
+    };
+}
+
+/** Lets every queued workshop operation and every packet it sends run to rest. */
+export async function settleWorkshop(): Promise<void> {
+    for (let turn = 0; turn < 20; turn++) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+}

@@ -6,7 +6,9 @@ import {
 
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
-import type { DrawingState } from '../../../../apps/dropworks/src/drawing/drawing-model.ts';
+import { decodeDrawingEvent } from '../../../../apps/dropworks/src/drawing/drawing-event.ts';
+import { applyDrawingEvent, createEmptyDrawing } from '../../../../apps/dropworks/src/drawing/drawing-model.ts';
+import type { DrawingSeat, DrawingState } from '../../../../apps/dropworks/src/drawing/drawing-model.ts';
 import {
     decodeWorkshopAttemptCommand,
     WorkshopRound
@@ -91,5 +93,36 @@ describe('Dropworks workshop round attempts', () => {
         expect(round.computeNextAttempt('host', toAttemptCommand(command), drawing).left).toBe('drawing-not-frozen');
         const frozen = { ...drawing, frozen: true };
         expect(round.computeNextAttempt('host', toAttemptCommand(command), frozen).right).toEqual({ board: 'train', epoch: 2, seed: drawing.strokes });
+    });
+});
+
+/** Applies one event the drawing must accept. */
+function applyAccepted(state: DrawingState, event: ApiJsonObject, seat: DrawingSeat): DrawingState {
+    const refuse = (rejection: string): never => {
+        throw new Error('Expected the drawing to accept ' + String(event.kind) + ', got ' + rejection);
+    };
+    return decodeDrawingEvent(event).fold(
+        refuse,
+        (decoded) => applyDrawingEvent(state, decoded, seat).fold(refuse, (next) => next)
+    );
+}
+
+describe('Dropworks workshop round restore', () => {
+    it('lets a new director restore the board, the frozen run and the committed result from the drawing', () => {
+        const host: DrawingSeat = { principalId: 'first', sessionId: 'h' };
+        const seed = [{ owner: 'artist', strokeId: 'ramp', style: 'chalk', packed: [30, 40] }];
+        const opened = applyAccepted(createEmptyDrawing(), { kind: 'activate', attempt: 3, board: 'pottery', seed }, host);
+        const round = new WorkshopRound('drawbridge', 'replacement');
+        round.restore(opened);
+        expect(round.state).toMatchObject({ board: 'pottery', epoch: 3, mode: 'drawing', ready: [] });
+        const frozen = applyAccepted(opened, { kind: 'freeze', attempt: 3, expectedSequence: 1 }, host);
+        round.restore(frozen);
+        expect(round.state.mode).toBe('running');
+        const motion = { props: {}, ink: [[1, 2, 0, true]] };
+        const result = { kind: 'result', attempt: 3, frozenSequence: 2, result: 'sheltered', motion };
+        const finished = applyAccepted(frozen, result, host);
+        round.restore(finished);
+        expect(round.state).toMatchObject({ mode: 'finished', result: 'sheltered' });
+        expect(finished).toMatchObject({ motion, strokes: seed });
     });
 });

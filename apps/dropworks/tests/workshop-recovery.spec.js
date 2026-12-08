@@ -363,8 +363,9 @@ workshopTest(
     }
 );
 
-// B2: the host admits one reservation per principal, so a stroke begun while an unconfirmed stroke is resent is refused.
-workshopTest.fail(
+// B2: a stroke begun while an unconfirmed stroke is resent queues behind the resend, as the host admits one
+// reservation per principal.
+workshopTest(
     'an artist draws again while its unconfirmed stroke is resent to the successor',
     async ({ baseURL, player }) => {
         test.setTimeout(90000);

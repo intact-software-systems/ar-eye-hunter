@@ -56,6 +56,11 @@ export const DRAWING_CHECKPOINT_MESSAGES: Readonly<Record<DrawingCheckpointRejec
     'invalid-stroke': 'Invalid checkpoint stroke.'
 };
 
+/** Tells a stored drawing this build cannot restore apart from a rule or event rejection of the same write. */
+export function isDrawingCheckpointRejection(rejection: string): rejection is DrawingCheckpointRejection {
+    return Object.hasOwn(DRAWING_CHECKPOINT_MESSAGES, rejection);
+}
+
 // Each board coordinate is an unsigned short. Big-endian bytes give every
 // browser the same compact seed without placing oversized arrays in room metadata.
 const COORDINATE_BYTES = 2;

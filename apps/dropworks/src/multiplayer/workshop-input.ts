@@ -1,27 +1,32 @@
+import type { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { MAX_SHAPES } from '../drawing/ink.ts';
 import type { DrawingInk } from '../drawing/ink.ts';
 
 export namespace WorkshopInput {
-    export type ActionKind = 'undo' | 'ready' | 'edit' | 'board';
+    /** `resend` delivers the edit a draft kept; like an undo, a new stroke may queue behind it. */
+    export type ActionKind = 'undo' | 'resend' | 'ready' | 'edit' | 'board';
 
     /** The seat's one pending edit. */
     export interface Action {
         readonly kind: ActionKind | 'stroke';
     }
 
-    /** A captured pointer; `granted` settles true once its reservation is held, false when it never needed one. */
+    /** A captured pointer; `granted` settles true once its reservation is held, false when it needed none or was refused. */
     export interface Stroke extends Action {
         readonly kind: 'stroke';
         readonly strokeId: string;
         readonly granted: Promise<boolean>;
     }
 
+    /** An edit the host did not take; the left is the problem to show the player. */
+    export type Outcome = Either<string, null>;
+
     export interface Dependencies {
-        reserve(strokeId: string): Promise<void>;
+        reserve(strokeId: string): Promise<Outcome>;
         /** Ink is null when the pointer ended without a shape, so only the reservation is released. */
-        settle(strokeId: string, ink: DrawingInk | null): Promise<void>;
+        settle(strokeId: string, ink: DrawingInk | null): Promise<Outcome>;
         changed(): void;
         problem(message: string, strokeId: string | undefined): void;
     }
@@ -40,7 +45,7 @@ interface PendingStroke extends WorkshopInput.Stroke {
 }
 
 // Capture pointers immediately, while serializing one seat's reservations and
-// edits. A queued stroke can follow an undo, but Ready waits for every edit.
+// edits. A queued stroke can follow an undo or a resent draft, but Ready waits for every edit.
 export class WorkshopInput {
     private readonly dependencies: WorkshopInput.Dependencies;
     private readonly strokes = new Map<string, PendingStroke>();
@@ -73,7 +78,7 @@ export class WorkshopInput {
 
     beginStroke(): WorkshopInput.Stroke | undefined {
         const previous = this.current;
-        if (previous && previous.kind !== 'stroke' && previous.kind !== 'undo') {
+        if (previous && !isStrokeOrdered(previous.kind)) {
             return undefined;
         }
         if (this.strokes.size >= MAX_SHAPES) {
@@ -97,20 +102,24 @@ export class WorkshopInput {
             ? previous.completion.promise.then(() => this.reserveStroke(stroke))
             : this.reserveStroke(stroke);
         reservation.then(grant.resolve, grant.reject);
-        grant.promise.catch((error: unknown) => this.failStroke(stroke, error));
+        grant.promise.catch((error: unknown) => this.failStroke(stroke, toError(error).message));
         return stroke;
     }
 
-    async endStroke(ink: DrawingInk | null, stroke: WorkshopInput.Stroke): Promise<void> {
-        const pending = this.strokes.get(stroke.strokeId);
-        if (pending !== stroke || pending.ending !== 'open') {
+    /** Ends the pointer of a begun stroke; ink is null when the pointer ended without a shape. */
+    async endStroke(ink: DrawingInk | null, strokeId: string): Promise<void> {
+        const pending = this.strokes.get(strokeId);
+        if (pending === undefined || pending.ending !== 'open') {
             return;
         }
         pending.ending = ink === null ? 'cancelled' : 'ended';
         try {
             const granted = await pending.granted;
-            if (granted && this.isTracked(pending)) {
-                await this.dependencies.settle(pending.strokeId, ink);
+            const settled = granted && this.isTracked(pending)
+                ? await this.dependencies.settle(pending.strokeId, ink)
+                : undefined;
+            if (settled?.left !== undefined && this.isTracked(pending)) {
+                this.dependencies.problem(settled.left, pending.strokeId);
             }
         }
         catch (error) {
@@ -125,7 +134,7 @@ export class WorkshopInput {
         }
     }
 
-    async act(kind: WorkshopInput.ActionKind, perform: () => Promise<void>): Promise<void> {
+    async act(kind: WorkshopInput.ActionKind, perform: () => Promise<WorkshopInput.Outcome>): Promise<void> {
         if (this.current) {
             return;
         }
@@ -133,7 +142,10 @@ export class WorkshopInput {
         this.current = action;
         this.dependencies.changed();
         try {
-            await perform();
+            const performed = await perform();
+            if (performed.left !== undefined) {
+                this.dependencies.problem(performed.left, undefined);
+            }
         }
         catch (error) {
             this.dependencies.problem(toError(error).message, undefined);
@@ -151,16 +163,20 @@ export class WorkshopInput {
         if (!this.isTracked(stroke) || stroke.ending === 'cancelled') {
             return false;
         }
-        await this.dependencies.reserve(stroke.strokeId);
+        const reserved = await this.dependencies.reserve(stroke.strokeId);
+        if (reserved.left !== undefined) {
+            this.failStroke(stroke, reserved.left);
+            return false;
+        }
         return true;
     }
 
-    private failStroke(stroke: PendingStroke, error: unknown): void {
+    private failStroke(stroke: PendingStroke, problem: string): void {
         if (!this.isTracked(stroke)) {
             return;
         }
         this.completeStroke(stroke);
-        this.dependencies.problem(toError(error).message, stroke.strokeId);
+        this.dependencies.problem(problem, stroke.strokeId);
     }
 
     private completeStroke(stroke: PendingStroke): void {
@@ -175,4 +191,9 @@ export class WorkshopInput {
     private isTracked(stroke: PendingStroke): boolean {
         return this.strokes.get(stroke.strokeId) === stroke;
     }
+}
+
+/** The edits a new stroke may queue behind; Ready, a board change and edit-and-retry refuse it. */
+export function isStrokeOrdered(kind: WorkshopInput.Action['kind']): boolean {
+    return kind === 'stroke' || kind === 'undo' || kind === 'resend';
 }

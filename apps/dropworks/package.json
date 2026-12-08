@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --config ../../vitest.config.ts packages/tests/dropworks apps/dropworks/tests",
+    "test": "vitest run --config ../../vitest.config.ts packages/tests/dropworks",
     "test:browser": "playwright test --config playwright.config.js",
     "start:rallar": "node scripts/start-rallar.mjs"
   },

@@ -5,7 +5,6 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import {
     decodeDrawingCheckpoint,
-    DRAWING_CHECKPOINT_MESSAGES,
     toDrawingCheckpoint
 } from '../drawing/drawing-checkpoint.ts';
 import type { DrawingCheckpointRejection } from '../drawing/drawing-checkpoint.ts';
@@ -56,7 +55,8 @@ export namespace WorkshopDrawing {
         readonly signal: AbortSignal;
     }
 
-    export type Rejection = DrawingEventRejection | DrawingRuleRejection;
+    /** A checkpoint rejection means the room holds a drawing this build cannot restore. */
+    export type Rejection = DrawingEventRejection | DrawingRuleRejection | DrawingCheckpointRejection;
 }
 
 /** One stored revision covers the board, confirmed ink and frozen physics input. */
@@ -87,14 +87,10 @@ export class WorkshopDrawing {
         });
     }
 
-    /** A room read is a runtime boundary: a checkpoint this build cannot restore fails it like a lost read. */
-    async refresh(): Promise<DrawingState> {
+    /** Reads the room again; a stored checkpoint this build cannot restore is answered and the drawing kept. */
+    async refresh(): Promise<Either<DrawingCheckpointRejection, DrawingState>> {
         await this.dependencies.session.refresh({ signal: this.dependencies.signal });
-        const restored = this.setCheckpoint(this.dependencies.session.snapshot()?.group.checkpoint);
-        if (restored.left !== undefined) {
-            throw new Error(DRAWING_CHECKPOINT_MESSAGES[restored.left]);
-        }
-        return this.drawing;
+        return this.setCheckpoint(this.dependencies.session.snapshot()?.group.checkpoint);
     }
 
     /** Starts a round on a fresh drawing; the host advances its round only on a right. */
@@ -121,17 +117,21 @@ export class WorkshopDrawing {
     private async writeDrawing(
         next: Either<WorkshopDrawing.Rejection, DrawingState>
     ): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
-        if (next.right !== undefined) {
-            await this.writeCheckpoint(next.right);
+        const drawing = next.right;
+        if (drawing === undefined) {
+            return next;
         }
-        return next;
+        const written = await this.writeCheckpoint(drawing);
+        return written.mapRight(() => drawing);
     }
 
-    private async writeCheckpoint(next: DrawingState): Promise<void> {
+    /** The stored checkpoint after the save, as the reply or a recovering read gives it back. */
+    private async writeCheckpoint(next: DrawingState): Promise<Either<DrawingCheckpointRejection, DrawingState>> {
         const { rooms, session, signal } = this.dependencies;
         const expectedRevision = this.revision;
+        let snapshot: WorkshopDrawing.Room;
         try {
-            const snapshot = await rooms.update({
+            snapshot = await rooms.update({
                 roomRef: session.roomRef,
                 signal,
                 roomCheckpoint: {
@@ -140,17 +140,23 @@ export class WorkshopDrawing {
                     value: toDrawingCheckpoint(next)
                 }
             });
-            const confirmed = this.setCheckpoint(snapshot.group.checkpoint);
-            if (confirmed.left !== undefined) {
-                throw new Error(DRAWING_CHECKPOINT_MESSAGES[confirmed.left]);
-            }
         }
         catch (error) {
-            // Recover a save that committed before its response was lost.
-            await this.refresh();
-            if (this.revision !== expectedRevision + 1 || !jsonEquals(this.drawing, next)) {
-                throw error;
-            }
+            return await this.recoverLostReply(next, expectedRevision, error);
         }
+        return this.setCheckpoint(snapshot.group.checkpoint);
+    }
+
+    /** Recovers a save that committed before its reply was lost; a save that did not commit fails as it did. */
+    private async recoverLostReply(
+        next: DrawingState,
+        expectedRevision: number,
+        error: unknown
+    ): Promise<Either<DrawingCheckpointRejection, DrawingState>> {
+        const read = await this.refresh();
+        if (read.right !== undefined && (this.revision !== expectedRevision + 1 || !jsonEquals(read.right, next))) {
+            throw error;
+        }
+        return read;
     }
 }

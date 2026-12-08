@@ -69,7 +69,8 @@ export class WorkshopDraft {
     }
 }
 
-function decodeWorkshopDraft(value: unknown): Either<DrawingEventRejection, WorkshopDraft.Pending> {
+/** Decodes a kept draft, or a contribution a player sends the host: a finish or an undo. */
+export function decodeWorkshopDraft(value: unknown): Either<DrawingEventRejection, WorkshopDraft.Pending> {
     return decodeDrawingEvent(value).flatMap(
         (rejection) => Either.ofLeft(rejection),
         (event) =>
