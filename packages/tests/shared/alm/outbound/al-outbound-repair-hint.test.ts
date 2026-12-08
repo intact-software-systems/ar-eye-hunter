@@ -86,16 +86,23 @@ describe('the repair hint a gap NACK raises (S4ii-R3)', () => {
             .toBe(toALOutboundEffectId(['repair-hint', 'subject', 'leaf', 'feed:origin:1', '2-2', 1]));
     });
 
-    it('names a request with the next number as another hint, and a rangeless hint by its gap alone', () => {
+    it('names a request with the next number as another hint, and a request for the whole message by its track alone', () => {
         const first = toALOutboundControlRepairHint({ type: 'nack', payload: GAP });
         const renewal = toALOutboundControlRepairHint({ type: 'nack', payload: { ...GAP, gapRequestNumber: 2 } });
-        const rangeless = toALOutboundControlRepairHint({
-            type: 'nack',
-            payload: { ...GAP, fromPeerId: 'leaf', expectedSeq: undefined, missingRanges: undefined }
+        const whole = toALOutboundControlRepairHint({
+            type: 'repair',
+            payload: {
+                msgId: 'subject',
+                fromPeerId: 'leaf',
+                toPeerId: 'origin',
+                reason: 'retransmit',
+                observedAtEpochMs: 1,
+                orderingKey: 'feed:origin:1'
+            }
         });
 
         expect(toALOutboundRepairHintEffectId('subject', renewal)).not.toBe(toALOutboundRepairHintEffectId('subject', first));
-        expect(toALOutboundRepairHintEffectId('subject', rangeless))
+        expect(toALOutboundRepairHintEffectId('subject', whole))
             .toBe(toALOutboundEffectId(['repair-hint', 'subject', 'leaf', 'feed:origin:1', '']));
     });
 

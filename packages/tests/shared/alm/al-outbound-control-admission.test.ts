@@ -294,7 +294,7 @@ describe('outbound control admission identity', () => {
 
     it.each(['nack', 'repair'] as const)('does not let an unrelated peer create %s work for a tracked message', async (type) => {
         const { admissionStore, workQueue, control, state } = createFixture();
-        await seedDirectObligation(admissionStore);
+        await seedOrderedObligation(admissionStore);
         const baseline = [...state.data];
 
         expect((await control.admit(controlMessage(type, 'intruder'), 'peer')).kind).toBe('rejected');
@@ -1405,6 +1405,7 @@ function notYetInSyncNack(): ALMessage {
     );
 }
 
+/** `peerId`'s control about `message`: its delivered ACK, its gap NACK for seq 2 of the ordered seed's track, or a retransmit request. */
 function controlMessage(type: 'ack' | 'nack' | 'repair', peerId: string = 'receiver'): ALMessage {
     const id: ALMessage['id'] = { v: 4, msgId: 'control', senderId: peerId, ts: 1, traceId: 'trace-al-outbound-control-admission' };
     const common = { fromPeerId: peerId, toPeerId: 'sender', observedAtEpochMs: 1 };
@@ -1428,7 +1429,10 @@ function controlMessage(type: 'ack' | 'nack' | 'repair', peerId: string = 'recei
                     ...common,
                     logicalRecipientPeerId: peerId,
                     msgId: 'message',
-                    reason: 'gap'
+                    reason: 'gap',
+                    orderingKey: 'stream:sender:7',
+                    expectedSeq: 2,
+                    missingRanges: [{ from: 2, to: 2 }]
                 })
             );
         case 'repair':

@@ -33,6 +33,7 @@ import {
     newALAckControlMessage,
     newALMulticastMessage,
     newALNackControlMessage,
+    newALRepairControlMessage,
     newALUnicastMessage,
     planALMessageHandling,
     QueueBoxUtilities,
@@ -561,16 +562,15 @@ describe('IndexedDB AL runtime stores', () => {
         ).toBe('committed');
 
         await createTestALOutboundControlAdmission({ ...stores, nowMs: Date.now, carrier: 'ws', recipientAuthentication: { kind: 'carrier' } }).admit(
-            newALNackControlMessage(
-                { v: 4, msgId: 'control-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
-                toTestALNackPayload({
+            newALRepairControlMessage(
+                { v: 4, msgId: 'control-retransmit', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
+                {
                     msgId: msg.id.msgId,
                     fromPeerId: 'peer-1',
-                    logicalRecipientPeerId: 'peer-1',
                     toPeerId: 'self',
-                    reason: 'gap',
+                    reason: 'retransmit',
                     observedAtEpochMs: 1
-                })
+                }
             ),
             'peer'
         );
@@ -584,7 +584,7 @@ describe('IndexedDB AL runtime stores', () => {
         });
         expect(beforeExpiry.sentSnapshot).toBeDefined();
         expect(beforeExpiry.repairAttempt?.attemptsByRequester).toEqual({ 'peer-1': 1 });
-        expect((await admissionStore.readRepairMessage(msg.id.msgId, planner)).nacks).toHaveLength(1);
+        expect(beforeExpiry.repairs).toHaveLength(1);
 
         await vi.advanceTimersByTimeAsync(21);
 
@@ -597,7 +597,7 @@ describe('IndexedDB AL runtime stores', () => {
         });
         expect(afterExpiry.sentSnapshot).toBeDefined();
         expect(afterExpiry.repairAttempt).toBeUndefined();
-        expect((await admissionStore.readRepairMessage(msg.id.msgId, planner)).nacks).toEqual([]);
+        expect(afterExpiry.repairs).toEqual([]);
     });
 
     it('retransmits cached ordered outbound messages after restart', async () => {

@@ -20,8 +20,11 @@ import {
     createRtcOriginOverlayFixture,
     enqueueAndDrain,
     ORIGIN_ROOM,
+    readCopies,
     signRoomNackPayload,
     toOriginDirectedSnapshot,
+    toOriginGapNackPayload,
+    toOriginTrackFrames,
     useFakeClock,
     type RtcOriginOverlayFixture
 } from '../rtc-origin-overlay-fixture.ts';
@@ -993,16 +996,17 @@ describe('a logical receipt never expects a peer its message does not count (S8-
 
     it('a targeted repair a counted recipient asked for', async () => {
         const origin = createRtcOriginOverlayFixture({ snapshot: createOriginSnapshot(['a', 'b', 'c'], 4), nextHopPeerIds: ['b', 'c'] });
-        const sent = { ...createOriginReceiverMulticast('expected-targeted'), qos: { repair: { algo: 'retransmit' } } } as const;
-        expect((await enqueueAndDrain(origin.manager, sent)).verdict.kind).toBe('admitted');
-        const gap = await signRoomNackPayload(
-            toTestALNackPayload({ msgId: sent.id.msgId, fromPeerId: 'b', toPeerId: 'a', reason: 'gap', observedAtEpochMs: Date.now() })
+        const [sent, revealing] = toOriginTrackFrames(
+            { ...createOriginReceiverMulticast('expected-targeted'), qos: { repair: { algo: 'retransmit' } } } as const
         );
+        expect((await enqueueAndDrain(origin.manager, sent)).verdict.kind).toBe('admitted');
+        expect((await enqueueAndDrain(origin.manager, revealing)).verdict.kind).toBe('admitted');
+        const gap = await signRoomNackPayload(toOriginGapNackPayload(revealing, 'b'));
 
         await origin.manager.acceptControlMessage(toControlMessage({ type: 'nack', payload: gap }, 'targeted'));
         await vi.advanceTimersByTimeAsync(100);
 
-        expect(origin.channels.b!.sent).toHaveLength(2);
+        expect(readCopies(origin.channels.b!.sent, sent)).toBe(2);
         expect(await readUncountedExpectedPeerIds(origin, sent)).toEqual([]);
     });
 });

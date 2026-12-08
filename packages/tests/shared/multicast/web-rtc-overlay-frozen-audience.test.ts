@@ -42,6 +42,8 @@ import {
     signRoomNackPayload,
     toOriginDirectedSnapshot,
     toOriginFrozenTargets,
+    toOriginGapNackPayload,
+    toOriginTrackFrames,
     type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
 
@@ -241,27 +243,24 @@ describe('the origin receipt of a frozen room multicast', () => {
 
     it('keeps expecting the whole frozen audience after a recipient asks for a targeted repair', async () => {
         const fixture = createFixture();
-        const message = { ...createOriginReceiverMulticast('nack-repair'), qos: { repair: { algo: 'retransmit' } } } as const;
+        const [message, revealing] = toOriginTrackFrames(
+            { ...createOriginReceiverMulticast('nack-repair'), qos: { repair: { algo: 'retransmit' } } } as const
+        );
         await enqueueAndDrain(fixture.manager, message);
+        await enqueueAndDrain(fixture.manager, revealing);
 
         await fixture.manager.acceptControlMessage(newALNackControlMessage(
             { v: 4, msgId: 'nack-from-b', senderId: 'b', ts: Date.now(), traceId: 'trace-web-rtc-overlay-frozen-audience' },
-            await signRoomNackPayload(toTestALNackPayload({
-                msgId: message.id.msgId,
-                fromPeerId: 'b',
-                logicalRecipientPeerId: 'b',
-                toPeerId: 'a',
-                reason: 'gap',
-                observedAtEpochMs: Date.now()
-            }))
+            await signRoomNackPayload(toOriginGapNackPayload(revealing, 'b'))
         ));
         await vi.advanceTimersByTimeAsync(100);
 
-        expect(fixture.channels.b!.sent).toHaveLength(2);
+        const copies = fixture.channels.b!.sent.filter((sent) => sent.id.msgId === message.id.msgId);
+        expect(copies).toHaveLength(2);
         expect(await fixture.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
             .toMatchObject({ mode: 'receiver', expectedPeerIds: ['b', 'c'] });
         // The repair copy is the copy of the repaired dispatch, so `b` still sees its sibling as visited.
-        expect(fixture.channels.b!.sent[1]!.diagnostics).toEqual(fixture.channels.b!.sent[0]!.diagnostics);
+        expect(copies[1]!.diagnostics).toEqual(copies[0]!.diagnostics);
     });
 
     it.each([
