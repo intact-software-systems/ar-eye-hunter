@@ -4,7 +4,7 @@ import {
     type MutationBoundaryLexicalValues
 } from '../boundary/lexical/mutation-boundary-lexical-values.ts';
 import type { MutationAstNode } from '../mutation-ast.ts';
-import { executeMutationPaths } from './mutation-execution-outcomes.ts';
+import { walkMutationPaths } from './mutation-execution-outcomes.ts';
 import type { ExecutionBranch } from './mutation-execution-path-state.ts';
 
 export type { ExecutionBranch } from './mutation-execution-path-state.ts';
@@ -24,7 +24,7 @@ export function walkExecution(
     visit: (node: MutationAstNode, context: ExecutionVisitContext) => void,
     options: ExecutionWalkOptions = {}
 ): void {
-    executeMutationPaths(value, [options.lexical], {
+    walkMutationPaths(value, [options.lexical], {
         lexical: (lexical) => lexical,
         nestedFunctions: options.nestedFunctions ?? 'skip',
         statesEqual: mutationBoundaryLexicalValuesEqual,
