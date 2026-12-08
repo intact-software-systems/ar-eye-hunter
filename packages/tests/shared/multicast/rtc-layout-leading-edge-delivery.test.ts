@@ -88,9 +88,16 @@ const AWAITED = `not-yet-in-sync: ${RTC_ROOM_LAYOUT_PROMOTION_AWAITED_REASON}`;
 describe('a sender that promoted before its receiver, over an edge early dial opened', () => {
     useFakeClock();
 
-    it.each(['at-least-once', 'best-effort'] as const)(
+    // At least once, the relay re-sends over the new edge on its receipt schedule until the receiver promotes; best
+    // effort, it re-sends nothing.
+    it.each(
+        [
+            ['at-least-once', ['admitted', AWAITED, AWAITED, 'duplicate']],
+            ['best-effort', ['admitted', AWAITED]]
+        ] as const
+    )(
         'delivers every %s frame once and the receiver records no unauthorized refusal',
-        async (reliability) => {
+        async (reliability, admissionReasons) => {
             const mesh = createLeadingEdgeMesh(true);
             const frame = createOriginFrame(reliability, 'leading-edge');
             await enqueueAndDrain(mesh.origin.manager, frame);
@@ -101,8 +108,7 @@ describe('a sender that promoted before its receiver, over an edge early dial op
 
             const d = mesh.peers.get('d')!;
             // The copy over the previous edge is delivered; the copy over the new edge is answered not yet in sync.
-            expect(readAdmissionReasons(d, frame).slice(0, 2)).toEqual(['admitted', AWAITED]);
-            expect(readAdmissionReasons(d, frame)).not.toContain('unauthorized');
+            expect(readAdmissionReasons(d, frame)).toEqual(admissionReasons);
             for (const peer of mesh.peers.values()) {
                 expect(readCopies(peer.delivered, frame)).toBe(1);
             }
