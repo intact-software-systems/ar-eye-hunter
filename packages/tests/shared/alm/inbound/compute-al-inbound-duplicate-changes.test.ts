@@ -728,17 +728,25 @@ describe('a frozen recipient whose gap closed before the held copy\'s release', 
 
     // A pair a held copy records leaves the completion's guard alone ("Narrow the guard", ruled 2026-12-08). Before, each
     // new parent recorded between a completion attempt's read and its write made that attempt lose, and three in a row
-    // handed the delivered message back to be dispatched again. A copy recorded there draws no answer; its retry does.
+    // handed the delivered message back to be dispatched again. A copy recorded there draws no answer; its retry does. The
+    // release still answers every pair recorded before it.
     it('completes at once while three new parents record their copies inside its write, and answers a retry delivered', async () => {
         const reshapeParentPeerIds = ['relay-2', 'relay-3', 'relay-4'];
+        const beforeReleaseParentPeerId = 'relay-5';
         const peer: ReceivingPeer = {
             planner: (msg, source, observations) =>
                 planALMessageHandling(msg, {
                     ...observations,
                     selfPeerId: INBOUND_TEST_SELF_PEER_ID,
                     fromPeerId: source.kind === 'trusted-server' ? undefined : source.peerId,
-                    connectedPeerIds: [INBOUND_TEST_SENDER_PEER_ID, RELAY_PEER_ID, ...reshapeParentPeerIds],
-                    groupMemberPeerIds: [INBOUND_TEST_SELF_PEER_ID, INBOUND_TEST_SENDER_PEER_ID, RELAY_PEER_ID, ...reshapeParentPeerIds]
+                    connectedPeerIds: [INBOUND_TEST_SENDER_PEER_ID, RELAY_PEER_ID, beforeReleaseParentPeerId, ...reshapeParentPeerIds],
+                    groupMemberPeerIds: [
+                        INBOUND_TEST_SELF_PEER_ID,
+                        INBOUND_TEST_SENDER_PEER_ID,
+                        RELAY_PEER_ID,
+                        beforeReleaseParentPeerId,
+                        ...reshapeParentPeerIds
+                    ]
                 }),
             canForward: false,
             forwardsRetriedCopies: false
@@ -751,7 +759,17 @@ describe('a frozen recipient whose gap closed before the held copy\'s release', 
             expect(await admissionStore.commitBundle(await computeArrival(admissionStore, arrival, fromParent(RELAY_PEER_ID))))
                 .toBe('committed');
         }
-        expect(await admissionStore.commitBundle(await computeBufferedRelease(admissionStore, held, peer))).toBe('committed');
+        for (const beforeRelease of [fromParent(beforeReleaseParentPeerId), { peer, carrier: 'ws' } as const]) {
+            expect(await admissionStore.commitBundle(await computeArrival(admissionStore, toRetriedHopCopy(held), beforeRelease)))
+                .toBe('committed');
+        }
+        const release = await computeBufferedRelease(admissionStore, held, peer);
+        expect(toRepeatedAcks(release).map(({ carrier, toPeerId, status }) => ({ carrier, toPeerId, status }))).toEqual([
+            { carrier: 'rtc', toPeerId: RELAY_PEER_ID, status: 'delivered' },
+            { carrier: 'rtc', toPeerId: beforeReleaseParentPeerId, status: 'delivered' },
+            { carrier: 'ws', toPeerId: INBOUND_TEST_SENDER_PEER_ID, status: 'delivered' }
+        ]);
+        expect(await admissionStore.commitBundle(release)).toBe('committed');
         const orderedDelivery = createInboundTestOrderedDelivery(admissionStore, { planIncomingMessage: peer.planner });
         expect(await orderedDelivery.complete(predecessor)).toMatchObject({ kind: 'completed' });
         const copies: ALInboundCommitBundle[] = [];
