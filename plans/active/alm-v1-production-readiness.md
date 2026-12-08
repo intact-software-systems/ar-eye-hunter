@@ -2315,7 +2315,7 @@ Notes on the rows that need them:
 
   Open: (1) the receipt record's `end`, after its measurement; (2) the work these rulings create,
   which section 7 queues: the fix slice of the `deliveredLocally` correction. The fix slice of
-  R1b's two gaps is merged (#1003), and the ledger in the registry is built (#NNNN). The answers to
+  R1b's two gaps is merged (#1003), and the ledger in the registry is built (#1123). The answers to
   questions 4, 7, 8 and 9 are written into the path. The follow-up reviews of the row lock and of
   one transaction are done (#981, #983). Closed when the rule documents and the code say the same
   thing and a guard fails on a new writer outside the registry; the guard part is met since #959.
@@ -2713,7 +2713,7 @@ triage, with its class now and where it ends:
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                       |
 | A3  | Decide | Queued: item 35                                                                                                                |
 | A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                |
-| A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #NNNN); the `end` after its measurement (decision 2)                       |
+| A10 | Decide | Queued: items 17 and 18; the ledger built (item 14, #1123); the `end` after its measurement (decision 2)                       |
 | T5  | Should | Queued: items 3 and 12 (decision 16)                                                                                           |
 | T6  | Should | Queued: item 3                                                                                                                 |
 
@@ -3107,7 +3107,7 @@ AppInbox-backed count is measured before the revisit.
   admission path" (#986), the row lock is reviewed and kept (#981), and question 6's two steps are
   kept with their invariant (#983). The record's `open` follows question 1's answer unless the
   maintainer rules otherwise. Still owed: the `end` measurement, then its ruling; and the rest of
-  the work the rulings create, queue items 17 and 18 (the ledger, item 14, is built in #NNNN).
+  the work the rulings create, queue items 17 and 18 (the ledger, item 14, is built in #1123).
   Before criterion 8 is marked, and before any
   pull request that builds on the receipt record's storage.
 
@@ -3299,7 +3299,7 @@ and added one row to the matrix.
     "My answers here stand (Recommended)". The review and the doctrine now record the answers:
     questions 4, 7, 8 and 9 as ruled requirements of the path, and question 10's notice and socket
     opening as incoming.
-14. **The ledger in the registry (A10).** Done (#NNNN). Each approved store in
+14. **The ledger in the registry (A10).** Done (#1123). Each approved store in
     `docs/app-inbox-direct-write-registry.md` holds a `departures` list, as ruled: each entry with
     the doctrine rule it departs from quoted word for word, the code, the evidence, the pinning
     tests, the maintainer's quoted answer, an end trigger and "not a precedent". Ten entries, one
