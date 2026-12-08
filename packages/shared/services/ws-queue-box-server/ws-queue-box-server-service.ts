@@ -700,7 +700,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this.outboundPlanning.planOutboundMessage({
             message,
             phase,
-            clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
+            hasClusterPublisher: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
             audienceJudged: authority?.audienceJudged === true,
@@ -917,7 +917,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         const dispatchPlan = this.outboundPlanning.planOutboundMessage({
             message,
             phase: 'immediate',
-            clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
+            hasClusterPublisher: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
             audienceJudged: false,
