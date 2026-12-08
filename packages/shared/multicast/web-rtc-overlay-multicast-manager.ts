@@ -478,10 +478,8 @@ export class WebRtcOverlayMulticastManager {
         const availability = !this.disposed && isRtcCarrierGapHandedOver(msg, carrierGap)
             ? this.readCarrierAvailability(msg)
             : undefined;
-        if (
-            availability?.kind === 'available' &&
-            isRtcOriginRouteUnavailable(this.readOriginHopAcceptance(msg, availability))
-        ) {
+        const acceptance = availability && this.readOriginHopAcceptance(msg, availability);
+        if (isRtcOriginRouteUnavailable(acceptance)) {
             const plan = this.planOutgoingMessage(msg, 'hand-over');
             if (plan.dropReasonCode === 'no-route') {
                 return {
