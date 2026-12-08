@@ -50,6 +50,7 @@ import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/se
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
+import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
@@ -288,12 +289,6 @@ export interface ALVolatileOutboundRuntimeStores<TPrepared> extends ALOutboundRu
 export interface ALCheckpointOutboundRuntimeStores<TPrepared> extends ALOutboundRuntimeStores<TPrepared> {
     evictExpired(): void;
     readonly checkpoint: ALCheckpointPort;
-}
-
-/** The congestion decision behind a drop: its cause and the message's priority. */
-export interface ALOutboundCongestionDrop {
-    readonly cause: ALCongestionCause;
-    readonly priority: number;
 }
 
 /**

@@ -1,5 +1,10 @@
-import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
-import type { ALOutboundCongestionDrop } from '../al-outbound-message-runtime.ts';
+import type { ALCongestionCause, ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
+
+/** The congestion decision behind a drop: its cause and the message's priority. */
+export interface ALOutboundCongestionDrop {
+    readonly cause: ALCongestionCause;
+    readonly priority: number;
+}
 
 /** The congestion decision behind a handling plan's `overloaded` or `congested` drop; `undefined` for every other plan. */
 export function toALOutboundCongestionDrop(
