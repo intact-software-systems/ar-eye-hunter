@@ -256,6 +256,7 @@ const CARRIER_SCENARIO_IDS = {
         'hand-over-mid-stream',
         'hand-over-left-out',
         'hand-over-late-joiner',
+        'hand-over-frozen-unsubscribed',
         'principal-delivery',
         'fixed-list-delivery',
         'edge-order-audiences',

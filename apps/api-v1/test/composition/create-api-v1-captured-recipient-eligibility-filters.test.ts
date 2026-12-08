@@ -12,7 +12,7 @@ import { createApiV1CapturedRecipientEligibilityFilters } from '../../src/compos
 
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
 
-test('the durable filter judges a room row by the room\'s live generations and the local filter by this instance\'s sockets', async () => {
+test('the durable filter judges a room row by the room\'s live generations, the local filter by this instance\'s sockets, and the room-audience filter by the room\'s members too', async () => {
     // Bob is live in the room, with no socket on this instance.
     const filters = createApiV1CapturedRecipientEligibilityFilters({
         socketServer: new JsonWebSocketServer(),
@@ -39,6 +39,8 @@ test('the durable filter judges a room row by the room\'s live generations and t
 
     assert.deepEqual(await filters.durable(captured), ['bob']);
     assert.deepEqual(await filters.local(captured), []);
+    // Bob's generation is live, but the room holds no member session of his.
+    assert.deepEqual(await filters.roomAudience(captured), []);
 });
 
 function createAuthority(liveSessionIds: readonly string[]): GroupPublicationAuthority {

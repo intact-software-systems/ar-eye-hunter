@@ -154,6 +154,7 @@ export type {
     ALDeliveryDurabilityDowngrade,
     ALDeliveryEvidence,
     ALDeliveryFallbackReason,
+    ALDeliveryHopAcceptance,
     ALDeliveryLifecycle,
     ALDeliveryReceiptEvidence,
     ALDeliveryRelayRejection,

@@ -98,6 +98,7 @@ import { grantedRtcReceiptedDelivered } from './scenarios/granted-rtc/granted-rt
 import { grantedRtcRelayOnly } from './scenarios/granted-rtc/granted-rtc-relay-only.ts';
 import { grantedRtcRevokedPublisher } from './scenarios/granted-rtc/granted-rtc-revoked-publisher.ts';
 import { grantedRtcUnicastDelivered } from './scenarios/granted-rtc/granted-rtc-unicast-delivered.ts';
+import { handOverFrozenUnsubscribed } from './scenarios/hand-over/hand-over-frozen-unsubscribed.ts';
 import { handOverLateJoiner } from './scenarios/hand-over/hand-over-late-joiner.ts';
 import { handOverLeftOut } from './scenarios/hand-over/hand-over-left-out.ts';
 import { handOverMidStream } from './scenarios/hand-over/hand-over-mid-stream.ts';
@@ -334,6 +335,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     handOverMidStream,
     handOverLeftOut,
     handOverLateJoiner,
+    handOverFrozenUnsubscribed,
     principalDelivery,
     fixedListDelivery,
     edgeOrderAudiences,

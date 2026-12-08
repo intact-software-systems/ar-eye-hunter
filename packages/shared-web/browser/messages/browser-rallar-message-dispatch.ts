@@ -13,7 +13,9 @@ import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliveryDurabilityDowngrade,
-    ALDeliverySettlement
+    ALDeliveryHopAcceptance,
+    ALDeliverySettlement,
+    ALDeliverySettlementSink
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import {
     isALDeliveryAdmissionFallbackVerdict,
@@ -61,6 +63,8 @@ interface CapturedMessageAdmission {
     readonly verdict: ALDeliveryAdmissionVerdict;
     readonly trackedReceiptAlgo: ALAckAlgo;
     readonly durabilityDowngrade: ALDeliveryDurabilityDowngrade | undefined;
+    /** What an RTC leg's fan-out decided per hop; undefined where the carrier planned none. */
+    readonly hopAcceptance: ALDeliveryHopAcceptance | undefined;
 }
 
 /** The settlement epoch a leg settles in, and its task's turn on its ordering track. */
@@ -83,6 +87,7 @@ interface CarrierAdmission {
     readonly verdict: ALDeliveryAdmissionVerdict;
     readonly trackedReceiptAlgo: ALAckAlgo;
     readonly fallback: BrowserFallbackDisposition;
+    readonly hopAcceptance: ALDeliveryHopAcceptance | undefined;
 }
 
 export namespace BrowserRallarMessageDispatch {
@@ -333,7 +338,7 @@ export class BrowserRallarMessageDispatch {
                 )
             );
         }
-        sink(toCarrierAdmissionSettlement(admission, delivery.context.serverTime.readWorkEpochMs()));
+        writeCarrierAdmissionSettlements(sink, admission, delivery.context.serverTime.readWorkEpochMs());
         wakeQueueBoxEngineIfQueued(delivery.context.middleware.qboxEngine, result);
         if (admission.fallback === 'retry') {
             writeCongestionHandOverDiagnostic(delivery, result, delivery.context.serverTime.readWorkEpochMs());
@@ -395,7 +400,8 @@ export class BrowserRallarMessageDispatch {
                     result.message.constraints?.expiresAtMs,
                     readBrowserServerExpiryEpochMs(delivery.context.serverTime)
                 )
-                : 'stop'
+                : 'stop',
+            hopAcceptance: result.hopAcceptance
         };
     }
 
@@ -638,7 +644,7 @@ function toTrackOrderKey(message: ALMessage): string | undefined {
 }
 
 function toUnadmittedAdmission(message: ALMessage, verdict: ALDeliveryAdmissionVerdict): CapturedMessageAdmission {
-    return { message, verdict, trackedReceiptAlgo: 'none', durabilityDowngrade: undefined };
+    return { message, verdict, trackedReceiptAlgo: 'none', durabilityDowngrade: undefined, hopAcceptance: undefined };
 }
 
 /**
@@ -698,7 +704,8 @@ function toCapturedAdmission(
         message: result.message,
         verdict: result.verdict,
         trackedReceiptAlgo: result.trackedReceiptAlgo,
-        durabilityDowngrade
+        durabilityDowngrade,
+        hopAcceptance: result.hopAcceptance
     };
 }
 
@@ -750,6 +757,22 @@ export function computeFallbackDisposition(
         return 'stop';
     }
     return isALDeliveryFallbackPastDeadline(expiresAtMs, nowMs) ? 'expired' : 'retry';
+}
+
+/**
+ * The hops an RTC leg's fan-out accepted and refused, which slice 2 narrows a WS leg by, then the leg's admission: stated
+ * first, the hops are never late to an admission that ends the message.
+ */
+function writeCarrierAdmissionSettlements(
+    sink: ALDeliverySettlementSink,
+    admission: CarrierAdmission,
+    atMs: number
+): void {
+    const { msgId, traceId, carrier, hopAcceptance } = admission;
+    if (carrier === 'rtc' && hopAcceptance !== undefined) {
+        sink({ kind: 'hop-acceptance', msgId, traceId, carrier, atMs, ...hopAcceptance });
+    }
+    sink(toCarrierAdmissionSettlement(admission, atMs));
 }
 
 /** A refusal the fallback carrier takes over is evidence of the refused leg, not the verdict: `rejected` is terminal. */
