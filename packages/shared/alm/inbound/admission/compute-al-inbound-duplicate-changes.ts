@@ -52,8 +52,8 @@ const NO_DUPLICATE_CHANGES: ALInboundDuplicateChanges = { mutations: [], effects
  * carrier the sender left (R-S3b-1), and a relay's forwarded ACKs stay on that first carrier (R-S3b-21). A peer
  * that answered `not-subscribed` ends its hop with an ACK that confirms nobody, and answers with that NACK again.
  * No own ACK goes out again while the track holds the copy's sequence buffered behind a gap, nor after the gap closed
- * while the slot that held it is still stored, on either carrier: the peer delivered nothing yet, the release may
- * deliver nothing, and an early one would complete its statement upstream, which then refuses every renewal of the gap.
+ * while the slot that held it is still stored, on either carrier: the release may deliver nothing, and an early one
+ * would complete its statement upstream, which then refuses every renewal of the gap.
  * The copy adds its carrier to the slot instead, and the release sends `delivered` on each carrier there.
  */
 export function computeALInboundDuplicateChanges(
@@ -153,8 +153,8 @@ function isOwnWordReforward(effect: ALInboundEffectIntent): boolean {
 }
 
 /**
- * This peer has delivered nothing of the message yet: the track holds its sequence buffered behind a gap, or the gap
- * closed and the slot that held it still waits for the release, which may yet deliver nothing.
+ * The message is still held: the track holds its sequence buffered behind a gap, or the gap closed and the slot that
+ * held it is stored until its release completes, and that release may deliver nothing.
  */
 function isHeldBuffered(read: ALInboundMessageReadDto): boolean {
     const seq = read.msg.ordering?.seq;
