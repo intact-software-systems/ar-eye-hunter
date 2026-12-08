@@ -5,7 +5,7 @@ import {
     vi
 } from 'vitest';
 
-import { ALWorkHandler, type ALWorkHandlerDependencies } from '@shared/alm/work/al-work-handler.ts';
+import { ALWorkHandler, type ALWorkHandlerDependencies } from '@shared/alm/work/al-work-loop.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { createManualTimers } from '../../resilience/manual-timers.ts';

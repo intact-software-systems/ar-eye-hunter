@@ -24,7 +24,7 @@ import type {
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALControlAdmissionCandidate } from '@shared/alm/outbound/compute-al-outbound-control-admission.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS, ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
-import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+import { ALWorkHandler } from '@shared/alm/work/al-work-loop.ts';
 import type { ALWorkClaim } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { BoundedTurnQueue } from '@shared/resilience/bounded-turn-queue.ts';

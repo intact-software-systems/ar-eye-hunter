@@ -2,7 +2,7 @@ import type {
     ALWorkBatchEndKind,
     ALWorkDiagnostics,
     ALWorkReadySelection
-} from './al-work-handler.ts';
+} from './al-work-loop.ts';
 
 export namespace ALWorkBatchReport {
     export interface Dependencies {

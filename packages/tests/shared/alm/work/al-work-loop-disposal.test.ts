@@ -4,7 +4,7 @@ import {
     AL_WORK_READINESS_MEMORY_MS,
     ALWorkHandler,
     type ALWorkHandlerDependencies
-} from '@shared/alm/work/al-work-handler.ts';
+} from '@shared/alm/work/al-work-loop.ts';
 import type { ALWorkOutcome, ALWorkRelease } from '@shared/alm/work/al-work-queue-port.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 

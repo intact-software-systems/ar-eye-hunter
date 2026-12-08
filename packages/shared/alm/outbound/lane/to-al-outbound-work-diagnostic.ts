@@ -1,5 +1,5 @@
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
-import type { ALWorkDiagnostics } from '../../work/al-work-handler.ts';
+import type { ALWorkDiagnostics } from '../../work/al-work-loop.ts';
 import type { ALOutboundRuntimeDiagnosticsEvent } from '../al-outbound-message-runtime.ts';
 import type { ALOutboundClaimRun } from './settle-al-outbound-claim.ts';
 

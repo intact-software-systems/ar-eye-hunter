@@ -1,6 +1,6 @@
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { ALWorkBatchObservations } from '@shared/alm/work/al-work-batch-observations.ts';
-import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+import { ALWorkHandler } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type { ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';

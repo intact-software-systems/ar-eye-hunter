@@ -1,5 +1,5 @@
-import type { ALWorkAttemptResult, ALWorkReadinessProbeDiagnostics } from '@shared/alm/work/al-work-handler.ts';
-import { AL_WORK_PROBE_EVERY_ROUND, AL_WORK_READINESS_MEMORY_MS, ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+import type { ALWorkAttemptResult, ALWorkReadinessProbeDiagnostics } from '@shared/alm/work/al-work-loop.ts';
+import { AL_WORK_PROBE_EVERY_ROUND, AL_WORK_READINESS_MEMORY_MS, ALWorkHandler } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type { ALWorkClaim, ALWorkOutcome } from '@shared/alm/work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT, type ALWorkCommittedRows } from '@shared/alm/work/al-work-readiness-memory.ts';

@@ -1,7 +1,7 @@
 import { toKeyAsString } from '../../queuebox/ResourceEntry.ts';
 import { createDefaultBackgroundTimers } from '../../resilience/timers.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
-import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler, type ALWorkReadySelection } from '../work/al-work-handler.ts';
+import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler, type ALWorkReadySelection } from '../work/al-work-loop.ts';
 import {
     computeALWorkLeaseSweepState,
     createLimitedALWorkLeaseRecovery,

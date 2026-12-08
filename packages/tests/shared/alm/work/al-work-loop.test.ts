@@ -15,8 +15,8 @@ import type {
     ALWorkDiagnostics,
     ALWorkReadinessProbeDiagnostics,
     ALWorkReadySelection
-} from '@shared/alm/work/al-work-handler.ts';
-import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+} from '@shared/alm/work/al-work-loop.ts';
+import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type {
     ALWorkClaim,

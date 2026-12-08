@@ -5,7 +5,7 @@ import {
     AL_WORK_READINESS_MEMORY_MS,
     ALWorkHandler,
     type ALWorkBatchDiagnostics
-} from '@shared/alm/work/al-work-handler.ts';
+} from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort, type ALWorkOutcome, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';

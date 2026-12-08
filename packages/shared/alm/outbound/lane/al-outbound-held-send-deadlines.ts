@@ -4,7 +4,7 @@ import { toKeyAsString } from '../../../queuebox/ResourceEntry.ts';
 import { createDefaultBackgroundTimers, type Timers } from '../../../resilience/timers.ts';
 import { BoundedDueSchedule } from '../../../resilience/timing/bounded-due-schedule.ts';
 import { scheduleAtDeadline } from '../../../resilience/timing/schedule-at-deadline.ts';
-import type { ALWorkAttemptResult } from '../../work/al-work-handler.ts';
+import type { ALWorkAttemptResult } from '../../work/al-work-loop.ts';
 import type { ALOutboundEffectSnapshot } from '../admission/al-outbound-admission-store.ts';
 import {
     writeALOutboundRuntimeDiagnostic,

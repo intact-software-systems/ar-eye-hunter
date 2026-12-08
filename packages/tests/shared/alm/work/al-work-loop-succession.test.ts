@@ -13,8 +13,8 @@ import type {
     ALWorkBatchDiagnostics,
     ALWorkHandlerDependencies,
     ALWorkSuccessorClaim
-} from '@shared/alm/work/al-work-handler.ts';
-import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler, toALWorkOutcome } from '@shared/alm/work/al-work-handler.ts';
+} from '@shared/alm/work/al-work-loop.ts';
+import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler, toALWorkOutcome } from '@shared/alm/work/al-work-loop.ts';
 import type { ALWorkOutcome, ALWorkRelease } from '@shared/alm/work/al-work-queue-port.ts';
 
 import { createManualTimers } from '../../resilience/manual-timers.ts';

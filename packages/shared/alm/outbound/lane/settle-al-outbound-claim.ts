@@ -1,6 +1,6 @@
 import { isNotReadyException } from '../../../queuebox/resource-inbox/not-ready-exception.ts';
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
-import type { ALWorkAttemptResult, ALWorkClaimRun } from '../../work/al-work-handler.ts';
+import type { ALWorkAttemptResult, ALWorkClaimRun } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim } from '../../work/al-work-queue-port.ts';
 import type {
     ALOutboundDurableEffect,

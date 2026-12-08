@@ -7,7 +7,7 @@ import type {
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_WORK_PAGE_SIZE, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+import { ALWorkHandler } from '@shared/alm/work/al-work-loop.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import {

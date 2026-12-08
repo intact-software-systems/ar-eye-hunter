@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import { AL_WORK_TURN_MAX_WAIT_MS } from '@shared/alm/work/al-work-handler.ts';
+import { AL_WORK_TURN_MAX_WAIT_MS } from '@shared/alm/work/al-work-loop.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT } from '@shared/alm/work/al-work-readiness-memory.ts';
 
 import {

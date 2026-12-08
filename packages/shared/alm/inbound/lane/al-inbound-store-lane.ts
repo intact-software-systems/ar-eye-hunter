@@ -23,7 +23,7 @@ import {
     type ALWorkDiagnostics,
     type ALWorkObservationDeferral,
     type ALWorkReadySelection
-} from '../../work/al-work-handler.ts';
+} from '../../work/al-work-loop.ts';
 import {
     createALWorkQueuePort,
     type ALWorkClaim,

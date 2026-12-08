@@ -21,7 +21,7 @@ import {
     ALWorkHandler,
     type ALWorkDiagnostics,
     type ALWorkReadinessProbeDiagnostics
-} from '@shared/alm/work/al-work-handler.ts';
+} from '@shared/alm/work/al-work-loop.ts';
 import type { ALWorkCommittedRows } from '@shared/alm/work/al-work-readiness-memory.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 

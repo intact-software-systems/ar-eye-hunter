@@ -4,7 +4,7 @@ import type {
     ALWorkDiagnostics,
     ALWorkReadinessProbeDiagnostics,
     ALWorkReadySelection
-} from '@shared/alm/work/al-work-handler.ts';
+} from '@shared/alm/work/al-work-loop.ts';
 import type {
     ALWorkClaim,
     ALWorkOutcome,

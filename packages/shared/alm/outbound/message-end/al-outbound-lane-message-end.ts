@@ -4,7 +4,7 @@ import { EntityStatus, toKeyAsString, type ResourceEntry } from '../../../queueb
 import { ExclusionKeyedAdmission } from '../../../resilience/exclusion-keyed-admission.ts';
 import { RetryableConflictError } from '../../../resilience/try-with-policy.ts';
 import { DEFAULT_AL_REPOSITORY_TTL_MS } from '../../ALStoreRetention.ts';
-import type { ALWorkAttemptResult } from '../../work/al-work-handler.ts';
+import type { ALWorkAttemptResult } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim, ALWorkOutcome, ALWorkQueuePort } from '../../work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT, type ALWorkCommittedRows } from '../../work/al-work-readiness-memory.ts';
 import { resolveALWorkEntryReadyAt } from '../../work/read-al-work-ready-at.ts';

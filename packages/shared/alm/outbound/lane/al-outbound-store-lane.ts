@@ -14,7 +14,7 @@ import {
     toALDurableWorkLaneOwnership,
     type ALDurableWorkOwnership
 } from '../../work/al-durable-work-ownership.ts';
-import type { ALWorkObservationDeferral } from '../../work/al-work-handler.ts';
+import type { ALWorkObservationDeferral } from '../../work/al-work-loop.ts';
 import {
     AL_WORK_READINESS_MEMORY_MS,
     ALWorkHandler,
@@ -23,7 +23,7 @@ import {
     type ALWorkBatchDiagnostics,
     type ALWorkDiagnostics,
     type ALWorkReadySelection
-} from '../../work/al-work-handler.ts';
+} from '../../work/al-work-loop.ts';
 import {
     computeALWorkLeaseSweepState,
     createLimitedALWorkLeaseRecovery,
