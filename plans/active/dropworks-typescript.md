@@ -191,6 +191,22 @@ the workshop in Slice 3; this slice converts everything it consumes.
   and drop, full screen, surprise board) and the whole browser baseline pass unchanged; Grumpy
   Town's unit tests and build pass; both typechecks and the Dropworks build pass.
 
+Slice 2 notes: rendering moved to `src/scene/`, board interaction stays in `src/board/`, and
+`src/drawing/` stays a DOM-free domain. `FixedStepClock` RED evidence: the clock test failed with
+`Cannot find module …/fixed-step-clock.ts` before the module existed; the first consumer is
+characterized by `packages/tests/dropworks/board/drop-simulation.test.ts` (result stop, frame-budget
+discard, replaced-world identity, resume reset), the second by the manual Grumpy Town suite
+`tests/playwright/grumpy-town/practice.spec.ts` (8 of 8, run locally; it is a manual suite in
+`tests/manual-suites.json`, not a CI lane). Piece helpers take named objects instead of five to
+seven positional arguments; dead `depth`, `radius` and unused return values are deleted.
+Locally, `deadline-abort-scope.test.ts` and `sleep-with-abort-reason.test.ts` fail under Node 22
+with `Cannot redefine property: Now`; CI uses Node 26 and the files are untouched.
+
+Observed flake (T1): `live-transport.spec.js` "falls back to WebSocket" failed once in seven runs on
+Slice 2 (passed on retry and six of six with retries off). It closes the guest's RTC channel and
+waits five seconds for a newer WebSocket motion frame, which races the end of the drop. The spec is
+rewritten in the tooling slice, where this race is removed or proven to be an app defect.
+
 ### Slice 3 (next): the workshop and the composition root
 
 - Convert `main.js` and `multiplayer/**`: `main` becomes a composition root; solo play, workshop
