@@ -78,6 +78,15 @@ describe('direct-write departures held to the source', () => {
         ]);
     });
 
+    it('reports a doctrine it cannot read once, as unreadable, rather than every rule as misquoted', () => {
+        const departures = toDepartures(createDeparture());
+        const unreadable = new Map([...DEPARTURE_SOURCES, [DIRECT_WRITE_DOCTRINE_PATH, undefined]]);
+
+        expect(validateDirectWriteDepartures(departures, unreadable)).toEqual([
+            `departures: ${DIRECT_WRITE_DOCTRINE_PATH}, whose rules they quote, cannot be read`
+        ]);
+    });
+
     it('reads nothing when no store records a departure', () => {
         expect(toDirectWriteDepartureTextPaths([])).toEqual([]);
         expect(validateDirectWriteDepartures([], new Map())).toEqual([]);

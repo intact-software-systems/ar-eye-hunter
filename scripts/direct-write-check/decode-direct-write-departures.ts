@@ -1,6 +1,7 @@
 import { Either } from '../../packages/shared/resilience/Either.ts';
 import { hasConcreteText, hasMeaningfulText } from '../test-structure-coupling-interaction-requirement.mjs';
 import { isIsoDate, validateUniqueIdentities } from './validate-direct-write-approval.mjs';
+import type { DirectWriteNamedTest } from './validate-direct-write-named-tests.ts';
 
 /** The canonical service reference whose rules a departure quotes word for word. */
 export const DIRECT_WRITE_DOCTRINE_PATH = '.agents/skills/rallar-code-writing/references/convergent-service-writing.md';
@@ -25,11 +26,6 @@ export interface DirectWriteDeparture {
     readonly answeredOn: string;
     readonly endTrigger: string;
     readonly precedent: string;
-}
-
-export interface DirectWriteNamedTest {
-    readonly path: string;
-    readonly name: string;
 }
 
 /**

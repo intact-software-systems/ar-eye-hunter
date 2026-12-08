@@ -80,16 +80,20 @@ check holds each exception to what its approval and conditions say and to the wr
   slice that meets them, the approval and the rulings; a store whose review is `approved` may hold one, which adds
   its conditions to that row.
 - [validate-direct-write-exception-tests.mjs](./validate-direct-write-exception-tests.mjs) reads each test a met
-  condition names: a call `it(`, `test(`, `it.each(…)(` or `test.each(…)(` whose first argument is the title literal,
-  in a file under `packages/tests/` or `apps/<app>/test/`, not marked skip, todo, only, fails, skipIf or runIf, nor
-  inside a describe marked skip, todo or only; a describe may gate on its environment with `skipIf` or `runIf`.
+  condition names through
+  [validate-direct-write-named-tests.ts#validateDirectWriteNamedTests](./validate-direct-write-named-tests.ts#validateDirectWriteNamedTests),
+  the one reading a departure's pinning tests share: a call `it(`, `test(`, `it.each(…)(` or `test.each(…)(` whose
+  first argument is the title literal, in a file under `packages/tests/` or `apps/<app>/test/`, not marked skip, todo,
+  only, fails, skipIf or runIf, nor inside a describe marked skip, todo or only; a describe may gate on its
+  environment with `skipIf` or `runIf`.
 - [decode-direct-write-departures.ts](./decode-direct-write-departures.ts) and
   [validate-direct-write-departures.ts](./validate-direct-write-departures.ts) hold each approved store's
   `departures`, the ledger of where it departs from a rule of the transport admission path, to their shape and to the
   source: `decodeDirectWriteDepartures` refuses a departure under a store that is not approved, one that names no code
   or no pinning test, code outside `packages/` and `apps/*/src/` or inside a test tree, a missing field, and a
   `precedent` other than "not a precedent"; `validateDirectWriteDepartures` refuses a rule that
-  `convergent-service-writing.md` does not hold word for word (whitespace folded), a `path#symbol` or
+  `convergent-service-writing.md` does not hold word for word (whitespace folded), a doctrine it cannot read, a
+  `path#symbol` or
   `path#Owner.member` whose file is gone or no longer declares it (a top-level declaration, or a member of that class
   or namespace), and a pinning test that `validateDirectWriteNamedTests` refuses, as it refuses a met condition's.
 - [validate-direct-write-review-pins.mjs](./validate-direct-write-review-pins.mjs) compares the registry with
@@ -166,7 +170,11 @@ Tests live under [`packages/tests/repo/direct-write-check/`](../../packages/test
   a `set` added inside `readHead` or `writeUnlessConflict` does not change `writeConfirmation`'s `portCalls`.
 - For a departure: whether its statement is true of the code it names, or its tests prove it. A symbol resolves by
   its declared name in the named file, so code that moved inside a symbol that kept its name, or a departure added to
-  code its entry does not name, passes.
+  code its entry does not name, passes. A quoted rule is matched as a substring of the whole doctrine, so any concrete
+  fragment of a sentence passes, and a quote from a section that does not state the rule.
+- Types across the `.mjs` boundary: the departures' `.ts` modules import `hasConcreteText`, `hasMeaningfulText`,
+  `isIsoDate` and `validateUniqueIdentities` from `.mjs` modules no project type-checks, so those calls are untyped;
+  the `.ts` modules themselves are type-checked only through the tests that import them.
 - The state of `main` itself: the check runs in the governance gate of each pull request at that pull request's head,
   not on a `main` push, so two pull requests that each pass alone can leave `main` with source and registry differing
   until the next pull request runs it.

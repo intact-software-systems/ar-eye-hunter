@@ -1,7 +1,7 @@
 import { ts } from 'ts-morph';
 
 import { DIRECT_WRITE_DOCTRINE_PATH, type DirectWriteDeparture } from './decode-direct-write-departures.ts';
-import { validateDirectWriteNamedTests } from './validate-direct-write-exception-tests.mjs';
+import { validateDirectWriteNamedTests } from './validate-direct-write-named-tests.ts';
 
 /** The files the departures name, each once, sorted: the doctrine, every code file and every test file. */
 export function toDirectWriteDepartureTextPaths(departures: readonly DirectWriteDeparture[]): readonly string[] {
@@ -24,20 +24,28 @@ export function validateDirectWriteDepartures(
     departures: readonly DirectWriteDeparture[],
     texts: ReadonlyMap<string, string | undefined>
 ): readonly string[] {
-    const doctrine = toProse(texts.get(DIRECT_WRITE_DOCTRINE_PATH) ?? '');
+    const doctrine = texts.get(DIRECT_WRITE_DOCTRINE_PATH);
     const sources = new Map<string, ts.SourceFile>();
     const namedTests = departures.flatMap((departure) =>
         departure.tests.map((test) => ({ label: `departures ${departure.id}`, test }))
     );
     return [
+        ...(doctrine === undefined && departures.length > 0
+            ? [`departures: ${DIRECT_WRITE_DOCTRINE_PATH}, whose rules they quote, cannot be read`]
+            : []),
         ...departures.flatMap((departure) => [
-            ...(doctrine.includes(toProse(departure.rule))
-                ? []
-                : [`departures ${departure.id}: rule must quote, word for word, the rule it departs from in ${DIRECT_WRITE_DOCTRINE_PATH}`]),
+            ...validateQuotedRule(departure, doctrine),
             ...departure.code.flatMap((reference) => validateCodeReference(departure.id, reference, { texts, sources }))
         ]),
         ...validateDirectWriteNamedTests(namedTests, texts)
     ];
+}
+
+/** A rule quoted from a doctrine that cannot be read is reported once, as the unreadable doctrine. */
+function validateQuotedRule(departure: DirectWriteDeparture, doctrine: string | undefined): readonly string[] {
+    return doctrine === undefined || toProse(doctrine).includes(toProse(departure.rule))
+        ? []
+        : [`departures ${departure.id}: rule must quote, word for word, the rule it departs from in ${DIRECT_WRITE_DOCTRINE_PATH}`];
 }
 
 interface DepartureSources {
