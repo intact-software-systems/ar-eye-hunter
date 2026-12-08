@@ -288,7 +288,7 @@ Example scenario:
 test('rallar-real adapter forwards incoming data messages', async () => {
     // fake existing Rallar session
     // adapter wraps it
-    // executeBlackBox connect/send/wait
+    // runBlackBox connect/send/wait
     // assert message diagnostics
 });
 ```

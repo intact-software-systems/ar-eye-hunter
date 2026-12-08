@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import { createRallarInMemoryProvider } from '../../../shared-test/black-box-runner/rallar-in-memory-runtime.ts';
 import { createRtcProviderFromClientFactory } from '../../../shared-test/black-box-runner/rtc-provider.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 import { createFakeRtcClient } from './fake-rtc-client.ts';
 
 test('createRtcProviderFromClientFactory preserves failed send result details', async () => {
@@ -26,7 +26,7 @@ test('createRtcProviderFromClientFactory preserves failed send result details', 
         createClient: () => fakeClient
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -87,7 +87,7 @@ test('createRtcProviderFromClientFactory preserves failed send result details', 
 test('RTC success status includes generic routing diagnostics', async () => {
     const provider = createRallarInMemoryProvider({ now: Date.now, state: { connections: new Map(), nextDeliverySequence: 1 } });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -138,7 +138,7 @@ test('createRtcProviderFromClientFactory supports rtc.wait expect.diagnostic', a
         createClient: () => fakeClient
     });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {
@@ -220,7 +220,7 @@ test('createRtcProviderFromClientFactory supports rtc.wait expect.health', async
         createClient: () => fakeClient
     });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {
@@ -297,7 +297,7 @@ test('createRtcProviderFromClientFactory reports RTC connect, send, and first-pa
         createClient: () => fakeClient
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -364,7 +364,7 @@ test('createRtcProviderFromClientFactory reports missing RTC diagnostics clearly
         createClient: () => fakeClient
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -424,7 +424,7 @@ test('createRtcProviderFromClientFactory reports missing RTC health clearly', as
         createClient: () => fakeClient
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -477,7 +477,7 @@ test('createRtcProviderFromClientFactory reports missing RTC health clearly', as
 });
 
 test('RTC failure status includes generic routing diagnostics', async () => {
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -535,7 +535,7 @@ test('createRtcProviderFromClientFactory connects client and stores connection',
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -585,7 +585,7 @@ test('createRtcProviderFromClientFactory sends through connected client', async 
         }
     };
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -640,7 +640,7 @@ test('createRtcProviderFromClientFactory waits for client-emitted message', asyn
         createClient: () => fakeClient
     });
 
-    const reportPromise = executeBlackBox(
+    const reportPromise = runBlackBox(
         [
             {
                 RTC: {
@@ -717,7 +717,7 @@ test('createRtcProviderFromClientFactory closes client on rtc.close', async () =
         createClient: () => fakeClient
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -772,7 +772,7 @@ test('createRtcProviderFromClientFactory converts connect exception to RTC failu
         }
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -814,7 +814,7 @@ test('createRtcProviderFromClientFactory converts send exception to RTC failure 
         createClient: () => fakeClient
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -874,7 +874,7 @@ test('createRtcProviderFromClientFactory converts close exception to RTC failure
         createClient: () => fakeClient
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -928,7 +928,7 @@ test('createRtcProviderFromClientFactory auto-closes unclosed client connection'
         createClient: () => fakeClient
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {
@@ -975,7 +975,7 @@ test('createRtcProviderFromClientFactory records auto-close failure diagnostics'
         createClient: () => fakeClient
     });
 
-    const report = await executeBlackBox(
+    const report = await runBlackBox(
         [
             {
                 RTC: {

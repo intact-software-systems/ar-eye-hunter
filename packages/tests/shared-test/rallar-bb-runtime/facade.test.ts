@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
+import { runBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 import {
     createDefaultRallarBlackBoxTestRuntime,
     createRallarBlackBoxRtcProvider,
@@ -156,7 +156,7 @@ describe('rallar-bb runtime facade', () => {
             }
         };
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {
@@ -298,7 +298,7 @@ describe('rallar-bb runtime facade', () => {
             commandIdPrefix: 'scoped'
         });
 
-        const report = await executeBlackBox(
+        const report = await runBlackBox(
             [
                 {
                     RTC: {

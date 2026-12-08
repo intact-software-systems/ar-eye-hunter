@@ -2864,10 +2864,10 @@ moved or changed test.
       "owner": "Shared Test maintainers",
       "summary": "Topology exact event-revision assertions complete before websocket close or logout is admitted; a wrong event revision suppresses every trailing cleanup observation.",
       "semanticCoverage": "packages/tests/shared-test/state-write-recipe-evidence.test.ts#executes the topology exact-revision assertions before every cleanup step",
-      "coverageRelation": "The test loads the validated topology recipe, derives assertion and cleanup stages from protocol fields, executes the actual assertion requests in recipe order with real executeBlackBox, and observes SET outputs for admitted trailing stages on success and their absence after a failing exact revision.",
+      "coverageRelation": "The test loads the validated topology recipe, derives assertion and cleanup stages from protocol fields, executes the actual assertion requests in recipe order with real runBlackBox, and observes SET outputs for admitted trailing stages on success and their absence after a failing exact revision.",
       "interactionRequirement": {
         "interactionKind": "order",
-        "ownedPort": "executeBlackBox assertion execution and owned SET output admission in recipe order",
+        "ownedPort": "runBlackBox assertion execution and owned SET output admission in recipe order",
         "observableEffect": "Successful exact revision assertions admit trailing cleanup observations; a failing revision leaves every cleanup observation absent.",
         "requiredConstraint": "Complete all terminal exact revision assertions before admitting websocket close or logout stages, and stop their admission when an assertion fails.",
         "failureRationale": "A passing report or a later failure alone could conceal cleanup admitted before evidence is checked, leaving a run without the required exact revision proof."
@@ -9137,7 +9137,7 @@ moved or changed test.
       "disposition": "durable-boundary",
       "boundary": "interaction",
       "owner": "Shared Test maintainers",
-      "rationale": "The test loads the validated topology recipe, derives assertion and cleanup stages from protocol fields, executes the actual assertion requests in recipe order with real executeBlackBox, and observes SET outputs for admitted trailing stages on success and their absence after a failing exact revision. This occurrence reads authored executable recipe data, not implementation source or an internal call graph.",
+      "rationale": "The test loads the validated topology recipe, derives assertion and cleanup stages from protocol fields, executes the actual assertion requests in recipe order with real runBlackBox, and observes SET outputs for admitted trailing stages on success and their absence after a failing exact revision. This occurrence reads authored executable recipe data, not implementation source or an internal call graph.",
       "semanticCoverage": "packages/tests/shared-test/state-write-recipe-evidence.test.ts#executes the topology exact-revision assertions before every cleanup step"
     },
     {

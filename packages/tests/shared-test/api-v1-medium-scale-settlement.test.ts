@@ -9,8 +9,8 @@ import {
 
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
-import { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import { toExecutableInteractions } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
+import { runBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 
 import { createRecipeHttpPort, type RecipeSegmentInput } from './api-v1-recipe-causal-prerequisite-fixture.ts';
 import { readApiV1Recipe } from './api-v1-recipe-test-fixture.ts';
@@ -163,7 +163,7 @@ function runSegment(input: RecipeSegmentInput) {
     if (start < 0 || end < start) {
         throw new Error(`Missing medium-scale segment ${input.start}..${input.end}`);
     }
-    return executeBlackBox(
+    return runBlackBox(
         toExecutableInteractions({
             ...recipe,
             variables: {

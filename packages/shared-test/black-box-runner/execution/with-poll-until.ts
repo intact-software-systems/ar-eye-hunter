@@ -14,7 +14,7 @@ export interface PollUntilPolicy {
 export interface WithPollUntilInput {
     readonly now: () => number;
     readonly request: any;
-    readonly execute: () => Promise<any>;
+    readonly attempt: () => Promise<any>;
 }
 
 function isRecord(value: unknown): value is Record<string, ApiJsonValue> {
@@ -91,7 +91,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 /**
- * Repeats `execute` until its own expectation passes, which is what separates
+ * Repeats `attempt` until its own expectation passes, which is what separates
  * polling from transport retry: retry is for a request that failed to be made,
  * polling is for state that has not converged yet.
  *
@@ -103,12 +103,12 @@ function sleep(ms: number): Promise<void> {
  */
 export async function withPollUntil(input: WithPollUntilInput): Promise<any> {
     if (!hasPollUntilPolicy(input.request)) {
-        return await input.execute();
+        return await input.attempt();
     }
 
     const policy = toPollUntilPolicy(input.request);
     if (!isUsablePollUntilPolicy(policy)) {
-        return toUnusablePolicyStatus(await input.execute(), input.request);
+        return toUnusablePolicyStatus(await input.attempt(), input.request);
     }
 
     const startedAtEpochMs = input.now();
@@ -116,7 +116,7 @@ export async function withPollUntil(input: WithPollUntilInput): Promise<any> {
     let stableSinceEpochMs: number | undefined;
 
     for (let attemptNumber = 1; attemptNumber <= policy.maxAttempts; attemptNumber++) {
-        lastStatus = await input.execute();
+        lastStatus = await input.attempt();
         const elapsedMs = input.now() - startedAtEpochMs;
 
         if (lastStatus?.status === SUCCESS) {

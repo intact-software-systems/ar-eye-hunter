@@ -100,7 +100,7 @@ A recipe names a fault against an API server its run manages with a `server` ste
   serves the faults on a loopback port the system picks and the run hands its URL to recipes in
   `RALLAR_BB_SERVER_FAULTS_URL`. A recipes-only run manages no servers and sets no URL: its `server` steps fail
   without a request.
-- [ServerFaultSteps](./server-faults/server-fault-steps.ts#ServerFaultSteps) executes the steps. A recipe that
+- [ServerFaultSteps](./server-faults/server-fault-steps.ts#ServerFaultSteps) runs the steps. A recipe that
   faulted a server and did not restore it has every server restored when it ends, passed or failed, so the next
   recipe of the matrix starts on a whole cluster.
 - Each managed process names its database sessions `rallar-bb-api-<port>`
@@ -119,10 +119,10 @@ A hosted run has no `server` step: the faults reach managed local processes only
 - [toExecutableInteractions](./recipes/to-executable-interactions.ts#toExecutableInteractions)
   translates recipes. [toRecipeStepAction](./recipes/to-recipe-step-action.ts#toRecipeStepAction)
   defines action precedence for both translation and strict preflight.
-- [executeBlackBox](./execute-black-box.ts#executeBlackBox) owns serial and
+- [runBlackBox](./run-black-box.ts#runBlackBox) owns serial and
   bounded parallel execution, result collection, and final cleanup. Each step
   resolves fresh request values; correlation injection preserves the recipe.
-  [executeAssertInteraction](./execution/execute-assert-interaction.ts#executeAssertInteraction)
+  [runAssertInteraction](./execution/run-assert-interaction.ts#runAssertInteraction)
   computes comparison evidence before reporting validation failures.
   [computeParallelAggregateFailure](./expectations/parallel-aggregate-expectation.ts#computeParallelAggregateFailure)
   checks parallel aggregate expectations after child results have succeeded.
