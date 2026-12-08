@@ -1256,7 +1256,7 @@ Notes on the rows that need them:
   rewrite the owner row's `deliveredLocally` in the same direct transaction that completes the
   message without a delivery, written as part of the second write path (A10); it widens the inbound
   store's direct write by one field. Its own slice, designed first, is queued (section 7). The API
-  reference's Limits paragraph still names the four. #NNNN (item 17, slice B) holds a retried copy
+  reference's Limits paragraph still names the four. #1125 (item 17, slice B) holds a retried copy
   in the window before the release, so the paragraph's third case now reads as a retry after a
   release that delivered nothing completed it.
 - **R21.** [Run in api-v1 on the three-server PostgreSQL cluster, 2026-11-29; first probed in
@@ -3353,7 +3353,7 @@ and added one row to the matrix.
     words. Design first. Unblocked by: its design. Meets: `packages/shared/alm/inbound/`, and the
     API reference's Limits paragraph, which names the four cases today. Designed on 2026-12-08 in
     two slices, and its five questions ruled the same day (section 8, "Put by item 17's design").
-    Slice B, the window before the release, built in #NNNN: a retried copy is answered nothing,
+    Slice B, the window before the release, built in #1125: a retried copy is answered nothing,
     and its carrier recorded on the slot, while the slot of its held copy is still stored, and the
     release answers every recorded carrier if it delivers. A copy between the release's commit and
     its completion waits for a retry after the completion, and by the ruling "Narrow the guard
@@ -4147,7 +4147,7 @@ migration needed", so `director-player-state` goes, with its producer, receiver 
 
 Asked by the controlling session on 2026-12-08, each alone, after the design of queue item 17 (R20's
 four cases), with each option's cost as the design gives it. Slice A builds questions 1, 2 and 4;
-slice B (#NNNN) builds question 3 and states question 5's limit.
+slice B (#1125) builds question 3 and states question 5's limit.
 
 - **The AppInbox question (question 1).** Put word for word as the design's section 5.1 gives it,
   its conditional row 4 included:
@@ -4202,14 +4202,14 @@ slice B (#NNNN) builds question 3 and states question 5's limit.
   copy's carrier on the slot, so the release answers every recorded carrier (Recommended; a copy
   that arrives between a release's commit and its completion waits one more retry); hold the
   answer and record nothing; state it as the one remaining limit. Answer: "Hold and record"
-  (slice B, #NNNN).
+  (slice B, #1125).
 - **The owner row's expiry on the rewrite (question 4).** Options: restate it by the release's rule
   (Recommended); keep the stored expiry, which needs the read port to return it. Answer: "Restate by
   release rule (Recommended)" (slice A).
 - **Scope beyond the four (question 5).** An unordered message, and an ordered one admitted in
   order, are answered `delivered` at admission, before dispatch. Options: leave it out and name it
   on the limits page (Recommended); design it as its own slice. Answer: "Leave out, name as limit
-  (Recommended)": left out of item 17 and named on the limits page (#NNNN).
+  (Recommended)": left out of item 17 and named on the limits page (#1125).
 - **A copy recorded during the release's completion (asked after slice B's review).** Each new
   carrier and peer pair a held copy records between a completion attempt's read and its write made
   that attempt lose, and three in a row handed a message the application already held back to be
@@ -4218,7 +4218,7 @@ slice B (#NNNN) builds question 3 and states question 5's limit.
   answer already allows, with no new write (Recommended); stop holding once the release has
   committed, with a `released` marker written on the slot in the release's commit, a decoder change
   and a new AppInbox question; state it as a limit. Answer: "Narrow the guard (Recommended)"
-  (slice B, #NNNN).
+  (slice B, #1125).
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
