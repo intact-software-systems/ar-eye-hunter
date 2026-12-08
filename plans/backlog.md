@@ -1169,13 +1169,15 @@ and it has no status list.
   any edit to that file wakes its 20 sleeping `boundary.unknown` findings in
   the changed-range style gate, whose fix renames public validators. Unexport
   it with that rewrite.
-- A receiver that holds a position on a latest-wins ordered track stalls on a
-  sequence its sender superseded before sending: the sender's record counts it
-  sent, the receiver asks the gap, and the repair settles it `superseded` and
-  sends nothing, so the replacement is never delivered (found building #868;
-  for a fresh receiver ruled "latest-wins tracks enter"). Options: the record
-  names the earlier prior for a superseded unsent sequence, or the repair
-  answer is read as an omission.
+- The WS leg of a browser origin's latest-wins ordered track states as its
+  carrier prior a WS send of a sequence the origin superseded while that send
+  waited (`resolveALOutboundCarrierPriorSeq` reads every servable, unconfirmed
+  lower WS send as awaited), so the WS server holds the replacement behind it:
+  in 9 s it neither delivered it nor asked the origin anything (measured), and
+  it delivers it once the superseded send goes
+  (`ws-queue-box-server-ws-leg-latest-wins.test.ts`, red, red on item 29's
+  merge base too). The RTC origin's record no longer stalls on such a sequence
+  (item 29, D795).
 - A buffered copy is acknowledged at admission, and a retried duplicate of one
   is acknowledged `delivered` while still buffered (#868 lane and fix wave), so
   a receipt can read `acknowledged` for a stream start the app has not received.
@@ -1183,7 +1185,9 @@ and it has no status list.
 - A server-originated send whose latest-wins comes only from server QoS provider
   defaults is not stamped into its `qos` (#868, D712: explicit plans never
   stamp), so a fresh WS client of such a track can ask for a sequence superseded
-  before it was sent and wait for the bounded hold.
+  before it was sent and wait for the bounded hold. A member already holding a
+  position does not stall: the server records positions at dequeue (item 29's
+  run (b), a pin in `ws-queue-box-server-ordered-repair.test.ts`).
 - The receipt row's republication delivers one receipt more than once under
   one control id until its origin acknowledges it: in one of three runs of
   `api-v1-cluster-publisher-instance-loss` a survivor delivered the crashed

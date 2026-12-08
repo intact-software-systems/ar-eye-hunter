@@ -1315,10 +1315,17 @@ finds no sent row reads each recipient's sent-position row (`toALOutboundSentPos
 sender version, after the sequence is known, stamps the copy's `ordering.priorSeqByRecipient` with
 `computeALOrderingPriorSeqRecord` (a recipient last sent below `seq - 1`, `0` for one never sent; so a track's first
 frame carries `{}`), and its commit moves each recipient below the sequence to it beside the ordering head, fenced by
-the same sender version. A commit that loses the fence retains the request without the record (the captured policy
-keeps `recordsSentPositions`), and its replay reads the positions again. When both browser carriers share the head
-(`orderingHeadNamespace`), a minting admission whose plan records no recipient -- the WS leg, which hands its audience
-to the server -- also moves the track's room-wide sent floor, a `pending-report-floor` row beside the head
+the same sender version. A latest-wins copy's admission also reads each message it supersedes on its track, and one no
+carrier was handed (its canonical row never completed, or every send its sent row keeps in `sendEffectIds` is still
+`NEW`, `RETRY` or `RESERVED`) gives a recipient recorded at that sequence the superseded copy's own stamped prior
+([`toALOutboundUnsentSuperseded`](./admission/sequencing/to-al-outbound-priors-past-superseded.ts)); the commit ends
+those sends under the values it read, and a send observed `RESERVED`, or moved since, conflicts it, so the admission
+reads again once its carrier settles the send. A sequence with a send a carrier completed keeps its place: the record
+never unwinds past a transported sequence (R7, D795). A commit that loses the fence retains the request without the
+record (the captured policy keeps `recordsSentPositions`), and its replay reads the positions again. When both browser
+carriers share the head (`orderingHeadNamespace`), a minting admission whose plan records no recipient -- the WS leg,
+which hands its audience to the server -- also moves the track's room-wide sent floor, a `pending-report-floor` row
+beside the head
 (`toALOutboundRoomSentFloorKey`, [`al-outbound-room-sent-floor.ts`](./admission/sequencing/al-outbound-room-sent-floor.ts)):
 the sequences whose ordering report has not landed, ascending, each with the expiry of its message
 (`pendingReportSeqs`, at most `AL_OUTBOUND_MAX_PENDING_REPORT_SEQS` = 64; past it the lowest goes, which costs
