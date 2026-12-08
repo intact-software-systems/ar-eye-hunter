@@ -36,11 +36,20 @@ it('watches the resumed sends of each connect a lane page attaches, as an app pa
         readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get,
         readOrderedTrackRateLimits: new BlackBoxRallarOrderedTrackRate().get
     });
-    const watchResumedFallbacks = vi.fn(async (watch: (resumed: readonly []) => void) => watch([]));
-    const context = createDefaultApiMiddlewareTestDouble({ middleware: { rtcRxStreamer: { watchResumedFallbacks } } });
+    const listings: string[] = [];
+    const context = createDefaultApiMiddlewareTestDouble({
+        middleware: {
+            rtcRxStreamer: {
+                watchResumedFallbacks: async (watch) => {
+                    listings.push('listed');
+                    watch([]);
+                }
+            }
+        }
+    });
 
     registered.participants.get('resumed-fallback-sends')?.attach?.(context);
 
-    await vi.waitFor(() => expect(watchResumedFallbacks).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(listings).toEqual(['listed']));
     expect(registered.participants.has('replaced-connection-deliveries')).toBe(true);
 });
