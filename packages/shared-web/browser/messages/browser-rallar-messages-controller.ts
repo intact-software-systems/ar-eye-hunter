@@ -120,7 +120,7 @@ export class BrowserRallarMessagesController {
                     ordering: context.middleware.orderingCounters.readReport(),
                     congestionEpisodes: context.middleware.congestionEpisodes.readReport(),
                     edgeOrder: { ...this.subscriptions.getEdgeOrderUsage(), ...edgeOrderStreams.getUsage() },
-                    orderedTrackRate: context.middleware.orderedTrackRateLimits
+                    orderedTrackRate: context.middleware.orderedTrackRate.limits
                 };
             }
         );

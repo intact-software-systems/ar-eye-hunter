@@ -513,7 +513,7 @@ export function toBrowserMiddleware(
         | 'orderingCounters'
         | 'congestionEpisodes'
         | 'publicationStageLimits'
-        | 'orderedTrackRateLimits'
+        | 'orderedTrackRate'
         | 'wsTopicPolicy'
         | 'outboundDiagnostics'
         | 'groupStateDiagnostics'
@@ -525,7 +525,7 @@ export function toBrowserMiddleware(
         orderingCounters: input.inboundOrderingCounters,
         congestionEpisodes: input.congestionEpisodes,
         publicationStageLimits: input.publicationStageLimits,
-        orderedTrackRateLimits: input.orderedTrackRate.limits,
+        orderedTrackRate: input.orderedTrackRate,
         wsTopicPolicy: input.wsTopicPolicy,
         outboundDiagnostics: input.congestionEpisodes.diagnostics,
         groupStateDiagnostics: input.options.diagnosticsPorts.groupStateDiagnostics
