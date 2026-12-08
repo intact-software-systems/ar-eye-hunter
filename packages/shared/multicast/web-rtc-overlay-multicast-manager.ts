@@ -28,7 +28,6 @@ import {
     ALOutboundMessageRuntime,
     ALOutboundRepairRequest,
     ALOutboundRepairTrackingPlan,
-    toALOutboundCongestionDrop,
     writeALOutboundRuntimeDiagnostic,
     type ALOutboundCancelOutcome,
     type ALOutboundEnqueueResult,
@@ -41,6 +40,7 @@ import {
     reconstructALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
+import { toALOutboundCongestionDrop } from '../alm/outbound/congestion/to-al-outbound-congestion-drop.ts';
 import type { ALOutboundControlAdmissionResult } from '../alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { writeALOutboundRelayForwardDiagnostic } from '../alm/outbound/lane/write-al-outbound-relay-forward-diagnostic.ts';
 import { ALOutboundOrderingReportWait } from '../alm/outbound/server-control/al-outbound-ordering-report-wait.ts';
@@ -411,10 +411,7 @@ export class WebRtcOverlayMulticastManager {
         await this.outboundRuntime.handOver(msgId);
     }
 
-    /**
-     * Hands `watch` the resumed sends of this carrier that hand over to WS after admission (P4), once it owns the
-     * durable work; its durable lane claims nothing before (`ALOutboundMessageRuntime.watchResumedFallbacks`).
-     */
+    /** Hands `watch` this carrier's resumed sends that hand over to WS (P4); see `ALOutboundResumedFallbackWatch`. */
     async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
         await this.outboundRuntime.watchResumedFallbacks(watch);
     }

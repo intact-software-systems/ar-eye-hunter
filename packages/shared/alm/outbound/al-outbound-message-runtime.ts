@@ -6,7 +6,6 @@ import {
     resolveALQosNormalizationInput,
     type ALAckAlgo,
     type ALCongestionCause,
-    type ALMessageHandlingPlan,
     type ALQosInputProvider,
     type ALReceiptMode,
     type ALRepairAlgo,
@@ -22,10 +21,8 @@ import type { QueueBoxResourceEntryRepository } from '../../queuebox/queue-box-t
 import type { ResourceInboxResilience } from '../../queuebox/resource-inbox/resource-inbox-resilience.ts';
 import type { Key, ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import type { Either } from '../../resilience/Either.ts';
-import { toError } from '../../resilience/to-error.ts';
 import type { InboxOutboxEngine } from '../../services/inbox-outbox-engine.ts';
 import type { QRtcDataChannel } from '../../webrtc/qrtc-data-channel.ts';
-import type { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type { ALCheckpointPort } from '../checkpoint/al-checkpoint.ts';
 import type {
     ALDeliveryAdmissionVerdict,
@@ -37,11 +34,7 @@ import type { ALStorageHealth } from '../storage/al-storage-health.ts';
 import type { ALStorageReadiness } from '../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../storage/al-storage-recovery-reporter.ts';
 import type { ALVolatileSessionBudget, ALVolatileSessionLimit } from '../volatile-budget/al-volatile-session-budget.ts';
-import {
-    ALHeldDurableWorkOwnership,
-    awaitALDurableWorkOwned,
-    type ALDurableWorkOwnership
-} from '../work/al-durable-work-ownership.ts';
+import type { ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
 import type { ALWorkBatchEndKind, ALWorkObservationDeferral } from '../work/al-work-loop.ts';
 import type { ALWorkReadinessProbeCause } from '../work/al-work-readiness-memory.ts';
 import type {
@@ -60,10 +53,8 @@ import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
 import type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundRecipientAuthentication } from './control/read-al-outbound-recipient-proof.ts';
 import type { ALOutboundReceiptConfirmationDiagnostic } from './control/to-al-outbound-receipt-confirmation-diagnostic.ts';
-import type {
-    ALOutboundResumedSendOutcomeDiagnostic,
-    ALOutboundResumedSendRefusedDiagnostic
-} from './fallback-carrier/al-outbound-resumed-send-diagnostics.ts';
+import { ALOutboundResumedFallbackWatch } from './fallback-carrier/al-outbound-resumed-fallback-watch.ts';
+import type { ALOutboundResumedSendDiagnostic } from './fallback-carrier/al-outbound-resumed-send-diagnostics.ts';
 import { toALOutboundFallbackCarrierPlanner } from './fallback-carrier/to-al-outbound-fallback-carrier-planner.ts';
 import { admitALOutboundVolatileBudget } from './lane/admit-al-outbound-volatile-budget.ts';
 import type { ALOutboundDequeuedAdmission } from './lane/al-outbound-dequeued-admission.ts';
@@ -489,8 +480,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
     )
     | ALOutboundRelayForwardDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
-    | ALOutboundResumedSendOutcomeDiagnostic
-    | ALOutboundResumedSendRefusedDiagnostic
+    | ALOutboundResumedSendDiagnostic
     | Readonly<{
         kind: 'effect-drain';
         lane: ALStoreDurability;
@@ -689,11 +679,7 @@ export namespace ALOutboundMessageRuntime {
          * store): its lane cannot know what became of a row it released, so it states no held send's lapse.
          */
         readonly sharesDurableWork: boolean;
-        /**
-         * Whether the durable lane claims nothing until `watchResumedFallbacks` has handed the resumed sends with a WS
-         * fallback to their watcher (P4), so no settlement of theirs goes out before its watch exists. Only a browser
-         * RTC runtime, whose page watches them at each connect, holds its lane.
-         */
+        /** Set for a browser RTC runtime: its durable lane claims nothing until `watchResumedFallbacks` has run (P4). */
         readonly holdsResumedFallbacks: boolean;
     }
 
@@ -816,20 +802,23 @@ export class ALOutboundMessageRuntime<TPrepared> {
     private readonly volatile: ALOutboundStoreLane<TPrepared> | undefined;
     private readonly checkpoint: ALOutboundStoreLane<TPrepared> | undefined;
     private readonly messageEnds: ALOutboundPageMessageEnds;
-    /** The durable lane's ownership until the resumed sends went to their watcher; absent for a lane never held. */
-    private readonly resumedFallbackHold: ALHeldDurableWorkOwnership | undefined;
+    private readonly resumedFallbacks: ALOutboundResumedFallbackWatch;
     private disposed = false;
     private readonly dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>;
 
     constructor(dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>) {
         this.dependencies = dependencies;
         this.sendControls = new ALOutboundSendControls({ nowMs: () => dependencies.clock.nowMs() });
-        this.resumedFallbackHold = dependencies.holdsResumedFallbacks
-            ? new ALHeldDurableWorkOwnership(dependencies.durableWorkOwnership)
-            : undefined;
+        this.resumedFallbacks = new ALOutboundResumedFallbackWatch({
+            ownership: dependencies.durableWorkOwnership,
+            holdsLane: dependencies.holdsResumedFallbacks,
+            readResumedFallbacks: () => dependencies.admissionStore.readResumedFallbacks(),
+            nowMs: () => dependencies.clock.nowMs(),
+            diagnose: (event) => writeALOutboundRuntimeDiagnostic(dependencies.diagnostics, event)
+        });
         const lanes = createALOutboundStoreLanes({
             dependencies,
-            durableWorkOwnership: this.resumedFallbackHold ?? dependencies.durableWorkOwnership,
+            durableWorkOwnership: this.resumedFallbacks.laneOwnership,
             sendControls: this.sendControls,
             settlements: (fact, lane) => this.emitSettlement(fact, lane)
         });
@@ -883,40 +872,10 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return this.sendControls.signal;
     }
 
-    /**
-     * Hands `watch` the resumed sends of the durable pair that hand over to WS (P4), once this runtime owns the durable
-     * work, and only then lets a held durable lane claim: a settlement of a resumed send never goes out before its watch
-     * exists. A row the read refuses, such as one another build wrote, is skipped and stated as a `resumed-send-refused`
-     * diagnostic; every other row is still handed over. A read that fails, or a runtime disposed first, hands over
-     * nothing and still lets the lane claim.
-     */
+    /** Hands `watch` the resumed sends that hand over to WS (P4), as `ALOutboundResumedFallbackWatch` describes. */
     async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
-        try {
-            if (!await awaitALDurableWorkOwned(this.dependencies.durableWorkOwnership, this.sendSignal)) {
-                return;
-            }
-            await this.durable.ready();
-            const read = this.disposed ? undefined : await this.dependencies.admissionStore.readResumedFallbacks();
-            if (read !== undefined && !this.disposed) {
-                this.writeResumedSendRefusals(read.refused);
-                watch(read.resumed);
-            }
-        }
-        finally {
-            this.resumedFallbackHold?.release();
-        }
-    }
-
-    private writeResumedSendRefusals(refused: readonly ALAdmissionCorruptionError[]): void {
-        const atMs = this.dependencies.clock.nowMs();
-        for (const refusal of refused) {
-            writeALOutboundRuntimeDiagnostic(this.dependencies.diagnostics, {
-                kind: 'resumed-send-refused',
-                key: refusal.key,
-                reason: toError(refusal.cause).message,
-                atMs
-            });
-        }
+        const runtime = { sendSignal: this.sendSignal, durable: this.durable, isDisposed: () => this.disposed };
+        await this.resumedFallbacks.watch(runtime, watch);
     }
 
     /**
@@ -1216,15 +1175,6 @@ function toPlannedOnce<TPrepared>(
         msg === planned && authority === undefined
             ? plan
             : planner(msg, authority);
-}
-
-/** The congestion decision behind a handling plan's `overloaded` or `congested` drop; `undefined` for every other plan. */
-export function toALOutboundCongestionDrop(
-    plan: Pick<ALMessageHandlingPlan, 'dropReasonCode' | 'congestion'>
-): ALOutboundCongestionDrop | undefined {
-    const { cause, priority } = plan.congestion;
-    const congestionDropped = plan.dropReasonCode === 'overloaded' || plan.dropReasonCode === 'congested';
-    return congestionDropped && cause !== undefined ? { cause, priority } : undefined;
 }
 
 /**

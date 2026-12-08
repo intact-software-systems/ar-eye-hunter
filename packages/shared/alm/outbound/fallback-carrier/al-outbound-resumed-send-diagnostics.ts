@@ -23,3 +23,8 @@ export interface ALOutboundResumedSendRefusedDiagnostic {
     readonly reason: string;
     readonly atMs: number;
 }
+
+/** What the page that resumed a send with a WS fallback states about it (P4). */
+export type ALOutboundResumedSendDiagnostic =
+    | ALOutboundResumedSendOutcomeDiagnostic
+    | ALOutboundResumedSendRefusedDiagnostic;
