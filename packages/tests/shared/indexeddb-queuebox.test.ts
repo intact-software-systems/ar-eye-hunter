@@ -822,6 +822,32 @@ describe('IndexedDbQueueBox', () => {
         expect((await queue.getItem(older.key))?.dequeueAudit.nextTs).toBeUndefined();
     });
 
+    it('claims an IndexedDB retry as overdue only its threshold after its due time on the queue\'s own clock', async () => {
+        const typeId = 'chat.private-text.v1';
+        const thresholdMs = 30_000;
+        const storeNow = Temporal.Instant.fromEpochMilliseconds(Date.now() + 3_600_000);
+        const queue = new IndexedDbQueueBox({
+            dbName: `indexeddb-queue-${crypto.randomUUID()}`,
+            observer: createPassThroughIndexedDbOperationObserver(),
+            now: () => storeNow
+        });
+        for (const [resourceId, dueAgoMs] of [['short-of-threshold', thresholdMs - 1], ['at-threshold', thresholdMs]] as const) {
+            await queue.enqueue(createEntry(typeId, resourceId, {
+                status: EntityStatus.RETRY,
+                attempts: 1,
+                nextTs: storeNow.subtract({ milliseconds: dueAgoMs })
+            }));
+        }
+
+        const selected = await queue.reserveOverdueRetryEntries(
+            new Set([typeId]),
+            thresholdMs,
+            { maxToReserve: 2, maxAttempts: 20, maxToScan: 2 }
+        );
+
+        expect([...selected.values()].map(({ entry }) => entry.key.resourceId)).toEqual(['at-threshold']);
+    });
+
     it('claims no IndexedDB fairness row of an excluded context, and the next overdue row instead', async () => {
         const dbName = `indexeddb-queue-${crypto.randomUUID()}`;
         const typeId = 'chat.private-text.v1';
