@@ -250,7 +250,9 @@ export namespace WsQueueBoxServerService {
         readonly capturedRecipientEligibilityFilters: WsCapturedRecipientEligibilityFilters | undefined;
         readonly timers: Timers;
         readonly inboundRuntime: ALInboundMessageRuntime.Resources;
-        readonly keepsVolatileMessageInMemory?: (message: ALMessage) => boolean;
+        /** Absent on a single instance: every volatile message then stays in the volatile inbound stores. */
+        readonly keepsVolatileMessageInMemory: ((message: ALMessage) => boolean) | undefined;
+        /** Absent on a single instance: no other instance exists, so no dequeued row is published. */
         readonly clusterPublisher: WsQueueBoxServerClusterPublication.Publisher | undefined;
         readonly outboundRuntime: ALOutboundMessageRuntime.Resources<WsQueueBoxServerPreparedMessage>;
         readonly receiptRecordStores: ALReceiptRecordStores;
@@ -258,12 +260,14 @@ export namespace WsQueueBoxServerService {
         readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
         readonly outboundSettlements: ALDeliverySettlementSink | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
-        readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
+        /** Absent, no receipt observation is recorded and no control identity is captured for one. */
+        readonly receiptObserver: WsQueueBoxServerReceiptObserver | undefined;
         readonly receiptLosses: WsQueueBoxServerReceiptLosses;
         readonly capacityCounts: WsQueueBoxServerCapacityCounts;
         readonly isExemptSignal: (message: ALMessage) => boolean;
         readonly parkLosses: ALInboundParkLosses;
-        readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
+        /** Absent, the dequeued admission's stage timings are not reported. */
+        readonly dequeueTiming: ALOutboundDequeuedAdmission.TimingSink | undefined;
         readonly outboundDeliveryOutcome: ((outcome: WsOutboxDeliveryOutcome) => void) | undefined;
         readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink | undefined;
         readonly authorizeInboundMessage: (message: ALMessage) => Either<ALMessageRejection, ALMessage>;

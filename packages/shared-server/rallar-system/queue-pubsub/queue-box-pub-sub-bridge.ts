@@ -123,11 +123,14 @@ interface ReceiveQueueBoxPubSubMessageDependencies {
     readonly wsQBoxServerService: QueueBoxPubSubWsService;
     readonly channel: string;
     readonly publisherId: string;
-    readonly timing?: RallarTimingSink;
+    /** Absent, the subscription's stages are not timed. */
+    readonly timing: RallarTimingSink | undefined;
     readonly retryPolicy: ResourceInboxRetryPolicy;
     readonly jitterUnit: () => number;
-    readonly onValidatedOutboxKeyReceived?: (entry: ResourceEntry) => void;
-    readonly wakeQueueEngine?: () => void;
+    /** Absent, no one is told which outbox keys a received notice validated. */
+    readonly onValidatedOutboxKeyReceived: ((entry: ResourceEntry) => void) | undefined;
+    /** Absent, a requeued row waits out the owner's idle ceiling. */
+    readonly wakeQueueEngine: (() => void) | undefined;
     readonly capturedRecipientEligibilityFilters:
         CreateQueueBoxPubSubOutboxPublisherOptions['capturedRecipientEligibilityFilters'];
     readonly timers: Timers;
@@ -138,10 +141,12 @@ interface ReceiveQueueBoxPubSubMessageDependencies {
 interface SendRemoteQueueBoxOutboxEntryDependencies {
     readonly wsQBoxServerService: QueueBoxPubSubWsService;
     readonly publisherId: string;
-    readonly timing?: RallarTimingSink;
+    /** Absent, the remote send's stages are not timed. */
+    readonly timing: RallarTimingSink | undefined;
     readonly retryPolicy: ResourceInboxRetryPolicy;
     readonly jitterUnit: () => number;
-    readonly wakeQueueEngine?: () => void;
+    /** Absent, a requeued row waits out the owner's idle ceiling. */
+    readonly wakeQueueEngine: (() => void) | undefined;
     readonly capturedRecipientEligibilityFilters:
         CreateQueueBoxPubSubOutboxPublisherOptions['capturedRecipientEligibilityFilters'];
     readonly timers: Timers;
@@ -175,7 +180,8 @@ interface ResolveResourceEntryFromPubSubMessageDependencies {
     readonly loadByKey: (
         key: QueueBoxPubSubMessageKey
     ) => Promise<ResourceEntry | undefined>;
-    readonly timing?: RallarTimingSink;
+    /** Absent, the resolution's stages are not timed. */
+    readonly timing: RallarTimingSink | undefined;
 }
 
 export function createQueueBoxPubSubOutboxPublisher(
