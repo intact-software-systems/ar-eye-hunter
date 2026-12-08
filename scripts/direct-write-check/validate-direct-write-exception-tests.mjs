@@ -20,9 +20,22 @@ export function toDirectWriteExceptionTestPaths(registry) {
  * Returns every issue and never throws.
  */
 export function validateDirectWriteExceptionTests(registry, texts) {
+    return validateDirectWriteNamedTests(
+        toMetConditionTests(registry).map(({ exception, condition, test }) => ({
+            label: `exceptions ${exception.id}: condition ${condition.id}`,
+            test
+        })),
+        texts
+    );
+}
+
+/**
+ * Resolves each `{ label, test }` as `validateDirectWriteExceptionTests` resolves a met condition's test, the label
+ * opening each issue: the exceptions' conditions and the departures' pinning tests share this one reading.
+ */
+export function validateDirectWriteNamedTests(namedTests, texts) {
     const sources = new Map();
-    return toMetConditionTests(registry).flatMap(({ exception, condition, test }) => {
-        const label = `exceptions ${exception.id}: condition ${condition.id}`;
+    return namedTests.flatMap(({ label, test }) => {
         if (!TEST_TREES.test(test.path)) {
             return [`${label} names ${test.path}, which is not under packages/tests/ or apps/*/test/`];
         }

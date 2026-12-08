@@ -33,6 +33,10 @@
     {
       "path": "scripts/direct-write-check/validate-direct-write-review-pins.mjs",
       "symbol": "validateDirectWriteReviewPins"
+    },
+    {
+      "path": "scripts/direct-write-check/validate-direct-write-departures.ts",
+      "symbol": "validateDirectWriteDepartures"
     }
   ]
 }
@@ -48,7 +52,8 @@ check holds each exception to what its approval and conditions say and to the wr
 
 - [check-direct-writes.mjs#runDirectWriteCheck](./check-direct-writes.mjs#runDirectWriteCheck) reads and validates the
   registry first and stops with `direct-write.registry-invalid` before any analysis when it is malformed, when it
-  differs from the review pins, or when a test an exception's met condition names is missing. It then loads one
+  differs from the review pins, when a test an exception's met condition names is missing, or when a departure's code,
+  pinning test or quoted rule does not resolve. It then loads one
   ts-morph project over the `.ts`, `.tsx`, `.mts` and `.cts` files of `packages/**` and of every `apps/*/src` except
   the five browser apps it names in `BROWSER_APPS` (so a new app is analysed until it is named there), without
   `packages/tests`, `shared-test`, `shared-rtc-bench`, declaration and test files; it computes the fact sets and the
@@ -78,6 +83,14 @@ check holds each exception to what its approval and conditions say and to the wr
   condition names: a call `it(`, `test(`, `it.each(…)(` or `test.each(…)(` whose first argument is the title literal,
   in a file under `packages/tests/` or `apps/<app>/test/`, not marked skip, todo, only, fails, skipIf or runIf, nor
   inside a describe marked skip, todo or only; a describe may gate on its environment with `skipIf` or `runIf`.
+- [validate-direct-write-departures.ts](./validate-direct-write-departures.ts) holds each approved store's
+  `departures`, the ledger of where it departs from a rule of the transport admission path, to their shape and to the
+  source: `decodeDirectWriteDepartures` refuses a departure under a store that is not approved, one that names no code
+  or no pinning test, code outside `packages/` and `apps/*/src/` or inside a test tree, a missing field, and a
+  `precedent` other than "not a precedent"; `validateDirectWriteDepartures` refuses a rule that
+  `convergent-service-writing.md` does not hold word for word (whitespace folded), a `path#symbol` or
+  `path#Owner.member` whose file is gone or no longer declares it (a top-level declaration, or a member of that class
+  or namespace), and a pinning test that `validateDirectWriteNamedTests` refuses, as it refuses a met condition's.
 - [validate-direct-write-review-pins.mjs](./validate-direct-write-review-pins.mjs) compares the registry with
   [direct-write-review-pins.json](./direct-write-review-pins.json), read from the analysed tree: the approved store ids
   (`alm-inbound-admission`, `alm-outbound-admission`), the stores and their states, each exception's store, state, open
@@ -150,6 +163,9 @@ Tests live under [`packages/tests/repo/direct-write-check/`](../../packages/test
 - For an exception's writes, within a method: callers are compared by the method a call sits in, so a second
   `count(...)` call inside a method already listed passes; and port calls are counted in the owner's own body only, so
   a `set` added inside `readHead` or `writeUnlessConflict` does not change `writeConfirmation`'s `portCalls`.
+- For a departure: whether its statement is true of the code it names, or its tests prove it. A symbol resolves by
+  its declared name in the named file, so code that moved inside a symbol that kept its name, or a departure added to
+  code its entry does not name, passes.
 - The state of `main` itself: the check runs in the governance gate of each pull request at that pull request's head,
   not on a `main` push, so two pull requests that each pass alone can leave `main` with source and registry differing
   until the next pull request runs it.
