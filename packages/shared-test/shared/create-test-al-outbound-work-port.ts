@@ -63,7 +63,8 @@ export function createTestALOutboundControlAdmission<TPrepared>(
         settlements: input.settlements ?? (() => {}),
         carrier: input.carrier,
         recipientAuthentication: input.recipientAuthentication,
-        hopPeerIds: undefined
+        hopPeerIds: undefined,
+        relayPeerId: undefined
     });
 }
 

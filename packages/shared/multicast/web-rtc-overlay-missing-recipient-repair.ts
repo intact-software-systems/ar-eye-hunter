@@ -113,20 +113,32 @@ export function toRtcRetriedCopyRetransmission(
     copy: ALInboundMessageRuntime.RetriedCopy,
     forwarding: ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined
 ): ALOutboundMessageRuntime.Retransmission<ALOutboundTransportMessage> {
-    const owed = new Set(copy.toPeerIds);
-    const plan: ALOutboundDispatchPlan<ALOutboundTransportMessage> = forwarding === undefined
+    const plan = toRtcRelayForwardRetryPlan(copy.msg, forwarding, copy.toPeerIds);
+    return { msg: plan.msg, plan, attemptIdentity: copy.attemptIdentity };
+}
+
+/**
+ * The relay forward retry's plan: the forwarding plan of a copy the relay forwarded, narrowed to the child hops
+ * `toPeerIds` it still owes; a `no-route` drop when nothing forwards the copy now.
+ */
+export function toRtcRelayForwardRetryPlan(
+    msg: ALMessage,
+    forwarding: ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined,
+    toPeerIds: readonly string[]
+): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
+    const owed = new Set(toPeerIds);
+    return forwarding === undefined
         ? {
-            dropReason: `No RTC forwarding route for the retried copy of ${copy.msg.id.msgId}`,
+            dropReason: `No RTC forwarding route for the retried copy of ${msg.id.msgId}`,
             dropReasonCode: 'no-route',
             lane: 'volatile',
-            msg: copy.msg,
+            msg,
             preparedMessages: []
         }
         : {
             ...forwarding,
             preparedMessages: forwarding.preparedMessages.filter((prepared) => isAddressedToAny(prepared, owed))
         };
-    return { msg: plan.msg, plan, attemptIdentity: copy.attemptIdentity };
 }
 
 /**

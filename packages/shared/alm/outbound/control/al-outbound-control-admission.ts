@@ -69,6 +69,7 @@ import {
     type ALOutboundControlAdmissionResult,
     type ALOutboundRecipientAuthentication
 } from './read-al-outbound-recipient-proof.ts';
+import { resolveALOutboundRelayForwardPeerId } from './resolve-al-outbound-relay-forward-peer-id.ts';
 import { writeALOutboundTimeoutCompletions } from './write-al-outbound-timeout-completions.ts';
 
 export interface ALOutboundPendingControl {
@@ -97,6 +98,8 @@ export interface CreateALOutboundControlAdmissionInput<TPrepared> {
     readonly hopPeerIds: readonly string[] | undefined;
     /** How this owner knows who spoke a recipient's control; a refused proof rejects the control. */
     readonly recipientAuthentication: ALOutboundRecipientAuthentication;
+    /** This owner's own peer when it relays others' copies; undefined when it never relays. */
+    readonly relayPeerId: string | undefined;
 }
 
 /**
@@ -122,6 +125,7 @@ export class ALOutboundControlAdmission<TPrepared> {
     private readonly carrier: ALDeliveryCarrier;
     private readonly hopPeerIds: readonly string[] | undefined;
     private readonly recipientAuthentication: ALOutboundRecipientAuthentication;
+    private readonly relayPeerId: string | undefined;
 
     constructor(input: CreateALOutboundControlAdmissionInput<TPrepared>) {
         this.clock = input.clock;
@@ -137,6 +141,7 @@ export class ALOutboundControlAdmission<TPrepared> {
         this.carrier = input.carrier;
         this.hopPeerIds = input.hopPeerIds;
         this.recipientAuthentication = input.recipientAuthentication;
+        this.relayPeerId = input.relayPeerId;
     }
 
     /**
@@ -370,19 +375,31 @@ export class ALOutboundControlAdmission<TPrepared> {
 
     /**
      * The retained send, and, read from its canonical copy: for one that tracks no receipt and holds no receipt row, who
-     * may ask for its repair; for a gap NACK a relay re-sends, whether the send is a room send.
+     * may ask for its repair; for a gap NACK a relay re-sends, whether the send is a room send. A row another sender owns
+     * is this relay's forward record.
      */
     private async readSentSurface(
         session: ALAdmissionReadSession,
         parsed: ALPeerControlMessage,
         pending: ALControlAdmissionRead['pending']
-    ): Promise<Pick<ALControlAdmissionRead, 'sent' | 'unreceiptedRepairAudience' | 'isRoomRepairedRelayedGapNack'>> {
+    ): Promise<
+        Pick<
+            ALControlAdmissionRead,
+            'sent' | 'unreceiptedRepairAudience' | 'isRoomRepairedRelayedGapNack' | 'relayForwardPeerId'
+        >
+    > {
         const msgId = controlTargetMsgId(parsed);
         const sent = await this.reads.readStoredMessage(session, msgId);
         const msg = readsALOutboundCanonicalRepairFacts({ sent, pending }, parsed)
             ? (await this.reads.readSentMessage(session, msgId))?.msg
             : undefined;
-        return { sent, ...toALOutboundCanonicalRepairFacts({ sent, pending }, parsed, msg) };
+        return {
+            sent,
+            ...toALOutboundCanonicalRepairFacts({ sent, pending }, parsed, msg),
+            relayForwardPeerId: sent === undefined
+                ? undefined
+                : resolveALOutboundRelayForwardPeerId(sent.reference.senderId, this.relayPeerId)
+        };
     }
 
     /** The control's own history, and the ACK history the hop view reads whatever kind of control this is. */

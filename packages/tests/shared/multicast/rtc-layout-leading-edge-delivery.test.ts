@@ -95,28 +95,56 @@ describe('a sender that promoted before its receiver, over an edge early dial op
             const frame = createOriginFrame(reliability, 'leading-edge');
             await enqueueAndDrain(mesh.origin.manager, frame);
 
-            const beforePromotion = await exchangeOver(mesh, 2_000);
+            await exchangeOver(mesh, 2_000);
             mesh.promoteReceiver();
-            const afterPromotion = await exchangeOver(mesh, 2_000);
+            await exchangeOver(mesh, 2_000);
 
             const d = mesh.peers.get('d')!;
             // The copy over the previous edge is delivered; the copy over the new edge is answered not yet in sync.
-            expect(readAdmissionReasons(d, frame)).toEqual(['admitted', AWAITED]);
-            expect(readCopies(d.delivered, frame)).toBe(1);
+            expect(readAdmissionReasons(d, frame).slice(0, 2)).toEqual(['admitted', AWAITED]);
+            expect(readAdmissionReasons(d, frame)).not.toContain('unauthorized');
             for (const peer of mesh.peers.values()) {
                 expect(readCopies(peer.delivered, frame)).toBe(1);
             }
-            expect(readEdgeCounts(beforePromotion)).toMatchObject({ 'c>d data': 1, 'd>c nack not-yet-in-sync': 1 });
-            // The relay re-sends nothing: its outbound runtime refuses its child's NACK as addressed to another owner
-            // (rtc-relay-child-not-yet-in-sync.test.ts).
-            expect(readEdgeCounts(afterPromotion)['c>d data']).toBeUndefined();
         }
     );
 
-    // A known gap: the relay's outbound runtime refuses the child's NACK as addressed to another owner (the row's owner
-    // is the origin), and its receipt's ack-timeout re-plans find no route, so nothing is re-sent. A relay-side re-send
-    // would turn this red.
-    it('a relay re-sends nothing on its receiver\'s not-yet-in-sync NACK, and the origin reports that hop unconfirmed', async () => {
+    it('a best-effort relay re-sends nothing over the new edge after its receiver promotes', async () => {
+        const mesh = createLeadingEdgeMesh(true);
+        const frame = createOriginFrame('best-effort', 'leading-edge-best-effort');
+        await enqueueAndDrain(mesh.origin.manager, frame);
+
+        const beforePromotion = await exchangeOver(mesh, 2_000);
+        mesh.promoteReceiver();
+        const afterPromotion = await exchangeOver(mesh, 2_000);
+
+        expect(readEdgeCounts(beforePromotion)).toMatchObject({ 'c>d data': 1, 'd>c nack not-yet-in-sync': 1 });
+        expect(readEdgeCounts(afterPromotion)['c>d data']).toBeUndefined();
+    });
+
+    it('an at-least-once relay re-sends over the new edge on its receipt schedule, and once the receiver promotes the origin confirms that hop', async () => {
+        const mesh = createLeadingEdgeMesh(true);
+        const frame = createOriginFrame('at-least-once', 'leading-edge-resend');
+        await enqueueAndDrain(mesh.origin.manager, frame);
+
+        const beforePromotion = await exchangeOver(mesh, 2_000);
+        mesh.promoteReceiver();
+        const afterPromotion = await exchangeOver(mesh, 2_000);
+
+        expect(readEdgeCounts(beforePromotion)).toMatchObject({ 'c>d data': 2, 'd>c nack not-yet-in-sync': 2 });
+        // The receiver holds the frame from the previous edge already, so it answers the promoted re-send as a duplicate.
+        expect(readEdgeCounts(afterPromotion)).toEqual({
+            'c>d data': 1,
+            'd>c ack d subtree-complete': 1,
+            'c>a ack d subtree-complete': 1,
+            'c>a ack c subtree-complete': 1
+        });
+        expect(readAdmissionReasons(mesh.peers.get('d')!, frame)).toEqual(['admitted', AWAITED, AWAITED, 'duplicate']);
+        expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
+            .toMatchObject({ complete: true, confirmedHopPeerIds: ['b', 'c'], unconfirmedHopPeerIds: [] });
+    });
+
+    it('a relay re-sends to a receiver that never promotes only within its bounded receipt schedule, and the origin reports that hop unconfirmed', async () => {
         const mesh = createLeadingEdgeMesh(true);
         const frame = createOriginFrame('at-least-once', 'leading-edge-row');
         await enqueueAndDrain(mesh.origin.manager, frame);
@@ -124,12 +152,15 @@ describe('a sender that promoted before its receiver, over an edge early dial op
         const carried = await exchangeOver(mesh, 45_000);
 
         const counts = readEdgeCounts(carried);
-        expect(counts['c>d data']).toBe(1);
-        expect(counts['d>c nack not-yet-in-sync']).toBe(1);
+        // The first copy and one re-send at each of the receipt's three retry deadlines.
+        expect(counts['c>d data']).toBe(4);
+        expect(counts['d>c nack not-yet-in-sync']).toBe(4);
         expect(Object.keys(counts).filter((edge) => edge.startsWith('c>a') || edge.startsWith('d>c'))).toEqual([
             'c>a ack c accepted',
             'd>c nack not-yet-in-sync'
         ]);
+        expect(mesh.peers.get('c')!.outboundSettlements.filter((settlement) => settlement.kind === 'receipt-exhausted'))
+            .toHaveLength(1);
         expect(mesh.origin.settlements.filter((settlement) => settlement.kind === 'acknowledgement').at(-1))
             .toMatchObject({ complete: true, unconfirmedRecipientPeerIds: [], unconfirmedHopPeerIds: ['c'] });
     });

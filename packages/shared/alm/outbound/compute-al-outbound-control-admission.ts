@@ -101,6 +101,11 @@ export interface ALControlAdmissionRead {
      * after it planned a repair to its sender, a ready room neighbour (6d); `false` for any other control.
      */
     readonly isRoomRepairedRelayedGapNack: boolean;
+    /**
+     * The relay this owner is when the row is its forward record, another sender's copy it forwarded, which its children
+     * answer addressed to it; `undefined` for a row of the owner's own send, and for an owner that never relays.
+     */
+    readonly relayForwardPeerId: string | undefined;
     /** The sender's wait for its own hop to first answer for the message; absent when it waits on none. */
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
     readonly history: ALControlHistory;

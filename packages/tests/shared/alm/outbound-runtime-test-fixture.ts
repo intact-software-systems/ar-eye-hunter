@@ -139,6 +139,8 @@ interface OutboundTestRuntimeInput<TPrepared> {
     readonly readPendingAdmissionAuthority?: ALOutboundMessageRuntime.Dependencies<TPrepared>['readPendingAdmissionAuthority'];
     /** Which retained admissions are a relay's forwards; absent, as for every carrier but RTC, none is. */
     readonly isRelayForward?: ALOutboundMessageRuntime.Dependencies<TPrepared>['isRelayForward'];
+    /** How the owner relays others' copies; absent, as for every carrier but RTC, it never relays. */
+    readonly relayForward?: ALOutboundMessageRuntime.Dependencies<TPrepared>['relayForward'];
     readonly sendPreparedMessage: ALOutboundMessageRuntime.Dependencies<TPrepared>['sendPreparedMessage'];
 }
 
@@ -264,6 +266,7 @@ export function createOutboundTestRuntimeFor<TPrepared>(
             signAdmittedMessage: options.signAdmittedMessage,
             readPendingAdmissionAuthority: options.readPendingAdmissionAuthority,
             isRelayForward: options.isRelayForward,
+            relayForward: options.relayForward,
             sendPreparedMessage: options.sendPreparedMessage
         })
     );

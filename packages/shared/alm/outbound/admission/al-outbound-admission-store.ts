@@ -326,7 +326,10 @@ export interface ALOutboundRepairReadDto<TPrepared> {
     readonly pendingAck?: ALOutboundPendingAckSnapshot;
     readonly firstHopWait?: ALOutboundFirstHopWaitSnapshot;
     readonly acks: readonly ALAckPayload[];
-    /** The message's NACK history; read only by the black-box RTC diagnostic (`readBlackBoxRtcMessageNacks`). */
+    /**
+     * The message's NACK history: a relay's receipt schedule re-sends to the children that answered not yet in sync,
+     * and the black-box RTC diagnostic reads it (`readBlackBoxRtcMessageNacks`).
+     */
     readonly nacks: readonly ALNackPayload[];
     readonly plan?: ALOutboundDispatchPlan<TPrepared>;
 }
@@ -605,7 +608,7 @@ export interface ALOutboundAdmissionStore<TPrepared> extends ALReadyable {
     readonly createControlAdmission: (
         owner: Pick<
             CreateALOutboundControlAdmissionInput<TPrepared>,
-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication'
+            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
         >
     ) => ALOutboundControlAdmission<TPrepared>;
 }
@@ -691,7 +694,7 @@ class ProviderBackedALOutboundAdmissionStore<TPrepared> implements ALOutboundAdm
     createControlAdmission(
         owner: Pick<
             CreateALOutboundControlAdmissionInput<TPrepared>,
-            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication'
+            'port' | 'clock' | 'settlements' | 'carrier' | 'hopPeerIds' | 'recipientAuthentication' | 'relayPeerId'
         >
     ): ALOutboundControlAdmission<TPrepared> {
         return new ALOutboundControlAdmission({

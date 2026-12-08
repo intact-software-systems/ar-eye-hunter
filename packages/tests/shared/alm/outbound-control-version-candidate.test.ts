@@ -75,6 +75,7 @@ describe('outbound control version candidate', () => {
             sent: Object.freeze(sent),
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayForwardPeerId: undefined,
             history: { kind: 'nacks', values: [] },
             acknowledgements: []
         });
@@ -135,6 +136,7 @@ describe('outbound control version candidate', () => {
             sent,
             unreceiptedRepairAudience: undefined,
             isRoomRepairedRelayedGapNack: false,
+            relayForwardPeerId: undefined,
             pending: {
                 msgId: message.id.msgId,
                 mode: 'hop',
@@ -301,6 +303,7 @@ async function createNackRead(namespace: string): Promise<ALControlAdmissionRead
         sent,
         unreceiptedRepairAudience: undefined,
         isRoomRepairedRelayedGapNack: false,
+        relayForwardPeerId: undefined,
         history: { kind: 'nacks', values: [] },
         acknowledgements: [],
         recipientProof: 'carrier-authenticated'

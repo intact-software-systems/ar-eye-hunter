@@ -119,7 +119,11 @@ import {
 import { computeRtcReceiptKeyRefusal } from './receipt-proof/compute-rtc-receipt-key-refusal.ts';
 import { createRtcRecipientAuthentication } from './receipt-proof/create-rtc-recipient-authentication.ts';
 import { toRtcReceiptProofDispatchPlan } from './receipt-proof/to-rtc-receipt-proof-dispatch-plan.ts';
-import { createRtcInboundRoutes, toRtcAcceptedOverlayAdjacency } from './resolve-rtc-upstream-peer-id.ts';
+import {
+    createRtcInboundRoutes,
+    resolveRtcUpstreamPeerId,
+    toRtcAcceptedOverlayAdjacency
+} from './resolve-rtc-upstream-peer-id.ts';
 import type { RtcInboundRoutes } from './resolve-rtc-upstream-peer-id.ts';
 import {
     computeRtcRoomSnapshotAdmission,
@@ -142,6 +146,7 @@ import {
 } from './web-rtc-overlay-frozen-audience.ts';
 import {
     planRtcFailedPeerRepair,
+    toRtcRelayForwardRetryPlan,
     toRtcRetriedCopyRetransmission,
     toRtcRetryExpectedPeerIdsUpdate,
     toRtcTargetedRepairCopy
@@ -172,6 +177,7 @@ type RtcOutboundMessageHooks = Pick<
     | 'readPendingAdmissionAuthority'
     | 'readDequeuedAdmissionAuthority'
     | 'isRelayForward'
+    | 'relayForward'
     | 'sendPreparedMessage'
     | 'planRepairMessage'
 >;
@@ -375,6 +381,10 @@ export class WebRtcOverlayMulticastManager {
             readDequeuedAdmissionAuthority: async (message) => this.readPendingAdmissionAuthority(message, []),
             // A forward's copies keep the hop it arrived from; the session's own sends name none.
             isRelayForward: (prepared) => prepared.some((copy) => copy.ingressPeerId !== null),
+            relayForward: {
+                peerId: this.connectionService.input.sessionId,
+                planRetry: async (msg, toPeerIds) => await this.planRelayForwardRetry(msg, toPeerIds)
+            },
             sendPreparedMessage: async (prepared, _phase, lifecycle) =>
                 await this.sendPreparedMessage(
                     reconstructALOutboundTransportMessage(prepared, lifecycle.canonicalMessage),
@@ -626,6 +636,22 @@ export class WebRtcOverlayMulticastManager {
             toRtcRetriedCopyRetransmission(copy, this.planForwarding(copy.msg, copy.fromPeerId))
         );
         writeALOutboundRelayForwardDiagnostic(this.outboundDiagnostics, copy.msg, retried.verdict);
+    }
+
+    /** The relay forward retry of a copy this relay forwarded, planned from its layout's peer toward the origin. */
+    private async planRelayForwardRetry(
+        msg: ALMessage,
+        toPeerIds: readonly string[]
+    ): Promise<ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined> {
+        await this.verifyPublicationProof(msg);
+        const upstreamPeerId = resolveRtcUpstreamPeerId(
+            this.readOutboundObservation(msg),
+            this.connectionService.input.sessionId,
+            msg.id.senderId
+        );
+        return upstreamPeerId === undefined
+            ? undefined
+            : toRtcRelayForwardRetryPlan(msg, this.planForwarding(msg, upstreamPeerId), toPeerIds);
     }
 
     /** A peer is present while it is a member of the room of the message and ready on this lane. */

@@ -83,12 +83,14 @@ async function createExhaustionFixture(receipt: ReceiptRow): Promise<ExhaustionF
             settlements: (fact) => facts.push(fact),
             carrier: 'rtc',
             recipientAuthentication: { kind: 'carrier' },
-            hopPeerIds: undefined
+            hopPeerIds: undefined,
+            relayPeerId: undefined
         }),
         clock,
         planOutgoingMessage: NO_COPY_PLANNER,
         planRepairMessage: undefined,
         hopPeerIds: undefined,
+        relayPeerId: undefined,
         diagnostics: undefined,
         settlements: (fact) => facts.push(fact)
     });

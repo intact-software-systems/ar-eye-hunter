@@ -253,7 +253,8 @@ describe('outbound message expiry', () => {
                 settlements: () => {},
                 carrier: 'ws',
                 recipientAuthentication: { kind: 'carrier' },
-                hopPeerIds: undefined
+                hopPeerIds: undefined,
+                relayPeerId: undefined
             }),
             planOutgoingMessage: (msg) => ({
                 msg,
@@ -263,6 +264,7 @@ describe('outbound message expiry', () => {
             }),
             planRepairMessage: undefined,
             hopPeerIds: undefined,
+            relayPeerId: undefined,
             diagnostics: undefined,
             settlements: () => {}
         });
