@@ -3,7 +3,7 @@ import { toChangedALMessageRow } from '../../al-contracts/al-message-persistence
 import { resolveALMessageExpireAtMs, type ALAckAlgo } from '../../al-contracts/al-policy.ts';
 import { EntityStatus, type ResourceEntry } from '../../queuebox/ResourceEntry.ts';
 import type { ALOutboundPendingAckSnapshot, ALOutboundSentMessageSnapshot } from '../al-runtime-state-stores.ts';
-import type { ALDeliveryAdmissionVerdict } from '../delivery/al-delivery-lifecycle.ts';
+import type { ALDeliveryAdmissionVerdict, ALDeliveryHopAcceptance } from '../delivery/al-delivery-lifecycle.ts';
 import {
     toALOutboundOrderingTrackMutations,
     type ALOutboundAdmissionMutation
@@ -75,6 +75,8 @@ export interface ALOutboundComputedDto<TPrepared> {
     readonly entries: readonly ResourceEntry[];
     /** What an admitted plan, or the original of a duplicate, tracks; `none` for a verdict that admitted nothing. */
     readonly trackedReceiptAlgo: ALAckAlgo;
+    /** The fan-out of the plan this dispatch admitted or dropped; absent on any other verdict, and from a planner without one. */
+    readonly hopAcceptance?: ALDeliveryHopAcceptance;
 }
 
 export interface ComputeALOutboundDispatchInput<TPrepared> {
@@ -144,6 +146,7 @@ export function computeALOutboundDispatch<TPrepared>(
         trackedReceiptAlgo: verdict.kind === 'admitted'
             ? toALOutboundTrackedReceiptAlgo(read.plan.ackTracking)
             : 'none',
+        hopAcceptance: read.plan.hopAcceptance,
         bundle: toDispatchBundle(input, canonicalEntry, writes)
     };
 }
@@ -331,7 +334,10 @@ function toEarlyDispatchResult<TPrepared>(
     }
     if (read.plan.dropReason) {
         const verdict = toALOutboundAdmissionVerdict(read.plan);
-        const computed = toALOutboundComputedResult<TPrepared>(verdict, read.plan.dropReason);
+        const computed = {
+            ...toALOutboundComputedResult<TPrepared>(verdict, read.plan.dropReason),
+            hopAcceptance: read.plan.hopAcceptance
+        };
         return toALOutboundReplanRefusalComputed({ computed, read, intent: input.intent });
     }
     if (input.intent === 'repair' && read.plan.preparedMessages.length === 0) {

@@ -27,6 +27,7 @@ import type { QRtcDataChannel } from '../../webrtc/qrtc-data-channel.ts';
 import type { ALCheckpointPort } from '../checkpoint/al-checkpoint.ts';
 import type {
     ALDeliveryAdmissionVerdict,
+    ALDeliveryHopAcceptance,
     ALDeliverySettlement,
     ALDeliverySettlementSink
 } from '../delivery/al-delivery-lifecycle.ts';
@@ -211,6 +212,12 @@ export interface ALOutboundDispatchPlan<TPrepared> {
     /** The store lane the admission runs in: the message's durability, or `volatile` for a dropping plan. */
     readonly lane: ALStoreDurability;
     readonly preparedMessages: readonly TPrepared[];
+    /**
+     * The hops an origin's own room send planned its copies to and the owned children it could not reach, which the
+     * admission returns (`ALOutboundEnqueueResult.hopAcceptance`). Stated only by the RTC planner; absent from every
+     * other plan.
+     */
+    readonly hopAcceptance?: ALDeliveryHopAcceptance;
     readonly ackTracking?: ALOutboundAckTrackingPlan;
     /**
      * Independent current-hop observations for planners whose default receipt policy may change on replay.
@@ -579,8 +586,13 @@ export type ALOutboundRuntimeDiagnosticsSink = (
     event: ALOutboundRuntimeDiagnosticsEvent
 ) => void;
 
-/** One delivery fact as the owner that observed it states it, before the runtime stamps it. */
-export type ALOutboundSettlementFact = ALOutboundUnstampedSettlement<ALDeliverySettlement>;
+/**
+ * One delivery fact as the owner that observed it states it, before the runtime stamps it. An RTC leg's hop
+ * acceptance is not one: the dispatch states it from the admission result.
+ */
+export type ALOutboundSettlementFact = ALOutboundUnstampedSettlement<
+    Exclude<ALDeliverySettlement, { kind: 'hop-acceptance'; }>
+>;
 
 /**
  * The already-guarded sink an outbound owner states one delivery fact to. The runtime owns the only
@@ -596,6 +608,8 @@ export interface ALOutboundEnqueueResult {
     readonly reason?: string;
     /** The receipt this carrier tracks for what it admitted; `none` for a verdict that admitted nothing (R-S3a-4). */
     readonly trackedReceiptAlgo: ALAckAlgo;
+    /** What the admitted or dropped plan's fan-out decided per hop; absent where the planner states none. */
+    readonly hopAcceptance?: ALDeliveryHopAcceptance;
 }
 
 /** Every settlement variant without the three fields the runtime stamps for its owners. */
@@ -1106,7 +1120,8 @@ export class ALOutboundMessageRuntime<TPrepared> {
             entry: computed.entries[0],
             entries: computed.entries,
             reason: computed.reason,
-            trackedReceiptAlgo: computed.trackedReceiptAlgo
+            trackedReceiptAlgo: computed.trackedReceiptAlgo,
+            hopAcceptance: computed.hopAcceptance
         };
     }
 
