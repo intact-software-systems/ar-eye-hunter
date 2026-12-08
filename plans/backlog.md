@@ -330,10 +330,10 @@ and it has no status list.
   admitted; one with `ack: 'none'` or retry `none` is never resent. The client
   side, a server that answers nothing, is pinned by
   `al-outbound-first-hop-wait.test.ts`; the server's half, a socket frame its
-  store cannot persist, by `ws-queue-box-server-ingress.test.ts` (#NNNN). No
+  store cannot persist, by `ws-queue-box-server-ingress.test.ts` (#1116). No
   server store answers `storage-unavailable`: the PostgreSQL store's failed
   write throws, and the socket logs `Callback onMessage failed:` and records no
-  decision. Follow-up, ruled C5's work in the review of #NNNN (M3): map a
+  decision. Follow-up, ruled C5's work in the review of #1116 (M3): map a
   PostgreSQL connection failure in the inbound store
   (`create-p-sql-al-runtime-stores.ts`) to `ALStorageUnavailableError`, so the
   socket answers `not-admitted` and its decision records `storage-unavailable`.
@@ -1265,7 +1265,7 @@ and it has no status list.
   it, and only the black-box cluster recipe kills a process.
 - The database-session recipe (D666) proves delivery to the cut process's
   socket resumes; it does not say by which path. Read once locally on
-  2026-12-08 (#NNNN): the cut process logs `PostgreSQL QueueBox notification
+  2026-12-08 (#1116): the cut process logs `PostgreSQL QueueBox notification
   listener subscribed again` (`subscriptions: 2`) after the cut and before the
   recipient's ACK of the second broadcast, so the listener is re-established.
   Which path carried that broadcast stays unread: the cut process records no
