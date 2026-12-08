@@ -86,16 +86,23 @@ describe('the repair hint a gap NACK raises (S4ii-R3)', () => {
             .toBe(toALOutboundEffectId(['repair-hint', 'subject', 'leaf', 'feed:origin:1', '2-2', 1]));
     });
 
-    it('names a request with the next number as another hint, and a rangeless hint by its gap alone', () => {
+    it('names a request with the next number as another hint, and a request for the whole message by its track alone', () => {
         const first = toALOutboundControlRepairHint({ type: 'nack', payload: GAP });
         const renewal = toALOutboundControlRepairHint({ type: 'nack', payload: { ...GAP, gapRequestNumber: 2 } });
-        const rangeless = toALOutboundControlRepairHint({
-            type: 'nack',
-            payload: { ...GAP, fromPeerId: 'leaf', expectedSeq: undefined, missingRanges: undefined }
+        const whole = toALOutboundControlRepairHint({
+            type: 'repair',
+            payload: {
+                msgId: 'subject',
+                fromPeerId: 'leaf',
+                toPeerId: 'origin',
+                reason: 'retransmit',
+                observedAtEpochMs: 1,
+                orderingKey: 'feed:origin:1'
+            }
         });
 
         expect(toALOutboundRepairHintEffectId('subject', renewal)).not.toBe(toALOutboundRepairHintEffectId('subject', first));
-        expect(toALOutboundRepairHintEffectId('subject', rangeless))
+        expect(toALOutboundRepairHintEffectId('subject', whole))
             .toBe(toALOutboundEffectId(['repair-hint', 'subject', 'leaf', 'feed:origin:1', '']));
     });
 
@@ -135,15 +142,6 @@ describe('the repair hint a gap NACK raises (S4ii-R3)', () => {
         expect(() => toPersistedHint(numberless)).toThrow(refusal);
         expect(() => toPersistedHint(repair)).toThrow(refusal);
         expect(() => toPersistedHint(timeout)).toThrow(refusal);
-    });
-
-    it('carries no number on the hint of a gap NACK that names no missing range, the contract a rangeless gap NACK has today', () => {
-        const { missingRanges: _ranges, ...rangeless } = GAP;
-        const hint = toALOutboundControlRepairHint({ type: 'nack', payload: rangeless });
-
-        expect(hint).toMatchObject({ trigger: 'repair', missingRanges: [] });
-        expect(hint).not.toHaveProperty('gapRequestNumber');
-        expect(toPersistedHint(hint)).toEqual({ kind: 'repair-hint', msgId: 'subject', request: hint });
     });
 
     it('decodes a persisted hint without a recipient as one whose requester is the recipient', () => {

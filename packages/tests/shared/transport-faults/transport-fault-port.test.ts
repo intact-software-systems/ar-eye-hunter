@@ -34,6 +34,9 @@ const nackFrame = JSON.stringify(newALNackControlMessage(
         logicalRecipientPeerId: 'b',
         toPeerId: 'a',
         reason: 'gap',
+        orderingKey: 'track',
+        expectedSeq: 1,
+        missingRanges: [{ from: 1, to: 1 }],
         observedAtEpochMs: 1
     })
 ));
