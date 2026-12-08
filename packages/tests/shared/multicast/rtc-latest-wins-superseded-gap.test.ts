@@ -92,6 +92,79 @@ describe('a member holding a position on a latest-wins ordered track whose next 
     });
 });
 
+describe('a latest-wins ordered track whose next sends to one first hop the carrier dropped while the other first hop got each', () => {
+    useFakeClock();
+
+    it('delivers the last replacement to the member behind the full channel: the superseded sequences are never owed to it', async () => {
+        const mesh = createTreeMesh(STAR_TREE);
+        const replaced = await sendBehindFullChannelToB(mesh);
+
+        const carried = await exchangeOver(mesh, 10_000);
+
+        expect(readControlEdges(carried)).toEqual([]);
+        expect(readDelivered(mesh, 'b')).toEqual([1, replaced.at(-1)]);
+        expect(readDelivered(mesh, 'c')).toEqual([1, 2, 3, 4]);
+    });
+
+    it('delivers the last replacement to a member below that first hop: it is served by the dropped send', async () => {
+        const mesh = createTreeMesh(RELAY_TREE);
+        const replaced = await sendBehindFullChannelToB(mesh);
+
+        const carried = await exchangeOver(mesh, 10_000);
+
+        expect(readControlEdges(carried)).toEqual([]);
+        expect(readDelivered(mesh, 'b')).toEqual([1, replaced.at(-1)]);
+        expect(readDelivered(mesh, 'd')).toEqual([1, replaced.at(-1)]);
+        expect(readDelivered(mesh, 'c')).toEqual([1, 2, 3, 4]);
+    });
+});
+
+/** The origin `a` with two first hops, `b` and `c`. */
+const STAR_TREE = { a: ['b', 'c'], b: ['a'], c: ['a'] } as const;
+
+/** The origin `a` with two first hops, `b` and `c`; `b` relays to `d`. */
+const RELAY_TREE = { a: ['b', 'c'], b: ['a', 'd'], c: ['a'], d: ['b'] } as const;
+
+function createTreeMesh(tree: Readonly<Record<string, readonly string[]>>): LayoutMesh {
+    const sessionIds = Object.keys(tree);
+    return createLayoutMesh({
+        snapshot: createOriginSnapshot(sessionIds, 4),
+        initialTree: tree,
+        sessionIds,
+        openEdgePeerIds: (sessionId) => tree[sessionId] ?? [],
+        copyBudget: EXCHANGE_COPY_BUDGET
+    });
+}
+
+/**
+ * Sequence 1 reaches everyone; then the channel to `b` is at its high watermark while sequences 2 to 4 go, each
+ * replacing the one before, so each has a completed send to `c` and a retrying one to `b`. Returns those sequences.
+ */
+async function sendBehindFullChannelToB(mesh: LayoutMesh): Promise<readonly number[]> {
+    await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(1));
+    await exchangeUntilQuiet(mesh);
+    const channel = mesh.origin.channels.b!.channel;
+    const health = channel.readHealth();
+    const full = vi.spyOn(channel, 'readHealth').mockReturnValue({
+        ...health,
+        readyState: 'open',
+        bufferedAmount: health.flowControl.highWatermarkBytes
+    });
+    const replaced = [2, 3, 4];
+    for (const seq of replaced) {
+        expect((await enqueueAndDrain(mesh.origin.manager, createLatestWinsFrame(seq))).verdict.kind).toBe('admitted');
+        await exchangeUntilQuiet(mesh);
+    }
+    full.mockReturnValue({ ...health, readyState: 'open', bufferedAmount: 0 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    return replaced;
+}
+
+/** The sequences a member delivered, in order. */
+function readDelivered(mesh: LayoutMesh, peerId: string): readonly (number | undefined)[] {
+    return mesh.peers.get(peerId)!.delivered.map((message) => message.ordering?.seq);
+}
+
 function createPairMesh(): LayoutMesh {
     return createLayoutMesh({
         snapshot: createOriginSnapshot(['a', 'b'], 4),
