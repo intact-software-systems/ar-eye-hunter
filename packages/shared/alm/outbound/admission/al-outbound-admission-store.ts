@@ -218,7 +218,8 @@ export type ALOutboundOutgoingDecision<TPrepared> =
 export interface ALOutboundDequeueAdmissionFacts {
     /** `expired`: a row that names a canonical identity lost its admission with its message at the deadline. */
     readonly sentAdmission: 'retained' | 'expired' | 'absent';
-    readonly canonicalIdentity: boolean;
+    /** Whether the row names a canonical identity: a canonical message row, or a row whose identity fact is held. */
+    readonly namesCanonicalIdentity: boolean;
 }
 
 /** A single send's decision, and the observation its commit fences when that commit writes. */

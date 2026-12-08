@@ -148,7 +148,7 @@ export class WsQueueBoxServerDequeueAuthority {
         if (facts.sentAdmission === 'expired') {
             return 'expired';
         }
-        if (entry.key.topicId === 'AL_OUTBOUND_MESSAGE' || facts.canonicalIdentity) {
+        if (facts.namesCanonicalIdentity) {
             throw toDequeueCorruption(entry, 'Canonical identity has no sent admission');
         }
         if (!readProducerProvenance || !isWsQueueBoxServerProducerRow(message, entry.key)) {

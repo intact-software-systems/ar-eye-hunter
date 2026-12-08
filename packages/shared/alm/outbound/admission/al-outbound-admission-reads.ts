@@ -443,14 +443,13 @@ export class ALOutboundAdmissionReads<TPrepared> {
             this.readQueueItem(session, toALOutboundIdentityKey(entry.key))
         ]);
         this.assertSentMessageScope(message.id.msgId, stored);
-        const canonicalIdentity = identity !== undefined;
+        const namesCanonicalIdentity = entry.key.topicId === 'AL_OUTBOUND_MESSAGE' || identity !== undefined;
         if (stored !== undefined) {
-            return { sentAdmission: 'retained', canonicalIdentity };
+            return { sentAdmission: 'retained', namesCanonicalIdentity };
         }
-        const namesCanonicalIdentity = entry.key.topicId === 'AL_OUTBOUND_MESSAGE' || canonicalIdentity;
         const expired = namesCanonicalIdentity &&
             await this.isSentAdmissionExpired(entry, resolveALMessageExpireAtMs(message));
-        return { sentAdmission: expired ? 'expired' : 'absent', canonicalIdentity };
+        return { sentAdmission: expired ? 'expired' : 'absent', namesCanonicalIdentity };
     }
 
     async readCapturedPolicy(input: ReadALOutboundCapturedPolicyInput): Promise<ALOutboundCapturedPolicy | undefined> {

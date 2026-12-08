@@ -173,7 +173,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
         expect(await readSentAdmissionCount(sql!, swept)).toBe(0);
 
         await expect(swept.store.readDequeueAdmissionFacts(swept.message, swept.canonical)).resolves
-            .toEqual({ sentAdmission: 'expired', canonicalIdentity: false });
+            .toEqual({ sentAdmission: 'expired', namesCanonicalIdentity: true });
         await expect(swept.store.readCapturedPolicy(swept.message, swept.canonical)).resolves.toBeUndefined();
     });
 
@@ -187,7 +187,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL out
         `;
 
         await expect(lost.store.readDequeueAdmissionFacts(lost.message, lost.canonical)).resolves
-            .toEqual({ sentAdmission: 'absent', canonicalIdentity: true });
+            .toEqual({ sentAdmission: 'absent', namesCanonicalIdentity: true });
         await expect(lost.store.readCapturedPolicy(lost.message, lost.canonical)).rejects
             .toBeInstanceOf(ALAdmissionCorruptionError);
     });
