@@ -8,7 +8,7 @@ import {
 
 import { createPSqlALOutboundRuntimeStores } from '@shared-server/al-runtime/postgres/create-p-sql-al-runtime-stores.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import { createQueueBoxPubSubOutboxPublisher, installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import {
     computeWsOutboxProvenanceDigest,
     toWsOutboxProvenanceKey,
@@ -154,7 +154,20 @@ function createWsDispatchLane(sql: PSqlSql, runId: string, log: PostgresStatemen
     attachTestWebSocket(socket, new ConnectionContext({ id: 'peer', socket: native }));
     const engine = new InboxOutboxEngine();
     const dispatch = createDispatchWindow(log);
+    const effects: string[] = [];
+    const publisher = createQueueBoxPubSubOutboxPublisher({
+        channel: 'ws-dispatch-statements',
+        publisherId: 'server',
+        bridge: {
+            publish: async (channel, notice) => {
+                effects.push(`notify:${notice.key.resourceId}`);
+                await sql`select pg_notify(${channel}, ${runId})`;
+            },
+            subscribe: async () => undefined
+        }
+    });
     const service = createDefaultWsQueueBoxServerService({
+        clusterPublisher: publisher.publish,
         name: 'server',
         inboundVolatileStores: undefined,
         socket,
@@ -166,19 +179,8 @@ function createWsDispatchLane(sql: PSqlSql, runId: string, log: PostgresStatemen
         readAuthenticatedConnectionScope: () => ({ scope: WS_SCOPE, expiresAtEpochMs: Date.now() + 30_000 }),
         readProducerProvenance: (message, entry) => proofs.readProducerProvenance(message, entry)
     });
-    const { effects, policies } = recordDispatchEffects(service);
-    void installQueueBoxPubSubBridge({
-        wsQBoxServerService: service,
-        channel: 'ws-dispatch-statements',
-        publisherId: 'server',
-        bridge: {
-            publish: async (channel, notice) => {
-                effects.push(`notify:${notice.key.resourceId}`);
-                await sql`select pg_notify(${channel}, ${runId})`;
-            },
-            subscribe: async () => undefined
-        }
-    });
+    const policies = recordDispatchEffects(service, effects);
+    void installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
     return {
         stores,
         engine,
@@ -193,14 +195,8 @@ function createWsDispatchLane(sql: PSqlSql, runId: string, log: PostgresStatemen
     };
 }
 
-interface DispatchEffects {
-    readonly effects: string[];
-    readonly policies: HandedPolicy[];
-}
-
 /** Observe policy handoff and native sends while preserving the real outbound implementation. */
-function recordDispatchEffects(service: WsQueueBoxServerService): DispatchEffects {
-    const effects: string[] = [];
+function recordDispatchEffects(service: WsQueueBoxServerService, effects: string[]): HandedPolicy[] {
     const policies: HandedPolicy[] = [];
     const readCapturedPolicy = service.readCapturedPolicy.bind(service);
     vi.spyOn(service, 'readCapturedPolicy').mockImplementation(async (message, entry, committedPolicy) => {
@@ -212,7 +208,7 @@ function recordDispatchEffects(service: WsQueueBoxServerService): DispatchEffect
         effects.push(`send:${input.message.route.resourceId}`);
         return sendToTargetsWithResult(input);
     });
-    return { effects, policies };
+    return policies;
 }
 
 /** One page of raw WS rows to one connected peer, each with the producer proof its dequeue verifies. */

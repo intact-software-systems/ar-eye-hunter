@@ -31,19 +31,26 @@ describe('Rallar middleware group-state delta delivery', () => {
         const resilience = createResilience();
         const fixture = createRallarMiddlewareTestRuntime({ resilience: { inbox: resilience, outbox: resilience, appOutbox: resilience } });
         const queueEngine = new InboxOutboxEngine();
+        const published: string[] = [];
         const infrastructure = createRallarMiddlewareInfrastructure(
             {
                 ...fixture.options,
                 webSocketServer: new JsonWebSocketServer(),
-                readWsOutboxProducerProvenance: async () => ({ admittedAudience: AUDIENCE, recipientScope: undefined })
+                readWsOutboxProducerProvenance: async () => ({ admittedAudience: AUDIENCE, recipientScope: undefined }),
+                queuePubSubBridge: {
+                    bridge: {
+                        publish: async (_channel, notice) => {
+                            published.push(notice.key.resourceId);
+                        },
+                        subscribe: async () => undefined
+                    },
+                    channel: 'queuebox-events',
+                    publisherId: 'publisher-1'
+                }
             },
             queueEngine
         );
         onTestFinished(() => infrastructure.wsQBoxServerService.dispose());
-        const published: string[] = [];
-        infrastructure.wsQBoxServerService.onOutboxClusterPublishDo(async (message) => {
-            published.push(message.route.resourceId);
-        });
         await queueEngine.runOnce();
         for (const index of [0, 1, 2]) {
             await fixture.outbox.enqueueIfAbsent(QueueBoxUtilities.toResourceEntryFromMsg(

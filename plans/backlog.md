@@ -300,10 +300,6 @@ and it has no status list.
   `duplicate` label.
 - `apps/api-v1/test/db/concurrent-session-native-admission.test.ts` runs close
   to its 5 s limit at `d70f2f165`.
-- `packages/tests/shared/alm/inbound-admission-diagnostics.test.ts` ("names the
-  message an ingress committed and the drain that delivered it over
-  indexeddb") failed once in four doubled-load `test:unit:main` runs and passes
-  alone 3 of 3: a load flake.
 - `missing-recipient-retry` over `rtc` fails about one run in four, on `main`
   too (S9-ii): the first copy is refused `not-yet-in-sync` at both recipients
   and the honest retry lands inside the receiver's absence window. A page now

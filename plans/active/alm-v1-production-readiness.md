@@ -108,7 +108,8 @@ it:
 7. **The product contract is not adopted.** Each of the ten completion criteria carries a mark since
    #950, one met and nine partial, and criterion 5 is ruled met since 2026-11-28; dozens of rulings
    are recorded as provisional or made on the maintainer's behalf, of which the maintainer
-   confirmed nine groups of decision rows and changed one, D403, on 2026-12-02 (section 8, A3),
+   confirmed nine groups of decision rows and changed one, D403, on 2026-12-02 (section 8, A3;
+   built in #1118),
    the upgrade rule is written
    (decision 5, #1001) and its signal, reclaim and rehearsal are not built, the developer guide,
    limits page and runbook exist (#1001, #1012), and no game uses a capability delivered after
@@ -2073,7 +2074,8 @@ Notes on the rows that need them:
   ("Confirm, fix two (Recommended)": two fixes queued in item 26, and the rangeless gap NACK
   changed by G8's ruling, item 31); D696, D698, D699 and D701; D704, D705, D707, D708, D722, D727,
   D728, D729 and D734; and Slice 8's D601 to D606 with the controller parts of D582, D586, D595
-  and D597. Changed: D403, `setPublisher` replaced by construction (item 26). Of the rows the
+  and D597. Changed: D403, `setPublisher` replaced by construction (item 26 (h), built in
+  #1118). Of the rows the
   lists named, D664, D665 and D667 were already confirmed by D672, and D662's L-7 needed no
   question: deleting unused helpers is the maintainer's standing rule. What remains is the
   list above, PL9 to PL25, PL27 and PL28, every Slice 4 ruling, the builder calls in Slices 5 to 7,
@@ -2623,13 +2625,14 @@ Roadmap and D642 leftovers:
 | Whole-formation loss before the join, busy share, polls (roadmap D411)              | read                      | Dropped: paused by D434 (issue #693), carried in the backlog     |
 
 Of the six deferrals of D410, `setPublisher` stayed by D403's call; that call is changed by the
-ruling "Replace by construction (Recommended)" and is item 26 (h).
+ruling "Replace by construction (Recommended)" and is item 26 (h), built in #1118: the setter is
+deleted.
 
 Lane, harness and hosted:
 
 | Leftover                                                                        | Checked                        | Outcome                               |
 | ------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------- |
-| The IndexedDB diagnostics test's load flake (`backlog`)                         | read; cause likely, not proven | Queued: item 26                       |
+| The IndexedDB diagnostics test's load flake (`backlog`)                         | read; cause reproduced locally | Built in #1118                        |
 | `control-generated-alm-reload` cases never assert their result (`backlog`)      | read                           | Dropped: fixed by #853                |
 | The `al-durable-work-ownership` takeover test races a running batch (`backlog`) | read                           | Built in #1047                        |
 | Authored role timeouts exceed the lane's 180 s role deadline (`backlog`)        | read; count not redone         | Dropped: a guard deadline, by design  |
@@ -3526,9 +3529,14 @@ and added one row to the matrix.
       slice names and the receipt row's decoder.
     - (g) Built in #1042: the sent row's sparse `sentPositions` is stated as the row's current
       shape; no write changes.
-    - (h) D403's `setPublisher` is replaced by construction, by the ruling "Replace by construction
-      (Recommended)", after #1002 and #1003. Meets `ws-queue-box-server-cluster-publication.ts` and
-      `ws-queue-box-server-service.ts`.
+    - (h) Built in #1118: D403's `setPublisher` is replaced by construction, by the ruling
+      "Replace by construction (Recommended)". The cluster publisher is a construction input of the
+      WS server service, absent on a single instance; the service's built dependencies and its
+      cluster publication state that absence as `Publisher | undefined`. It is built from the
+      pub/sub bridge before the service (`createQueueBoxPubSubOutboxPublisher`); the service hands
+      itself to each publication as a narrow local-delivery port, as D649 did for the connection
+      service, and `installQueueBoxPubSubBridge` only subscribes. The setter and the service's
+      registration callback are deleted. No write changes.
     - (i) Built in #1042 (A8): the two test-only runtime factories and the unused message-input
       validator with its assertion are deleted, and `createDefaultInMemoryALInboundRuntimeStores` is
       adopted by the inbound resources' in-memory default; the public API snapshots needed no
@@ -3539,13 +3547,16 @@ and added one row to the matrix.
     - (k) Closed by ruling as a limit (R13): the test was red on `main`, and the maintainer's words
       were "Leave R13 as the stated limit."
     - (l) Two unit-test races. The `al-durable-work-ownership` takeover test that ran while a batch
-      might still run is fixed in #1047: it joins its bootstrap batch before it reads. Still queued:
-      the IndexedDB diagnostics case that reads its drain events before they are reported under
-      load. Meets `inbound-admission-diagnostics.test.ts`.
+      might still run is fixed in #1047: it joins its bootstrap batch before it reads. The IndexedDB
+      diagnostics case that read its drain events before they were reported under load is fixed in
+      #1118: it holds the delivering batch's work release until the delivery is seen, which opens
+      the window on every run, and joins the batch before it reads. A test race, not a product one:
+      the drain is reported when its batch ends, after the release. The join needs acknowledgement
+      capture on, so a second case pins the same drain report with capture off.
 
-    Unblocked by: nothing for (d), (j) and (l); #1005 for (b); #1019 for (e) and
-    (f); #1002 and #1003 for (h). (e) completes a work row inside an existing commit of the
-    approved `alm-outbound-admission` store; if that commit runs on an incoming control path, as
+    Unblocked by: nothing for (d) and (j); #1005 for (b); #1019 for (e) and (f). (h) and (l) are
+    built. (e) completes a work row inside an existing commit of the approved
+    `alm-outbound-admission` store; if that commit runs on an incoming control path, as
     the message end's does (item 24), the question "This writes outside AppInbox" is put to the
     maintainer in the rule's words before any code, and it is not decided here. (f) is a read-side
     refusal and writes nothing. The other parts change no database write on an incoming path.
@@ -5673,6 +5684,7 @@ leaves A3's list; the roadmap's rows are not rewritten, by the maintainer's note
   registered". Answer: "Replace by construction (Recommended)". That option read: "D403's call is
   changed: the publisher is constructed before the cluster publication, as D649 did for the
   connection service. It joins the small-fixes queue item, after #1002 and #1003." (queue item 26).
+  Built in #1118.
 
 ### Decided under the maintainer's overnight instruction of 2026-12-02, to be confirmed
 

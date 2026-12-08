@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { createRallarAlmReceiptDiagnosticsRecorder } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import { createInMemoryALAdmissionState } from '@shared/alm/al-admission-backend.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
 
@@ -15,8 +14,7 @@ import {
     installClock,
     RECEIPT_SERVER_PEER_ID,
     serverNotification,
-    sessionAck,
-    type ReceiptServerInstance
+    sessionAck
 } from './ws-queue-box-server-receipt-fixture.ts';
 
 /** Long enough that the receipt budget (four 2 s windows) ends first. */
@@ -41,6 +39,7 @@ describe('receipts of the server\'s own room notifications', () => {
             outboundBackend: undefined,
             capturedRecipientEligibilityFilters: undefined,
             receiptObserver: undefined,
+            cluster: undefined,
             outbox,
             state: createInMemoryALAdmissionState(outbox),
             peerIds: ['a', 'b', 'c'],
@@ -98,6 +97,7 @@ describe('receipts of the server\'s own room notifications', () => {
             outboundBackend: undefined,
             capturedRecipientEligibilityFilters: undefined,
             receiptObserver: undefined,
+            cluster: undefined,
             outbox,
             state: createInMemoryALAdmissionState(outbox),
             peerIds: ['a', 'b', 'c'],
@@ -146,6 +146,7 @@ describe('receipts of the server\'s own room notifications', () => {
                 outboundBackend: undefined,
                 capturedRecipientEligibilityFilters: undefined,
                 receiptObserver: undefined,
+                cluster: undefined,
                 outbox,
                 state: createInMemoryALAdmissionState(outbox),
                 peerIds: ['a', 'b'],
@@ -189,12 +190,14 @@ describe('receipts of the server\'s own room notifications', () => {
         });
         const outbox = createReceiptOutbox(clock);
         const state = createInMemoryALAdmissionState(outbox);
+        const bus = createBridgeBus();
         const local = await createReceiptServer({
             ...createReceiptInstanceStores(createReceiptClusterState(() => clock.nowMs), () => clock.nowMs),
             inboundVolatileStores: undefined,
             outboundBackend: undefined,
             capturedRecipientEligibilityFilters: undefined,
             receiptObserver: undefined,
+            cluster: { bus, publisherId: 'local' },
             outbox,
             state,
             peerIds: ['a'],
@@ -207,13 +210,13 @@ describe('receipts of the server\'s own room notifications', () => {
             outboundBackend: undefined,
             capturedRecipientEligibilityFilters: undefined,
             receiptObserver: undefined,
+            cluster: { bus, publisherId: 'remote' },
             outbox,
             state,
             peerIds: ['c'],
             recorder: undefined,
             nowMs: () => clock.nowMs
         });
-        await joinCluster(local, remote);
 
         const enqueued = await local.service.enqueueOutboxIfAbsent(serverNotification('snapshot-empty', 'receiver', NOTIFICATION_TTL_MS), {
             admittedAudience: [],
@@ -237,12 +240,14 @@ describe('receipts of the server\'s own room notifications', () => {
         const outbox = createReceiptOutbox(clock);
         const state = createInMemoryALAdmissionState(outbox);
         const nowMs = () => clock.nowMs;
+        const bus = createBridgeBus();
         const local = await createReceiptServer({
             ...createReceiptInstanceStores(createReceiptClusterState(nowMs), nowMs),
             inboundVolatileStores: undefined,
             outboundBackend: undefined,
             capturedRecipientEligibilityFilters: undefined,
             receiptObserver: undefined,
+            cluster: { bus, publisherId: 'local' },
             outbox,
             state,
             peerIds: ['a', 'b'],
@@ -255,13 +260,13 @@ describe('receipts of the server\'s own room notifications', () => {
             outboundBackend: undefined,
             capturedRecipientEligibilityFilters: undefined,
             receiptObserver: undefined,
+            cluster: { bus, publisherId: 'remote' },
             outbox,
             state,
             peerIds: ['c', 'd'],
             recorder: undefined,
             nowMs
         });
-        await joinCluster(local, remote);
 
         await local.service.enqueueOutboxIfAbsent(serverNotification('snapshot-uncaptured', 'receiver', NOTIFICATION_TTL_MS));
 
@@ -281,12 +286,14 @@ describe('receipts of the server\'s own room notifications', () => {
         const outbox = createReceiptOutbox(clock);
         const state = createInMemoryALAdmissionState(outbox);
         const nowMs = () => clock.nowMs;
+        const bus = createBridgeBus();
         const local = await createReceiptServer({
             ...createReceiptInstanceStores(createReceiptClusterState(nowMs), nowMs),
             inboundVolatileStores: undefined,
             outboundBackend: undefined,
             capturedRecipientEligibilityFilters: undefined,
             receiptObserver: undefined,
+            cluster: { bus, publisherId: 'local' },
             outbox,
             state,
             peerIds: ['a', 'b'],
@@ -299,13 +306,13 @@ describe('receipts of the server\'s own room notifications', () => {
             outboundBackend: undefined,
             capturedRecipientEligibilityFilters: undefined,
             receiptObserver: undefined,
+            cluster: { bus, publisherId: 'remote' },
             outbox,
             state,
             peerIds: ['c', 'd'],
             recorder: undefined,
             nowMs
         });
-        await joinCluster(local, remote);
 
         await local.service.enqueueOutboxIfAbsent(serverNotification('snapshot-2', 'receiver', NOTIFICATION_TTL_MS), {
             admittedAudience: ['a', 'c'],
@@ -324,9 +331,3 @@ describe('receipts of the server\'s own room notifications', () => {
         expect(countCopies(remote.sockets.d, 'snapshot-2')).toBe(0);
     });
 });
-
-async function joinCluster(local: ReceiptServerInstance, remote: ReceiptServerInstance): Promise<void> {
-    const bus = createBridgeBus();
-    await installQueueBoxPubSubBridge({ wsQBoxServerService: local.service, bridge: bus, channel: 'ws', publisherId: 'local' });
-    await installQueueBoxPubSubBridge({ wsQBoxServerService: remote.service, bridge: bus, channel: 'ws', publisherId: 'remote' });
-}
