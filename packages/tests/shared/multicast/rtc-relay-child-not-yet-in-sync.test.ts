@@ -16,26 +16,29 @@ import {
     createOriginReceiverMulticast,
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
-    enqueueAndDrain
+    enqueueAndDrain,
+    type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
 import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
 
 /**
- * What a relay does with the copy it forwarded when its child answers not yet in sync, or never answers. The NACK test
- * and the never-answers test document a known gap: a relay re-sends nothing to its child, and a relay-side re-send
- * would turn them red. The first test only pins the relay's row and receipt, and would stay green.
+ * What a relay does with the copy it forwarded when its child answers not yet in sync, or never answers. The origin's
+ * own retries are never carried to the relay: the relay's re-send is what is under test.
  */
 
 type ChildAnswer = 'awaits-layout-promotion' | 'awaits-room-snapshot' | 'never';
 
 interface RelayChain {
+    readonly origin: RtcOriginOverlayFixture;
     readonly relay: RtcRelayOverlayFixture;
     readonly child: RtcRelayOverlayFixture;
     readonly frame: ALMessage;
+    readonly answer: ChildAnswer;
+    /** How many frames of each directed edge the exchange already carried. */
+    readonly carried: { down: number; up: number; toOrigin: number; };
 }
 
 const CHAIN: SessionNextHops = { a: ['c'], c: ['a', 'd'], d: ['c'] };
-const NOT_OWNER = 'AL control is addressed to another outbound message owner';
 
 /** The origin `a` sends one at-least-once frame through the relay `c` to its child `d`. */
 async function forwardThroughRelay(answer: ChildAnswer): Promise<RelayChain> {
@@ -61,34 +64,56 @@ async function forwardThroughRelay(answer: ChildAnswer): Promise<RelayChain> {
     const frame = createOriginReceiverMulticast(`relay-${answer}`);
     await enqueueAndDrain(origin.manager, frame);
     await relay.receive(origin.channels.c!.sent.find((sent) => sent.id.msgId === frame.id.msgId)!, 'a');
-    return { relay, child, frame };
+    return { origin, relay, child, frame, answer, carried: { down: 0, up: 0, toOrigin: 0 } };
 }
 
-/** Carries the relay's copies to the child and the child's answers back, every 500 ms for `totalMs`. */
-async function exchange(chain: RelayChain, answer: ChildAnswer, totalMs: number): Promise<void> {
-    let carriedDown = 0;
-    let carriedUp = 0;
+/** The child takes the snapshot naming the layout it holds planned accepted, and promotes it. */
+function promoteChild(chain: RelayChain): void {
+    const promoted = toAcceptedLayout(createOriginSnapshot(['a', 'c', 'd'], 4), toPromotedLayout(CHAIN), 'd');
+    chain.child.acceptSnapshotPromotion(promoted.snapshot, promoted.overlay);
+}
+
+/**
+ * Carries the relay's copies to the child, the child's answers back, and the controls the relay sends the origin,
+ * every 500 ms for `totalMs`.
+ */
+async function exchange(chain: RelayChain, totalMs: number): Promise<void> {
     for (let elapsedMs = 0; elapsedMs <= totalMs; elapsedMs += 500) {
-        const down = (await chain.relay.readSent('d')).filter((sent) => sent.id.msgId === chain.frame.id.msgId);
-        for (const copy of answer === 'never' ? [] : down.slice(carriedDown)) {
+        const down = await readCopiesToChild(chain);
+        for (const copy of chain.answer === 'never' ? [] : down.slice(chain.carried.down)) {
             // A room floor above the child's snapshot makes it answer behind its room authority.
-            const carried = answer === 'awaits-room-snapshot'
+            const carried = chain.answer === 'awaits-room-snapshot'
                 ? { ...copy, targets: { ...copy.targets!, minSnapshotVersion: 99 } } as ALMessage
                 : copy;
             await chain.child.receive(carried, 'c');
         }
-        carriedDown = down.length;
+        chain.carried.down = down.length;
         const up = await chain.child.readSent('c');
-        for (const control of up.slice(carriedUp)) {
-            await chain.relay.receive(control, 'd');
+        await chain.relay.receiveEach(up.slice(chain.carried.up), 'd');
+        chain.carried.up = up.length;
+        const toOrigin = await chain.relay.readSent('a');
+        for (const control of toOrigin.slice(chain.carried.toOrigin)) {
+            await chain.origin.manager.acceptControlMessage(control);
         }
-        carriedUp = up.length;
+        chain.carried.toOrigin = toOrigin.length;
         await vi.advanceTimersByTimeAsync(500);
     }
 }
 
-async function readCopiesToChild(chain: RelayChain): Promise<number> {
-    return (await chain.relay.readSent('d')).filter((sent) => sent.id.msgId === chain.frame.id.msgId).length;
+async function readCopiesToChild(chain: RelayChain): Promise<readonly ALMessage[]> {
+    return (await chain.relay.readSent('d')).filter((sent) => sent.id.msgId === chain.frame.id.msgId);
+}
+
+async function readChildAnswers(chain: RelayChain): Promise<readonly (string | undefined)[]> {
+    return (await chain.child.readSent('c')).map((sent) => {
+        const control = parseALControlMessage(sent);
+        return control?.type === 'nack' ? control.payload.reason : control?.type;
+    });
+}
+
+function readSettlementKinds(chain: RelayChain, peer: 'origin' | 'relay'): readonly string[] {
+    const settlements = peer === 'origin' ? chain.origin.settlements : chain.relay.outboundSettlements;
+    return settlements.flatMap((settlement) => 'msgId' in settlement && settlement.msgId === chain.frame.id.msgId ? [settlement.kind] : []);
 }
 
 describe('a relay\'s copy to a child that answers not yet in sync, or never', () => {
@@ -116,40 +141,21 @@ describe('a relay\'s copy to a child that answers not yet in sync, or never', ()
         });
     });
 
-    it.each(['awaits-layout-promotion', 'awaits-room-snapshot'] as const)(
-        'the relay\'s outbound runtime refuses its child\'s not-yet-in-sync NACK as addressed to another owner, and re-sends nothing (%s)',
-        async (answer) => {
-            const chain = await forwardThroughRelay(answer);
+    it('a child that promotes after its not-yet-in-sync NACK gets the relay\'s re-sent copy, and the origin\'s receipt confirms its hop', async () => {
+        const chain = await forwardThroughRelay('awaits-layout-promotion');
 
-            await exchange(chain, answer, 10_000);
+        await exchange(chain, 1_000);
+        expect(await readChildAnswers(chain)).toEqual(['not-yet-in-sync']);
+        promoteChild(chain);
+        await exchange(chain, 10_000);
 
-            const nackAdmissions = chain.relay.outboundDiagnostics.flatMap((event) =>
-                event.kind === 'control-admission' && 'nackReason' in event ? [event] : []
-            );
-            expect(nackAdmissions).toEqual([
-                expect.objectContaining({ nackReason: 'not-yet-in-sync', outcome: 'rejected', reason: NOT_OWNER })
-            ]);
-            const answers = (await chain.child.readSent('c')).map((sent) => parseALControlMessage(sent)?.type);
-            expect(answers).toEqual(['nack']);
-            expect(await readCopiesToChild(chain)).toBe(1);
-        }
-    );
-
-    // The receipt's ack timeout charges its three attempts, but each re-plan of the stored copy finds no route
-    // (the stored copy is the one addressed to the relay itself), so no repair is planned and nothing is re-sent. The
-    // exhaustion keeps the spent row as its final snapshot.
-    it('a child that never answers spends the relay\'s receipt attempts with no copy re-sent', async () => {
-        const chain = await forwardThroughRelay('never');
-        const receipt = { originPeerId: 'a', msgId: chain.frame.id.msgId };
-        const attempts: (number | undefined)[] = [];
-
-        for (let elapsedMs = 0; elapsedMs < 10_000; elapsedMs += 2_500) {
-            await vi.advanceTimersByTimeAsync(2_500);
-            await chain.relay.readSent('d');
-            attempts.push((await chain.relay.readOutboundReceipt(receipt))?.attempts);
-        }
-
-        expect(attempts).toEqual([1, 2, 3, 3]);
-        expect(await readCopiesToChild(chain)).toBe(1);
+        expect.soft(await readChildAnswers(chain)).toEqual(['not-yet-in-sync', 'ack']);
+        expect.soft(chain.child.delivered.map((message) => message.id.msgId)).toEqual([chain.frame.id.msgId]);
+        expect.soft(await readCopiesToChild(chain)).toHaveLength(2);
+        expect.soft(readSettlementKinds(chain, 'relay')).not.toContain('receipt-exhausted');
+        expect.soft(readSettlementKinds(chain, 'origin')).not.toContain('receipt-exhausted');
+        expect.soft(chain.origin.settlements).toContainEqual(
+            expect.objectContaining({ kind: 'acknowledgement', msgId: chain.frame.id.msgId, complete: true, unconfirmedRecipientPeerIds: [] })
+        );
     });
 });
