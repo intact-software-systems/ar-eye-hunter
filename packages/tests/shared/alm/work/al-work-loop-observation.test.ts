@@ -7,10 +7,10 @@ import {
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { ALWorkBatchObservations } from '@shared/alm/work/al-work-batch-observations.ts';
 import {
-    ALWorkHandler,
+    ALWorkLoop,
     type ALWorkAttemptResult,
     type ALWorkObservationDeferral
-} from '@shared/alm/work/al-work-handler.ts';
+} from '@shared/alm/work/al-work-loop.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { createManualTimers } from '../../resilience/manual-timers.ts';
@@ -24,13 +24,13 @@ interface ObservationCase {
     readonly constructorThrows?: boolean;
 }
 
-interface ObservedHandlerFixture {
-    readonly handler: ALWorkHandler;
+interface ObservedWorkLoopFixture {
+    readonly workLoop: ALWorkLoop;
     readonly order: readonly string[];
     readonly engine: InboxOutboxEngine;
 }
 
-function observedHandler(input: ObservationCase): ObservedHandlerFixture {
+function createObservedWorkLoop(input: ObservationCase): ObservedWorkLoopFixture {
     const order: string[] = [];
     let nowMs = 1000;
     let deferSink: ALWorkObservationDeferral | undefined;
@@ -58,7 +58,7 @@ function observedHandler(input: ObservationCase): ObservedHandlerFixture {
             }
         }
     });
-    const handler = new ALWorkHandler({
+    const workLoop = new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'observed-worker',
         port,
@@ -90,14 +90,14 @@ function observedHandler(input: ObservationCase): ObservedHandlerFixture {
             }
         }
     });
-    return { handler, order, engine };
+    return { workLoop, order, engine };
 }
 
 describe('AL work observation boundary', () => {
     it.each([false, true])('preserves retry classification and release before optional capture enabled=%s', async (enabled) => {
-        const fixture = observedHandler({ enabled, result: new Error('carrier failure') });
+        const fixture = createObservedWorkLoop({ enabled, result: new Error('carrier failure') });
         try {
-            await fixture.handler.ready();
+            await fixture.workLoop.ready();
             expect(fixture.order).toEqual(
                 enabled
                     ? ['capture-present', 'release:retry:1000', 'batch:drained:1000', 'sink']
@@ -105,7 +105,7 @@ describe('AL work observation boundary', () => {
             );
         }
         finally {
-            const cleanup = await Promise.allSettled([fixture.handler.dispose(), fixture.engine.stop()]);
+            const cleanup = await Promise.allSettled([fixture.workLoop.dispose(), fixture.engine.stop()]);
             const failure = cleanup.find((outcome) => outcome.status === 'rejected');
             if (failure?.status === 'rejected') {
                 throw failure.reason;
@@ -114,9 +114,9 @@ describe('AL work observation boundary', () => {
     });
 
     it('continues in insertion order after a throwing sink, including callbacks appended during drain', async () => {
-        const fixture = observedHandler({ enabled: true, result: { status: 'completed' }, reentrant: true });
+        const fixture = createObservedWorkLoop({ enabled: true, result: { status: 'completed' }, reentrant: true });
         try {
-            await fixture.handler.ready();
+            await fixture.workLoop.ready();
             expect(fixture.order).toEqual([
                 'capture-present',
                 'release:completed:1000',
@@ -127,7 +127,7 @@ describe('AL work observation boundary', () => {
             ]);
         }
         finally {
-            const cleanup = await Promise.allSettled([fixture.handler.dispose(), fixture.engine.stop()]);
+            const cleanup = await Promise.allSettled([fixture.workLoop.dispose(), fixture.engine.stop()]);
             const failure = cleanup.find((outcome) => outcome.status === 'rejected');
             if (failure?.status === 'rejected') {
                 throw failure.reason;
@@ -137,13 +137,13 @@ describe('AL work observation boundary', () => {
 
     it('preserves the original release corruption despite a throwing deferred sink', async () => {
         const original = new ALAdmissionCorruptionError('key', new Error('corruption'));
-        const fixture = observedHandler({ enabled: true, result: { status: 'completed' }, releaseError: original });
+        const fixture = createObservedWorkLoop({ enabled: true, result: { status: 'completed' }, releaseError: original });
         try {
-            await expect(fixture.handler.ready()).rejects.toBe(original);
+            await expect(fixture.workLoop.ready()).rejects.toBe(original);
             expect(fixture.order).toEqual(['capture-present', 'release:completed:1000', 'batch:failed:1000', 'sink']);
         }
         finally {
-            const cleanup = await Promise.allSettled([fixture.handler.dispose(), fixture.engine.stop()]);
+            const cleanup = await Promise.allSettled([fixture.workLoop.dispose(), fixture.engine.stop()]);
             const failure = cleanup.find((outcome) => outcome.status === 'rejected');
             if (failure?.status === 'rejected') {
                 throw failure.reason;
@@ -153,7 +153,7 @@ describe('AL work observation boundary', () => {
 
     it.each([false, true])('loses optional diagnostics on construction failure and preserves release failure=%s', async (releaseFails) => {
         const original = new ALAdmissionCorruptionError('key', new Error('corruption'));
-        const fixture = observedHandler({
+        const fixture = createObservedWorkLoop({
             enabled: true,
             constructorThrows: true,
             result: new Error('carrier failure'),
@@ -161,10 +161,10 @@ describe('AL work observation boundary', () => {
         });
         try {
             if (releaseFails) {
-                await expect(fixture.handler.ready()).rejects.toBe(original);
+                await expect(fixture.workLoop.ready()).rejects.toBe(original);
             }
             else {
-                await fixture.handler.ready();
+                await fixture.workLoop.ready();
             }
             expect(fixture.order).toEqual(
                 releaseFails
@@ -173,7 +173,7 @@ describe('AL work observation boundary', () => {
             );
         }
         finally {
-            const cleanup = await Promise.allSettled([fixture.handler.dispose(), fixture.engine.stop()]);
+            const cleanup = await Promise.allSettled([fixture.workLoop.dispose(), fixture.engine.stop()]);
             const failure = cleanup.find((outcome) => outcome.status === 'rejected');
             if (failure?.status === 'rejected') {
                 throw failure.reason;
@@ -187,9 +187,9 @@ describe('AL work observation boundary', () => {
             complete = resolve;
         }
         const settled = new Promise<{ status: 'completed'; }>(captureRetainedCompletion);
-        const fixture = observedHandler({ enabled: true, result: { status: 'retained', settled } });
+        const fixture = createObservedWorkLoop({ enabled: true, result: { status: 'retained', settled } });
         try {
-            await fixture.handler.ready();
+            await fixture.workLoop.ready();
             expect(fixture.order).toEqual(['capture-present', 'batch:drained:1000', 'sink']);
             complete?.({ status: 'completed' });
             await settled;
@@ -198,7 +198,7 @@ describe('AL work observation boundary', () => {
         }
         finally {
             complete?.({ status: 'completed' });
-            const cleanup = await Promise.allSettled([fixture.handler.dispose(), fixture.engine.stop()]);
+            const cleanup = await Promise.allSettled([fixture.workLoop.dispose(), fixture.engine.stop()]);
             const failure = cleanup.find((outcome) => outcome.status === 'rejected');
             if (failure?.status === 'rejected') {
                 throw failure.reason;

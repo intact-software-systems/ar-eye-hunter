@@ -24,7 +24,7 @@ import type {
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALControlAdmissionCandidate } from '@shared/alm/outbound/compute-al-outbound-control-admission.ts';
 import { AL_OUTBOUND_COMMIT_ATTEMPTS, ALOutboundControlAdmission } from '@shared/alm/outbound/control/al-outbound-control-admission.ts';
-import { ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+import { ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import type { ALWorkClaim } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { BoundedTurnQueue } from '@shared/resilience/bounded-turn-queue.ts';
@@ -240,8 +240,8 @@ async function runProbe(opDelayMs: number): Promise<ProbeResult> {
     return { opDelayMs, claimRuns, windowMs, fenceChecks, moves, admissions, arrivals, drains, turns: turns.count };
 }
 
-/** The handler's private run of one claim, reached through its prototype as a probe of its internals must. */
-interface ALWorkHandlerRunOne {
+/** The work loop's private run of one claim, reached through its prototype as a probe of its internals must. */
+interface ALWorkLoopRunOne {
     runOne(claim: ALWorkClaim, ...rest: readonly never[]): Promise<object>;
 }
 
@@ -252,9 +252,9 @@ interface ALOutboundControlFenceCheck {
 
 /** Labels every write a batch claim makes with the claim's work kind, read from its effect id. */
 function instrumentClaimWriters(claimRuns: ClaimRun[], elapsed: () => number): void {
-    const prototype = ALWorkHandler.prototype as never as ALWorkHandlerRunOne;
+    const prototype = ALWorkLoop.prototype as never as ALWorkLoopRunOne;
     const runOne = prototype.runOne;
-    vi.spyOn(prototype, 'runOne').mockImplementation(function (this: ALWorkHandlerRunOne, claim, ...rest) {
+    vi.spyOn(prototype, 'runOne').mockImplementation(function (this: ALWorkLoopRunOne, claim, ...rest) {
         const { payload } = JSON.parse(claim.entry.resource) as { payload: { kind: string; msg?: ALMessage; }; };
         const label = payload.kind === 'admit-control' ? `replay:${payload.msg!.id.msgId}` : payload.kind;
         const run: ClaimRun = { label, startedAtMs: elapsed(), endedAtMs: undefined };
@@ -270,9 +270,9 @@ function instrumentClaimWriters(claimRuns: ClaimRun[], elapsed: () => number): v
  * batch took.
  */
 function instrumentTurnWriters(): { readonly count: number; } {
-    const handler = ALWorkHandler.prototype;
-    const runInTurn = handler.runInTurn;
-    vi.spyOn(handler, 'runInTurn').mockImplementation(function<T> (this: ALWorkHandler, task: () => Promise<T>) {
+    const workLoop = ALWorkLoop.prototype;
+    const runInTurn = workLoop.runInTurn;
+    vi.spyOn(workLoop, 'runInTurn').mockImplementation(function<T> (this: ALWorkLoop, task: () => Promise<T>) {
         return runInTurn.call(this, AsyncLocalStorage.bind(task)) as Promise<T>;
     });
     const queue = BoundedTurnQueue.prototype;

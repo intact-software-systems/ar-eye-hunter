@@ -1,5 +1,5 @@
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import type { ALWorkAttemptResult } from '../../work/al-work-handler.ts';
+import type { ALWorkAttemptResult } from '../../work/al-work-loop.ts';
 import type { ALWorkOutcome } from '../../work/al-work-queue-port.ts';
 import type { ALOutboundEffectSnapshot } from '../admission/al-outbound-admission-store.ts';
 import type {

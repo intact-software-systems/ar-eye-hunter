@@ -88,11 +88,11 @@ export interface ClaimALWorkInput {
 
 /**
  * The queue half of a work owner. `retainIfAbsent`, `claim`, `claimObserved`, `finalizeExhausted` and `releaseAll`
- * all change the rows a readiness probe reads: a handler runs them inside `runBatch`, whose end
+ * all change the rows a readiness probe reads: a work loop runs them inside `runBatch`, whose end
  * restores the answer a commit set aside only when the batch accounted for every row that commit
- * wrote. **A write this owner makes outside `runBatch` must reach `ALWorkHandler.committed()`**, and
+ * wrote. **A write this owner makes outside `runBatch` must reach `ALWorkLoop.committed()`**, and
  * a claim that may commit this owner's work rows other than through `committed()` must call
- * `ALWorkHandler.claimCommitted()` before it runs. Anyone else's write reaches the engine wake.
+ * `ALWorkLoop.claimCommitted()` before it runs. Anyone else's write reaches the engine wake.
  */
 export interface ALWorkQueuePort {
     /** The queue types of this owner's rows: an external write of any of them is a write to this owner. */

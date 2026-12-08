@@ -1,5 +1,5 @@
-import type { ALWorkAttemptResult, ALWorkReadinessProbeDiagnostics } from '@shared/alm/work/al-work-handler.ts';
-import { AL_WORK_PROBE_EVERY_ROUND, AL_WORK_READINESS_MEMORY_MS, ALWorkHandler } from '@shared/alm/work/al-work-handler.ts';
+import type { ALWorkAttemptResult, ALWorkReadinessProbeDiagnostics } from '@shared/alm/work/al-work-loop.ts';
+import { AL_WORK_PROBE_EVERY_ROUND, AL_WORK_READINESS_MEMORY_MS, ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type { ALWorkClaim, ALWorkOutcome } from '@shared/alm/work/al-work-queue-port.ts';
 import { AL_WORK_UNDESCRIBED_COMMIT, type ALWorkCommittedRows } from '@shared/alm/work/al-work-readiness-memory.ts';
@@ -22,7 +22,7 @@ import { ALWorkBatchTestObserver } from './al-work-batch-test-observer.ts';
 const AL_TEST_TYPES: ReadonlySet<string> = new Set(['AL_TEST']);
 
 interface RestoreFixture {
-    readonly handler: ALWorkHandler;
+    readonly workLoop: ALWorkLoop;
     readonly engine: InboxOutboxEngine;
     readonly clock: { atMs: number; };
     /** What the next storage probe answers. */
@@ -127,7 +127,7 @@ function createRestoreFixture(input: RestoreFixtureInput): RestoreFixture {
         wakeAtCalls.push(readyAtMs);
         wakeAt(taskId, readyAtMs);
     });
-    const handler: ALWorkHandler = new ALWorkHandler({
+    const workLoop: ALWorkLoop = new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'restore-worker',
         batchObservations: batches.batchObservations,
@@ -147,8 +147,8 @@ function createRestoreFixture(input: RestoreFixtureInput): RestoreFixture {
         runClaim: (claim) =>
             input.runClaim(claim, {
                 engine,
-                commit: () => handler.committed({ dueByMs: clock.atMs, writtenKeys: [] }),
-                claimCommitted: () => handler.claimCommitted(),
+                commit: () => workLoop.committed({ dueByMs: clock.atMs, writtenKeys: [] }),
+                claimCommitted: () => workLoop.claimCommitted(),
                 retain: () => new Promise<ALWorkOutcome>((resolve) => retained.push(resolve))
             }),
         diagnostics: (event) => collectProbe(probes, event)
@@ -157,13 +157,13 @@ function createRestoreFixture(input: RestoreFixtureInput): RestoreFixture {
         for (const release of retained) {
             release({ status: 'completed' });
         }
-        const outcomes = await Promise.allSettled([handler.dispose(), engine.stop()]);
+        const outcomes = await Promise.allSettled([workLoop.dispose(), engine.stop()]);
         const failure = outcomes.find((outcome) => outcome.status === 'rejected');
         if (failure?.status === 'rejected') {
             throw failure.reason;
         }
     });
-    return { handler, engine, clock, storage, pending, exhausted, released, probes, wakeAtCalls, batches };
+    return { workLoop, engine, clock, storage, pending, exhausted, released, probes, wakeAtCalls, batches };
 }
 
 /** One row this owner wrote, due now, and announced, and the batch its commit runs, to the end. */
@@ -178,11 +178,11 @@ async function commitRowWriting(
     written: ALWorkCommittedRows
 ): Promise<void> {
     fixture.pending.push(toFakeALWorkClaim(effectId));
-    fixture.handler.committed(written);
+    fixture.workLoop.committed(written);
     await fixture.batches.waitForPublishedBatches();
 }
 
-describe('ALWorkHandler readiness restore', () => {
+describe('ALWorkLoop readiness restore', () => {
     it('restores the answer its commit suspended once a clean batch ends, at its own age, and hands its due time to the engine', async () => {
         const fixture = createRestoreFixture({
             pageSize: 16,
@@ -190,7 +190,7 @@ describe('ALWorkHandler readiness restore', () => {
             probedReadyAtMs: 15_000,
             runClaim: async () => ({ status: 'completed' })
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         await fixture.engine.runOnce();
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory']);
 
@@ -217,7 +217,7 @@ describe('ALWorkHandler readiness restore', () => {
             probedReadyAtMs: undefined,
             runClaim: unclean.runClaim
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         await fixture.engine.runOnce();
         fixture.exhausted.push(...unclean.exhaustedRows.map((effectId) => toFakeALWorkClaim(effectId)));
 
@@ -237,7 +237,7 @@ describe('ALWorkHandler readiness restore', () => {
             probedReadyAtMs: undefined,
             runClaim: async () => ({ status: 'completed' })
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         await fixture.engine.runOnce();
 
         // A receipted send writes its acknowledgement timeout beside the send: the batch completes the
@@ -256,12 +256,12 @@ describe('ALWorkHandler readiness restore', () => {
             probedReadyAtMs: undefined,
             runClaim: async () => ({ status: 'completed' })
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         await fixture.engine.runOnce();
 
         // The queue claims by its own clock, which lags this owner's: the commit's batch claims
         // nothing although the commit wrote a row due now, and the row appears to the next read.
-        fixture.handler.committed({ dueByMs: fixture.clock.atMs, writtenKeys: [toFakeALWorkKey('lagging-row')] });
+        fixture.workLoop.committed({ dueByMs: fixture.clock.atMs, writtenKeys: [toFakeALWorkKey('lagging-row')] });
         await fixture.batches.waitForPublishedBatches();
         expect(fixture.released).toEqual([]);
         fixture.pending.push(toFakeALWorkClaim('lagging-row'));
@@ -283,7 +283,7 @@ describe('ALWorkHandler readiness restore', () => {
             probedReadyAtMs: undefined,
             runClaim: async () => ({ status: 'completed' })
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         await fixture.engine.runOnce();
 
         // The commit dispatched at 10 000 and wrote one row due then and one due at 10 500; it hands
@@ -306,13 +306,13 @@ describe('ALWorkHandler readiness restore', () => {
             probedReadyAtMs: undefined,
             runClaim: async () => ({ status: 'completed' })
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         await fixture.engine.runOnce();
 
         // The queue claims by its own clock, which lags this owner's: the batch claims a lapsed lease
         // another sweep recovered, not the row the commit wrote, which appears to the next read.
         fixture.pending.push(toFakeALWorkClaim('substitute-row'));
-        fixture.handler.committed({ dueByMs: fixture.clock.atMs, writtenKeys: [toFakeALWorkKey('own-row')] });
+        fixture.workLoop.committed({ dueByMs: fixture.clock.atMs, writtenKeys: [toFakeALWorkKey('own-row')] });
         await fixture.batches.waitForPublishedBatches();
         expect(fixture.released).toEqual(['substitute-row:completed']);
         fixture.pending.push(toFakeALWorkClaim('own-row'));
@@ -334,7 +334,7 @@ describe('ALWorkHandler readiness restore', () => {
             probedReadyAtMs: undefined,
             runClaim: async () => ({ status: 'completed' })
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         await fixture.engine.runOnce();
 
         // Both rows the commit wrote were due by the time it handed them over, and the batch takes both.
@@ -370,7 +370,7 @@ describe('ALWorkHandler readiness restore', () => {
                 return { status: 'completed' };
             }
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         onTestFinished(() => settleHeld?.({ status: 'completed' }));
         await commitRow(fixture, 'held-row');
         await fixture.engine.runOnce();
@@ -390,7 +390,7 @@ describe('ALWorkHandler readiness restore', () => {
             probedReadyAtMs: 12_000,
             runClaim: async () => ({ status: 'completed' })
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         await fixture.engine.runOnce();
         fixture.storage.readyAtMs = undefined;
 
@@ -409,7 +409,7 @@ describe('ALWorkHandler readiness restore', () => {
             probedReadyAtMs: 15_000,
             runClaim: async () => ({ status: 'completed' })
         });
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         await fixture.engine.runOnce();
 
         await commitRow(fixture, 'inbound-row');
@@ -429,7 +429,7 @@ describe('ALWorkHandler readiness restore', () => {
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
         const batches = new ALWorkBatchTestObserver();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'foreign-row-worker',
             batchObservations: batches.batchObservations,
@@ -456,13 +456,13 @@ describe('ALWorkHandler readiness restore', () => {
             },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
-        await handler.ready();
+        onTestFinished(() => workLoop.dispose());
+        await workLoop.ready();
         await engine.runOnce();
 
         nowMs = 11_000;
         await queue.enqueue(newWorkEntry('AL_TEST', 'own-row'));
-        handler.committed({ dueByMs: nowMs, writtenKeys: [toFakeALWorkKey('own-row')] });
+        workLoop.committed({ dueByMs: nowMs, writtenKeys: [toFakeALWorkKey('own-row')] });
         await batches.waitForPublishedBatches();
         expect(claimed).toEqual(['own-row']);
 
@@ -480,7 +480,7 @@ describe('ALWorkHandler readiness restore', () => {
     });
 });
 
-describe('ALWorkHandler readiness invalidation label', () => {
+describe('ALWorkLoop readiness invalidation label', () => {
     it('names the probe after a discarded one with the invalidation that discarded it', async () => {
         const probes: ALWorkReadinessProbeDiagnostics[] = [];
         const pending: ALWorkClaim[] = [];
@@ -488,7 +488,7 @@ describe('ALWorkHandler readiness invalidation label', () => {
         let gateNextProbe = false;
         const engine = new InboxOutboxEngine();
         onTestFinished(() => engine.stop());
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'discarded-probe-worker',
             port: { ...fakePort({ claims: [], onRelease: () => {} }), claim: async ({ maxCount }) => pending.splice(0, maxCount) },
@@ -511,9 +511,9 @@ describe('ALWorkHandler readiness invalidation label', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: (event) => collectProbe(probes, event)
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
         onTestFinished(() => releaseProbe?.());
-        await handler.ready();
+        await workLoop.ready();
         await engine.runOnce();
 
         engine.wakeAfterExternalWrite(AL_TEST_TYPES);
@@ -524,7 +524,7 @@ describe('ALWorkHandler readiness invalidation label', () => {
         // The commit lands while the external wake's probe is reading: that answer is discarded, and
         // the commit, not the wake the discarded probe already reported, owes the next one.
         pending.push(toFakeALWorkClaim('mid-probe-row'));
-        handler.committed({ dueByMs: 10_000, writtenKeys: [toFakeALWorkKey('mid-probe-row')] });
+        workLoop.committed({ dueByMs: 10_000, writtenKeys: [toFakeALWorkKey('mid-probe-row')] });
         await new Promise((resolve) => setTimeout(resolve, 0));
         releaseProbe?.();
         await probing;
@@ -537,7 +537,7 @@ describe('ALWorkHandler readiness invalidation label', () => {
         const probes: ALWorkReadinessProbeDiagnostics[] = [];
         let failNextProbe = false;
         const engine = new InboxOutboxEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'failed-probe-worker',
             port: fakePort({ claims: [], onRelease: () => {} }),
@@ -560,7 +560,7 @@ describe('ALWorkHandler readiness invalidation label', () => {
         });
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
-            await handler.ready();
+            await workLoop.ready();
             await engine.runOnce();
 
             engine.wakeAfterExternalWrite(AL_TEST_TYPES);
@@ -573,7 +573,7 @@ describe('ALWorkHandler readiness invalidation label', () => {
             expect(probes.map((probe) => probe.cause)).toEqual(['no-memory', 'no-memory']);
         }
         finally {
-            const cleanup = await Promise.allSettled([handler.dispose(), engine.stop()]);
+            const cleanup = await Promise.allSettled([workLoop.dispose(), engine.stop()]);
             consoleErrorSpy.mockRestore();
             const failure = cleanup.find((outcome) => outcome.status === 'rejected');
             if (failure?.status === 'rejected') {

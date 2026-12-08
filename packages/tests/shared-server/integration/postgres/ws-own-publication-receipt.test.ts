@@ -156,7 +156,7 @@ describe.skipIf(process.env.RALLAR_POSTGRES_INTEGRATION !== '1')('PostgreSQL rec
             await only.engine.runOnce();
             return (await cluster.reader.read(toOwnReceiptRef(sent))).right?.head.phase;
         }, POLL).toBe('open');
-        // An instance's first inbound message runs the inbound work handler's one bootstrap batch (a finalization
+        // An instance's first inbound message runs the inbound work loop's one bootstrap batch (a finalization
         // sweep in its own transaction and a page read); s2's ACK spends it, as a client's admission does before its
         // first ACK.
         await confirmTogether(sessions.slice(2), sent);

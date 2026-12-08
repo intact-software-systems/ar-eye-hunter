@@ -5,7 +5,7 @@ import {
     vi
 } from 'vitest';
 
-import { ALWorkHandler, type ALWorkHandlerDependencies } from '@shared/alm/work/al-work-handler.ts';
+import { ALWorkLoop, type ALWorkLoopDependencies } from '@shared/alm/work/al-work-loop.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 
 import { createManualTimers } from '../../resilience/manual-timers.ts';
@@ -15,14 +15,14 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-interface EngineLifecycleHandlerInput {
+interface EngineLifecycleWorkLoopInput {
     readonly engine: InboxOutboxEngine;
     readonly ownsQueueEngine: boolean;
-    readonly selectReady: ALWorkHandlerDependencies['selectReady'];
+    readonly selectReady: ALWorkLoopDependencies['selectReady'];
 }
 
-function createEngineLifecycleHandler(input: EngineLifecycleHandlerInput): ALWorkHandler {
-    return new ALWorkHandler({
+function createEngineLifecycleWorkLoop(input: EngineLifecycleWorkLoopInput): ALWorkLoop {
+    return new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'engine-lifecycle-work',
         port: fakePort({ claims: [], onRelease: () => {} }),
@@ -39,7 +39,7 @@ function createEngineLifecycleHandler(input: EngineLifecycleHandlerInput): ALWor
     });
 }
 
-it('a borrowed engine continues scheduling its other owner after handler disposal', async () => {
+it('a borrowed engine continues scheduling its other owner after work loop disposal', async () => {
     vi.useFakeTimers();
     const engine = new InboxOutboxEngine();
     const completed: string[] = [];
@@ -54,16 +54,16 @@ it('a borrowed engine continues scheduling its other owner after handler disposa
         },
         ongoingTasks: []
     });
-    const handler = createEngineLifecycleHandler({
+    const workLoop = createEngineLifecycleWorkLoop({
         engine,
         ownsQueueEngine: false,
         selectReady: async () => toTestALWorkReadySelection([])
     });
     try {
-        await handler.ready();
+        await workLoop.ready();
         engine.start();
         await vi.advanceTimersByTimeAsync(0);
-        await handler.dispose();
+        await workLoop.dispose();
         otherWorkDue = true;
         engine.wake();
         await vi.advanceTimersByTimeAsync(0);
@@ -71,7 +71,7 @@ it('a borrowed engine continues scheduling its other owner after handler disposa
         expect(completed).toEqual(['other-owner']);
     }
     finally {
-        await Promise.all([handler.dispose(), engine.stop()]);
+        await Promise.all([workLoop.dispose(), engine.stop()]);
     }
 });
 
@@ -90,7 +90,7 @@ it('an owned engine stays stopped when disposal lands during gated bootstrap', a
         },
         ongoingTasks: []
     });
-    const handler = createEngineLifecycleHandler({
+    const workLoop = createEngineLifecycleWorkLoop({
         engine,
         ownsQueueEngine: true,
         selectReady: async () => {
@@ -99,9 +99,9 @@ it('an owned engine stays stopped when disposal lands during gated bootstrap', a
             return toTestALWorkReadySelection([]);
         }
     });
-    const bootstrap = handler.ready();
+    const bootstrap = workLoop.ready();
     await selectionEntered.promise;
-    const disposal = handler.dispose();
+    const disposal = workLoop.dispose();
     try {
         selectionAllowed.resolve();
         await Promise.all([bootstrap, disposal]);
@@ -111,6 +111,6 @@ it('an owned engine stays stopped when disposal lands during gated bootstrap', a
     }
     finally {
         selectionAllowed.resolve();
-        await Promise.all([bootstrap, disposal, handler.dispose(), engine.stop()]);
+        await Promise.all([bootstrap, disposal, workLoop.dispose(), engine.stop()]);
     }
 });

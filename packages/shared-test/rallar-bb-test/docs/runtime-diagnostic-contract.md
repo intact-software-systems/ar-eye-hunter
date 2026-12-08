@@ -1187,7 +1187,7 @@ publication succeed. The event's `data` is the event itself:
   rather than a message, so both are `null`; a `renew-gap` timer keeps no
   envelope, so both are `null` and `subjectMsgId` is the arrival its request names
 - `claim-settled` reports nothing when the claim throws, or its work row could
-  not be decoded at all: the generic work handler classifies those, and the
+  not be decoded at all: the generic work loop classifies those, and the
   batch still counts them in any captured `effect-drain`. Disabled or failed
   diagnostics can also omit a `claim-settled` for a returning claim. Thus
   `claimedCount` is a ceiling on the `claim-settled` events of one drain, never a
@@ -1254,7 +1254,7 @@ facts without application payloads, raw work keys or arbitrary exception text:
 Snapshots copy only facts already owned by admission or the claimed send. They add
 no store read, policy calculation, ID or clock read. Ingress publication follows
 its mandatory admission/wake/outbound callback or the original error unwind.
-Replay and handoff publication waits for the existing handler's mandatory
+Replay and handoff publication waits for the existing work loop's mandatory
 release/end/failure/clear/pending-commit lifecycle. An event does not independently
 assert release success. Snapshot/construction/publication loss suppresses optional
 evidence; failed enabled batch allocation discards it rather than publishing early.

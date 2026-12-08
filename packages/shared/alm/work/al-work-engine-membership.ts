@@ -23,7 +23,7 @@ export namespace ALWorkEngineMembership {
 /**
  * A work owner's task on the engine, which follows its session's ownership. An owner's task joins at
  * construction; a runtime that does not own the work keeps it out, announces each commit to the owner
- * instead, and joins when ownership turns true. Bootstrap starts an engine this handler owns; shutdown
+ * instead, and joins when ownership turns true. Bootstrap starts an engine this loop owns; shutdown
  * stops that engine, while a borrowed engine remains with its owner. A row the previous owner held under its lease is left
  * to the lease sweep of a later batch: a released ownership proves nothing about a batch still running.
  */
@@ -47,14 +47,14 @@ export class ALWorkEngineMembership {
         return this.input.durableOwnership?.ownership.isOwned() ?? true;
     }
 
-    /** Bootstrap may finish after disposal, which permanently closes this handler's engine startup. */
+    /** Bootstrap may finish after disposal, which permanently closes this loop's engine startup. */
     startOwnedEngine(): void {
         if (!this.disposed && this.input.ownsQueueEngine) {
             this.input.queueEngine.start();
         }
     }
 
-    /** The handler joins this stop alongside its batch; a shared engine stays with its owning runtime. */
+    /** The loop joins this stop alongside its batch; a shared engine stays with its owning runtime. */
     stopOwnedEngine(): Promise<void> | undefined {
         return this.input.ownsQueueEngine ? this.input.queueEngine.stop() : undefined;
     }

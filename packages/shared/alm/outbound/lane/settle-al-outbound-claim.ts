@@ -1,6 +1,6 @@
 import { isNotReadyException } from '../../../queuebox/resource-inbox/not-ready-exception.ts';
 import type { ALDeliveryAdmissionVerdict } from '../../delivery/al-delivery-lifecycle.ts';
-import type { ALWorkAttemptResult, ALWorkClaimRun } from '../../work/al-work-handler.ts';
+import type { ALWorkAttemptResult, ALWorkClaimRun } from '../../work/al-work-loop.ts';
 import type { ALWorkClaim } from '../../work/al-work-queue-port.ts';
 import type {
     ALOutboundDurableEffect,
@@ -42,7 +42,7 @@ export interface ALOutboundClaimRun extends ALOutboundClaimWork, ALWorkClaimRun 
     readonly durationMs: number;
 }
 
-/** What a claim answered the work handler, and its one run when its timing was wanted and its work decoded. */
+/** What a claim answered the work loop, and its one run when its timing was wanted and its work decoded. */
 export interface ALOutboundSettledClaim {
     readonly outcome: ALWorkAttemptResult;
     /** The claim's run, or none: a lane with no diagnostics sink takes none. */
@@ -58,7 +58,7 @@ export interface ALOutboundClaimAttemptSettlement {
 }
 
 export interface ALOutboundClaimSettlement<TPrepared> extends ALOutboundClaimAttemptSettlement {
-    /** The run the work handler states the claim is in. */
+    /** The run the work loop states the claim is in. */
     readonly claimRun: ALWorkClaimRun;
     readonly capture: ALOutboundReceiptWorkEvidence.Capture<TPrepared> | undefined;
     readonly readNowMs: () => number;
@@ -144,7 +144,7 @@ export async function settleALOutboundClaim<TPrepared>(
     };
 }
 
-/** A claim's attempt as the work handler sees it, with its evidence published whatever it answered. */
+/** A claim's attempt as the work loop sees it, with its evidence published whatever it answered. */
 async function settleALOutboundAttempt<TPrepared>(
     settlement: ALOutboundClaimSettlement<TPrepared>
 ): Promise<ALWorkAttemptResult> {
