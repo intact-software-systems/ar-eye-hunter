@@ -273,7 +273,7 @@ describe('a terminal end keeps its incomplete receipt row as a final snapshot', 
             vi.setSystemTime(timer!.deadlineAtMs);
             const timerRead = holdOutboundRepairRead(fixture.stores.admissionStore, second.id.msgId);
             const batch = runOutboundWorkTask(fixture.runtime);
-            await timerRead.started;
+            await timerRead.arrived;
             expect(await readReceiptTimerStatus(fixture, timer!)).toBe(EntityStatus.RESERVED);
 
             expect(

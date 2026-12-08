@@ -90,6 +90,7 @@ import { toWsQueueBoxClientDispatchPlan } from '@shared/services/ws-queue-box-cl
 
 import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
 import { createOutboundTestDequeueDependencies } from './create-outbound-test-dequeue-dependencies.ts';
+import { createWorkerHold, type WorkerHold } from './create-worker-hold.ts';
 import { toCompetingOutboundMessageCommit } from './outbound-competing-message-commit.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from './outbound-test-payload.ts';
 
@@ -192,12 +193,6 @@ export async function runOutboundWorkTask(runtime: object): Promise<void> {
     await owner.runBatch();
 }
 
-/** A held `readRepairMessage` call: `started` settles when it begins, and `release` lets it read. */
-export interface HeldOutboundRepairRead {
-    readonly started: Promise<void>;
-    readonly release: () => void;
-}
-
 /**
  * Holds the first repair read, or the first of `msgId` when one is named: the ACK-timeout claim's
  * own read, so its timer row stays leased while the test acts. Every other read passes through.
@@ -205,26 +200,18 @@ export interface HeldOutboundRepairRead {
 export function holdOutboundRepairRead<TPrepared>(
     admissionStore: ALOutboundAdmissionStore<TPrepared>,
     msgId?: string
-): HeldOutboundRepairRead {
+): WorkerHold {
     const readRepairMessage = admissionStore.readRepairMessage.bind(admissionStore);
-    let markStarted: () => void = () => {};
-    let release: () => void = () => {};
-    const started = new Promise<void>((resolve) => {
-        markStarted = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-        release = resolve;
-    });
+    const hold = createWorkerHold();
     let held = false;
     vi.spyOn(admissionStore, 'readRepairMessage').mockImplementation(async (readMsgId, planner) => {
         if (!held && (msgId === undefined || readMsgId === msgId)) {
             held = true;
-            markStarted();
-            await released;
+            await hold.arrive();
         }
         return await readRepairMessage(readMsgId, planner);
     });
-    return { started, release };
+    return hold;
 }
 
 /** Admits a message and runs the one batch its owner owes for the work the admission committed. */

@@ -124,7 +124,7 @@ describe('an acknowledged receipt and its ACK-timeout work row', () => {
         const msg = await sendUntilDispatched(fixture, 'leased-timeout');
         const timeoutKey = await readAckTimeoutKey(fixture, msg);
         const timeoutRead = holdOutboundRepairRead(fixture.stores.admissionStore);
-        await timeoutRead.started;
+        await timeoutRead.arrived;
         const leased = await fixture.stores.workQueue.getItem(timeoutKey);
         expect(leased?.status).toBe(EntityStatus.RESERVED);
 
