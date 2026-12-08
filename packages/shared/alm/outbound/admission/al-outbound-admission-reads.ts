@@ -126,6 +126,10 @@ import {
     type ALOutboundCarrierPriorWalk,
     type ALOutboundCarrierSendState
 } from './sequencing/to-al-outbound-origin-ordering.ts';
+import {
+    toALOutboundPriorsPastUnsent,
+    toALOutboundUnsentSupersededCopies
+} from './sequencing/to-al-outbound-priors-past-superseded.ts';
 import { toALOutboundSentPositionPriors } from './to-al-outbound-sent-position-priors.ts';
 
 export type ALOutboundControlHistoryKind = 'acks' | 'nacks' | 'repairs';
@@ -296,11 +300,19 @@ export class ALOutboundAdmissionReads<TPrepared> {
             computeALOutboundDispatchPlan(input, canonical, stored),
             stored === undefined
         );
+        const supersedence = await this.readSupersedenceFence({ session, outgoing: input, plan: minted.plan, nowMs });
         const recording = toALOutboundSentPositionRecording(input, stored);
-        const recorded = await this.readSentPositionRecord(session, minted.plan, recording);
+        const recorded = await this.readSentPositionRecord(session, minted.plan, {
+            ...recording,
+            supersededMsgIds: supersedence.supersedenceAcceptance?.replacementWrites.map((write) => write.msgId) ?? []
+        });
         const plan = await this.readOriginOrdering(session, recorded.plan, { recording, head: minted.orderingHead });
         const { sentPositions } = recorded;
-        const fences = await this.readAdmissionFences({ session, outgoing: input, plan, nowMs });
+        const fences = {
+            ...supersedence,
+            repairAttemptCommitted: input.repairAttempt !== undefined &&
+                await this.readRepairAttemptCommitted(session, input.repairAttempt, plan)
+        };
         // Only a plan that waits on its first hop reads the wait, so no other send pays the round trip.
         const firstHopWait = plan.firstHopTracking === undefined
             ? undefined
@@ -768,13 +780,15 @@ export class ALOutboundAdmissionReads<TPrepared> {
      * is known; the commit keeps them on the sent row and moves each recipient to the copy's sequence under the sender
      * version this session read. Only a row that holds no positions yet records -- a first attempt, the replay of the
      * request a lost commit retained, or a WS row's first dequeue -- so a re-admission keeps what its row holds. A
-     * first admission stamps its copy with the record (`computeALOrderingPriorSeqRecord`); a dequeue's copy is the row
-     * as admitted, and its carrier derives each copy's entry from the kept positions.
+     * first admission stamps its copy with the record (`computeALOrderingPriorSeqRecord`), naming for a recipient last
+     * recorded at a sequence this admission supersedes before any carrier was handed it that sequence's own stamped
+     * prior (`toALOutboundPriorsPastUnsent`); a dequeue's copy is the row as admitted, and its carrier derives each
+     * copy's entry from the kept positions.
      */
     private async readSentPositionRecord(
         session: ALAdmissionReadSession,
         plan: ALOutboundDispatchPlan<TPrepared>,
-        recording: ALOutboundSentPositionRecording
+        recording: ALOutboundSentPositionRecording & { readonly supersededMsgIds: readonly string[]; }
     ): Promise<Pick<ALOutboundMessageReadDto<TPrepared>, 'plan' | 'sentPositions'>> {
         const trackKey = toALOrderingTrackKey(plan.msg);
         const seq = plan.msg.ordering?.seq;
@@ -792,7 +806,18 @@ export class ALOutboundAdmissionReads<TPrepared> {
         if (!recording.stampsCopy) {
             return { plan, sentPositions };
         }
-        const ordering = { ...plan.msg.ordering, priorSeqByRecipient: computeALOrderingPriorSeqRecord(sentPositions) };
+        const superseded = await Promise.all(recording.supersededMsgIds.map(async (msgId) => {
+            const stored = await this.readStoredMessage(session, msgId);
+            return { stored, canonical: stored && await this.readQueueItem(session, stored.reference.key) };
+        }));
+        const stamped = {
+            ...sentPositions,
+            priorSeqByRecipient: toALOutboundPriorsPastUnsent(
+                sentPositions.priorSeqByRecipient,
+                toALOutboundUnsentSupersededCopies(trackKey, superseded)
+            )
+        };
+        const ordering = { ...plan.msg.ordering, priorSeqByRecipient: computeALOrderingPriorSeqRecord(stamped) };
         return { plan: { ...plan, msg: { ...plan.msg, ordering } }, sentPositions };
     }
 
@@ -1078,14 +1103,12 @@ export class ALOutboundAdmissionReads<TPrepared> {
     }
 
     /**
-     * What the fences say before an admission charges: the supersedence track and the verdict it yields for
-     * this message, and whether the repair attempt's sends are already rows.
+     * The supersedence fence an admission commits under: the track and the verdict it yields for this message, read
+     * once its sequence is minted, since the verdict compares sequences and the record names what it supersedes.
      */
-    private async readAdmissionFences(
+    private async readSupersedenceFence(
         input: ALOutboundAdmissionFenceReadInput<TPrepared>
-    ): Promise<
-        Pick<ALOutboundMessageReadDto<TPrepared>, 'supersedence' | 'supersedenceAcceptance' | 'repairAttemptCommitted'>
-    > {
+    ): Promise<Pick<ALOutboundMessageReadDto<TPrepared>, 'supersedence' | 'supersedenceAcceptance'>> {
         const { session, outgoing, plan, nowMs } = input;
         const supersedenceInput = toALOutboundSupersedenceInput(plan.msg, plan);
         const supersedence = await this.readSupersedenceState(session, {
@@ -1094,11 +1117,8 @@ export class ALOutboundAdmissionReads<TPrepared> {
             msgId: outgoing.msg.id.msgId,
             replacesMsgId: supersedenceInput?.replacesMsgId
         });
-        const repairAttemptCommitted = outgoing.repairAttempt !== undefined &&
-            await this.readRepairAttemptCommitted(session, outgoing.repairAttempt, plan);
         return {
             supersedence,
-            repairAttemptCommitted,
             supersedenceAcceptance: supersedenceInput
                 ? acceptALSupersedenceObservation({
                     supersedence: supersedenceInput,
