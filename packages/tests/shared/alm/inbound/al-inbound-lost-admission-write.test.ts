@@ -125,7 +125,8 @@ it('admits an admission that loses exactly two writes', async () => {
 });
 
 // An arrival's attempts run under the one authorization its call carries; only a replay, which outlives the call, asks
-// its authority again.
+// its authority again. The runtime reads the arrival's authorization once, before the lane's loop, and the authority it
+// is composed with is the one seam an attempt could ask again: this case records that seam.
 it('admits an arrival on its third attempt under the authorization its call carries, asking no authority again', async () => {
     const replay = createReplayRuntime('one-authorization');
     const { admissionStore } = replay.fixture.stores;
