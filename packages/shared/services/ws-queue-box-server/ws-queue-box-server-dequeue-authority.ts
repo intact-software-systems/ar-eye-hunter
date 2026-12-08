@@ -1,4 +1,5 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { resolveALFrozenRecipientsOutsideAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import { ALAdmissionCorruptionError } from '../../alm/al-admission-decoder.ts';
 import type { ALOutboundAdmissionStore } from '../../alm/outbound/admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from '../../alm/outbound/admission/al-outbound-admission-validation.ts';
@@ -103,7 +104,16 @@ export namespace WsQueueBoxServerDequeueAuthority {
         readonly judged: boolean;
     }
 
-    /** A dequeued row's authority, and the admitted sessions its attempt sends nothing. */
+    /** The durable re-check of a sent admission's audience, and the frozen recipients its route left out (B6). */
+    export interface AudienceAtDequeue {
+        readonly audience: CurrentAudience;
+        readonly unrouted: readonly string[];
+    }
+
+    /**
+     * A dequeued row's authority, and the sessions its attempt sends nothing that its receipt records outside: the
+     * admitted ones the re-check dropped, and the frozen ones the route left out that the room holds connected.
+     */
     export interface DequeueRead {
         readonly authority: ALOutboundDequeueAuthority;
         readonly dropped: readonly string[];
@@ -164,7 +174,7 @@ export class WsQueueBoxServerDequeueAuthority {
         if (policy === undefined) {
             return 'expired';
         }
-        const audience = await this.readCurrentAudience(message, policy, 'durable');
+        const { audience, unrouted } = await this.readAudienceAtDequeue(message, policy);
         return {
             authority: {
                 admittedAudience: audience.eligible,
@@ -174,8 +184,24 @@ export class WsQueueBoxServerDequeueAuthority {
                 sessionInvalidation: policy.sessionInvalidation,
                 accountView: policy.accountView
             },
-            dropped: audience.dropped
+            dropped: [...audience.dropped, ...unrouted]
         };
+    }
+
+    /**
+     * A sent admission's audience at its dequeue: the durable re-check, and the frozen recipients its route left out.
+     * The two reads are independent and run together, so the dequeue settles within one read deadline, half the lease
+     * that claimed the row, as a dequeue with the re-check alone does.
+     */
+    async readAudienceAtDequeue(
+        message: ALMessage,
+        authority: WsQueueBoxServerDequeueAuthority.AudienceAuthority
+    ): Promise<WsQueueBoxServerDequeueAuthority.AudienceAtDequeue> {
+        const [audience, unrouted] = await Promise.all([
+            this.readCurrentAudience(message, authority, 'durable'),
+            this.readUnroutedFrozenRecipients(message, authority)
+        ]);
+        return { audience, unrouted };
     }
 
     /**
@@ -216,6 +242,38 @@ export class WsQueueBoxServerDequeueAuthority {
             dropped: admittedAudience.filter((sessionId) => !eligible.includes(sessionId)),
             judged: true
         };
+    }
+
+    /**
+     * The frozen recipients of a frozen-audience row (a granted topic) that its route left out of the admitted audience
+     * though the room's audience holds them connected: sessions that hold no subscription (B6). The dequeue sends them
+     * nothing and records them outside the receipt, as RTC's not-subscribed answer does. A left-out frozen recipient
+     * the room does not hold connected stays expected, as it does over RTC. With no filters wired, nothing is judged.
+     * The read is bounded and rejects as the re-check does, so the row retries.
+     */
+    async readUnroutedFrozenRecipients(
+        message: ALMessage,
+        authority: WsQueueBoxServerDequeueAuthority.AudienceAuthority
+    ): Promise<readonly string[]> {
+        const { targetResolution, capturedRecipientEligibilityFilters, timers } = this.dependencies;
+        if (
+            capturedRecipientEligibilityFilters === undefined || authority.admittedAudience === undefined ||
+            authority.sessionInvalidation !== undefined || !targetResolution.requiresFrozenAudience(message)
+        ) {
+            return [];
+        }
+        const leftOut = resolveALFrozenRecipientsOutsideAudience(message, authority.admittedAudience);
+        if (leftOut.length === 0) {
+            return [];
+        }
+        return await readWsQueueBoxServerEligibleAudience({
+            message,
+            admittedAudience: leftOut,
+            admittedConnectionGenerationIds: undefined,
+            provenScope: authority.recipientScope,
+            filterEligibleCapturedSessionIds: capturedRecipientEligibilityFilters.roomAudience,
+            timers
+        });
     }
 
     /**

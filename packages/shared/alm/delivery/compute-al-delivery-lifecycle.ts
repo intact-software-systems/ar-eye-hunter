@@ -22,6 +22,7 @@ type ALDeliveryAcknowledgementSettlement = Extract<ALDeliverySettlement, Readonl
 type ALDeliveryRelayRejectedSettlement = Extract<ALDeliverySettlement, Readonly<{ kind: 'relay-rejected'; }>>;
 type ALDeliveryReceiptExhaustedSettlement = Extract<ALDeliverySettlement, Readonly<{ kind: 'receipt-exhausted'; }>>;
 type ALDeliveryCarrierFallbackSettlement = Extract<ALDeliverySettlement, Readonly<{ kind: 'carrier-fallback'; }>>;
+type ALDeliveryHopAcceptanceSettlement = Extract<ALDeliverySettlement, Readonly<{ kind: 'hop-acceptance'; }>>;
 type ALDeliveryDurabilityDowngradeSettlement = Extract<
     ALDeliverySettlement,
     Readonly<{ kind: 'durability-downgrade'; }>
@@ -52,6 +53,8 @@ export function computeALDeliveryLifecycle(
             return toCarrierFallbackLifecycle(previous, settlement);
         case 'durability-downgrade':
             return toDurabilityDowngradeLifecycle(previous, settlement);
+        case 'hop-acceptance':
+            return { ...previous, evidence: toHopAcceptanceEvidence(previous.evidence, settlement) };
         case 'attempt-started':
         case 'attempt-settled':
             return toAttemptLifecycle(previous, settlement);
@@ -134,6 +137,9 @@ function toTerminalLifecycle(
     }
     if (settlement.kind === 'admission') {
         return { ...toLateAdmissionLifecycle(previous, settlement), lateSettlementCount };
+    }
+    if (settlement.kind === 'hop-acceptance') {
+        return { ...previous, evidence: toHopAcceptanceEvidence(previous.evidence, settlement), lateSettlementCount };
     }
     return { ...previous, lateSettlementCount };
 }
@@ -552,4 +558,12 @@ function toAcknowledgementEvidence(
         refusedRecipientPeerIds: [...settlement.refusedRecipientPeerIds],
         outsideAudienceRecipientPeerIds: [...settlement.outsideAudienceRecipientPeerIds]
     };
+}
+
+function toHopAcceptanceEvidence(
+    evidence: ALDeliveryEvidence,
+    settlement: ALDeliveryHopAcceptanceSettlement
+): ALDeliveryEvidence {
+    const { acceptedPeerIds, refusedPeerIds } = settlement;
+    return { ...evidence, rtcHopAcceptance: { acceptedPeerIds, refusedPeerIds } };
 }
