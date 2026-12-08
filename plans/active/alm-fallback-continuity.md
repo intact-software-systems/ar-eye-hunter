@@ -1228,9 +1228,14 @@ Final small round (2026-12-03, on `9319bb10d`):
   runtime's input states the hold (`holdsResumedFallbacks`), true in the browser middleware, whose every composition
   registers the delivery lifecycle. While held, a live durable RTC send of that connect waits for the listing, and
   the lane announces its commits as a non-owner.
-- **Not closed here.** A resumed send still has no handle; its end is read only from the diagnostic (ruling 4).
-- **Bundles.** Fix round 1 merged with `main` fe53d5180 measured the facade at 353.453 KiB against main's 352.4,
-  so its budget is 353.5, and the headless agent at 457.028 KiB against main's 456, so its budget is 457.1 (353.185
+- **Not closed here.** A resumed send still has no handle; its end is read only from the diagnostic (ruling 4). A
+  receiptless resumed send that the replaced owner's running batch sends after the takeover is watched with nothing
+  on this page to end it, and reads `expired` (fix round 2: reproduced by a test, stated on the limits page; closing
+  it needs the new owner to learn of a send another page completed). A `local-checkpoint` send with a WS fallback that
+  a reload resumed is not listed: the listing reads the durable pair only, and no slice of this plan places it.
+- **Bundles.** Fix round 2 merged with `main` cdbbaec88 (#1115, #1116) measured the facade at 353.544 KiB against
+  main's budget of 352.6, so its budget is 353.6, and the headless agent at 457.458 KiB against main's 456.1, so its
+  budget is 457.5. Fix round 1 merged with `main` fe53d5180 measured 353.453 and 457.028 (353.185
   and 456.899 before the resumed-send watch left the outbound runtime for the line backstop; before the fix round:
   352.878 and 456.575 on code equal to `main` de62da324).
 - **Validation.** `npm run typecheck` and `typecheck:tests` pass; both Vitest projects (`test:unit:main` showed two
