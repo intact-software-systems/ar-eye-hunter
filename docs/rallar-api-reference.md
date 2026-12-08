@@ -2749,11 +2749,12 @@ row fails; a recipient that completes a buffered message without delivering it
 can still confirm it `delivered` in its answer to a later copy of it: when a
 later message of its `supersedenceKey` replaced it while it was held, when that
 later copy arrives over the other carrier, and when a retried copy arrives
-after the copy that closed the gap was admitted and before a release that then
-delivers nothing (a retried copy that arrives after the message's deadline is
-answered nothing: its admission finds it expired before it writes); a copy a
-relay handed over while
-it was an authorized neighbour is delivered after that relay left the room or
+after a release that delivered nothing completed it (a retried copy that
+arrives after the copy that closed the gap was admitted and before the release
+completes is answered nothing and recorded, as while the gap stands, and the
+release confirms it only if it delivers; one that arrives after the message's
+deadline is answered nothing: its admission finds it expired before it writes);
+a copy a relay handed over while it was an authorized neighbour is delivered after that relay left the room or
 was removed or expelled, carrying its origin's proof. A server record that counts the RTC origin's
 sends is a later outcome.
 
