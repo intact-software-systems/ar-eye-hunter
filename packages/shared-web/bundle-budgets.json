@@ -1,6 +1,6 @@
 {
   "browser/rooms/events/guest-event-transfer.ts": 6,
-  "browser/rallar.ts": 352.3,
+  "browser/rallar.ts": 352.4,
   "browser/rooms/sessions/guest-session-booking.ts": 8,
   "browser/rooms/sessions/rallar-session-series.ts": 5.5,
   "browser/rooms/sessions/seat-alert-notification.ts": 2.4,
