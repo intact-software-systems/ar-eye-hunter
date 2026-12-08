@@ -1125,10 +1125,15 @@ Final small round (2026-12-03, on `9319bb10d`):
   records `'ws'`, every other leg `null`. The decoder refuses a row without it or with any other value; there is no
   migration and no compatibility read (below).
 - **The read.** A new folder, `outbound/fallback-carrier/`, owns the read, the planner that states the carrier and
-  the outcome diagnostic, so `admission/` stays at 20 files. `readALOutboundResumedFallbacks` lists the rows that record `'ws'`, are neither ended nor superseded,
-  and still wait for their receipt, and returns each stored envelope with its frozen audience, deadline and msgId.
-  The outbound runtime's `readResumedFallbacks` waits until the page owns the session's durable work
-  (`awaitALDurableWorkOwned`, after #1070) and the durable store is ready before it reads.
+  the outcome diagnostics, so `admission/` stays at 20 files. `readALOutboundResumedFallbacks` lists the rows that
+  record `'ws'` and are neither ended nor superseded, and whose work still runs: a send or admission work row of the
+  message is new, retrying or reserved (`readALOutboundWorkingMessages`), or its receipt row is open. A receiptless
+  send whose frame went out has nothing left to hand over and is not listed (fix round 1, I1: red first, it read the
+  sent row and stated a false `expired`). Each listed row returns its stored envelope with its frozen audience,
+  deadline and msgId. The outbound runtime's `watchResumedFallbacks` waits until the page owns the session's durable
+  work (`awaitALDurableWorkOwned`, after #1070) and the durable store is ready, reads, and hands the list to its
+  watcher. The listing reads every sent row of the namespace and, for each `'ws'` row, the sent message and its
+  guards: its cost grows with the retained sent rows and was not measured (M5).
 - **The watch.** A lifecycle participant, `resumed-fallback-sends` (order 46), runs at each connect:
   `BrowserRallarMessageDispatch.watchResumedLegs` opens a registry entry for each resumed RTC leg
   (`BrowserRallarDeliveryRegistry.watchResumed`) and watches it as `watchFallback` does a live leg, so D56's triggers
@@ -1148,16 +1153,25 @@ Final small round (2026-12-03, on `9319bb10d`):
   every RTC ACK. The sender reloads; the resumed sends hand over. The receiver reads 1 and 2 once, in order, and reads
   each WS copy refused as a `duplicate` of its RTC arrival, named by that arrival's msgId. The lane carries no result
   across a reload, so the sender cannot name the old msgIds: it reads one `resumed-send-outcome` of `acknowledged`
-  and none of `expired` or `failed`. `alm-reload-pair.ts` needed no change.
-- **A refused stored row.** A sent or pending row written before this slice has no `fallbackCarrier`, and the decoder
-  refuses it as corrupt (`ALAdmissionCorruptionError`), as it refuses every malformed row. The work loop logs "ALM
-  work ended on a corrupt record" and drops that claim as non-retryable; the resumed read rejects for the whole store,
-  so the dispatch logs that none hands over and watches nothing at that connect. The browser's expiry sweep
+  and, in one parallel absence window, none of any other terminal state (fix round 1, M1). `alm-reload-pair.ts` needed no change.
+- **A refused stored row (ruled: per row).** A sent row of another build, before this slice without
+  `fallbackCarrier` or after it with a field the older build does not know, is a corrupt record of its own message
+  under the standing rule, amended per row by the #1035 rulings ("No bump; amend the rule"): no compatibility read,
+  no schema bump. The work loop logs "ALM work ended on a corrupt record" and drops that claim as non-retryable. The
+  resumed listing refuses such a sent or work row alone (`readALAdmissionVerdict`): it skips the row, the runtime
+  states it as a `resumed-send-refused` outbound diagnostic (`key`, `reason`, `atMs`), and every other row is still
+  listed and watched (red first: the whole read rejected). The browser's expiry sweep
   (`initBrowserALRuntimeExpiryEviction`, every 60 s) reads the expiry index without decoding, so it deletes such a
-  row once its creation expiry passes, and the next connect reads again. A page reloaded across the deploy loses the
-  hand-over of the sends then in flight, as before this slice. No branch for old rows was added.
-- **A stated race.** A resumed leg whose trigger fires before the connect's watch registers (its receipts exhausted
-  while ownership or the store is still settling) ends on RTC without a hand-over.
+  row once its creation expiry passes. Both directions, the cluster and the two-tab case are stated under the limits
+  page's "Upgrade skew".
+- **The hold (fix round 1, I2).** The durable lane of a browser RTC runtime claims nothing until its connect's
+  resumed sends have gone to their watcher: `ALHeldDurableWorkOwnership` reads unowned until
+  `watchResumedFallbacks` releases it, in a `finally`, so a failed read, an aborted ownership wait or a disposal still
+  lets the lane run. A settlement of a resumed send, such as a receipt timer already due at takeover, therefore never
+  reaches the registry before its watch exists (red first: the `ack-timeout` claim ran before the watch). The RTC
+  runtime's input states the hold (`holdsResumedFallbacks`), true in the browser middleware, whose every composition
+  registers the delivery lifecycle. While held, a live durable RTC send of that connect waits for the listing, and
+  the lane announces its commits as a non-owner.
 - **Not closed here.** A resumed send still has no handle; its end is read only from the diagnostic (ruling 4).
 - **Bundles.** Measured on code equal to `main` de62da324 (it moved only documents, skills and one repo test since
   bac253da3): the facade 352.878 KiB (361,347 bytes) against 352.3, so its budget is 352.9; the headless agent
