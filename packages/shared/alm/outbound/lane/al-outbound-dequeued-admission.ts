@@ -346,6 +346,11 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
         const authority = await dequeueAuthority;
         if (authority === 'expired') {
             this.recordTiming(member, 'admission-read-end', 'expired');
+            evidence?.recordAdmission('expired');
+            recordALOutboundClaimAdmissionVerdict(member.observation, {
+                kind: 'expired',
+                detail: EXPIRED_ADMISSION_DETAIL
+            });
             return { kind: 'expired' };
         }
         const runtime = this.dependencies.runtime;
@@ -446,13 +451,6 @@ export class ALOutboundDequeuedAdmission<TPrepared> {
     private async finishDequeuedAdmission(input: ALOutboundDequeuedFinishInput<TPrepared>): Promise<ALWorkOutcome> {
         const { member, read, commits, index } = input;
         const admission = await read;
-        if (admission?.kind === 'expired') {
-            member.evidence?.recordAdmission('expired');
-            recordALOutboundClaimAdmissionVerdict(member.observation, {
-                kind: 'expired',
-                detail: EXPIRED_ADMISSION_DETAIL
-            });
-        }
         if (admission?.kind !== 'dispatch') {
             return { status: 'completed' };
         }
