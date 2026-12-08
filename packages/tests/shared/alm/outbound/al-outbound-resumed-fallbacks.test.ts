@@ -77,6 +77,27 @@ describe('the sends a reload resumed that hand over to WS (P4)', () => {
         expect((await readResumed(reloaded)).map((envelope) => envelope.id.msgId)).toEqual([unsent.id.msgId]);
     });
 
+    // A stated limit (docs/rallar-alm-limits.md): the listing cannot tell a batch still running elsewhere from one that died.
+    it('reads a receiptless send a replaced owner\'s running batch then sends, which nothing on this page settles', async () => {
+        const session = createOutboundTestSession();
+        const inFlight = createReceiptlessMessage('durable-receiptless-in-flight');
+        const sendGate = Promise.withResolvers<void>();
+        const replaced = createSessionOutboundTestRuntime(session, createTestDurableWorkOwnership(true), {
+            sendGate: sendGate.promise
+        });
+        await replaced.runtime.enqueueAllIfAbsent([inFlight], 'ws');
+        await vi.waitFor(() => expect(replaced.sent).toEqual([inFlight.route.resourceId]));
+        const reloaded = openReloaded(session, true);
+
+        const resumed = await readResumed(reloaded);
+        sendGate.resolve();
+
+        expect(resumed.map((envelope) => envelope.id.msgId)).toEqual([inFlight.id.msgId]);
+        await vi.waitFor(async () => expect(await readResumed(reloaded)).toEqual([]));
+        await reloaded.engine.runOnce();
+        expect(reloaded.sent).toEqual([]);
+    });
+
     it('skips and reports a sent row another build wrote, and still reads every other row', async () => {
         const session = createOutboundTestSession();
         const malformed = createOutboundMessage('durable-other-build');
