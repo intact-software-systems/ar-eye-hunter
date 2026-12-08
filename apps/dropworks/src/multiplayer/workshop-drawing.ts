@@ -2,6 +2,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RoomCheckpoint } from '@shared/api/room-directors/room-checkpoint.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     decodeDrawingCheckpoint,
@@ -46,7 +47,8 @@ export namespace WorkshopDrawing {
 
     export interface Session {
         readonly roomRef: GroupRef;
-        refresh(options: { readonly signal: AbortSignal; }): Promise<unknown>;
+        /** Answers the refreshed session. */
+        refresh(options: { readonly signal: AbortSignal; }): Promise<Session>;
         snapshot(): Room | undefined;
     }
 
@@ -138,7 +140,7 @@ export class WorkshopDrawing {
             });
         }
         catch (error) {
-            return await this.recoverLostReply(next, expectedRevision, error);
+            return await this.recoverLostReply(next, expectedRevision, toError(error));
         }
         return this.setCheckpoint(snapshot.group.checkpoint);
     }
@@ -147,7 +149,7 @@ export class WorkshopDrawing {
     private async recoverLostReply(
         next: DrawingState,
         expectedRevision: number,
-        error: unknown
+        error: Error
     ): Promise<Either<DrawingCheckpointRejection, DrawingState>> {
         const read = await this.refresh();
         if (read.right !== undefined && (this.revision !== expectedRevision + 1 || !jsonEquals(read.right, next))) {

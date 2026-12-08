@@ -11,7 +11,7 @@ const roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: '
 const finish: DrawingContribution = { kind: 'finish', attempt: 2, strokeId: 'ramp', style: 'paint', packed: [120, 340] };
 
 /** The device store: a map that answers reads from memory, as Rallar Data does once hydrated. */
-function createDraft(stored: Map<string, unknown>): WorkshopDraft {
+function createDraft(stored: Map<string, WorkshopDraft.Stored>): WorkshopDraft {
     return new WorkshopDraft({
         roomRef,
         store: {
@@ -35,11 +35,15 @@ describe('Dropworks workshop draft', () => {
     });
 
     it('reads a stored value that is not a finish or an undo this build can decode as no draft', async () => {
-        const stored = new Map<string, unknown>();
+        const stored = new Map<string, WorkshopDraft.Stored>();
         const draft = createDraft(stored);
         await draft.writePending(finish);
         const [key] = stored.keys();
-        for (const unreadable of [{ kind: 'finish', strokeId: 'ramp' }, { kind: 'release', attempt: 2, strokeId: 'ramp' }]) {
+        const unreadables: readonly WorkshopDraft.Stored[] = [
+            { kind: 'finish', strokeId: 'ramp' },
+            { kind: 'release', attempt: 2, strokeId: 'ramp' }
+        ];
+        for (const unreadable of unreadables) {
             stored.set(key, unreadable);
             expect(draft.readPending()).toBeUndefined();
         }

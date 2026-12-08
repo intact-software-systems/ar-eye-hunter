@@ -1,5 +1,5 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
-import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
@@ -282,7 +282,7 @@ function decodeCounters(value: unknown): Record<string, number> | undefined {
         : undefined;
 }
 
-function isRoundMode(value: unknown): value is WorkshopRound.Mode {
+function isRoundMode(value: ApiJsonValue): value is WorkshopRound.Mode {
     return value === 'drawing' || value === 'running' || value === 'finished';
 }
 

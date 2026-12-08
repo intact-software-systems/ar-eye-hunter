@@ -16,6 +16,7 @@ import {
 } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import type { WorkshopTransport } from '../../../../apps/dropworks/src/multiplayer/workshop-transport.ts';
+import { createDefaultApiMiddlewareTestDouble } from '../../shared-web/api-middleware-test-double.ts';
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 import { createManualTimers } from '../../shared/resilience/manual-timers.ts';
 
@@ -192,6 +193,7 @@ export class FakeWorkshopSeat {
                 compareDeadline: (deadlineMs) => room.nowMs >= deadlineMs ? 'at-or-after' : 'before',
                 connect: async () => {
                     this.connects++;
+                    return createDefaultApiMiddlewareTestDouble();
                 },
                 disconnect: async () => {}
             },
@@ -218,10 +220,11 @@ export class FakeWorkshopSeat {
         }
     }
 
-    private refresh(): void {
+    private refresh(): WorkshopConnection.Session {
         if (this.failRefresh) {
             throw new Error('Connection lost after presence admission');
         }
+        return this.dependencies.session;
     }
 
     private createSocket(): WorkshopConnection.Socket {

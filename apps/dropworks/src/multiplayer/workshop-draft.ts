@@ -2,6 +2,7 @@ import type {
     RallarDataFacade,
     RallarDataStore
 } from '@shared-web/browser/rallar-data.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { toScopedRoomKey } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
@@ -9,8 +10,10 @@ import { decodeDrawingContribution } from '../drawing/drawing-event.ts';
 import type { DrawingContribution } from '../drawing/drawing-event.ts';
 
 export namespace WorkshopDraft {
-    /** The device store holds unknown values: a read may return what another build wrote, so it is decoded before use. */
-    export type Store = Pick<RallarDataStore<unknown>, 'read' | 'set' | 'delete' | 'close'>;
+    /** This build stores its edit; a read may return any JSON value another build wrote, so it is decoded before use. */
+    export type Stored = DrawingContribution | ApiJsonValue;
+
+    export type Store = Pick<RallarDataStore<Stored>, 'read' | 'set' | 'delete' | 'close'>;
 
     export interface Dependencies {
         readonly store: Store;
@@ -30,7 +33,7 @@ export class WorkshopDraft {
 
     /** Principal scope keys the store on the seat's client id, which a reload restores with the seat. */
     static async open(stores: Pick<RallarDataFacade, 'open'>, roomRef: GroupRef): Promise<WorkshopDraft> {
-        const store = await stores.open<unknown>(DRAFT_STORE, { scope: 'principal', sync: false });
+        const store = await stores.open<WorkshopDraft.Stored>(DRAFT_STORE, { scope: 'principal', sync: false });
         return new WorkshopDraft({ store, roomRef });
     }
 

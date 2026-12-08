@@ -1,6 +1,7 @@
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
+import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
-import type { GroupPresenceSession, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
@@ -14,31 +15,27 @@ import {
     isDrawingCheckpointRejection
 } from '../drawing/drawing-checkpoint.ts';
 import type { DrawingInk, DrawingStroke } from '../drawing/ink.ts';
+import { WorkshopGuest } from './guest/workshop-guest.ts';
+import { WorkshopHost } from './host/workshop-host.ts';
 import { TimeSeededCounter } from './time-seeded-counter.ts';
 import type { WorkshopDraft } from './workshop-draft.ts';
 import { WorkshopDrawing } from './workshop-drawing.ts';
 import { WorkshopEdits } from './workshop-edits.ts';
-import { WorkshopGuest } from './workshop-guest.ts';
-import { WorkshopHost } from './workshop-host.ts';
 import { WorkshopInput } from './workshop-input.ts';
-import type { WorkshopPacket } from './workshop-protocol.ts';
-import { findWorkshopSeat } from './workshop-role.ts';
+import { WorkshopReceiver } from './workshop-receiver.ts';
 import type { WorkshopRole } from './workshop-role.ts';
 import { WorkshopSuccession } from './workshop-succession.ts';
 import type { WorkshopTransport } from './workshop-transport.ts';
 
 export namespace WorkshopConnection {
     /** What the board shows of the shared workshop. */
-    export interface Events {
+    export interface Events extends WorkshopReceiver.Events {
         /** `changed` is false when only the roster note or liveness changed. */
         showRound(round: Round, changed: boolean): void;
         /** A new appointment: the board waits for its round. */
         showAppointment(isHost: boolean): void;
         /** Answers whether the board dropped the stroke it was drawing, which the other players still preview. */
         showProblem(message: string, strokeId: string | undefined): boolean;
-        /** The host speaks another protocol; this page must reload. */
-        showIncompatible(): void;
-        showPreview(sender: string, stroke: DrawingInk | null): void;
         showMotion(motion: WorldMotion): void;
         /** The seat lost its connection or its host: the board waits for the round again. */
         showWaitingForHost(): void;
@@ -61,7 +58,10 @@ export namespace WorkshopConnection {
             WorkshopDrawing.Rooms,
             Pick<RoomDirectorOperations, 'readDirector' | 'watchDirector' | 'changeDirector'> {
         onChange(listener: () => void): () => void;
-        join(room: GroupRef, options: { readonly presenceOnly: true; readonly signal: AbortSignal; }): Promise<unknown>;
+        join(
+            room: GroupRef,
+            options: { readonly presenceOnly: true; readonly signal: AbortSignal; }
+        ): Promise<GroupSnapshot>;
     }
 
     export interface Socket {
@@ -77,14 +77,15 @@ export namespace WorkshopConnection {
         readonly rooms: Rooms;
         readonly ws: Socket;
         compareDeadline(deadlineEpochMs: number): RemoteClockDeadlineComparison;
-        connect(options: { readonly signal: AbortSignal; }): Promise<unknown>;
+        connect(options: { readonly signal: AbortSignal; }): Promise<ApiMiddleware>;
         disconnect(): Promise<void>;
     }
 
     export interface Session {
         readonly roomRef: GroupRef;
         snapshot(): GroupSnapshot | undefined;
-        refresh(options: { readonly signal: AbortSignal; }): Promise<unknown>;
+        /** Answers the refreshed session. */
+        refresh(options: { readonly signal: AbortSignal; }): Promise<Session>;
     }
 
     export interface Dependencies {
@@ -136,10 +137,10 @@ export class WorkshopConnection {
     private readonly counter = new TimeSeededCounter();
     private readonly serial = new KeyedSerialRuns<'workshop'>();
     private readonly flights = new SingleFlight<'reconnect' | 'seat', void>();
-    private readonly lastPreview = new Map<string, number>();
     private readonly initialSeed: readonly DrawingStroke[];
     private readonly succession: WorkshopSuccession;
     private readonly edits: WorkshopEdits;
+    private readonly receiver: WorkshopReceiver;
     private readonly events: WorkshopConnection.Events;
     private readonly signal: AbortSignal;
     private director: WorkshopDrawing.Director | undefined = undefined;
@@ -167,6 +168,7 @@ export class WorkshopConnection {
             appointed: (director) => this.appoint(director)
         });
         this.edits = new WorkshopEdits({ own, principalId, drafts, counter: this.counter });
+        this.receiver = new WorkshopReceiver({ own, session, events: dependencies.events });
         this.input = new WorkshopInput({
             reserve: (strokeId) => this.toInputOutcome(this.edits.reserveStroke(this.role, strokeId)),
             settle: (strokeId, ink) => this.toInputOutcome(this.edits.settleStroke(this.role, strokeId, ink)),
@@ -199,7 +201,7 @@ export class WorkshopConnection {
         const signal = this.signal;
         const stops = [
             this.succession.watch(signal),
-            transport.listen((reception) => this.receive(reception)),
+            transport.listen((reception) => this.receiver.receive(this.role, reception)),
             rallar.rooms.onChange(() => this.rosterChanged()),
             rallar.ws.onLifecycle((event) => {
                 if (event.kind === 'disconnected' && event.reason?.startsWith(CLOCK_ENDED_REASON)) {
@@ -258,7 +260,7 @@ export class WorkshopConnection {
         this.director = director;
         this.pause();
         this.role?.retire();
-        this.lastPreview.clear();
+        this.receiver.clearPreviews();
         this.role = this.createRole(director);
         this.events.showAppointment(this.role.isHost);
         if (!this.flights.isInFlight('reconnect') && this.isSocketOpen()) {
@@ -378,67 +380,6 @@ export class WorkshopConnection {
         }
     }
 
-    private receive(reception: WorkshopTransport.Reception): void {
-        const { packet, senderId } = reception;
-        const role = this.role;
-        const seat = findWorkshopSeat(this.dependencies.session, senderId);
-        if (senderId === this.own || role === undefined || !role.isConnected() || seat === undefined) {
-            return;
-        }
-        packet.fold(
-            (rejection) => this.receiveOtherBuild(role, rejection, senderId),
-            (received) => this.receivePacket(role, received, seat)
-        );
-    }
-
-    private receivePacket(
-        role: WorkshopHost | WorkshopGuest,
-        packet: WorkshopPacket,
-        seat: GroupPresenceSession
-    ): void {
-        if (packet.directorEpoch !== role.director.epoch) {
-            return;
-        }
-        if (packet.type === 'incompatible') {
-            if (packet.recipient === this.own && seat.sessionId === role.director.sessionId) {
-                this.events.showIncompatible();
-            }
-        }
-        else if (packet.type === 'preview') {
-            this.receivePreview(role, packet, seat.sessionId);
-        }
-        else {
-            role.receive(packet, seat);
-        }
-    }
-
-    /** A guest whose host runs another build must reload; a host refuses a newcomer on another build. */
-    private receiveOtherBuild(
-        role: WorkshopHost | WorkshopGuest,
-        rejection: WorkshopPacket.Rejection,
-        sender: string
-    ): void {
-        if (role instanceof WorkshopGuest) {
-            if (rejection !== 'malformed-packet' && sender === role.director.sessionId) {
-                this.events.showIncompatible();
-            }
-        }
-        else if (rejection === 'other-protocol-hello') {
-            role.refuseIncompatible(sender);
-        }
-    }
-
-    private receivePreview(role: WorkshopRole, packet: WorkshopPacket.Preview, sender: string): void {
-        const state = role.getState();
-        if (
-            state?.mode === 'drawing' && state.epoch === packet.epoch && state.players.includes(sender) &&
-            packet.number > (this.lastPreview.get(sender) ?? 0)
-        ) {
-            this.lastPreview.set(sender, packet.number);
-            this.events.showPreview(sender, packet.stroke);
-        }
-    }
-
     private showState(state: WorkshopRole.State, changed: boolean): void {
         this.events.showRound(this.toRound(state), changed);
         if (!this.renderingInput) {
@@ -483,7 +424,7 @@ export class WorkshopConnection {
             signal.throwIfAborted();
             return operation();
         });
-        queued.catch((error: unknown) => {
+        queued.catch((error) => {
             if (!signal.aborted) {
                 this.showProblem(toError(error).message, undefined);
             }

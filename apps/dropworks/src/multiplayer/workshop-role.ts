@@ -87,6 +87,15 @@ export async function refreshWorkshopDrawing(
     return read.right !== undefined;
 }
 
+/** Reads the drawing again when a peer saw a later sequence than it holds; false when that read failed. */
+export async function catchUpWorkshopDrawing(
+    drawing: WorkshopDrawing,
+    sequence: number,
+    rejected: WorkshopRole.Dependencies['rejected']
+): Promise<boolean> {
+    return sequence <= drawing.state.sequence || await refreshWorkshopDrawing(drawing, rejected);
+}
+
 export function findWorkshopSeat(
     session: WorkshopRole.Dependencies['session'],
     sessionId: string

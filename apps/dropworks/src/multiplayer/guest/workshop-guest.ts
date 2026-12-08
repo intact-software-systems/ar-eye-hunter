@@ -1,15 +1,17 @@
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
-import { Either } from '@shared/resilience/Either.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 
-import type { WorldMotion } from '../challenges/challenge-world.ts';
-import type { WorkshopDrawing } from './workshop-drawing.ts';
-import type { WorkshopCommand, WorkshopPacket } from './workshop-protocol.ts';
+import type { WorldMotion } from '../../challenges/challenge-world.ts';
+import type { WorkshopDrawing } from '../workshop-drawing.ts';
+import type { WorkshopCommand, WorkshopPacket } from '../workshop-protocol.ts';
 import {
+    catchUpWorkshopDrawing,
     refreshWorkshopDrawing,
     toWorkshopState
-} from './workshop-role.ts';
-import type { WorkshopRole } from './workshop-role.ts';
-import type { WorkshopRound } from './workshop-round.ts';
+} from '../workshop-role.ts';
+import type { WorkshopRole } from '../workshop-role.ts';
+import type { WorkshopRound } from '../workshop-round.ts';
+import { WorkshopGuestCommands } from './workshop-guest-commands.ts';
 
 export namespace WorkshopGuest {
     export interface Dependencies extends WorkshopRole.Dependencies {
@@ -22,11 +24,6 @@ export namespace WorkshopGuest {
     export type Liveness = 'host-alive' | 'host-silent';
 }
 
-interface PendingCommand {
-    readonly command: WorkshopCommand;
-    readonly settled: (outcome: Either<WorkshopRole.CommandRejection, null>) => void;
-}
-
 const HOST_SILENCE_LIMIT_MS = 6500;
 
 /** A player under another seat's appointment: it adopts the host's state, streams its drop and confirms commands. */
@@ -34,8 +31,7 @@ export class WorkshopGuest implements WorkshopRole {
     readonly isHost = false;
     readonly director: WorkshopDrawing.Director;
     private readonly dependencies: WorkshopGuest.Dependencies;
-    /** Sent one at a time, in seq order, until the host's state shows each was applied. */
-    private readonly commands = new Map<number, PendingCommand>();
+    private readonly commands: WorkshopGuestCommands;
     private attachment: WorkshopRole.Attachment | undefined = undefined;
     private state: WorkshopRole.State | undefined = undefined;
     private control: WorkshopRound.State | undefined = undefined;
@@ -50,6 +46,10 @@ export class WorkshopGuest implements WorkshopRole {
     constructor(dependencies: WorkshopGuest.Dependencies) {
         this.dependencies = dependencies;
         this.director = dependencies.director;
+        this.commands = new WorkshopGuestCommands({
+            directorEpoch: dependencies.director.epoch,
+            transport: dependencies.transport
+        });
     }
 
     getState(): WorkshopRole.State | undefined {
@@ -84,11 +84,7 @@ export class WorkshopGuest implements WorkshopRole {
     detach(): void {
         this.connected = false;
         this.lastHostAtMs = undefined;
-        const commands = [...this.commands.values()];
-        this.commands.clear();
-        for (const pending of commands) {
-            pending.settled(Either.ofLeft('drawing-interrupted'));
-        }
+        this.commands.interrupt();
     }
 
     retire(): void {
@@ -109,12 +105,7 @@ export class WorkshopGuest implements WorkshopRole {
     }
 
     submit(command: WorkshopCommand): Promise<Either<WorkshopRole.CommandRejection, null>> {
-        const settled = Promise.withResolvers<Either<WorkshopRole.CommandRejection, null>>();
-        this.commands.set(command.seq, { command, settled: settled.resolve });
-        if (this.commands.size === 1) {
-            this.flush();
-        }
-        return settled.promise;
+        return this.commands.submit(command);
     }
 
     /** Asks for the host's state, resends the oldest unconfirmed command, and reports a host that went silent. */
@@ -124,13 +115,13 @@ export class WorkshopGuest implements WorkshopRole {
             return 'host-silent';
         }
         this.hello();
-        this.flush();
+        this.commands.resend();
         return 'host-alive';
     }
 
     render(changed: boolean): void {
         const drawing = this.attachment?.drawing;
-        if (!this.connected || this.confirmedJoin !== this.attachment?.join || drawing === undefined) {
+        if (!this.connected || !this.isJoinConfirmed() || drawing === undefined) {
             return;
         }
         const state = toWorkshopState(this.control, drawing.state, this.dependencies.own);
@@ -150,17 +141,6 @@ export class WorkshopGuest implements WorkshopRole {
             revision: this.control?.revision ?? -1,
             sequence: drawing?.sequence ?? 0
         }, undefined);
-    }
-
-    private flush(): void {
-        const pending = this.commands.values().next().value;
-        if (pending !== undefined) {
-            this.dependencies.transport.sendControl({
-                type: 'action',
-                directorEpoch: this.director.epoch,
-                command: pending.command
-            }, undefined);
-        }
     }
 
     private showMotion(packet: WorkshopPacket.Motion): void {
@@ -190,7 +170,7 @@ export class WorkshopGuest implements WorkshopRole {
         if (this.control?.revision !== packet.revision || packet.epoch !== this.drawingAttempt) {
             return;
         }
-        if (packet.sequence > drawing.state.sequence && !await this.refreshDrawing(drawing)) {
+        if (!await this.catchUp(drawing, packet.sequence)) {
             return;
         }
         if (this.connected && drawing.state.sequence >= packet.sequence) {
@@ -209,7 +189,7 @@ export class WorkshopGuest implements WorkshopRole {
         if (newAttempt && !await this.openAttempt(drawing)) {
             return;
         }
-        if (packet.sequence > drawing.state.sequence && !await this.refreshDrawing(drawing)) {
+        if (!await this.catchUp(drawing, packet.sequence)) {
             return;
         }
         if (!this.connected || this.retired || !isDrawingCaughtUp(drawing, packet)) {
@@ -218,17 +198,18 @@ export class WorkshopGuest implements WorkshopRole {
         this.lastHostAtMs = this.dependencies.clock.nowMs();
         this.control = next;
         this.confirmedJoin = packet.joins[this.dependencies.own];
-        this.settleCommands(next);
+        // Only the state confirming this guest's join shows which of its commands the host applied.
+        this.commands.settle(next.epoch, this.isJoinConfirmed() ? (next.seen[this.dependencies.own] ?? 0) : 0);
         this.render(true);
         this.showFinishedMotion(packet);
-        if (newAttempt || this.confirmedJoin !== this.attachment?.join) {
+        if (newAttempt || !this.isJoinConfirmed()) {
             this.hello();
         }
     }
 
     private async openAttempt(drawing: WorkshopDrawing): Promise<boolean> {
         this.dependencies.attemptOpened();
-        if (!await this.refreshDrawing(drawing)) {
+        if (!await refreshWorkshopDrawing(drawing, this.dependencies.rejected)) {
             return false;
         }
         this.drawingAttempt = drawing.state.attempt;
@@ -241,7 +222,7 @@ export class WorkshopGuest implements WorkshopRole {
         const next = packet.state;
         if (
             packet.motion !== null && this.state?.epoch === next.epoch &&
-            this.confirmedJoin === this.attachment?.join &&
+            this.isJoinConfirmed() &&
             next.mode !== 'drawing' && packet.frameNumber >= this.frameNumber
         ) {
             this.frameNumber = packet.frameNumber;
@@ -249,27 +230,13 @@ export class WorkshopGuest implements WorkshopRole {
         }
     }
 
-    /** Resolves the commands the host's state shows were applied for this join, and fails those of another attempt. */
-    private settleCommands(control: WorkshopRound.State): void {
-        const first = this.commands.keys().next().value;
-        const applied = this.confirmedJoin === this.attachment?.join ? (control.seen[this.dependencies.own] ?? 0) : 0;
-        for (const [seq, pending] of this.commands) {
-            if (pending.command.epoch !== control.epoch) {
-                this.commands.delete(seq);
-                pending.settled(Either.ofLeft('attempt-changed'));
-            }
-            else if (seq <= applied) {
-                this.commands.delete(seq);
-                pending.settled(Either.ofRight(null));
-            }
-        }
-        if (first !== undefined && !this.commands.has(first)) {
-            this.flush();
-        }
+    /** The host's state confirmed the join this guest announced last. */
+    private isJoinConfirmed(): boolean {
+        return this.confirmedJoin === this.attachment?.join;
     }
 
-    private refreshDrawing(drawing: WorkshopDrawing): Promise<boolean> {
-        return refreshWorkshopDrawing(drawing, this.dependencies.rejected);
+    private catchUp(drawing: WorkshopDrawing, sequence: number): Promise<boolean> {
+        return catchUpWorkshopDrawing(drawing, sequence, this.dependencies.rejected);
     }
 }
 

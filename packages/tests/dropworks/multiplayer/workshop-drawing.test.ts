@@ -42,7 +42,9 @@ class FakeRoom implements WorkshopDrawing.Rooms, WorkshopDrawing.Session {
         return this.snapshot();
     }
 
-    async refresh(): Promise<void> {}
+    async refresh(): Promise<WorkshopDrawing.Session> {
+        return this;
+    }
 
     snapshot(): WorkshopDrawing.Room {
         return { group: { checkpoint: this.saved } };

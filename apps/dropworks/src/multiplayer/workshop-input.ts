@@ -102,7 +102,7 @@ export class WorkshopInput {
             ? previous.completion.promise.then(() => this.reserveStroke(stroke))
             : this.reserveStroke(stroke);
         reservation.then(grant.resolve, grant.reject);
-        grant.promise.catch((error: unknown) => this.failStroke(stroke, toError(error).message));
+        grant.promise.catch((error) => this.failStroke(stroke, toError(error).message));
         return stroke;
     }
 

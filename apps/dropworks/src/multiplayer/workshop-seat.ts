@@ -1,4 +1,5 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import {
     isGuestInvitationVerifier,
     isRoomGuestAccess
@@ -23,7 +24,7 @@ export function toWorkshopSeatKey(groupId: string): string {
 
 /** A record this build cannot read counts as no record, so the player can claim the seat again. */
 export function decodeWorkshopSeatRecord(stored: string | null): WorkshopSeatRecord | undefined {
-    const value = stored === null ? undefined : Try.compute<unknown>(() => JSON.parse(stored)).right;
+    const value = stored === null ? undefined : Try.compute<ApiJsonValue>(() => JSON.parse(stored)).right;
     if (!isApiJsonObject(value)) {
         return undefined;
     }

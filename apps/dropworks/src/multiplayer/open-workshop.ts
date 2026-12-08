@@ -44,8 +44,12 @@ async function startWorkshop(admission: WorkshopAdmission, input: OpenWorkshopIn
     const transport = new WorkshopTransport({
         roomRef: session.roomRef,
         own,
-        messages: session.message<unknown>('dropworks'),
-        realtime: session.realtime<unknown>({ laneId: 'realtime', waitForReady: false, openTimeoutMs: 0 })
+        messages: session.message<WorkshopTransport.Payload>('dropworks'),
+        realtime: session.realtime<WorkshopTransport.Payload>({
+            laneId: 'realtime',
+            waitForReady: false,
+            openTimeoutMs: 0
+        })
     });
     const view = new WorkshopView({ board, localOnly });
     const connection = new WorkshopConnection({

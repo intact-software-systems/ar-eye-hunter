@@ -1,3 +1,4 @@
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { BoardPage } from '../board/board-page.ts';
@@ -35,8 +36,8 @@ export function initWorkshopEntry(input: InitWorkshopEntryInput): void {
 
 /** On a loopback address other devices cannot reach the room; a configured Wi-Fi origin can host it instead. */
 function offerWifiWorkshop(page: BoardPage, invited: boolean): void {
-    const origin: unknown = import.meta.env.VITE_DROPWORKS_WIFI_ORIGIN;
-    if (typeof origin !== 'string' || origin === '') {
+    const origin = import.meta.env.VITE_DROPWORKS_WIFI_ORIGIN;
+    if (origin === undefined || origin === '') {
         return;
     }
     page.wifiWorkshop.href = origin;
@@ -64,19 +65,15 @@ async function enterSharedWorkshop(input: EnterSharedWorkshopInput): Promise<voi
         }
     }
     catch (error) {
-        showEntryFailure(page, toEntryFailureMessage(error));
+        showEntryFailure(page, toEntryFailureMessage(toError(error)));
     }
 }
 
-function toEntryFailureMessage(error: unknown): string {
-    if (location.hash !== '' && SEAT_UNAVAILABLE_STATUSES.includes(toErrorStatus(error) ?? 0)) {
+function toEntryFailureMessage(error: Error): string {
+    if (location.hash !== '' && error instanceof ApiHttpError && SEAT_UNAVAILABLE_STATUSES.includes(error.status)) {
         return 'This workshop is full or the invitation has ended.';
     }
-    return toError(error).message || 'Could not join the workshop. Try again.';
-}
-
-function toErrorStatus(error: unknown): number | undefined {
-    return error instanceof Object && 'status' in error && typeof error.status === 'number' ? error.status : undefined;
+    return error.message || 'Could not join the workshop. Try again.';
 }
 
 function showEntryFailure(page: BoardPage, message: string): void {

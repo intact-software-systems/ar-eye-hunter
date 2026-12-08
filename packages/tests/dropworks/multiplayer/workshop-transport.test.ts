@@ -7,8 +7,8 @@ import { WORKSHOP_PROTOCOL } from '../../../../apps/dropworks/src/multiplayer/wo
 import type { WorkshopPacket } from '../../../../apps/dropworks/src/multiplayer/workshop-protocol.ts';
 import { WorkshopTransport } from '../../../../apps/dropworks/src/multiplayer/workshop-transport.ts';
 
-const workshop: GroupRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
-const otherWorkshop: GroupRef = { ...workshop, groupId: 'other' };
+const workshop = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' } satisfies GroupRef;
+const otherWorkshop = { ...workshop, groupId: 'other' } satisfies GroupRef;
 const hello = { type: 'hello', protocol: WORKSHOP_PROTOCOL, directorEpoch: 1, join: 7, epoch: 1, revision: -1, sequence: 1 };
 
 type WsHandler = Parameters<WorkshopTransport.Messages['onWs']>[0];
@@ -75,7 +75,7 @@ describe('Dropworks workshop transport', () => {
     it('accepts only live packets for its own room over RTC', () => {
         const carriers = listenToWorkshop();
         const motion = { type: 'motion', protocol: WORKSHOP_PROTOCOL, directorEpoch: 1, epoch: 1, number: 2, motion: { props: {}, ink: [] } };
-        const deliver = (data: object) => carriers.rtc({ peerId: 'guest', data });
+        const deliver = (data: WorkshopTransport.Payload) => carriers.rtc({ peerId: 'guest', data });
         deliver({ ...motion, roomRef: otherWorkshop });
         deliver({ ...hello, roomRef: workshop });
         deliver({ ...motion, roomRef: workshop });
