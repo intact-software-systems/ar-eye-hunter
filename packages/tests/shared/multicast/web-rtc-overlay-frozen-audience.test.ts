@@ -255,8 +255,8 @@ describe('the origin receipt of a frozen room multicast', () => {
         ));
         await vi.advanceTimersByTimeAsync(100);
 
+        expect(fixture.channels.b!.sent.map((sent) => sent.id.msgId)).toEqual([message.id.msgId, revealing.id.msgId, message.id.msgId]);
         const copies = fixture.channels.b!.sent.filter((sent) => sent.id.msgId === message.id.msgId);
-        expect(copies).toHaveLength(2);
         expect(await fixture.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
             .toMatchObject({ mode: 'receiver', expectedPeerIds: ['b', 'c'] });
         // The repair copy is the copy of the repaired dispatch, so `b` still sees its sibling as visited.

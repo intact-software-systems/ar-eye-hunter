@@ -20,7 +20,6 @@ import {
     createRtcOriginOverlayFixture,
     enqueueAndDrain,
     ORIGIN_ROOM,
-    readCopies,
     signRoomNackPayload,
     toOriginDirectedSnapshot,
     toOriginGapNackPayload,
@@ -1006,7 +1005,7 @@ describe('a logical receipt never expects a peer its message does not count (S8-
         await origin.manager.acceptControlMessage(toControlMessage({ type: 'nack', payload: gap }, 'targeted'));
         await vi.advanceTimersByTimeAsync(100);
 
-        expect(readCopies(origin.channels.b!.sent, sent)).toBe(2);
+        expect(origin.channels.b!.sent.map((copy) => copy.id.msgId)).toEqual([sent.id.msgId, revealing.id.msgId, sent.id.msgId]);
         expect(await readUncountedExpectedPeerIds(origin, sent)).toEqual([]);
     });
 });

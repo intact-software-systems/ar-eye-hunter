@@ -357,7 +357,7 @@ describe('the RTC subtree targeted repair keeps every unfinished hop expected (R
         ));
         await vi.advanceTimersByTimeAsync(100);
 
-        expect(readCopies(origin.channels.b!.sent, message)).toBe(2);
+        expect(origin.channels.b!.sent.map((sent) => sent.id.msgId)).toEqual([message.id.msgId, revealing.id.msgId, message.id.msgId]);
         expect(await origin.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
             .toMatchObject({ mode: 'subtree', expectedPeerIds: ['b', 'c'] });
     });
