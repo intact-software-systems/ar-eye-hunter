@@ -92,7 +92,7 @@ function toResumedOutcomeWait(
         step: sender,
         name: acknowledged ? 'resumed-acknowledged' : `no-resumed-${state}`,
         topic: ALM_OUTBOUND_DIAGNOSTICS_TOPIC,
-        historyFrom: 'page',
+        historyFrom: 'cell',
         payloadFields: { 'data.kind': 'resumed-send-outcome', 'data.state': state },
         ...(acknowledged ? {} : { absent: true })
     });
