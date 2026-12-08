@@ -78,6 +78,7 @@ describe('ALOutboundMessageRuntime', () => {
             ownsQueueEngine: false,
             durableWorkOwnership: ALWAYS_OWNED_AL_DURABLE_WORK,
             sharesDurableWork: false,
+            holdsResumedFallbacks: false,
             random: () => 0,
             diagnostics: undefined,
             toOutboxEntry: (msg) => QueueBoxUtilities.toResourceEntryFromMsg(msg, 'outbox', Temporal.Now.instant()),

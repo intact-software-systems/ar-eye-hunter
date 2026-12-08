@@ -35,7 +35,11 @@ import type { ALStorageHealth } from '../storage/al-storage-health.ts';
 import type { ALStorageReadiness } from '../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../storage/al-storage-recovery-reporter.ts';
 import type { ALVolatileSessionBudget, ALVolatileSessionLimit } from '../volatile-budget/al-volatile-session-budget.ts';
-import { awaitALDurableWorkOwned, type ALDurableWorkOwnership } from '../work/al-durable-work-ownership.ts';
+import {
+    ALHeldDurableWorkOwnership,
+    awaitALDurableWorkOwned,
+    type ALDurableWorkOwnership
+} from '../work/al-durable-work-ownership.ts';
 import type { ALWorkBatchEndKind, ALWorkObservationDeferral } from '../work/al-work-loop.ts';
 import type { ALWorkReadinessProbeCause } from '../work/al-work-readiness-memory.ts';
 import type {
@@ -679,6 +683,12 @@ export namespace ALOutboundMessageRuntime {
          * store): its lane cannot know what became of a row it released, so it states no held send's lapse.
          */
         readonly sharesDurableWork: boolean;
+        /**
+         * Whether the durable lane claims nothing until `watchResumedFallbacks` has handed the resumed sends with a WS
+         * fallback to their watcher (P4), so no settlement of theirs goes out before its watch exists. Only a browser
+         * RTC runtime, whose page watches them at each connect, holds its lane.
+         */
+        readonly holdsResumedFallbacks: boolean;
     }
 
     /** What a committed dequeue hands its after-admission beside the row. */
@@ -800,14 +810,20 @@ export class ALOutboundMessageRuntime<TPrepared> {
     private readonly volatile: ALOutboundStoreLane<TPrepared> | undefined;
     private readonly checkpoint: ALOutboundStoreLane<TPrepared> | undefined;
     private readonly messageEnds: ALOutboundPageMessageEnds;
+    /** The durable lane's ownership until the resumed sends went to their watcher; absent for a lane never held. */
+    private readonly resumedFallbackHold: ALHeldDurableWorkOwnership | undefined;
     private disposed = false;
     private readonly dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>;
 
     constructor(dependencies: ALOutboundMessageRuntime.Dependencies<TPrepared>) {
         this.dependencies = dependencies;
         this.sendControls = new ALOutboundSendControls({ nowMs: () => dependencies.clock.nowMs() });
+        this.resumedFallbackHold = dependencies.holdsResumedFallbacks
+            ? new ALHeldDurableWorkOwnership(dependencies.durableWorkOwnership)
+            : undefined;
         const lanes = createALOutboundStoreLanes({
             dependencies,
+            durableWorkOwnership: this.resumedFallbackHold ?? dependencies.durableWorkOwnership,
             sendControls: this.sendControls,
             settlements: (fact, lane) => this.emitSettlement(fact, lane)
         });
@@ -861,13 +877,25 @@ export class ALOutboundMessageRuntime<TPrepared> {
         return this.sendControls.signal;
     }
 
-    /** The resumed sends of the durable pair that hand over to WS (P4), once this runtime owns the durable work. */
-    async readResumedFallbacks(): Promise<readonly ALMessage[]> {
-        if (!await awaitALDurableWorkOwned(this.dependencies.durableWorkOwnership, this.sendSignal)) {
-            return [];
+    /**
+     * Hands `watch` the resumed sends of the durable pair that hand over to WS (P4), once this runtime owns the durable
+     * work, and only then lets a held durable lane claim: a settlement of a resumed send never goes out before its watch
+     * exists. A read that fails, or a runtime disposed first, hands over nothing and still lets the lane claim.
+     */
+    async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
+        try {
+            if (!await awaitALDurableWorkOwned(this.dependencies.durableWorkOwnership, this.sendSignal)) {
+                return;
+            }
+            await this.durable.ready();
+            const resumed = this.disposed ? [] : await this.dependencies.admissionStore.readResumedFallbacks();
+            if (!this.disposed) {
+                watch(resumed);
+            }
         }
-        await this.durable.ready();
-        return this.disposed ? [] : await this.dependencies.admissionStore.readResumedFallbacks();
+        finally {
+            this.resumedFallbackHold?.release();
+        }
     }
 
     /**

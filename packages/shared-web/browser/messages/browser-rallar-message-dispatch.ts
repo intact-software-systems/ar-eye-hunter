@@ -148,14 +148,18 @@ export class BrowserRallarMessageDispatch {
     /**
      * Watches every RTC leg of an `rtc-with-ws-fallback` send a reload resumed (P4), once this page owns the session's
      * durable work, in the connect's epoch: each hands over as a live leg does, its WS re-admission built from the
-     * stored envelope. No caller holds its handle, so its end is stated as a `resumed-send-outcome` diagnostic (ruling
-     * 4). A read that fails is reported and watches nothing. Never rejects.
+     * stored envelope. The carrier's durable lane claims none of its work before these watches exist. No caller holds a
+     * resumed send's handle, so its end is stated as a `resumed-send-outcome` diagnostic (ruling 4). A read that fails
+     * is reported and watches nothing. Never rejects.
      */
     async watchResumedLegs(context: ApiMiddleware): Promise<void> {
-        const resumed = await context.middleware.rtcRxStreamer.readResumedFallbacks().catch((caught) => {
-            console.error('AL resumed RTC sends could not be read; none hands over to WS', toError(caught));
-            return [];
-        });
+        await context.middleware.rtcRxStreamer.watchResumedFallbacks((resumed) => this.watchResumed(context, resumed))
+            .catch((caught) => {
+                console.error('AL resumed RTC sends could not be read; none hands over to WS', toError(caught));
+            });
+    }
+
+    private watchResumed(context: ApiMiddleware, resumed: readonly ALMessage[]): void {
         const lifetime = this.input.sessionDeliveries.capture(context);
         if (lifetime === undefined) {
             return;

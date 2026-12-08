@@ -42,11 +42,14 @@ interface ResumedFixture {
     settle(settlement: ALDeliverySettlement): void;
 }
 
+/** How the RTC owner hands the page its resumed sends: by default the one stored envelope. */
+type ResumedFallbackWatch = (watch: (resumed: readonly ALMessage[]) => void) => Promise<void>;
+
 /**
  * The production dispatch, registry and session owner of the page a reload brought back, over carrier doubles: its
  * RTC owner resumed one stored send with a WS fallback, and WS admits what it is handed.
  */
-function createResumedFixture(readResumedFallbacks?: () => Promise<readonly ALMessage[]>): ResumedFixture {
+function createResumedFixture(watchResumedFallbacks?: ResumedFallbackWatch): ResumedFixture {
     const envelope = toALFrozenMulticastMessage(createRoomCommand(), { recipientPeerIds: ['peer-1'], snapshotVersion: 4 });
     const wsAdmissions: WsAdmission[] = [];
     const handedOver: string[] = [];
@@ -64,7 +67,7 @@ function createResumedFixture(readResumedFallbacks?: () => Promise<readonly ALMe
         middleware: {
             outboundDiagnostics: (event) => diagnostics.push(event),
             rtcRxStreamer: {
-                readResumedFallbacks: readResumedFallbacks ?? (async () => [envelope]),
+                watchResumedFallbacks: watchResumedFallbacks ?? (async (watch) => watch([envelope])),
                 handOverOutbox: async (msgId) => {
                     handedOver.push(msgId);
                 }

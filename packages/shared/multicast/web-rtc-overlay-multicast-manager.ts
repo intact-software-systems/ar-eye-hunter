@@ -411,9 +411,12 @@ export class WebRtcOverlayMulticastManager {
         await this.outboundRuntime.handOver(msgId);
     }
 
-    /** The resumed sends of this carrier that hand over to WS after admission (P4), once it owns the durable work. */
-    async readResumedFallbacks(): Promise<readonly ALMessage[]> {
-        return await this.outboundRuntime.readResumedFallbacks();
+    /**
+     * Hands `watch` the resumed sends of this carrier that hand over to WS after admission (P4), once it owns the
+     * durable work; its durable lane claims nothing before (`ALOutboundMessageRuntime.watchResumedFallbacks`).
+     */
+    async watchResumedFallbacks(watch: (resumed: readonly ALMessage[]) => void): Promise<void> {
+        await this.outboundRuntime.watchResumedFallbacks(watch);
     }
 
     async enqueueIfAbsent(msg: ALMessage): Promise<ALOutboundEnqueueResult> {
