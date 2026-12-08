@@ -4,32 +4,43 @@ import { createBlackBoxBrowserRallarRuntimeDependency } from '@shared-test/black
 import { BlackBoxRallarOrderedTrackRate } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-ordered-track-rate.ts';
 import { BlackBoxRallarPublicationLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-publication-limits.ts';
 import { BlackBoxRallarVolatileLimits } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/connection/black-box-rallar-volatile-limits.ts';
-import type { RegisterBrowserDeliveryLifecycleInput } from '@shared-web/browser/composition/browser-lifecycle-composition.ts';
+import type { RallarLifecycleParticipant } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
 
+import { createDefaultApiMiddlewareTestDouble } from '../../shared-web/api-middleware-test-double.ts';
 import { installFakeBroadcastChannelPerTest } from '../../shared-web/data/rallar-data-test-runtime.ts';
 
-const registered = vi.hoisted(() => ({ deliveries: [] as RegisterBrowserDeliveryLifecycleInput[] }));
+const registered = vi.hoisted(() => ({ participants: new Map<string, RallarLifecycleParticipant>() }));
 
-vi.mock('@shared-web/browser/composition/browser-lifecycle-composition.ts', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@shared-web/browser/composition/browser-lifecycle-composition.ts')>();
+vi.mock('@shared-web/browser/session/rallar-lifecycle-coordinator.ts', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@shared-web/browser/session/rallar-lifecycle-coordinator.ts')>();
     return {
         ...actual,
-        registerBrowserDeliveryLifecycle: (input: RegisterBrowserDeliveryLifecycleInput) => {
-            registered.deliveries.push(input);
-            actual.registerBrowserDeliveryLifecycle(input);
+        createRallarLifecycleCoordinator: () => {
+            const coordinator = actual.createRallarLifecycleCoordinator();
+            return {
+                ...coordinator,
+                register: (participant: RallarLifecycleParticipant) => {
+                    registered.participants.set(participant.id, participant);
+                    coordinator.register(participant);
+                }
+            };
         }
     };
 });
 
 installFakeBroadcastChannelPerTest();
 
-it('registers the delivery lifecycle the product facade registers, so a lane page meets a replaced connection and a resumed send as an app page does', () => {
+it('watches the resumed sends of each connect a lane page attaches, as an app page does', async () => {
     createBlackBoxBrowserRallarRuntimeDependency({
         readVolatileSessionLimits: new BlackBoxRallarVolatileLimits().get,
         readPublicationStageLimits: new BlackBoxRallarPublicationLimits().get,
         readOrderedTrackRateLimits: new BlackBoxRallarOrderedTrackRate().get
     });
+    const watchResumedFallbacks = vi.fn(async (watch: (resumed: readonly []) => void) => watch([]));
+    const context = createDefaultApiMiddlewareTestDouble({ middleware: { rtcRxStreamer: { watchResumedFallbacks } } });
 
-    expect(registered.deliveries).toHaveLength(1);
-    expect(typeof registered.deliveries[0]!.resumedSends.watchResumedSends).toBe('function');
+    registered.participants.get('resumed-fallback-sends')?.attach?.(context);
+
+    await vi.waitFor(() => expect(watchResumedFallbacks).toHaveBeenCalledOnce());
+    expect(registered.participants.has('replaced-connection-deliveries')).toBe(true);
 });
