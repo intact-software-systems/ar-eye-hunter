@@ -671,10 +671,12 @@ who looks for it finds where it went.
 - **Closed by #NNNN.** A queue retry's due time was written from the API process's clock and
   compared with PostgreSQL's `now()`, so each retry came early or late by the drift between the two
   clocks. A release and a remote requeue now write it in SQL from the database's `now()` plus the
-  backoff, the clock every claim compares it with (`queuebox-retry-database-clock.test.ts`). The
-  captured-policy read of an outbound message whose sent admission expired at its deadline, on the
-  instance's clock or the database's, now reads it as expired and sends nothing, not as a corrupt
-  record (`al-outbound-swept-canonical-facts.test.ts`). Ruled 2026-12-02: "Queue the fix
+  backoff, the clock every claim compares it with, the overdue-retry fairness claim included
+  (`queuebox-retry-database-clock.test.ts`). An outbound message whose sent admission expired at
+  its deadline, on the instance's clock or the database's, now reads as expired and sends nothing,
+  not as a corrupt record, in the captured-policy read, the dequeue's admission facts and the
+  cluster bridge's notice (`al-outbound-swept-canonical-facts.test.ts`,
+  `ws-dequeue-authority.test.ts`, `queue-box-pub-sub-bridge.test.ts`). Ruled 2026-12-02: "Queue the fix
   (Recommended)". [C5, plan item 30]
 
 ## Changed by open pull requests

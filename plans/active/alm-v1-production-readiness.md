@@ -2012,8 +2012,11 @@ Notes on the rows that need them:
   the draft #1022, which leaves `readCapturedPolicy`'s missing-row arm. Ruled on 2026-12-02,
   "Queue the fix (Recommended)": the retry half and the read #1022 leaves are item 30, after #1022.
   Built in #NNNN; as built: a release and a remote requeue write `end_ts` and `next_ts` in SQL from
-  `now()` plus the backoff, and a missing sent admission whose deadline either clock has reached
-  reads as expired. The limits page lists it under Closed, and the runbook's clock line says so.
+  `now()` plus the backoff, the overdue-retry fairness claim cuts off at `now()` less its threshold,
+  and a missing sent admission whose deadline either clock has reached reads as expired in all
+  three reads that met one: the captured policy, the dequeue's admission facts, and the cluster
+  bridge's canonical row and identity fact. The limits page lists it under Closed, and the
+  runbook's clock line says so.
 - **C6.** Printed in the limits page, "Outside 1.0", as "Stated; not ruled" (read on 2026-12-02),
   which is how criterion 2 counts it.
 
@@ -3591,7 +3594,11 @@ and added one row to the matrix.
     does the same; the captured-policy read answers a missing sent admission whose deadline the
     instance's or the store's clock has reached as expired (no policy), and the WS dequeue
     authority, the cluster bridge and the held send then send nothing. The overdue-retry fairness
-    claim still takes its cutoff from the API process's clock (latency only; a follow-up).
+    claim takes its cutoff from the store's clock: the port takes the stale-due threshold, and
+    PostgreSQL compares `next_ts` with `now()` less it. The two sibling reads that refused the same
+    state as corruption read it as expired too: the dequeue's admission facts (the row completes,
+    its verdict and track end are `expired`), and the cluster bridge's canonical-row and
+    identity-fact misses (the notice sends nothing).
 31. **A gap NACK that names no range is refused (G8).** Ruled on 2026-12-02: "Restate, then refuse
     (Recommended)". The 13 tests the backlog lists are restated to production shapes, then the
     decoder refuses a gap NACK with no range; no producer emits one. It changes D692's call on this
