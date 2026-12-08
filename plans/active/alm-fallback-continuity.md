@@ -1233,9 +1233,14 @@ Final small round (2026-12-03, on `9319bb10d`):
   on this page to end it, and reads `expired` (fix round 2: reproduced by a test, stated on the limits page; closing
   it needs the new owner to learn of a send another page completed). A `local-checkpoint` send with a WS fallback that
   a reload resumed is not listed: the listing reads the durable pair only, and no slice of this plan places it.
+- **The line backstop after the merge (fix round 2).** Merged with #1115 and #1116, the outbound runtime read 1 206
+  lines after the discount and the multicast manager 1 209. The congestion deferral writer left the runtime for
+  `outbound/congestion/`, and a carrier gap's handling plan left the manager for
+  `compute-rtc-outbound-carrier-availability.ts` (`planRtcCarrierGapHandling`); both are moves with no behaviour
+  change, and the changed-style gate passes.
 - **Bundles.** Fix round 2 merged with `main` cdbbaec88 (#1115, #1116) measured the facade at 353.544 KiB against
-  main's budget of 352.6, so its budget is 353.6, and the headless agent at 457.458 KiB against main's 456.1, so its
-  budget is 457.5. Fix round 1 merged with `main` fe53d5180 measured 353.453 and 457.028 (353.185
+  main's budget of 352.6, so its budget is 353.6 (353.559 after the line-backstop moves), and the headless agent at
+  457.458 KiB against main's 456.1, so its budget is 457.5. Fix round 1 merged with `main` fe53d5180 measured 353.453 and 457.028 (353.185
   and 456.899 before the resumed-send watch left the outbound runtime for the line backstop; before the fix round:
   352.878 and 456.575 on code equal to `main` de62da324).
 - **Validation.** `npm run typecheck` and `typecheck:tests` pass; both Vitest projects (`test:unit:main` showed two
