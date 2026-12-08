@@ -30,17 +30,17 @@ const MIXED_DISPOSITIONS: readonly ResourceInboxReleaseDisposition[] = [
 ];
 
 describe('Postgres batch release', () => {
-    postgresIt('releases a mixed batch in one update, each row as its own release computes it', async () => {
+    postgresIt('releases a mixed batch in one update at one database instant, each row as its own release computes it', async () => {
         const storage = await createReleaseStorage(16);
-        const releasedAt = Temporal.Now.instant().round({ smallestUnit: 'microsecond', roundingMode: 'halfEven' });
         const releases = toMixedReleases(storage.reserved);
         const counted = countResourceInboxUpdates(storage.sql);
-        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(counted.sql, () => new Date()), () => releasedAt);
+        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(counted.sql, () => new Date()), Temporal.Now.instant);
 
         const released = await queue.releaseEntries(releases);
 
         expect(counted.updates()).toBe(1);
         expect(released.size).toBe(16);
+        const releasedAt = [...released.values()][0]!.dequeueAudit.endTs!;
         for (const { entry, disposition } of releases) {
             const expected = computeResourceInboxRelease(entry, disposition, releasedAt);
             const stored = await storage.other.entries.findAnyByKey(entry.key);
@@ -51,20 +51,21 @@ describe('Postgres batch release', () => {
 
     postgresIt('keeps an idempotently finalized row as stored and releases the rest in the same update', async () => {
         const storage = await createReleaseStorage(4, EnqueuedType.WS_OUTBOX);
-        const releasedAt = Temporal.Now.instant().round({ smallestUnit: 'microsecond', roundingMode: 'halfEven' });
+        const requeuedAt = Temporal.Now.instant().round({ smallestUnit: 'microsecond', roundingMode: 'halfEven' });
         const requeued = storage.reserved[2]!;
         const current = await storage.other.entries.replaceIfObserved(requeued, {
             ...requeued,
             status: EntityStatus.RETRY,
-            dequeueAudit: { ...requeued.dequeueAudit, endTs: releasedAt, nextTs: releasedAt.add({ seconds: 10 }) }
+            dequeueAudit: { ...requeued.dequeueAudit, endTs: requeuedAt, nextTs: requeuedAt.add({ seconds: 10 }) }
         });
         const counted = countResourceInboxUpdates(storage.sql);
-        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(counted.sql, () => new Date()), () => releasedAt);
+        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(counted.sql, () => new Date()), Temporal.Now.instant);
         const releases = storage.reserved.map((entry) => ({ entry, disposition: MIXED_DISPOSITIONS[0]! }));
 
         const released = await queue.releaseEntries(releases);
 
         expect(counted.updates()).toBe(1);
+        const releasedAt = released.get(storage.reserved[0]!.key)!.dequeueAudit.endTs!;
         expect([...released.values()]).toEqual(
             storage.reserved.map((entry) => entry === requeued ? current : computeResourceInboxRelease(entry, MIXED_DISPOSITIONS[0]!, releasedAt))
         );

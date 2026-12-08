@@ -49,12 +49,11 @@ describe('PostgreSQL full-row integrity', () => {
         expect(await sql`select * from resource_inbox`).toEqual(before);
     });
 
-    it('preserves a not-ready retry capped by expiry across independent SQL and release clocks', async () => {
+    it('releases a not-ready retry on the database\'s clock while the queue\'s own clock is past the row\'s expiry', async () => {
         const { sql } = await createPSqlAdmissionTestStorage();
         const current = Temporal.Now.instant().round({ smallestUnit: 'microsecond', roundingMode: 'halfEven' });
         const expiry = current.add({ hours: 1 });
-        const completion = current.add({ hours: 2 });
-        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(sql, () => new Date()), () => completion);
+        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(sql, () => new Date()), () => current.add({ hours: 2 }));
         await queue.enqueue({
             ...NEW_ENTRY,
             status: EntityStatus.RESERVED,
@@ -62,45 +61,18 @@ describe('PostgreSQL full-row integrity', () => {
             dequeueAudit: { attempts: 2, startTs: current }
         });
         const reserved = (await queue.getItem(NEW_ENTRY.key))!;
-        const [eligibility] = await sql<{ eligible: boolean; }[]>`
-            select expire_ts > (now() at time zone 'UTC') as eligible from resource_inbox
-        `;
-        expect(eligibility?.eligible).toBe(true);
 
         const released = [...(await queue.releaseEntries([{
             entry: reserved,
             disposition: { status: EntityStatus.RETRY, delayMs: 37, reason: 'not-ready' }
         }])).values()][0]!;
 
-        expect(released.dequeueAudit.endTs?.equals(completion)).toBe(true);
-        expect(released.dequeueAudit.nextTs?.equals(expiry)).toBe(true);
+        const endTs = released.dequeueAudit.endTs!;
+        expect(Temporal.Instant.compare(endTs, current)).toBeGreaterThanOrEqual(0);
+        expect(Temporal.Instant.compare(endTs, expiry)).toBeLessThan(0);
+        expect(released.dequeueAudit.nextTs?.equals(endTs.add({ milliseconds: 37 }))).toBe(true);
+        expect(released.dequeueAudit.startTs?.equals(current)).toBe(true);
         expect(released.dequeueAudit.attempts).toBe(1);
-        expect(await queue.getItem(NEW_ENTRY.key)).toEqual(released);
-    });
-
-    it.each([
-        ['2026-10-13T20:00:00.123789Z', '2026-10-13T20:00:00.123789Z', '2026-10-13T20:00:00.160789Z'],
-        ['2026-10-13T20:00:00.123789123Z', '2026-10-13T20:00:00.123789Z', '2026-10-13T20:00:00.160789Z'],
-        ['2026-10-13T20:00:00.123789789Z', '2026-10-13T20:00:00.123790Z', '2026-10-13T20:00:00.160790Z']
-    ])('preserves injected release %s at PostgreSQL microsecond precision', async (capturedAt, expectedEnd, expectedNext) => {
-        const { sql } = await createPSqlAdmissionTestStorage();
-        const queue = new PSqlQueueBox(createPSqlResourceInboxRepository(sql, () => new Date()), () => Temporal.Instant.from(capturedAt));
-        await queue.enqueue({
-            ...NEW_ENTRY,
-            status: EntityStatus.RESERVED,
-            dequeueAudit: { attempts: 1, startTs: Temporal.Instant.from('2026-10-13T20:00:00.123456Z') }
-        });
-        const reserved = (await queue.getItem(NEW_ENTRY.key))!;
-
-        const released = [...(await queue.releaseEntries([{
-            entry: reserved,
-            disposition: { status: EntityStatus.RETRY, delayMs: 37, reason: 'not-ready' }
-        }])).values()][0]!;
-
-        expect(released.dequeueAudit.startTs?.toString()).toBe('2026-10-13T20:00:00.123456Z');
-        expect(released.dequeueAudit.endTs?.equals(Temporal.Instant.from(expectedEnd))).toBe(true);
-        expect(released.dequeueAudit.nextTs?.equals(Temporal.Instant.from(expectedNext))).toBe(true);
-        expect(released.dequeueAudit.attempts).toBe(0);
         expect(await queue.getItem(NEW_ENTRY.key)).toEqual(released);
     });
 

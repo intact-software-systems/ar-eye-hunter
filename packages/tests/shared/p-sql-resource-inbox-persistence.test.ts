@@ -11,10 +11,11 @@ import {
 import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts';
 import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
 import {
-    computeResourceInboxObservedReplacement,
+    computeResourceInboxObservation,
     ResourceInboxInvariantCorruptionError
 } from '@shared-server/queuebox/postgres/p-sql-resource-inbox-entry-repository.ts';
 import type { ResourceInboxRow } from '@shared-server/queuebox/postgres/resource-inbox-row-codec.ts';
+import { computeResourceInboxReleaseSchedule } from '@shared/queuebox/compute-resource-inbox-release.ts';
 import {
     EntityStatus,
     type Key,
@@ -624,13 +625,13 @@ describe('PostgreSQL resource inbox persistence', () => {
         )).resolves.toBe(false);
     });
 
-    it('atomically releases only the current live reservation and returns persisted timestamps', async () => {
+    it('atomically releases only the current live reservation and returns the timestamps the store wrote', async () => {
         vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+        vi.setSystemTime(new Date('2026-01-01T00:01:00.123Z'));
 
         const harness = createResourceInboxSqlHarness();
         const repo = createPSqlResourceInboxRepository(harness.sql, () => new Date());
-        const releasedAt = Temporal.Instant.from('2026-01-01T00:01:00.123Z');
+        const storeNow = Temporal.Instant.from('2026-01-01T00:01:00.123Z');
         const entry = createEntry(createKey('reserved-release'), {
             text: 'reserved',
             expiryTs: Temporal.Instant.from('2026-01-01T00:05:00Z')
@@ -648,32 +649,28 @@ describe('PostgreSQL resource inbox persistence', () => {
         if (!observed) {
             throw new Error('Expected current reservation');
         }
-        const candidate = {
-            ...observed,
-            status: EntityStatus.RETRY,
-            dequeueAudit: { ...observed.dequeueAudit, endTs: releasedAt, nextTs: releasedAt.add({ milliseconds: 37 }) }
-        };
-        await expect(repo.reservations.releaseReserved([computeResourceInboxObservedReplacement({
-            ...observed,
-            dequeueAudit: { ...observed.dequeueAudit, attempts: 1 }
-        }, candidate)])).resolves.toEqual([null]);
-        const [released] = await repo.reservations.releaseReserved([computeResourceInboxObservedReplacement(observed, candidate)]);
+        const schedule = computeResourceInboxReleaseSchedule(observed, { status: EntityStatus.RETRY, delayMs: 37 });
+        await expect(repo.reservations.releaseReserved([{
+            ...computeResourceInboxObservation({ ...observed, dequeueAudit: { ...observed.dequeueAudit, attempts: 1 } }),
+            schedule
+        }])).resolves.toEqual([null]);
+        const [released] = await repo.reservations.releaseReserved([{ ...computeResourceInboxObservation(observed), schedule }]);
 
-        expect(released?.dequeueAudit.endTs?.toString()).toBe(releasedAt.toString());
+        expect(released?.dequeueAudit.endTs?.toString()).toBe(storeNow.toString());
         expect(released?.dequeueAudit.nextTs?.toString())
-            .toBe(releasedAt.add({ milliseconds: 37 }).toString());
+            .toBe(storeNow.add({ milliseconds: 37 }).toString());
         expect(await repo.entries.findByKey(entry.key)).toMatchObject({
             status: EntityStatus.RETRY,
             dequeueAudit: { attempts: 2 }
         });
     });
 
-    it('releases a sixteen-claim batch of mixed outcomes in one update statement', async () => {
+    it('releases a sixteen-claim batch of mixed outcomes in one update statement on the store clock', async () => {
         vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+        vi.setSystemTime(new Date('2026-01-01T00:01:00.123Z'));
         const harness = createResourceInboxSqlHarness();
         const repo = createPSqlResourceInboxRepository(harness.sql, () => new Date());
-        const releasedAt = Temporal.Instant.from('2026-01-01T00:01:00.123Z');
+        const queueClockBehind = Temporal.Instant.from('2026-01-01T00:00:30.000Z');
         const reserved: ResourceEntry[] = [];
         for (let index = 0; index < 16; index += 1) {
             const entry = createEntry(createKey(`batch-release-${index}`), {
@@ -694,7 +691,7 @@ describe('PostgreSQL resource inbox persistence', () => {
         ] as const;
         harness.sqlCalls.length = 0;
 
-        await new PSqlQueueBox(repo, () => releasedAt).releaseEntries(
+        await new PSqlQueueBox(repo, () => queueClockBehind).releaseEntries(
             reserved.map((entry, index) => ({ entry, disposition: dispositions[index % 3]! }))
         );
 

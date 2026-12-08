@@ -2,7 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 
 import type { PersistenceSetItemOptions } from '@shared/persistence/PersistenceProvider.ts';
 import {
-    computeResourceInboxRelease,
+    computeResourceInboxReleaseSchedule,
     toValidatedResourceInboxReleases
 } from '@shared/queuebox/compute-resource-inbox-release.ts';
 import { hasAdvertisedDequeueWork, type DequeueController } from '@shared/queuebox/dequeue/dequeue-controller.ts';
@@ -46,23 +46,24 @@ import { TurnBatchedReads } from '@shared/resilience/turn-batched-reads.ts';
 import { isAdminPruneHandlerFinalizedRelease } from '../../rallar-system/admin-operations/prune/is-admin-prune-handler-finalized-release.ts';
 import type { PSqlResourceInboxRepository } from './create-p-sql-resource-inbox-repository.ts';
 import { PSqlQueueReleaseTiming } from './p-sql-queue-release-timing.ts';
-import { computeResourceInboxObservedReplacement } from './p-sql-resource-inbox-entry-repository.ts';
+import { computeResourceInboxObservation } from './p-sql-resource-inbox-entry-repository.ts';
 import type {
     ResourceInboxWorkPresence,
     ResourceInboxWorkPresenceRead
 } from './read-resource-inbox-work-presences.ts';
-import type { ResourceInboxObservedReplacement } from './replace-observed-resource-inbox-entry.ts';
+import type { ResourceInboxObservedRelease } from './replace-observed-resource-inbox-entry.ts';
 import { computeResourceInboxEntryInsertValues } from './resource-inbox-entry-insert-values.ts';
 import { toPSqlReservationObservations } from './to-p-sql-reservation-observations.ts';
 
 interface PSqlQueueReleaseCandidate {
     readonly disposition: ResourceInboxReleaseDisposition;
-    readonly replacement: ResourceInboxObservedReplacement;
+    readonly release: ResourceInboxObservedRelease;
 }
 
 interface PSqlQueueReleaseComputed {
     readonly candidates: readonly PSqlQueueReleaseCandidate[];
-    readonly releasedAt: Temporal.Instant;
+    /** This instance's clock, by which a row its handler already finalized is judged live; the release reads none. */
+    readonly observedAt: Temporal.Instant;
 }
 
 interface PSqlQueueReleased {
@@ -389,12 +390,12 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
         const invocation = timing?.start();
         try {
             const candidateStartedAtMs = timing?.readMonotonicMs();
-            const releasedAt = this.now().round({ smallestUnit: 'microsecond', roundingMode: 'halfEven' });
-            const candidates = toPSqlQueueReleaseCandidates(releases, releasedAt);
+            const observedAt = this.now();
+            const candidates = toPSqlQueueReleaseCandidates(releases);
             const candidateEndedAtMs = timing?.readMonotonicMs();
             const transactionCalledAtMs = timing?.readMonotonicMs();
             const released = await this.resourceInbox.transaction((transaction) =>
-                this.releaseCandidates(transaction, { candidates, releasedAt })
+                this.releaseCandidates(transaction, { candidates, observedAt })
             );
             const transactionReturnedAtMs = timing?.readMonotonicMs();
             if (released instanceof Map) {
@@ -420,8 +421,8 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
     }
 
     /**
-     * One statement releases every reservation; only a row it did not update is read again, to tell
-     * finalized from lost.
+     * One statement releases every reservation on the database's clock; only a row it did not update is read again,
+     * to tell finalized from lost.
      */
     private async releaseCandidates(
         transaction: PSqlResourceInboxRepository,
@@ -430,27 +431,27 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
         const timing = this.releaseTiming;
         const startedAtMs = timing?.readMonotonicMs();
         const released = await transaction.reservations.releaseReserved(
-            computed.candidates.map((candidate) => candidate.replacement)
+            computed.candidates.map((candidate) => candidate.release)
         );
         const statementEndedAtMs = timing?.readMonotonicMs();
         const entries = new Map<Key, ResourceEntry>();
         let fallbackCount = 0;
-        for (const [index, { disposition, replacement }] of computed.candidates.entries()) {
-            const entry = replacement.expected.entry;
+        for (const [index, { disposition, release }] of computed.candidates.entries()) {
+            const entry = release.expected.entry;
             const updated = released[index] ?? null;
             if (updated === null) {
                 fallbackCount += 1;
             }
             entries.set(
                 entry.key,
-                updated ?? await readFinalizedRelease(transaction, { entry, disposition }, computed.releasedAt)
+                updated ?? await readFinalizedRelease(transaction, { entry, disposition }, computed.observedAt)
             );
         }
         if (timing === undefined) {
             return entries;
         }
-        const members = computed.candidates.slice(0, 16).map(({ replacement }, ordinal) => ({
-            entry: replacement.expected.entry,
+        const members = computed.candidates.slice(0, 16).map(({ release }, ordinal) => ({
+            entry: release.expected.entry,
             ordinal,
             updated: released[ordinal] !== null
         }));
@@ -528,13 +529,13 @@ export class PSqlQueueBox implements QueueBoxResourceEntryRepository {
 async function readFinalizedRelease(
     transaction: PSqlResourceInboxRepository,
     release: ResourceInboxRelease,
-    releasedAt: Temporal.Instant
+    observedAt: Temporal.Instant
 ): Promise<ResourceEntry> {
     const { entry, disposition } = release;
     const current = await transaction.entries.findAnyByKey(entry.key);
     if (
         !current ||
-        !isIdempotentHandlerFinalizedRelease({ current, reserved: entry, disposition, observedAt: releasedAt }) &&
+        !isIdempotentHandlerFinalizedRelease({ current, reserved: entry, disposition, observedAt }) &&
             !isAdminPruneHandlerFinalizedRelease(current, entry, disposition)
     ) {
         throw new ResourceInboxLostReservationError(entry.key, entry.dequeueAudit.attempts);
@@ -543,16 +544,13 @@ async function readFinalizedRelease(
 }
 
 /** Every release of a batch decided before its one transaction opens: validated, then computed. */
-function toPSqlQueueReleaseCandidates(
-    releases: readonly ResourceInboxRelease[],
-    releasedAt: Temporal.Instant
-): readonly PSqlQueueReleaseCandidate[] {
+function toPSqlQueueReleaseCandidates(releases: readonly ResourceInboxRelease[]): readonly PSqlQueueReleaseCandidate[] {
     return toValidatedResourceInboxReleases(releases).map((release) => ({
         disposition: release.disposition,
-        replacement: computeResourceInboxObservedReplacement(
-            release.entry,
-            computeResourceInboxRelease(release.entry, release.disposition, releasedAt)
-        )
+        release: {
+            ...computeResourceInboxObservation(release.entry),
+            schedule: computeResourceInboxReleaseSchedule(release.entry, release.disposition)
+        }
     }));
 }
 

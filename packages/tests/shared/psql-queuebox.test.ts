@@ -292,7 +292,7 @@ describe('PSqlQueueBox', () => {
         const releaseReserved = vi.fn<PSqlResourceInboxReservationRepository['releaseReserved']>(async (computed) =>
             computed.map((candidate) => ({
                 ...entry,
-                status: candidate.replacement.entry.status,
+                status: candidate.schedule.status,
                 dequeueAudit: {
                     ...entry.dequeueAudit,
                     endTs: persistedEndTs,
@@ -315,7 +315,7 @@ describe('PSqlQueueBox', () => {
         expect(releaseReserved).toHaveBeenCalledWith([
             expect.objectContaining({
                 expected: expect.objectContaining({ entry }),
-                replacement: expect.objectContaining({ entry: expect.objectContaining({ status: EntityStatus.RETRY }) })
+                schedule: expect.objectContaining({ status: EntityStatus.RETRY, retryDelayMs: 37 })
             })
         ]);
         expect(updated?.dequeueAudit.endTs?.toString()).toBe(persistedEndTs.toString());
@@ -327,7 +327,7 @@ describe('PSqlQueueBox', () => {
         ).toBe(37);
     });
 
-    it('captures the supplied release instant before the transaction while preserving its exact reservation', async () => {
+    it('hands the release its exact reservation and schedule, reading this instance\'s clock before the transaction', async () => {
         const observedAt = Temporal.Instant.from('2025-01-01T00:00:00.123456Z');
         const entry = {
             ...createEntry('owned-release-clock', EntityStatus.RESERVED),
@@ -341,7 +341,7 @@ describe('PSqlQueueBox', () => {
             db: entry.db === undefined ? undefined : { ...entry.db }
         };
         const releaseReserved = vi.fn<PSqlResourceInboxReservationRepository['releaseReserved']>(async (computed) =>
-            computed.map((candidate) => candidate.replacement.entry)
+            computed.map((candidate) => ({ ...candidate.expected.entry, status: candidate.schedule.status }))
         );
         const repo = createQueueBoxRepositoryFixture({ releaseReserved });
         let insideTransaction = false;
@@ -354,14 +354,13 @@ describe('PSqlQueueBox', () => {
             return observedAt;
         });
 
-        const result = await queue.releaseEntries([{ entry: entry, disposition: { status: EntityStatus.RETRY, delayMs: 37 } }]);
+        await queue.releaseEntries([{ entry: entry, disposition: { status: EntityStatus.RETRY, delayMs: 37 } }]);
 
-        const released = [...result.values()][0];
-        expect(released.dequeueAudit.endTs?.toString()).toBe('2025-01-01T00:00:00.123456Z');
-        expect(released.dequeueAudit.nextTs?.toString()).toBe('2025-01-01T00:00:00.160456Z');
-        expect(released.dequeueAudit.attempts).toBe(3);
         expect(releaseReserved).toHaveBeenCalledWith([
-            expect.objectContaining({ expected: expect.objectContaining({ entry: expectedReservation }) })
+            expect.objectContaining({
+                expected: expect.objectContaining({ entry: expectedReservation }),
+                schedule: { status: EntityStatus.RETRY, attempts: 3, retryDelayMs: 37, dueCappedAtExpiry: false }
+            })
         ]);
     });
 
