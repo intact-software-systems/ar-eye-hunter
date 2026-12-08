@@ -333,7 +333,11 @@ and it has no status list.
   store cannot persist, by `ws-queue-box-server-ingress.test.ts` (#NNNN). No
   server store answers `storage-unavailable`: the PostgreSQL store's failed
   write throws, and the socket logs `Callback onMessage failed:` and records no
-  decision. What a relay's refusal of a
+  decision. Follow-up, ruled C5's work in the review of #NNNN (M3): map a
+  PostgreSQL connection failure in the inbound store
+  (`create-p-sql-al-runtime-stores.ts`) to `ALStorageUnavailableError`, so the
+  socket answers `not-admitted` and its decision records `storage-unavailable`.
+  What a relay's refusal of a
   held send means was the held-send slice's, which is built (D696–D700): a send
   the server keeps and its room then refuses is answered with the refusal's
   NACK when the refusal sends one (D698).
