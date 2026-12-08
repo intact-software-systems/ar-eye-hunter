@@ -3,10 +3,17 @@ import assert from 'node:assert/strict';
 
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { encodeLiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
-import type { QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
+import type {
+    QueueBoxPubSubBridge,
+    QueueBoxPubSubMessage
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { newALBroadcastMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
 
-import { createPostgresLiveWsNoticeTransport } from '../../src/db/create-postgres-live-ws-notice-transport.ts';
+import type { ApiV1DatabaseNotificationPort } from '../../src/db/api-v1-database-lifecycle.ts';
+import {
+    createPostgresLiveWsNoticeTransport,
+    type ManagedLiveWsNoticeTransport
+} from '../../src/db/create-postgres-live-ws-notice-transport.ts';
 import { createPostgresQueuePubSubBridge } from '../../src/db/create-postgres-queue-pub-sub-bridge.ts';
 
 interface RecordedPostgresNotification {
@@ -213,27 +220,11 @@ const RESUBSCRIPTION_LINE_BY_KIND = {
 
 for (const kind of ['durable', 'live'] as const) {
     test(`PostgreSQL ${kind} transport forwards every LISTEN readiness generation`, async () => {
-        const subscribed: Array<() => void> = [];
         const warnings = spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            const notification = {
-                notify: () => Promise.resolve(),
-                listen: (
-                    _channel: string,
-                    _onMessage: (payload: string) => void | Promise<void>,
-                    onSubscribed?: () => void
-                ) => {
-                    if (onSubscribed !== undefined) {
-                        subscribed.push(onSubscribed);
-                    }
-                    return Promise.resolve();
-                }
-            };
+            const { notification, subscribed } = createReadinessRecordingNotification();
             let refreshes = 0;
-            const transport = kind === 'live'
-                ? createPostgresLiveWsNoticeTransport(notification, () => 100)
-                : createPostgresQueuePubSubBridge(notification);
-            await transport.subscribe('views', () => undefined, () => {
+            await createTransport(kind, notification).subscribe('views', () => undefined, () => {
                 refreshes += 1;
             });
             assert.equal(subscribed.length, 1);
@@ -249,13 +240,37 @@ for (const kind of ['durable', 'live'] as const) {
             warnings.mockRestore();
         }
     });
+
+    test(`PostgreSQL ${kind} transport logs one line for each LISTEN it makes again after its first`, async () => {
+        const warnings = spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const { notification, subscribed } = createReadinessRecordingNotification();
+            // A subscriber that asks for no readiness still has its listener's later subscriptions logged.
+            await createTransport(kind, notification).subscribe('views', () => undefined);
+            assert.equal(subscribed.length, 1);
+            subscribed[0]();
+            assert.deepEqual(warnings.mock.calls, []);
+            subscribed[0]();
+            subscribed[0]();
+            assert.deepEqual(warnings.mock.calls, [
+                [RESUBSCRIPTION_LINE_BY_KIND[kind], { channel: 'views', subscriptions: 2 }],
+                [RESUBSCRIPTION_LINE_BY_KIND[kind], { channel: 'views', subscriptions: 3 }]
+            ]);
+        }
+        finally {
+            warnings.mockRestore();
+        }
+    });
 }
 
-test('PostgreSQL queue pub/sub bridge logs one line for each LISTEN it makes again after its first', async () => {
+function createReadinessRecordingNotification(): {
+    readonly notification: ApiV1DatabaseNotificationPort;
+    readonly subscribed: Array<() => void>;
+} {
     const subscribed: Array<() => void> = [];
-    const warnings = spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-        const bridge = createPostgresQueuePubSubBridge({
+    return {
+        subscribed,
+        notification: {
             notify: () => Promise.resolve(),
             listen: (_channel, _onMessage, onSubscribed) => {
                 if (onSubscribed !== undefined) {
@@ -263,49 +278,15 @@ test('PostgreSQL queue pub/sub bridge logs one line for each LISTEN it makes aga
                 }
                 return Promise.resolve();
             }
-        });
-        // A subscriber that asks for no readiness still has its listener's later subscriptions logged.
-        await bridge.subscribe('ws-channel', () => undefined);
-        assert.equal(subscribed.length, 1);
-        subscribed[0]();
-        assert.deepEqual(warnings.mock.calls, []);
-        subscribed[0]();
-        subscribed[0]();
-        assert.deepEqual(warnings.mock.calls, [
-            ['PostgreSQL QueueBox notification listener subscribed again', { channel: 'ws-channel', subscriptions: 2 }],
-            ['PostgreSQL QueueBox notification listener subscribed again', { channel: 'ws-channel', subscriptions: 3 }]
-        ]);
-    }
-    finally {
-        warnings.mockRestore();
-    }
-});
+        }
+    };
+}
 
-test('PostgreSQL live WS notice transport logs one line for each LISTEN it makes again after its first', async () => {
-    const subscribed: Array<() => void> = [];
-    const warnings = spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-        const transport = createPostgresLiveWsNoticeTransport({
-            notify: () => Promise.resolve(),
-            listen: (_channel, _onMessage, onSubscribed) => {
-                if (onSubscribed !== undefined) {
-                    subscribed.push(onSubscribed);
-                }
-                return Promise.resolve();
-            }
-        }, () => 100);
-        await transport.subscribe('ws-live-notice', () => undefined);
-        assert.equal(subscribed.length, 1);
-        subscribed[0]();
-        assert.deepEqual(warnings.mock.calls, []);
-        subscribed[0]();
-        subscribed[0]();
-        assert.deepEqual(warnings.mock.calls, [
-            ['PostgreSQL live WS notice listener subscribed again', { channel: 'ws-live-notice', subscriptions: 2 }],
-            ['PostgreSQL live WS notice listener subscribed again', { channel: 'ws-live-notice', subscriptions: 3 }]
-        ]);
-    }
-    finally {
-        warnings.mockRestore();
-    }
-});
+function createTransport(
+    kind: keyof typeof RESUBSCRIPTION_LINE_BY_KIND,
+    notification: ApiV1DatabaseNotificationPort
+): ManagedLiveWsNoticeTransport | QueueBoxPubSubBridge {
+    return kind === 'live'
+        ? createPostgresLiveWsNoticeTransport(notification, () => 100)
+        : createPostgresQueuePubSubBridge(notification);
+}
