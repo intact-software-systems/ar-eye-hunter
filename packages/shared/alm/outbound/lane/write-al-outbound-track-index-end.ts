@@ -57,7 +57,7 @@ export async function resolveALOutboundCompletedTrackIndexEndCause<TPrepared>(
     return commit?.status === 'fulfilled' ? commit.value : undefined;
 }
 
-/** A failed attempt ends its row only when the work handler settles the failure non-retryable. */
+/** A failed attempt ends its row only when the work loop settles the failure non-retryable. */
 export function toALOutboundFailedTrackIndexEndCause(error: Error): 'failed' | undefined {
     return toALWorkFailureOutcome(error).status === 'non-retryable' ? 'failed' : undefined;
 }

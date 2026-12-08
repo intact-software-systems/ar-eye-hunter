@@ -147,7 +147,7 @@ export class ALOutboundMessageEffects<TPrepared> {
 
     /**
      * A throwing carrier, admission read or receipt read still ends the attempt this owner already
-     * stated: without this the work handler reschedules and the retry restates `attempt-started`
+     * stated: without this the work loop reschedules and the retry restates `attempt-started`
      * under the same id, leaving the first attempt open forever.
      */
     async writePreparedMessage(send: ALOutboundMessageEffects.PreparedSend<TPrepared>): Promise<ALWorkAttemptResult> {

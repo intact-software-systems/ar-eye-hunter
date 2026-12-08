@@ -6,7 +6,7 @@ import {
     vi
 } from 'vitest';
 
-import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler, type ALWorkReadinessProbeDiagnostics } from '@shared/alm/work/al-work-loop.ts';
+import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop, type ALWorkReadinessProbeDiagnostics } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -24,8 +24,8 @@ describe('an external write announced to the engine', () => {
         const engine = new InboxOutboxEngine();
         const outboundProbes: ALWorkReadinessProbeDiagnostics[] = [];
         const inboundProbes: ALWorkReadinessProbeDiagnostics[] = [];
-        const outbound = createProbeCountingHandler(engine, new Set(['AL_OUTBOUND_WORK', 'WS_OUTBOX']), outboundProbes);
-        const inbound = createProbeCountingHandler(engine, new Set(['AL_INBOUND_WORK']), inboundProbes);
+        const outbound = createProbeCountingWorkLoop(engine, new Set(['AL_OUTBOUND_WORK', 'WS_OUTBOX']), outboundProbes);
+        const inbound = createProbeCountingWorkLoop(engine, new Set(['AL_INBOUND_WORK']), inboundProbes);
         try {
             await outbound.ready();
             await inbound.ready();
@@ -47,12 +47,12 @@ describe('an external write announced to the engine', () => {
     });
 });
 
-function createProbeCountingHandler(
+function createProbeCountingWorkLoop(
     engine: InboxOutboxEngine,
     workTypes: ReadonlySet<string>,
     probes: ALWorkReadinessProbeDiagnostics[]
-): ALWorkHandler {
-    return new ALWorkHandler({
+): ALWorkLoop {
+    return new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: `owner:${[...workTypes].join('+')}`,
         port: createALWorkQueuePort({

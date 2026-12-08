@@ -84,7 +84,7 @@ export namespace ALOutboundReceiptWorkEvidence {
         | 'send';
 }
 
-/** One callback's private evidence buffer; publishing never claims the work handler released its claim. */
+/** One callback's private evidence buffer; publishing never claims the work loop released its claim. */
 export class ALOutboundReceiptWorkEvidence {
     private readonly facts: ALOutboundReceiptWorkEvidence.Facts;
     private stage: ALOutboundReceiptWorkEvidence.Stage = 'claim';

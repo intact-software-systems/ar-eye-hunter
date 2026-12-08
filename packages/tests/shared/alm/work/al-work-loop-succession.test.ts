@@ -11,10 +11,10 @@ import { ALStorageHealth } from '@shared/alm/storage/al-storage-health.ts';
 import type {
     ALWorkAttemptResult,
     ALWorkBatchDiagnostics,
-    ALWorkHandlerDependencies,
+    ALWorkLoopDependencies,
     ALWorkSuccessorClaim
 } from '@shared/alm/work/al-work-loop.ts';
-import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler, toALWorkOutcome } from '@shared/alm/work/al-work-loop.ts';
+import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop, toALWorkOutcome } from '@shared/alm/work/al-work-loop.ts';
 import type { ALWorkOutcome, ALWorkRelease } from '@shared/alm/work/al-work-queue-port.ts';
 
 import { createManualTimers } from '../../resilience/manual-timers.ts';
@@ -34,7 +34,7 @@ const TEST_UNTIL_BATCH_AGE_MS = 60_000;
 /** The batch age limit the age-bound cases' owner states. */
 const SUCCESSION_AGE_LIMIT_MS = 500;
 
-describe('ALWorkHandler successor claims', () => {
+describe('ALWorkLoop successor claims', () => {
     // Pins that a successor found by the succession its completed predecessor named runs in the same batch, flush
     // and counts, and that every release is written completed.
     it('runs the successor a completed claim hands its place to in the same batch, flush and counts', async () => {
@@ -42,7 +42,7 @@ describe('ALWorkHandler successor claims', () => {
         const batches: ALWorkBatchDiagnostics[] = [];
         const runs: string[] = [];
         const successors: Record<string, string> = { 'chain-1': 'chain-2', 'chain-2': 'chain-3' };
-        const handler = new ALWorkHandler<string>({
+        const workLoop = new ALWorkLoop<string>({
             ...createSuccessionDependencies<string>(['chain-1'], flushes),
             claimSuccessor: toTestSuccessorClaim(async (_port, contextId) => {
                 const successor = successors[contextId];
@@ -58,9 +58,9 @@ describe('ALWorkHandler successor claims', () => {
                 }
             }
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(runs).toEqual(['chain-1', 'chain-2', 'chain-3']);
         expect(flushes.map((flush) => flush.map((release) => `${release.claim.entry.key.contextId}:${release.outcome.status}`)))
@@ -75,7 +75,7 @@ describe('ALWorkHandler successor claims', () => {
         async (ending) => {
             const asked: string[] = [];
             const runs: string[] = [];
-            const handler = new ALWorkHandler<string>({
+            const workLoop = new ALWorkLoop<string>({
                 ...createSuccessionDependencies<string>(['ended'], []),
                 claimSuccessor: toTestSuccessorClaim(async (_port, succession) => {
                     asked.push(succession);
@@ -94,9 +94,9 @@ describe('ALWorkHandler successor claims', () => {
                     }
                 }
             });
-            onTestFinished(() => handler.dispose());
+            onTestFinished(() => workLoop.dispose());
 
-            await handler.ready();
+            await workLoop.ready();
 
             expect(runs).toEqual(['ended']);
             expect(asked).toEqual([]);
@@ -107,7 +107,7 @@ describe('ALWorkHandler successor claims', () => {
     it('runs the claims it selected when a successor cannot be claimed, and states the failure', async () => {
         const runs: string[] = [];
         const events: ALStorageEvent[] = [];
-        const handler = new ALWorkHandler<string>({
+        const workLoop = new ALWorkLoop<string>({
             ...createSuccessionDependencies<string>(['first', 'second'], []),
             claimSuccessor: toTestSuccessorClaim(async () => {
                 throw new DOMException('The successor read failed', 'QuotaExceededError');
@@ -118,9 +118,9 @@ describe('ALWorkHandler successor claims', () => {
             },
             storageHealth: new ALStorageHealth({ storeId: 'store-1', storage: (event) => events.push(event) })
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(runs).toEqual(['first', 'second']);
         expect(events.some((event) => event.kind === 'health' && event.status === 'failing')).toBe(true);
@@ -131,7 +131,7 @@ describe('ALWorkHandler successor claims', () => {
         const runs: string[] = [];
         let promoted = 0;
         const claimSuccessor = async () => toFakeALWorkClaim(`promoted-${(promoted += 1)}`);
-        const handler = new ALWorkHandler<string>({
+        const workLoop = new ALWorkLoop<string>({
             ...createSuccessionDependencies<string>(['page-1', 'page-2'], []),
             pageSize: 4,
             claimSuccessor: toTestSuccessorClaim(claimSuccessor),
@@ -140,9 +140,9 @@ describe('ALWorkHandler successor claims', () => {
                 return { status: 'completed-with-succession', succession: TEST_SUCCESSION };
             }
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(runs).toEqual(['page-1', 'page-2', 'promoted-1', 'promoted-2']);
         expect(promoted).toBe(2);
@@ -188,7 +188,7 @@ describe('ALWorkHandler successor claims', () => {
     it('asks no successor of a claim that completed naming no succession', async () => {
         const asked: string[] = [];
         const runs: string[] = [];
-        const handler = new ALWorkHandler<string>({
+        const workLoop = new ALWorkLoop<string>({
             ...createSuccessionDependencies<string>(['plain'], []),
             claimSuccessor: toTestSuccessorClaim(async (_port, succession) => {
                 asked.push(succession);
@@ -199,19 +199,19 @@ describe('ALWorkHandler successor claims', () => {
                 return { status: 'completed' };
             }
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(runs).toEqual(['plain']);
         expect(asked).toEqual([]);
     });
 
-    // Pins that the handler passes on the owner's own value, not a copy or the claim it came from.
+    // Pins that the work loop passes on the owner's own value, not a copy or the claim it came from.
     it('hands the owner the very succession the completed claim named', async () => {
         const succession = { trackKey: 'track-1', completedThrough: 3 };
         const asked: (typeof succession)[] = [];
-        const handler = new ALWorkHandler<typeof succession>({
+        const workLoop = new ALWorkLoop<typeof succession>({
             ...createSuccessionDependencies<typeof succession>(['named'], []),
             claimSuccessor: toTestSuccessorClaim(async (_port, named) => {
                 asked.push(named);
@@ -219,9 +219,9 @@ describe('ALWorkHandler successor claims', () => {
             }),
             runClaim: async () => ({ status: 'completed-with-succession', succession })
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(asked).toHaveLength(1);
         expect(asked[0]).toBe(succession);
@@ -230,14 +230,14 @@ describe('ALWorkHandler successor claims', () => {
     // Pins that the release a claim naming a succession is written with is the plain completed outcome.
     it('writes the release of a claim that named a succession as completed', async () => {
         const flushes: ALWorkRelease[][] = [];
-        const handler = new ALWorkHandler<string>({
+        const workLoop = new ALWorkLoop<string>({
             ...createSuccessionDependencies<string>(['named'], flushes),
             claimSuccessor: toTestSuccessorClaim(async () => undefined),
             runClaim: async () => ({ status: 'completed-with-succession', succession: TEST_SUCCESSION })
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(flushes.map((flush) => flush.map((release) => release.outcome))).toEqual([[{ status: 'completed' }]]);
     });
@@ -246,7 +246,7 @@ describe('ALWorkHandler successor claims', () => {
     it('asks the successor of a grouped claim that named a succession', async () => {
         const asked: string[] = [];
         const runs: string[] = [];
-        const handler = new ALWorkHandler<string>({
+        const workLoop = new ALWorkLoop<string>({
             ...createSuccessionDependencies<string>(['grouped'], []),
             claimSuccessor: toTestSuccessorClaim(async (_port, succession) => {
                 asked.push(succession);
@@ -262,9 +262,9 @@ describe('ALWorkHandler successor claims', () => {
                 return { status: 'completed' };
             }
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(asked).toEqual(['grouped']);
         expect(runs).toEqual(['successor']);
@@ -289,26 +289,26 @@ describe('toALWorkOutcome', () => {
     });
 });
 
-describe('ALWorkHandler with no succession', () => {
+describe('ALWorkLoop with no succession', () => {
     // Pins that an owner with no succession can neither answer one nor pass a successor claim that would never be
     // asked: its claims' statuses are the plain outcomes and `retained`, and its successor claim is undefined.
     it('admits no succession status and no successor claim', () => {
         expectTypeOf<ALWorkAttemptResult['status']>()
             .toEqualTypeOf<ALWorkOutcome['status'] | 'retained'>();
-        expectTypeOf<ALWorkHandlerDependencies['claimSuccessor']>().toEqualTypeOf<undefined>();
-        expectTypeOf<ALWorkHandlerDependencies<string>['claimSuccessor']>()
+        expectTypeOf<ALWorkLoopDependencies['claimSuccessor']>().toEqualTypeOf<undefined>();
+        expectTypeOf<ALWorkLoopDependencies<string>['claimSuccessor']>()
             .toEqualTypeOf<ALWorkSuccessorClaim<string> | undefined>();
     });
 });
 
 /**
- * A handler's dependencies over a port that holds `claims` and keeps each flush in `flushes`, for the cases that
+ * A work loop's dependencies over a port that holds `claims` and keeps each flush in `flushes`, for the cases that
  * state only their owner's part.
  */
 function createSuccessionDependencies<TSuccession>(
     claims: readonly string[],
     flushes: ALWorkRelease[][]
-): ALWorkHandlerDependencies<TSuccession> {
+): ALWorkLoopDependencies<TSuccession> {
     return {
         workerId: 'successor-worker',
         timers: createManualTimers(0),
@@ -347,7 +347,7 @@ function runAgedSuccession(ageMs: number): AgedSuccessionScenario {
     const asked: string[] = [];
     const flushes: ALWorkRelease[][] = [];
     const batches: ALWorkBatchDiagnostics[] = [];
-    const handler = new ALWorkHandler<string>({
+    const workLoop = new ALWorkLoop<string>({
         ...createSuccessionDependencies<string>(['aged'], flushes),
         clock: { nowMs: () => nowMs },
         claimSuccessor: {
@@ -371,8 +371,8 @@ function runAgedSuccession(ageMs: number): AgedSuccessionScenario {
             }
         }
     });
-    onTestFinished(() => handler.dispose());
-    return { ran: handler.ready().then(() => runs), asked, flushes, batches };
+    onTestFinished(() => workLoop.dispose());
+    return { ran: workLoop.ready().then(() => runs), asked, flushes, batches };
 }
 
 /** The owner's successor claim, for the cases that read no batch age. */

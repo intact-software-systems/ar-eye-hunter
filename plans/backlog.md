@@ -871,7 +871,7 @@ and it has no status list.
     track at 4 a second parks 6 to 13 sends was not probed.
   - The full batch. A lane whose pages are already full of claimable work
     hands nothing on and behaves as before: the page bound
-    (`ALWorkHandler`, `packages/shared/alm/work/al-work-handler.ts`) asks for a
+    (`ALWorkLoop`, `packages/shared/alm/work/al-work-loop.ts`) asks for a
     successor only while the batch holds fewer than 16 claims. No measured cell
     had a lane full of other work.
   - The climbing lag. A backlog is handed on up to a page at a time. Under load

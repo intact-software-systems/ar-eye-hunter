@@ -33,7 +33,7 @@ export function newWorkEntry(typeId: string, effectId: string): ResourceEntry {
 /**
  * The readiness probe a work owner injects, reduced to what the queue alone can answer: retained
  * work is due now and retried work at its own `nextTs`. Owners whose eligibility rules defer rows
- * pass their own probe instead, so this one lives with the tests that drive the bare handler.
+ * pass their own probe instead, so this one lives with the tests that drive the bare work loop.
  */
 export async function readTestALWorkReadyAtMs(
     queue: QueueBoxResourceEntryRepository,
@@ -63,7 +63,7 @@ export async function readTestALWorkReadyAtMs(
 }
 
 /**
- * A selection for the tests that drive the bare handler: the port's own claims, with no phase of its
+ * A selection for the tests that drive the bare work loop: the port's own claims, with no phase of its
  * own to report. A test pinning where a batch spent its time builds the phases it means instead.
  */
 export function toTestALWorkReadySelection(

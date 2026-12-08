@@ -496,7 +496,7 @@ export const reviewedDispositions = Object.freeze([
     // One resilience primitive per file (atomic-long, atomic-reference, sliding-window-counter, rate-limiter,
     // circuit-breaker and the admission, turn, timer and settle owners), each named for its export; the cache folder
     // precedent above holds 27. 23 since the maintainer's ruling of 2026-12-03, "Move to shared/resilience
-    // (Recommended)": the generic bounded turn queue the ALM work handler composes lives here.
+    // (Recommended)": the generic bounded turn queue the ALM work loop composes lives here.
     Object.freeze({
         path: 'packages/shared/resilience',
         rule: 'layout.directory-density',
@@ -2180,7 +2180,7 @@ export const reviewedDispositions = Object.freeze([
     // private capture-enabled buffer drains only after that mandatory lifecycle;
     // the outbound README traces each real owner without a generic event layer.
     Object.freeze({
-        path: 'packages/shared/alm/work/al-work-handler.ts',
+        path: 'packages/shared/alm/work/al-work-loop.ts',
         rule: 'file.cognitive-load',
         symbol: undefined,
         maximumMagnitude: 52

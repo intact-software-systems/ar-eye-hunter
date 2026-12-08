@@ -16,7 +16,7 @@ import type {
     ALWorkReadinessProbeDiagnostics,
     ALWorkReadySelection
 } from '@shared/alm/work/al-work-loop.ts';
-import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler } from '@shared/alm/work/al-work-loop.ts';
+import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type {
     ALWorkClaim,
@@ -53,7 +53,7 @@ const PHASE_RUN_MS = 11;
 const PHASE_RELEASE_MS = 5;
 const PHASE_QUEUE_WAIT_MS = 40;
 
-describe('ALWorkHandler', () => {
+describe('ALWorkLoop', () => {
     it('runs one batch per wake and releases each claim once', async () => {
         const released: string[] = [];
         const port = fakePort({
@@ -61,7 +61,7 @@ describe('ALWorkHandler', () => {
             onRelease: (claim, outcome) => released.push(`${claim.entry.key.contextId}:${outcome.status}`)
         });
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
@@ -76,8 +76,8 @@ describe('ALWorkHandler', () => {
             runClaim: async (claim) => claim.entry.key.contextId === 'w-2' ? { status: 'retry' } : { status: 'completed' },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
-        await handler.ready();
+        onTestFinished(() => workLoop.dispose());
+        await workLoop.ready();
         expect(released).toEqual(['w-1:completed', 'w-2:retry']);
     });
 
@@ -88,7 +88,7 @@ describe('ALWorkHandler', () => {
             onRelease: (claim, outcome) => released.push(`${claim.entry.key.contextId}:${outcome.status}`)
         });
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
@@ -112,9 +112,9 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
         await new Promise((resolve) => setTimeout(resolve, 0));
 
         // The retained claim releases on its own settlement, outside the batch's one flush, so only the
@@ -134,7 +134,7 @@ describe('ALWorkHandler', () => {
             claims: ['d-1', 'd-2', 'd-3'],
             onRelease: (claim, outcome) => released.push(`${claim.entry.key.contextId}:${outcome.status}`)
         });
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
@@ -158,9 +158,9 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(released).toEqual(['d-1:non-retryable', 'd-2:non-retryable', 'd-3:retry']);
         expect(consoleErrorSpy.mock.calls).toEqual([['ALM work ended on a corrupt record', toFakeALWorkKey('d-1'), corruption]]);
@@ -177,7 +177,7 @@ describe('ALWorkHandler', () => {
         const claimGate = new Promise<void>((resolve) => {
             releaseClaim = resolve;
         });
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
@@ -195,10 +195,10 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
         onTestFinished(() => releaseClaim?.());
-        const readyPromise = handler.ready();
+        const readyPromise = workLoop.ready();
         expect(released).toEqual([]);
 
         releaseClaim?.();
@@ -215,7 +215,7 @@ describe('ALWorkHandler', () => {
             onRelease: (claim, outcome) => released.push(`${claim.entry.key.contextId}:${outcome.status}`)
         });
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
@@ -230,9 +230,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: (event) => diagnosticsEvents.push(event)
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(released).toEqual(['exhausted-1:non-retryable']);
         const batches = diagnosticsEvents.filter((event): event is ALWorkBatchDiagnostics => event.kind === 'work-batch');
@@ -256,7 +256,7 @@ describe('ALWorkHandler', () => {
                 nowMs += PHASE_RELEASE_MS;
             }
         };
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'phase-worker',
             port,
@@ -284,9 +284,9 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: (event) => diagnosticsEvents.push(event)
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         // Every claim measures its wait from the run loop's start, after the selection and the
         // reservation: the first claim waits behind nothing, the second behind the first alone.
@@ -323,7 +323,7 @@ describe('ALWorkHandler', () => {
                 nowMs += PHASE_RELEASE_MS;
             }
         };
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'sweep-worker',
             port,
@@ -338,9 +338,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: (event) => diagnosticsEvents.push(event)
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         // The sweep runs no claim, so its time is a release and nothing else.
         expect(diagnosticsEvents.filter((event) => event.kind === 'work-batch')).toEqual([{
@@ -383,7 +383,7 @@ describe('ALWorkHandler', () => {
             readEntry: async () => undefined
         };
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
@@ -402,9 +402,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
         expect(released).toEqual([]);
 
         // Work becomes due only after bootstrap; the isWork -> runnable path owned by the engine
@@ -438,7 +438,7 @@ describe('ALWorkHandler', () => {
             wakeAtCalls.push(readyAtMs);
             wakeAt(taskId, readyAtMs);
         });
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'probe-worker',
             port: probing,
@@ -457,9 +457,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
         wakeAtCalls.length = 0;
 
         // A future probe answer only reschedules: the engine must not run the batch that would claim it.
@@ -510,7 +510,7 @@ describe('ALWorkHandler', () => {
             readEntry: async () => undefined
         };
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'test-worker',
             port,
@@ -531,22 +531,22 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
         onTestFinished(() => releaseFirst?.());
 
         // The engine is never started (ownsQueueEngine: false), so only the bootstrap batch runs here.
-        await handler.ready();
+        await workLoop.ready();
         claimCallCount = 0;
 
         // Seed the claim that a mid-batch commit must reach only through the follow-up batch: wait
         // for the claim() call of this batch to run and capture it before the second entry exists.
         pending.push(toFakeALWorkClaim('first'));
-        handler.committed({ dueByMs: 1_000, writtenKeys: [toFakeALWorkKey('first')] });
+        workLoop.committed({ dueByMs: 1_000, writtenKeys: [toFakeALWorkKey('first')] });
         await firstClaimEntered;
 
         // A second commit lands, and its work becomes claimable, while the first entry is still in flight.
         pending.push(toFakeALWorkClaim('second'));
-        handler.committed({ dueByMs: 1_000, writtenKeys: [toFakeALWorkKey('second')] });
+        workLoop.committed({ dueByMs: 1_000, writtenKeys: [toFakeALWorkKey('second')] });
 
         releaseFirst?.();
         await expect.poll(() => released).toEqual(['first:completed', 'second:completed']);
@@ -559,7 +559,7 @@ describe('ALWorkHandler', () => {
     it('flushes one batch of mixed outcomes in a single releaseAll, in claim order', async () => {
         const flushes: ALWorkRelease[][] = [];
         const port = createRecordingPort(['flush-1', 'flush-2', 'flush-3'], flushes);
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'flush-worker',
             port,
@@ -583,9 +583,9 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(flushes).toHaveLength(1);
         expect(flushes[0]!.map((release) => `${release.claim.entry.key.contextId}:${release.outcome.status}`))
@@ -598,7 +598,7 @@ describe('ALWorkHandler', () => {
         const claimEntered = Promise.withResolvers<void>();
         const finishClaim = Promise.withResolvers<void>();
         onTestFinished(() => finishClaim.resolve());
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'abort-worker',
             port,
@@ -617,11 +617,11 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        const bootstrap = handler.ready();
+        const bootstrap = workLoop.ready();
         await claimEntered.promise;
-        const disposing = handler.dispose();
+        const disposing = workLoop.dispose();
         finishClaim.resolve();
         await bootstrap;
         await disposing;
@@ -633,7 +633,7 @@ describe('ALWorkHandler', () => {
 
     it('states a batch\'s start before its first claim runs, and its end as drained', async () => {
         const log: (string | ALWorkDiagnostics)[] = [];
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'start-worker',
             port: createRecordingPort(['start-1', 'start-2'], []),
@@ -651,9 +651,9 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: (event) => log.push(event)
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         expect(log.map((entry) => typeof entry === 'string' ? entry : entry.kind))
             .toEqual(['work-batch-started', 'run:start-1', 'run:start-2', 'work-batch']);
@@ -671,7 +671,7 @@ describe('ALWorkHandler', () => {
         const claimEntered = Promise.withResolvers<void>();
         const finishClaim = Promise.withResolvers<void>();
         onTestFinished(() => finishClaim.resolve());
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'aborted-worker',
             port: createRecordingPort(['aborted-1', 'aborted-2'], []),
@@ -691,9 +691,9 @@ describe('ALWorkHandler', () => {
             diagnostics: (event) => events.push(event)
         });
 
-        const bootstrap = handler.ready();
+        const bootstrap = workLoop.ready();
         await claimEntered.promise;
-        const disposing = handler.dispose();
+        const disposing = workLoop.dispose();
         finishClaim.resolve();
         await bootstrap;
         await disposing;
@@ -720,7 +720,7 @@ describe('ALWorkHandler', () => {
                     }
                 }
             };
-            const handler = new ALWorkHandler({
+            const workLoop = new ALWorkLoop({
                 timers: createManualTimers(0),
                 workerId: 'failed-worker',
                 port,
@@ -740,8 +740,8 @@ describe('ALWorkHandler', () => {
                 runClaim: async () => ({ status: 'completed' }),
                 diagnostics: (event) => events.push(event)
             });
-            onTestFinished(() => handler.dispose());
-            await handler.ready();
+            onTestFinished(() => workLoop.dispose());
+            await workLoop.ready();
             return events;
         };
 
@@ -758,7 +758,7 @@ describe('ALWorkHandler', () => {
             ...createRecordingPort([], flushes),
             finalizeExhausted: async () => [toFakeALWorkClaim('stranded-finalization')]
         };
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'stranded-worker',
             port,
@@ -775,9 +775,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         // The sweep already reserved the row, so a thrown selection must not leave it waiting for
         // its lease to expire.
@@ -799,7 +799,7 @@ describe('ALWorkHandler', () => {
                 return [];
             }
         };
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'disposed-worker',
             port,
@@ -817,12 +817,12 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
         onTestFinished(() => releaseFinalize.resolve());
-        const bootstrap = handler.ready();
+        const bootstrap = workLoop.ready();
         await finalizeEntered.promise;
-        const disposing = handler.dispose();
+        const disposing = workLoop.dispose();
         releaseFinalize.resolve();
         await bootstrap;
         await disposing;
@@ -849,7 +849,7 @@ describe('ALWorkHandler', () => {
             reportTaskFailure: () => undefined
         });
         onTestFinished(() => engine.stop());
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'cas-worker',
             port,
@@ -868,9 +868,9 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
         expect(attemptCount).toBe(1);
         const rescheduled = await port.readEntry(newWorkEntry('AL_TEST', 'cas-loser').key);
         expect(rescheduled?.status).toBe(EntityStatus.RETRY);
@@ -913,7 +913,7 @@ describe('ALWorkHandler', () => {
             wakeCalls.push(selectCallCount);
             wake();
         });
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'idle-worker',
             port: fakePort({ claims: [], onRelease: () => {} }),
@@ -931,9 +931,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         // The batch claimed nothing: it advertises the probe's next time and wakes no one.
         expect(selectCallCount).toBe(1);
@@ -951,7 +951,7 @@ describe('ALWorkHandler', () => {
     it('answers a thousand idle engine rounds from the one storage probe that opened them', async () => {
         let probeCount = 0;
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'memory-worker',
             port: fakePort({ claims: [], onRelease: () => {} }),
@@ -969,9 +969,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
         probeCount = 0;
 
         for (let round = 0; round < 1_000; round += 1) {
@@ -990,7 +990,7 @@ describe('ALWorkHandler', () => {
             claim: async ({ maxCount }) => pending.splice(0, maxCount)
         };
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'commit-memory-worker',
             port,
@@ -1008,9 +1008,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
         probeCount = 0;
         for (let round = 0; round < 25; round += 1) {
             await engine.runOnce();
@@ -1020,7 +1020,7 @@ describe('ALWorkHandler', () => {
         // A commit of this owner's own sets the answer aside; the batch it runs claims and completes the
         // row it wrote, which leaves storage as the answer saw it.
         pending.push(toFakeALWorkClaim('committed-row'));
-        handler.committed({ dueByMs: 10_000, writtenKeys: [toFakeALWorkKey('committed-row')] });
+        workLoop.committed({ dueByMs: 10_000, writtenKeys: [toFakeALWorkKey('committed-row')] });
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(released).toEqual(['committed-row:completed']);
         for (let round = 0; round < 25; round += 1) {
@@ -1048,7 +1048,7 @@ describe('ALWorkHandler', () => {
             claim: async ({ maxCount }) => pending.splice(0, maxCount)
         };
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'probe-cause-worker',
             port,
@@ -1063,15 +1063,15 @@ describe('ALWorkHandler', () => {
             runClaim: async (claim) => claim.entry.key.contextId === 'retried-row' ? { status: 'retry' } : { status: 'completed' },
             diagnostics: (event) => collectProbe(probes, event)
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
         // The bootstrap batch empties nothing: no probe has taken a memory for it to invalidate.
-        await handler.ready();
+        await workLoop.ready();
         await engine.runOnce();
 
         // A commit whose batch completes everything it claimed costs no probe at all.
         pending.push(toFakeALWorkClaim('committed-row'));
-        handler.committed({ dueByMs: nowMs, writtenKeys: [toFakeALWorkKey('committed-row')] });
+        workLoop.committed({ dueByMs: nowMs, writtenKeys: [toFakeALWorkKey('committed-row')] });
         await new Promise((resolve) => setTimeout(resolve, 0));
         await engine.runOnce();
 
@@ -1086,7 +1086,7 @@ describe('ALWorkHandler', () => {
         // A commit whose batch leaves a row behind runs that batch, and the batch's own invalidation
         // must not take the commit's credit.
         pending.push(toFakeALWorkClaim('retried-row'));
-        handler.committed({ dueByMs: nowMs, writtenKeys: [toFakeALWorkKey('retried-row')] });
+        workLoop.committed({ dueByMs: nowMs, writtenKeys: [toFakeALWorkKey('retried-row')] });
         await new Promise((resolve) => setTimeout(resolve, 0));
         await engine.runOnce();
 
@@ -1113,7 +1113,7 @@ describe('ALWorkHandler', () => {
             claim: async ({ maxCount }) => pending.splice(0, maxCount)
         };
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'retained-worker',
             port,
@@ -1131,10 +1131,10 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'retained', settled }),
             diagnostics: (event) => collectProbe(probes, event)
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
         onTestFinished(() => settleRetained?.({ status: 'completed' }));
 
-        await handler.ready();
+        await workLoop.ready();
         probeCount = 0;
         for (let round = 0; round < 25; round += 1) {
             await engine.runOnce();
@@ -1166,7 +1166,7 @@ describe('ALWorkHandler', () => {
             leaseRecovery: { kind: 'every-batch' }
         });
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'external-writer-worker',
             port,
@@ -1185,9 +1185,9 @@ describe('ALWorkHandler', () => {
             },
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
         await engine.runOnce();
 
         // Nobody's runtime wrote this: a server AppInbox transaction or a pub/sub requeue puts the
@@ -1204,8 +1204,8 @@ describe('ALWorkHandler', () => {
         const nowMs = 10_000;
         const engine = createEngine();
         const probeCounts = { inbound: 0, outbound: 0 };
-        const handlers = (['inbound', 'outbound'] as const).map((role) =>
-            new ALWorkHandler({
+        const workLoops = (['inbound', 'outbound'] as const).map((role) =>
+            new ALWorkLoop({
                 timers: createManualTimers(0),
                 workerId: `${role}-owner`,
                 port: fakePort({ claims: [], onRelease: () => {} }),
@@ -1224,9 +1224,9 @@ describe('ALWorkHandler', () => {
                 diagnostics: undefined
             })
         );
-        for (const handler of handlers) {
-            onTestFinished(() => handler.dispose());
-            await handler.ready();
+        for (const workLoop of workLoops) {
+            onTestFinished(() => workLoop.dispose());
+            await workLoop.ready();
         }
         await engine.runOnce();
         const afterBootstrap = { ...probeCounts };
@@ -1254,7 +1254,7 @@ describe('ALWorkHandler', () => {
             claim: async ({ maxCount }) => pending.splice(0, maxCount)
         };
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'ready-at-worker',
             port,
@@ -1272,9 +1272,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
         probeCount = 0;
         pending.push(toFakeALWorkClaim('later'));
 
@@ -1294,7 +1294,7 @@ describe('ALWorkHandler', () => {
         let nowMs = 10_000;
         let probeCount = 0;
         const engine = createEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'aging-worker',
             port: fakePort({ claims: [], onRelease: () => {} }),
@@ -1312,9 +1312,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
         probeCount = 0;
 
         await engine.runOnce();
@@ -1330,10 +1330,10 @@ describe('ALWorkHandler', () => {
         expect(probeCount).toBe(2);
     });
 
-    it('owns a committed()-triggered corruption without an unhandled rejection, while ready() on a fresh handler still rejects', async () => {
+    it('owns a committed()-triggered corruption without an unhandled rejection, while ready() on a fresh work loop still rejects', async () => {
         const port = fakePort({ claims: [], onRelease: () => {} });
 
-        const freshHandler = new ALWorkHandler({
+        const freshWorkLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'bootstrap-worker',
             port,
@@ -1350,9 +1350,9 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => freshHandler.dispose());
-        await expect(freshHandler.ready()).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
-        await freshHandler.dispose();
+        onTestFinished(() => freshWorkLoop.dispose());
+        await expect(freshWorkLoop.ready()).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        await freshWorkLoop.dispose();
 
         let shouldCorrupt = false;
         const selectReady = async (p: ALWorkQueuePort, size: number): Promise<ALWorkReadySelection> => {
@@ -1361,7 +1361,7 @@ describe('ALWorkHandler', () => {
             }
             return toTestALWorkReadySelection(await p.claim({ maxCount: size, observedEntries: undefined, heldTypes: new Set() }));
         };
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'committed-worker',
             port,
@@ -1376,7 +1376,7 @@ describe('ALWorkHandler', () => {
             runClaim: async () => ({ status: 'completed' }),
             diagnostics: undefined
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
         const unhandled: Error[] = [];
         const onUnhandledRejection: NodeJS.UnhandledRejectionListener = (reason) => {
@@ -1385,9 +1385,9 @@ describe('ALWorkHandler', () => {
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         process.on('unhandledRejection', onUnhandledRejection);
         try {
-            await handler.ready();
+            await workLoop.ready();
             shouldCorrupt = true;
-            handler.committed({ dueByMs: 1_000, writtenKeys: [] });
+            workLoop.committed({ dueByMs: 1_000, writtenKeys: [] });
             await new Promise((resolve) => setTimeout(resolve, 0));
 
             expect(unhandled).toEqual([]);
@@ -1406,7 +1406,7 @@ describe('ALWorkHandler', () => {
             logged.push(String(message));
         });
         const events: ALStorageEvent[] = [];
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'storage-worker',
             port: createRecordingPort([], []),
@@ -1424,10 +1424,10 @@ describe('ALWorkHandler', () => {
             diagnostics: undefined,
             storageHealth: new ALStorageHealth({ storeId: 'store-1', storage: (event) => events.push(event) })
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
         try {
-            await handler.ready();
+            await workLoop.ready();
 
             await vi.waitFor(() =>
                 expect(events).toEqual([{
@@ -1450,7 +1450,7 @@ describe('ALWorkHandler', () => {
         const events: ALStorageEvent[] = [];
         const storageHealth = new ALStorageHealth({ storeId: 'store-1', storage: (event) => events.push(event) });
         storageHealth.recordFailure({ cause: 'quota', detail: 'QuotaExceededError: full' });
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'storage-worker',
             port: createRecordingPort(['w-1'], []),
@@ -1467,9 +1467,9 @@ describe('ALWorkHandler', () => {
             diagnostics: undefined,
             storageHealth
         });
-        onTestFinished(() => handler.dispose());
+        onTestFinished(() => workLoop.dispose());
 
-        await handler.ready();
+        await workLoop.ready();
 
         await vi.waitFor(() =>
             expect(events.map((event) => event.kind === 'health' ? event.status : event.kind))

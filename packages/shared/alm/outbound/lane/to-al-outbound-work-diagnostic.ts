@@ -4,7 +4,7 @@ import type { ALOutboundRuntimeDiagnosticsEvent } from '../al-outbound-message-r
 import type { ALOutboundClaimRun } from './settle-al-outbound-claim.ts';
 
 /**
- * A work handler's statement as the outbound lane states it, with the claims the lane's running batch settled. The
+ * A work loop's statement as the outbound lane states it, with the claims the lane's running batch settled. The
  * outbound owner reserves without reading a page, so a drain carries no selection read and no queue wait. A drain's
  * `expeditedCount` and `end` follow `claims`, so a `contains` match on the fields before them still finds it.
  */

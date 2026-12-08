@@ -37,7 +37,7 @@ import {
 import {
     AL_WORK_PROBE_EVERY_ROUND,
     AL_WORK_READINESS_MEMORY_MS,
-    ALWorkHandler,
+    ALWorkLoop,
     type ALWorkBatchDiagnostics,
     type ALWorkReadinessProbeDiagnostics
 } from '@shared/alm/work/al-work-loop.ts';
@@ -131,12 +131,12 @@ describe('ALInboundWorkSelector readiness', () => {
         expect(selection.claims).toHaveLength(2);
     });
 
-    it('judges the page it can claim ready although the clock moves on between the handler and the probe', async () => {
+    it('judges the page it can claim ready although the clock moves on between the work loop and the probe', async () => {
         const clock = createAdvancingClock();
         const fixture = createSelectorFixture(clock);
         const engine = new InboxOutboxEngine();
         const probes: ALWorkReadinessProbeDiagnostics[] = [];
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'advancing-clock-worker',
             port: fixture.port,
@@ -156,7 +156,7 @@ describe('ALInboundWorkSelector readiness', () => {
             }
         });
         try {
-            await handler.ready();
+            await workLoop.ready();
             await fixture.port.retainIfAbsent(createPendingAdmissionEntry(fixture.namespace));
             // As a commit announces its row, so the probe reads the head of NEW the bootstrap batch moved past.
             fixture.selector.requestHeadRead();
@@ -166,7 +166,7 @@ describe('ALInboundWorkSelector readiness', () => {
             expect(probes.map((probe) => probe.readyAtMs)).toEqual([roundReadAtMs]);
         }
         finally {
-            await handler.dispose();
+            await workLoop.dispose();
         }
     });
 });
@@ -525,7 +525,7 @@ describe('ALInboundWorkSelector phase measurement', () => {
             });
             const runIds: string[] = [];
             const batches: ALWorkBatchDiagnostics[] = [];
-            const handler = new ALWorkHandler({
+            const workLoop = new ALWorkLoop({
                 timers: createManualTimers(0),
                 workerId: 'cost-boundary-worker',
                 port: fixture.port,
@@ -553,7 +553,7 @@ describe('ALInboundWorkSelector phase measurement', () => {
                 }
             });
             try {
-                const originalBatch = handler.ready();
+                const originalBatch = workLoop.ready();
                 await heldEntered;
                 await fixture.port.retainIfAbsent(createPendingAdmissionEntry(fixture.namespace, NOW_MS, 'successor-zz'));
                 releaseHeld?.();
@@ -588,7 +588,7 @@ describe('ALInboundWorkSelector phase measurement', () => {
             }
             finally {
                 releaseHeld?.();
-                await handler.dispose();
+                await workLoop.dispose();
             }
         }
     );
@@ -616,7 +616,7 @@ describe('ALInboundWorkSelector phase measurement', () => {
         // The port reserved nothing here: the claim is the page's own. A batch holding only these is
         // the expired-lease backlog, and reading the wait from the port's reservations alone would
         // report it as no wait at all. Strictly before the batch start is a positive `queueWaitMs`;
-        // the arithmetic itself is pinned in `work/al-work-handler.test.ts`.
+        // the arithmetic itself is pinned in `work/al-work-loop.test.ts`.
         expect(selection.claims).toHaveLength(1);
         expect(selection.earliestDueAtMs).toBe(NOW_MS - DUE_SINCE_MS);
         expect(selection.earliestDueAtMs).toBeLessThan(NOW_MS);
@@ -904,7 +904,7 @@ describe('ALInboundWorkSelector claim order', () => {
             await fixture.runtime.ready();
             wake.mockClear();
 
-            // The commit starts a batch through `ALWorkHandler.committed()` alone: the engine is
+            // The commit starts a batch through `ALWorkLoop.committed()` alone: the engine is
             // never started or driven by this test, so nothing here can claim `held`'s row except
             // that same batch.
             await fixture.runtime.admitIncomingMessage(createInboundTestMessage({ msgId: 'held' }), INBOUND_TEST_SOURCE);
@@ -920,7 +920,7 @@ describe('ALInboundWorkSelector claim order', () => {
             releaseHeld?.();
             // No `start()` and no `runOnce()` run in this test. The running batch read the head of
             // NEW, so its follow-up batch is a rotation read, and the head read `second` is owed runs
-            // in the batch the handler starts after that one.
+            // in the batch the work loop starts after that one.
             await expect.poll(() => dispatchedIds).toEqual(['held', 'second']);
         }
     );

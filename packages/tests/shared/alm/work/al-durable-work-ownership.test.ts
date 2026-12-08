@@ -18,7 +18,7 @@ import {
 } from '@shared/alm/work/al-durable-work-ownership.ts';
 import {
     AL_WORK_READINESS_MEMORY_MS,
-    ALWorkHandler,
+    ALWorkLoop,
     type ALWorkDiagnostics,
     type ALWorkReadinessProbeDiagnostics
 } from '@shared/alm/work/al-work-loop.ts';
@@ -53,12 +53,12 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('ALWorkHandler under a session ownership', () => {
+describe('ALWorkLoop under a session ownership', () => {
     it('registers no engine task, runs no batch and announces its commits while another runtime owns the work', async () => {
-        const fixture = createOwnedHandler(createTestDurableWorkOwnership(false));
+        const fixture = createOwnedWorkLoop(createTestDurableWorkOwnership(false));
 
-        await fixture.handler.ready();
-        fixture.handler.committed(COMMITTED_W1);
+        await fixture.workLoop.ready();
+        fixture.workLoop.committed(COMMITTED_W1);
         fixture.engine.wakeAfterExternalWrite(new Set([WORK_TYPE]));
         await fixture.engine.runOnce();
 
@@ -68,13 +68,13 @@ describe('ALWorkHandler under a session ownership', () => {
     });
 
     it('registers its task and runs the bootstrap batch once when ownership turns true', async () => {
-        const fixture = createOwnedHandler(createTestDurableWorkOwnership(false));
-        await fixture.handler.ready();
+        const fixture = createOwnedWorkLoop(createTestDurableWorkOwnership(false));
+        await fixture.workLoop.ready();
 
         fixture.ownership.take();
 
         await vi.waitFor(() => expect(fixture.released).toEqual(['w-1:completed']));
-        await fixture.handler.ready();
+        await fixture.workLoop.ready();
         expect(fixture.batchCount()).toBe(1);
         // The task now answers the engine's rounds, and an external write reaches its memory.
         await fixture.engine.runOnce();
@@ -82,14 +82,14 @@ describe('ALWorkHandler under a session ownership', () => {
         await fixture.engine.runOnce();
         expect(fixture.probes.map((probe) => probe.cause)).toEqual(['no-memory', 'external-wake']);
         // An owner runs its own commits and announces none.
-        fixture.handler.committed(COMMITTED_W1);
+        fixture.workLoop.committed(COMMITTED_W1);
         expect(fixture.ownership.announced).toEqual([]);
     });
 
     it('takes nothing over once disposed', async () => {
-        const fixture = createOwnedHandler(createTestDurableWorkOwnership(false));
+        const fixture = createOwnedWorkLoop(createTestDurableWorkOwnership(false));
 
-        await fixture.handler.dispose();
+        await fixture.workLoop.dispose();
         fixture.ownership.take();
         await fixture.ownership.owned.whenIdle();
         await fixture.engine.runOnce();
@@ -99,7 +99,7 @@ describe('ALWorkHandler under a session ownership', () => {
     });
 
     it('owns its work from construction under the always-owned value, as without one', async () => {
-        const fixture = createOwnedHandler(ALWAYS_OWNED_AL_DURABLE_WORK);
+        const fixture = createOwnedWorkLoop(ALWAYS_OWNED_AL_DURABLE_WORK);
 
         await fixture.engine.runOnce();
 
@@ -202,8 +202,8 @@ describe('two inbound runtimes of one session store', () => {
     });
 });
 
-interface OwnedHandlerFixture<TOwnership extends ALDurableWorkOwnership> {
-    readonly handler: ALWorkHandler;
+interface OwnedWorkLoopFixture<TOwnership extends ALDurableWorkOwnership> {
+    readonly workLoop: ALWorkLoop;
     readonly engine: InboxOutboxEngine;
     readonly ownership: TOwnership;
     readonly released: readonly string[];
@@ -211,13 +211,13 @@ interface OwnedHandlerFixture<TOwnership extends ALDurableWorkOwnership> {
     readonly batchCount: () => number;
 }
 
-function createOwnedHandler<TOwnership extends ALDurableWorkOwnership>(ownership: TOwnership): OwnedHandlerFixture<TOwnership> {
+function createOwnedWorkLoop<TOwnership extends ALDurableWorkOwnership>(ownership: TOwnership): OwnedWorkLoopFixture<TOwnership> {
     const engine = new InboxOutboxEngine();
     onTestFinished(() => engine.stop());
     const released: string[] = [];
     const diagnostics: ALWorkDiagnostics[] = [];
     const probes: ALWorkReadinessProbeDiagnostics[] = [];
-    const handler = new ALWorkHandler({
+    const workLoop = new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'owned-worker',
         port: fakePort({
@@ -239,9 +239,9 @@ function createOwnedHandler<TOwnership extends ALDurableWorkOwnership>(ownership
         },
         durableOwnership: { ownership, workType: WORK_TYPE }
     });
-    onTestFinished(() => handler.dispose());
+    onTestFinished(() => workLoop.dispose());
     return {
-        handler,
+        workLoop,
         engine,
         ownership,
         released,

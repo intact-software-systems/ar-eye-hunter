@@ -7,7 +7,7 @@ import type {
     ALOutboundRuntimeDiagnosticsEvent
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { AL_OUTBOUND_WORK_PAGE_SIZE, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
-import { ALWorkHandler } from '@shared/alm/work/al-work-loop.ts';
+import { ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 
 import {
@@ -20,12 +20,12 @@ import {
 } from '../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../outbound-test-payload.ts';
 
-/** Counts the tasks handed to any work handler's `runInTurn`, which then runs them as it would. */
+/** Counts the tasks handed to any work loop's `runInTurn`, which then runs them as it would. */
 function countTurnsHanded(): { readonly count: number; } {
-    const prototype = ALWorkHandler.prototype;
+    const prototype = ALWorkLoop.prototype;
     const runInTurn = prototype.runInTurn;
     const handed = { count: 0 };
-    vi.spyOn(prototype, 'runInTurn').mockImplementation(function<T> (this: ALWorkHandler, task: () => Promise<T>) {
+    vi.spyOn(prototype, 'runInTurn').mockImplementation(function<T> (this: ALWorkLoop, task: () => Promise<T>) {
         handed.count += 1;
         return runInTurn.call(this, task) as Promise<T>;
     });

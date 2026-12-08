@@ -606,7 +606,7 @@ it('replays a retained conflict in the batch an idle owner runs on its own commi
     await expect.poll(() => readRetainedAdmissionStatus(stores)).toBe(EntityStatus.COMPLETED);
 });
 
-it('replays a retained conflict in a batch the handler runs after the one already running', async () => {
+it('replays a retained conflict in a batch the work loop runs after the one already running', async () => {
     const stores = createDefaultInMemoryALInboundRuntimeStores();
     const dependencies = runtimeDependencies(stores, [], []);
     const dispatching = Promise.withResolvers<void>();

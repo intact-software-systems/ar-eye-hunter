@@ -27,8 +27,8 @@ import {
     ALVolatileSessionBudget
 } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
 import { ALWAYS_OWNED_AL_DURABLE_WORK } from '@shared/alm/work/al-durable-work-ownership.ts';
-import { AL_WORK_READINESS_MEMORY_MS, ALWorkHandler } from '@shared/alm/work/al-work-loop.ts';
 import { createLimitedALWorkLeaseRecovery } from '@shared/alm/work/al-work-lease-recovery.ts';
+import { AL_WORK_READINESS_MEMORY_MS, ALWorkLoop } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
 import type {
     IndexedDbOperationCounts,
@@ -166,7 +166,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
         const port = createOutboundWorkPort(observer);
         let nowMs = NOW_MS;
         const engine = new InboxOutboxEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'al-outbound:counts',
             port,
@@ -183,7 +183,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
             diagnostics: undefined
         });
 
-        await handler.ready();
+        await workLoop.ready();
         const before = observer.getCounts().byKind['work-page'] ?? 0;
 
         // A hundred engine passes at the engine's fixed 100 ms delay: ten idle seconds of an owner
@@ -194,14 +194,14 @@ describe('outbound work owner IndexedDB scan volume', () => {
         }
 
         expect((observer.getCounts().byKind['work-page'] ?? 0) - before).toBe(4);
-        await handler.dispose();
+        await workLoop.dispose();
     });
     it('claims a row an external writer enqueued once a wake announces it', async () => {
         const observer = createCountingIndexedDbOperationObserver();
         const port = createOutboundWorkPort(observer);
         const claimed: string[] = [];
         const engine = new InboxOutboxEngine();
-        const handler = new ALWorkHandler({
+        const workLoop = new ALWorkLoop({
             timers: createManualTimers(0),
             workerId: 'al-outbound:external-wake',
             port,
@@ -221,7 +221,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
             diagnostics: undefined
         });
 
-        await handler.ready();
+        await workLoop.ready();
         await engine.runOnce();
 
         // The row reaches the queue without this runtime's admission: only the external-write wake
@@ -231,7 +231,7 @@ describe('outbound work owner IndexedDB scan volume', () => {
         await engine.runOnce();
 
         await vi.waitFor(() => expect(claimed).toEqual(['external-write']));
-        await handler.dispose();
+        await workLoop.dispose();
     });
 });
 
@@ -594,7 +594,7 @@ async function readCompletedBatchReleaseOperations(claimCount: number): Promise<
     const batchSettled = new Promise<void>((resolve) => {
         onBatchSettled = resolve;
     });
-    const handler = new ALWorkHandler({
+    const workLoop = new ALWorkLoop({
         timers: createManualTimers(0),
         workerId: 'al-outbound:batched-release',
         port,
@@ -616,17 +616,17 @@ async function readCompletedBatchReleaseOperations(claimCount: number): Promise<
             }
         }
     });
-    await handler.ready();
+    await workLoop.ready();
     for (let index = 0; index < claimCount; index += 1) {
         await port.retainIfAbsent(newOutboundWorkEntry(WORK_TYPES[0], `batched-${index}`));
     }
-    // The rows reach the queue behind the handler's back, so only this wake announces them.
+    // The rows reach the queue behind the work loop's back, so only this wake announces them.
     engine.wakeAfterExternalWrite(new Set([WORK_TYPES[0]]));
     const before = observer.getCounts().byKind['work-release'] ?? 0;
     await engine.runOnce();
     await batchSettled;
     const released = (observer.getCounts().byKind['work-release'] ?? 0) - before;
-    await handler.dispose();
+    await workLoop.dispose();
     await engine.stop();
     return released;
 }

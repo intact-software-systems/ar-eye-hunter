@@ -2,8 +2,8 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 
 import {
     AL_WORK_READINESS_MEMORY_MS,
-    ALWorkHandler,
-    type ALWorkHandlerDependencies
+    ALWorkLoop,
+    type ALWorkLoopDependencies
 } from '@shared/alm/work/al-work-loop.ts';
 import type { ALWorkOutcome, ALWorkRelease } from '@shared/alm/work/al-work-queue-port.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -17,7 +17,7 @@ it.each(['selection', 'exhaustion'] as const)('releases claims returned after di
     const releases: ALWorkRelease[] = [];
     let groupsStarted = 0;
     const claims = [toFakeALWorkClaim('first'), toFakeALWorkClaim('second')];
-    const handler = createHandler({
+    const workLoop = createWorkLoop({
         port: {
             ...fakePort({ claims: [], onRelease: () => {} }),
             finalizeExhausted: async () => {
@@ -48,9 +48,9 @@ it.each(['selection', 'exhaustion'] as const)('releases claims returned after di
     onTestFinished(() => {
         resume.resolve();
     });
-    const running = handler.ready();
+    const running = workLoop.ready();
     await entered.promise;
-    const disposing = handler.dispose();
+    const disposing = workLoop.dispose();
     resume.resolve();
     await Promise.all([running, disposing]);
     expect(groupsStarted).toBe(0);
@@ -61,11 +61,11 @@ it.each(['selection', 'exhaustion'] as const)('releases claims returned after di
     ]);
 });
 
-it('starts no reservation if the first work-clock read retires the handler', async () => {
+it('starts no reservation if the first work-clock read retires the work loop', async () => {
     let disposing: Promise<void> | undefined;
     let reservations = 0;
     const nowMs = vi.fn(() => 1_000);
-    const handler = createHandler({
+    const workLoop = createWorkLoop({
         clock: { nowMs },
         port: {
             ...fakePort({ claims: [], onRelease: () => {} }),
@@ -76,10 +76,10 @@ it('starts no reservation if the first work-clock read retires the handler', asy
         }
     });
     nowMs.mockImplementationOnce(() => {
-        disposing = handler.dispose();
+        disposing = workLoop.dispose();
         return 1_000;
     });
-    await handler.ready();
+    await workLoop.ready();
     await disposing;
     expect(reservations).toBe(0);
 });
@@ -89,7 +89,7 @@ it('joins already started grouped attempts during disposal and releases each out
     const first = Promise.withResolvers<ALWorkOutcome>();
     const second = Promise.withResolvers<ALWorkOutcome>();
     const releases: ALWorkRelease[] = [];
-    const handler = createHandler({
+    const workLoop = createWorkLoop({
         port: {
             ...fakePort({ claims: ['first', 'second'], onRelease: () => {} }),
             releaseAll: async (batch) => {
@@ -109,9 +109,9 @@ it('joins already started grouped attempts during disposal and releases each out
         first.resolve({ status: 'completed' });
         second.resolve({ status: 'retry' });
     });
-    const running = handler.ready();
+    const running = workLoop.ready();
     await started.promise;
-    const disposing = handler.dispose();
+    const disposing = workLoop.dispose();
     first.resolve({ status: 'completed' });
     second.resolve({ status: 'retry' });
     await Promise.all([running, disposing]);
@@ -125,7 +125,7 @@ it('releases a successor returned after disposal without starting its attempt', 
     const resume = Promise.withResolvers<void>();
     const releases: ALWorkRelease[] = [];
     const attempted: string[] = [];
-    const handler = createHandler<string>({
+    const workLoop = createWorkLoop<string>({
         port: {
             ...fakePort({ claims: ['first'], onRelease: () => {} }),
             releaseAll: async (batch) => {
@@ -148,9 +148,9 @@ it('releases a successor returned after disposal without starting its attempt', 
     onTestFinished(() => {
         resume.resolve();
     });
-    const running = handler.ready();
+    const running = workLoop.ready();
     await entered.promise;
-    const disposing = handler.dispose();
+    const disposing = workLoop.dispose();
     resume.resolve();
     await Promise.all([running, disposing]);
 
@@ -159,12 +159,12 @@ it('releases a successor returned after disposal without starting its attempt', 
         .toEqual([['first', 'completed'], ['successor', 'not-ready']]);
 });
 
-function createHandler<TSuccession = never>(
-    overrides: Partial<ALWorkHandlerDependencies<TSuccession>>
-): ALWorkHandler<TSuccession> {
+function createWorkLoop<TSuccession = never>(
+    overrides: Partial<ALWorkLoopDependencies<TSuccession>>
+): ALWorkLoop<TSuccession> {
     const engine = new InboxOutboxEngine();
     onTestFinished(() => engine.stop());
-    const handler = new ALWorkHandler<TSuccession>({
+    const workLoop = new ALWorkLoop<TSuccession>({
         timers: createManualTimers(0),
         workerId: 'disposal-worker',
         port: fakePort({ claims: [], onRelease: () => {} }),
@@ -180,6 +180,6 @@ function createHandler<TSuccession = never>(
         diagnostics: undefined,
         ...overrides
     });
-    onTestFinished(() => handler.dispose());
-    return handler;
+    onTestFinished(() => workLoop.dispose());
+    return workLoop;
 }

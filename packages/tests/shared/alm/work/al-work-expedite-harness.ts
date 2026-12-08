@@ -3,7 +3,7 @@ import { expect, onTestFinished } from 'vitest';
 
 import {
     AL_WORK_READINESS_MEMORY_MS,
-    ALWorkHandler,
+    ALWorkLoop,
     type ALWorkBatchDiagnostics
 } from '@shared/alm/work/al-work-loop.ts';
 import { createALWorkQueuePort, type ALWorkOutcome, type ALWorkQueuePort } from '@shared/alm/work/al-work-queue-port.ts';
@@ -19,8 +19,8 @@ const NOW_MS = 10_000;
 export const MAX_RUNS = 3;
 
 export interface ExpediteHarness {
-    readonly handler: ALWorkHandler;
-    /** The timers the handler's turn bound runs on, moved by hand. */
+    readonly workLoop: ALWorkLoop;
+    /** The timers the work loop's turn bound runs on, moved by hand. */
     readonly timers: ManualTimers;
     readonly queue: InMemoryQueueBox;
     readonly port: ALWorkQueuePort;
@@ -28,9 +28,9 @@ export interface ExpediteHarness {
     readonly answers: Map<string, () => ALWorkOutcome>;
     /** Each row read for an expedited claim and each claim run, in order: `read:<id>` and `run:<id>`; a test's turns add theirs. */
     readonly log: string[];
-    /** Each claim run as the handler states it to the run: `<id>` with whether it is expedited, and its run number. */
+    /** Each claim run as the work loop states it to the run: `<id>` with whether it is expedited, and its run number. */
     readonly claimRuns: string[];
-    /** Each batch's end as the handler states it. */
+    /** Each batch's end as the work loop states it. */
     readonly batches: ALWorkBatchDiagnostics[];
     /** Holds the claim of a row until the returned gate opens. */
     hold(effectId: string): () => void;
@@ -61,7 +61,7 @@ export function createExpediteHarness(pageSize: number): ExpediteHarness {
     const engine = new InboxOutboxEngine();
     onTestFinished(() => engine.stop());
     const timers = createManualTimers(0);
-    const handler = new ALWorkHandler({
+    const workLoop = new ALWorkLoop({
         timers,
         workerId: 'expedite-worker',
         port,
@@ -76,7 +76,7 @@ export function createExpediteHarness(pageSize: number): ExpediteHarness {
         claimSuccessor: undefined,
         runClaim: async (claim) => {
             log.push(`run:${claim.entry.key.contextId}`);
-            const { expedited, run } = handler.getClaimRun(claim.entry.key);
+            const { expedited, run } = workLoop.getClaimRun(claim.entry.key);
             claimRuns.push(`${claim.entry.key.contextId}:${expedited ? 'expedited' : 'claimed'}:${run}`);
             await gates.get(claim.entry.key.contextId);
             return answers.get(claim.entry.key.contextId)?.() ?? { status: 'completed' };
@@ -87,9 +87,9 @@ export function createExpediteHarness(pageSize: number): ExpediteHarness {
             }
         }
     });
-    onTestFinished(() => handler.dispose());
+    onTestFinished(() => workLoop.dispose());
     return {
-        handler,
+        workLoop,
         timers,
         queue,
         port,
@@ -111,14 +111,14 @@ export async function retainExpedited(harness: ExpediteHarness, effectIds: reado
     for (const entry of entries) {
         await harness.port.retainIfAbsent(entry);
     }
-    harness.handler.expedite(entries.map((entry) => entry.key), MAX_RUNS);
-    harness.handler.committed(AL_WORK_UNDESCRIBED_COMMIT);
+    harness.workLoop.expedite(entries.map((entry) => entry.key), MAX_RUNS);
+    harness.workLoop.committed(AL_WORK_UNDESCRIBED_COMMIT);
 }
 
 export async function startBatchHeldOn(harness: ExpediteHarness, effectId: string): Promise<() => void> {
     const open = harness.hold(effectId);
     await harness.port.retainIfAbsent(newWorkEntry('AL_TEST', effectId));
-    harness.handler.committed(AL_WORK_UNDESCRIBED_COMMIT);
+    harness.workLoop.committed(AL_WORK_UNDESCRIBED_COMMIT);
     await expect.poll(() => harness.log).toContain(`run:${effectId}`);
     return open;
 }

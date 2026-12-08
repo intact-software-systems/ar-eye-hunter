@@ -2050,7 +2050,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "The receipt record's worker releases its claimed deadline and ended work rows through the ALM work-queue port's releaseAll, and counts an ended row the queue gives up on; a queue row or the engine's timer starts it."
     },
     {
-      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.claimExpedited",
+      "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.claimExpedited",
       "class": "downstream-work",
       "count": 1,
       "methods": [
@@ -2059,7 +2059,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "The ALM work engine claims rows a commit expedited, inside a batch the engine runs, through the ALM work-queue port's claimObserved."
     },
     {
-      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.finalizeExhaustedWork",
+      "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.finalizeExhaustedWork",
       "class": "downstream-work",
       "count": 1,
       "methods": [
@@ -2068,7 +2068,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "The ALM work engine finalizes rows that spent their attempts, inside a batch the engine runs, through the ALM work-queue port's finalizeExhausted."
     },
     {
-      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.flushReleases",
+      "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.flushReleases",
       "class": "downstream-work",
       "count": 1,
       "methods": [
@@ -2077,7 +2077,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "basis": "The ALM work engine releases a batch's claims through the ALM work-queue port's releaseAll, inside a batch the engine runs."
     },
     {
-      "id": "packages/shared/alm/work/al-work-handler.ts#ALWorkHandler.releaseRetainedClaim",
+      "id": "packages/shared/alm/work/al-work-loop.ts#ALWorkLoop.releaseRetainedClaim",
       "class": "downstream-work",
       "count": 1,
       "methods": [

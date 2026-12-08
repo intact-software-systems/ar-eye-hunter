@@ -807,7 +807,7 @@ Merge with main 02e623473 (A7, R10, P4, 2026-12-03):
   the late NACK's pin is red without the ended-message control check. Settlements are keyed by msgId throughout, so
   no code path joins the legs of a track at control admission.
 - **P4's control turn shares no path with the track turn.** P4 admits only a control or a receipt in the WS or RTC
-  lane batch's turn (`ALWorkHandler.runInTurn`); the track turn (`KeyedSerialRuns`, 10.5 s) wraps only the dispatch's
+  lane batch's turn (`ALWorkLoop.runInTurn`); the track turn (`KeyedSerialRuns`, 10.5 s) wraps only the dispatch's
   WS first admissions and hand-overs, whose awaits (the RTC admission, the RTC hand-over, the WS enqueue) never go
   through `runInTurn`. A control's settlement reaches the registry synchronously and starts a hand-over with `void`,
   so no control turn waits on a track turn and no track turn waits on a control turn: no deadlock and no double hold,
