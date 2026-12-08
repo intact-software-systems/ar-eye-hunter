@@ -135,7 +135,7 @@ function toActivateEvent(value: ApiJsonObject): DrawingActivateEvent | undefined
     ) {
         return undefined;
     }
-    const strokes = seed.map((entry: unknown) => decodeDrawingStroke(entry).right);
+    const strokes = seed.map((entry) => decodeDrawingStroke(entry).right);
     return strokes.every(isDrawingStroke) ? { kind: 'activate', attempt, board, seed: strokes } : undefined;
 }
 

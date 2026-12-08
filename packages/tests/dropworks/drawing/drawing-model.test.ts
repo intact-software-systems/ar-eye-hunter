@@ -1,3 +1,4 @@
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
     describe,
@@ -20,14 +21,14 @@ import type {
 type DrawingRejection = DrawingEventRejection | DrawingRuleRejection;
 
 /** Applies a wire event the way the workshop host does: decode first, then the drawing rules. */
-function apply(state: DrawingState, event: unknown, actor: DrawingSeat): Either<DrawingRejection, DrawingState> {
+function apply(state: DrawingState, event: ApiJsonObject, actor: DrawingSeat): Either<DrawingRejection, DrawingState> {
     return decodeDrawingEvent(event).flatMap(
         (rejection) => Either.ofLeft<DrawingRejection, DrawingState>(rejection),
         (decoded) => applyDrawingEvent(state, decoded, actor)
     );
 }
 
-function accept(state: DrawingState, event: unknown, actor: DrawingSeat): DrawingState {
+function accept(state: DrawingState, event: ApiJsonObject, actor: DrawingSeat): DrawingState {
     const next = apply(state, event, actor);
     expect(next.left).toBeUndefined();
     return next.right!;

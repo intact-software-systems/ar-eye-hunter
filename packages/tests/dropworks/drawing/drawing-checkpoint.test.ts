@@ -1,3 +1,4 @@
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import {
     describe,
     expect,
@@ -8,6 +9,7 @@ import {
     decodeDrawingCheckpoint,
     toDrawingCheckpoint
 } from '../../../../apps/dropworks/src/drawing/drawing-checkpoint.ts';
+import type { DrawingCheckpoint } from '../../../../apps/dropworks/src/drawing/drawing-checkpoint.ts';
 import type { DrawingState } from '../../../../apps/dropworks/src/drawing/drawing-model.ts';
 
 const drawing: DrawingState = {
@@ -23,8 +25,8 @@ const drawing: DrawingState = {
 };
 
 /** Room metadata stores the checkpoint as JSON, so the test reads it back through a JSON round trip. */
-function toStoredValue(value: unknown): unknown {
-    return JSON.parse(JSON.stringify(value));
+function toStoredValue(checkpoint: DrawingCheckpoint): ApiJsonValue {
+    return JSON.parse(JSON.stringify(checkpoint));
 }
 
 describe('Dropworks drawing checkpoint', () => {

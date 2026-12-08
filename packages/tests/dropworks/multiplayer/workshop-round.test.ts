@@ -1,4 +1,4 @@
-import { Either } from '@shared/resilience/Either.ts';
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import {
     describe,
     expect,
@@ -23,36 +23,30 @@ const drawing: DrawingState = {
     reservations: []
 };
 
-function vote(round: WorkshopRound, sender: string, ready: boolean, sequence: number, state = drawing): void {
-    round.vote({ sender, ready, sequence, drawing: state });
+function toVote(sender: string, ready: boolean, sequence = 7): WorkshopRound.Vote {
+    return { sender, ready, sequence, drawing };
 }
 
-function resolveNextAttempt(
-    round: WorkshopRound,
-    sender: string,
-    command: unknown,
-    state = drawing
-): Either<WorkshopRound.Rejection, WorkshopRound.Attempt> {
-    return decodeWorkshopAttemptCommand(command).flatMap(
-        (rejection) => Either.ofLeft<WorkshopRound.Rejection, WorkshopRound.Attempt>(rejection),
-        (decoded) => round.resolveNextAttempt(sender, decoded, state)
-    );
+function toAttemptCommand(command: ApiJsonObject): WorkshopRound.AttemptCommand {
+    const decoded = decodeWorkshopAttemptCommand(command);
+    expect(decoded.left).toBeUndefined();
+    return decoded.right!;
 }
 
 describe('Dropworks workshop round', () => {
     it('keep drawing can precede the last vote and a departed guest retains their ink', () => {
         const round = new WorkshopRound('drawbridge', 'host');
         round.setPlayers(['host', 'guest']);
-        vote(round, 'host', true, 7);
-        vote(round, 'host', false, 7);
-        vote(round, 'guest', true, 7);
+        round.vote(toVote('host', true));
+        round.vote(toVote('host', false));
+        round.vote(toVote('guest', true));
         expect(round.canFreeze(drawing)).toBe(false);
-        vote(round, 'host', true, 7);
+        round.vote(toVote('host', true));
         round.setPlayers(['host']);
         expect(round.canFreeze(drawing)).toBe(true);
         expect(round.state.ready).toEqual(['host']);
         round.freeze({ ...drawing, frozen: true, sequence: 9, frozenSequence: 8 });
-        vote(round, 'host', false, 7);
+        round.vote(toVote('host', false));
         expect(round.state.mode).toBe('running');
         expect(round.state.frozenSequence).toBe(8);
     });
@@ -60,18 +54,18 @@ describe('Dropworks workshop round', () => {
     it('ready waits for committed ink, attempt membership and pending reservations', () => {
         const round = new WorkshopRound('drawbridge', 'host');
         const held = { strokeId: 'b', principalId: 'host', sessionId: 'host' };
-        vote(round, 'guest', true, 7);
-        vote(round, 'host', true, 8);
-        vote(round, 'host', true, 7, { ...drawing, reservations: [held] });
+        round.vote(toVote('guest', true));
+        round.vote(toVote('host', true, 8));
+        round.vote({ ...toVote('host', true), drawing: { ...drawing, reservations: [held] } });
         expect(round.state.ready).toEqual([]);
-        vote(round, 'host', true, 7);
+        round.vote(toVote('host', true));
         expect(round.canFreeze({ ...drawing, reservations: [{ ...held, sessionId: 'guest' }] })).toBe(false);
     });
 
     it('a player can retract Ready after another player undoes the last stroke', () => {
         const round = new WorkshopRound('train', 'host');
-        vote(round, 'host', true, 7);
-        vote(round, 'host', false, 8, { ...drawing, sequence: 8, strokes: [] });
+        round.vote(toVote('host', true));
+        round.vote({ ...toVote('host', false, 8), drawing: { ...drawing, sequence: 8, strokes: [] } });
         expect(round.state.ready).toEqual([]);
     });
 
@@ -79,18 +73,18 @@ describe('Dropworks workshop round', () => {
         const round = new WorkshopRound('train', 'host');
         const board = 'postcard1-orchard-4';
         const command = { kind: 'board', epoch: 1, board };
-        expect(resolveNextAttempt(round, 'guest', command).left).toBe('not-host');
-        expect(resolveNextAttempt(round, 'host', { ...command, board: 'postcard1-beacon-12' }).left).toBe('unknown-board');
-        expect(resolveNextAttempt(round, 'host', { ...command, epoch: 0 }).left).toBe('stale-epoch');
-        expect(resolveNextAttempt(round, 'host', { ...command, board: 4 }).left).toBe('malformed-command');
-        expect(resolveNextAttempt(round, 'host', command).right).toEqual({ board, epoch: 2, seed: [] });
+        expect(round.resolveNextAttempt('guest', toAttemptCommand(command), drawing).left).toBe('not-host');
+        expect(round.resolveNextAttempt('host', toAttemptCommand({ ...command, board: 'postcard1-beacon-12' }), drawing).left).toBe('unknown-board');
+        expect(round.resolveNextAttempt('host', toAttemptCommand({ ...command, epoch: 0 }), drawing).left).toBe('stale-epoch');
+        expect(decodeWorkshopAttemptCommand({ ...command, board: 4 }).left).toBe('malformed-command');
+        expect(round.resolveNextAttempt('host', toAttemptCommand(command), drawing).right).toEqual({ board, epoch: 2, seed: [] });
     });
 
     it('edit and retry carries the frozen drawing into the next attempt', () => {
         const round = new WorkshopRound('train', 'host');
         const command = { kind: 'edit', epoch: 1 };
-        expect(resolveNextAttempt(round, 'host', command).left).toBe('drawing-not-frozen');
+        expect(round.resolveNextAttempt('host', toAttemptCommand(command), drawing).left).toBe('drawing-not-frozen');
         const frozen = { ...drawing, frozen: true };
-        expect(resolveNextAttempt(round, 'host', command, frozen).right).toEqual({ board: 'train', epoch: 2, seed: drawing.strokes });
+        expect(round.resolveNextAttempt('host', toAttemptCommand(command), frozen).right).toEqual({ board: 'train', epoch: 2, seed: drawing.strokes });
     });
 });
