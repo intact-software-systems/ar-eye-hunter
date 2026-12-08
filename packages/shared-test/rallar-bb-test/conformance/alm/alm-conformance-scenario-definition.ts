@@ -143,6 +143,7 @@ export type AlmConformanceScenarioId =
     | 'granted-rtc-revoked-publisher'
     | 'granted-rtc-unicast-delivered'
     | 'granted-topic-send-without-grant'
+    | 'hand-over-frozen-unsubscribed'
     | 'hand-over-late-joiner'
     | 'hand-over-left-out'
     | 'hand-over-mid-stream'

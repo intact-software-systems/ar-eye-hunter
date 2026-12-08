@@ -97,7 +97,8 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
             capturedRecipientEligibilityFilters: {
                 durable: async ({ candidateSessionIds }) => candidateSessionIds.filter((sessionId) => !left.has(sessionId)),
                 local: keepAll,
-                socket: keepAll
+                socket: keepAll,
+                roomAudience: keepAll
             }
         });
         await admitRoomMessage(server, clock, { lifetimeMs: LIFETIME_MS, dequeueDelayMs: 0 });

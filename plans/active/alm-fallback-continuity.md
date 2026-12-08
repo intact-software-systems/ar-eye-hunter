@@ -149,6 +149,8 @@ This break loses frames.
   not `c` is authorized, and the handle reads `expired`.
 - A frozen recipient that never connects stays expected on both carriers. That is the same outcome on each carrier, so it
   is not a parity break (R3 owns it).
+- **Closed by slice 3 (2026-12-08).** The dequeue records a frozen recipient the route left out, connected in the
+  room's audience, outside the receipt; the report names it dropped. See "Slice 3 as built".
 
 ## 3. The protocol change
 
@@ -276,7 +278,7 @@ This is browser storage, not a server write. The resumed send's outcome surface 
 | B3 supersedence           | One latest-value row per track shared by both carriers, like the head (D529); pinned first                                                                                               | 1     |
 | B4 held hand-over         | Documented end: `submitted` while WS is not ready, `expired` at the deadline, as `ws` alone (Q6); a held-gap cell over the strategy with an RTC-only hold, delivered in order through WS | 1, 5  |
 | W1, W2, W3, L             | P1 report, P2 wait; floor reduced to pending reports; the `admitted` write deleted                                                                                                       | 2     |
-| B6 frozen non-subscriber  | The dequeue records a frozen session its narrowing excludes outside the receipt's audience, as RTC's `not-subscribed` does; named in the P1 report's `droppedPeerIds`                    | 3     |
+| B6 frozen non-subscriber  | The dequeue records a frozen session its narrowing excludes outside the receipt's audience, as RTC's `not-subscribed` does; named in the P1 report's `droppedPeerIds` (built)            | 3     |
 | B2 resumed send           | P4, and the outcome surface of Q4                                                                                                                                                        | 4     |
 
 ## 5. What stays a stated limit, and why
@@ -296,6 +298,7 @@ This is browser storage, not a server write. The resumed send's outcome surface 
    1 s wait per lost sequence, not one per RTC send, while the page holds the record (the last 256 tracks that waited
    one out; past that a track's next send waits once more).
 4. **A frozen recipient that never connects** stays expected on both carriers. It is R3's presence question, not parity.
+   Slice 3 records outside only a left-out frozen recipient connected in the room's authorized audience at the dequeue.
 5. **A resumed send outside the deadline** ends as today. D56's deadline rule applies after a reload too.
 6. **An audience past a control's entry limit.** A report carries its audience as a control collection, bounded at
    `collectionEntries` (256). A row whose audience, its origin left out, is larger gets no report, and nothing fails:
@@ -324,7 +327,7 @@ product change.
 | `hand-over-ws-leg-reorder`      | two-agent   | Two WS-leg sends reach the server out of order (WS readiness is per message). The server holds the later one behind the one its `carrierPriorSeq` names, and the receiver reads them in order. B5 itself cannot be staged under the strategy, because any RTC hold hands the frame over (D56); a unit test proves it. | 1     |
 | `hand-over-left-out`            | three-agent | W2 and W1: a receiptless and a receipted WS-leg send that leave one recipient out. That recipient reads an omission, not a stall, within 1 s.                                                                                                                                                                         | 2     |
 | `hand-over-late-joiner`         | three-agent | L: a joiner after a WS-leg send enters within 1 s and holds nothing.                                                                                                                                                                                                                                                  | 2     |
-| `hand-over-frozen-unsubscribed` | three-agent | B6: a frozen recipient without `subscribe` reads outside, and the handle reads `acknowledged`.                                                                                                                                                                                                                        | 3     |
+| `hand-over-frozen-unsubscribed` | three-agent | B6: a frozen recipient that holds `subscribe` but never subscribes reads outside, and the handle reads `acknowledged` (built).                                                                                                                                                                                        | 3     |
 | `hand-over-reload`              | two-agent   | B2: a durable ordered stream whose RTC leg is held. The sender reloads, and the resumed send hands over to WS. The receiver reads the stream in order, and the resumed send's outcome reads `acknowledged`.                                                                                                           | 4     |
 | matrix cells over the strategy  | as today    | `ordering-gap-repair`, `repair-exhausted` (held gap, RTC-only hold), `fenced-catch-up`, and the revoked-publication chain                                                                                                                                                                                             | 5     |
 
@@ -1113,6 +1116,59 @@ Final small round (2026-12-03, on `9319bb10d`):
 - **Lane** (PostgreSQL API, fresh database `alm_s2_final`, dropped after, ports 18695, 5695 and 5696): the five
   hand-over cells over `rtc-with-ws-fallback` passed, 3 passed and 4 skipped (12:37 to 12:41, load 2.4 to 2.8).
 
+### Slice 3 as built (2026-12-08)
+
+- **Where the record is made.** Section 8 named the track order and the outside-audience confirmation; neither changed.
+  The dequeue already hands its `dropped` sessions to `trackOrder.writeOutsideAudience`, which writes the server's
+  outside ACK through `ALReceiptRecord.count` (ruling 5's write). `WsQueueBoxServerDequeueAuthority` now adds to
+  `dropped`, for a sent admission only, `readUnroutedFrozenRecipients`: the row's frozen recipients
+  (`resolveALFrozenRecipientsOutsideAudience`, origin excluded) that its captured `admittedAudience` leaves out, kept
+  only where a new required eligibility filter, `roomAudience`, finds a live session in the room's authorized audience.
+  A frozen recipient not connected in the room stays expected (limit 4). A row that needs no frozen audience, carries
+  no admitted audience, or is invalidated records nothing.
+- **The filter.** `filterRoomAudienceWsSessionIds` (api-v1) reads the room's publication authority, refuses a foreign
+  room or an inactive group, and keeps candidates `toAuthorizedRoomAudience` holds with a live session generation. It
+  reads before the subscription narrowing, so a session that holds `subscribe` without a live subscription passes it.
+- **The report.** `toWsQueueBoxServerOrderingReport` adds every left-out frozen recipient to the audience and names it
+  in `droppedPeerIds`, so the RTC origin treats it as one the WS leg sent nothing.
+- **One read deadline (review I1).** The durable re-check and the left-out read are independent, so
+  `readAudienceAtDequeue` runs them together: the dequeue still settles within `WS_CAPTURED_AUDIENCE_READ_DEADLINE_MS`,
+  half the lease that claimed the row. Red (a re-check settling at 4.9 s and a room read that never settles were still
+  pending at 5 s), then green.
+- **No write beyond ruling 5.** The rows, table and writer are the existing confirmation row; only the dequeue path is
+  widened. The registry entry `alm-receipt-record/confirmation-row` names it, with the ruling, and
+  `check:direct-writes` reads `+0 -0 ~2`.
+- **The receipt end (review I2).** A count that completes the receipt, at the dequeue or at a later subscriber's ACK
+  frame, reaches `ALReceiptRecord.end`, which writes the ended head and the `AL_RECEIPT_ENDED` row; before B6 such a
+  receipt ended timed-out from the deadline worker. The end is not covered by the confirmation-row exception: it stays
+  under R2 and R3. Asked on 2026-12-08 whether B6 receipts may end on the ACK path, the maintainer answered "Approve,
+  R2/R3 still govern (Recommended)"; the registry records the ruling.
+- **The open item: a dequeue drop of a handed-over send.** Not needed for B6, and it stays open. B6 changes no one's
+  delivery, only the receipt's record: the left-out recipient was sent nothing at this sequence before the slice as
+  well, and an unsubscribed recipient answers a later RTC send `not-subscribed`, as on RTC alone. The open item is no
+  worse after the slice, and nothing in B6's acceptance depends on it.
+- **The cell.** `hand-over-frozen-unsubscribed`: recipient-b holds `subscribe` without electing. Section 6's row named
+  "a frozen recipient without `subscribe`"; the cell stages a grant holder instead, since the sender's grant-narrowed
+  freeze takes in only grant holders, so a recipient with no grant is never frozen in. The product path covers both: the
+  `roomAudience` filter keeps a connected member with no grant too (`filter-room-audience-ws-session-ids.test.ts`),
+  while the lane stages only the grant holder. A probe over RTC reaches
+  both, recipient-b answering `not-subscribed`; the publication's RTC leg then drops until it hands over to WS on its
+  third `not-ready` attempt. Red with main's product sources (the handle never read `acknowledged`; recipient-b's cue
+  wait ran out at 90 s), green on the branch: `acknowledged`, expected two, confirmed the receiver, outside recipient-b,
+  attempts `rtc, rtc, ws`. It names principals, so no hosted manifest or principal-less agent run generates it.
+- **Bundles.** The facade measured 351.925 KiB (360,371 bytes) of 352.1; no budget changed.
+- **Validation** (heavy commands under the heavy-suite lock).
+  - Unit tests red first (the outside-audience resolver, the service, the report, the dequeue authority, the api-v1
+    filter), then green.
+  - Focused Vitest outside the sandbox (shared services, alm, al-contracts, shared-test, rallar-black-box): 994 files,
+    13 734 passed, 1 skipped, 0 failed. `test:bun:platform`: 1 755 passed, 0 failed.
+  - `npm run typecheck` and `typecheck:tests`: pass, 0 errors.
+  - PostgreSQL on fresh databases: `test:optional:postgres` 134 files, 844 passed; medium-scale 2 842 of 2 842.
+  - `check:direct-writes` `+0 -0 ~2`, `check:transaction-writes`, changed-range style and coupling,
+    `check:test-reachability`, `test:repo-governance` (705 passed), the control-server reload test (39 passed): pass.
+  - Lane over `rtc-with-ws-fallback` on the in-memory API: the hand-over family passed on the branch; on main's product
+    sources every cell but `hand-over-frozen-unsubscribed` passed, which failed as written red.
+
 ## 8. Slices, in order, and the files each meets
 
 Every slice works test first, in a draft pull request, with Opus subagents for building and review. Every slice that
@@ -1161,8 +1217,11 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
    - Meets the lane: two cells.
    - Conflicts with #994 and #997 (`ws-queue-box-server-service.ts`).
 3. **Slice 3: the frozen non-subscriber (B6).**
-   - Meets `al-frozen-multicast-audience.ts`, `ws-queue-box-server-track-order.ts` and
-     `to-ws-queue-box-server-outside-audience-confirmation.ts`.
+   - Met (as built; see "Slice 3 as built"): `al-frozen-multicast-audience.ts`,
+     `ws-queue-box-server-dequeue-authority.ts`, `ws-queue-box-server-contracts.ts` (the `roomAudience` filter), the
+     ordering report (`to-ws-queue-box-server-ordering-report.ts`), and in api-v1 `filter-room-audience-ws-session-ids.ts`
+     and `create-api-v1-captured-recipient-eligibility-filters.ts`. The track order and the outside-audience
+     confirmation, named here first, did not change.
    - Meets `docs/app-inbox-direct-write-registry.md` (the widened rows) and one cell.
 4. **Slice 4: the resumed send (P4, Q4).**
    - Meets the browser messages: `browser-message-fallback-controller.ts`, `browser-rallar-message-dispatch.ts`,
