@@ -217,6 +217,32 @@ describe('an RTC send a reload resumed with a WS fallback (P4)', () => {
         expect(toResumedOutcomes(fixture)).toEqual([]);
     });
 
+    it('states the resumed send unobservable once the page releases every observation', async () => {
+        const fixture = createResumedFixture();
+        await fixture.dispatch.watchResumedLegs(fixture.context);
+
+        fixture.deliveries.releaseAll();
+
+        await vi.waitFor(() => expect(toResumedOutcomes(fixture)).toHaveLength(1));
+        expect(toResumedOutcomes(fixture)).toEqual([
+            expect.objectContaining({ msgId: fixture.envelope.id.msgId, state: 'unobservable' })
+        ]);
+        expect(fixture.wsAdmissions).toEqual([]);
+    });
+
+    it('watches a resumed send once when a later connect lists it again', async () => {
+        const fixture = createResumedFixture();
+        await fixture.dispatch.watchResumedLegs(fixture.context);
+
+        await fixture.dispatch.watchResumedLegs(fixture.context);
+        await settleNotReadyThrice(fixture);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(fixture.deliveries.size()).toBe(1);
+        expect(fixture.handedOver).toEqual([fixture.envelope.id.msgId]);
+        expect(fixture.wsAdmissions).toHaveLength(1);
+    });
+
     it('reports a read that fails and watches nothing', async () => {
         const failure = new Error('A stored row is invalid.');
         const fixture = createResumedFixture(async () => await Promise.reject(failure));
