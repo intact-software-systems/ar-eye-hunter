@@ -1077,21 +1077,6 @@ and it has no status list.
   browser. What that plan listed as open is closed: the game director's event
   stream is the real consumer (#947, #961), and the maintainer ruled on
   2026-11-28 that hop order stays as it is.
-- Thirteen tests use a gap NACK that names no range as a whole-message resend,
-  a shape no producer emits, so the decoder still accepts it (D692):
-  `al-indexeddb-runtime-stores.test.ts`, `al-outbound-durable-effects.test.ts`
-  and `al-outbound-message-runtime.test.ts` (each a rangeless `retransmit`
-  request in production terms); two cases of `alm/al-outbound-repair-policy.test.ts`
-  and `alm/outbound-room-repair-authority.test.ts` (a ranged gap NACK of the
-  sequence); three cases of `receipt-proof/sign-al-inbound-receipt-controls.test.ts`
-  (an ordered arrival past a gap, so the planner plans it); and
-  `rtc-receipt-forgery.test.ts`, `rtc-relay-ownership.test.ts`,
-  `web-rtc-overlay-backpressure.test.ts` and
-  `web-rtc-overlay-frozen-audience.test.ts`, for which no production path to a
-  whole-message targeted repair other than a ranged gap NACK was established.
-  Next step: restate each to its production shape, then refuse a rangeless gap
-  NACK. Open decision: whether the rangeless gap NACK leaves the wire now, in
-  the id move to `al.control.nack.v4` (D679), rather than after the restatement.
 - The control-server model of `repair-exhausted` records no commit for a
   repeated request number, so it states two repair commits before the
   settlement where the product commits four (each requester's repeat finds its

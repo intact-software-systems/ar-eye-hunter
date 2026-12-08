@@ -142,17 +142,7 @@ describe('inbound control addressing', () => {
     });
 
     it('refuses a nonlocal NACK and an ACK without relay authority', async () => {
-        const nack = newALNackControlMessage(
-            { v: 4, msgId: 'nack-1', senderId: 'recipient', ts: 1, traceId: 'trace-read-al-inbound-message-authorization' },
-            toTestALNackPayload({
-                msgId: 'message-1',
-                fromPeerId: 'recipient',
-                logicalRecipientPeerId: 'recipient',
-                toPeerId: 'origin',
-                reason: 'gap',
-                observedAtEpochMs: 1
-            })
-        );
+        const nack = createGapNack('recipient');
 
         expect((await readALInboundMessageAuthorization(nack, toWsClientSource('recipient'), SERVER)).left?.code).toBe('unauthorized');
         expect(
