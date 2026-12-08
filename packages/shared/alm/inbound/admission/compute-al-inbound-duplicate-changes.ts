@@ -51,9 +51,10 @@ const NO_DUPLICATE_CHANGES: ALInboundDuplicateChanges = { mutations: [], effects
  * in on, whatever its next hops and whether or not it holds a relay row: the first ACK went out on the
  * carrier the sender left (R-S3b-1), and a relay's forwarded ACKs stay on that first carrier (R-S3b-21). A peer
  * that answered `not-subscribed` ends its hop with an ACK that confirms nobody, and answers with that NACK again.
- * No own ACK goes out again while the track holds the copy's sequence buffered behind a gap, on either carrier: the
- * peer delivered nothing yet, and an early one would complete its statement upstream, which then refuses every renewal
- * of the gap. The copy adds its carrier to the slot instead, and the release sends `delivered` on each carrier there.
+ * No own ACK goes out again while the track holds the copy's sequence buffered behind a gap, nor after the gap closed
+ * while the slot that held it is still stored, on either carrier: the peer delivered nothing yet, the release may
+ * deliver nothing, and an early one would complete its statement upstream, which then refuses every renewal of the gap.
+ * The copy adds its carrier to the slot instead, and the release sends `delivered` on each carrier there.
  */
 export function computeALInboundDuplicateChanges(
     read: ALInboundMessageReadDto,
@@ -151,10 +152,16 @@ function isOwnWordReforward(effect: ALInboundEffectIntent): boolean {
     return effect.payload.kind === 'forward-control' && isALOwnWord(effect.payload.control.payload);
 }
 
-/** The track still holds this sequence buffered behind a gap: this peer has delivered nothing of it yet. */
+/**
+ * This peer has delivered nothing of the message yet: the track holds its sequence buffered behind a gap, or the gap
+ * closed and the slot that held it still waits for the release, which may yet deliver nothing.
+ */
 function isHeldBuffered(read: ALInboundMessageReadDto): boolean {
     const seq = read.msg.ordering?.seq;
-    return seq !== undefined && read.orderingSnapshot?.bufferedSeqs.includes(seq) === true;
+    return seq !== undefined && (
+        read.orderingSnapshot?.bufferedSeqs.includes(seq) === true ||
+        read.bufferedSnapshots.some((slot) => slot.seq === seq && slot.plan.localDelivery.deferred)
+    );
 }
 
 /** A retried hop copy names this peer as its one next hop (D25). */

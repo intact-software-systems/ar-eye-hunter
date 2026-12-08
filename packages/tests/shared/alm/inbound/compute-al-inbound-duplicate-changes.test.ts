@@ -293,6 +293,14 @@ async function computeBufferedRelease(
     return computeALInboundBufferedRelease({ read, plan, facts });
 }
 
+/** Completes each message's ordered delivery in turn, as the lane does once it handed each to the application or dropped it. */
+async function completeOrderedDeliveries(store: ALInboundAdmissionStore, messages: readonly ALMessage[]): Promise<void> {
+    const orderedDelivery = createInboundTestOrderedDelivery(store, { planIncomingMessage: FROZEN_LEAF_PEER.planner });
+    for (const msg of messages) {
+        expect(await orderedDelivery.complete(msg)).toMatchObject({ kind: 'completed' });
+    }
+}
+
 /** The retried hop copy a relay's parent resends to it alone (D25). */
 function toRetriedHopCopy(msg: ALMessage): ALMessage {
     return { ...msg, forwarding: { nextHopPeerIds: [INBOUND_TEST_SELF_PEER_ID] } };
@@ -610,15 +618,17 @@ describe('a frozen recipient whose first copy waits on a gap', () => {
         expect(copy.durableEffects).toEqual([]);
     });
 
-    it.each(['rtc', 'ws'] as const)('after the release, a retried copy over %s answers delivered', async (carrier) => {
+    it.each(['rtc', 'ws'] as const)('after the release delivered it, a retried copy over %s answers delivered', async (carrier) => {
         const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
         const msg = createFrozenReceiverMessage(`released-retried-${carrier}`, 2);
-        for (const arrival of [msg, createFrozenReceiverMessage(`released-retried-predecessor-${carrier}`, 1)]) {
+        const predecessor = createFrozenReceiverMessage(`released-retried-predecessor-${carrier}`, 1);
+        for (const arrival of [msg, predecessor]) {
             const bundle = await computeArrival(admissionStore, arrival, { peer: FROZEN_LEAF_PEER, carrier });
             expect(await admissionStore.commitBundle(bundle)).toBe('committed');
         }
         expect(await admissionStore.commitBundle(await computeBufferedRelease(admissionStore, msg, FROZEN_LEAF_PEER)))
             .toBe('committed');
+        await completeOrderedDeliveries(admissionStore, [predecessor, msg]);
 
         const retried = await computeArrival(admissionStore, toRetriedHopCopy(msg), { peer: FROZEN_LEAF_PEER, carrier });
 
@@ -631,10 +641,11 @@ describe('a frozen recipient whose first copy waits on a gap', () => {
         }]);
     });
 
-    it('answers a WS copy delivered after its buffered RTC copy was released', async () => {
+    it('answers a WS copy delivered after the release delivered its buffered RTC copy', async () => {
         const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
         const msg = createFrozenReceiverMessage('released-then-ws', 2);
-        for (const arrival of [msg, createFrozenReceiverMessage('released-predecessor', 1)]) {
+        const predecessor = createFrozenReceiverMessage('released-predecessor', 1);
+        for (const arrival of [msg, predecessor]) {
             const bundle = await computeArrival(admissionStore, arrival, { peer: FROZEN_LEAF_PEER, carrier: 'rtc' });
             expect(await admissionStore.commitBundle(bundle)).toBe('committed');
         }
@@ -642,6 +653,7 @@ describe('a frozen recipient whose first copy waits on a gap', () => {
         const release = await computeBufferedRelease(admissionStore, msg, FROZEN_LEAF_PEER);
         expect(release.mutations.map((mutation) => mutation.kind)).toContain('set-msg-owner');
         expect(await admissionStore.commitBundle(release)).toBe('committed');
+        await completeOrderedDeliveries(admissionStore, [predecessor, msg]);
 
         const copy = await computeArrival(admissionStore, msg, { peer: FROZEN_LEAF_PEER, carrier: 'ws' });
         expect(toRepeatedAcks(copy).map((ack) => ack.status)).toEqual(['delivered']);
@@ -653,6 +665,77 @@ describe('a frozen recipient whose first copy waits on a gap', () => {
         const bundle = await computeSecondArrival(msg, NOT_SUBSCRIBED_OVER_RTC_PEER, ['rtc', 'ws']);
 
         expect(toRepeatedAcks(bundle).map((ack) => ack.status)).toEqual(['subtree-complete-not-subscribed']);
+    });
+});
+
+// Item 17, case 3 before: the gap-closing copy was admitted, so the track no longer lists the held sequence, but its
+// release has not run and may yet deliver nothing. The retried copy is held as while the gap stood (ruled 2026-12-08).
+describe('a frozen recipient whose gap closed before the held copy\'s release', () => {
+    /** Admits `held` behind the gap at 1, then the predecessor that closes it, and leaves the release unrun. */
+    async function closeGapBeforeRelease(store: ALInboundAdmissionStore, held: ALMessage, carrier: ALDeliveryCarrier): Promise<void> {
+        const predecessor = createFrozenReceiverMessage(`${held.id.msgId}-predecessor`, 1);
+        for (const arrival of [held, predecessor]) {
+            expect(await store.commitBundle(await computeArrival(store, arrival, { peer: FROZEN_LEAF_PEER, carrier })))
+                .toBe('committed');
+        }
+    }
+
+    it.each(['rtc', 'ws'] as const)('answers nothing to a same-carrier retried copy over %s', async (carrier) => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held = createFrozenReceiverMessage(`gap-closed-retried-${carrier}`, 2);
+        await closeGapBeforeRelease(admissionStore, held, carrier);
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), { peer: FROZEN_LEAF_PEER, carrier });
+
+        expect(toRepeatedAcks(retried)).toEqual([]);
+    });
+
+    it('records a WS copy on the slot, and the release answers delivered on both carriers', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held = createFrozenReceiverMessage('gap-closed-then-ws', 2);
+        await closeGapBeforeRelease(admissionStore, held, 'rtc');
+
+        const wsCopy = await computeArrival(admissionStore, held, { peer: FROZEN_LEAF_PEER, carrier: 'ws' });
+        expect(toRepeatedAcks(wsCopy)).toEqual([]);
+        expect(toBufferedCopyCarriers(wsCopy)).toEqual([[
+            { carrier: 'rtc', ackToPeerId: INBOUND_TEST_SENDER_PEER_ID },
+            { carrier: 'ws', ackToPeerId: INBOUND_TEST_SENDER_PEER_ID }
+        ]]);
+        expect(await admissionStore.commitBundle(wsCopy)).toBe('committed');
+
+        const release = await computeBufferedRelease(admissionStore, held, FROZEN_LEAF_PEER);
+
+        expect(toRepeatedAcks(release).map(({ carrier, status }) => ({ carrier, status }))).toEqual([
+            { carrier: 'rtc', status: 'delivered' },
+            { carrier: 'ws', status: 'delivered' }
+        ]);
+    });
+
+    // The ruled cost: the slot outlives the release's commit until its delivery completes, so a copy in between waits
+    // for its next retry; the release already answered the carriers recorded before it.
+    it('answers nothing to a retried copy after the release committed and before its delivery completed', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const held = createFrozenReceiverMessage('released-not-completed', 2);
+        await closeGapBeforeRelease(admissionStore, held, 'rtc');
+        expect(await admissionStore.commitBundle(await computeBufferedRelease(admissionStore, held, FROZEN_LEAF_PEER)))
+            .toBe('committed');
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(held), { peer: FROZEN_LEAF_PEER, carrier: 'rtc' });
+
+        expect(toRepeatedAcks(retried)).toEqual([]);
+    });
+
+    // Limit (item 17, question 5): a copy admitted in order is answered at its admission, so its retry is too.
+    it('still answers a retried copy of a message admitted in order before its delivery completes', async () => {
+        const { admissionStore } = createDefaultInMemoryALInboundRuntimeStores();
+        const inOrder = createFrozenReceiverMessage('in-order-awaiting-delivery', 1);
+        const admitted = await computeArrival(admissionStore, inOrder, { peer: FROZEN_LEAF_PEER, carrier: 'rtc' });
+        expect(toBufferedCopyCarriers(admitted)).toHaveLength(1);
+        expect(await admissionStore.commitBundle(admitted)).toBe('committed');
+
+        const retried = await computeArrival(admissionStore, toRetriedHopCopy(inOrder), { peer: FROZEN_LEAF_PEER, carrier: 'rtc' });
+
+        expect(toRepeatedAcks(retried).map((ack) => ack.status)).toEqual(['delivered']);
     });
 });
 
@@ -679,9 +762,7 @@ describe('a retried copy of a buffered message its track completed without a del
         const arrival = { peer: FROZEN_LEAF_PEER, carrier: 'rtc' } as const;
         expect(await store.commitBundle(await computeArrival(store, held, arrival))).toBe('committed');
         expect(await store.commitBundle(await computeArrival(store, predecessor, arrival))).toBe('committed');
-        const orderedDelivery = createInboundTestOrderedDelivery(store, { planIncomingMessage: FROZEN_LEAF_PEER.planner });
-        expect(await orderedDelivery.complete(predecessor)).toMatchObject({ kind: 'completed' });
-        expect(await orderedDelivery.complete(held)).toMatchObject({ kind: 'completed' });
+        await completeOrderedDeliveries(store, [predecessor, held]);
     }
 
     it('answers nothing to a retry over RTC from a sender its room has fenced since', async () => {
