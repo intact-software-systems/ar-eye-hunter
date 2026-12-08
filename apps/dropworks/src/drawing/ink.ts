@@ -42,6 +42,9 @@ export const BRUSHES: Readonly<Record<BrushStyle, Brush>> = {
     chalk: { label: 'Chalk', color: '#bfeff0', edge: '#38737d', shine: '#fcf9dc' }
 };
 
+/** Every brush, in the order the palette offers them. */
+export const BRUSH_STYLES: readonly BrushStyle[] = Object.keys(BRUSHES).filter(isBrushStyle);
+
 // Compact hundredths of a board unit keep a full sixteen-stroke snapshot below
 // the room transport limit. Every device renders the same accepted coordinates.
 const PACKED_UNITS_PER_BOARD_UNIT = 100;
