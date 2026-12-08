@@ -1,7 +1,6 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import { resolveChallenge } from '../challenges/challenge-catalog.ts';
 import type { DrawingState } from '../drawing/drawing-model.ts';
 import type { DrawingStroke } from '../drawing/ink.ts';
 
@@ -47,7 +46,7 @@ export namespace WorkshopRound {
         readonly seed: readonly DrawingStroke[];
     }
 
-    export type Rejection = 'malformed-command' | 'not-host' | 'stale-epoch' | 'unknown-board' | 'drawing-not-frozen';
+    export type Rejection = 'malformed-command' | 'not-host' | 'stale-epoch' | 'drawing-not-frozen';
 }
 
 /** Host-side round rules: who plays, who is ready, when the drawing freezes and which attempt comes next. */
@@ -117,10 +116,9 @@ export class WorkshopRound {
         if (command.epoch !== this.state.epoch) {
             return Either.ofLeft('stale-epoch');
         }
+        // The drawing's activation owns the known-board rule, so the host advances only once it accepts the board.
         if (command.kind === 'board') {
-            return resolveChallenge(command.board) === undefined
-                ? Either.ofLeft('unknown-board')
-                : Either.ofRight({ epoch: command.epoch + 1, board: command.board, seed: [] });
+            return Either.ofRight({ epoch: command.epoch + 1, board: command.board, seed: [] });
         }
         return drawing.frozen
             ? Either.ofRight({ epoch: command.epoch + 1, board: this.state.board, seed: drawing.strokes })

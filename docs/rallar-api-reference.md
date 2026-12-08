@@ -874,6 +874,21 @@ if (status.isDirector && status.isFresh) {
 }
 ```
 
+`rooms.changeDirector(room, command, requestId)` sends one director succession
+command; `rooms.readDirector` and `rooms.watchDirector` return the appointment
+and succession record it acts on. `resolveRoomDirectorSuccessionCommand(input)`
+(`@shared/api/room-directors/resolve-room-director-succession-command.ts`)
+chooses the command a seat may send now from that record, its seat (principal,
+session and role), the app's `initialPolicy` and the caller's
+`compareDeadline`, by the rule the server judges: an owner or admin opens an
+empty room, first configuring `initialPolicy` when the app gives one and the
+room has no succession record; after a lost director's reconnect window the
+designated deputy claims until the deputy window ends or it declines; then any
+seat but a spectator claims, the returning director included. A loss counts
+from the director's last lease end, never before its appointment. A deadline
+the server-time window cannot place decides nothing. Several seats may send the
+same claim; the server admits one.
+
 ### Optional Match Support
 
 Rallar match support is an optional layer for room-based browser activities. It
@@ -3166,6 +3181,22 @@ Room realtime send statuses are `sent`, `partial`, `halted`, `not-ready`,
 `sent` means every desired peer's lane accepted the payload (data-channel
 result `sent`, `queued` or `replaced`); it is not a delivery receipt. Surface
 every other status as degraded.
+
+`sendRoomRealtimeWithWsTopUp(channels, input)` from `browser/rallar-realtime.ts`
+gives each named room session one copy of a short-lived payload. It sends the
+payload once on a room realtime channel (`channels.realtime`), then one
+best-effort, unreceipted WS copy, scoped to the room, on a room message
+channel (`channels.reliable`) to the recipients whose RTC lane did not accept
+it. A message channel's `rtc-with-ws-fallback` hands a whole message to WS or
+none of it, and a send with `ack: 'none'` never falls back, so on that channel a
+recipient RTC misses gets nothing. The RTC copy waits for no readiness and no
+lane (`waitForReady: false`, `openTimeoutMs: 0`) under the caller's `rtcKey` and
+`rtcMaxAgeMs`; the WS copy lives `wsTtlMs`. Each recipient is listed once, no
+recipient means no send, a failed RTC send leaves every recipient to WS, a
+`signal` that aborts starts no further copy, and a WS send that throws rejects
+the call. The result names `rtcPeerIds`, the recipients whose lane accepted the
+payload (a local send result, not a receipt), `wsPeerIds`, and the WS copy's
+handle `ws`. A receiver registers on both carriers and deduplicates.
 
 ### Rallar Motion
 

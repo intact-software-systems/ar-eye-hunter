@@ -3,19 +3,32 @@ import type {
     RallarDirectorStatus
 } from '@shared-web/browser/director/rallar-director-facade.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
-import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import type { RallarGroupDirectorAppointmentEligibility } from '@shared/api/group-director.ts';
+import {
+    readRallarGroupDirectorAppointment,
+    type RallarGroupDirectorAppointmentEligibility
+} from '@shared/api/group-director.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import {
+    resolveRoomDirectorSuccessionCommand,
+    type ResolveRoomDirectorSuccessionCommandInput
+} from '@shared/api/room-directors/resolve-room-director-succession-command.ts';
+import {
+    readRoomDirectorSuccession,
+    type RoomDirectorSuccession
+} from '@shared/api/room-directors/room-director-succession-record.ts';
+import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
-import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
-import { initialTownHostPolicy, townHostCommand } from './town-host-command.ts';
+import { townHostPolicy } from './town-host-policy.ts';
 import type { TownMatchIdentity } from './town-match.ts';
 
 export namespace TownMatchRoom {
     export interface Dependencies {
-        readonly browser: Pick<RallarFacade, 'compareDeadline' | 'deadlineAfter' | 'rtc' | 'director' | 'rooms' | 'session' | 'isConnected'>;
+        readonly browser: Pick<
+            RallarFacade,
+            'compareDeadline' | 'deadlineAfter' | 'rtc' | 'director' | 'rooms' | 'session' | 'isConnected'
+        >;
         readonly timers: Timers;
     }
     export interface View {
@@ -24,6 +37,8 @@ export namespace TownMatchRoom {
         readonly departedIds: readonly string[];
         readonly appointmentEligibility: RallarGroupDirectorAppointmentEligibility;
     }
+    /** A seat that may hold the town's host role, with the room's director record as this browser last saw it. */
+    export type HostCandidate = Pick<ResolveRoomDirectorSuccessionCommandInput, 'appointment' | 'succession' | 'seat'>;
 }
 
 /** Owns the room lease, authoritative membership observation and eligible director appointment. */
@@ -53,17 +68,20 @@ export class TownMatchRoom {
         const snapshot = browser.rooms.current();
         const names = browser.rooms.state().members;
         const upperServerTime = browser.deadlineAfter(0);
-        const usableMembers = snapshot?.members.filter(member => member.status === 'active' && member.role !== 'spectator' &&
+        const usableMembers = snapshot?.members.filter((member) =>
+            member.status === 'active' && member.role !== 'spectator' &&
             (!member.guestLease || (upperServerTime !== undefined && browser.isConnected() &&
-                roomGuestAccessMode(snapshot.group, member, upperServerTime) !== 'expired')));
+                roomGuestAccessMode(snapshot.group, member, upperServerTime) !== 'expired'))
+        );
         const members = snapshot && isSameGroupRef(snapshot.group, this.roomRef)
             ? snapshot.activeSessions.filter((session) =>
                 session.status === 'active' && browser.compareDeadline(session.expiresAtEpochMs) === 'before' &&
-                usableMembers?.some(member => member.principalId === session.principalId)
+                usableMembers?.some((member) => member.principalId === session.principalId)
             ).map((session) => ({
                 id: session.principalId,
                 sessionId: session.sessionId,
-                displayName: snapshot.members.find(member => member.principalId === session.principalId)?.guestLease?.displayName ||
+                displayName: snapshot.members.find((member) => member.principalId === session.principalId)?.guestLease
+                    ?.displayName ||
                     names.find((member) => member.principalId === session.principalId)?.displayName ||
                     session.principalId
             })).sort((left, right) => left.id.localeCompare(right.id))
@@ -72,9 +90,14 @@ export class TownMatchRoom {
             ? snapshot.members.filter((member) => member.status !== 'active').map((member) => member.principalId)
             : [];
         const session = browser.session();
-        const appointmentEligibility: RallarGroupDirectorAppointmentEligibility = session && this.hostCommand(session.clientId, session.sessionId, members)
-            ? { allowed: true, status: 'allowed' }
-            : { allowed: false, status: 'not-authorized', reason: 'Waiting for the host or the next eligible player.' };
+        const appointmentEligibility: RallarGroupDirectorAppointmentEligibility =
+            session && this.resolveHostCommand(session.clientId, session.sessionId, members)
+                ? { allowed: true, status: 'allowed' }
+                : {
+                    allowed: false,
+                    status: 'not-authorized',
+                    reason: 'Waiting for the host or the next eligible player.'
+                };
         return { director: browser.director.status(this.roomRef), members, departedIds, appointmentEligibility };
     }
 
@@ -83,29 +106,51 @@ export class TownMatchRoom {
         const browser = this.dependencies.browser;
         const snapshot = browser.rooms.current();
         const local = browser.session();
-        const localGuest = snapshot?.members.some(member => member.principalId === local?.clientId && member.guestLease);
-        const next = new Set(view.members.filter(member => member.sessionId !== local?.sessionId &&
-            (localGuest || snapshot?.members.some(candidate => candidate.principalId === member.id && candidate.guestLease)))
-            .map(member => member.sessionId));
-        if (localGuest && !view.members.some(member => member.sessionId === local?.sessionId)) next.clear();
+        const localGuest = snapshot?.members.some((member) =>
+            member.principalId === local?.clientId && member.guestLease
+        );
+        const next = new Set(
+            view.members.filter((member) =>
+                member.sessionId !== local?.sessionId &&
+                (localGuest ||
+                    snapshot?.members.some((candidate) => candidate.principalId === member.id && candidate.guestLease))
+            ).map((member) => member.sessionId)
+        );
+        if (localGuest && !view.members.some((member) => member.sessionId === local?.sessionId)) {
+            next.clear();
+        }
         for (const peer of this.previousGuestPeers) {
-            if (!next.has(peer)) browser.rtc.disconnectPeer(peer);
+            if (!next.has(peer)) {
+                browser.rtc.disconnectPeer(peer);
+            }
         }
         this.previousGuestPeers = next;
     }
 
+    /** Sends this seat's succession command; a town opened here first gets its host policy, then its host. */
     async appoint(): Promise<void> {
         const browser = this.dependencies.browser;
         const session = browser.session();
-        const command = session && this.hostCommand(session.clientId, session.sessionId, this.getView().members);
-        if (!command) throw new Error('The town is waiting for an eligible host.');
-        const options = { signal: this.lifetime.signal };
-        const room = browser.rooms.current();
-        if (command.operation === 'appoint' && room && !readRoomDirectorSuccession(room.group.metadata)) {
-            await browser.rooms.changeDirector(this.roomRef, initialTownHostPolicy, crypto.randomUUID(), options);
+        const candidate = session &&
+            this.resolveHostCandidate(session.clientId, session.sessionId, this.getView().members);
+        const first = candidate && this.resolveCandidateCommand(candidate);
+        if (!candidate || !first) {
+            throw new Error('The town is waiting for an eligible host.');
         }
-        await browser.rooms.changeDirector(this.roomRef, command, crypto.randomUUID(), options);
-        await browser.rooms.session(this.roomRef).refresh({ signal: this.lifetime.signal });
+        const options = { signal: this.lifetime.signal };
+        let command: RoomDirectorSuccession.Command | undefined = first;
+        if (first.operation === 'configure') {
+            const configured = await browser.rooms.changeDirector(this.roomRef, first, crypto.randomUUID(), options);
+            command = this.resolveCandidateCommand({
+                ...candidate,
+                appointment: configured.appointment,
+                succession: configured.succession
+            });
+        }
+        if (command) {
+            await browser.rooms.changeDirector(this.roomRef, command, crypto.randomUUID(), options);
+        }
+        await browser.rooms.session(this.roomRef).refresh(options);
     }
 
     /** Refreshes authoritative presence and reports whether this browser should attempt appointment. */
@@ -131,22 +176,56 @@ export class TownMatchRoom {
         ) {
             return false;
         }
-        const candidate = view.members.find(member => this.hostCommand(member.id, member.sessionId, view.members));
+        const candidate = view.members.find((member) =>
+            this.resolveHostCommand(member.id, member.sessionId, view.members)
+        );
         return candidate !== undefined && candidate.sessionId === browser.session()?.sessionId;
-    }
-
-    private hostCommand(principalId: string, sessionId: string, members: readonly TownMatchIdentity[]) {
-        const browser = this.dependencies.browser;
-        const snapshot = browser.rooms.current();
-        const member = snapshot?.members.find(candidate => candidate.principalId === principalId);
-        if (!snapshot || !isSameGroupRef(snapshot.group, this.roomRef) || !member ||
-            !members.some(candidate => candidate.id === principalId && candidate.sessionId === sessionId)) return undefined;
-        if (member.guestLease && browser.compareDeadline(member.guestLease.expiresAtEpochMs) !== 'before') return undefined;
-        return townHostCommand(snapshot.group.metadata, { principalId, sessionId, role: member.role }, browser.compareDeadline);
     }
 
     stop(): void {
         this.lifetime.abort();
         this.relay.stop();
+    }
+
+    private resolveHostCommand(
+        principalId: string,
+        sessionId: string,
+        members: readonly TownMatchIdentity[]
+    ): RoomDirectorSuccession.Command | undefined {
+        const candidate = this.resolveHostCandidate(principalId, sessionId, members);
+        return candidate && this.resolveCandidateCommand(candidate);
+    }
+
+    /** A present, usable member of this room whose guest lease, if any, has not ended. */
+    private resolveHostCandidate(
+        principalId: string,
+        sessionId: string,
+        members: readonly TownMatchIdentity[]
+    ): TownMatchRoom.HostCandidate | undefined {
+        const browser = this.dependencies.browser;
+        const snapshot = browser.rooms.current();
+        const member = snapshot?.members.find((candidate) => candidate.principalId === principalId);
+        const present = members.some((candidate) => candidate.id === principalId && candidate.sessionId === sessionId);
+        if (!snapshot || !isSameGroupRef(snapshot.group, this.roomRef) || !member || !present) {
+            return undefined;
+        }
+        if (member.guestLease && browser.compareDeadline(member.guestLease.expiresAtEpochMs) !== 'before') {
+            return undefined;
+        }
+        return {
+            appointment: readRallarGroupDirectorAppointment(snapshot.group.metadata) ?? null,
+            succession: readRoomDirectorSuccession(snapshot.group.metadata),
+            seat: { principalId, sessionId, role: member.role }
+        };
+    }
+
+    private resolveCandidateCommand(
+        candidate: TownMatchRoom.HostCandidate
+    ): RoomDirectorSuccession.Command | undefined {
+        return resolveRoomDirectorSuccessionCommand({
+            ...candidate,
+            initialPolicy: townHostPolicy,
+            compareDeadline: this.dependencies.browser.compareDeadline
+        });
     }
 }

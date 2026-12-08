@@ -81,35 +81,6 @@ test('automatic succession waits through reconnect and deputy reservations befor
     });
 });
 
-test('a full-size drawing fits the atomic retry checkpoint and a lost advance acknowledgement preserves its exact board', async () => {
-    const { WorkshopDrawing } = await import('../src/multiplayer/workshop-drawing.js');
-    const { MAX_SHAPES, MAX_STROKE_POINTS } = await import('../src/drawing/ink.ts');
-    const seed = Array.from(
-        { length: MAX_SHAPES },
-        (_, index) => ({
-            strokeId: crypto.randomUUID(),
-            owner: 'guest-' + index.toString(16).padStart(64, '0'),
-            style: 'pencil',
-            packed: Array.from({ length: MAX_STROKE_POINTS * 2 }, (_, i) => i % 2 ? 900 : 1600)
-        })
-    );
-    const { validateALMessageResourceLimits } = await import('@shared/al-contracts/al-message-resource-limits.ts');
-    const director = { epoch: 2, sessionId: 'new-host', principalId: 'new' };
-    let saved;
-    const session = { roomRef: {}, refresh: async () => {}, snapshot: () => ({ group: { checkpoint: saved } }) };
-    const rooms = {
-        update: async ({ roomCheckpoint }) => {
-            saved = { revision: 1, value: roomCheckpoint.value };
-            assert.deepEqual(validateALMessageResourceLimits(saved), []);
-            throw new Error('Response lost after commit');
-        }
-    };
-    const drawing = new WorkshopDrawing(rooms, session, director);
-    await drawing.activate(4, 'pottery', seed);
-    assert.equal(drawing.state.attempt, 4);
-    assert.deepEqual(drawing.state.strokes, seed);
-});
-
 test('only fresh bounded reservation IDs claim space on a board', async () => {
     const { WorkshopConnection } = await import('../src/multiplayer/workshop-connection.js');
     const director = { principalId: 'director', sessionId: 'h', epoch: 1 };

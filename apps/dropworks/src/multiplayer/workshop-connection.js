@@ -1,7 +1,8 @@
-import { rallarCrdtBatch, rallarCrdtSetMapKeyOperation } from '@shared/crdt/mod.ts';
+import { DRAWING_CHECKPOINT_MESSAGES } from '../drawing/drawing-checkpoint.ts';
 import { decodeDrawingInk } from '../drawing/ink.ts';
-import { WorkshopDrawing } from './workshop-drawing.js';
-import { WorkshopInput } from './workshop-input.js';
+import { WorkshopDraft } from './workshop-draft.ts';
+import { WorkshopDrawing } from './workshop-drawing.ts';
+import { WorkshopInput } from './workshop-input.ts';
 import { decodeWorkshopAttemptCommand, WorkshopRound } from './workshop-round.ts';
 import { WorkshopSuccession } from './workshop-succession.js';
 import { protocol, WorkshopTransport } from './workshop-transport.js';
@@ -18,12 +19,12 @@ export class WorkshopConnection {
         this.sequence = Math.floor((performance.timeOrigin + performance.now()) * 1000);
         this.frameNumber = 0;
         this.commands = new Map();
-        this.input = new WorkshopInput(
-            (strokeId) => this.reserveStroke(strokeId),
-            (strokeId, ink) => this.settleStroke(strokeId, ink),
-            () => this.render(),
-            (...args) => notify.problem(...args)
-        );
+        this.input = new WorkshopInput({
+            reserve: (strokeId) => this.reserveStroke(strokeId),
+            settle: (strokeId, ink) => this.settleStroke(strokeId, ink),
+            changed: () => this.render(),
+            problem: (message, strokeId) => notify.problem(message, strokeId)
+        });
         this.serial = Promise.resolve();
         this.isHost = false;
         this.initialBoard = board;
@@ -73,14 +74,7 @@ export class WorkshopConnection {
 
     async start(signal) {
         this.signal = signal;
-        this.drafts = await this.rallar.crdt.open('dropworks-unsent-ink', {
-            scope: { kind: 'room', roomRef: this.session.roomRef },
-            documentId: this.principalId,
-            transport: 'local-only',
-            persist: true,
-            tabSync: false,
-            initialValue: { pending: null }
-        });
+        this.drafts = await WorkshopDraft.open(this.rallar.data, this.session.roomRef);
         this.succession = new WorkshopSuccession(
             this.rallar.rooms,
             this.session,
@@ -195,11 +189,19 @@ export class WorkshopConnection {
             if (!director) {
                 return;
             }
-            this.drawing = new WorkshopDrawing(this.rallar.rooms, this.session, director, this.signal);
-            this.drawing.read(this.session.snapshot().group.checkpoint);
+            this.drawing = new WorkshopDrawing({
+                rooms: this.rallar.rooms,
+                session: this.session,
+                director,
+                signal: this.signal
+            });
+            const restored = this.drawing.setCheckpoint(this.session.snapshot().group.checkpoint);
+            if (restored.left !== undefined) {
+                throw new Error(DRAWING_CHECKPOINT_MESSAGES[restored.left]);
+            }
             if (this.isHost) {
                 if (!this.drawing.state.attempt) {
-                    await this.drawing.activate(1, this.initialBoard, this.initialSeed);
+                    await this.drawing.activate({ epoch: 1, board: this.initialBoard, seed: this.initialSeed });
                 }
                 if (director !== this.director) {
                     return;
@@ -234,7 +236,7 @@ export class WorkshopConnection {
     }
 
     async openDrawing() {
-        this.input.reset(true);
+        this.input.clearStrokes();
         await this.drawing.refresh();
         this.drawingAttempt = this.drawing.state.attempt;
     }
@@ -253,10 +255,8 @@ export class WorkshopConnection {
     }
 
     async writeDraft(pending) {
-        const result = await this.drafts.applyLocal(
-            rallarCrdtBatch([rallarCrdtSetMapKeyOperation([], 'pending', pending)])
-        );
-        if (result.left) {
+        const written = await this.drafts.writePending(pending);
+        if (written.left !== undefined) {
             throw new Error('The pending stroke exceeds the drawing limit.');
         }
     }
@@ -286,13 +286,13 @@ export class WorkshopConnection {
                 }
             }
         }
-        await this.writeDraft(null);
+        await this.drafts.clearPending();
     }
 
     async nextAttempt(transition) {
         const director = this.director;
-        await this.drawing.activate(transition.epoch, transition.board, transition.seed);
-        if (director !== this.director) {
+        const activated = await this.drawing.activate(transition);
+        if (activated.left !== undefined || director !== this.director) {
             return;
         }
         this.drawingAttempt = transition.epoch;
@@ -457,7 +457,7 @@ export class WorkshopConnection {
                         }
                         this.members.add(sender);
                         if (Number.isSafeInteger(packet.sequence) && packet.sequence > this.drawing.state.sequence) {
-                            await this.drawing.refresh(packet.sequence);
+                            await this.drawing.refresh();
                         }
                         await this.reconcileRoster();
                     }
@@ -514,7 +514,7 @@ export class WorkshopConnection {
                 return;
             }
             if (packet.sequence > this.drawing.state.sequence) {
-                await this.drawing.refresh(packet.sequence);
+                await this.drawing.refresh();
             }
             if (this.connected && this.drawing.state.sequence >= packet.sequence) {
                 this.lastHost = performance.now();
@@ -532,7 +532,7 @@ export class WorkshopConnection {
             this.frameNumber = 0;
         }
         if (packet.sequence > this.drawing.state.sequence) {
-            await this.drawing.refresh(packet.sequence);
+            await this.drawing.refresh();
         }
         if (
             !this.connected || packet.directorEpoch !== this.director?.epoch ||
@@ -577,7 +577,7 @@ export class WorkshopConnection {
                 return;
             }
             if (command.sequence > this.drawing.state.sequence) {
-                await this.drawing.refresh(command.sequence);
+                await this.drawing.refresh();
             }
             if (!this.connected || command.sequence > this.drawing.state.sequence) {
                 return;
@@ -737,7 +737,7 @@ export class WorkshopConnection {
         }
         this.state = { ...this.control, strokes: this.drawing.state.strokes };
         this.notify.state(this.state, changed);
-        const pending = this.drafts?.read().pending;
+        const pending = this.drafts?.readPending();
         if (pending && !this.input.pending && !this.sendingDraft) {
             void this.sendDraft(pending).catch((error) => this.notify.problem(error.message));
         }

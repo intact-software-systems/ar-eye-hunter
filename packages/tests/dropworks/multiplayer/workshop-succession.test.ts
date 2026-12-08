@@ -8,6 +8,7 @@ import {
 } from '@shared/api/group-director.ts';
 import type { GroupRole, GroupSnapshot } from '@shared/api/group-types.ts';
 import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
+import { resolveRoomDirectorSuccessionCommand } from '@shared/api/room-directors/resolve-room-director-succession-command.ts';
 import { observeRoomDirectorPresence } from '@shared/api/room-directors/room-director-succession-presence.ts';
 import {
     decodeRoomDirectorSuccessionCommand,
@@ -17,7 +18,6 @@ import {
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 
 import { workshopDirectorCommand } from '../../../../apps/dropworks/src/multiplayer/workshop-succession.js';
-import { townHostCommand } from '../../../../apps/grumpy-town/src/match/town-host-command.ts';
 import { createGroupSnapshotFixture } from '../../shared-web/authoritative-group-fixtures.ts';
 
 interface Seat {
@@ -34,6 +34,7 @@ const appointedAtMs = 1_000;
 const ownerLeaseEndMs = 15_000;
 // Dropworks configures a 5-second reconnect window before it appoints its owner.
 const reconnectUntilMs = ownerLeaseEndMs + 5_000;
+const workshopPolicy: RoomDirectorSuccession.Policy = { reconnectWindowMs: 5_000, deputyWindowMs: 2_000, deputyPrincipalId: null };
 
 function createRoom(): GroupSnapshot {
     const room = createGroupSnapshotFixture({
@@ -55,22 +56,24 @@ function compareAt(nowMs: number) {
     return (deadlineMs: number) => nowMs >= deadlineMs ? 'at-or-after' as const : 'before' as const;
 }
 
+function readDirectorView(room: GroupSnapshot) {
+    const metadata = room.group.metadata;
+    return { appointment: readRallarGroupDirectorAppointment(metadata) ?? null, succession: readRoomDirectorSuccession(metadata) };
+}
+
 /** The view `rooms.readDirector` gives Dropworks for the same room metadata. */
 function decideInDropworks(room: GroupSnapshot, seat: Seat, nowMs: number) {
-    const metadata = room.group.metadata;
-    const view = {
-        appointment: readRallarGroupDirectorAppointment(metadata) ?? null,
-        succession: readRoomDirectorSuccession(metadata)
-    };
-    return workshopDirectorCommand(view, seat, room.group.ownerPrincipalId, compareAt(nowMs));
+    return workshopDirectorCommand(readDirectorView(room), seat, room.group.ownerPrincipalId, compareAt(nowMs));
 }
 
-function decideInGrumpyTown(room: GroupSnapshot, seat: Seat, nowMs: number) {
-    return townHostCommand(room.group.metadata, seat, compareAt(nowMs));
-}
-
-function judgeOnServer(room: GroupSnapshot, seat: Seat, command: RoomDirectorSuccession.Command, nowMs: number) {
-    return changeRoomDirectorSuccession({ snapshot: room, actor: seat, command, nowEpochMs: nowMs });
+/** The shared decision Grumpy Town sends by, given Dropworks' policy; Dropworks adopts it in Slice 4b. */
+function decideInSharedRule(room: GroupSnapshot, seat: Seat, nowMs: number) {
+    return resolveRoomDirectorSuccessionCommand({
+        ...readDirectorView(room),
+        seat,
+        initialPolicy: workshopPolicy,
+        compareDeadline: compareAt(nowMs)
+    });
 }
 
 /** Sends a chosen command as `rooms.changeDirector` does: decoded first, then judged. */
@@ -78,7 +81,12 @@ function acceptOnServer(room: GroupSnapshot, seat: Seat, command: unknown, nowMs
     if (command === undefined) {
         throw new Error('Expected a director command.');
     }
-    const decision = judgeOnServer(room, seat, decodeRoomDirectorSuccessionCommand(command), nowMs);
+    const decision = changeRoomDirectorSuccession({
+        snapshot: room,
+        actor: seat,
+        command: decodeRoomDirectorSuccessionCommand(command),
+        nowEpochMs: nowMs
+    });
     if ('rejectionCode' in decision) {
         throw new Error(decision.message);
     }
@@ -96,31 +104,19 @@ function createWorkshop(): GroupSnapshot {
     return acceptOnServer(configured, owner, decideInDropworks(configured, owner, appointedAtMs), appointedAtMs);
 }
 
-/** The appointed owner was away past its reconnect window and renews the same session at `nowMs`. */
-function createReturnedDirectorWorkshop(nowMs: number): GroupSnapshot {
-    const workshop = createWorkshop();
-    const renewed = { principalId: owner.principalId, sessionId: owner.sessionId, expiresAtEpochMs: 60_000 };
-    return {
-        ...withMetadata(workshop, observeRoomDirectorPresence(workshop.group.metadata, renewed, nowMs)),
-        activeSessions: workshop.activeSessions.map((session) =>
-            session.sessionId === owner.sessionId ? { ...session, expiresAtEpochMs: renewed.expiresAtEpochMs } : session
-        )
-    };
-}
-
-describe('director succession decisions in Dropworks and Grumpy Town, judged by the server rule', () => {
-    it('opens an empty room under its owner: Dropworks configures its policy first, Grumpy Town appoints at once', () => {
+describe('director succession decisions in Dropworks against the shared succession decision', () => {
+    it('opens an empty room under its owner by configuring its policy first, as the shared decision does', () => {
         const empty = createRoom();
-        expect(decideInDropworks(empty, owner, appointedAtMs)).toEqual({
+        const configure = {
             operation: 'configure',
             expectedDirectorEpoch: 0,
             expectedRevision: 0,
             reconnectWindowMs: 5_000,
             deputyWindowMs: 2_000,
             deputyPrincipalId: null
-        });
-        const appointOwner = { operation: 'appoint', expectedDirectorEpoch: 0, targetPrincipalId: 'owner', targetSessionId: 'owner' };
-        expect(decideInGrumpyTown(empty, owner, appointedAtMs)).toEqual(appointOwner);
+        };
+        expect(decideInDropworks(empty, owner, appointedAtMs)).toEqual(configure);
+        expect(decideInSharedRule(empty, owner, appointedAtMs)).toEqual(configure);
         const workshop = createWorkshop();
         expect(readRallarGroupDirectorAppointment(workshop.group.metadata)).toMatchObject({ principalId: 'owner', epoch: 1 });
         expect(readRoomDirectorSuccession(workshop.group.metadata)).toMatchObject({
@@ -130,74 +126,46 @@ describe('director succession decisions in Dropworks and Grumpy Town, judged by 
         });
     });
 
-    it('leaves an empty room to its organizers, where Dropworks counts only the owner and the server also admits an admin', () => {
+    it('leaves an empty room to its owner, where the shared decision also admits an admin', () => {
         const empty = createRoom();
         expect(decideInDropworks(empty, guest, appointedAtMs)).toBeUndefined();
-        expect(decideInGrumpyTown(empty, guest, appointedAtMs)).toBeUndefined();
-        const guestAppoints = { operation: 'appoint', expectedDirectorEpoch: 0, targetPrincipalId: 'guest', targetSessionId: 'guest' } as const;
-        expect(judgeOnServer(empty, guest, guestAppoints, appointedAtMs)).toHaveProperty('rejectionCode', 'group-mutation-rejected');
-
         // Dropworks never grants the admin role, so this divergence is unreachable in its rooms.
         expect(decideInDropworks(empty, admin, appointedAtMs)).toBeUndefined();
-        const adminAppoints = decideInGrumpyTown(empty, admin, appointedAtMs);
-        expect(adminAppoints).toEqual({ operation: 'appoint', expectedDirectorEpoch: 0, targetPrincipalId: 'admin', targetSessionId: 'admin' });
-        const appointed = acceptOnServer(empty, admin, adminAppoints, appointedAtMs);
-        expect(readRallarGroupDirectorAppointment(appointed.group.metadata)).toMatchObject({ principalId: 'admin', epoch: 1 });
+        expect(decideInSharedRule(empty, admin, appointedAtMs)).toMatchObject({ operation: 'configure', expectedDirectorEpoch: 0 });
     });
 
-    it('holds a lost director seat through its reconnect window, then both apps claim it and the server grants the claim', () => {
+    it('holds a lost director seat through its reconnect window, then claims it as the shared decision does', () => {
         const workshop = createWorkshop();
         for (const nowMs of [ownerLeaseEndMs - 1, reconnectUntilMs - 1]) {
             expect(decideInDropworks(workshop, guest, nowMs)).toBeUndefined();
-            expect(decideInGrumpyTown(workshop, guest, nowMs)).toBeUndefined();
         }
-        const early = { operation: 'claim-player', expectedDirectorEpoch: 1 } as const;
-        expect(judgeOnServer(workshop, guest, early, reconnectUntilMs - 1)).toHaveProperty('rejectionCode', 'group-mutation-rejected');
-
-        const claim = { operation: 'claim-player', expectedDirectorEpoch: 1 };
-        expect(decideInDropworks(workshop, guest, reconnectUntilMs)).toEqual(claim);
-        expect(decideInGrumpyTown(workshop, guest, reconnectUntilMs)).toEqual(claim);
-        const claimed = acceptOnServer(workshop, guest, decideInGrumpyTown(workshop, guest, reconnectUntilMs), reconnectUntilMs);
-        expect(readRallarGroupDirectorAppointment(claimed.group.metadata)).toMatchObject({ principalId: 'guest', epoch: 2 });
-    });
-
-    it('keeps the loss of a director that returns after its reconnect window; Grumpy Town re-claims and the server grants it', () => {
-        const returnedAtMs = reconnectUntilMs + 1_000;
-        const returned = createReturnedDirectorWorkshop(returnedAtMs);
-        expect(readRoomDirectorSuccession(returned.group.metadata)?.loss).toMatchObject({ directorEpoch: 1, reconnectUntilEpochMs: reconnectUntilMs });
-        const reclaim = decideInGrumpyTown(returned, owner, returnedAtMs);
-        expect(reclaim).toEqual({ operation: 'claim-player', expectedDirectorEpoch: 1 });
-        const reclaimed = acceptOnServer(returned, owner, reclaim, returnedAtMs);
-        expect(readRallarGroupDirectorAppointment(reclaimed.group.metadata)).toMatchObject({ principalId: 'owner', sessionId: 'owner', epoch: 2 });
-        expect(readRoomDirectorSuccession(reclaimed.group.metadata)?.loss).toBeNull();
+        expect(decideInDropworks(workshop, guest, reconnectUntilMs)).toEqual({ operation: 'claim-player', expectedDirectorEpoch: 1 });
     });
 
     // B5: Dropworks' director never claims its own seat, so the recorded loss stays until another player claims it.
     it.fails('lets a Dropworks director that returns after its reconnect window re-claim its own seat', () => {
         const returnedAtMs = reconnectUntilMs + 1_000;
-        expect(decideInDropworks(createReturnedDirectorWorkshop(returnedAtMs), owner, returnedAtMs))
-            .toEqual({ operation: 'claim-player', expectedDirectorEpoch: 1 });
+        const workshop = createWorkshop();
+        const renewed = { principalId: owner.principalId, sessionId: owner.sessionId, expiresAtEpochMs: 60_000 };
+        const returned = withMetadata(workshop, observeRoomDirectorPresence(workshop.group.metadata, renewed, returnedAtMs));
+        expect(readRoomDirectorSuccession(returned.group.metadata)?.loss).toMatchObject({ directorEpoch: 1, reconnectUntilEpochMs: reconnectUntilMs });
+        expect(decideInDropworks(returned, owner, returnedAtMs)).toEqual({ operation: 'claim-player', expectedDirectorEpoch: 1 });
     });
 
-    it('counts a lease that ended before the appointment from the appointment in Grumpy Town and the server, from the lease in Dropworks', () => {
+    it('counts a lease that ended before the appointment from the lease, where the shared decision counts from the appointment', () => {
         // The server sets the lease from a session that outlives the operation, so it never records this shape.
         const appointment = createRallarGroupDirectorAppointment({ session: { clientId: 'owner', sessionId: 'owner' }, now: 10_000 });
         const room = withMetadata(
             createRoom(),
             storeRoomDirectorSuccession(mergeRallarGroupDirectorMetadata({}, appointment), {
+                ...workshopPolicy,
                 revision: 1,
-                reconnectWindowMs: 5_000,
-                deputyWindowMs: 2_000,
-                deputyPrincipalId: null,
                 spectatorDirectorEpoch: null,
                 directorLeaseExpiresAtEpochMs: 8_000,
                 loss: null
             })
         );
         expect(decideInDropworks(room, guest, 13_000)).toEqual({ operation: 'claim-player', expectedDirectorEpoch: 1 });
-        expect(decideInGrumpyTown(room, guest, 13_000)).toBeUndefined();
-        expect(judgeOnServer(room, guest, { operation: 'claim-player', expectedDirectorEpoch: 1 }, 13_000))
-            .toHaveProperty('rejectionCode', 'group-mutation-rejected');
-        expect(decideInGrumpyTown(room, guest, 15_000)).toEqual({ operation: 'claim-player', expectedDirectorEpoch: 1 });
+        expect(decideInSharedRule(room, guest, 13_000)).toBeUndefined();
     });
 });

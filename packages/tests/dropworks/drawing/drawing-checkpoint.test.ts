@@ -63,7 +63,7 @@ describe('Dropworks drawing checkpoint', () => {
     });
 
     // B9: a checkpoint written by another build can name a board this build does not know.
-    it.fails('refuses a checkpoint whose board this build does not know', () => {
+    it('refuses a checkpoint whose board this build does not know', () => {
         const checkpoint = toStoredValue(toDrawingCheckpoint({ ...drawing, board: 'postcard2-harbor-0' }));
         expect(decodeDrawingCheckpoint(checkpoint).left).toBe('invalid-checkpoint');
     });

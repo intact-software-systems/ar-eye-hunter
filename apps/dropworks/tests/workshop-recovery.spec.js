@@ -284,6 +284,44 @@ workshopTest('a connected artist resends an unconfirmed stroke after the host le
     }
 });
 
+function readRoomCommandKind(frame) {
+    if (typeof frame !== 'string' || !frame.startsWith('{')) {
+        return undefined;
+    }
+    const envelope = JSON.parse(frame);
+    if (envelope.route?.topicId !== 'room.dropworks') {
+        return undefined;
+    }
+    const packet = JSON.parse(envelope.payload.resource);
+    return packet?.type === 'action' ? packet.command?.kind : undefined;
+}
+
+workshopTest('a guest reload resends the stroke it saved but never delivered', async ({ baseURL, player }) => {
+    const host = await player(baseURL);
+    let withholding = true;
+    const withheld = Promise.withResolvers();
+    const guest = await player(await host.locator('#invite').inputValue(), (page) =>
+        page.routeWebSocket(/.*/, (ws) => {
+            const server = ws.connectToServer();
+            ws.onMessage((frame) => {
+                if (withholding && readRoomCommandKind(frame) === 'contribution') {
+                    withheld.resolve();
+                    return;
+                }
+                server.send(frame);
+            });
+        }));
+    await tapShape(guest);
+    await withheld.promise;
+    await expect(host.locator('#count')).toHaveText('0 shapes');
+    withholding = false;
+    await guest.reload();
+    await guest.locator('#multiplayer').click();
+    for (const page of [host, guest]) {
+        await expect(page.locator('#count')).toHaveText('1 shape', { timeout: 20000 });
+    }
+});
+
 test('the invitation is available only after the host saves the first board', async ({ page }) => {
     await page.goto('/');
     const saving = Promise.withResolvers();
@@ -367,8 +405,8 @@ workshopTest.fail(
     }
 );
 
-// B7: the stored redemption attempt is not bound to its invitation, so the next redemption reuses its request id.
-workshopTest.fail(
+// B7: a redemption is retried only with the invitation it was made for, so another invitation gets a new request id.
+workshopTest(
     'a player refused by a wrong invitation joins with the host invitation',
     async ({ baseURL, browser, player }) => {
         const host = await player(baseURL);
@@ -398,11 +436,12 @@ workshopTest.fail(
     }
 );
 
-// B9: the checkpoint decoder accepts a board this build does not know, and selectChallenge throws on it.
-workshopTest.fail(
+// B9: the checkpoint decoder refuses a board this build does not know.
+workshopTest(
     'a host whose build does not know the stored board is told the checkpoint cannot be restored',
     async ({ baseURL, player }) => {
         const host = await player(baseURL);
+        const stored = Promise.withResolvers();
         // Stands in for a director on another build that saved a board this build's catalog lacks.
         await host.route('**/groups/*/requests/*', async (route) => {
             const request = route.request().postDataJSON();
@@ -410,10 +449,14 @@ workshopTest.fail(
                 return route.continue();
             }
             request.roomCheckpoint.value.board = 'postcard2-harbor-0';
-            await route.continue({ postData: JSON.stringify(request) });
+            const response = await route.fetch({ postData: JSON.stringify(request) });
+            if (response.ok()) {
+                stored.resolve();
+            }
+            await route.fulfill({ response });
         });
         await tapShape(host);
-        await expect(host.locator('#count')).toHaveText('1 shape');
+        await stored.promise;
         await host.unrouteAll({ behavior: 'wait' });
         await host.reload();
         await host.locator('#multiplayer').click();

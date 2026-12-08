@@ -9,6 +9,7 @@ import {
 } from '@shared/encoding/base64url.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
+import { resolveChallenge } from '../challenges/challenge-catalog.ts';
 import { isWorldMotion } from '../challenges/challenge-world.ts';
 import {
     decodeDrawingStroke,
@@ -28,15 +29,23 @@ import type {
     DrawingStroke
 } from './ink.ts';
 
-export interface DrawingCheckpointStroke {
+export interface DrawingCheckpointStroke extends ApiJsonObject {
     readonly strokeId: string;
     readonly owner: string;
     readonly style: BrushStyle;
     readonly coordinates: string;
 }
 
-/** The room checkpoint value: the drawing with each stroke's coordinates packed as base64url bytes. */
-export interface DrawingCheckpoint extends Omit<DrawingState, 'strokes'> {
+/** The room checkpoint value: the drawing as JSON, with each stroke's coordinates packed as base64url bytes. */
+export interface DrawingCheckpoint extends ApiJsonObject {
+    readonly attempt: number;
+    readonly board: string;
+    readonly result: string;
+    readonly motion: ApiJsonObject | null;
+    readonly sequence: number;
+    readonly frozen: boolean;
+    readonly frozenSequence: number;
+    readonly reservations: readonly ApiJsonObject[];
     readonly seed: readonly DrawingCheckpointStroke[];
 }
 
@@ -59,11 +68,15 @@ export function toDrawingCheckpoint(drawing: DrawingState): DrawingCheckpoint {
         attempt: drawing.attempt,
         board: drawing.board,
         result: drawing.result,
-        motion: drawing.motion,
+        motion: drawing.motion === null ? null : { props: drawing.motion.props, ink: drawing.motion.ink },
         sequence: drawing.sequence,
         frozen: drawing.frozen,
         frozenSequence: drawing.frozenSequence,
-        reservations: drawing.reservations,
+        reservations: drawing.reservations.map(({ strokeId, principalId, sessionId }) => ({
+            strokeId,
+            principalId,
+            sessionId
+        })),
         seed: drawing.strokes.map(toCheckpointStroke)
     };
 }
@@ -136,13 +149,18 @@ function decodeCheckpointDrawing(
 ): Either<DrawingCheckpointRejection, DrawingState> {
     const { attempt, board, result, motion, sequence, frozen, frozenSequence, reservations } = value;
     if (
-        !isDrawingCounter(attempt) || typeof board !== 'string' || typeof result !== 'string' ||
+        !isDrawingCounter(attempt) || !isKnownBoard(board) || typeof result !== 'string' ||
         (motion !== null && !isWorldMotion(motion)) || !isDrawingCounter(sequence) || typeof frozen !== 'boolean' ||
         !isDrawingCounter(frozenSequence) || !Array.isArray(reservations) || !reservations.every(isDrawingReservation)
     ) {
         return Either.ofLeft('invalid-checkpoint');
     }
     return Either.ofRight({ attempt, board, result, motion, sequence, frozen, frozenSequence, strokes, reservations });
+}
+
+// A checkpoint carries no build version, so a director on another build can store a board this catalog lacks.
+function isKnownBoard(value: unknown): value is string {
+    return typeof value === 'string' && resolveChallenge(value) !== undefined;
 }
 
 function isDrawingReservation(value: unknown): value is DrawingReservation {

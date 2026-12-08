@@ -423,15 +423,19 @@ function start() {
             if (!isSecureContext) {
                 throw new Error('Open the workshop over HTTPS to play from another device.');
             }
-            const [{ enterWorkshop }, { WorkshopConnection }] = await Promise.all([
-                import('./multiplayer/room-admission.js'),
+            const [{ enterWorkshop, WORKSHOP_ADMISSION_MESSAGES }, { WorkshopConnection }] = await Promise.all([
+                import('./multiplayer/enter-workshop.ts'),
                 import('./multiplayer/workshop-connection.js')
             ]);
             const currentInvitation = new URLSearchParams(location.hash.slice(1));
-            const admission = await enterWorkshop(
-                currentInvitation.has('room') ? currentInvitation : null,
+            const entered = await enterWorkshop(
+                currentInvitation.has('room') ? currentInvitation : undefined,
                 events.signal
             );
+            if (entered.left !== undefined) {
+                throw new Error(WORKSHOP_ADMISSION_MESSAGES[entered.left]);
+            }
+            const admission = entered.right;
             player.pause();
             workshop = new WorkshopConnection(
                 admission,

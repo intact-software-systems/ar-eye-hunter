@@ -75,12 +75,11 @@ describe('Dropworks workshop round votes', () => {
 });
 
 describe('Dropworks workshop round attempts', () => {
-    it('only the host can select a valid new board for the current attempt', () => {
+    it('only the host can select a new board for the current attempt', () => {
         const round = new WorkshopRound('train', 'host');
         const board = 'postcard1-orchard-4';
         const command = { kind: 'board', epoch: 1, board };
         expect(round.computeNextAttempt('guest', toAttemptCommand(command), drawing).left).toBe('not-host');
-        expect(round.computeNextAttempt('host', toAttemptCommand({ ...command, board: 'postcard1-beacon-12' }), drawing).left).toBe('unknown-board');
         expect(round.computeNextAttempt('host', toAttemptCommand({ ...command, epoch: 0 }), drawing).left).toBe('stale-epoch');
         expect(decodeWorkshopAttemptCommand({ ...command, board: 4 }).left).toBe('malformed-command');
         expect(round.computeNextAttempt('host', toAttemptCommand(command), drawing).right).toEqual({ board, epoch: 2, seed: [] });
