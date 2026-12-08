@@ -1,14 +1,16 @@
 import { assertRoomLobbyRegistrationBoundary } from '@shared/api/room-lobbies/room-lobby-registration-boundary.ts';
-import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { readRoomLobbyRegistration } from '@shared/api/room-lobbies/room-lobby-registration.ts';
 import type { RallarConnectionOperations, RallarDeadlineAuthority } from '../../rallar-connection-facade.ts';
 import type { RallarJoinRoomOptions } from '../rallar-room-contracts.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { requireEpoch, requireExactKeys, requireRecord } from '@shared/api/exact-object-decoding.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import { sendApiHttpRequest } from '../../api/send-api-http-request.ts';
 import { toStateGroupHttpPath } from '../../api/state-http-path.ts';
 import { DEFAULT_ROOM_LOBBY_POLICY } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts';
+import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { decodeRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { decodeRoomLobbyAccountView, type RoomLobby, type RoomLobbyAccountView } from '@shared/api/room-lobbies/room-lobby.ts';
@@ -131,28 +133,24 @@ async function writeLobbyCommand({ scope, session, request, signal, requestId }:
         baseUrl: readApiBaseUrl(), method: 'PUT', body, options,
         path: toApiMutationRequestPath(toStateGroupHttpPath(scope, request.roomRef.groupId), requestId)
     });
-    const acknowledged = readLobbyAcknowledgement(result, request.roomLobby);
-    if (!isSameGroupRef(request.roomRef, acknowledged)) throw new TypeError('Lobby acknowledgement belongs to another room');
-    return null;
-}
-
-function readLobbyAcknowledgement(result: ApiJsonValue, change: RoomLobby.Mutation): GroupRef {
-    const ack = requireRecord(result, 'Lobby acknowledgement');
-    if (change.operation === 'wait' || change.operation === 'release') {
-        requireExactKeys(ack, ['roomRef'], 'Private lobby acknowledgement');
-        return decodeExactGroupRef(ack.roomRef, 'Acknowledged lobby');
-    }
-
-    const group = requireRecord(ack.group, 'Acknowledged lobby group');
-    const { applicationId, workspaceId, groupId } = group;
-    const roomRef = decodeExactGroupRef({ applicationId, workspaceId, groupId }, 'Acknowledged lobby');
-    if (change.operation === 'set-registration-boundary') {
-        if (!isApiJsonObject(group.metadata)) throw new TypeError('Missing lobby registration metadata');
-        const definition = readRoomLobbyRegistration(group.metadata);
-        if (!definition?.boundary || definition.boundary.program !== change.program || definition.boundary.phase !== change.phase ||
-            (definition.revision !== change.expectedRevision && definition.revision !== change.expectedRevision + 1)) {
-            throw new TypeError('The room did not acknowledge the requested registration boundary');
+    const change = request.roomLobby;
+    let acknowledged: GroupRef;
+    if (change.operation !== 'release' && change.operation !== 'wait') {
+        validateAuthoritativeGroupSnapshot(result, scope);
+        acknowledged = result.group;
+        if (change.operation === 'set-registration-boundary') {
+            const definition = readRoomLobbyRegistration(result.group.metadata);
+            if (!definition?.boundary || definition.boundary.program !== change.program || definition.boundary.phase !== change.phase ||
+                (definition.revision !== change.expectedRevision && definition.revision !== change.expectedRevision + 1)) {
+                throw new TypeError('The room did not acknowledge the requested registration boundary');
+            }
         }
     }
-    return roomRef;
+    else {
+        const ack = requireRecord(result, 'Private lobby acknowledgement');
+        requireExactKeys(ack, ['roomRef'], 'Private lobby acknowledgement');
+        acknowledged = decodeExactGroupRef(ack.roomRef, 'Acknowledged lobby');
+    }
+    if (!isSameGroupRef(request.roomRef, acknowledged)) throw new TypeError('Lobby acknowledgement belongs to another room');
+    return null;
 }

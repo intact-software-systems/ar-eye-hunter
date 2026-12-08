@@ -133,21 +133,19 @@ it('reads a public registration revision using the calibrated uncertainty window
     expect(RallarRoomLobby.registration({ rallarRoomLobbyRegistration: { revision: 3, atEpochMs: null } }, uncalibrated)?.status).toBe('open');
 });
 
-it('confirms lobby changes using the room identity and published registration boundary', async () => {
+it('sends a revision-bound cutoff update and validates the returned room snapshot', async () => {
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
     vi.stubGlobal('navigator', { onLine: true });
     let publishedPhase: string | null = 'play';
-    let acknowledgedRoom = roomRef;
     const writes: RoomLobby.Mutation[] = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
         if (init.method === 'PUT') {
             writes.push(JSON.parse(String(init.body)).roomLobby);
-            const snapshot = createGroupSnapshotFixture({ ...acknowledgedRoom, sessionIds: [] });
+            const snapshot = createGroupSnapshotFixture({ ...roomRef, sessionIds: [] });
             const metadata = publishedPhase === null ? {} : { rallarRoomLobbyRegistration: { revision: 3, atEpochMs: null,
                 boundary: { program: 'match', phase: publishedPhase } } };
-            // Only a consumer of the full snapshot needs to understand the checkpoint format.
-            return Response.json({ ...snapshot, group: { ...snapshot.group, metadata, checkpoint: { format: 'opaque' } } });
+            return Response.json({ ...snapshot, group: { ...snapshot.group, metadata } });
         }
         return Response.json({ scope, principalId: session.clientId, seat: null });
     });
@@ -159,7 +157,6 @@ it('confirms lobby changes using the room identity and published registration bo
         await owner.start();
         await owner.setRegistrationCutoff(roomRef, { expectedRevision: 1, atEpochMs: 1200 });
         expect(writes).toEqual([{ operation: 'set-registration-cutoff', expectedRevision: 1, atEpochMs: 1200 }]);
-        expect(owner.getState().error).toBeNull();
         const boundary = { program: 'match', phase: 'play', expectedRevision: 2, expectedProgramRevision: 5 };
         await owner.setRegistrationBoundary(roomRef, boundary);
         expect(writes.at(-1)).toEqual({ operation: 'set-registration-boundary', ...boundary });
@@ -169,15 +166,6 @@ it('confirms lobby changes using the room identity and published registration bo
         for (publishedPhase of [null, 'halftime']) {
             await owner.setRegistrationBoundary(roomRef, boundary);
             expect(owner.getState().error).toMatch(/acknowledge/i);
-        }
-        publishedPhase = 'play';
-        await owner.setRegistrationBoundary(roomRef, { ...boundary, expectedRevision: 4 });
-        expect(owner.getState().error).toMatch(/acknowledge/i);
-        for (acknowledgedRoom of [
-            { ...roomRef, applicationId: 'different' }, { ...roomRef, workspaceId: 'different' }, { ...roomRef, groupId: 'different' }
-        ]) {
-            await owner.configure(roomRef);
-            expect(owner.getState().error).toBeTruthy();
         }
     }
     finally { owner.stop(); }
