@@ -7,7 +7,7 @@ import type { ReadableValue } from '../ReadableValue.ts';
 import {
     ObservableValueEventType,
     type ObservableValue,
-    type ObservableValueErrorHandler,
+    type ObservableValueErrorListener,
     type ObservableValueEvent,
     type ObservableValueListener,
     type Unsubscribe
@@ -19,7 +19,7 @@ export type ObservableLoanedValueOptions<T> =
     & LoanedValueOptions<T>
     & Readonly<{
         equals?: ValueEqualityChecker<T>;
-        onObserverError?: ObservableValueErrorHandler<T>;
+        onObserverError?: ObservableValueErrorListener<T>;
     }>;
 
 export class ObservableLoanedValue<T> implements ReadableValue<T>, ObservableValue<T> {

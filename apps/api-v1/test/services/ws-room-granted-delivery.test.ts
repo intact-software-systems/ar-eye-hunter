@@ -52,6 +52,7 @@ import { API_V1_LIVE_WS_NOTICE_CHANNEL, createApiV1LiveWsNoticeTransport } from 
 import { createLocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
 import { filterDurablyLiveWsSessionIds } from '../../src/services/filter-durably-live-ws-session-ids.ts';
 import { filterGrantedWsRecipientSessionIds } from '../../src/services/filter-granted-ws-recipient-session-ids.ts';
+import { filterRoomAudienceWsSessionIds } from '../../src/services/filter-room-audience-ws-session-ids.ts';
 import { createApiV1RoomWsAuthorizer } from '../../src/services/ws-topic-room-authorizer.ts';
 
 const ROOM: GroupRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
@@ -919,7 +920,9 @@ function createRecipientEligibilityFilters(
                 readPublicationAuthority: roomReads.readRecheckRoom,
                 nowEpochMs: Date.now()
             }),
-        socket: (captured) => Promise.resolve(filterOpenSessionIds(captured.candidateSessionIds))
+        socket: (captured) => Promise.resolve(filterOpenSessionIds(captured.candidateSessionIds)),
+        roomAudience: (candidates) =>
+            filterRoomAudienceWsSessionIds({ ...candidates, readPublicationAuthority: roomReads.readRecheckRoom, nowEpochMs: Date.now() })
     };
 }
 

@@ -36,6 +36,19 @@ export type RallarGameAuthorityEnvelope<T> = Readonly<{
     payload: T;
 }>;
 
+export type RallarGameAuthorityEnvelopeHeader = Omit<RallarGameAuthorityEnvelope<never>, 'payload'>;
+
+export type RallarGameAuthorityEnvelopeDecodeIssue =
+    | 'not-an-object'
+    | 'wrong-protocol'
+    | 'unknown-kind'
+    | 'invalid-room-id'
+    | 'invalid-sender-id'
+    | 'invalid-seq'
+    | 'invalid-sent-at'
+    | 'invalid-authority'
+    | 'missing-payload';
+
 export type RallarGameAuthorityEnvelopeCreateInput<T> = Readonly<{
     protocol: string;
     kind: RallarGameAuthorityEnvelopeKind;
@@ -68,28 +81,23 @@ export type RallarGameAuthoritySequenceAcceptConstraints = Readonly<{
     kinds?: readonly RallarGameAuthorityEnvelopeKind[];
 }>;
 
-export type RallarGameAuthoritySequenceAcceptResult = Readonly<
+export type RallarGameAuthoritySequenceAcceptResult<T> = Readonly<
     | {
         accepted: true;
-        envelope: RallarGameAuthorityEnvelope<unknown>;
+        envelope: RallarGameAuthorityEnvelope<T>;
     }
     | {
         accepted: false;
         reason: RallarGameAuthorityEnvelopeRejectReason;
-        envelope: RallarGameAuthorityEnvelope<unknown>;
+        envelope: RallarGameAuthorityEnvelope<T>;
     }
 >;
 
 export type RallarGameAuthoritySequenceTracker = Readonly<{
-    accept(
-        envelope: RallarGameAuthorityEnvelope<unknown>,
+    accept<T>(
+        envelope: RallarGameAuthorityEnvelope<T>,
         constraints?: RallarGameAuthoritySequenceAcceptConstraints
-    ): RallarGameAuthoritySequenceAcceptResult;
-    last(
-        envelope:
-            | RallarGameAuthorityEnvelope<unknown>
-            | Pick<RallarGameAuthorityEnvelope<unknown>, 'roomId' | 'authority' | 'senderId' | 'kind'>
-    ): number | undefined;
+    ): RallarGameAuthoritySequenceAcceptResult<T>;
     reset(): void;
 }>;
 
@@ -109,12 +117,16 @@ export type RallarGameAuthorityTransport =
     | 'server'
     | 'local';
 
-export type RallarGameAuthoritySendResult = Readonly<{
+/**
+ * One send's outcome; `raw` is the carrier's own result for the send (a message handle, a router publication),
+ * absent when no carrier send was attempted (stopped, not ready, skipped, or refused before sending).
+ */
+export type RallarGameAuthoritySendResult<TRaw> = Readonly<{
     status: RallarGameAuthoritySendStatus;
     transport?: RallarGameAuthorityTransport;
     seq?: number;
     reason?: string;
-    raw?: unknown;
+    raw?: TRaw;
 }>;
 
 export type RallarGameAuthorityCommandResult = Readonly<{
@@ -179,10 +191,10 @@ export type RallarGameAuthorityDiagnostics = Readonly<{
     issues: readonly string[];
 }>;
 
-export type RallarGameAuthorityEnvelopeHandler<T> = (
+export type RallarGameAuthorityEnvelopeListener<T> = (
     envelope: RallarGameAuthorityEnvelope<T>
 ) => void | Promise<void>;
 
-export type RallarGameAuthorityStatusHandler = (
+export type RallarGameAuthorityStatusListener = (
     status: RallarGameAuthorityClientStatus
 ) => void | Promise<void>;

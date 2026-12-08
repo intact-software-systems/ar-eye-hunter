@@ -493,7 +493,8 @@ function createTrackedDequeueLane(sql: PSqlSql, runId: string, log: PostgresStat
         capturedRecipientEligibilityFilters: {
             durable: authorityBatch.filter,
             local: async ({ candidateSessionIds }) => candidateSessionIds,
-            socket: async ({ candidateSessionIds }) => candidateSessionIds
+            socket: async ({ candidateSessionIds }) => candidateSessionIds,
+            roomAudience: async ({ candidateSessionIds }) => candidateSessionIds
         }
     });
     void installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
