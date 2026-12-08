@@ -12,15 +12,17 @@ import { EnqueuedType } from '@shared/api/api-config.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
-import type { WsQueueBoxServerClusterPublication } from '@shared/services/ws-queue-box-server/ws-queue-box-server-cluster-publication.ts';
+import { WsQueueBoxServerClusterPublication } from '@shared/services/ws-queue-box-server/ws-queue-box-server-cluster-publication.ts';
 import {
     createDefaultWsQueueBoxServerService,
     type WsQueueBoxServerService
 } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import { WsQueueBoxServerTargetResolution } from '@shared/services/ws-queue-box-server/ws-queue-box-server-target-resolution.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { attachTestWebSocket } from '../websocket/attach-test-web-socket.ts';
 import { TestWebSocket } from '../websocket/test-web-socket.ts';
+import { receiptMessage } from './receipt-tracking-test-fixture.ts';
 
 const SCOPE = { applicationId: 'app', workspaceId: 'workspace' };
 
@@ -71,6 +73,51 @@ describe('WS server cluster publication', () => {
         expect(publication.committedPolicy).toMatchObject({ admittedAudience: ['peer'], recipientScope: SCOPE });
         expect(publication.deferObservation).toBeUndefined();
         expect(localDelivery).toBe(service);
+    });
+
+    it('publishes a receipt row from its send with the deferral and the local delivery its send handed over', async () => {
+        const handed: HandedPublication[] = [];
+        const publication = new WsQueueBoxServerClusterPublication({
+            publisher: async (receiptPublication, localDelivery) => {
+                handed.push({ publication: receiptPublication, localDelivery });
+            },
+            creationNow: () => Temporal.Now.instant(),
+            // The receipt's origin has no session on this instance, so its row goes to the cluster from its own send.
+            targetResolution: new WsQueueBoxServerTargetResolution({
+                socket: new JsonWebSocketServer(),
+                targetResolver: { requiresFrozenAudience: () => false, resolvePeerRecipients: () => [] }
+            }),
+            canonicalScope: 'scope',
+            clock: { nowMs: Date.now },
+            receiptObserver: undefined,
+            serverPeerId: 'server'
+        });
+        const receipt = receiptMessage('complete', ['peer'], { msgId: 'subject', expectedRecipientPeerIds: ['peer'] });
+        const deferObservation = (publish: () => void): void => publish();
+        const localDelivery = {} as WsQueueBoxServerClusterPublication.LocalDelivery;
+
+        const result = await publication.writePreparedMessage(
+            { kind: 'cluster-receipt', message: receipt },
+            {
+                canonicalMessage: receipt,
+                deferReceiptObservation: deferObservation,
+                sentPositions: null,
+                signal: new AbortController().signal,
+                expiresAtMs: receipt.constraints?.expiresAtMs,
+                leaseUntilMs: undefined
+            },
+            localDelivery
+        );
+
+        expect(handed).toHaveLength(1);
+        expect(handed[0]!.publication).toMatchObject({
+            message: receipt,
+            committedPolicy: undefined,
+            deferObservation,
+            judgedDrops: undefined
+        });
+        expect(handed[0]!.localDelivery).toBe(localDelivery);
+        expect(result).toMatchObject({ status: 'not-ready', submissionAttempted: false });
     });
 });
 
