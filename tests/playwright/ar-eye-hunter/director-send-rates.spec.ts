@@ -14,6 +14,7 @@ import {
     type DirectorSendRatesCapture
 } from './compute-director-send-rates.ts';
 import { startPageFrameCapture, type PageFrameCapture } from './director-frame-capture.ts';
+import { prepareDirectorSaturator } from './director-saturator.ts';
 
 const DIRECTOR_TOPIC_ID = 'room.ar-eye-hunter.director';
 const POSE_LANE = 'rtc-game-input:input';
@@ -78,6 +79,12 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
     // A smaller canvas costs a software-rendered browser less per frame, so its pose loop can reach its 20 a second.
     const viewport = toViewport(process.env.RALLAR_DIRECTOR_SEND_RATES_VIEWPORT);
     const readCaptures = players.map((player, index) => startPageFrameCapture(player, index, DIRECTOR_TOPIC_ID));
+    // Opt-in: the director's page writes its own stream on the director's topic at this rate through the window, so
+    // the WS server's send buckets meet a busy stream beside the heartbeat.
+    const saturatorRate = toSaturatorRate(process.env.RALLAR_DIRECTOR_SEND_RATES_SATURATOR);
+    const saturator = saturatorRate === undefined
+        ? undefined
+        : prepareDirectorSaturator(players[0]!, DIRECTOR_TOPIC_ID, saturatorRate);
     const capacity = startCapacitySampling(apiBaseUrl);
     try {
         await enterOneRoom(players, requireBaseUrl(testInfo), viewport);
@@ -86,7 +93,9 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
         const windowStartEpochMs = Math.ceil((Date.now() + 1_000) / 1_000) * 1_000;
         const windowEndEpochMs = windowStartEpochMs + WINDOW_MS;
         await waitUntil(windowStartEpochMs);
+        await saturator?.start();
         const freshness = await sampleFreshness(players.slice(1), windowEndEpochMs);
+        const saturated = await saturator?.stop();
         await waitUntil(windowEndEpochMs + ARRIVAL_GRACE_MS);
         const rtcReadyPeersAtEnd = await Promise.all(players.map(readRtcReadyPeers));
         const captures = await Promise.all(readCaptures.map((read) => read()));
@@ -113,7 +122,8 @@ async function measure(players: readonly Page[], testInfo: TestInfo): Promise<vo
                 windowStart: new Date(windowStartEpochMs).toISOString(),
                 windowEnd: new Date(windowEndEpochMs).toISOString(),
                 rtcReadyPeersAtStart,
-                rtcReadyPeersAtEnd
+                rtcReadyPeersAtEnd,
+                saturator: saturated ?? 'off'
             },
             figures: computeDirectorSendRates(capture),
             captureSummary: toCaptureSummary(captures),
@@ -171,6 +181,17 @@ function readMachineFacts() {
         cpus: cpus().length,
         rendering: process.env.RALLAR_DIRECTOR_SEND_RATES_GPU === '1' ? 'hardware' : 'software'
     };
+}
+
+function toSaturatorRate(value: string | undefined): number | undefined {
+    if (value === undefined || value === '') {
+        return undefined;
+    }
+    const rate = Number(value);
+    if (!Number.isInteger(rate) || rate <= 0) {
+        throw new Error(`RALLAR_DIRECTOR_SEND_RATES_SATURATOR must be a positive whole number of sends a second.`);
+    }
+    return rate;
 }
 
 function toViewport(value: string | undefined): { width: number; height: number; } | undefined {

@@ -3269,7 +3269,11 @@ and added one row to the matrix.
     `packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-socket-ingress.ts`, which #988 also
     changed, and the shared inbound admission's planning. Joined on 2026-12-02: the WS server's
     memory pair has no budget of its own; when enforcement lands, its bound is stated as a product
-    of the enforced per-sender figures and printed then.
+    of the enforced per-sender figures and printed then. Amended on 2026-12-08 by item 38 (section
+    8, "Put by item 38's design"): the sender's send-rate and send-bytes buckets keep their ruled
+    figures and become shared behind a floor per stream (topic and message type), 2 sends a second
+    (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a session's worst case is
+    52 sends and 512 KiB a second. Built by slice A, #NNNN.
 11. **The two receipt rules of R10 (decision 10).** Built in #1027. Of its two stored-row
     questions, ruled on 2026-12-03, the refused class in the receipt row is approved and built in
     #1035; the other is a stated limit (section 8, "R10,
@@ -3700,9 +3704,27 @@ and added one row to the matrix.
     topic, the RTC carrier's limiter by sender and channel, and a bound on the topics a session
     may open, without which a sender multiplies its allowance. It changes the caps' ruled shape
     (item 10), so the design is put to the maintainer before code. #1029 does not wait for it.
-    Unblocked by: nothing; after item 37 by order. Meets:
-    `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity gates (item 10) and
-    `docs/rallar-alm-limits.md`.
+    The design's eight questions were ruled on 2026-12-08, each as recommended (section 8, "Put
+    by item 38's design"): a stream is a topic and its message type, digested, on both carriers; a
+    floor per stream in front of the ruled session buckets, which become shared; floors of 2 sends
+    a second (burst 4) and 16 KiB a second (burst 32 KiB) for at most 16 streams; a stream past
+    the 16th holds no floor and is counted `floorless`, with no new refusal; enforced with the
+    slice.
+    - **Slice A, the WS server's send buckets by stream. Built: #NNNN.** A
+      `KeyedRateLimiter` (`packages/shared/resilience/rate-limiting/keyed-rate-limiter.ts`) holds
+      a send-rate and a send-bytes floor per stream key (`toALSendStreamKey`) in the sender gate's
+      state; a send takes its stream's floors whole, or else the session's buckets, or is refused
+      `sendRate` or `sendBytes` as before. The admin read gains `limits.sender.streamSendRate`,
+      `streamSendBytes`, `streams`, the count `floorless` and `peaks.streams`; `wsCapacityLimits`
+      takes the three figures. No wire change, no new refusal, no stored row. Proof: the sender
+      gate's unit tests, the socket ingress test where a quiet stream's sends are stored while a
+      busy one of the same session is refused, and item 36's measurement with the saturator knob
+      (`RALLAR_DIRECTOR_SEND_RATES_SATURATOR`), run on `main` and on the slice.
+    - **Slice B, the RTC carrier's limiter by channel.** After #1122 merges: the same shape,
+      constants in code (Q5). Meets `initialise-browser-rtc-runtime.ts`.
+      Unblocked by: nothing; after item 37 by order. Meets:
+      `packages/shared/resilience/rate-limiter.ts`, the WS server's capacity gates (item 10) and
+      `docs/rallar-alm-limits.md`.
 39. **Two tabs of one session: the socket and the durable owner on one page. Done: #1070.** Ruled on
     2026-12-05: "Fix for 1.0, design first (Recommended)" and, to the design, "End the replaced tab's
     connect (Recommended)".
@@ -4122,6 +4144,51 @@ migration needed", so `director-player-state` goes, with its producer, receiver 
   "Fable is past your 90 % stop; Opus answers in this session now."; "Fable": "As the brief says,
   accepting that Fable may run out mid-build."; "No subagents": "This session builds it itself,
   test first." Answer: "Opus (Recommended)".
+
+### Put by item 38's design, ruled on 2026-12-08
+
+Asked on 2026-12-08, each alone, in this order, after the design of queue item 38 (limits scoped
+by stream, P13). The record the controller kept states each answer as the design's recommended
+option, not in its words, so this plan gives every option as the design put it and names the one
+chosen.
+
+- **Question 1, what a stream is (the key).** The item said "session and topic" and "sender and
+  channel". Options: (a) topic and message type, one key for both carriers, the browser's channel,
+  which separates the heartbeat with no game change, at the cost that a sender picks both strings
+  and the key is a digest (recommended); (b) topic only, as worded, which leaves AR Eye's and every
+  Rallar Game match's heartbeat in the pose frame's bucket until a game change gives it a topic of
+  its own; (c) topic, type and room, which multiplies a page's floors by its rooms. Answer: (a).
+- **Question 2, how a session's total stays bounded (changes item 10's ruled shape).** Options:
+  (a) a floor per stream in front of the ruled session bucket, whose figures stay and become
+  shared, a worst case of the ruled figure plus streams times the floor, 52 a second at the
+  defaults (recommended); (b) a full bucket per stream with a bound on streams and no session
+  bucket, 320 a second at 16 streams, and a page past the bound refused; (c) a bucket per stream
+  under the ruled session bucket as a ceiling, which protects against one busy stream only.
+  Answer: (a).
+- **Question 3, the default figures.** Options: (a) a floor of 2 a second (burst 4) and 16 KiB a
+  second (burst 32 KiB), 16 streams, a worst case of 52 a second and 512 KiB a second
+  (recommended); (b) 1 a second (burst 2) and 16 KiB a second, 16 streams, a worst case of 36 a
+  second, where a once-a-second snapshot sits on the floor's edge; (c) 2 a second and 16 KiB a
+  second, 32 streams, a worst case of 84 a second and 768 KiB a second; (d) 5 a second (burst 10)
+  and 64 KiB a second, 8 streams, a worst case of 60 a second and 768 KiB a second. Answer: (a).
+- **Question 4, a stream past the bound.** Options: (a) it holds no floor and draws from the
+  session bucket only, counted `floorless`, with no new refusal (recommended); (b) its send is
+  refused with a new limit `streams`, in the refusal union, the counts, OpenAPI and the recipe.
+  Answer: (a).
+- **Question 5, the RTC carrier.** Options: (a) the same shape with constants in code, 20 a
+  second shared and a floor of 2 a second for 16 channels (recommended); (b) leave the RTC
+  limiter as it is and state it; (c) the same shape with figures the application configures.
+  Answer: (a), as slice B.
+- **Question 6, the measurement's saturator.** Options: (a) an opt-in knob in item 36's
+  measurement, on no lane (recommended); (b) the room-send cell's stand-in client only; (c) both.
+  Answer: (a).
+- **Question 7, the order against the open branches.** Options: (a) slice A (WS server) now and
+  slice B (RTC) after #1122 merges (recommended); (b) one pull request for both, after #1122; (c)
+  slice B first. Answer: (a).
+- **Question 8, a counting-only slice first.** The ruled figures were "enforced only after a
+  counting-only slice". Options: (a) no, enforce with the slice, since it only admits more than
+  today (recommended); (b) yes, count first, with a second slice and a counting branch to delete.
+  Answer: (a).
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
