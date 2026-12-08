@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 async function startHttpServer(
     handler: (request: IncomingMessage, response: ServerResponse) => void

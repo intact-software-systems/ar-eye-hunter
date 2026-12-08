@@ -1100,7 +1100,7 @@ export const reviewedDispositions = Object.freeze([
         symbol: undefined
     }),
     Object.freeze({
-        path: 'packages/shared-test/black-box-runner/execution/execute-local-ws-interaction.ts',
+        path: 'packages/shared-test/black-box-runner/execution/run-local-ws-interaction.ts',
         rule: 'boundary.unknown',
         symbol: undefined
     }),

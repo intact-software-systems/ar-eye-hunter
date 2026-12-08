@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import {
     createRallarRtcClientFromRuntime,
     createRallarRtcProviderFromDataChannelFactory,
@@ -8,6 +7,7 @@ import {
     toRallarRtcClientArgs,
     type RallarRtcMessageCodec
 } from '../../../shared-test/black-box-runner/rallar-rtc-provider.ts';
+import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarRtcRuntimeFromDataChannelFactory sends encoded messages and decodes received messages', async () => {
     const listeners: Record<string, Array<(event: any) => void>> = {};

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import { createRallarBrowserRtcProvider } from '../../../shared-test/black-box-runner/rallar-browser-rtc-provider.ts';
+import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarBrowserRtcProvider records page load failure diagnostics', async () => {
     let browserCloseCount = 0;

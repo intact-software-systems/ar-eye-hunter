@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import {
     createRallarWebRtcSignalingOnlyProvider,
     createRallarWebRtcWebSocketSignalingFactory
 } from '../../../shared-test/black-box-runner/rallar-webrtc-runtime.ts';
+import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarWebRtcWebSocketSignalingFactory bridges transport send message and close events', async () => {
     const listeners: Record<string, Array<(event: any) => void>> = {};

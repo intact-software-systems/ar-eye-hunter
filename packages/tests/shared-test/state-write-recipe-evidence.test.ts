@@ -14,7 +14,6 @@ import {
     type AdminPrunePageWork
 } from '@shared-server/rallar-system/admin-operations/prune/admin-prune-page-codec.ts';
 import { deriveApiV1StateWriteEvidence } from '@shared-test/black-box-runner/api-v1-state-write-evidence.ts';
-import { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import { computeBlackBoxRunnerPlanPreflight } from '@shared-test/black-box-runner/preflight/plan-preflight.ts';
 import { computeBlackBoxRunnerEnvRequirements } from '@shared-test/black-box-runner/preflight/preflight-env-variables.ts';
 import {
@@ -22,6 +21,7 @@ import {
     toPreflightJsonArray,
     toPreflightJsonObject
 } from '@shared-test/black-box-runner/preflight/preflight-json-values.ts';
+import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import { validateBlackBoxRunnerScenarioRecipe } from '@shared-test/black-box-runner/schema.ts';
 import type { OutboxRow } from '@shared-test/black-box-runner/state-write-evidence/api-v1-state-write-evidence-contracts.ts';
 import type { PersistedCommandEvidence } from '@shared-test/black-box-runner/state-write-evidence/api-v1-state-write-receipt-evidence.ts';

@@ -16,7 +16,6 @@ import {
     withExpandedPlanCorrelation
 } from './artifacts/scenario-run-artifacts.ts';
 import * as artifactBounds from './artifacts/with-bounded-artifact-report-results.ts';
-import { executeBlackBox } from './execute-black-box.ts';
 import { redactBlackBoxData } from './execution/black-box-redaction.ts';
 import { resolveBlackBoxVariables } from './execution/black-box-run-secrets.ts';
 import { groupInteractionResultsByName, type StoredInteractionResult } from './execution/black-box-scenario-results.ts';
@@ -53,6 +52,7 @@ import {
     normalizePostRunAssertionSource,
     toPostRunAssertionResult
 } from './reports/scenario-post-run-assertions.ts';
+import { executeBlackBox } from './run-black-box.ts';
 import utils from './utils.ts';
 
 interface ScenarioRunSummary {

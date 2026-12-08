@@ -119,10 +119,10 @@ A hosted run has no `server` step: the faults reach managed local processes only
 - [toExecutableInteractions](./recipes/to-executable-interactions.ts#toExecutableInteractions)
   translates recipes. [toRecipeStepAction](./recipes/to-recipe-step-action.ts#toRecipeStepAction)
   defines action precedence for both translation and strict preflight.
-- [executeBlackBox](./execute-black-box.ts#executeBlackBox) owns serial and
+- [executeBlackBox](./run-black-box.ts#executeBlackBox) owns serial and
   bounded parallel execution, result collection, and final cleanup. Each step
   resolves fresh request values; correlation injection preserves the recipe.
-  [executeAssertInteraction](./execution/execute-assert-interaction.ts#executeAssertInteraction)
+  [executeAssertInteraction](./execution/run-assert-interaction.ts#executeAssertInteraction)
   computes comparison evidence before reporting validation failures.
   [computeParallelAggregateFailure](./expectations/parallel-aggregate-expectation.ts#computeParallelAggregateFailure)
   checks parallel aggregate expectations after child results have succeeded.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
 import { createDefaultExecutionDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { createRallarRemoteBrowserRtcProvider } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import { FakeRemoteBrowserControlServer, toJsonResponse } from './fake-remote-browser-control-server.ts';
 
 describe('rallar remote browser RTC provider', () => {

@@ -1,6 +1,6 @@
 import { createDefaultExecutionDependencies } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
-import { executeLocalWsInteraction } from '@shared-test/black-box-runner/execution/execute-local-ws-interaction.ts';
 import { runRemoteWsInteraction } from '@shared-test/black-box-runner/execution/remote-browser-websocket-interaction.ts';
+import { executeLocalWsInteraction } from '@shared-test/black-box-runner/execution/run-local-ws-interaction.ts';
 import {
     waitForWsMessage,
     waitForWsMessageAbsence,

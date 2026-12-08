@@ -7,9 +7,9 @@ import {
     vi
 } from 'vitest';
 
-import { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { toExecutableInteractions } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
+import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupActivationStatus } from '@shared/api/group-lifecycle/activation-status/group-activation-status.ts';
 

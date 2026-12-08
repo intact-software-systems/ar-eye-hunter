@@ -4,9 +4,9 @@ import {
     it,
     vi
 } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
 import { createRallarRemoteBrowserRtcProvider } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
 import { toRtcConnectionName } from '../../shared-test/black-box-runner/rtc/rtc-wait-expectations.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import type {
     ControlEventEnvelope,
     ControlResultEnvelope

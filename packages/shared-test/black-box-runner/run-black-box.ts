@@ -25,14 +25,14 @@ import {
     resolvePlaceholders
 } from './execution/black-box-value-resolution.ts';
 import { computeInteractionCorrelation } from './execution/compute-interaction-correlation.ts';
-import { executeAssertInteraction } from './execution/execute-assert-interaction.ts';
+import { createParallelRendezvous } from './execution/parallel-rendezvous.ts';
+import { isRallarRemoteBrowserRequest } from './execution/remote-browser-execution.ts';
+import { executeAssertInteraction } from './execution/run-assert-interaction.ts';
+import { runRemoteHttpInteraction } from './execution/run-remote-http-interaction.ts';
 import {
     executeWsInteraction,
     rememberWsCloseEvent
-} from './execution/execute-ws-interaction.ts';
-import { createParallelRendezvous } from './execution/parallel-rendezvous.ts';
-import { isRallarRemoteBrowserRequest } from './execution/remote-browser-execution.ts';
-import { runRemoteHttpInteraction } from './execution/run-remote-http-interaction.ts';
+} from './execution/run-ws-interaction.ts';
 import { withPollUntil } from './execution/with-poll-until.ts';
 import { computeParallelAggregateFailure } from './expectations/parallel-aggregate-expectation.ts';
 import { runHttpInteraction } from './http/run-http-interaction.ts';

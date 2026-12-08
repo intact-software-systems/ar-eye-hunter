@@ -1,9 +1,9 @@
-import { executeLocalWsInteraction } from './execute-local-ws-interaction.ts';
 import { rememberWsCloseEvent } from './local-websocket-session.ts';
 import {
     isRemoteWsInteraction,
     runRemoteWsInteraction
 } from './remote-browser-websocket-interaction.ts';
+import { executeLocalWsInteraction } from './run-local-ws-interaction.ts';
 
 export { rememberWsCloseEvent };
 

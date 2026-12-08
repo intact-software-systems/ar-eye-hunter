@@ -4,7 +4,7 @@ import {
     it
 } from 'vitest';
 
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 describe('black-box request values', () => {
     it('resolves a reused recipe from each run without changing its request or response', async () => {

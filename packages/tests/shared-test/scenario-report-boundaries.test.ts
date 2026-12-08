@@ -17,12 +17,12 @@ import {
     selectArtifactEvents,
     withArtifactReport
 } from '../../shared-test/black-box-runner/artifacts/scenario-run-artifacts.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
-import { executeAssertInteraction } from '../../shared-test/black-box-runner/execution/execute-assert-interaction.ts';
+import { executeAssertInteraction } from '../../shared-test/black-box-runner/execution/run-assert-interaction.ts';
 import { validateAssertValueComparators } from '../../shared-test/black-box-runner/expectations/assert-value-comparators.ts';
 import { toExecutableInteractions } from '../../shared-test/black-box-runner/recipes/to-executable-interactions.ts';
 import { computeScenarioMetrics } from '../../shared-test/black-box-runner/reports/scenario-metrics.ts';
 import { toPostRunAssertionResult } from '../../shared-test/black-box-runner/reports/scenario-post-run-assertions.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 const opaque: unknown = JSON.parse('{"toString":0}');
 

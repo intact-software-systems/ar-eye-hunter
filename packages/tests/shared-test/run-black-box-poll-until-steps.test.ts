@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 function assertStepWithPoll(poll: ApiJsonObject | undefined): ApiJsonObject {
     return {

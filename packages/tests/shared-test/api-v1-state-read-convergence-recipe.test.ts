@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { toExecutableInteractions } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
+import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 
 import { readApiV1Recipe } from './api-v1-recipe-test-fixture.ts';
 

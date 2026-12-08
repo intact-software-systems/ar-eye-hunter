@@ -7,12 +7,12 @@ import {
     vi
 } from 'vitest';
 
-import { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import {
     toExecutableInteractions,
     type ExecutableInteraction
 } from '@shared-test/black-box-runner/recipes/to-executable-interactions.ts';
+import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 

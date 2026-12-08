@@ -162,7 +162,7 @@ export const RALLAR_COMPANION_COVERAGE_SURFACES: readonly RallarCompanionCoverag
         testFiles: [
             'packages/tests/shared-test/scenario-black-box-config.test.ts',
             'packages/tests/shared-test/scenario-black-box-rtc-config.test.ts',
-            'packages/tests/shared-test/execute-black-box.test.ts'
+            'packages/tests/shared-test/run-black-box.test.ts'
         ],
         runnerBoundary: 'Runner steps describe observable network calls and expectations only.'
     },

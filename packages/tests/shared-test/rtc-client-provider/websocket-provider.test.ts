@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import { createRallarWebRtcWebSocketSignalingProvider } from '../../../shared-test/black-box-runner/rallar-webrtc-runtime.ts';
+import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarWebRtcWebSocketSignalingProvider reports clear failure when signalingUrl is missing', async () => {
     const provider = createRallarWebRtcWebSocketSignalingProvider({ now: Date.now });

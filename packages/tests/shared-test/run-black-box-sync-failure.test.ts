@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 describe('executeBlackBox synchronous step failures', () => {
     it('records a missing assert placeholder and continues when fail-fast is disabled', async () => {

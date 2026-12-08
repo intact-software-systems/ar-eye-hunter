@@ -7,8 +7,8 @@ import {
     vi
 } from 'vitest';
 
-import type { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import type { BlackBoxFetch } from '@shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import type { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 
 import {
     ALICE,

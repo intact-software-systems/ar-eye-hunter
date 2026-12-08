@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import { createRallarBrowserRtcProvider } from '../../../shared-test/black-box-runner/rallar-browser-rtc-provider.ts';
+import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 interface BrowserRoutingPage {
     readonly exposed: Record<string, (event: any) => void | Promise<void>>;

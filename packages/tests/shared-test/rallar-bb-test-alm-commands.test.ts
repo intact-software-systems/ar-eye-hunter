@@ -5,7 +5,7 @@ import {
 } from 'vitest';
 
 import { BLACK_BOX_RALLAR_DELIVERY_ERROR_MESSAGE_PREFIXES } from '../../shared-test/black-box-runner/browser/rallar-browser-runtime/messaging/black-box-rallar-delivery-error-message-prefixes.ts';
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import { ALM_PAGE_WAIT_RESPONSE_MARGIN_MS } from '../../shared-test/rallar-bb-test/alm/browser-adapter-alm-commands.ts';
 import {
     createRallarBlackBoxRtcClient,

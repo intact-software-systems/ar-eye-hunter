@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import {
     createRallarRtcClientEventDispatcher,
     createRallarRtcClientFromOperations,
@@ -12,6 +11,7 @@ import {
     createRallarWebRtcRuntime,
     createRallarWebRtcSignalingOnlyProvider
 } from '../../../shared-test/black-box-runner/rallar-webrtc-runtime.ts';
+import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 import { createFakeRtcClient } from './fake-rtc-client.ts';
 
 test('createRallarRtcProvider maps request to Rallar client factory args', async () => {

@@ -9,7 +9,6 @@ import {
 
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
 import { resolveBlackBoxVariables } from '../../shared-test/black-box-runner/execution/black-box-run-secrets.ts';
 import {
     createDefaultExecutionDependencies,
@@ -26,6 +25,7 @@ import { computeBlackBoxRunnerEnvRequirements } from '../../shared-test/black-bo
 import type { ScenarioRecipe } from '../../shared-test/black-box-runner/recipes/read-scenario-recipe-includes.ts';
 import { toExecutableInteractions } from '../../shared-test/black-box-runner/recipes/to-executable-interactions.ts';
 import { toRallarRemoteBrowserCommandId } from '../../shared-test/black-box-runner/remote-browser/remote-browser-commands.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import { FakeRemoteBrowserControlServer } from './fake-remote-browser-control-server.ts';
 
 const REMOTE_HTTP_STEP = { provider: 'rallar-remote-browser', path: 'https://api.example.test/widgets', method: 'GET' };

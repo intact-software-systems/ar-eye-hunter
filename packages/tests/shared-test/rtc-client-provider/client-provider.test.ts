@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import { createRallarInMemoryProvider } from '../../../shared-test/black-box-runner/rallar-in-memory-runtime.ts';
 import { createRtcProviderFromClientFactory } from '../../../shared-test/black-box-runner/rtc-provider.ts';
+import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 import { createFakeRtcClient } from './fake-rtc-client.ts';
 
 test('createRtcProviderFromClientFactory preserves failed send result details', async () => {

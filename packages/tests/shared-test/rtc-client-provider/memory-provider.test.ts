@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
-import { executeBlackBox } from '../../../shared-test/black-box-runner/execute-black-box.ts';
 import {
     createRallarInMemoryProvider,
     createRallarInMemoryRuntime
 } from '../../../shared-test/black-box-runner/rallar-in-memory-runtime.ts';
 import { createRallarWebRtcProvider } from '../../../shared-test/black-box-runner/rallar-webrtc-runtime.ts';
+import { executeBlackBox } from '../../../shared-test/black-box-runner/run-black-box.ts';
 
 test('createRallarWebRtcProvider can execute two-peer scenario through in-memory runtime', async () => {
     const provider = createRallarWebRtcProvider({

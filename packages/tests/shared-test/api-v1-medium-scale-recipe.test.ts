@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { executeBlackBox } from '@shared-test/black-box-runner/execute-black-box.ts';
 import type { ScenarioRecipe } from '@shared-test/black-box-runner/recipes/read-scenario-recipe-includes.ts';
+import { executeBlackBox } from '@shared-test/black-box-runner/run-black-box.ts';
 
 import { readApiV1MatrixEntry, readApiV1Recipe, readMediumScaleChurnClientCount } from './api-v1-recipe-test-fixture.ts';
 

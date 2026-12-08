@@ -465,7 +465,7 @@ http://localhost:5176/?mode=control&autoConnect=1&provider=browser-rallar&contro
 Test helpers can convert the same parity recipe to runner interactions:
 
 ```ts
-import { executeBlackBox } from './packages/shared-test/black-box-runner/execute-black-box.ts';
+import { executeBlackBox } from './packages/shared-test/black-box-runner/run-black-box.ts';
 import {
     createRallarBlackBoxProviderParityRecipe,
     toRallarBlackBoxRunnerParityInteractions

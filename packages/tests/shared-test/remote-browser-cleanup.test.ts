@@ -7,11 +7,11 @@ import {
 
 import type { ControlResultEnvelope } from '../../shared-test/rallar-bb-test/control-protocol.ts';
 
-import { executeBlackBox } from '../../shared-test/black-box-runner/execute-black-box.ts';
 import { createDefaultExecutionDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import {
     createRallarRemoteBrowserRtcProvider
 } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
+import { executeBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 class CleanupControlServer {
     readonly results: ControlResultEnvelope[] = [];
