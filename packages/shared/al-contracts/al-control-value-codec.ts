@@ -499,36 +499,33 @@ export type ALDeliveryCarrier = 'rtc' | 'ws';
 /** The one enumeration of `ALDeliveryCarrier` values, for a decoder that must find the matching one. */
 export const AL_DELIVERY_CARRIERS: readonly ALDeliveryCarrier[] = ['rtc', 'ws'];
 
-/** Keyed by every reason, so a new `ALNackReason` fails to compile here until the decoder admits it. */
-const AL_NACK_REASONS: Readonly<Record<ALNackReason, true>> = {
-    duplicate: true,
-    gap: true,
-    'resync-required': true,
-    expired: true,
-    unauthorized: true,
-    'no-route': true,
-    overloaded: true,
-    stale: true,
-    'not-yet-in-sync': true,
-    'membership-fenced': true,
-    'no-leader': true,
-    'held-by-other': true,
-    unsupported: true,
-    'no-publish-grant': true,
-    'not-subscribed': true,
-    'before-entry': true,
-    'identity-conflict': true
+/** Each reason keyed to itself, so a new `ALNackReason` fails to compile here until the decoder admits it. */
+const AL_NACK_REASONS: { readonly [Reason in ALNackReason]: Reason; } = {
+    duplicate: 'duplicate',
+    gap: 'gap',
+    'resync-required': 'resync-required',
+    expired: 'expired',
+    unauthorized: 'unauthorized',
+    'no-route': 'no-route',
+    overloaded: 'overloaded',
+    stale: 'stale',
+    'not-yet-in-sync': 'not-yet-in-sync',
+    'membership-fenced': 'membership-fenced',
+    'no-leader': 'no-leader',
+    'held-by-other': 'held-by-other',
+    unsupported: 'unsupported',
+    'no-publish-grant': 'no-publish-grant',
+    'not-subscribed': 'not-subscribed',
+    'before-entry': 'before-entry',
+    'identity-conflict': 'identity-conflict'
 };
 
 function decodeNackReason(value: unknown): ALNackReason {
-    if (!isALNackReason(value)) {
+    const reason = Object.values(AL_NACK_REASONS).find((candidate) => candidate === value);
+    if (reason === undefined) {
         throw new TypeError('Control NACK reason is invalid');
     }
-    return value;
-}
-
-function isALNackReason(value: unknown): value is ALNackReason {
-    return Object.keys(AL_NACK_REASONS).some((reason) => reason === value);
+    return reason;
 }
 
 function decodeReceiptPhase(value: unknown): ALReceiptPayload['phase'] {
