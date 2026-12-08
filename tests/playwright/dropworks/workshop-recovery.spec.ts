@@ -1,44 +1,36 @@
-import { expect, test } from '@playwright/test';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { expectSharedPoses } from './expect-shared-poses.js';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+import {
+    createHash,
+    randomBytes,
+    randomUUID
+} from 'node:crypto';
 
-const workshopTest = test.extend({
-    player: async ({ browser }, use) => {
-        const contexts = [];
-        try {
-            await use(async (url, setup) => {
-                const context = await browser.newContext({
-                    viewport: { width: 830, height: 700 },
-                    ignoreHTTPSErrors: process.env.DROPWORKS_TEST_SELF_SIGNED === '1'
-                });
-                contexts.push(context);
-                const page = await context.newPage();
-                expect((await page.goto(url)).ok()).toBe(true);
-                if (setup) {
-                    await setup(page);
-                }
-                await page.locator('#multiplayer').click();
-                await expect(page.locator('#room-status')).toContainText('/4 players', { timeout: 25000 });
-                return page;
-            });
-        }
-        finally {
-            await Promise.all(contexts.map((context) => context.close()));
-        }
-    }
-});
+import type { TemporaryRoomAdmission } from '../../../packages/shared/api/room-guests/temporary-room.ts';
+import type { UpdateGroupRequest } from '../../../packages/shared/api/state-types.ts';
+import { readBoundingBox } from './board-browser.ts';
+import { expectSharedPoses } from './expect-shared-poses.ts';
+import { workshopTest } from './workshop-test.ts';
+import {
+    decodeWorkshopFrame,
+    readCheckpointSave,
+    readSavedDrawing
+} from './workshop-wire.ts';
 
-async function tapShape(page, i = 0) {
+async function tapShape(page: Page, index = 0): Promise<void> {
     const canvas = page.locator('#drawing');
-    const board = await canvas.boundingBox();
-    await canvas.click({ position: { x: board.width * (.2 + i * .035), y: board.height * .3 } });
+    const board = await readBoundingBox(canvas);
+    await canvas.click({ position: { x: board.width * (.2 + index * .035), y: board.height * .3 } });
 }
 
 workshopTest(
     'four players compete for the last slot, release it, and keep a departing player’s finished ink',
-    async ({ baseURL, player }) => {
+    async ({ player }) => {
         test.setTimeout(150000);
-        const host = await player(baseURL, async (page) => {
+        const host = await player('/', async (page) => {
             for (let i = 0; i < 15; i++) {
                 await tapShape(page, i);
             }
@@ -54,7 +46,7 @@ workshopTest(
             await expect(page.locator('#count')).toHaveText('15 shapes');
         }
         for (const page of [first, second]) {
-            const board = await page.locator('#drawing').boundingBox();
+            const board = await readBoundingBox(page.locator('#drawing'));
             await page.mouse.move(board.x + board.width * .5, board.y + board.height * .35);
             await page.mouse.down();
         }
@@ -85,21 +77,23 @@ workshopTest(
     }
 );
 
-async function disconnectTransportsWhenOffline(page) {
+async function disconnectTransportsWhenOffline(page: Page): Promise<void> {
     // Chromium keeps existing sockets open during network emulation.
     await page.evaluate(() => {
-        const sockets = new Set();
-        const peers = new Set();
-        window.WebSocket = class extends WebSocket {
-            constructor(...args) {
-                super(...args);
+        const sockets = new Set<WebSocket>();
+        const peers = new Set<RTCPeerConnection>();
+        const NativeWebSocket = window.WebSocket;
+        const NativePeerConnection = window.RTCPeerConnection;
+        window.WebSocket = class extends NativeWebSocket {
+            constructor(url: string | URL, protocols?: string | string[]) {
+                super(url, protocols);
                 sockets.add(this);
                 this.addEventListener('close', () => sockets.delete(this), { once: true });
             }
         };
-        window.RTCPeerConnection = class extends RTCPeerConnection {
-            constructor(...args) {
-                super(...args);
+        window.RTCPeerConnection = class extends NativePeerConnection {
+            constructor(configuration?: RTCConfiguration) {
+                super(configuration);
                 peers.add(this);
             }
         };
@@ -115,7 +109,7 @@ async function disconnectTransportsWhenOffline(page) {
     });
 }
 
-async function electedHost(players) {
+async function electedHost(players: readonly Page[]): Promise<Page> {
     const status = () => Promise.all(players.map((page) => page.locator('#room-status').innerText()));
     await expect.poll(async () => (await status()).filter((value) => value.includes('You host')).length, {
         timeout: 90000
@@ -125,14 +119,14 @@ async function electedHost(players) {
 
 workshopTest(
     'four browsers finish a frozen drop after host loss and the returning owner sees the agreed poses',
-    async ({ baseURL, player }) => {
+    async ({ player }) => {
         test.setTimeout(230000);
-        const host = await player(baseURL, async (page) => {
+        const host = await player('/', async (page) => {
             await disconnectTransportsWhenOffline(page);
             await tapShape(page);
         });
         const invite = await host.locator('#invite').inputValue();
-        const guests = [];
+        const guests: Page[] = [];
         for (let i = 0; i < 3; i++) {
             guests.push(await player(invite));
         }
@@ -170,9 +164,9 @@ workshopTest(
 
 workshopTest(
     'a successor preserves confirmed ink and clears ready votes before drawing resumes',
-    async ({ baseURL, player }) => {
+    async ({ player }) => {
         test.setTimeout(145000);
-        const host = await player(baseURL);
+        const host = await player('/');
         const invite = await host.locator('#invite').inputValue();
         const first = await player(invite);
         const second = await player(invite);
@@ -197,21 +191,21 @@ workshopTest(
 
 workshopTest(
     'host reload recovers a guest finish committed before its notification and accepts it once',
-    async ({ baseURL, player }) => {
-        const host = await player(baseURL);
+    async ({ player }) => {
+        const host = await player('/');
         const guest = await player(await host.locator('#invite').inputValue());
         await expect(guest.locator('#room-status')).toContainText('2/4');
-        const durable = Promise.withResolvers();
-        const release = Promise.withResolvers();
-        const accepted = new Set();
+        const durable = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+        const accepted = new Set<string>();
         await host.route('**/groups/*/requests/*', async (route) => {
-            const save = route.request().postDataJSON()?.roomCheckpoint;
-            if (save?.value.seed.length !== 1) {
+            const drawing = readSavedDrawing(route.request());
+            if (drawing?.strokes.length !== 1) {
                 return route.continue();
             }
             const response = await route.fetch();
             if (response.ok()) {
-                accepted.add(save.value.seed[0].strokeId);
+                accepted.add(drawing.strokes[0].strokeId);
                 durable.resolve();
                 await release.promise;
             }
@@ -247,7 +241,7 @@ test('a player invited before the first host arrives can return to solo and star
         }
     });
     expect(created.status()).toBe(200);
-    const { room } = await created.json();
+    const { room }: TemporaryRoomAdmission = await created.json();
 
     await page.goto('/#' + new URLSearchParams({ room: room.groupId, invite }));
     await page.getByRole('button', { name: 'Join shared workshop' }).click();
@@ -257,16 +251,16 @@ test('a player invited before the first host arrives can return to solo and star
     await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 25000 });
 });
 
-workshopTest('a connected artist resends an unconfirmed stroke after the host leaves', async ({ baseURL, player }) => {
+workshopTest('a connected artist resends an unconfirmed stroke after the host leaves', async ({ player }) => {
     test.setTimeout(120000);
-    const host = await player(baseURL);
+    const host = await player('/');
     const invite = await host.locator('#invite').inputValue();
     const artist = await player(invite);
     const observer = await player(invite);
     await expect(host.locator('#room-status')).toContainText('3/4');
-    const attempted = Promise.withResolvers();
+    const attempted = Promise.withResolvers<void>();
     await host.route('**/groups/*/requests/*', async (route) => {
-        if (route.request().postDataJSON()?.roomCheckpoint?.value.seed.length === 1) {
+        if (readSavedDrawing(route.request())?.strokes.length === 1) {
             attempted.resolve();
             await route.abort();
         }
@@ -284,27 +278,16 @@ workshopTest('a connected artist resends an unconfirmed stroke after the host le
     }
 });
 
-function readRoomCommandKind(frame) {
-    if (typeof frame !== 'string' || !frame.startsWith('{')) {
-        return undefined;
-    }
-    const envelope = JSON.parse(frame);
-    if (envelope.route?.topicId !== 'room.dropworks') {
-        return undefined;
-    }
-    const packet = JSON.parse(envelope.payload.resource);
-    return packet?.type === 'action' ? packet.command?.kind : undefined;
-}
-
-workshopTest('a guest reload resends the stroke it saved but never delivered', async ({ baseURL, player }) => {
-    const host = await player(baseURL);
+workshopTest('a guest reload resends the stroke it saved but never delivered', async ({ player }) => {
+    const host = await player('/');
     let withholding = true;
-    const withheld = Promise.withResolvers();
+    const withheld = Promise.withResolvers<void>();
     const guest = await player(await host.locator('#invite').inputValue(), (page) =>
         page.routeWebSocket(/.*/, (ws) => {
             const server = ws.connectToServer();
             ws.onMessage((frame) => {
-                if (withholding && readRoomCommandKind(frame) === 'contribution') {
+                const packet = decodeWorkshopFrame(frame);
+                if (withholding && packet?.type === 'action' && packet.command.kind === 'contribution') {
                     withheld.resolve();
                     return;
                 }
@@ -324,10 +307,10 @@ workshopTest('a guest reload resends the stroke it saved but never delivered', a
 
 test('the invitation is available only after the host saves the first board', async ({ page }) => {
     await page.goto('/');
-    const saving = Promise.withResolvers();
-    const release = Promise.withResolvers();
+    const saving = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     await page.route('**/groups/*/requests/*', async (route) => {
-        if (route.request().postDataJSON()?.roomCheckpoint) {
+        if (readCheckpointSave(route.request()) !== undefined) {
             saving.resolve();
             await release.promise;
         }
@@ -346,9 +329,9 @@ test('the invitation is available only after the host saves the first board', as
 
 workshopTest(
     'a third player recovers confirmed ink after both its author and the host leave',
-    async ({ baseURL, player }) => {
+    async ({ player }) => {
         test.setTimeout(120000);
-        const host = await player(baseURL);
+        const host = await player('/');
         const invitation = await host.locator('#invite').inputValue();
         const artist = await player(invitation);
         const successor = await player(invitation);
@@ -367,16 +350,16 @@ workshopTest(
 // reservation per principal.
 workshopTest(
     'an artist draws again while its unconfirmed stroke is resent to the successor',
-    async ({ baseURL, player }) => {
+    async ({ player }) => {
         test.setTimeout(90000);
-        const host = await player(baseURL);
+        const host = await player('/');
         const invite = await host.locator('#invite').inputValue();
         const artist = await player(invite);
         const observer = await player(invite);
         await expect(host.locator('#room-status')).toContainText('3/4');
-        const attempted = Promise.withResolvers();
+        const attempted = Promise.withResolvers<void>();
         await host.route('**/groups/*/requests/*', async (route) => {
-            if (route.request().postDataJSON()?.roomCheckpoint?.value.seed.length === 1) {
+            if (readSavedDrawing(route.request())?.strokes.length === 1) {
                 attempted.resolve();
                 await route.abort();
             }
@@ -386,12 +369,12 @@ workshopTest(
         });
         await tapShape(artist);
         await attempted.promise;
-        const resending = Promise.withResolvers();
-        const release = Promise.withResolvers();
+        const resending = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
         for (const page of [artist, observer]) {
             await page.route('**/groups/*/requests/*', async (route) => {
-                const saved = route.request().postDataJSON()?.roomCheckpoint?.value;
-                if (saved?.reservations.length === 1 && saved.seed.length === 0) {
+                const saved = readSavedDrawing(route.request());
+                if (saved?.reservations.length === 1 && saved.strokes.length === 0) {
                     resending.resolve();
                     await release.promise;
                 }
@@ -409,14 +392,13 @@ workshopTest(
 // B7: a redemption is retried only with the invitation it was made for, so another invitation gets a new request id.
 workshopTest(
     'a player refused by a wrong invitation joins with the host invitation',
-    async ({ baseURL, browser, player }) => {
-        const host = await player(baseURL);
+    async ({ browser, player }) => {
+        const host = await player('/');
         const invitation = new URL(await host.locator('#invite').inputValue());
+        const wrongInvitation = new URLSearchParams(invitation.hash.slice(1));
+        wrongInvitation.set('invite', 'ab'.repeat(32));
         const wrong = new URL(invitation);
-        wrong.hash = new URLSearchParams({
-            room: new URLSearchParams(invitation.hash.slice(1)).get('room'),
-            invite: 'ab'.repeat(32)
-        }).toString();
+        wrong.hash = wrongInvitation.toString();
         const context = await browser.newContext();
         try {
             const refused = await context.newPage();
@@ -440,17 +422,21 @@ workshopTest(
 // B9: the checkpoint decoder refuses a board this build does not know.
 workshopTest(
     'a host whose build does not know the stored board is told the checkpoint cannot be restored',
-    async ({ baseURL, player }) => {
-        const host = await player(baseURL);
-        const stored = Promise.withResolvers();
+    async ({ player }) => {
+        const host = await player('/');
+        const stored = Promise.withResolvers<void>();
         // Stands in for a director on another build that saved a board this build's catalog lacks.
         await host.route('**/groups/*/requests/*', async (route) => {
-            const request = route.request().postDataJSON();
-            if (!request?.roomCheckpoint) {
+            const update: UpdateGroupRequest | null = route.request().postDataJSON();
+            const save = update?.roomCheckpoint;
+            if (update === null || save === undefined) {
                 return route.continue();
             }
-            request.roomCheckpoint.value.board = 'postcard2-harbor-0';
-            const response = await route.fetch({ postData: JSON.stringify(request) });
+            const unknownBoard: UpdateGroupRequest = {
+                ...update,
+                roomCheckpoint: { ...save, value: { ...save.value, board: 'postcard2-harbor-0' } }
+            };
+            const response = await route.fetch({ postData: JSON.stringify(unknownBoard) });
             if (response.ok()) {
                 stored.resolve();
             }
@@ -465,24 +451,16 @@ workshopTest(
     }
 );
 
-function readRoomPacketType(frame) {
-    if (typeof frame !== 'string' || !frame.startsWith('{')) {
-        return undefined;
-    }
-    const envelope = JSON.parse(frame);
-    return envelope.route?.topicId === 'room.dropworks' ? JSON.parse(envelope.payload.resource)?.type : undefined;
-}
-
 workshopTest(
     'a guest’s ready vote is confirmed after the host’s state broadcasts are lost',
-    async ({ baseURL, player }) => {
+    async ({ player }) => {
         let losing = false;
         let lost = 0;
-        const host = await player(baseURL, (page) =>
+        const host = await player('/', (page) =>
             page.routeWebSocket(/.*/, (ws) => {
                 const server = ws.connectToServer();
                 ws.onMessage((frame) => {
-                    if (losing && readRoomPacketType(frame) === 'state') {
+                    if (losing && decodeWorkshopFrame(frame)?.type === 'state') {
                         lost++;
                         return;
                     }

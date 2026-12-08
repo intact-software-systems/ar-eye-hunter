@@ -374,16 +374,17 @@ parallel:
 | `postgres-integration` | migrations, Postgres integration, two native Bun tests on PostgreSQL (tournament fanout, query planning), nine API-v1 proofs in this order (topology replay, view push, ordering, room deadlines, seat deadline, room lobbies, room events, group delta, auth logout), Postgres full-stack smoke, presence expiry last |
 | `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                                                                             |
 
-The games (`ar-eye-hunter-v1`, `relic-hunters-v1`, and their Bun servers) validate in
-`games-release-gate.yml`: required for broad ready-PR validation when game/shared changes select
-it, skipped in draft or when the diff is exclusively platform, and never run on the deploy path.
+The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, and `dropworks`)
+validate in `games-release-gate.yml`: required for broad ready-PR validation when game/shared
+changes select it, skipped in draft or when the diff is exclusively platform, and never run on the
+deploy path.
 Its lanes run in parallel:
 
-| Lane             | Runs                                                                |
-| ---------------- | ------------------------------------------------------------------- |
-| `checks-games`   | game app builds and game Bun server checks                          |
-| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1) |
-| `e2e-game-rooms` | the seven game-room browser lanes (AR Eye + Relic)                  |
+| Lane             | Runs                                                                                                                                                             |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks-games`   | game app builds and game Bun server checks                                                                                                                       |
+| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                              |
+| `e2e-game-rooms` | the eight game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments` |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.

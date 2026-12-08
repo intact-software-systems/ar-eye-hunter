@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 
+import { readBoundingBox, readTextContent } from './board-browser.ts';
+
 test('a solo player can draw, drop, reroll and return to a hand-picked board', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Surprise me' }).click();
-    const objective = await page.locator('.heading p').textContent();
-    const title = await page.locator('h1').textContent();
+    const objective = await readTextContent(page.locator('.heading p'));
+    const title = await readTextContent(page.locator('h1'));
     await expect(page.locator('#challenge option:checked')).toHaveText(title);
-    const canvas = await page.locator('#drawing').boundingBox();
+    const canvas = await readBoundingBox(page.locator('#drawing'));
     await page.mouse.move(canvas.x + 80, canvas.y + 60);
     await page.mouse.down();
     await page.mouse.move(canvas.x + 150, canvas.y + 85, { steps: 6 });

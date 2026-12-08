@@ -41,12 +41,12 @@ Brush previews and motion use RTC with WebSocket fallback. The host runs the phy
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Brushes, shape capacity, stroke ownership or undo     | [Drawing rules](../../apps/dropworks/src/drawing/)                                                                                                           |
 | How a player’s edit becomes visible to the room       | [Host-confirmed drawing](../../apps/dropworks/src/multiplayer/workshop-drawing.ts)                                                                           |
-| Which connected player hosts after a disconnect       | [Director succession](../../apps/dropworks/src/multiplayer/workshop-succession.js)                                                                           |
+| Which connected player hosts after a disconnect       | [Director succession](../../apps/dropworks/src/multiplayer/workshop-succession.ts)                                                                           |
 | How a fresh attempt recovers its drawing              | [Stroke encoding](../../apps/dropworks/src/drawing/drawing-checkpoint.ts)                                                                                    |
 | Ready votes, freeze or retry                          | [Round rules](../../apps/dropworks/src/multiplayer/workshop-round.ts)                                                                                        |
 | A generated objective or its scene                    | [Postcard layouts](../../apps/dropworks/src/challenges/postcard-layout.ts) and [challenge catalog](../../apps/dropworks/src/challenges/challenge-catalog.ts) |
 | Phone input, fullscreen layout or simulation stepping | [Board interaction](../../apps/dropworks/src/board/)                                                                                                         |
-| RTC and WebSocket routing for game messages           | [Workshop transport](../../apps/dropworks/src/multiplayer/workshop-transport.js)                                                                             |
+| RTC and WebSocket routing for game messages           | [Workshop transport](../../apps/dropworks/src/multiplayer/workshop-transport.ts)                                                                             |
 | Which applications can offer temporary rooms          | [Operator registration](../../apps/dropworks/config/rallar.json)                                                                                             |
 
 ## Run locally

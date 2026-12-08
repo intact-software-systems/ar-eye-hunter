@@ -1,17 +1,21 @@
 import { expect, test } from '@playwright/test';
 
+import { readBoundingBox } from './board-browser.ts';
+
 test('a wide desktop board can fill the screen and return to the same drawing', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await page.goto('/');
     const canvas = page.locator('#drawing');
-    expect((await canvas.boundingBox()).width).toBeGreaterThan(1500);
+    expect((await readBoundingBox(canvas)).width).toBeGreaterThan(1500);
     await canvas.click({ position: { x: 300, y: 200 } });
     await page.getByRole('button', { name: 'Full screen', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Exit full screen' })).toBeInViewport();
-    await expect.poll(() => canvas.evaluate(el => {
-        const r = el.getBoundingClientRect();
-        return Math.max(Math.abs(r.width - innerWidth), Math.abs(r.height - innerHeight));
-    })).toBeLessThan(2);
+    await expect.poll(() =>
+        canvas.evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            return Math.max(Math.abs(rect.width - innerWidth), Math.abs(rect.height - innerHeight));
+        })
+    ).toBeLessThan(2);
     await page.getByRole('button', { name: 'Tools', exact: true }).click();
     await page.getByRole('button', { name: 'Chalk' }).click();
     await page.getByRole('button', { name: 'Exit full screen' }).click();
@@ -21,18 +25,24 @@ test('a wide desktop board can fill the screen and return to the same drawing', 
 });
 
 test('a portrait touch player can solve the expanded drawbridge with native fullscreen unavailable', async ({ browser, baseURL }) => {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await browser.newPage({
+        baseURL,
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true
+    });
     try {
         await page.addInitScript(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }));
-        await page.goto(baseURL);
+        await page.goto('/');
         await page.getByRole('button', { name: 'Full screen', exact: true }).tap();
-        const rect = await page.locator('#drawing').boundingBox();
+        const rect = await readBoundingBox(page.locator('#drawing'));
         expect(rect.width).toBeCloseTo(390, 0);
         expect(rect.height).toBeCloseTo(390 * 16 / 9, 0);
         const touch = await page.context().newCDPSession(page);
-        for (const [i, [x, y]] of [[2.6, 5.4], [3.3, 5.8], [3.4, 5.35], [2.7, 5.35]].entries()) {
+        // The portrait board is the landscape board turned a quarter: board x runs down the screen.
+        for (const [index, [x, y]] of [[2.6, 5.4], [3.3, 5.8], [3.4, 5.35], [2.7, 5.35]].entries()) {
             await touch.send('Input.dispatchTouchEvent', {
-                type: i ? 'touchMove' : 'touchStart',
+                type: index === 0 ? 'touchStart' : 'touchMove',
                 touchPoints: [{ x: rect.x + y * rect.width / 9, y: rect.y + x * rect.height / 16 }]
             });
         }
@@ -42,22 +52,30 @@ test('a portrait touch player can solve the expanded drawbridge with native full
         await expect(page.locator('#outcome')).toHaveText('The tug made it to the buoy!', { timeout: 28000 });
         await page.keyboard.press('Escape');
         await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible();
-    } finally {
+    }
+    finally {
         await page.close();
     }
 });
 
 test('a phone keeps the expanded board when rotation ends browser fullscreen', async ({ browser, baseURL }) => {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await browser.newPage({
+        baseURL,
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true
+    });
     try {
-        await page.goto(baseURL);
+        await page.goto('/');
         await page.locator('#drawing').tap({ position: { x: 80, y: 50 } });
         await page.getByRole('button', { name: 'Full screen', exact: true }).tap();
-        await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
 
         // A mobile browser can release native fullscreen before the new viewport arrives.
         await page.evaluate(async () => {
-            const changed = new Promise(resolve => document.addEventListener('fullscreenchange', resolve, { once: true }));
+            const changed = new Promise<Event>((resolve) =>
+                document.addEventListener('fullscreenchange', resolve, { once: true })
+            );
             await document.exitFullscreen();
             await changed;
         });
@@ -70,7 +88,8 @@ test('a phone keeps the expanded board when rotation ends browser fullscreen', a
         await exit.tap();
         await expect(page.locator('#count')).toHaveText('1 shape');
         await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible();
-    } finally {
+    }
+    finally {
         await page.close();
     }
 });

@@ -8,8 +8,7 @@ const upstream = 'http://127.0.0.1:' + apiPort;
 const browserBuild = '../../tmp/dropworks-browser-' + frontendPort;
 
 export default defineConfig({
-    testDir: './tests',
-    testMatch: '**/*.spec.js',
+    testDir: '../../tests/playwright/dropworks',
     outputDir: '../../tmp/dropworks-playwright',
     use: {
         baseURL: remote || origin,

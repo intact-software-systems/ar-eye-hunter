@@ -1,28 +1,32 @@
 import { expect, test } from '@playwright/test';
-import { decodeDrawingCheckpoint } from '../src/drawing/drawing-checkpoint.ts';
+
+import type { DrawingStroke } from '../../../apps/dropworks/src/drawing/ink.ts';
+import { readBoundingBox } from './board-browser.ts';
+import { readSavedDrawing } from './workshop-wire.ts';
 
 test('rapid strokes stay visible and survive a pending finish or undo', async ({ page }) => {
     await page.goto('/');
     await page.locator('#multiplayer').click();
     await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 20000 });
     const canvas = page.locator('#drawing');
-    const rect = await canvas.boundingBox();
+    const rect = await readBoundingBox(canvas);
     await page.mouse.move(rect.x + rect.width / 3, rect.y + rect.height / 3);
     await page.mouse.down();
     await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 3);
-    let resume;
-    const held = new Promise((resolve) => {
-        resume = resolve;
-    });
+    const held = Promise.withResolvers<void>();
     await page.route('**/groups/*/requests/*', async (route) => {
-        await held;
+        await held.promise;
         await route.continue();
     });
     const brushAlpha = () =>
-        canvas.evaluate((element) => {
+        canvas.evaluate((element: HTMLCanvasElement) => {
+            const context = element.getContext('2d');
+            if (context === null) {
+                throw new Error('The drawing canvas has no 2D context.');
+            }
             const x = Math.round(element.width * 5 / 12);
             const y = Math.round(element.height / 3);
-            return element.getContext('2d').getImageData(x, y, 1, 1).data[3];
+            return context.getImageData(x, y, 1, 1).data[3];
         });
     try {
         await page.mouse.up();
@@ -36,24 +40,24 @@ test('rapid strokes stay visible and survive a pending finish or undo', async ({
         await expect(canvas).toHaveAttribute('aria-busy', 'true');
     }
     finally {
-        resume();
+        held.resolve();
     }
     await expect(page.locator('#count')).toHaveText('2 shapes', { timeout: 20000 });
     await expect(canvas).toHaveCSS('opacity', '0');
     await expect(page.locator('#drop')).toBeEnabled();
 
     await page.unrouteAll({ behavior: 'wait' });
-    const confirmUndo = Promise.withResolvers();
-    const undoCommitted = Promise.withResolvers();
-    const newStrokeCommitted = Promise.withResolvers();
+    const confirmUndo = Promise.withResolvers<void>();
+    const undoCommitted = Promise.withResolvers<void>();
+    const newStrokeCommitted = Promise.withResolvers<void>();
     await page.route('**/groups/*/requests/*', async (route) => {
         const response = await route.fetch();
-        const checkpoint = route.request().postDataJSON()?.roomCheckpoint;
-        if (checkpoint?.value.seed.length === 1 && !checkpoint.value.reservations.length) {
+        const drawing = readSavedDrawing(route.request());
+        if (drawing?.strokes.length === 1 && drawing.reservations.length === 0) {
             undoCommitted.resolve();
             await confirmUndo.promise;
         }
-        if (checkpoint?.value.seed.length === 2) {
+        if (drawing?.strokes.length === 2) {
             newStrokeCommitted.resolve();
         }
         await route.fulfill({ response });
@@ -76,19 +80,18 @@ test('rapid strokes stay visible and survive a pending finish or undo', async ({
 
 test('sixteen full-length strokes survive initial activation, freeze, retry and reload', async ({ page }) => {
     test.setTimeout(120000);
-    const seeds = new Map();
-    page.on('response', async (response) => {
-        if (response.request().method() !== 'PUT' || !response.ok()) {
-            return;
-        }
-        const checkpoint = response.request().postDataJSON()?.roomCheckpoint;
-        if (checkpoint?.value.sequence === 1) {
-            seeds.set(checkpoint.value.attempt, decodeDrawingCheckpoint(checkpoint.value).right?.strokes);
+    const seeds = new Map<number, readonly DrawingStroke[]>();
+    page.on('response', (response) => {
+        const drawing = response.request().method() === 'PUT' && response.ok()
+            ? readSavedDrawing(response.request())
+            : undefined;
+        if (drawing?.sequence === 1) {
+            seeds.set(drawing.attempt, drawing.strokes);
         }
     });
     await page.goto('/');
     const canvas = page.locator('#drawing');
-    const rect = await canvas.boundingBox();
+    const rect = await readBoundingBox(canvas);
     for (let i = 0; i < 16; i++) {
         const x = rect.x + rect.width * (.635 + i % 4 * .088);
         const y = rect.y + rect.height * (.14 + Math.floor(i / 4) * .12);
@@ -116,7 +119,7 @@ test('sixteen full-length strokes survive initial activation, freeze, retry and 
     await expect(page.locator('#count')).toHaveText('16 shapes');
     await page.locator('#multiplayer').click();
     await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 20000 });
-    await expect.poll(() => seeds.get(1)?.map((s) => s.packed.length)).toEqual(Array(16).fill(288));
+    await expect.poll(() => seeds.get(1)?.map((stroke) => stroke.packed.length)).toEqual(Array(16).fill(288));
     await page.getByRole('button', { name: 'Ready to drop' }).click();
     await expect(page.locator('#phase')).toHaveText(/Under way|Drop finished/);
     await page.getByRole('button', { name: 'Edit & retry' }).click();
