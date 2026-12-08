@@ -14,6 +14,7 @@ import {
 } from '../al-contracts/al-policy.ts';
 import type {
     ALDeliveryAdmissionVerdict,
+    ALDeliveryHopAcceptance,
     ALDeliverySettlementSink
 } from '../alm/delivery/al-delivery-lifecycle.ts';
 import { isALDeliveryAdmissionFallbackVerdict } from '../alm/delivery/resolve-al-delivery-fallback-trigger.ts';
@@ -76,6 +77,11 @@ import type {
 import { computeRtcBackpressure } from './compute-rtc-backpressure.ts';
 import { computeRtcExclusiveRefusal } from './compute-rtc-exclusive-refusal.ts';
 import {
+    computeRtcOriginHopAcceptance,
+    isRtcOriginRouteUnavailable,
+    toRtcPlannedHopAcceptance
+} from './compute-rtc-origin-hop-acceptance.ts';
+import {
     computeRtcOutboundCarrierAvailability,
     isRtcCarrierGapHandedOver,
     isRtcCarrierGapHeld,
@@ -93,7 +99,6 @@ import {
     toRtcUnaddressedDispatchPlan
 } from './dispatch-plan/to-rtc-planned-outbound-dispatch.ts';
 import { isRtcEnqueueBreakerSuccess } from './is-rtc-enqueue-breaker-success.ts';
-import { isRtcOriginRouteUnavailable } from './is-rtc-origin-route-unavailable.ts';
 import {
     OverlayMulticastDispatchPlan,
     OverlayMulticasterContext,
@@ -475,20 +480,18 @@ export class WebRtcOverlayMulticastManager {
             : undefined;
         if (
             availability?.kind === 'available' &&
-            isRtcOriginRouteUnavailable({
-                message: msg,
-                availability,
-                origin: this.#publications.toFreezingOrigin(msg),
-                readyPeerIds: this.connectionService.readyPeerIdsForLane()
-            })
+            isRtcOriginRouteUnavailable(this.readOriginHopAcceptance(msg, availability))
         ) {
             const plan = this.planOutgoingMessage(msg, 'hand-over');
             if (plan.dropReasonCode === 'no-route') {
-                return WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, {
-                    kind: 'unroutable',
-                    reason: 'no-route',
-                    detail: plan.dropReason ?? 'RTC accepted route is unavailable'
-                });
+                return {
+                    ...WebRtcOverlayMulticastManager.toProtectedEnqueueResult(msg, {
+                        kind: 'unroutable',
+                        reason: 'no-route',
+                        detail: plan.dropReason ?? 'RTC accepted route is unavailable'
+                    }),
+                    hopAcceptance: plan.hopAcceptance
+                };
             }
         }
         if (availability?.kind !== 'unavailable') {
@@ -961,26 +964,32 @@ export class WebRtcOverlayMulticastManager {
             this.qosProvider
         );
         const plan = multicaster.createOriginatingPlan(msg, context, qos);
-        if (
-            stage === 'hand-over' && !plan.handlingPlan.dropReason &&
-            isRtcOriginRouteUnavailable({
-                message: msg,
-                availability: this.readCarrierAvailability(msg),
-                origin: this.#publications.toFreezingOrigin(msg),
-                readyPeerIds: this.connectionService.readyPeerIdsForLane()
-            })
-        ) {
-            return toRtcNoRouteDispatchPlan(msg, 'without a ready accepted RTC edge');
+        const acceptance = this.readOriginHopAcceptance(msg, this.readCarrierAvailability(msg));
+        if (stage === 'hand-over' && !plan.handlingPlan.dropReason && isRtcOriginRouteUnavailable(acceptance)) {
+            return { ...toRtcNoRouteDispatchPlan(msg, 'without a ready accepted RTC edge'), hopAcceptance: acceptance };
         }
-        return this.planOutboundDispatch(
-            msg,
-            stage === 'admission' && this.decideBackpressure(msg, plan)
-                ? multicaster.createOriginatingPlan(msg, context, {
-                    ...qos,
-                    live: { ...qos.live, backpressured: true }
-                })
-                : plan
-        );
+        const planned = stage === 'admission' && this.decideBackpressure(msg, plan)
+            ? multicaster.createOriginatingPlan(msg, context, { ...qos, live: { ...qos.live, backpressured: true } })
+            : plan;
+        return {
+            ...this.planOutboundDispatch(msg, planned),
+            hopAcceptance: acceptance === undefined
+                ? undefined
+                : toRtcPlannedHopAcceptance(acceptance, planned.handlingPlan.forwarding.nextHopPeerIds)
+        };
+    }
+
+    /** The owned children of this session's own send, split by whether their lane is open now. */
+    private readOriginHopAcceptance(
+        msg: ALMessage,
+        availability: RtcOutboundCarrierAvailability
+    ): ALDeliveryHopAcceptance | undefined {
+        return computeRtcOriginHopAcceptance({
+            message: msg,
+            availability,
+            origin: this.#publications.toFreezingOrigin(msg),
+            readyPeerIds: this.connectionService.readyPeerIdsForLane()
+        });
     }
 
     /**

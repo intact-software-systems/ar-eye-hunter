@@ -172,6 +172,8 @@ type ALDeliverySettlementStatement =
         requested: ALDurabilityAlgo;
         cause: ALStorageUnavailable['cause'];
     }>
+    /** The next hops an RTC leg's admission planned its copies to, and the owned children it could not: evidence, never an end. */
+    | (Readonly<{ kind: 'hop-acceptance'; msgId: string; carrier: 'rtc'; atMs: number; }> & ALDeliveryHopAcceptance)
     /** The sender's strategy has no carrier left to try after an `unroutable` verdict. */
     | Readonly<{
         kind: 'attempts-exhausted';
@@ -376,6 +378,18 @@ export interface ALDeliveryDurabilityDowngrade {
 }
 
 /** The one hand-over of an admitted message to its fallback carrier; after it the left carrier's receipt facts move nothing. */
+/**
+ * What an RTC leg's fan-out decided per hop at admission, from the plan it committed: lane readiness, not the native
+ * send's result. Under a mesh layout every hop is a recipient; under a relayed one a hop also carries the recipients
+ * behind it.
+ */
+export interface ALDeliveryHopAcceptance {
+    /** The next hops the plan addressed whose lane was open. */
+    readonly acceptedPeerIds: readonly string[];
+    /** The owned children the plan dropped because their lane was not open. */
+    readonly refusedPeerIds: readonly string[];
+}
+
 export interface ALDeliveryCarrierFallback {
     readonly from: ALDeliveryCarrier;
     readonly to: ALDeliveryCarrier;
@@ -403,6 +417,8 @@ export interface ALDeliveryEvidence extends ALDeliveryReceiptEvidence {
     readonly durabilityDowngrade: ALDeliveryDurabilityDowngrade | undefined;
     /** Undefined unless the strategy handed the admitted message to its fallback carrier (D56). */
     readonly carrierFallback: ALDeliveryCarrierFallback | undefined;
+    /** Undefined until an RTC leg's admission states the hops its fan-out planned; a leg refused before it states none. */
+    readonly rtcHopAcceptance: ALDeliveryHopAcceptance | undefined;
     readonly failure: ALDeliveryFailure | undefined;
     /** The detail of the settlement that made the state terminal; undefined before that. */
     readonly reason: string | undefined;
@@ -471,6 +487,7 @@ export function createInitialALDeliveryLifecycle(
             receiptDowngrade: undefined,
             durabilityDowngrade: undefined,
             carrierFallback: undefined,
+            rtcHopAcceptance: undefined,
             failure: undefined,
             reason: undefined
         },

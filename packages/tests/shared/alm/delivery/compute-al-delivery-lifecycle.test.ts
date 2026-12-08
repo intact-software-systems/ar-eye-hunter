@@ -861,6 +861,64 @@ describe('carrier refusal handed to the fallback carrier', () => {
     });
 });
 
+describe('the hop acceptance of an RTC leg', () => {
+    it.each([
+        { name: 'a strict subset', acceptedPeerIds: ['b', 'c'], refusedPeerIds: ['d'] },
+        { name: 'every hop', acceptedPeerIds: ['b', 'c', 'd'], refusedPeerIds: [] },
+        { name: 'no hop', acceptedPeerIds: [], refusedPeerIds: ['b', 'c', 'd'] }
+    ])('records $name as evidence and leaves the state to the admission', ({ acceptedPeerIds, refusedPeerIds }) => {
+        const admitted = computeALDeliveryLifecycle(
+            createLifecycle('none'),
+            toAdmissionSettlement(createLifecycle('none'), { kind: 'admitted', durable: false, queuedAttempts: 2 })
+        );
+        const next = computeALDeliveryLifecycle(admitted, toHopAcceptanceSettlement(acceptedPeerIds, refusedPeerIds));
+
+        expect(next.state).toBe(admitted.state);
+        expect(next.evidence.rtcHopAcceptance).toEqual({ acceptedPeerIds, refusedPeerIds });
+        expect(next.lateSettlementCount).toBe(0);
+    });
+
+    it('is absent until an RTC leg states one', () => {
+        expect(createLifecycle('none').evidence.rtcHopAcceptance).toBeUndefined();
+    });
+
+    it('still lands on a lifecycle whose transport acceptance already ended it', () => {
+        const ended = computeALDeliveryLifecycle(createLifecycle('none'), {
+            kind: 'attempt-settled',
+            msgId: MSG_ID,
+            carrier: 'rtc',
+            atMs: AT_MS,
+            attemptId: 'attempt-1',
+            outcome: 'sent',
+            submissionAttempted: true,
+            detail: undefined,
+            willRetry: false,
+            traceId: 'trace-compute-al-delivery-lifecycle'
+        });
+        const next = computeALDeliveryLifecycle(ended, toHopAcceptanceSettlement(['b'], ['c']));
+
+        expect(ended.state).toBe('transport-accepted');
+        expect(next.state).toBe('transport-accepted');
+        expect(next.evidence.rtcHopAcceptance).toEqual({ acceptedPeerIds: ['b'], refusedPeerIds: ['c'] });
+        expect(next.lateSettlementCount).toBe(1);
+    });
+});
+
+function toHopAcceptanceSettlement(
+    acceptedPeerIds: readonly string[],
+    refusedPeerIds: readonly string[]
+): ALDeliverySettlement {
+    return {
+        kind: 'hop-acceptance',
+        msgId: MSG_ID,
+        carrier: 'rtc',
+        atMs: AT_MS,
+        acceptedPeerIds,
+        refusedPeerIds,
+        traceId: 'trace-compute-al-delivery-lifecycle'
+    };
+}
+
 describe('a durable send admitted without storage', () => {
     it('records the downgrade as evidence and leaves the state to the volatile admission', () => {
         const downgraded = computeALDeliveryLifecycle(createLifecycle('receiver'), {
