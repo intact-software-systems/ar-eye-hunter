@@ -1,0 +1,54 @@
+import {
+    describe,
+    expect,
+    it
+} from 'vitest';
+
+import { BreakfastShift } from '../../../../apps/dropworks/src/challenges/breakfast-shift.ts';
+import type { ChallengeWorld } from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
+import { DrawbridgePhysics } from '../../../../apps/dropworks/src/challenges/drawbridge-physics.ts';
+import { NightTrain } from '../../../../apps/dropworks/src/challenges/night-train.ts';
+import { PotteryShop } from '../../../../apps/dropworks/src/challenges/pottery-shop.ts';
+import type { BoardStroke } from '../../../../apps/dropworks/src/drawing/ink.ts';
+
+type Line = readonly (readonly [x: number, y: number])[];
+
+function play<T extends ChallengeWorld>(World: new(strokes: readonly BoardStroke[]) => T, lines: readonly Line[]): T {
+    const strokes = lines.map((line) => ({ style: 'paint' as const, points: line.map(([x, y]) => ({ x, y })) }));
+    const game = new World(strokes);
+    for (let step = 0; step < 2400 && !game.result; step++) {
+        game.step();
+    }
+    return game;
+}
+
+describe('Dropworks fixed challenges', () => {
+    it('a lowered bridge blocks the tug, a weight on its short arm lets it berth', () => {
+        expect(play(DrawbridgePhysics, []).result).toBe('blocked');
+        expect(play(DrawbridgePhysics, [[[2.6, 5.4], [3.3, 5.8], [3.4, 5.35], [2.7, 5.35]]]).result).toBe('berthed');
+    });
+
+    it('train braking dislodges an unsecured case and a drawn hook holds it on the rack', () => {
+        expect(play(NightTrain, []).result).toBe('fallen');
+        expect(play(NightTrain, [[[9.9, 5.15], [9.88, 6.3], [9.15, 6.35], [9.12, 4.1]]]).result).toBe('secured');
+    });
+
+    it('a cracking impact releases the yolk, which needs a resting place inside the pan', () => {
+        expect(play(BreakfastShift, []).result).toBe('spilled');
+        const game = play(BreakfastShift, [[[3.65, 5], [4.05, 4.87], [7.7, 3.51], [10.3, 2.54]]]);
+        expect(game.result).toBe('served');
+        expect(game.egg.isActive()).toBe(false);
+        expect(game.yolk.getPosition().x).toBeGreaterThan(9.7);
+    });
+
+    it('the open shutter needs a push, and closure requires a safely standing vase', () => {
+        expect(play(PotteryShop, []).result).toBe('unprotected');
+        const close: Line = [[9.2, 6.7], [9.7, 6.9], [9.7, 6.58], [9.2, 6.7]];
+        expect(play(PotteryShop, [close]).result).toBe('sheltered');
+        const collision: Line = [[9.4, 4.2], [10.4, 5.7], [10.4, 6.7], [9.4, 4.2]];
+        const toppled = play(PotteryShop, [close, collision]);
+        expect(toppled.latched).toBe(true);
+        expect(Math.cos(toppled.vase.getAngle())).toBeLessThan(0.97);
+        expect(toppled.result).toBe('unprotected');
+    });
+});

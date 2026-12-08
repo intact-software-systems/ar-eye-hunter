@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 
-import { boardSize } from './drawing-world.js';
 import { buildDrawbridge } from './drawbridge-pieces.js';
+import { boardSize, brushes } from './drawing/ink.ts';
 import { buildWorkshop } from './workshop-scene.js';
-
-import { brushes } from './drawing/ink.js';
 
 export function paintStroke(ctx, points, style, radius) {
     const brush = brushes[style];
@@ -30,7 +28,8 @@ export function paintStroke(ctx, points, style, radius) {
     ctx.strokeStyle = brush.shine;
     if (style === 'chalk') {
         ctx.setLineDash([radius * 0.25, radius * 1.15]);
-    } else if (style === 'pencil') {
+    }
+    else if (style === 'pencil') {
         ctx.setLineDash([radius * 3.2, radius * 0.65]);
     }
     ctx.stroke();
@@ -38,8 +37,8 @@ export function paintStroke(ctx, points, style, radius) {
 }
 
 function makeStroke(stroke) {
-    const xs = stroke.points.map(point => point.x);
-    const ys = stroke.points.map(point => point.y);
+    const xs = stroke.points.map((point) => point.x);
+    const ys = stroke.points.map((point) => point.y);
     const margin = boardSize.strokeRadius * 1.3;
     const left = Math.min(...xs) - margin;
     const top = Math.max(...ys) + margin;
@@ -50,11 +49,21 @@ function makeStroke(stroke) {
     canvas.width = Math.ceil(width * scale);
     canvas.height = Math.ceil(height * scale);
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(canvas.width / width, 0, 0, -canvas.height / height, -left * canvas.width / width, top * canvas.height / height);
+    ctx.setTransform(
+        canvas.width / width,
+        0,
+        0,
+        -canvas.height / height,
+        -left * canvas.width / width,
+        top * canvas.height / height
+    );
     paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
+    const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
+        new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false })
+    );
     const origin = stroke.points[0];
     mesh.position.set(left + width / 2 - origin.x, top - height / 2 - origin.y, 0);
     const group = new THREE.Group();
@@ -64,7 +73,7 @@ function makeStroke(stroke) {
 }
 
 function disposeObjects(group) {
-    group.traverse(object => {
+    group.traverse((object) => {
         object.geometry?.dispose();
         object.material?.map?.dispose();
         object.material?.dispose();
@@ -94,7 +103,7 @@ export class DrawingScene {
         this.preview = preview;
         this.moving = key === 'drawbridge' ? buildDrawbridge(this.pieces) : buildWorkshop(this.pieces, key, preview);
         this.props = [];
-        this.pieces.traverse(object => {
+        this.pieces.traverse((object) => {
             if (object.isMesh) {
                 this.props.push({ mesh: object, painted: object.material.color.clone() });
             }
@@ -117,7 +126,8 @@ export class DrawingScene {
             if (edition === 'blueprint') {
                 mesh.material.color.set('#295776');
                 outline.material.color.set('#c5ece8');
-            } else if (edition === 'print') {
+            }
+            else if (edition === 'print') {
                 const light = painted.r * 0.3 + painted.g * 0.59 + painted.b * 0.11;
                 mesh.material.color.setRGB(light, light * 0.92, light * 0.78);
                 outline.material.color.set('#392f2c');
@@ -163,7 +173,9 @@ export class DrawingScene {
             group.rotation.z = angle;
             group.visible = visible;
         };
-        for (const [name, group] of this.moving) apply(group, motion.props[name]);
+        for (const [name, group] of this.moving) {
+            apply(group, motion.props[name]);
+        }
         this.strokes.forEach((group, index) => apply(group, motion.ink[index]));
         this.renderer.render(this.scene, this.camera);
     }

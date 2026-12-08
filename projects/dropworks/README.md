@@ -2,12 +2,12 @@
 
 Draw anywhere with a mouse, finger, or pen. Release the shapes together and watch how their weight, balance, and contacts affect the board. In solo play, switching challenges saves each drawing until the page reloads. **Edit & retry** restores the original strokes.
 
-| Challenge | Objective |
-|---|---|
-| Raise the Drawbridge | Lift the drawbridge so the tug reaches the buoy. |
-| Night Train | Keep the suitcase on the luggage rack through sudden braking. |
-| Breakfast Shift | Crack the egg and settle its yolk in the pan. |
-| Pottery Shop | Close the top-hinged shutter while keeping the vase upright on the shelf. |
+| Challenge            | Objective                                                                 |
+| -------------------- | ------------------------------------------------------------------------- |
+| Raise the Drawbridge | Lift the drawbridge so the tug reaches the buoy.                          |
+| Night Train          | Keep the suitcase on the luggage rack through sudden braking.             |
+| Breakfast Shift      | Crack the egg and settle its yolk in the pan.                             |
+| Pottery Shop         | Close the top-hinged shutter while keeping the vase upright on the shelf. |
 
 Paint, Pencil, and Chalk can coexist in one drawing. Each player can choose Painted wood, Blueprint, or Newsprint scenery. Rounded wire segments preserve holes and open hooks. Longer strokes carry more mass.
 
@@ -37,17 +37,17 @@ Brush previews and motion use RTC with WebSocket fallback. The host runs the phy
 
 ### Where to change a rule
 
-| If you want to change | Start here |
-|---|---|
-| Brushes, shape capacity, stroke ownership or undo | [Drawing rules](../../apps/dropworks/src/drawing/) |
-| How a player’s edit becomes visible to the room | [Host-confirmed drawing](../../apps/dropworks/src/multiplayer/workshop-drawing.js) |
-| Which connected player hosts after a disconnect | [Director succession](../../apps/dropworks/src/multiplayer/workshop-succession.js) |
-| How a fresh attempt recovers its drawing | [Stroke encoding](../../apps/dropworks/src/multiplayer/workshop-checkpoint.js) |
-| Ready votes, freeze or retry | [Round rules](../../apps/dropworks/src/multiplayer/workshop-round.js) |
-| A generated objective or its scene | [Browser director](../../apps/dropworks/src/game-director.js) and [challenge catalog](../../apps/dropworks/src/challenges.js) |
-| Phone input, fullscreen layout or simulation stepping | [Board interaction](../../apps/dropworks/src/board/) |
-| RTC and WebSocket routing for game messages | [Workshop transport](../../apps/dropworks/src/multiplayer/workshop-transport.js) |
-| Which applications can offer temporary rooms | [Operator registration](../../apps/dropworks/config/rallar.json) |
+| If you want to change                                 | Start here                                                                                                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Brushes, shape capacity, stroke ownership or undo     | [Drawing rules](../../apps/dropworks/src/drawing/)                                                                                                           |
+| How a player’s edit becomes visible to the room       | [Host-confirmed drawing](../../apps/dropworks/src/multiplayer/workshop-drawing.js)                                                                           |
+| Which connected player hosts after a disconnect       | [Director succession](../../apps/dropworks/src/multiplayer/workshop-succession.js)                                                                           |
+| How a fresh attempt recovers its drawing              | [Stroke encoding](../../apps/dropworks/src/drawing/drawing-checkpoint.ts)                                                                                    |
+| Ready votes, freeze or retry                          | [Round rules](../../apps/dropworks/src/multiplayer/workshop-round.ts)                                                                                        |
+| A generated objective or its scene                    | [Postcard layouts](../../apps/dropworks/src/challenges/postcard-layout.ts) and [challenge catalog](../../apps/dropworks/src/challenges/challenge-catalog.ts) |
+| Phone input, fullscreen layout or simulation stepping | [Board interaction](../../apps/dropworks/src/board/)                                                                                                         |
+| RTC and WebSocket routing for game messages           | [Workshop transport](../../apps/dropworks/src/multiplayer/workshop-transport.js)                                                                             |
+| Which applications can offer temporary rooms          | [Operator registration](../../apps/dropworks/config/rallar.json)                                                                                             |
 
 ## Run locally
 

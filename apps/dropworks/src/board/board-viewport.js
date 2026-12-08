@@ -1,4 +1,4 @@
-import { boardSize } from '../drawing-world.js';
+import { boardSize } from '../drawing/ink.ts';
 
 export function connectBoardViewport(playArea, canvas, listen) {
     const fullScreen = document.querySelector('#full-screen');
@@ -14,13 +14,17 @@ export function connectBoardViewport(playArea, canvas, listen) {
         showTools.hidden = !expanded;
         showTools.setAttribute('aria-expanded', 'false');
         for (const sibling of playArea.parentElement.children) {
-            if (sibling !== playArea) sibling.inert = expanded;
+            if (sibling !== playArea) {
+                sibling.inert = expanded;
+            }
         }
     }
 
     function exitExpanded() {
         setExpanded(false);
-        if (document.fullscreenElement === playArea) void document.exitFullscreen().catch(() => {});
+        if (document.fullscreenElement === playArea) {
+            void document.exitFullscreen().catch(() => {});
+        }
         fullScreen.focus({ preventScroll: true });
     }
 
@@ -37,7 +41,8 @@ export function connectBoardViewport(playArea, canvas, listen) {
                 if (!playArea.classList.contains('expanded') && document.fullscreenElement === playArea) {
                     await document.exitFullscreen();
                 }
-            } catch {
+            }
+            catch {
                 // Keep the expanded in-page board.
             }
         }
@@ -45,10 +50,14 @@ export function connectBoardViewport(playArea, canvas, listen) {
     document.addEventListener('fullscreenchange', () => {
         // On phones rotation can release native fullscreen before the viewport resizes.
         // Keep the in-page board expanded until the player exits it.
-        if (!touchFirst && !document.fullscreenElement && playArea.classList.contains('expanded')) exitExpanded();
+        if (!touchFirst && !document.fullscreenElement && playArea.classList.contains('expanded')) {
+            exitExpanded();
+        }
     }, listen);
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && playArea.classList.contains('expanded')) exitExpanded();
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && playArea.classList.contains('expanded')) {
+            exitExpanded();
+        }
     }, listen);
     showTools.addEventListener('click', () => {
         const open = playArea.classList.toggle('tools-open');
@@ -67,7 +76,9 @@ export function connectBoardViewport(playArea, canvas, listen) {
             };
         },
         close() {
-            if (playArea.classList.contains('expanded')) exitExpanded();
+            if (playArea.classList.contains('expanded')) {
+                exitExpanded();
+            }
         }
     };
 }

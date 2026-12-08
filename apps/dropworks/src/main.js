@@ -1,13 +1,12 @@
-import { surpriseBoard } from './game-director.js';
-import { challenges, resolveChallenge } from './challenges.js';
-import { DrawingScene } from './drawing-scene.js';
-import { MAX_SHAPES } from './drawing/ink.js';
 import { connectBoardViewport } from './board/board-viewport.js';
-import { connectDropButton } from './board/drop-button.js';
 import { DrawingInput } from './board/drawing-input.js';
+import { connectDropButton } from './board/drop-button.js';
 import { DropSimulation } from './board/drop-simulation.js';
-
-import { captureMotion, packStroke, unpackStroke } from './multiplayer/workshop-round.js';
+import { challenges, resolveChallenge } from './challenges/challenge-catalog.ts';
+import { toWorldMotion } from './challenges/challenge-world.ts';
+import { computeSurpriseBoard } from './challenges/postcard-layout.ts';
+import { DrawingScene } from './drawing-scene.js';
+import { MAX_SHAPES, toBoardStroke, toDrawingInk } from './drawing/ink.ts';
 
 const board = document.querySelector('#board');
 const canvas = document.querySelector('#drawing');
@@ -32,7 +31,8 @@ function start() {
     let scene;
     try {
         scene = new DrawingScene(document.querySelector('#scene'));
-    } catch {
+    }
+    catch {
         status.textContent = 'This device could not start WebGL. Enable hardware acceleration or try another browser.';
         return;
     }
@@ -50,20 +50,26 @@ function start() {
     const leaveRoom = document.querySelector('#leave-room');
     const invite = document.querySelector('#invite');
     const invitation = new URLSearchParams(location.hash.slice(1));
-    if (invitation.has('room')) startRoom.textContent = 'Join shared workshop';
+    if (invitation.has('room')) {
+        startRoom.textContent = 'Join shared workshop';
+    }
     const localOnly = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
     if (localOnly && import.meta.env.VITE_DROPWORKS_WIFI_ORIGIN) {
         const wifi = document.querySelector('#wifi-workshop');
         wifi.href = import.meta.env.VITE_DROPWORKS_WIFI_ORIGIN;
         wifi.hidden = false;
-        if (!invitation.has('room')) roomStatus.textContent = 'Playing with other devices? Start the room on Wi-Fi.';
+        if (!invitation.has('room')) {
+            roomStatus.textContent = 'Playing with other devices? Start the room on Wi-Fi.';
+        }
     }
 
     const viewport = connectBoardViewport(document.querySelector('#play-area'), canvas, listen);
     const input = new DrawingInput(canvas, viewport, {
         canDraw,
         begin() {
-            if (!canDraw() || lost) return false;
+            if (!canDraw() || lost) {
+                return false;
+            }
             const undoing = workshop?.input.pending?.kind === 'undo';
             if (strokes.length + input.pending.size - (undoing ? 1 : 0) >= MAX_SHAPES) {
                 status.textContent = 'Board full. Drop the shapes or undo one.';
@@ -74,20 +80,28 @@ function start() {
         },
         changed: () => refresh(false),
         preview(points, style) {
-            workshop?.send({ type: 'preview', epoch: onlineEpoch, stroke: packStroke(points, style) });
+            workshop?.send({ type: 'preview', epoch: onlineEpoch, stroke: toDrawingInk({ points, style }) });
         },
         finish(stroke, reservation) {
             if (workshop) {
                 if (stroke) {
                     status.textContent = drawingStatus();
-                    void workshop.input.endStroke(packStroke(stroke.points, stroke.style), reservation).finally(() => {
-                        if (!input.pending.delete(reservation.strokeId)) return;
+                    void workshop.input.endStroke(toDrawingInk(stroke), reservation).finally(() => {
+                        if (!input.pending.delete(reservation.strokeId)) {
+                            return;
+                        }
                         input.paint();
-                        if (!waiting && workshop.state) applyRound(workshop.state, true);
+                        if (!waiting && workshop.state) {
+                            applyRound(workshop.state, true);
+                        }
                     });
-                } else void workshop.input.endStroke(null, reservation);
+                }
+                else {
+                    void workshop.input.endStroke(null, reservation);
+                }
                 workshop.send({ type: 'preview', epoch: onlineEpoch, stroke: null });
-            } else if (stroke) {
+            }
+            else if (stroke) {
                 strokes.push(stroke);
                 status.textContent = 'Add another stroke, or drop them all together.';
             }
@@ -98,10 +112,12 @@ function start() {
         scene.draw(world);
         if (workshop && (now - lastSent >= 85 || world.result)) {
             lastSent = now;
-            workshop.advance(captureMotion(world), world.result);
+            workshop.advance(toWorldMotion(world), world.result);
         }
-    }, result => {
-        if (workshop) return;
+    }, (result) => {
+        if (workshop) {
+            return;
+        }
         phase.textContent = 'Drop finished';
         outcome.hidden = false;
         outcome.textContent = challenge.results[result];
@@ -109,12 +125,18 @@ function start() {
     });
 
     function renderBoard() {
-        if (remoteMotion) scene.drawMotion(remoteMotion);
-        else scene.draw(player.world);
+        if (remoteMotion) {
+            scene.drawMotion(remoteMotion);
+        }
+        else {
+            scene.draw(player.world);
+        }
     }
 
     function canDraw() {
-        if (!workshop) return !player.world;
+        if (!workshop) {
+            return !player.world;
+        }
         const state = workshop.state;
         const action = workshop.input.pending?.kind;
         return !waiting && (!action || action === 'stroke' || action === 'undo') && state?.mode === 'drawing' &&
@@ -122,7 +144,9 @@ function start() {
     }
 
     function refresh(updateInk = true) {
-        if (updateInk) scene.setStrokes(strokes);
+        if (updateInk) {
+            scene.setStrokes(strokes);
+        }
         renderBoard();
         drop.disabled = !player.world && (!strokes.length || input.pointer !== null);
         undo.disabled = !!player.world || input.pointer !== null || !strokes.length;
@@ -130,9 +154,13 @@ function start() {
             const state = workshop.state;
             const editing = state?.mode === 'drawing';
             const ready = state?.ready.includes(workshop.own);
-            drop.textContent = editing ? (ready ? 'Keep drawing' : 'Ready to drop') : (workshop.isHost ? 'Edit & retry' : 'Waiting for host');
-            drop.disabled = waiting || !state?.players.includes(workshop.own) || !!workshop.input.pending || input.pointer !== null || (editing ? !ready && !strokes.length : !workshop.isHost);
-            undo.disabled = !canDraw() || !!workshop.input.pending || input.pointer !== null || !state?.strokes.some(stroke => stroke.owner === workshop.principalId);
+            drop.textContent = editing
+                ? (ready ? 'Keep drawing' : 'Ready to drop')
+                : (workshop.isHost ? 'Edit & retry' : 'Waiting for host');
+            drop.disabled = waiting || !state?.players.includes(workshop.own) || !!workshop.input.pending ||
+                input.pointer !== null || (editing ? !ready && !strokes.length : !workshop.isHost);
+            undo.disabled = !canDraw() || !!workshop.input.pending || input.pointer !== null ||
+                !state?.strokes.some((stroke) => stroke.owner === workshop.principalId);
         }
         canvas.setAttribute('aria-busy', String(!!workshop?.input.pending));
         canvas.setAttribute('aria-disabled', String(!canDraw()));
@@ -154,12 +182,17 @@ function start() {
     }
 
     async function changeWorkshopAttempt(kind, fields) {
-        if (workshop.input.pending || !workshop.connected) return;
+        if (workshop.input.pending || !workshop.connected) {
+            return;
+        }
         const running = player.world;
-        if (running) player.pause();
+        if (running) {
+            player.pause();
+        }
         try {
             await workshop.act(kind, fields);
-        } finally {
+        }
+        finally {
             if (running && player.world === running && !running.result) {
                 player.resume();
             }
@@ -168,8 +201,12 @@ function start() {
 
     function toggleDrop() {
         if (workshop) {
-            if (workshop.state?.mode === 'drawing') void workshop.act('ready');
-            else void changeWorkshopAttempt('edit');
+            if (workshop.state?.mode === 'drawing') {
+                void workshop.act('ready');
+            }
+            else {
+                void changeWorkshopAttempt('edit');
+            }
             return;
         }
         player.pause();
@@ -179,7 +216,8 @@ function start() {
             drop.textContent = 'Drop shapes ↓';
             outcome.hidden = true;
             status.textContent = 'Your drawings are back. Add a stroke, undo, or drop again.';
-        } else {
+        }
+        else {
             player.start(new challenge.World(strokes, challenge.layout));
             phase.textContent = 'Under way';
             drop.textContent = 'Edit & retry';
@@ -209,7 +247,7 @@ function start() {
         renderBoard();
     }, listen);
     const element = scene.renderer.domElement;
-    element.addEventListener('webglcontextlost', event => {
+    element.addEventListener('webglcontextlost', (event) => {
         event.preventDefault();
         lost = true;
         player.pause();
@@ -232,7 +270,9 @@ function start() {
                 option.dataset.postcard = '';
                 challengeSelect.append(option);
             }
-            if (option.value !== key) drafts.delete(option.value);
+            if (option.value !== key) {
+                drafts.delete(option.value);
+            }
             option.value = key;
             option.textContent = challenge.title;
         }
@@ -264,23 +304,37 @@ function start() {
     surprise.addEventListener('click', () => {
         const entropy = crypto.getRandomValues(new Uint32Array(1))[0];
         const result = workshop ? workshop.state?.result : player.world?.result;
-        const board = surpriseBoard(challengeSelect.value, entropy, result);
-        if (workshop) void changeWorkshopAttempt('board', { board });
+        const board = computeSurpriseBoard(challengeSelect.value, entropy, result);
+        if (workshop) {
+            void changeWorkshopAttempt('board', { board });
+        }
         else {
             drafts.delete(board);
             selectChallenge(board);
         }
     }, listen);
     challengeSelect.addEventListener('change', () => {
-        if (workshop) void changeWorkshopAttempt('board', { board: challengeSelect.value });
-        else selectChallenge();
+        if (workshop) {
+            void changeWorkshopAttempt('board', { board: challengeSelect.value });
+        }
+        else {
+            selectChallenge();
+        }
     }, listen);
     selectChallenge();
     function drawingStatus() {
-        if (drawingProblem) return drawingProblem;
-        if (input.pending.size > 1) return 'Confirming ' + input.pending.size + ' shapes…';
-        if (input.pending.size) return 'Confirming your shape…';
-        if (workshop.input.pending?.kind === 'undo') return 'Confirming undo…';
+        if (drawingProblem) {
+            return drawingProblem;
+        }
+        if (input.pending.size > 1) {
+            return 'Confirming ' + input.pending.size + ' shapes…';
+        }
+        if (input.pending.size) {
+            return 'Confirming your shape…';
+        }
+        if (workshop.input.pending?.kind === 'undo') {
+            return 'Confirming undo…';
+        }
         return 'Draw anywhere. The shapes drop when everyone is ready.';
     }
 
@@ -290,9 +344,14 @@ function start() {
         surprise.title = workshop.isHost ? '' : 'The host chooses the next challenge.';
         const recovered = waiting;
         waiting = false;
-        roomStatus.textContent = state.players.length + '/4 players · ' + state.ready.length + ' ready' + (workshop.isHost ? ' · You host' : '') + (localOnly ? ' · This computer only' : '');
-        if (workshop.isHost && workshop.incompatiblePeers.size) roomStatus.textContent += ' · Ask the player with an older version to reload.';
-        if (!changed && !recovered) return;
+        roomStatus.textContent = state.players.length + '/4 players · ' + state.ready.length + ' ready' +
+            (workshop.isHost ? ' · You host' : '') + (localOnly ? ' · This computer only' : '');
+        if (workshop.isHost && workshop.incompatiblePeers.size) {
+            roomStatus.textContent += ' · Ask the player with an older version to reload.';
+        }
+        if (!changed && !recovered) {
+            return;
+        }
         if (onlineEpoch !== state.epoch || onlineMode !== state.mode) {
             input.reset();
             remoteMotion = null;
@@ -303,12 +362,16 @@ function start() {
             }
         }
         if (input.pending.size) {
-            for (const stroke of state.strokes) input.pending.delete(stroke.strokeId);
+            for (const stroke of state.strokes) {
+                input.pending.delete(stroke.strokeId);
+            }
             input.paint();
         }
         const signature = JSON.stringify(state.strokes);
         const changedInk = signature !== inkSignature;
-        if (changedInk) strokes = state.strokes.map(unpackStroke);
+        if (changedInk) {
+            strokes = state.strokes.map((stroke) => toBoardStroke(stroke));
+        }
         inkSignature = signature;
         if (state.mode === 'running' && workshop.isHost && (!player.world || (recovered && player.world.result))) {
             lastSent = 0;
@@ -320,10 +383,15 @@ function start() {
         outcome.hidden = state.mode !== 'finished';
         if (state.mode === 'finished') {
             outcome.textContent = challenge.results[state.result];
-            if (workshop.isHost) remoteMotion = workshop.motion;
+            if (workshop.isHost) {
+                remoteMotion = workshop.motion;
+            }
         }
-        status.textContent = state.mode === 'drawing' ? drawingStatus()
-            : state.mode === 'running' ? 'The host is running the shared drop.' : 'The host can reopen the board to try again.';
+        status.textContent = state.mode === 'drawing'
+            ? drawingStatus()
+            : state.mode === 'running'
+            ? 'The host is running the shared drop.'
+            : 'The host can reopen the board to try again.';
         refresh(changedInk);
     }
 
@@ -331,63 +399,81 @@ function start() {
         startRoom.disabled = true;
         roomStatus.textContent = 'Connecting to Rallar…';
         try {
-            if (!isSecureContext) throw new Error('Open the workshop over HTTPS to play from another device.');
+            if (!isSecureContext) {
+                throw new Error('Open the workshop over HTTPS to play from another device.');
+            }
             const [{ enterWorkshop }, { WorkshopConnection }] = await Promise.all([
-                import('./multiplayer/room-admission.js'), import('./multiplayer/workshop-connection.js')
+                import('./multiplayer/room-admission.js'),
+                import('./multiplayer/workshop-connection.js')
             ]);
             const currentInvitation = new URLSearchParams(location.hash.slice(1));
-            const admission = await enterWorkshop(currentInvitation.has('room') ? currentInvitation : null, events.signal);
+            const admission = await enterWorkshop(
+                currentInvitation.has('room') ? currentInvitation : null,
+                events.signal
+            );
             player.pause();
-            workshop = new WorkshopConnection(admission, challengeSelect.value, strokes.map(s => packStroke(s.points, s.style)), {
-                state: applyRound,
-                authority: () => {
-                    player.clear();
-                    input.reset();
-                    remoteMotion = null;
-                    onlineEpoch = undefined;
-                    onlineMode = undefined;
-                    roomStatus.textContent = workshop.isHost ? 'Restoring the shared board as host…' : 'Connecting to the workshop host…';
-                    challengeSelect.disabled = true;
-                    surprise.disabled = true;
-                    refresh(false);
-                },
-                problem: (message, strokeId) => {
-                    drawingProblem = strokeId ? 'Shape not confirmed. ' + message : message;
-                    if (strokeId && input.reservation?.strokeId === strokeId) {
-                        input.clearPointer();
-                        input.paint();
-                        workshop.send({ type: 'preview', epoch: onlineEpoch, stroke: null });
-                    }
-                    status.textContent = drawingProblem;
-                    refresh(false);
-                },
-                incompatible: () => {
-                    waiting = true;
-                    roomStatus.textContent = 'Reload to join this workshop version.';
-                    refresh(false);
-                },
-                preview: (sender, packed) => input.showPeer(sender, packed ? unpackStroke(packed) : null),
-                motion: motion => { remoteMotion = motion; renderBoard(); },
-                waiting: () => {
-                    waiting = true;
-                    challengeSelect.disabled = true;
-                    surprise.disabled = true;
-                    if (input.pending.size) {
-                        drawingProblem = 'Drawing interrupted. Checking the board for your shape.';
+            workshop = new WorkshopConnection(
+                admission,
+                challengeSelect.value,
+                strokes.map((stroke) => toDrawingInk(stroke)),
+                {
+                    state: applyRound,
+                    authority: () => {
+                        player.clear();
+                        input.reset();
+                        remoteMotion = null;
+                        onlineEpoch = undefined;
+                        onlineMode = undefined;
+                        roomStatus.textContent = workshop.isHost
+                            ? 'Restoring the shared board as host…'
+                            : 'Connecting to the workshop host…';
+                        challengeSelect.disabled = true;
+                        surprise.disabled = true;
+                        refresh(false);
+                    },
+                    problem: (message, strokeId) => {
+                        drawingProblem = strokeId ? 'Shape not confirmed. ' + message : message;
+                        if (strokeId && input.reservation?.strokeId === strokeId) {
+                            input.clearPointer();
+                            input.paint();
+                            workshop.send({ type: 'preview', epoch: onlineEpoch, stroke: null });
+                        }
                         status.textContent = drawingProblem;
-                        input.pending.clear();
+                        refresh(false);
+                    },
+                    incompatible: () => {
+                        waiting = true;
+                        roomStatus.textContent = 'Reload to join this workshop version.';
+                        refresh(false);
+                    },
+                    preview: (sender, packed) => input.showPeer(sender, packed ? toBoardStroke(packed) : null),
+                    motion: (motion) => {
+                        remoteMotion = motion;
+                        renderBoard();
+                    },
+                    waiting: () => {
+                        waiting = true;
+                        challengeSelect.disabled = true;
+                        surprise.disabled = true;
+                        if (input.pending.size) {
+                            drawingProblem = 'Drawing interrupted. Checking the board for your shape.';
+                            status.textContent = drawingProblem;
+                            input.pending.clear();
+                        }
+                        input.reset();
+                        roomStatus.textContent = 'Waiting for the host to reconnect…';
+                        refresh(false);
                     }
-                    input.reset();
-                    roomStatus.textContent = 'Waiting for the host to reconnect…';
-                    refresh(false);
                 }
-            });
+            );
             player.clear();
             waiting = true;
             roomStatus.textContent = 'Waiting for the shared board…';
             challengeSelect.disabled = !workshop.isHost;
             surprise.disabled = !workshop.isHost;
-            if (surprise.disabled) surprise.title = 'The host chooses the next challenge.';
+            if (surprise.disabled) {
+                surprise.title = 'The host chooses the next challenge.';
+            }
             startRoom.hidden = true;
             leaveRoom.hidden = false;
             const hash = new URLSearchParams({ room: admission.session.roomRef.groupId });
@@ -398,7 +484,8 @@ function start() {
                 invite.value = admission.inviteUrl;
                 document.querySelector('#sharing').hidden = false;
             }
-        } catch (error) {
+        }
+        catch (error) {
             leaveRoom.hidden = !location.hash;
             startRoom.textContent = location.hash ? 'Join shared workshop' : 'Start shared workshop';
             roomStatus.textContent = location.hash && [403, 409].includes(error.status)
@@ -408,11 +495,12 @@ function start() {
         }
     }, listen);
     leaveRoom.addEventListener('click', () => location.assign(location.pathname), listen);
-    document.querySelector('#copy-invite').addEventListener('click', async event => {
+    document.querySelector('#copy-invite').addEventListener('click', async (event) => {
         try {
             await navigator.clipboard.writeText(invite.value);
             event.target.textContent = 'Copied';
-        } catch {
+        }
+        catch {
             invite.select();
         }
     }, listen);
@@ -428,7 +516,7 @@ function start() {
         observer.disconnect();
         scene.dispose();
     }
-    window.addEventListener('pagehide', event => {
+    window.addEventListener('pagehide', (event) => {
         if (!event.persisted) {
             dispose();
         }

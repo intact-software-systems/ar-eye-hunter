@@ -1,6 +1,5 @@
-import { boardSize, simplifyStroke } from '../drawing-world.js';
 import { paintStroke } from '../drawing-scene.js';
-import { brushes } from '../drawing/ink.js';
+import { boardSize, brushes, computeSimplifiedStroke } from '../drawing/ink.ts';
 
 // The overlay owns physical input and temporary ink until the board confirms it.
 export class DrawingInput {
@@ -28,22 +27,28 @@ export class DrawingInput {
             button.append(swatch, brush.label);
             button.addEventListener('click', () => {
                 this.style = key;
-                for (const option of this.buttons) option.setAttribute('aria-pressed', String(option === button));
+                for (const option of this.buttons) {
+                    option.setAttribute('aria-pressed', String(option === button));
+                }
             }, listen);
             return button;
         });
         palette.replaceChildren(...this.buttons);
-        canvas.addEventListener('pointerdown', event => this.begin(event), listen);
-        canvas.addEventListener('pointermove', event => this.move(event), listen);
+        canvas.addEventListener('pointerdown', (event) => this.begin(event), listen);
+        canvas.addEventListener('pointermove', (event) => this.move(event), listen);
         for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-            canvas.addEventListener(name, event => this.finish(event), listen);
+            canvas.addEventListener(name, (event) => this.finish(event), listen);
         }
     }
 
     begin(event) {
-        if (this.pointer !== null || event.button !== 0) return;
+        if (this.pointer !== null || event.button !== 0) {
+            return;
+        }
         const reservation = this.callbacks.begin();
-        if (!reservation) return;
+        if (!reservation) {
+            return;
+        }
         this.reservation = reservation;
         this.pointer = event.pointerId;
         this.canvas.setPointerCapture(this.pointer);
@@ -53,10 +58,14 @@ export class DrawingInput {
     }
 
     move(event) {
-        if (this.pointer !== event.pointerId || this.points.length >= 512) return;
+        if (this.pointer !== event.pointerId || this.points.length >= 512) {
+            return;
+        }
         const point = this.viewport.pointAt(event);
         const previous = this.points.at(-1);
-        if (Math.hypot(point.x - previous.x, point.y - previous.y) <= 0.045) return;
+        if (Math.hypot(point.x - previous.x, point.y - previous.y) <= 0.045) {
+            return;
+        }
         this.points.push(point);
         const now = performance.now();
         if (now - this.lastPreview > 120) {
@@ -67,12 +76,18 @@ export class DrawingInput {
     }
 
     finish(event) {
-        if (this.pointer !== event.pointerId) return;
+        if (this.pointer !== event.pointerId) {
+            return;
+        }
         const completed = event.type === 'pointerup' && this.callbacks.canDraw();
-        if (completed) this.move(event);
-        const stroke = completed ? { points: simplifyStroke(this.points), style: this.style } : null;
+        if (completed) {
+            this.move(event);
+        }
+        const stroke = completed ? { points: computeSimplifiedStroke(this.points), style: this.style } : null;
         const reservation = this.reservation;
-        if (stroke && reservation.strokeId) this.pending.set(reservation.strokeId, stroke);
+        if (stroke && reservation.strokeId) {
+            this.pending.set(reservation.strokeId, stroke);
+        }
         this.clearPointer();
         this.callbacks.finish(stroke, reservation);
         this.paint();
@@ -83,7 +98,9 @@ export class DrawingInput {
         this.pointer = null;
         this.reservation = undefined;
         this.points = [];
-        if (captured !== null && this.canvas.hasPointerCapture(captured)) this.canvas.releasePointerCapture(captured);
+        if (captured !== null && this.canvas.hasPointerCapture(captured)) {
+            this.canvas.releasePointerCapture(captured);
+        }
     }
 
     showPeer(sender, stroke) {
@@ -99,7 +116,9 @@ export class DrawingInput {
     reset() {
         this.clearPointer();
         this.pending.clear();
-        for (const { expiry } of this.peers.values()) clearTimeout(expiry);
+        for (const { expiry } of this.peers.values()) {
+            clearTimeout(expiry);
+        }
         this.peers.clear();
         this.paint();
     }
@@ -111,13 +130,21 @@ export class DrawingInput {
         this.canvas.style.opacity = visible ? '1' : '0';
         ctx.resetTransform();
         ctx.clearRect(0, 0, width, height);
-        if (!visible) return;
+        if (!visible) {
+            return;
+        }
         ctx.setTransform(width / boardSize.width, 0, 0, -height / boardSize.height, 0, height);
-        for (const { stroke } of this.peers.values()) paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
+        for (const { stroke } of this.peers.values()) {
+            paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
+        }
         ctx.save();
         ctx.globalAlpha = .6;
-        for (const stroke of this.pending.values()) paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
+        for (const stroke of this.pending.values()) {
+            paintStroke(ctx, stroke.points, stroke.style, boardSize.strokeRadius);
+        }
         ctx.restore();
-        if (this.points.length) paintStroke(ctx, this.points, this.style, boardSize.strokeRadius);
+        if (this.points.length) {
+            paintStroke(ctx, this.points, this.style, boardSize.strokeRadius);
+        }
     }
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-import { drawbridge } from './drawbridge-physics.js';
-import { plank, bar, disc } from './wooden-pieces.js';
+import { drawbridge } from './challenges/drawbridge-physics.ts';
+import { bar, disc, plank } from './wooden-pieces.js';
 
 function buildBridge(scene) {
     const bridge = new THREE.Group();
@@ -43,7 +43,6 @@ function buildBoat(scene) {
 }
 
 export function buildDrawbridge(pier) {
-
     for (const x of [4.65, 5.55]) {
         bar(pier, x, 0.9, 0.21, 2.22, '#865338', -0.3);
         bar(pier, x + 0.12, 0.9, 0.045, 2.1, '#ae8157', -0.18);

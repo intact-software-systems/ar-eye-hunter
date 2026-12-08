@@ -1,4 +1,4 @@
-import { fixedStep } from '../drawing-world.js';
+import { fixedStep } from '../challenges/challenge-world.ts';
 
 // One host (or the solo player) advances a fixed-step world on its local animation clock.
 export class DropSimulation {
@@ -19,14 +19,18 @@ export class DropSimulation {
     }
 
     resume() {
-        if (!this.world || this.world.result || this.frameId !== null) return;
+        if (!this.world || this.world.result || this.frameId !== null) {
+            return;
+        }
         this.previousTime = performance.now();
         this.accumulated = 0;
-        this.frameId = requestAnimationFrame(now => this.step(now));
+        this.frameId = requestAnimationFrame((now) => this.step(now));
     }
 
     pause() {
-        if (this.frameId !== null) cancelAnimationFrame(this.frameId);
+        if (this.frameId !== null) {
+            cancelAnimationFrame(this.frameId);
+        }
         this.frameId = null;
     }
 
@@ -38,7 +42,9 @@ export class DropSimulation {
     step(now) {
         this.frameId = null;
         const world = this.world;
-        if (!world) return;
+        if (!world) {
+            return;
+        }
         this.accumulated += Math.min((now - this.previousTime) / 1000, 0.08);
         this.previousTime = now;
         while (this.accumulated >= fixedStep && !world.result) {
@@ -51,8 +57,14 @@ export class DropSimulation {
             }
         }
         this.onFrame(world, now);
-        if (world !== this.world) return;
-        if (world.result) this.onFinish(world.result);
-        else this.frameId = requestAnimationFrame(time => this.step(time));
+        if (world !== this.world) {
+            return;
+        }
+        if (world.result) {
+            this.onFinish(world.result);
+        }
+        else {
+            this.frameId = requestAnimationFrame((time) => this.step(time));
+        }
     }
 }

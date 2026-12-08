@@ -1,5 +1,5 @@
-import { activationFromCheckpoint } from '../src/multiplayer/workshop-checkpoint.js';
 import { expect, test } from '@playwright/test';
+import { decodeDrawingCheckpoint } from '../src/drawing/drawing-checkpoint.ts';
 
 test('rapid strokes stay visible and survive a pending finish or undo', async ({ page }) => {
     await page.goto('/');
@@ -11,16 +11,19 @@ test('rapid strokes stay visible and survive a pending finish or undo', async ({
     await page.mouse.down();
     await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 3);
     let resume;
-    const held = new Promise(resolve => { resume = resolve; });
-    await page.route('**/groups/*/requests/*', async route => {
+    const held = new Promise((resolve) => {
+        resume = resolve;
+    });
+    await page.route('**/groups/*/requests/*', async (route) => {
         await held;
         await route.continue();
     });
-    const brushAlpha = () => canvas.evaluate(element => {
-        const x = Math.round(element.width * 5 / 12);
-        const y = Math.round(element.height / 3);
-        return element.getContext('2d').getImageData(x, y, 1, 1).data[3];
-    });
+    const brushAlpha = () =>
+        canvas.evaluate((element) => {
+            const x = Math.round(element.width * 5 / 12);
+            const y = Math.round(element.height / 3);
+            return element.getContext('2d').getImageData(x, y, 1, 1).data[3];
+        });
     try {
         await page.mouse.up();
         await expect(page.locator('#status')).toContainText(/confirming/i);
@@ -31,7 +34,8 @@ test('rapid strokes stay visible and survive a pending finish or undo', async ({
         await canvas.click({ position: { x: rect.width * .55, y: rect.height * .45 } });
         await expect(page.locator('#status')).toContainText('2 shapes');
         await expect(canvas).toHaveAttribute('aria-busy', 'true');
-    } finally {
+    }
+    finally {
         resume();
     }
     await expect(page.locator('#count')).toHaveText('2 shapes', { timeout: 20000 });
@@ -42,14 +46,16 @@ test('rapid strokes stay visible and survive a pending finish or undo', async ({
     const confirmUndo = Promise.withResolvers();
     const undoCommitted = Promise.withResolvers();
     const newStrokeCommitted = Promise.withResolvers();
-    await page.route('**/groups/*/requests/*', async route => {
+    await page.route('**/groups/*/requests/*', async (route) => {
         const response = await route.fetch();
         const checkpoint = route.request().postDataJSON()?.roomCheckpoint;
         if (checkpoint?.value.seed.length === 1 && !checkpoint.value.reservations.length) {
             undoCommitted.resolve();
             await confirmUndo.promise;
         }
-        if (checkpoint?.value.seed.length === 2) newStrokeCommitted.resolve();
+        if (checkpoint?.value.seed.length === 2) {
+            newStrokeCommitted.resolve();
+        }
         await route.fulfill({ response });
     });
     try {
@@ -59,7 +65,8 @@ test('rapid strokes stay visible and survive a pending finish or undo', async ({
         await expect(canvas).toHaveAttribute('aria-busy', 'true');
         await canvas.click({ position: { x: rect.width * .75, y: rect.height * .45 } });
         await expect(page.locator('#status')).toHaveText('Confirming your shape…');
-    } finally {
+    }
+    finally {
         confirmUndo.resolve();
     }
     await newStrokeCommitted.promise;
@@ -70,10 +77,14 @@ test('rapid strokes stay visible and survive a pending finish or undo', async ({
 test('sixteen full-length strokes survive initial activation, freeze, retry and reload', async ({ page }) => {
     test.setTimeout(120000);
     const seeds = new Map();
-    page.on('response', async response => {
-        if (response.request().method() !== 'PUT' || !response.ok()) return;
+    page.on('response', async (response) => {
+        if (response.request().method() !== 'PUT' || !response.ok()) {
+            return;
+        }
         const checkpoint = response.request().postDataJSON()?.roomCheckpoint;
-        if (checkpoint?.value.sequence === 1) seeds.set(checkpoint.value.attempt, activationFromCheckpoint(checkpoint.value).seed);
+        if (checkpoint?.value.sequence === 1) {
+            seeds.set(checkpoint.value.attempt, decodeDrawingCheckpoint(checkpoint.value).right?.strokes);
+        }
     });
     await page.goto('/');
     const canvas = page.locator('#drawing');
@@ -89,9 +100,14 @@ test('sixteen full-length strokes survive initial activation, freeze, retry and 
             for (let j = 1; j < 169; j++) {
                 const row = Math.floor(j / 13);
                 const column = row % 2 ? 12 - j % 13 : j % 13;
-                element.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, buttons: 1,
-                    clientX: x + column * width * .0027,
-                    clientY: y + row * height * .003 + j % 2 * height * .008 }));
+                element.dispatchEvent(
+                    new PointerEvent('pointermove', {
+                        pointerId: 1,
+                        buttons: 1,
+                        clientX: x + column * width * .0027,
+                        clientY: y + row * height * .003 + j % 2 * height * .008
+                    })
+                );
             }
         }, { x, y, width: rect.width, height: rect.height });
         await page.mouse.up();
@@ -100,7 +116,7 @@ test('sixteen full-length strokes survive initial activation, freeze, retry and 
     await expect(page.locator('#count')).toHaveText('16 shapes');
     await page.locator('#multiplayer').click();
     await expect(page.locator('#room-status')).toContainText('1/4 players', { timeout: 20000 });
-    await expect.poll(() => seeds.get(1)?.map(s => s.packed.length)).toEqual(Array(16).fill(288));
+    await expect.poll(() => seeds.get(1)?.map((s) => s.packed.length)).toEqual(Array(16).fill(288));
     await page.getByRole('button', { name: 'Ready to drop' }).click();
     await expect(page.locator('#phase')).toHaveText(/Under way|Drop finished/);
     await page.getByRole('button', { name: 'Edit & retry' }).click();

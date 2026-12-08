@@ -1,10 +1,11 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { applyDrawingEvent, emptyDrawing } from '../drawing/drawing-model.ts';
-import { activationFromCheckpoint, workshopCheckpoint } from './workshop-checkpoint.js';
+import { decodeDrawingCheckpoint, toDrawingCheckpoint } from '../drawing/drawing-checkpoint.ts';
+import { decodeDrawingEvent } from '../drawing/drawing-event.ts';
+import { applyDrawingEvent, createEmptyDrawing } from '../drawing/drawing-model.ts';
 
 /** One stored revision covers the board, confirmed ink and frozen physics input. */
 export class WorkshopDrawing {
-    state = emptyDrawing();
+    state = createEmptyDrawing();
     revision = 0;
 
     constructor(rooms, session, director, signal) {
@@ -21,34 +22,47 @@ export class WorkshopDrawing {
     }
 
     read(saved) {
-        if (!saved || saved.revision <= this.revision) return;
-        const { seed: _seed, ...drawing } = saved.value;
-        const { seed } = activationFromCheckpoint(saved.value);
-        this.state = { ...drawing, strokes: seed };
+        if (!saved || saved.revision <= this.revision) {
+            return;
+        }
+        const drawing = decodeDrawingCheckpoint(saved.value);
+        if (drawing.left) {
+            throw new Error(drawing.left.message);
+        }
+        this.state = drawing.right;
         this.revision = saved.revision;
     }
 
     activate(attempt, board, seed) {
-        return this.save(applyDrawingEvent(emptyDrawing(), { kind: 'activate', attempt, board, seed }, this.director));
+        const event = decodeDrawingEvent({ kind: 'activate', attempt, board, seed }).right;
+        return this.save(event && applyDrawingEvent(createEmptyDrawing(), event, this.director).right);
     }
 
     edit(event, seat = this.director) {
-        return this.save(applyDrawingEvent(this.state, event, seat));
+        const decoded = decodeDrawingEvent(event).right;
+        return this.save(decoded && applyDrawingEvent(this.state, decoded, seat).right);
     }
 
     async save(next) {
-        if (!next) return false;
-        const { strokes, ...drawing } = next;
-        const value = { ...drawing, ...workshopCheckpoint(next.board, strokes) };
+        if (!next) {
+            return false;
+        }
+        const value = toDrawingCheckpoint(next);
         const expectedRevision = this.revision;
         try {
-            const snapshot = await this.rooms.update({ roomRef: this.session.roomRef, signal: this.signal,
-                roomCheckpoint: { expectedDirectorEpoch: this.director.epoch, expectedRevision, value } });
+            const snapshot = await this.rooms.update({
+                roomRef: this.session.roomRef,
+                signal: this.signal,
+                roomCheckpoint: { expectedDirectorEpoch: this.director.epoch, expectedRevision, value }
+            });
             this.read(snapshot.group.checkpoint);
-        } catch (error) {
+        }
+        catch (error) {
             // Recover a save that committed before its response was lost.
             await this.refresh();
-            if (this.revision !== expectedRevision + 1 || !jsonEquals(this.state, next)) throw error;
+            if (this.revision !== expectedRevision + 1 || !jsonEquals(this.state, next)) {
+                throw error;
+            }
         }
         return true;
     }
