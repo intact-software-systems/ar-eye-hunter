@@ -193,15 +193,17 @@ Revision zero makes the first save. Each accepted save resolves to `{ revision, 
 The value is a JSON object of at most 64 KiB. Rallar stores it without interpreting it; the application owns its format.
 Retry a save with its original request ID.
 
-The authenticated principal and session must still hold that appointment in the room. A leadership change returns
-HTTP 409 with `room-director-changed`; discard the old director's save. A save from a stale revision returns
-`room-checkpoint-revision-conflict`; read the current checkpoint before deciding what to save. Both codes are
-available on the SDK error's `mutationFailure.code`.
+The authenticated principal and session must still hold that appointment in the room. A save from any session that
+does not, including one in a room with no director, returns HTTP 409 with `room-director-changed`; discard that save.
+A save from a stale revision returns `room-checkpoint-revision-conflict`; read the current checkpoint before deciding
+what to save. Both codes are available on the SDK error's `mutationFailure.code`.
 
 A member calls `rooms.readCheckpoint(roomRef)` to read the latest save, or `null` before the first save. A successor
 director reads it there even after the original director and the player who made the save have left. The room's
-WebSocket events do not carry the checkpoint, so members read it when they need it. The checkpoint is deleted with the
-room. Deploy checkpoint-aware API processes on every writer before saving checkpoints.
+WebSocket events do not carry the checkpoint, so members read it when they need it. Each accepted save still updates
+the room record, which is how it fences the director's appointment, so every member receives one room update per save.
+Pace automatic saves accordingly. The checkpoint is deleted with the room. Deploy checkpoint-aware API processes on
+every writer before saving checkpoints.
 
 ## Temporary games and pickup events
 
