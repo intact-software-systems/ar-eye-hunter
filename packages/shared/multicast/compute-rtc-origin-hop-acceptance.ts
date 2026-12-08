@@ -47,10 +47,10 @@ export function isRtcOriginRouteUnavailable(acceptance: ALDeliveryHopAcceptance 
 
 /** The planned next hops among the ready owned children: a fan-out selection may address fewer than are ready. */
 export function toRtcPlannedHopAcceptance(
-    acceptance: ALDeliveryHopAcceptance,
+    acceptance: ALDeliveryHopAcceptance | undefined,
     plannedNextHopPeerIds: readonly string[]
-): ALDeliveryHopAcceptance {
-    return {
+): ALDeliveryHopAcceptance | undefined {
+    return acceptance && {
         acceptedPeerIds: acceptance.acceptedPeerIds.filter((peerId) => plannedNextHopPeerIds.includes(peerId)),
         refusedPeerIds: acceptance.refusedPeerIds
     };

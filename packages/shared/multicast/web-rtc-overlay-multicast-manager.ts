@@ -973,9 +973,7 @@ export class WebRtcOverlayMulticastManager {
             : plan;
         return {
             ...this.planOutboundDispatch(msg, planned),
-            hopAcceptance: acceptance === undefined
-                ? undefined
-                : toRtcPlannedHopAcceptance(acceptance, planned.handlingPlan.forwarding.nextHopPeerIds)
+            hopAcceptance: toRtcPlannedHopAcceptance(acceptance, planned.handlingPlan.forwarding.nextHopPeerIds)
         };
     }
 

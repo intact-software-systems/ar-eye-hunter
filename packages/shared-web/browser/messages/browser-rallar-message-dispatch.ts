@@ -86,6 +86,7 @@ interface CarrierAdmission {
     readonly verdict: ALDeliveryAdmissionVerdict;
     readonly trackedReceiptAlgo: ALAckAlgo;
     readonly fallback: BrowserFallbackDisposition;
+    readonly hopAcceptance: ALDeliveryHopAcceptance | undefined;
 }
 
 export namespace BrowserRallarMessageDispatch {
@@ -304,7 +305,7 @@ export class BrowserRallarMessageDispatch {
                 )
             );
         }
-        writeCarrierAdmissionSettlements(sink, admission, result, delivery.context.serverTime.readWorkEpochMs());
+        writeCarrierAdmissionSettlements(sink, admission, delivery.context.serverTime.readWorkEpochMs());
         wakeQueueBoxEngineIfQueued(delivery.context.middleware.qboxEngine, result);
         if (admission.fallback === 'retry') {
             writeCongestionHandOverDiagnostic(delivery, result, delivery.context.serverTime.readWorkEpochMs());
@@ -366,7 +367,8 @@ export class BrowserRallarMessageDispatch {
                     result.message.constraints?.expiresAtMs,
                     readBrowserServerExpiryEpochMs(delivery.context.serverTime)
                 )
-                : 'stop'
+                : 'stop',
+            hopAcceptance: result.hopAcceptance
         };
     }
 
@@ -689,13 +691,12 @@ export function computeFallbackDisposition(
 function writeCarrierAdmissionSettlements(
     sink: ALDeliverySettlementSink,
     admission: CarrierAdmission,
-    result: CapturedMessageAdmission,
     atMs: number
 ): void {
     sink(toCarrierAdmissionSettlement(admission, atMs));
-    if (admission.carrier === 'rtc' && result.hopAcceptance !== undefined) {
-        const { msgId, traceId } = admission;
-        sink({ kind: 'hop-acceptance', msgId, traceId, carrier: 'rtc', atMs, ...result.hopAcceptance });
+    const { msgId, traceId, carrier, hopAcceptance } = admission;
+    if (carrier === 'rtc' && hopAcceptance !== undefined) {
+        sink({ kind: 'hop-acceptance', msgId, traceId, carrier, atMs, ...hopAcceptance });
     }
 }
 
