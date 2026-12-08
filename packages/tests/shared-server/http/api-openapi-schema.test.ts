@@ -163,4 +163,7 @@ it('describes checkpoint saves as standalone group updates', () => {
     expect(validate({ ...save, displayName: 'New name' })).toBe(false);
     expect(validate({ ...save, metadata: {} })).toBe(false);
     expect(validate({ displayName: 'New name', metadata: {} })).toBe(true);
+    const lastRevision = { ...save.roomCheckpoint, expectedRevision: Number.MAX_SAFE_INTEGER - 1 };
+    expect(validate({ roomCheckpoint: lastRevision })).toBe(true);
+    expect(validate({ roomCheckpoint: { ...lastRevision, expectedRevision: Number.MAX_SAFE_INTEGER } })).toBe(false);
 });

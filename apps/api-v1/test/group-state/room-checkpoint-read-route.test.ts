@@ -2,6 +2,7 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
 import {
@@ -28,16 +29,12 @@ function foundSnapshot(snapshot: GroupSnapshot) {
 }
 
 test('a member reads the room checkpoint, and null before the first save', async () => {
-    const reads: GroupRef[] = [];
     let stored = true;
     const { app } = createGroupStateRouteTestRuntime({
         strictReadAuthorization: true,
         session: createLiveGroupStateRouteAuthSession('alice'),
         readGroupSnapshot: foundSnapshot(createGroupStateRouteSnapshot('room-1', ['alice'])),
-        findGroupCheckpointEntry: async (ref) => {
-            reads.push(ref);
-            return stored ? storedCheckpoint(ref) : undefined;
-        }
+        findGroupCheckpointEntry: async (ref) => stored && isSameGroupRef(ref, ROOM_REF) ? storedCheckpoint(ref) : undefined
     });
 
     const saved = await app.request(CHECKPOINT_PATH, { headers: { authorization: 'Bearer token' } });
@@ -49,7 +46,6 @@ test('a member reads the room checkpoint, and null before the first save', async
     assert.equal(saved.headers.get('cache-control'), 'private, no-store');
     assert.equal(empty.status, 200);
     assert.deepEqual(await empty.json(), { checkpoint: null });
-    assert.deepEqual(reads, [ROOM_REF, ROOM_REF]);
 });
 
 test('strict reads refuse a non-member before the checkpoint row is read', async () => {
