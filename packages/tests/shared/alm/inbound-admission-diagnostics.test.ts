@@ -472,7 +472,10 @@ it('names a publication refusal unauthorized, its refusal code kept in the reaso
 it.each(['memory', 'indexeddb'] as const)(
     'emits no diagnostic that carries a payload resource, delivered or refused, over %s',
     async (kind) => {
-        const delivering = createRuntime({ kind });
+        const batches = new ALWorkBatchTestObserver();
+        // Held as in the delivery case above, so the drain and its claim come after the delivery is seen.
+        const workRelease = Promise.withResolvers<void>();
+        const delivering = createRuntime({ kind, batches, workReleaseHold: workRelease.promise });
         const refusing = createRuntime({
             kind,
             plan: (plan) => ({ ...plan, dropReason: 'unauthorized: no-publish-grant', dropReasonCode: 'unauthorized' })
@@ -484,10 +487,19 @@ it.each(['memory', 'indexeddb'] as const)(
             await runtime.ready();
             await runtime.admitIncomingMessage(secret, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID });
         }
-        await expect.poll(() => delivering.delivered).toEqual(['dispatched']);
+        try {
+            await expect.poll(() => delivering.delivered).toEqual(['dispatched']);
+        }
+        finally {
+            workRelease.resolve();
+        }
+        // The drain and its claim are reported when the delivering batch ends: join it, so the check reads them too.
+        await batches.waitForPublishedBatches();
 
         const diagnostics = [...delivering.diagnostics, ...refusing.diagnostics];
         expect(admissionOutcomesOf(diagnostics).map((event) => event.outcome)).toEqual(['committed', 'unauthorized']);
+        expect(drainsOf(diagnostics)).toHaveLength(1);
+        expect(claimsOf(diagnostics)).toHaveLength(1);
         expect(JSON.stringify(diagnostics)).not.toContain('payload-resource-secret');
     }
 );
