@@ -486,10 +486,11 @@ function decodeAckStatus(value: unknown): ALAckStatus {
 
 /** The one carrier decoder for every persisted or wire `ALDeliveryCarrier` value. */
 export function decodeALDeliveryCarrier(value: unknown, label: string): ALDeliveryCarrier {
-    if (value !== 'rtc' && value !== 'ws') {
+    const carrier = AL_DELIVERY_CARRIERS.find((candidate) => candidate === value);
+    if (carrier === undefined) {
         throw new TypeError(`${label} is invalid`);
     }
-    return value;
+    return carrier;
 }
 
 /** The carrier one copy of a message travels: the RTC overlay or the WS server. */
@@ -498,17 +499,32 @@ export type ALDeliveryCarrier = 'rtc' | 'ws';
 /** The one enumeration of `ALDeliveryCarrier` values, for a decoder that must find the matching one. */
 export const AL_DELIVERY_CARRIERS: readonly ALDeliveryCarrier[] = ['rtc', 'ws'];
 
+const AL_NACK_REASONS: readonly ALNackReason[] = [
+    'duplicate',
+    'gap',
+    'resync-required',
+    'expired',
+    'unauthorized',
+    'no-route',
+    'overloaded',
+    'stale',
+    'not-yet-in-sync',
+    'membership-fenced',
+    'no-leader',
+    'held-by-other',
+    'unsupported',
+    'no-publish-grant',
+    'not-subscribed',
+    'before-entry',
+    'identity-conflict'
+];
+
 function decodeNackReason(value: unknown): ALNackReason {
-    if (
-        value !== 'duplicate' && value !== 'gap' && value !== 'resync-required' && value !== 'expired' &&
-        value !== 'unauthorized' && value !== 'no-route' && value !== 'overloaded' && value !== 'stale' &&
-        value !== 'not-yet-in-sync' && value !== 'membership-fenced' && value !== 'no-leader' &&
-        value !== 'held-by-other' && value !== 'unsupported' && value !== 'no-publish-grant' &&
-        value !== 'not-subscribed' && value !== 'before-entry' && value !== 'identity-conflict'
-    ) {
+    const reason = AL_NACK_REASONS.find((candidate) => candidate === value);
+    if (reason === undefined) {
         throw new TypeError('Control NACK reason is invalid');
     }
-    return value;
+    return reason;
 }
 
 function decodeReceiptPhase(value: unknown): ALReceiptPayload['phase'] {
