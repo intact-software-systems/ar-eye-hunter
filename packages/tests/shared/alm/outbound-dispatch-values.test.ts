@@ -593,6 +593,27 @@ describe('a dispatch and the end of its message', () => {
         ]);
         const untracked = freezeValues({ ...observed, plan: { ...observed.plan, ackTracking: undefined } });
         expect(toSentEnd(dispatch(store, untracked, 'repair'))).toBe(false);
+        expect(completing.bundle?.endedTimeoutEffectIds).toEqual([toALOutboundAckTimeoutEffectId(OPEN_RECEIPT)]);
+    });
+
+    it('ends the timer of the open receipt whose deadline it moves, in the commit that writes the timer of the new one', async () => {
+        const { store, read: observed } = await readAdmittedMessage(message, trackedPlanner);
+        const read = freezeValues({ ...observed, pendingAck: OPEN_RECEIPT, nowMs: 2_000 });
+
+        const bundle = dispatch(store, read, 'repair').bundle!;
+
+        expect(bundle.durableEffects.filter((effect) => effect.payload.kind === 'ack-timeout').map((effect) => effect.effectId))
+            .toEqual([toALOutboundAckTimeoutEffectId({ ...OPEN_RECEIPT, deadlineAtMs: 4_000 })]);
+        expect(bundle.endedTimeoutEffectIds).toEqual([toALOutboundAckTimeoutEffectId(OPEN_RECEIPT)]);
+    });
+
+    it('ends no timer when its tracking names the deadline the open receipt waits for, or opens the receipt', async () => {
+        const { store, read: observed } = await readAdmittedMessage(message, trackedPlanner);
+        const unmoved = freezeValues({ ...observed, pendingAck: OPEN_RECEIPT, nowMs: 1_000 });
+        const opening = freezeValues({ ...observed, pendingAck: undefined });
+
+        expect(dispatch(store, unmoved, 'repair').bundle?.endedTimeoutEffectIds).toEqual([]);
+        expect(dispatch(store, opening, 'repair').bundle?.endedTimeoutEffectIds).toEqual([]);
     });
 });
 

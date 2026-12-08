@@ -18,7 +18,7 @@ import type {
     ALOutboundPreparedSendResult,
     ALOutboundRuntimeStores
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
+import { toALOutboundWorkKey, toALOutboundWorkType } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import type { ALOutboundControlAdmissionResult } from '@shared/alm/outbound/control/read-al-outbound-recipient-proof.ts';
 import { toALOutboundReceiptClasses } from '@shared/alm/outbound/control/to-al-outbound-receipt-classes.ts';
 import {
@@ -104,8 +104,8 @@ describe('a terminal settlement ends its message', () => {
         expect(await readReceiptRow(fixture, second)).toEqual(kept);
         expect(await readRepairAttempt(fixture, second)).toBeUndefined();
         expect((await readRepairRead(fixture, second)).firstHopWait).toBeUndefined();
-        // The timers of the deadlines earlier dispatches moved; the end commit ended the receipt's current timer.
-        expect(await pendingWorkOf(fixture, 2)).toEqual(['ack-timeout', 'ack-timeout']);
+        // Each repair's dispatch ended the timer of the deadline it moved; the end commit ended the current one.
+        expect(await pendingWorkOf(fixture, 2)).toEqual([]);
         expect(await readReceiptTimerStatus(fixture, kept!)).toBe(EntityStatus.COMPLETED);
         expect((await fixture.stores.admissionStore.readStoredMessage(second.id.msgId))?.ended).toBe(true);
         await advanceTo(fixture, 2_100);
@@ -301,6 +301,7 @@ describe('a terminal end keeps its incomplete receipt row as a final snapshot', 
         const fixture = await createEndedMessageFixture(store, { maxRepairs: 1 });
         const second = fixture.messages[1]!;
         const kept = await exhaustSeqTwo(fixture);
+        await releaseSupersededReceiptTimers(fixture, kept!);
         expect(await pendingWorkOf(fixture, 2)).toEqual(['ack-timeout', 'ack-timeout']);
 
         await advanceTo(fixture, 2_100);
@@ -420,9 +421,10 @@ describe('a terminal end keeps its incomplete receipt row as a final snapshot', 
 });
 
 /**
- * Two gap repairs move seq 2's receipt deadline twice, so the first send's and the first repair's timers are
- * superseded; a `timed-out` server receipt at 100 ms then ends the message and its receipt's current timer, and keeps
- * the incomplete row.
+ * Two gap repairs move seq 2's receipt deadline twice, and each repair's dispatch ends the timer it supersedes: the
+ * first send's, then the first repair's. A `timed-out` server receipt at 100 ms then ends the message and its receipt's
+ * current timer, and keeps the incomplete row. The two superseded timers are then released as a batch that held them
+ * would run them.
  */
 async function keepTimedOutReceiptOverSupersededTimers(
     fixture: EndedMessageFixture
@@ -433,7 +435,7 @@ async function keepTimedOutReceiptOverSupersededTimers(
     await advanceTo(fixture, 75);
     await requestSeqTwo(fixture, 'peer-2', 1);
     await advanceTo(fixture, 100);
-    expect(await pendingWorkOf(fixture, 2)).toEqual(['ack-timeout', 'ack-timeout', 'ack-timeout']);
+    expect(await pendingWorkOf(fixture, 2)).toEqual(['ack-timeout']);
     expect(
         await fixture.runtime.acceptServerControl(createServerReceipt({
             message: second,
@@ -445,8 +447,36 @@ async function keepTimedOutReceiptOverSupersededTimers(
             }
         }))
     ).toEqual({ kind: 'committed' });
+    expect(await pendingWorkOf(fixture, 2)).toEqual([]);
+    const kept = await readReceiptRow(fixture, second);
+    await releaseSupersededReceiptTimers(fixture, kept!);
     expect(await pendingWorkOf(fixture, 2)).toEqual(['ack-timeout', 'ack-timeout']);
-    return { second, kept: await readReceiptRow(fixture, second) };
+    return { second, kept };
+}
+
+/**
+ * Puts seq 2's superseded receipt timers back as pending, as they stand when a batch held them while the commits that
+ * moved the deadline ran: a commit completes only a timer no batch holds, and leaves a held one to its batch. The
+ * kept row's own timer, which the end completed, stays completed.
+ */
+async function releaseSupersededReceiptTimers(
+    fixture: EndedMessageFixture,
+    kept: ALOutboundPendingAckSnapshot
+): Promise<void> {
+    const { workQueue, admissionStore } = fixture.stores;
+    const keptTimer = toALOutboundWorkKey(admissionStore.namespace, toALOutboundAckTimeoutEffectId(kept));
+    for (const key of await workQueue.getAllKeys()) {
+        const entry = await workQueue.getItem(key);
+        if (entry?.status !== EntityStatus.COMPLETED || entry.typeId !== toALOutboundWorkType(admissionStore.namespace)) {
+            continue;
+        }
+        const { payload } = await admissionStore.readWorkSnapshot(entry, undefined);
+        if (payload.kind === 'ack-timeout' && payload.msgId === kept.msgId && key.contextId !== keptTimer.contextId) {
+            await workQueue.setItem(key, { ...entry, status: EntityStatus.NEW }, {
+                expireAtTimestamp: Number(entry.audit.expiryTs.epochMilliseconds)
+            });
+        }
+    }
 }
 
 async function readReceiptRow(

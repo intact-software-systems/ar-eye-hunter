@@ -1,20 +1,8 @@
 import { Temporal } from '@js-temporal/polyfill';
-import {
-    describe,
-    expect,
-    it,
-    onTestFinished
-} from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { PSqlAdmissionWorkBackend } from '@shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
-import {
-    createALOutboundAdmissionStore,
-    type ALOutboundAdmissionStore,
-    type ALOutboundPlanner
-} from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
-import { toALOutboundCanonicalKey } from '@shared/alm/outbound/al-outbound-canonical-message.ts';
+import type { ALOutboundAdmissionStore, ALOutboundPlanner } from '@shared/alm/outbound/admission/al-outbound-admission-store.ts';
 import { toALOutboundWorkKey } from '@shared/alm/outbound/al-outbound-work-entry.ts';
 import { computeALOutboundDispatch, type ALOutboundComputedDto } from '@shared/alm/outbound/compute-al-outbound-dispatch.ts';
 import { toALOutboundReadMessageEndBundle } from '@shared/alm/outbound/message-end/to-al-outbound-message-end-bundle.ts';
@@ -27,12 +15,8 @@ import {
     readOutboundTestAdmission,
     trackOutboundTestAcks
 } from '../../../shared/alm/outbound-runtime-test-fixture.ts';
-import { decodeOutboundTestPayload, type OutboundTestPayload } from '../../../shared/alm/outbound-test-payload.ts';
-import {
-    createRuntimeStatePostgresSql,
-    requirePostgresDatabaseUrl
-} from '../../runtime-state/postgres/postgres-runtime-state-client-fixtures.ts';
-import { deleteALOutboundNamespaceRows } from './delete-al-outbound-namespace-rows.ts';
+import type { OutboundTestPayload } from '../../../shared/alm/outbound-test-payload.ts';
+import { createPSqlOutboundTestStore } from './create-p-sql-outbound-test-store.ts';
 
 /** One durable copy whose `hop` receipt expects the receiver. */
 const RECEIPTED_PLANNER: ALOutboundPlanner<OutboundTestPayload> = (msg) => ({
@@ -47,7 +31,7 @@ const postgresIt = process.env.RALLAR_POSTGRES_INTEGRATION === '1' ? it : it.ski
 
 describe('Postgres outbound message end', () => {
     postgresIt('marks the row, keeps the receipt row, ends its timer, fences a decision taken before it, and refuses the next repair', async () => {
-        const store = await createStore();
+        const store = await createPSqlOutboundTestStore('outbound-message-end');
         const message = createOutboundMessage('ending');
         expect(
             await store.commitBundle(
@@ -76,29 +60,6 @@ describe('Postgres outbound message end', () => {
         expect((await decideRepair(store, message)).verdict).toMatchObject({ kind: 'skipped', reason: 'message-ended' });
     });
 });
-
-async function createStore(): Promise<ALOutboundAdmissionStore<OutboundTestPayload>> {
-    const namespace = `outbound-message-end-${crypto.randomUUID()}`;
-    const canonicalKey = toALOutboundCanonicalKey(namespace, createOutboundMessage('any-message'));
-    const sql = await createRuntimeStatePostgresSql(requirePostgresDatabaseUrl());
-    onTestFinished(async () => {
-        try {
-            await deleteALOutboundNamespaceRows(sql, namespace, canonicalKey);
-        }
-        finally {
-            await sql.end();
-        }
-    });
-    return createALOutboundAdmissionStore({
-        nowMs: Date.now,
-        namespace,
-        canonicalScope: namespace,
-        decodePrepared: decodeOutboundTestPayload,
-        supersedenceTrackTtlMs: 60_000,
-        retention: normalizeALRuntimeStoreRetention(),
-        backend: new PSqlAdmissionWorkBackend({ sql, namespace, nowMs: Date.now })
-    });
-}
 
 async function decideRepair(
     store: ALOutboundAdmissionStore<OutboundTestPayload>,

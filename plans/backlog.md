@@ -783,12 +783,6 @@ and it has no status list.
   (D686), so the other receivers lose the receipt's remaining retries. Since
   #1027 a request is charged once however many hops report it, so a relay that
   forwards a receiver's request spends nothing of its own (D681, D692).
-- A superseded `ack-timeout` row is left pending when a dispatch moves its
-  receipt's deadline; it fires later, finds no receipt or a moved one, and
-  completes, one no-op work item per moved deadline. Predates the slice; the
-  end of a message completes only the current timer (D692). The option Task
-  11 named: a dispatch that moves an open receipt's deadline completes the
-  timer it replaces; no step ruled; for the maintainer.
 - The inbound lane can still hand an ordered message to the application again
   when its own work runs twice: a completion that loses all three of its
   attempts, one the shutdown signal aborts, or two instances that hold the

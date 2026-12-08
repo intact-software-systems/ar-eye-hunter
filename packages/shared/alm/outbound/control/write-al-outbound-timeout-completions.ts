@@ -20,6 +20,19 @@ export function toALOutboundEndedTimeoutEffectIds(
 }
 
 /**
+ * The timer of an open receipt that a dispatch's re-tracking replaces: its commit writes the timer of the moved deadline,
+ * and this one would otherwise fire at the old deadline only to find the deadline moved. A re-tracking that names the
+ * same deadline, or a dispatch that opens the receipt, replaces nothing.
+ */
+export function toALOutboundSupersededAckTimeoutEffectIds(
+    current: ALOutboundPendingAckSnapshot | undefined,
+    tracked: Pick<ALOutboundPendingAckSnapshot, 'msgId' | 'attempts' | 'deadlineAtMs'>
+): readonly string[] {
+    const superseded = current === undefined ? undefined : toALOutboundAckTimeoutEffectId(current);
+    return superseded === undefined || superseded === toALOutboundAckTimeoutEffectId(tracked) ? [] : [superseded];
+}
+
+/**
  * Completes each waiting timer of a receipt or a first-hop wait this commit ends: left pending, it would find nothing
  * to retry at its deadline, and until then it holds a slot of the key-ordered claim page. The deadline batch it
  * replaces also cleared a complete receipt row; that row now waits for its expiry, which every reader treats as ended.
