@@ -12,7 +12,7 @@ import {
     toRallarGameRealtimeSendResult,
     toRallarGameRoomRealtimeSendResult
 } from '../transport/to-rallar-game-realtime-send-result.ts';
-import type { RallarGameEnvelopeHandler, RallarGameMatchConfig } from './rallar-game-match-contracts.ts';
+import type { RallarGameEnvelopeListener, RallarGameMatchConfig } from './rallar-game-match-contracts.ts';
 import type { RallarGameLaneReadyOptions, RallarGamePeerReadiness } from './rallar-game-match-egress-contracts.ts';
 import type { RallarGameEgressState } from './rallar-game-match-status.ts';
 
@@ -43,7 +43,7 @@ export namespace RallarGameMatchEgressRuntime {
         routeEnvelope<T>(
             envelope: RallarGameEnvelope<T>,
             kind: RallarGameEnvelopeKind,
-            handler: RallarGameEnvelopeHandler<T> | undefined
+            listener: RallarGameEnvelopeListener<T> | undefined
         ): Promise<void>;
         sendReliableSnapshot(envelope: RallarGameEnvelope<TSnapshot>): Promise<RallarGameSendResult>;
         realtimeEgressChanged(state: RallarGameEgressState): void;
