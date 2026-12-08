@@ -245,6 +245,34 @@ questions are settled by evidence, so the rewrite does not carry guesses into Ty
   `packages/tests/dropworks/**`; the full browser baseline passes, with each changed assertion
   classified; Grumpy Town unit tests and its affected browser journeys pass.
 
+Progress:
+
+- 4a (done, in review fixes): `resolveRoomDirectorSuccessionCommand`
+  (`packages/shared/api/room-directors/`) implements the server rule from the client side, with the
+  loss arithmetic extracted once into `computeRoomDirectorLoss`; `sendRoomRealtimeWithWsTopUp`
+  (`packages/shared-web/browser/realtime/`) is the opt-in per-recipient top-up (the `purpose: 'live'`
+  contract is unchanged). Both were RED before they existed; Grumpy Town adopted both and deleted
+  `town-host-command.ts`, its own top-up and the tests that only re-tested them. Because the server's
+  presence write calls the extracted loss function, the API v1 medium-scale and formation gates must
+  pass on this branch.
+- 4b-1 (done, in review fixes): `workshop-drawing`, `workshop-input`, admission (`enter-workshop.ts`,
+  `workshop-seat.ts`) and the draft (`workshop-draft.ts`, Rallar Data) in TypeScript. Fixed with
+  markers removed: B9 (`decodeDrawingCheckpoint` refuses unknown boards; the duplicate board check in
+  `workshop-round.ts` is deleted), B7 (redemption bound to the invitation verifier), B8 (activation
+  returns `Either` and the round advances only on success), B1. The draft swap was proven by a new
+  journey ("a guest reload resends the stroke it saved but never delivered") that passed before and
+  after, and failed with persistence turned off.
+- 4b-2 (next): convert `workshop-connection.js`, `workshop-succession.js`, `workshop-transport.js`
+  and `main.js`; adopt both shared owners (B5, B6 markers removed; Dropworks' `peersWithLiveReceiver`
+  rule decided by evidence); fix B2. Also required from review: `WorkshopDrawing.refresh()` returns
+  `Either` and the connection is the single place that turns a rejection into a player message; a
+  connection-level test that a rejected activation does not advance the host's round (the B8 guard is
+  now the only protection for a board command from another build); one shared pure redemption-binding
+  rule replacing the copies in `workshop-seat.ts` and Grumpy's `enter-town-invitation.ts` (the rest
+  of the seat record stays app policy).
+- Not ours, verified at `a6529d0`: `check:browser-bundles` already fails for `browser/rallar.ts` and
+  `rallar-room-lobby.ts`.
+
 ### Slice 5 (next): tooling and CI closure
 
 - Browser specs and Playwright config in TypeScript under `tests/playwright/dropworks`, with T1's
