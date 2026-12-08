@@ -459,7 +459,7 @@ every session the page opens. The event's `data` is the event itself:
 - `kind`: `commit-phases`, `effect-drain-started`, `effect-drain`, `readiness-probe`, `control-admission`,
   `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
   `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`, `message-end-stored`,
-  `held-send-expired`, `resumed-send-outcome`, `publication-staging` or `publication-opportunity` (the last two are described under
+  `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused`, `publication-staging` or `publication-opportunity` (the last two are described under
   **Publication stage diagnostics** below). `track-index-end` is the WS server's: the
   index end of a tracked row that ended unrecorded answered other than `deleted`. It
   carries `msgId`, `trackKey`, `seq` and `outcome` — `absent`, `other-message`,
@@ -497,9 +497,13 @@ every session the page opens. The event's `data` is the event itself:
   hands it to WS as it does a live one, and states the terminal state its delivery lifecycle reached,
   since no caller holds a handle for it. It carries `msgId`, `state` (a delivery state: `acknowledged`,
   `expired`, `failed`, `unobservable` and the other terminal ones) and `atMs`, then the trace pair, and no
-  payload. A send the page already observes through its own handle states none
+  payload. A send the page already observes through its own handle states none. `resumed-send-refused` is a
+  stored row that page's listing of its resumed sends refused as a corrupt record of its own message, such as a row
+  another build wrote (upgrade skew): the row is skipped and every other row is still listed and handed over. It
+  carries `key` (the refused row's store key), `reason` (the decoder's message) and `atMs`, and no msgId, trace
+  pair or payload: a row that does not decode names no message it can be trusted for
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome` and the two
+  `control-admission`, `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
   below, and `control-admission` is a verdict, not a phase. On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
