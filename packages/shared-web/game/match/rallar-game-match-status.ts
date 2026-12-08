@@ -59,6 +59,6 @@ export interface RallarGameMatchStatus {
     readonly reason?: string;
 }
 
-export type RallarGameStatusHandler = (
+export type RallarGameStatusListener = (
     status: RallarGameMatchStatus
 ) => void | Promise<void>;

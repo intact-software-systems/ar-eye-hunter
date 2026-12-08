@@ -1,3 +1,4 @@
+import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarFacade, RallarMessage, RallarUnsubscribe } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type {
@@ -5,10 +6,10 @@ import type {
     RallarGameAuthorityCommandResult,
     RallarGameAuthorityDiagnostics,
     RallarGameAuthorityEnvelope,
-    RallarGameAuthorityEnvelopeHandler,
+    RallarGameAuthorityEnvelopeListener,
     RallarGameAuthorityRef,
     RallarGameAuthoritySendResult,
-    RallarGameAuthorityStatusHandler,
+    RallarGameAuthorityStatusListener,
     RallarGameAuthorityTypeIds
 } from '@shared/rallar-game/mod.ts';
 
@@ -36,10 +37,10 @@ export interface RallarGameAuthorityClientConfig<TCommand, TSnapshot, TEvent, TP
     readonly typeIds?: Partial<RallarGameAuthorityTypeIds>;
     readonly authorityTtlMs?: number;
     readonly peerAssist?: RallarGameAuthorityPeerAssistOptions<TSnapshot>;
-    readonly onCommandResult?: RallarGameAuthorityEnvelopeHandler<RallarGameAuthorityCommandResult>;
-    readonly onSnapshot?: RallarGameAuthorityEnvelopeHandler<TSnapshot>;
-    readonly onEvent?: RallarGameAuthorityEnvelopeHandler<TEvent>;
-    readonly onPresence?: RallarGameAuthorityEnvelopeHandler<TPresence>;
+    readonly onCommandResult?: RallarGameAuthorityEnvelopeListener<RallarGameAuthorityCommandResult>;
+    readonly onSnapshot?: RallarGameAuthorityEnvelopeListener<TSnapshot>;
+    readonly onEvent?: RallarGameAuthorityEnvelopeListener<TEvent>;
+    readonly onPresence?: RallarGameAuthorityEnvelopeListener<TPresence>;
 }
 
 export interface RallarGameAuthorityCommandOptions {
@@ -54,9 +55,9 @@ export interface RallarGameAuthorityClientHandle<TCommand, TSnapshot, TEvent, TP
     sendCommand(
         command: TCommand,
         options?: RallarGameAuthorityCommandOptions
-    ): Promise<RallarGameAuthoritySendResult>;
-    requestSync<TPayload>(payload?: TPayload): Promise<RallarGameAuthoritySendResult>;
-    publishPresence(presence: TPresence): Promise<RallarGameAuthoritySendResult>;
-    publishSnapshotRepair(snapshot: TSnapshot): Promise<RallarGameAuthoritySendResult>;
-    onStatus(handler: RallarGameAuthorityStatusHandler): RallarUnsubscribe;
+    ): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>>;
+    requestSync<TPayload>(payload?: TPayload): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>>;
+    publishPresence(presence: TPresence): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>>;
+    publishSnapshotRepair(snapshot: TSnapshot): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>>;
+    onStatus(listener: RallarGameAuthorityStatusListener): RallarUnsubscribe;
 }
