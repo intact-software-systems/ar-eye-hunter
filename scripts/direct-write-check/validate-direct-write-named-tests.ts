@@ -59,7 +59,7 @@ function validateNamedTest(label: string, test: DirectWriteNamedTest, sourceFile
 function findTitledTestCalls(sourceFile: ts.SourceFile, title: string): readonly ts.CallExpression[] {
     const calls: ts.CallExpression[] = [];
     const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && isTitled(node, title) && TEST_CALLS.has(toCallChain(node.expression)[0]!)) {
+        if (ts.isCallExpression(node) && isTitled(node, title) && TEST_CALLS.has(toCallChain(node.expression)[0] ?? '')) {
             calls.push(node);
         }
         ts.forEachChild(node, visit);
@@ -84,7 +84,7 @@ function toRefusedModifier(call: ts.CallExpression): string | undefined {
         const chain = toCallChain(node.expression);
         const modifiers = node === call
             ? REFUSED_TEST_MODIFIERS
-            : SUITE_CALLS.has(chain[0]!)
+            : SUITE_CALLS.has(chain[0] ?? '')
             ? REFUSED_SUITE_MODIFIERS
             : [];
         const refused = modifiers.find((modifier) => chain.includes(modifier));
