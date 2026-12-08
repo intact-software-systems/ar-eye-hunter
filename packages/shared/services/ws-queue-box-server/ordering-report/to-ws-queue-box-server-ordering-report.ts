@@ -26,9 +26,9 @@ export function toWsQueueBoxServerOrderingReportControlId(originPeerId: string, 
 /**
  * The ordering report a WS-leg row that asked for one (`ordering.reportAudience`) earns: the audience the server routed
  * it to, its origin left out, and which of those sessions it sent nothing. A frozen recipient the routed audience left
- * out (B6) is named in both: the server sent it nothing. Undefined for a row that asked for none,
- * whose audience the server never captured, or whose audience a control cannot carry (past `collectionEntries`): the
- * origin's bounded wait then covers it. It lives as long as the row.
+ * out (B6) is named in both: the server sent it nothing. Undefined for a row that asked for none, whose audience the
+ * server never captured, or whose audience a control cannot carry (past `collectionEntries`): the origin's bounded
+ * wait then covers it. It lives as long as the row.
  */
 export function toWsQueueBoxServerOrderingReport(input: ToWsQueueBoxServerOrderingReportInput): ALMessage | undefined {
     const { message } = input;

@@ -1131,13 +1131,27 @@ Final small round (2026-12-03, on `9319bb10d`):
   reads before the subscription narrowing, so a session that holds `subscribe` without a live subscription passes it.
 - **The report.** `toWsQueueBoxServerOrderingReport` adds every left-out frozen recipient to the audience and names it
   in `droppedPeerIds`, so the RTC origin treats it as one the WS leg sent nothing.
+- **One read deadline (review I1).** The durable re-check and the left-out read are independent, so
+  `readAudienceAtDequeue` runs them together: the dequeue still settles within `WS_CAPTURED_AUDIENCE_READ_DEADLINE_MS`,
+  half the lease that claimed the row. Red (a re-check settling at 4.9 s and a room read that never settles were still
+  pending at 5 s), then green.
 - **No write beyond ruling 5.** The rows, table and writer are the existing confirmation row; only the dequeue path is
   widened. The registry entry `alm-receipt-record/confirmation-row` names it, with the ruling, and
   `check:direct-writes` reads `+0 -0 ~2`.
-- **The open item: a dequeue drop of a handed-over send.** Not needed for B6. The slice neither reads nor writes the
-  origin's RTC-pair rows, the origin treats a dropped session as one outside the audience, and the cell sends no later
-  RTC send to the non-subscriber. It stays open.
-- **The cell.** `hand-over-frozen-unsubscribed`: recipient-b holds `subscribe` without electing. A probe over RTC reaches
+- **The receipt end (review I2).** A count that completes the receipt, at the dequeue or at a later subscriber's ACK
+  frame, reaches `ALReceiptRecord.end`, which writes the ended head and the `AL_RECEIPT_ENDED` row; before B6 such a
+  receipt ended timed-out from the deadline worker. The end is not covered by the confirmation-row exception: it stays
+  under R2 and R3. Asked on 2026-12-08 whether B6 receipts may end on the ACK path, the maintainer answered "Approve,
+  R2/R3 still govern (Recommended)"; the registry records the ruling.
+- **The open item: a dequeue drop of a handed-over send.** Not needed for B6, and it stays open. B6 changes no one's
+  delivery, only the receipt's record: the left-out recipient was sent nothing at this sequence before the slice as
+  well, and an unsubscribed recipient answers a later RTC send `not-subscribed`, as on RTC alone. The open item is no
+  worse after the slice, and nothing in B6's acceptance depends on it.
+- **The cell.** `hand-over-frozen-unsubscribed`: recipient-b holds `subscribe` without electing. Section 6's row named
+  "a frozen recipient without `subscribe`"; the cell stages a grant holder instead, since the sender's grant-narrowed
+  freeze takes in only grant holders, so a recipient with no grant is never frozen in. The product path covers both: the
+  `roomAudience` filter keeps a connected member with no grant too (`filter-room-audience-ws-session-ids.test.ts`),
+  while the lane stages only the grant holder. A probe over RTC reaches
   both, recipient-b answering `not-subscribed`; the publication's RTC leg then drops until it hands over to WS on its
   third `not-ready` attempt. Red with main's product sources (the handle never read `acknowledged`; recipient-b's cue
   wait ran out at 90 s), green on the branch: `acknowledged`, expected two, confirmed the receiver, outside recipient-b,
@@ -1203,8 +1217,11 @@ A slice that crosses a budget raises it to the smallest whole KiB above its meas
    - Meets the lane: two cells.
    - Conflicts with #994 and #997 (`ws-queue-box-server-service.ts`).
 3. **Slice 3: the frozen non-subscriber (B6).**
-   - Meets `al-frozen-multicast-audience.ts`, `ws-queue-box-server-track-order.ts` and
-     `to-ws-queue-box-server-outside-audience-confirmation.ts`.
+   - Met (as built; see "Slice 3 as built"): `al-frozen-multicast-audience.ts`,
+     `ws-queue-box-server-dequeue-authority.ts`, `ws-queue-box-server-contracts.ts` (the `roomAudience` filter), the
+     ordering report (`to-ws-queue-box-server-ordering-report.ts`), and in api-v1 `filter-room-audience-ws-session-ids.ts`
+     and `create-api-v1-captured-recipient-eligibility-filters.ts`. The track order and the outside-audience
+     confirmation, named here first, did not change.
    - Meets `docs/app-inbox-direct-write-registry.md` (the widened rows) and one cell.
 4. **Slice 4: the resumed send (P4, Q4).**
    - Meets the browser messages: `browser-message-fallback-controller.ts`, `browser-rallar-message-dispatch.ts`,
