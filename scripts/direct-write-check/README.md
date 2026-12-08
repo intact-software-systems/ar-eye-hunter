@@ -83,7 +83,8 @@ check holds each exception to what its approval and conditions say and to the wr
   condition names: a call `it(`, `test(`, `it.each(…)(` or `test.each(…)(` whose first argument is the title literal,
   in a file under `packages/tests/` or `apps/<app>/test/`, not marked skip, todo, only, fails, skipIf or runIf, nor
   inside a describe marked skip, todo or only; a describe may gate on its environment with `skipIf` or `runIf`.
-- [validate-direct-write-departures.ts](./validate-direct-write-departures.ts) holds each approved store's
+- [decode-direct-write-departures.ts](./decode-direct-write-departures.ts) and
+  [validate-direct-write-departures.ts](./validate-direct-write-departures.ts) hold each approved store's
   `departures`, the ledger of where it departs from a rule of the transport admission path, to their shape and to the
   source: `decodeDirectWriteDepartures` refuses a departure under a store that is not approved, one that names no code
   or no pinning test, code outside `packages/` and `apps/*/src/` or inside a test tree, a missing field, and a

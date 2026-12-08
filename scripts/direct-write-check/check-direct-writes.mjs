@@ -11,6 +11,7 @@ import { computeAdmissionBackendFacts } from './admission-backend-facts.mjs';
 import { computeDirectWriteCensusLines } from './compute-direct-write-census.mjs';
 import { computeDirectWriteExceptionFacts } from './compute-direct-write-exception-facts.mjs';
 import { computeDirectWriteFindings } from './compute-direct-write-findings.mjs';
+import { decodeDirectWriteDepartures } from './decode-direct-write-departures.ts';
 import { toDirectWriteRegistry, validateDirectWriteRegistry } from './direct-write-registry.mjs';
 import { toRepositoryPath } from './direct-write-sites.mjs';
 import { computeQueueWriteFacts } from './queue-write-facts.mjs';
@@ -18,7 +19,6 @@ import { computeRepositoryWriteFacts } from './repository-write-facts.mjs';
 import { computeSqlWriteFacts } from './sql-write-facts.mjs';
 import { computeTransactionOpenerFacts } from './transaction-opener-facts.mjs';
 import {
-    decodeDirectWriteDepartures,
     toDirectWriteDepartureTextPaths,
     validateDirectWriteDepartures
 } from './validate-direct-write-departures.ts';
