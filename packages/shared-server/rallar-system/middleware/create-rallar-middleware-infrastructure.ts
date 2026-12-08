@@ -1,5 +1,8 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { decodePersistedALMessageRow, type ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import {
+    decodePersistedALMessageRow,
+    type ALMessageRejection
+} from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { hasServerPushedViewTopic } from '@shared/api/views/view-invalidation.ts';
@@ -7,6 +10,7 @@ import { Either } from '@shared/resilience/Either.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
+import type { WsQueueBoxServerClusterPublication } from '@shared/services/ws-queue-box-server/ws-queue-box-server-cluster-publication.ts';
 import type { WsServerTargetResolver } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { WsQueueBoxServerTargetResolution } from '@shared/services/ws-queue-box-server/ws-queue-box-server-target-resolution.ts';
@@ -21,7 +25,11 @@ import { isInstanceLocalRtcSignal } from '../communication/is-instance-local-rtc
 import { nowMs } from '../observability/timing.ts';
 import { installAppInboxCompletionNoticeSubscriber } from '../queue-pubsub/app-inbox-completion-notice.ts';
 import { installLiveWsNoticeSubscriber, sendReceivedLiveWsNotice } from '../queue-pubsub/live-ws-notice-subscriber.ts';
-import { installQueueBoxPubSubBridge } from '../queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '../queue-pubsub/queue-box-pub-sub-bridge.ts';
 import { createWsServerTargetResolver } from '../websocket/targets/create-ws-server-target-resolver.ts';
 import { initialiseRallarServerCacheRepositories } from './cache-repositories.ts';
 import type {
@@ -55,6 +63,21 @@ interface CreateMiddlewareWsQueueBoxServerInput {
     readonly queueEngine: InboxOutboxEngine;
     readonly webSocketServer: JsonWebSocketServer;
     readonly targetResolver: WsServerTargetResolver;
+    readonly clusterPublisher: WsQueueBoxServerClusterPublication.Publisher | undefined;
+}
+
+/** The pub/sub bridge this instance joins: the options it was given, and the publisher built from them. */
+interface MiddlewareQueuePubSub {
+    readonly bridgeOptions: NonNullable<CreateRallarMiddlewareOptions['queuePubSubBridge']>;
+    readonly publisher: QueueBoxPubSubOutboxPublisher;
+}
+
+interface InstallMiddlewareQueuePubSubBridgeInput {
+    readonly options: CreateRallarMiddlewareOptions;
+    readonly queueEngine: InboxOutboxEngine;
+    /** Absent on a single instance: no bridge is joined. */
+    readonly queuePubSub: MiddlewareQueuePubSub | undefined;
+    readonly wsQBoxServerService: RallarMiddlewareInfrastructure['wsQBoxServerService'];
 }
 
 export function createRallarMiddlewareInfrastructure(
@@ -70,32 +93,20 @@ export function createRallarMiddlewareInfrastructure(
             now: options.now,
             grantedTopics: options.grantedTopics
         });
+    const queuePubSub = createMiddlewareQueuePubSub(options);
     const wsQBoxServerService = createMiddlewareWsQueueBoxServer({
         options,
         queueEngine,
         webSocketServer,
-        targetResolver
+        targetResolver,
+        clusterPublisher: queuePubSub?.publisher.publish
     });
-    const queuePubSubBridgeReadiness = options.queuePubSubBridge
-        ? installQueueBoxPubSubBridge({
-            ...options.queuePubSubBridge,
-            onValidatedOutboxKeyReceived: entry => {
-                options.queuePubSubBridge?.onValidatedOutboxKeyReceived?.(entry);
-                if (entry.key.topicId === AppTopics.viewInvalidated) {
-                    wsQBoxServerService.sessionViewObservers.acceptCommitted(decodePersistedALMessageRow(entry));
-                }
-            },
-            onSubscribed: () =>
-                writeViewResync(wsQBoxServerService, {
-                    messageId: crypto.randomUUID(),
-                    createdAtEpochMs: (options.now ?? Date.now)()
-                }),
-            capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters,
-            wsQBoxServerService,
-            receiptObserver: options.wsReceiptObserver,
-            wakeQueueEngine: () => queueEngine.wakeAfterExternalWrite(PUB_SUB_REQUEUE_TYPES)
-        })
-        : Promise.resolve();
+    const queuePubSubBridgeReadiness = installMiddlewareQueuePubSubBridge({
+        options,
+        queueEngine,
+        queuePubSub,
+        wsQBoxServerService
+    });
     const liveWsNoticeSubscriberReadiness = Promise.all([
         installMiddlewareLiveWsNoticeSubscriber({
             options,
@@ -116,6 +127,51 @@ export function createRallarMiddlewareInfrastructure(
         liveWsNoticeSubscriberReadiness,
         wakeQueueEngine: () => queueEngine.wakeAfterExternalWrite(APP_INBOX_PIPELINE_TYPES)
     };
+}
+
+/** The pub/sub bridge's publishing end, built before the WS service that publishes through it. */
+function createMiddlewareQueuePubSub(options: CreateRallarMiddlewareOptions): MiddlewareQueuePubSub | undefined {
+    const bridgeOptions = options.queuePubSubBridge;
+    if (bridgeOptions === undefined) {
+        return undefined;
+    }
+    const publisher = createQueueBoxPubSubOutboxPublisher({
+        bridge: bridgeOptions.bridge,
+        channel: bridgeOptions.channel,
+        publisherId: bridgeOptions.publisherId,
+        timing: bridgeOptions.timing,
+        timers: bridgeOptions.timers,
+        receiptObserver: options.wsReceiptObserver,
+        capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters
+    });
+    return { bridgeOptions, publisher };
+}
+
+function installMiddlewareQueuePubSubBridge(input: InstallMiddlewareQueuePubSubBridgeInput): Promise<void> {
+    const { options, queueEngine, queuePubSub, wsQBoxServerService } = input;
+    if (queuePubSub === undefined) {
+        return Promise.resolve();
+    }
+    const { bridgeOptions, publisher } = queuePubSub;
+    return installQueueBoxPubSubBridge({
+        publisher,
+        wsQBoxServerService,
+        clock: bridgeOptions.clock,
+        retryPolicy: bridgeOptions.retryPolicy,
+        jitterUnit: bridgeOptions.jitterUnit,
+        onValidatedOutboxKeyReceived: (entry) => {
+            bridgeOptions.onValidatedOutboxKeyReceived?.(entry);
+            if (entry.key.topicId === AppTopics.viewInvalidated) {
+                wsQBoxServerService.sessionViewObservers.acceptCommitted(decodePersistedALMessageRow(entry));
+            }
+        },
+        onSubscribed: () =>
+            writeViewResync(wsQBoxServerService, {
+                messageId: crypto.randomUUID(),
+                createdAtEpochMs: (options.now ?? Date.now)()
+            }),
+        wakeQueueEngine: () => queueEngine.wakeAfterExternalWrite(PUB_SUB_REQUEUE_TYPES)
+    });
 }
 
 function installMiddlewareAppInboxCompletionNoticeSubscriber(options: CreateRallarMiddlewareOptions): Promise<void> {
@@ -174,7 +230,7 @@ function installDequeuePassTiming(
 }
 
 function createMiddlewareWsQueueBoxServer(
-    { options, queueEngine, webSocketServer, targetResolver }: CreateMiddlewareWsQueueBoxServerInput
+    { options, queueEngine, webSocketServer, targetResolver, clusterPublisher }: CreateMiddlewareWsQueueBoxServerInput
 ): RallarMiddlewareInfrastructure['wsQBoxServerService'] {
     return createDefaultWsQueueBoxServerService({
         queueEngine,
@@ -188,6 +244,7 @@ function createMiddlewareWsQueueBoxServer(
         inboundStores: options.inboundStores,
         inboundVolatileStores: options.inboundVolatileStores,
         keepsVolatileMessageInMemory: options.keepsVolatileMessageInMemory,
+        clusterPublisher,
         outboundStores: options.outboundStores,
         receiptRecordStores: options.receiptRecordStores,
         dequeueResilience: options.resilience.outbox,

@@ -1536,8 +1536,8 @@ a member's storage throw once every member ran: a message the round already admi
 does not throw, because the multicast manager's circuit breaker answers a throw as `failed` values,
 as it answered a single send's throw before grouping. The WS server writes to the sockets it holds
 and admits nothing, except a control whose target has no socket on the instance that claimed its
-row. Any instance of a deployment may claim that row, so with a cluster publisher registered the
-control is admitted as one durable `WS_OUTBOX` row, idempotent by message id, whose first dequeue
+row. Any instance of a deployment may claim that row, so with a cluster publisher constructed
+the control is admitted as one durable `WS_OUTBOX` row, idempotent by message id, whose first dequeue
 publishes it to every instance once; the instance holding the target's socket sends it, and the row
 completes whether or not one does. Without a cluster publisher the control is dropped with a
 warning. A throw in the WS server's round sends the messages before it a second time, which

@@ -161,7 +161,7 @@ the resource guards its own construction and owns the callback array,
 ordered reentrant drain and per-sink guards. Their references to the canonical
 deferral/resource types are erased, so their two-way type dependency is not a runtime cycle.
 The lane carries the deferral on the existing send
-lifecycle to the WS recipient/cluster owner and registered publisher. Each producer
+lifecycle to the WS recipient/cluster owner and its cluster publisher. Each producer
 freezes its own facts before deferring the sink call. The work loop drains that bounded
 batch after release, timing, readiness/end and pending-commit scheduling, also on
 failure; no new clock or storage read is made. Disabled batches create no capture
@@ -978,7 +978,7 @@ keeps no record across a restart.
 
 The server's other controls (its ACKs, NACKs and repair requests) come from its inbound work, which any
 instance may claim. The claiming instance sends one to a socket it holds; when it holds none for the
-target and a cluster publisher is registered,
+target and the server was constructed with a cluster publisher,
 [`WsQueueBoxServerControlDelivery`](../../services/ws-queue-box-server/ws-queue-box-server-control-delivery.ts)
 admits the control here as one durable `WS_OUTBOX` row. A control without its own expiry gets one 30 s
 after it was built (its `audit.createdTs`, else its `id.ts`), so a re-send meets its own row as a

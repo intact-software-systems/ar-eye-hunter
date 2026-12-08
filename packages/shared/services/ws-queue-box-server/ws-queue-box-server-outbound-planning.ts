@@ -105,7 +105,7 @@ export namespace WsQueueBoxServerOutboundPlanning {
     export interface Request {
         readonly message: ALMessage;
         readonly phase: WsQueueBoxServerOutboundPhase;
-        readonly clusterPublisherRegistered: boolean;
+        readonly hasClusterPublisher: boolean;
         /** The audience the router admitted the message to, carried beside it; absent for every other message. */
         readonly admittedAudience: readonly string[] | undefined;
         /** The generations a granted topic's router captured for its admitted sessions; absent for every other message. */
@@ -204,7 +204,7 @@ export class WsQueueBoxServerOutboundPlanning {
         message: ALMessage,
         normalized: ALQosNormalizationResult
     ): ALOutboundDispatchPlan<WsQueueBoxServerPreparedMessage> {
-        const { phase, clusterPublisherRegistered, admittedAudience } = request;
+        const { phase, hasClusterPublisher, admittedAudience } = request;
         const recipientScope = request.recipientScope === undefined ? undefined : { ...request.recipientScope };
         const audience = admittedAudience ?? resolveALFrozenMulticastAudience(message.targets)?.recipientPeerIds;
         const awaitsRoute = shouldAwaitALRoute(normalized.effective);
@@ -224,7 +224,7 @@ export class WsQueueBoxServerOutboundPlanning {
             msg: message,
             dropReasonCode: undefined,
             lane: awaitsRoute ? 'durable' : 'volatile',
-            preparedMessages: phase === 'dequeue' && clusterPublisherRegistered
+            preparedMessages: phase === 'dequeue' && hasClusterPublisher
                 ? toClusterPreparedMessages(message)
                 : this.toPreparedRecipients(message, recipients, { ...request, recipientScope }),
             ackTracking: toALOutboundAckTrackingPlan(
@@ -245,14 +245,14 @@ export class WsQueueBoxServerOutboundPlanning {
         resolveRecipients: boolean,
         audience: readonly string[] | undefined
     ): WsQueueBoxServerOutboundPlanning.RecipientResolution {
-        const { message, phase, clusterPublisherRegistered } = request;
-        const unjudgedFrozenAudience = phase === 'dequeue' && !clusterPublisherRegistered && audience !== undefined &&
+        const { message, phase, hasClusterPublisher } = request;
+        const unjudgedFrozenAudience = phase === 'dequeue' && !hasClusterPublisher && audience !== undefined &&
             this.#targetResolution.isUnjudgedFrozenAudience(message, request.audienceJudged);
         return {
             resolveRecipients,
             representNoCurrentRecipient: phase === 'dequeue',
             completesWithNobodyHere: phase === 'dequeue' &&
-                (clusterPublisherRegistered || request.admittedAudience !== undefined || unjudgedFrozenAudience),
+                (hasClusterPublisher || request.admittedAudience !== undefined || unjudgedFrozenAudience),
             audience,
             capturedSessions: this.readsCapturedSessions(message, request),
             unjudgedFrozenAudience
