@@ -61,7 +61,7 @@ function recordChannels(sendRtc: () => Promise<RallarRoomRealtimeSendResult>): R
                     return await sendRtc();
                 }
             },
-            reliable: {
+            messages: {
                 async sendWs(sent, options) {
                     ws.push({ frame: sent, options });
                     return handle;
@@ -149,7 +149,7 @@ describe('a room realtime send topped up over WS for each recipient RTC did not 
         const recorded = recordChannels(async () => rtcResult({}));
         const refusing: RallarRoomRealtimeTopUpChannels<Frame> = {
             realtime: recorded.channels.realtime,
-            reliable: {
+            messages: {
                 async sendWs() {
                     throw new Error('WS unavailable');
                 }

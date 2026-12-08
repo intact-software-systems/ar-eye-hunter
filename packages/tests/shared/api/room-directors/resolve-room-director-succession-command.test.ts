@@ -10,8 +10,7 @@ import type { GroupRole, GroupSnapshot } from '@shared/api/group-types.ts';
 import { changeRoomDirectorSuccession } from '@shared/api/room-directors/change-room-director-succession.ts';
 import {
     resolveRoomDirectorSuccessionCommand,
-    type ResolveRoomDirectorSuccessionCommandInput,
-    type RoomDirectorDeadlineComparison
+    type ResolveRoomDirectorSuccessionCommandInput
 } from '@shared/api/room-directors/resolve-room-director-succession-command.ts';
 import { observeRoomDirectorPresence } from '@shared/api/room-directors/room-director-succession-presence.ts';
 import {
@@ -19,6 +18,7 @@ import {
     storeRoomDirectorSuccession,
     type RoomDirectorSuccession
 } from '@shared/api/room-directors/room-director-succession-record.ts';
+import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 
 import { createGroupSnapshotFixture } from '../../../shared-web/authoritative-group-fixtures.ts';
 
@@ -68,7 +68,7 @@ function createRoom(): GroupSnapshot {
 }
 
 function compareAt(nowMs: number) {
-    return (deadlineEpochMs: number): RoomDirectorDeadlineComparison => nowMs >= deadlineEpochMs ? 'at-or-after' : 'before';
+    return (deadlineEpochMs: number): RemoteClockDeadlineComparison => nowMs >= deadlineEpochMs ? 'at-or-after' : 'before';
 }
 
 function readDirectorView(room: GroupSnapshot): Pick<ResolveRoomDirectorSuccessionCommandInput, 'appointment' | 'succession'> {

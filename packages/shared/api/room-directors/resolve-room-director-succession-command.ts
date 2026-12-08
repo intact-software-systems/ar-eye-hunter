@@ -1,10 +1,8 @@
+import type { RemoteClockDeadlineComparison } from '../../resilience/remote-clock.ts';
 import type { RallarGroupDirectorAppointment } from '../group-director.ts';
 import type { GroupRole } from '../group-types.ts';
 import { computeRoomDirectorLoss } from './room-director-succession-presence.ts';
 import type { RoomDirectorSuccession } from './room-director-succession-record.ts';
-
-/** Where a deadline falls against the caller's server-time window; only `at-or-after` and `before` decide. */
-export type RoomDirectorDeadlineComparison = 'before' | 'overlaps' | 'at-or-after' | 'unavailable';
 
 export interface RoomDirectorSuccessionSeat {
     readonly principalId: string;
@@ -16,9 +14,13 @@ export interface ResolveRoomDirectorSuccessionCommandInput {
     readonly appointment: RallarGroupDirectorAppointment | null;
     readonly succession: RoomDirectorSuccession | null;
     readonly seat: RoomDirectorSuccessionSeat;
-    /** The app's policy, configured before a room's first appointment; null appoints under the server's default windows. */
+    /**
+     * The app's policy, configured before a room's first appointment; null appoints under the server's default
+     * windows.
+     */
     readonly initialPolicy: RoomDirectorSuccession.Policy | null;
-    readonly compareDeadline: (deadlineEpochMs: number) => RoomDirectorDeadlineComparison;
+    /** Only `at-or-after` and `before` decide; a deadline the server-time window cannot place decides nothing. */
+    readonly compareDeadline: (deadlineEpochMs: number) => RemoteClockDeadlineComparison;
 }
 
 /**

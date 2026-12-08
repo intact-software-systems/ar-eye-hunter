@@ -59,7 +59,10 @@ export function recoverRoomDirector(
     return storeRoomDirectorSuccession(metadata, { ...state, loss: null });
 }
 
-/** Renewing an uninterrupted lease updates the durable loss anchor without publishing a new policy or succession revision. */
+/**
+ * Renewing an uninterrupted lease updates the durable loss anchor without publishing a new policy or succession
+ * revision.
+ */
 export function observeRoomDirectorPresence(
     metadata: ApiJsonObject,
     session: Pick<GroupPresenceSession, 'principalId' | 'sessionId' | 'expiresAtEpochMs'>,

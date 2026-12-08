@@ -5,15 +5,15 @@ import type {
 import type { RallarRoomRealtimeJsonChannel } from '@shared-web/browser/rallar-realtime-facade.ts';
 import { isAcceptedRealtimeSendResult } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
 
-/** Two handles of one room: its realtime lane and a message channel on the same room. */
+/** Two handles of one room: its realtime channel and a message channel on the same room. */
 export interface RallarRoomRealtimeTopUpChannels<T> {
     readonly realtime: Pick<RallarRoomRealtimeJsonChannel<T>, 'send'>;
-    readonly reliable: Pick<RallarTypedMessageChannel<T>, 'sendWs'>;
+    readonly messages: Pick<RallarTypedMessageChannel<T>, 'sendWs'>;
 }
 
 export interface RallarRoomRealtimeTopUpInput<T> {
     readonly payload: T;
-    /** The room sessions the payload is for. */
+    /** The room sessions that must receive the payload; only they can get the WS copy. */
     readonly recipientPeerIds: readonly string[];
     /** The RTC copy's latest-value key in each lane's send buffer. */
     readonly rtcKey: string;
@@ -33,9 +33,10 @@ export interface RallarRoomRealtimeTopUpResult {
 }
 
 /**
- * Sends a short-lived payload over the room's RTC lane, then one best-effort WS copy, scoped to the room, to the
- * recipients whose lane did not accept it. A channel's `rtc-with-ws-fallback` hands a whole message to WS or none of
- * it, and an unreceipted send never falls back, so without this top-up a recipient RTC misses gets nothing.
+ * Sends a short-lived payload once over the room's realtime channel, which cannot target peers and so offers it to
+ * every ready room peer, then one best-effort WS copy, scoped to the room, to the named recipients whose lane did
+ * not accept it. A channel's `rtc-with-ws-fallback` hands a whole message to WS or none of it, and an unreceipted
+ * send never falls back, so without this top-up a recipient RTC misses gets nothing.
  */
 export async function sendRoomRealtimeWithWsTopUp<T>(
     channels: RallarRoomRealtimeTopUpChannels<T>,
@@ -51,7 +52,7 @@ export async function sendRoomRealtimeWithWsTopUp<T>(
     if (missing.length === 0 || input.signal.aborted) {
         return { rtcPeerIds, wsPeerIds: [], ws: undefined };
     }
-    const ws = await channels.reliable.sendWs(input.payload, {
+    const ws = await channels.messages.sendWs(input.payload, {
         scope: 'room',
         recipientPeerIds: missing,
         ttlMs: input.wsTtlMs,

@@ -3183,11 +3183,13 @@ result `sent`, `queued` or `replaced`); it is not a delivery receipt. Surface
 every other status as degraded.
 
 `sendRoomRealtimeWithWsTopUp(channels, input)` from `browser/rallar-realtime.ts`
-gives each named room session one copy of a short-lived payload. It sends the
-payload once on a room realtime channel (`channels.realtime`), then one
-best-effort, unreceipted WS copy, scoped to the room, on a room message
-channel (`channels.reliable`) to the recipients whose RTC lane did not accept
-it. A message channel's `rtc-with-ws-fallback` hands a whole message to WS or
+gets a short-lived payload to the named room sessions (`recipientPeerIds`). It
+sends the payload once on a room realtime channel (`channels.realtime`); that
+channel cannot target peers, so the RTC copy goes to every ready room peer,
+named or not. It then sends one best-effort, unreceipted WS copy, scoped to the
+room, on a room message channel (`channels.messages`) to the named recipients
+whose RTC lane did not accept it. A named session whose lane accepted gets no
+WS copy, and a session not named never gets one. A message channel's `rtc-with-ws-fallback` hands a whole message to WS or
 none of it, and a send with `ack: 'none'` never falls back, so on that channel a
 recipient RTC misses gets nothing. The RTC copy waits for no readiness and no
 lane (`waitForReady: false`, `openTimeoutMs: 0`) under the caller's `rtcKey` and

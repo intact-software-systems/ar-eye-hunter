@@ -14,7 +14,7 @@ import { decodeTownMatchFrame, type TownMatchFrame } from '../match-protocol.ts'
 export namespace TownMatchTransport {
     export interface Dependencies {
         readonly timers: Pick<Timers, 'nowMs'>;
-        readonly reliable: Pick<RallarTypedMessageChannel<string>, 'sendWs' | 'onWs'>;
+        readonly messages: Pick<RallarTypedMessageChannel<string>, 'sendWs' | 'onWs'>;
         readonly realtime: Pick<RallarRoomRealtimeJsonChannel<string>, 'send' | 'on'>;
     }
     export interface Reception {
@@ -45,7 +45,7 @@ export class TownMatchTransport {
     }
 
     start(receiver: TownMatchTransport.Receiver): void {
-        this.subscriptions.add(this.dependencies.reliable.onWs(async (payload, message) => {
+        this.subscriptions.add(this.dependencies.messages.onWs(async (payload, message) => {
             const frame = decodeTownMatchFrame(payload).right;
             if (frame && !this.lifetime.signal.aborted) {
                 await receiver({
@@ -160,7 +160,7 @@ export class TownMatchTransport {
     }
 
     private sendAgreement(wire: string, recipientPeerIds: readonly string[]): Promise<RallarMessageHandle> {
-        return this.dependencies.reliable.sendWs(wire, {
+        return this.dependencies.messages.sendWs(wire, {
             recipientPeerIds,
             ttlMs: 2000,
             reliability: 'best-effort',

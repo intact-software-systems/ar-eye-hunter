@@ -42,7 +42,7 @@ function admittedWs(): RallarMessageHandle {
 function recordWs(
     attempts: WsAttempt[],
     send: (attempt: number) => RallarMessageHandle
-): TownMatchTransport.Dependencies['reliable'] {
+): TownMatchTransport.Dependencies['messages'] {
     return {
         onWs: () => () => {},
         async sendWs(wire, options) {
@@ -58,7 +58,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const results: RallarRoomRealtimeSendResult[] = [sent, { ...sent, status: 'partial', desiredPeerIds: ['bob', 'carol'] }];
         const transport = new TownMatchTransport({
             timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, admittedWs),
+            messages: recordWs(attempts, admittedWs),
             realtime: {
                 on: () => () => {},
                 send: async () => {
@@ -86,7 +86,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
     it.each(['throw', 'failed'] as const)('surfaces a live frame whose WS copy %s', async (failure) => {
         const transport = new TownMatchTransport({
             timers: { nowMs: () => 0 },
-            reliable: recordWs([], () => {
+            messages: recordWs([], () => {
                 if (failure === 'throw') {
                     throw new Error('WS unavailable');
                 }
@@ -104,7 +104,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const checkpoint: TownMatchFrame = { ...frame, action: { kind: 'commit', digest: 'a'.repeat(64), proposalSequence: 4 } };
         const transport = new TownMatchTransport({
             timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, unavailableWs),
+            messages: recordWs(attempts, unavailableWs),
             realtime: { on: () => () => {}, send: async () => sent }
         });
         await expect(transport.write(checkpoint, ['bob'])).rejects.toThrow('WS unavailable');
@@ -117,7 +117,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const attempts: WsAttempt[] = [];
         const transport = new TownMatchTransport({
             timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, (attempt) => {
+            messages: recordWs(attempts, (attempt) => {
                 if (attempt > 1) {
                     return admittedWs();
                 }
@@ -147,7 +147,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const attempts: WsAttempt[] = [];
         const transport = new TownMatchTransport({
             timers: { nowMs: () => now },
-            reliable: recordWs(attempts, (attempt) => attempt === 1 ? pending.handle : admittedWs()),
+            messages: recordWs(attempts, (attempt) => attempt === 1 ? pending.handle : admittedWs()),
             realtime: { on: () => () => {}, send: async () => sent }
         });
         const pump = transport.write(ack, ['bob']);
@@ -180,7 +180,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const attempts: WsAttempt[] = [];
         const transport = new TownMatchTransport({
             timers: { nowMs: () => now },
-            reliable: recordWs(attempts, admittedWs),
+            messages: recordWs(attempts, admittedWs),
             realtime: { on: () => () => {}, send: async () => sent }
         });
         async function pump(sequence: number, recipients: readonly string[]) {
@@ -208,7 +208,7 @@ describe('RTC-first game transport with scoped WS fallback', () => {
         const pending = Promise.withResolvers<RallarRoomRealtimeSendResult>();
         const transport = new TownMatchTransport({
             timers: { nowMs: () => 0 },
-            reliable: recordWs(attempts, unavailableWs),
+            messages: recordWs(attempts, unavailableWs),
             realtime: { on: () => () => {}, send: async () => await pending.promise }
         });
         const write = transport.write(frame, ['bob', 'carol']);

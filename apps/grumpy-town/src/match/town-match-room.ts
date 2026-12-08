@@ -18,6 +18,7 @@ import {
     type RoomDirectorSuccession
 } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { roomGuestAccessMode } from '@shared/api/room-guests/access.ts';
+import { Either } from '@shared/resilience/Either.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import { townHostPolicy } from './town-host-policy.ts';
@@ -37,9 +38,10 @@ export namespace TownMatchRoom {
         readonly departedIds: readonly string[];
         readonly appointmentEligibility: RallarGroupDirectorAppointmentEligibility;
     }
-    /** A seat that may hold the town's host role, with the room's director record as this browser last saw it. */
-    export type HostCandidate = Pick<ResolveRoomDirectorSuccessionCommandInput, 'appointment' | 'succession' | 'seat'>;
 }
+
+/** A seat that may hold the town's host role, with the room's director record as this browser last saw it. */
+type HostCandidate = Pick<ResolveRoomDirectorSuccessionCommandInput, 'appointment' | 'succession' | 'seat'>;
 
 /** Owns the room lease, authoritative membership observation and eligible director appointment. */
 export class TownMatchRoom {
@@ -127,30 +129,33 @@ export class TownMatchRoom {
         this.previousGuestPeers = next;
     }
 
-    /** Sends this seat's succession command; a town opened here first gets its host policy, then its host. */
-    async appoint(): Promise<void> {
+    /**
+     * Sends this seat's succession command; a town opened here first gets its host policy, then its host. Returns the
+     * last command the server admitted, or why this seat has none to send.
+     */
+    async appoint(): Promise<Either<string, RoomDirectorSuccession.Command>> {
         const browser = this.dependencies.browser;
         const session = browser.session();
         const candidate = session &&
             this.resolveHostCandidate(session.clientId, session.sessionId, this.getView().members);
         const first = candidate && this.resolveCandidateCommand(candidate);
         if (!candidate || !first) {
-            throw new Error('The town is waiting for an eligible host.');
+            return Either.ofLeft('The town is waiting for an eligible host.');
         }
         const options = { signal: this.lifetime.signal };
-        let command: RoomDirectorSuccession.Command | undefined = first;
-        if (first.operation === 'configure') {
-            const configured = await browser.rooms.changeDirector(this.roomRef, first, crypto.randomUUID(), options);
-            command = this.resolveCandidateCommand({
+        const changed = await browser.rooms.changeDirector(this.roomRef, first, crypto.randomUUID(), options);
+        const next = first.operation === 'configure'
+            ? this.resolveCandidateCommand({
                 ...candidate,
-                appointment: configured.appointment,
-                succession: configured.succession
-            });
-        }
-        if (command) {
-            await browser.rooms.changeDirector(this.roomRef, command, crypto.randomUUID(), options);
+                appointment: changed.appointment,
+                succession: changed.succession
+            })
+            : undefined;
+        if (next) {
+            await browser.rooms.changeDirector(this.roomRef, next, crypto.randomUUID(), options);
         }
         await browser.rooms.session(this.roomRef).refresh(options);
+        return Either.ofRight(next ?? first);
     }
 
     /** Refreshes authoritative presence and reports whether this browser should attempt appointment. */
@@ -201,7 +206,7 @@ export class TownMatchRoom {
         principalId: string,
         sessionId: string,
         members: readonly TownMatchIdentity[]
-    ): TownMatchRoom.HostCandidate | undefined {
+    ): HostCandidate | undefined {
         const browser = this.dependencies.browser;
         const snapshot = browser.rooms.current();
         const member = snapshot?.members.find((candidate) => candidate.principalId === principalId);
@@ -220,7 +225,7 @@ export class TownMatchRoom {
     }
 
     private resolveCandidateCommand(
-        candidate: TownMatchRoom.HostCandidate
+        candidate: HostCandidate
     ): RoomDirectorSuccession.Command | undefined {
         return resolveRoomDirectorSuccessionCommand({
             ...candidate,
