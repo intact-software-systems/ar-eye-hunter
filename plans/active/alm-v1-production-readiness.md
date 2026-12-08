@@ -3520,10 +3520,16 @@ and added one row to the matrix.
       `al-outbound-repair-admission.ts`.
     - (e) A superseded `ack-timeout` row that a moved deadline leaves is completed, in the commit
       that moves the deadline or in the message end's, which the slice names (the check of
-      2026-12-02 placed it in the dispatch's commit, `compute-al-outbound-dispatch.ts`); and (f) a
-      timed receipt row without `firstAttempt` is refused, not read as an older build's row; both
-      by the ruling "Confirm, fix two (Recommended)" on D692, after #1019. Meet the commit the
-      slice names and the receipt row's decoder.
+      2026-12-02 placed it in the dispatch's commit, `compute-al-outbound-dispatch.ts`), by the
+      ruling "Confirm, fix two (Recommended)" on D692. Read on 2026-12-08: only a dispatch that
+      re-tracks an open receipt moves its deadline and leaves the row; on the WS server that
+      commit runs in a lane claim of a `dequeue-message` row an incoming frame enqueued or a
+      `repair-hint` row an incoming NACK or repair request wrote, so the question "This writes
+      outside AppInbox" is with the maintainer and no code is written.
+    - (f) Built in #NNNN, by the same ruling: a receipt row's `firstAttempt` is required, `null`
+      on a row a server's receipt opened; a row without it is a previous build's and is refused
+      as a corrupt record, so the work that reads it ends. The repair timer and the WS leg's
+      carrier-prior walk read `null` where they read absence.
     - (g) Built in #1042: the sent row's sparse `sentPositions` is stated as the row's current
       shape; no write changes.
     - (h) Built in #1118: D403's `setPublisher` is replaced by construction, by the ruling
@@ -3551,7 +3557,7 @@ and added one row to the matrix.
       the drain is reported when its batch ends, after the release. The join needs acknowledgement
       capture on, so a second case pins the same drain report with capture off.
 
-    Unblocked by: nothing for (d) and (j); #1005 for (b); #1019 for (e) and (f). (h) and (l) are
+    Unblocked by: nothing for (d) and (j); #1005 for (b); #1019 for (e). (f), (h) and (l) are
     built. (e) completes a work row inside an existing commit of the approved
     `alm-outbound-admission` store; if that commit runs on an incoming control path, as
     the message end's does (item 24), the question "This writes outside AppInbox" is put to the
