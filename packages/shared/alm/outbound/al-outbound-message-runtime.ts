@@ -2,11 +2,8 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import { decodeALControlMessage, type ALNackPayload, type ALReceiptPayload } from '../../al-contracts/al-control.ts';
 import {
-    normalizeALQosPolicy,
-    resolveALQosNormalizationInput,
     type ALAckAlgo,
     type ALCongestionCause,
-    type ALQosInputProvider,
     type ALReceiptMode,
     type ALRepairAlgo,
     type ALStoreDurability,
@@ -324,16 +321,6 @@ export interface ALCongestionCounters {
     readonly rateLimited: number;
     readonly circuitOpen: number;
     readonly queuedBytesHighWater: number;
-}
-
-export interface WriteALOutboundCongestionDeferralInput {
-    readonly diagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
-    readonly carrier: ALDeliveryCarrier;
-    readonly message: ALMessage;
-    readonly atMs: number;
-    readonly selfPeerId: string;
-    /** The carrier's provider, so the deferral names the priority its planner read. */
-    readonly qosProvider: ALQosInputProvider;
 }
 
 /** The call path that asked for a commit, so its wait and its hold are charged to the work behind it. */
@@ -1185,32 +1172,6 @@ function toPlannedOnce<TPrepared>(
         msg === planned && authority === undefined
             ? plan
             : planner(msg, authority);
-}
-
-/**
- * A message its carrier holds back at submission because its channel or socket cannot take it now: every held
- * message of the page, relay forwards and controls included, not only this session's own sends.
- */
-export function writeALOutboundCongestionDeferral(input: WriteALOutboundCongestionDeferralInput): void {
-    const { message } = input;
-    const policy = normalizeALQosPolicy(
-        message,
-        resolveALQosNormalizationInput(
-            message,
-            { direction: 'outbound', selfPeerId: input.selfPeerId },
-            input.qosProvider
-        )
-    );
-    writeALOutboundRuntimeDiagnostic(input.diagnostics, {
-        kind: 'congestion',
-        carrier: input.carrier,
-        cause: 'backpressured',
-        action: 'defer',
-        priority: policy.effective.congestion.opts.priority,
-        msgId: message.id.msgId,
-        atMs: input.atMs,
-        ...toALMessageTrace(message)
-    });
 }
 
 /** A throwing sink changes nothing the runtime or its carrier decided: the diagnostic follows the decision. */

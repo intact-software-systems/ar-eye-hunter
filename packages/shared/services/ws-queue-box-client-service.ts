@@ -40,7 +40,6 @@ import { toALOutboundMintingPlan } from '../alm/outbound/admission/sequencing/to
 import {
     AL_SUBMISSION_NOT_READY_RETRY_MS,
     ALOutboundMessageRuntime,
-    writeALOutboundCongestionDeferral,
     type ALCheckpointOutboundRuntimeStores,
     type ALOutboundCancelOutcome,
     type ALOutboundDispatchPlan,
@@ -55,6 +54,7 @@ import {
     reconstructALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../alm/outbound/al-outbound-transport-message.ts';
+import { writeALOutboundCongestionDeferral } from '../alm/outbound/congestion/write-al-outbound-congestion-deferral.ts';
 import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
