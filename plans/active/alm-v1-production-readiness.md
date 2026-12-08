@@ -3573,12 +3573,13 @@ and added one row to the matrix.
     error, so the PostgreSQL store's failure stays `Callback onMessage failed:`); and the PostgreSQL
     QueueBox bridge logs `PostgreSQL QueueBox notification listener subscribed again`, with the
     channel and the count of subscriptions, for each `LISTEN` after the first, and the live WS
-    notice listener logs `PostgreSQL live WS notice listener subscribed again` the same way. One
-    local cluster run's database-session recipe logged the first with `subscriptions: 2` before the
-    recipient's ACK of the second broadcast. Unblocked by: nothing; #1018 and #1019 for the socket
-    ingress part. Meets: `packages/shared/services/outbox-queue-reader.ts` and its composition,
-    `al-inbound-runtime-diagnostics.ts`, `ws-queue-box-server-socket-ingress.ts`, the pub/sub bridge
-    and the runbook. Counting writes no row.
+    notice and AppInbox completion notice listeners log `PostgreSQL live WS notice listener
+    subscribed again` and `PostgreSQL AppInbox completion notice listener subscribed again` the same
+    way. One local cluster run's database-session recipe logged the first with `subscriptions: 2`
+    before the recipient's ACK of the second broadcast. Unblocked by: nothing; #1018 and #1019 for
+    the socket ingress part. Meets: `packages/shared/services/outbox-queue-reader.ts` and its
+    composition, `al-inbound-runtime-diagnostics.ts`, `ws-queue-box-server-socket-ingress.ts`, the
+    pub/sub bridge and the runbook. Counting writes no row.
 29. **A latest-wins ordered track stalls on a sequence superseded before it was sent (R7).** Red
     first, then one of the backlog's two options. The receiver-side rule, a `superseded` repair
     answer read as an omission, also covers a server-originated latest-wins send that the server's
