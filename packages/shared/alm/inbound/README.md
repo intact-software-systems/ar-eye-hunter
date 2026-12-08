@@ -473,7 +473,8 @@ message over (D56) holds its receipt on the carrier it moved to, and a parent a 
 held holds its own on the same carrier as the first, so each receipt is confirmed once the message is delivered. A
 slot holding `collectionEntries` (256) pairs, the most its decoder reads, records no further pair, whose copy then
 draws no answer at the release. A copy that arrives after the release committed and before its delivery completed is
-recorded after the release answered, so it is answered only at a retry after the completion.
+recorded after the release answered, so it is answered only at a retry after the completion; its record does not make
+the completion lose, since the completion's guard leaves the recorded pairs out.
 
 No retried copy is delivered locally twice: a copy meets the dedup row, or the owner row of its id and sender. The
 one admitted message is handed to the application again only when its own work runs twice: an ordered delivery's
