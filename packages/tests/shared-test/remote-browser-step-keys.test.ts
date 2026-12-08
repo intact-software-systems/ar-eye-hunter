@@ -11,7 +11,7 @@ import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import { resolveBlackBoxVariables } from '../../shared-test/black-box-runner/execution/black-box-run-secrets.ts';
 import {
-    createDefaultExecutionDependencies,
+    createDefaultRunDependencies,
     type BlackBoxFetch
 } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import {
@@ -79,7 +79,7 @@ async function runRemoteHttpStep(request: ApiJsonObject) {
     const report = await runBlackBox(
         [{ HTTP: { request: { ...REMOTE_HTTP_STEP, ...request }, response: {} }, remoteStep: {} }],
         0,
-        { dependencies: { ...createDefaultExecutionDependencies(), fetch } }
+        { dependencies: { ...createDefaultRunDependencies(), fetch } }
     );
     return { server, controlRequests, result: report.resultsByName.remoteStep[0] };
 }
@@ -91,7 +91,7 @@ async function runExampleConnect(exampleFile: string) {
         .filter((interaction) => 'connectAlice' in interaction);
     const server = new FakeRemoteBrowserControlServer();
     const report = await runBlackBox(connectAlice, 0, {
-        dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
+        dependencies: { ...createDefaultRunDependencies(), fetch: server.fetch }
     });
     return report.resultsByName.connectAlice[0];
 }

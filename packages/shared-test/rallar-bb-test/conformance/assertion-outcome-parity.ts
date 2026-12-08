@@ -1,4 +1,4 @@
-import type { BlackBoxExecutionDependencies } from '../../black-box-runner/execution/black-box-scenario-context.ts';
+import type { BlackBoxRunDependencies } from '../../black-box-runner/execution/black-box-scenario-context.ts';
 import { validateAssertValueComparators } from '../../black-box-runner/expectations/assert-value-comparators.ts';
 import { runHttpInteraction } from '../../black-box-runner/http/run-http-interaction.ts';
 import { waitForWsMessageAbsence } from '../../black-box-runner/ws/ws-wait-expectations.ts';
@@ -89,7 +89,7 @@ export function computeCompleteArrayOutcomeParityRows(): readonly AssertionOutco
 }
 
 export async function runAbsenceOutcomeParityRows(
-    dependencies: BlackBoxExecutionDependencies
+    dependencies: BlackBoxRunDependencies
 ): Promise<readonly AssertionOutcomeParityRow[]> {
     const rows: AssertionOutcomeParityRow[] = [];
     for (const fixture of ABSENCE_FIXTURES) {
@@ -180,7 +180,7 @@ function createDeterministicRuntime(): RallarBlackBoxTestRuntime {
 
 async function runAbsenceRunnerVerdict(
     fixture: AbsenceParityFixture,
-    dependencies: BlackBoxExecutionDependencies
+    dependencies: BlackBoxRunDependencies
 ): Promise<AssertionOutcomeVerdict> {
     const result = await waitForWsMessageAbsence({
         interaction: {

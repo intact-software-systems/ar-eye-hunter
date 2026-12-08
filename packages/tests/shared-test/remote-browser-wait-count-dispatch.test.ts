@@ -7,8 +7,8 @@ import {
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 
 import {
-    createDefaultExecutionDependencies,
-    type BlackBoxExecutionDependencies
+    createDefaultRunDependencies,
+    type BlackBoxRunDependencies
 } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { createRallarRemoteBrowserRtcProvider } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
 import type { RallarRemoteBrowserConfig } from '../../shared-test/black-box-runner/remote-browser/resolve-rallar-remote-browser-config.ts';
@@ -18,7 +18,7 @@ import { FakeRemoteBrowserControlServer } from './fake-remote-browser-control-se
 
 interface RemoteWsRunOptions {
     readonly rallarRemoteBrowser: RallarRemoteBrowserConfig;
-    readonly dependencies: BlackBoxExecutionDependencies;
+    readonly dependencies: BlackBoxRunDependencies;
 }
 
 interface RemoteRtcRunOptions {
@@ -109,7 +109,7 @@ function createWsOptions(server: FakeRemoteBrowserControlServer, runId: string):
             timeoutMs: 500,
             pollIntervalMs: 1
         },
-        dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
+        dependencies: { ...createDefaultRunDependencies(), fetch: server.fetch }
     };
 }
 

@@ -18,7 +18,7 @@ import {
     type WsOpenOutcome
 } from '../ws/ws-open-expectation.ts';
 import type { WsInteractionResult } from '../ws/ws-wait-expectations.ts';
-import type { BlackBoxExecutionDependencies } from './black-box-scenario-context.ts';
+import type { BlackBoxRunDependencies } from './black-box-scenario-context.ts';
 import {
     acceptLocalWsFrame,
     type LocalWsMessage
@@ -44,7 +44,7 @@ export interface LocalWsInteraction {
 }
 
 export interface LocalWsContext {
-    readonly dependencies: BlackBoxExecutionDependencies;
+    readonly dependencies: BlackBoxRunDependencies;
     readonly wsConnections: Record<string, WebSocket | undefined>;
     readonly wsMessages: Record<string, LocalWsMessage[] | undefined>;
     readonly wsCloseEvents: Record<string, unknown[] | undefined>;

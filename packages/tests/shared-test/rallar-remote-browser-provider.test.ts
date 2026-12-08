@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultExecutionDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import { createDefaultRunDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import { createRallarRemoteBrowserRtcProvider } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
 import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 import { FakeRemoteBrowserControlServer, toJsonResponse } from './fake-remote-browser-control-server.ts';
@@ -386,7 +386,7 @@ describe('rallar remote browser RTC provider', () => {
                         return server.fetch(input, init);
                     }
                 },
-                dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
+                dependencies: { ...createDefaultRunDependencies(), fetch: server.fetch }
             }
         );
 
@@ -437,7 +437,7 @@ describe('rallar remote browser RTC provider', () => {
                         return server.fetch(input, init);
                     }
                 },
-                dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
+                dependencies: { ...createDefaultRunDependencies(), fetch: server.fetch }
             }
         );
 
@@ -513,7 +513,7 @@ describe('rallar remote browser RTC provider', () => {
                     timeoutMs: 500,
                     pollIntervalMs: 1
                 },
-                dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
+                dependencies: { ...createDefaultRunDependencies(), fetch: server.fetch }
             }
         );
 
@@ -568,7 +568,7 @@ describe('rallar remote browser RTC provider', () => {
                     pollIntervalMs: 1,
                     allowedHosts: ['api.example.test']
                 },
-                dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
+                dependencies: { ...createDefaultRunDependencies(), fetch: server.fetch }
             }
         );
 
@@ -620,7 +620,7 @@ describe('rallar remote browser RTC provider', () => {
                     pollIntervalMs: 1,
                     maxPayloadBytes: 4
                 },
-                dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
+                dependencies: { ...createDefaultRunDependencies(), fetch: server.fetch }
             }
         );
 
@@ -702,7 +702,7 @@ describe('rallar remote browser RTC provider', () => {
                     timeoutMs: 500,
                     pollIntervalMs: 1
                 },
-                dependencies: { ...createDefaultExecutionDependencies(), fetch: server.fetch }
+                dependencies: { ...createDefaultRunDependencies(), fetch: server.fetch }
             }
         );
 

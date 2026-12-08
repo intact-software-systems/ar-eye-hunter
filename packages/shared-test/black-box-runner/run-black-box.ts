@@ -10,7 +10,7 @@ import {
     toPublicCorrelationConfig
 } from './execution/black-box-run-correlation.ts';
 import {
-    createDefaultExecutionDependencies,
+    createDefaultRunDependencies,
     createMissingRtcProvider,
     createScenarioContext
 } from './execution/black-box-scenario-context.ts';
@@ -118,7 +118,7 @@ interface ParallelSummary {
 }
 
 export async function runBlackBox(interactions: any[], index = 0, options: any = {}): Promise<any> {
-    const dependencies = options.dependencies ?? createDefaultExecutionDependencies();
+    const dependencies = options.dependencies ?? createDefaultRunDependencies();
     const startedAtEpochMs = dependencies.now();
     const context = createScenarioContext({ options, dependencies });
     try {

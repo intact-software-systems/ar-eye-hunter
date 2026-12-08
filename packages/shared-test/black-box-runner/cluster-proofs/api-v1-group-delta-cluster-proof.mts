@@ -18,7 +18,7 @@ import {
     toManagedApiServerPlans,
     type ApiV1BlackBoxOptions
 } from '../api-v1-black-box-run.mts';
-import { createDefaultExecutionDependencies } from '../execution/black-box-scenario-context.ts';
+import { createDefaultRunDependencies } from '../execution/black-box-scenario-context.ts';
 import {
     closeWs,
     openWs,
@@ -164,7 +164,7 @@ async function writeGroupDeltaClusterFixture(plans: readonly ManagedApiServerPla
 async function assertGroupDeltaCrossProcessDelivery(scenario: GroupDeltaClusterScenario): Promise<void> {
     const actors = await writeGroupDeltaClusterFixture(scenario.plans);
     const context: LocalWsContext = {
-        dependencies: createDefaultExecutionDependencies(),
+        dependencies: createDefaultRunDependencies(),
         wsConnections: {},
         wsMessages: {},
         wsCloseEvents: {}

@@ -7,7 +7,7 @@ import {
 
 import type { ControlResultEnvelope } from '../../shared-test/rallar-bb-test/control-protocol.ts';
 
-import { createDefaultExecutionDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
+import { createDefaultRunDependencies } from '../../shared-test/black-box-runner/execution/black-box-scenario-context.ts';
 import {
     createRallarRemoteBrowserRtcProvider
 } from '../../shared-test/black-box-runner/rallar-remote-browser-provider.ts';
@@ -133,7 +133,7 @@ function runWsCleanupScenario(control: CleanupControlServer, explicitClose: bool
         0,
         {
             rallarRemoteBrowser: CLEANUP_RUNNER_OPTIONS,
-            dependencies: { ...createDefaultExecutionDependencies(), fetch: control.fetch.bind(control) }
+            dependencies: { ...createDefaultRunDependencies(), fetch: control.fetch.bind(control) }
         }
     );
 }
