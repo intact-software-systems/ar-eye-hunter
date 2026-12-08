@@ -1952,7 +1952,7 @@ Notes on the rows that need them:
   decoder still accepts a gap NACK that names no range (`packages/tests/shared/al-control.test.ts`,
   read on 2026-12-02), and the backlog lists 13 tests built on that shape, which no producer
   emits. Ruled on 2026-12-02, "Restate, then refuse (Recommended)", which changes D692's call on
-  this point: queue item 31. Built (branch `claude/alm-g8-rangeless-gap-nack-refused`). As built:
+  this point: queue item 31. Built (#1117). As built:
   the restated tests use a ranged gap NACK on an ordered track, or a `retransmit` repair request
   where they asked for the whole message; `decodeALNackPayload` refuses a gap NACK whose missing
   ranges are absent or empty ("NACK missing ranges are required on a gap"), a malformed decode under
@@ -2708,7 +2708,7 @@ triage, with its class now and where it ends:
 | G4  | Should | Queued: item 4                                                                                                                 |
 | G5  | Should | Queued: item 8                                                                                                                 |
 | G6  | Should | Queued: item 1                                                                                                                 |
-| G8  | Should | Built: item 31 (branch `claude/alm-g8-rangeless-gap-nack-refused`)                                                             |
+| G8  | Should | Built: item 31 (#1117)                                                                                                         |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
 | C4  | Should | Three fields built in #1048 and the held row in #1057; the rest queued: item 28                                                |
 | C5  | Should | Queued: item 30; meanwhile "Change ruled; not started", Delivery and repeats                                                   |
@@ -3594,7 +3594,7 @@ and added one row to the matrix.
     (Recommended)". The 13 tests the backlog lists are restated to production shapes, then the
     decoder refuses a gap NACK with no range; no producer emits one. It changes D692's call on this
     point. Unblocked by: #1003. Meets: the 13 test files and the control decode in
-    `packages/shared/al-contracts/`. Built (branch `claude/alm-g8-rangeless-gap-nack-refused`). As
+    `packages/shared/al-contracts/`. Built (#1117). As
     built: the probe of the refusal found more tests on the shape than the 13 (control admission,
     inbound authorization, fence contention, parked control gaps, terminal NACK receipt end, the two
     volatile budgets, the inbound relay's gap admission and the repair hint), each restated or, where
