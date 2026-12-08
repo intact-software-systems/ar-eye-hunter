@@ -31,6 +31,7 @@ import {
     createOutboundMessage,
     createServerReceipt,
     enqueueOutboundOrThrow,
+    holdOutboundRepairRead,
     runOutboundWorkTask
 } from '../../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../../outbound-test-payload.ts';
@@ -267,15 +268,10 @@ describe('a terminal end keeps its incomplete receipt row as a final snapshot', 
         async (store) => {
             const fixture = await createEndedMessageFixture(store, { maxRepairs: 1 });
             const second = fixture.messages[1]!;
-            await advanceTo(fixture, 50);
-            await requestSeqTwo(fixture, 'peer-1', 1);
-            await advanceTo(fixture, 75);
-            await requestSeqTwo(fixture, 'peer-2', 1);
-            await advanceTo(fixture, 1_000);
             const timer = await readReceiptRow(fixture, second);
             expect(timer).toBeDefined();
             vi.setSystemTime(timer!.deadlineAtMs);
-            const timerRead = holdReceiptTimerRead(fixture, second);
+            const timerRead = holdOutboundRepairRead(fixture.stores.admissionStore, second.id.msgId);
             const batch = runOutboundWorkTask(fixture.runtime);
             await timerRead.started;
             expect(await readReceiptTimerStatus(fixture, timer!)).toBe(EntityStatus.RESERVED);
@@ -410,35 +406,6 @@ describe('a terminal end keeps its incomplete receipt row as a final snapshot', 
         }
     );
 });
-
-interface HeldReceiptTimerRead {
-    readonly started: Promise<void>;
-    readonly release: () => void;
-}
-
-/** Holds the ACK-timeout claim's own read of `message`, so its row stays leased while the test acts. */
-function holdReceiptTimerRead(fixture: EndedMessageFixture, message: ALMessage): HeldReceiptTimerRead {
-    const { admissionStore } = fixture.stores;
-    const readRepairMessage = admissionStore.readRepairMessage.bind(admissionStore);
-    let markStarted: () => void = () => {};
-    let release: () => void = () => {};
-    const started = new Promise<void>((resolve) => {
-        markStarted = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-    let held = false;
-    vi.spyOn(admissionStore, 'readRepairMessage').mockImplementation(async (msgId, planner) => {
-        if (msgId === message.id.msgId && !held) {
-            held = true;
-            markStarted();
-            await released;
-        }
-        return await readRepairMessage(msgId, planner);
-    });
-    return { started, release };
-}
 
 async function readReceiptRow(
     fixture: EndedMessageFixture,

@@ -66,8 +66,8 @@ import {
     createOutboundCanonicalEntry,
     createOutboundMessage,
     createServerReceipt,
-    readOutboundTestAdmission,
-    trackOutboundTestAcks
+    OUTBOUND_TEST_RECEIPTED_PLANNER,
+    readOutboundTestAdmission
 } from '../outbound-runtime-test-fixture.ts';
 import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound-test-payload.ts';
 
@@ -546,13 +546,6 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
     it('a receipt retry decided before the message ended conflicts, and decided again writes no frame and leaves the kept receipt row as it was', async () => {
         const fixture = await createFenceFixture(storage);
         const message = createOutboundMessage('ended-before-receipt-retry');
-        const planner: ALOutboundPlanner<OutboundTestPayload> = (planned) => ({
-            msg: planned,
-            dropReasonCode: undefined,
-            lane: 'durable',
-            preparedMessages: [{ text: planned.id.msgId }],
-            ackTracking: trackOutboundTestAcks(['receiver'])
-        });
         expect(
             await fixture.store.commitBundle(
                 await readOutboundTestAdmission({
@@ -560,14 +553,14 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
                     message,
                     creationNow: () => Temporal.Now.instant(),
                     clock: { nowMs: () => Date.now() },
-                    planner
+                    planner: OUTBOUND_TEST_RECEIPTED_PLANNER
                 })
             )
         ).toBe('committed');
         const decideRetry = async () => {
             const read = await fixture.store.readOutgoingMessage({
                 msg: message,
-                planner,
+                planner: OUTBOUND_TEST_RECEIPTED_PLANNER,
                 observedCanonicalEntry: undefined,
                 intent: 'repair',
                 stampsAppliedSupersedence: false
@@ -583,7 +576,7 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('outbound admission fe
         };
         const decided = await decideRetry();
         expect(decided.bundle!.mutations.map((mutation) => mutation.kind)).toContain('set-pending-ack');
-        const repairRead = await fixture.store.readRepairMessage(message.id.msgId, planner);
+        const repairRead = await fixture.store.readRepairMessage(message.id.msgId, OUTBOUND_TEST_RECEIPTED_PLANNER);
 
         expect(await fixture.store.commitBundle(toALOutboundReadMessageEndBundle(message, repairRead))).toBe('committed');
         expect(await fixture.store.commitBundle(decided.bundle!)).toBe('conflict');

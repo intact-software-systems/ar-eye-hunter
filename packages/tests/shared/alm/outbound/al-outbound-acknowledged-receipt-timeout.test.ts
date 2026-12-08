@@ -20,7 +20,8 @@ import { acceptWsQueueBoxClientControlMessage } from '@shared/services/ws-queue-
 import {
     createDefaultOutboundTestRuntime,
     createIndexedDbOutboundTestStores,
-    createOutboundMessage
+    createOutboundMessage,
+    holdOutboundRepairRead
 } from '../outbound-runtime-test-fixture.ts';
 import type { OutboundTestPayload } from '../outbound-test-payload.ts';
 
@@ -122,7 +123,7 @@ describe('an acknowledged receipt and its ACK-timeout work row', () => {
         const fixture = await createReceiptedSendFixture(['server']);
         const msg = await sendUntilDispatched(fixture, 'leased-timeout');
         const timeoutKey = await readAckTimeoutKey(fixture, msg);
-        const timeoutRead = holdFirstRepairRead(fixture);
+        const timeoutRead = holdOutboundRepairRead(fixture.stores.admissionStore);
         await timeoutRead.started;
         const leased = await fixture.stores.workQueue.getItem(timeoutKey);
         expect(leased?.status).toBe(EntityStatus.RESERVED);
@@ -193,31 +194,6 @@ async function sendUntilDispatched(
     await fixture.runtime.enqueueIfAbsent(msg);
     await vi.waitFor(() => expect(fixture.dispatchedInDrain.has(msg.id.msgId)).toBe(true));
     return msg;
-}
-
-interface HeldRepairRead {
-    readonly started: Promise<void>;
-    readonly release: () => void;
-}
-
-/** Holds the first repair read, the ACK-timeout claim's own, so the row stays leased while the test acts. */
-function holdFirstRepairRead(fixture: ReceiptedSendFixture): HeldRepairRead {
-    const { admissionStore } = fixture.stores;
-    const readRepairMessage = admissionStore.readRepairMessage.bind(admissionStore);
-    let markStarted: () => void = () => {};
-    let release: () => void = () => {};
-    const started = new Promise<void>((resolve) => {
-        markStarted = resolve;
-    });
-    const released = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-    vi.spyOn(admissionStore, 'readRepairMessage').mockImplementationOnce(async (msgId, planner) => {
-        markStarted();
-        await released;
-        return await readRepairMessage(msgId, planner);
-    });
-    return { started, release };
 }
 
 /** The row the send's commit scheduled for its receipt's first timeout, named from the receipt it tracks. */

@@ -192,6 +192,41 @@ export async function runOutboundWorkTask(runtime: object): Promise<void> {
     await owner.runBatch();
 }
 
+/** A held `readRepairMessage` call: `started` settles when it begins, and `release` lets it read. */
+export interface HeldOutboundRepairRead {
+    readonly started: Promise<void>;
+    readonly release: () => void;
+}
+
+/**
+ * Holds the first repair read, or the first of `msgId` when one is named: the ACK-timeout claim's
+ * own read, so its timer row stays leased while the test acts. Every other read passes through.
+ */
+export function holdOutboundRepairRead<TPrepared>(
+    admissionStore: ALOutboundAdmissionStore<TPrepared>,
+    msgId?: string
+): HeldOutboundRepairRead {
+    const readRepairMessage = admissionStore.readRepairMessage.bind(admissionStore);
+    let markStarted: () => void = () => {};
+    let release: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+        markStarted = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    let held = false;
+    vi.spyOn(admissionStore, 'readRepairMessage').mockImplementation(async (readMsgId, planner) => {
+        if (!held && (msgId === undefined || readMsgId === msgId)) {
+            held = true;
+            markStarted();
+            await released;
+        }
+        return await readRepairMessage(readMsgId, planner);
+    });
+    return { started, release };
+}
+
 /** Admits a message and runs the one batch its owner owes for the work the admission committed. */
 export async function enqueueOutboundOrThrow(
     runtime: Pick<ALOutboundMessageRuntime<OutboundTestPayload>, 'enqueueIfAbsent'>,
