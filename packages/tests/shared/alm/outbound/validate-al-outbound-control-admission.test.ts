@@ -615,11 +615,11 @@ describe('a gap request for a send that tracks no receipt (6c)', () => {
 });
 
 describe('a child\'s answer to the copy a relay forwarded, at the relay\'s forward row', () => {
-    const CHILD_TRACKING: ALOutboundAckTrackingPlan = { ...RECEIVER_TRACKING, expectedPeerIds: ['d'], nextHopPeerIds: ['d'] };
+    const CHILD_TRACKING: ALOutboundAckTrackingPlan = { ...RECEIVER_TRACKING, expectedPeerIds: ['d', 'e'], nextHopPeerIds: ['d', 'e'] };
     const NOT_OWNER = 'AL control is addressed to another outbound message owner';
 
     /**
-     * A row for `self`'s message whose receipt waits on the child `d`, in the store of the owner `relay`: the relay `c`,
+     * A row for `self`'s message whose receipt waits on the children `d` and `e`, in the store of the owner `relay`: the relay `c`,
      * which keeps it as the copy it forwarded; `self`, whose own send it is; or an owner that never relays.
      */
     async function createRelayForwardRow(id: string, relay: 'c' | 'self' | 'never-relays' = 'c'): Promise<OriginFixture> {
@@ -654,6 +654,7 @@ describe('a child\'s answer to the copy a relay forwarded, at the relay\'s forwa
         readonly fromPeerId?: string;
         readonly toPeerId?: string;
         readonly originPeerId?: string;
+        readonly logicalRecipientPeerId?: string;
         readonly reason?: 'not-yet-in-sync' | 'expired';
     }
 
@@ -665,7 +666,7 @@ describe('a child\'s answer to the copy a relay forwarded, at the relay\'s forwa
                 msgId: msg.id.msgId,
                 fromPeerId,
                 toPeerId: input.toPeerId ?? 'c',
-                logicalRecipientPeerId: fromPeerId,
+                logicalRecipientPeerId: input.logicalRecipientPeerId ?? fromPeerId,
                 originPeerId: input.originPeerId ?? 'self',
                 reason: input.reason ?? 'not-yet-in-sync',
                 observedAtEpochMs: Date.now()
@@ -673,15 +674,15 @@ describe('a child\'s answer to the copy a relay forwarded, at the relay\'s forwa
         );
     }
 
-    function toChildAck(msg: ALMessage, toPeerId = 'c'): ALMessage {
+    function toChildAck(msg: ALMessage, toPeerId = 'c', logicalRecipientPeerId = 'd'): ALMessage {
         return newALAckControlMessage(
-            { v: 4, msgId: `ack-d-${toPeerId}`, ts: Date.now(), senderId: 'd', traceId: 'trace-relay' },
+            { v: 4, msgId: `ack-d-${toPeerId}-${logicalRecipientPeerId}`, ts: Date.now(), senderId: 'd', traceId: 'trace-relay' },
             toTestALAckPayload({
                 ackedMsgId: msg.id.msgId,
                 fromPeerId: 'd',
                 toPeerId,
                 originPeerId: 'self',
-                logicalRecipientPeerId: 'd',
+                logicalRecipientPeerId,
                 carrier: 'rtc',
                 status: 'delivered',
                 observedAtEpochMs: Date.now()
@@ -713,6 +714,13 @@ describe('a child\'s answer to the copy a relay forwarded, at the relay\'s forwa
 
         expect(await relay.accept(toChildNack(relay.msg, { toPeerId: 'z' }))).toBe(NOT_OWNER);
         expect(await relay.accept(toChildAck(relay.msg, 'z'))).toBe(NOT_OWNER);
+    });
+
+    it('refuses as addressed to another owner the child\'s answer speaking for its sibling', async () => {
+        const relay = await createRelayForwardRow('relay-sibling-claim');
+
+        expect(await relay.accept(toChildAck(relay.msg, 'c', 'e'))).toBe(NOT_OWNER);
+        expect(await relay.accept(toChildNack(relay.msg, { logicalRecipientPeerId: 'e' }))).toBe(NOT_OWNER);
     });
 
     it('refuses the child\'s NACK naming another origin', async () => {

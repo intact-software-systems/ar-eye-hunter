@@ -1,4 +1,5 @@
 import type { ALPeerControlMessage } from '../../../al-contracts/al-control.ts';
+import { isALOwnWord } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import type { ALControlAdmissionRead } from '../compute-al-outbound-control-admission.ts';
 
 /**
@@ -12,13 +13,14 @@ export function isALOutboundRelayForwardRow(senderId: string, relayPeerId: strin
 /**
  * A child's answer to the copy a relay forwarded it, addressed to that relay: the relay's own forward row admits it as
  * the origin's row admits the copy's receipts, so the relay stops waiting on a child that answered and re-sends to one
- * that was not yet in sync. A NACK of any other reason, and an answer from a peer the copy was not forwarded to, stays
- * addressed to another owner.
+ * that was not yet in sync. The relay holds no proof material for a recipient below its child, and its row waits only
+ * on the children themselves, so a child speaks only for itself here. A NACK of any other reason, an answer from a peer
+ * the copy was not forwarded to, and a child's answer for another recipient stay addressed to another owner.
  */
 export function isALOutboundRelayChildControl(read: ALControlAdmissionRead): boolean {
     const { parsed, sent, relayPeerId } = read;
     return sent !== undefined && isALOutboundRelayForwardRow(sent.reference.senderId, relayPeerId) &&
-        isRelayChildAnswer(parsed) && parsed.payload.toPeerId === relayPeerId &&
+        isRelayChildAnswer(parsed) && isALOwnWord(parsed.payload) && parsed.payload.toPeerId === relayPeerId &&
         sent.policy.ackTracking?.nextHopPeerIds.includes(parsed.payload.fromPeerId) === true;
 }
 
