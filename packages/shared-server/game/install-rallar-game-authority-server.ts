@@ -122,10 +122,10 @@ export interface RallarGameAuthorityServerHandle<TSnapshot, TEvent> {
     status(): RallarGameAuthorityServerStatus;
     publishSnapshot(
         input: PublishRallarGameAuthoritySnapshotInput<TSnapshot>
-    ): Promise<RallarGameAuthoritySendResult>;
+    ): Promise<RallarGameAuthoritySendResult<RallarServerWsPublishResult>>;
     publishEvent(
         input: PublishRallarGameAuthorityEventInput<TEvent>
-    ): Promise<RallarGameAuthoritySendResult>;
+    ): Promise<RallarGameAuthoritySendResult<RallarServerWsPublishResult>>;
     stop(): void;
 }
 
@@ -165,7 +165,10 @@ const GAME_PUBLICATION_STATUS = {
     'circuit-open': 'failed',
     failed: 'failed',
     refused: 'failed'
-} as const satisfies Record<RallarServerWsPublishResult['status'], RallarGameAuthoritySendResult['status']>;
+} as const satisfies Record<
+    RallarServerWsPublishResult['status'],
+    RallarGameAuthoritySendResult<RallarServerWsPublishResult>['status']
+>;
 
 export function installRallarGameAuthorityServer<TCommand, TSnapshot, TEvent>(
     config: RallarGameAuthorityServerConfig<TCommand, TSnapshot, TEvent>
@@ -346,7 +349,7 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
 
     private async publishCommandResult(
         input: PublishRallarGameAuthorityCommandResultInput
-    ): Promise<RallarGameAuthoritySendResult> {
+    ): Promise<RallarGameAuthoritySendResult<RallarServerWsPublishResult>> {
         return await this.publishEnvelope({
             roomId: input.roomId,
             kind: 'command-result',
@@ -360,7 +363,7 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
 
     async publishSnapshot(
         input: PublishRallarGameAuthoritySnapshotInput<TSnapshot>
-    ): Promise<RallarGameAuthoritySendResult> {
+    ): Promise<RallarGameAuthoritySendResult<RallarServerWsPublishResult>> {
         const result = await this.publishEnvelope({
             roomId: input.roomId,
             kind: 'snapshot',
@@ -378,7 +381,7 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
 
     async publishEvent(
         input: PublishRallarGameAuthorityEventInput<TEvent>
-    ): Promise<RallarGameAuthoritySendResult> {
+    ): Promise<RallarGameAuthoritySendResult<RallarServerWsPublishResult>> {
         const result = await this.publishEnvelope({
             roomId: input.roomId,
             kind: 'event',
@@ -396,7 +399,7 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
 
     private async publishEnvelope<TPayload>(
         input: PublishRallarGameAuthorityEnvelopeInput<TPayload>
-    ): Promise<RallarGameAuthoritySendResult> {
+    ): Promise<RallarGameAuthoritySendResult<RallarServerWsPublishResult>> {
         if (this.stopped) {
             return { status: 'stopped', transport: 'server' };
         }

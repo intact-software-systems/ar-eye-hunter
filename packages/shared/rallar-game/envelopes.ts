@@ -1,9 +1,11 @@
+import type { ApiJsonValue } from '../api/api-json-value.ts';
 import type {
     RallarGameAuthorityEnvelope,
     RallarGameAuthorityEnvelopeCreateInput,
     RallarGameAuthorityEnvelopeKind,
     RallarGameAuthorityEnvelopeRejectReason,
     RallarGameAuthorityKind,
+    RallarGameAuthorityRef,
     RallarGameAuthoritySequenceAcceptConstraints,
     RallarGameAuthoritySequenceAcceptResult,
     RallarGameAuthoritySequenceTracker
@@ -41,12 +43,12 @@ export function createRallarGameAuthorityEnvelope<T>(
 export function isRallarGameAuthorityEnvelope(
     value: unknown,
     protocol: string
-): value is RallarGameAuthorityEnvelope<unknown> {
+): value is RallarGameAuthorityEnvelope<ApiJsonValue> {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
         return false;
     }
 
-    const envelope = value as Partial<RallarGameAuthorityEnvelope<unknown>>;
+    const envelope = value as Partial<RallarGameAuthorityEnvelope<ApiJsonValue>>;
     return envelope.protocol === protocol &&
         typeof envelope.kind === 'string' &&
         RALLAR_GAME_AUTHORITY_ENVELOPE_KINDS.has(
@@ -69,10 +71,10 @@ export function createRallarGameAuthoritySequenceTracker(): RallarGameAuthorityS
     const lastSeqByKey = new Map<string, number>();
 
     return {
-        accept(
-            envelope: RallarGameAuthorityEnvelope<unknown>,
+        accept<T>(
+            envelope: RallarGameAuthorityEnvelope<T>,
             constraints: RallarGameAuthoritySequenceAcceptConstraints = {}
-        ): RallarGameAuthoritySequenceAcceptResult {
+        ): RallarGameAuthoritySequenceAcceptResult<T> {
             const rejected = rejectByConstraints(envelope, constraints);
             if (rejected) {
                 return {
@@ -105,27 +107,20 @@ export function createRallarGameAuthoritySequenceTracker(): RallarGameAuthorityS
             lastSeqByKey.set(key, envelope.seq);
             return { accepted: true, envelope };
         },
-        last(envelope): number | undefined {
-            return lastSeqByKey.get(sequenceKey(envelope));
-        },
         reset(): void {
             lastSeqByKey.clear();
         }
     };
 }
 
-function isRallarGameAuthorityRef(value: unknown): boolean {
+function isRallarGameAuthorityRef(value: unknown): value is RallarGameAuthorityRef {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
         return false;
     }
 
-    const authority = value as {
-        kind?: unknown;
-        id?: unknown;
-        epoch?: unknown;
-    };
+    const authority = value as Partial<RallarGameAuthorityRef>;
     return typeof authority.kind === 'string' &&
-        RALLAR_GAME_AUTHORITY_KINDS.has(authority.kind as RallarGameAuthorityKind) &&
+        RALLAR_GAME_AUTHORITY_KINDS.has(authority.kind) &&
         typeof authority.id === 'string' &&
         authority.id.length > 0 &&
         typeof authority.epoch === 'number' &&
@@ -133,8 +128,8 @@ function isRallarGameAuthorityRef(value: unknown): boolean {
         authority.epoch >= 0;
 }
 
-function rejectByConstraints(
-    envelope: RallarGameAuthorityEnvelope<unknown>,
+function rejectByConstraints<T>(
+    envelope: RallarGameAuthorityEnvelope<T>,
     constraints: RallarGameAuthoritySequenceAcceptConstraints
 ): RallarGameAuthorityEnvelopeRejectReason | undefined {
     if (constraints.protocol && envelope.protocol !== constraints.protocol) {
@@ -174,9 +169,7 @@ function rejectByConstraints(
     return undefined;
 }
 
-function sequenceKey(
-    envelope: Pick<RallarGameAuthorityEnvelope<unknown>, 'roomId' | 'authority' | 'senderId' | 'kind'>
-): string {
+function sequenceKey<T>(envelope: RallarGameAuthorityEnvelope<T>): string {
     return [
         envelope.roomId,
         envelope.authority.kind,

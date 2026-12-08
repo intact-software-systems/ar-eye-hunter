@@ -1,4 +1,5 @@
 import { BrowserRallarMessageSender } from '@shared-web/browser/messages/browser-rallar-message-sender.ts';
+import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type {
     RallarMessage,
     RallarRtcStatus,
@@ -20,7 +21,7 @@ import {
     type RallarGameAuthorityEnvelope,
     type RallarGameAuthorityEnvelopeKind,
     type RallarGameAuthoritySendResult,
-    type RallarGameAuthorityStatusHandler,
+    type RallarGameAuthorityStatusListener,
     type RallarGameAuthorityTypeIds
 } from '@shared/rallar-game/mod.ts';
 import { readRallarGameSessionRole } from '../match/rallar-game-participation.ts';
@@ -137,7 +138,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
     public async sendCommand(
         command: TCommand,
         options: RallarGameAuthorityCommandOptions = {}
-    ): Promise<RallarGameAuthoritySendResult> {
+    ): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>> {
         return await this.sendWsEnvelope({
             kind: 'command',
             payload: command,
@@ -151,7 +152,9 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
         });
     }
 
-    public async requestSync<TPayload>(payload?: TPayload): Promise<RallarGameAuthoritySendResult> {
+    public async requestSync<TPayload>(
+        payload?: TPayload
+    ): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>> {
         return await this.sendWsEnvelope({
             kind: 'sync-request',
             payload: payload ?? {},
@@ -162,7 +165,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
 
     public async publishPresence(
         presence: TPresence
-    ): Promise<RallarGameAuthoritySendResult> {
+    ): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>> {
         if (!this.config.peerAssist?.enabled) {
             return {
                 status: 'skipped',
@@ -175,7 +178,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
 
     public async publishSnapshotRepair(
         snapshot: TSnapshot
-    ): Promise<RallarGameAuthoritySendResult> {
+    ): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>> {
         if (!this.config.peerAssist?.snapshotRepair) {
             return {
                 status: 'skipped',
@@ -186,8 +189,8 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
         return await this.sendRtcEnvelope('snapshot', snapshot, this.typeIds.snapshot);
     }
 
-    public onStatus(handler: RallarGameAuthorityStatusHandler): RallarUnsubscribe {
-        return this.statusNotifications.subscribeAndNotify(handler, this.currentStatus).unsubscribe;
+    public onStatus(listener: RallarGameAuthorityStatusListener): RallarUnsubscribe {
+        return this.statusNotifications.subscribeAndNotify(listener, this.currentStatus).unsubscribe;
     }
 
     private subscribeToState(): void {
@@ -231,7 +234,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
 
     private async sendWsEnvelope<T>(
         input: RallarGameAuthorityClient.WsEnvelopeInput<T>
-    ): Promise<RallarGameAuthoritySendResult> {
+    ): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>> {
         if (this.stopped) {
             return { status: 'stopped', transport: 'ws' };
         }
@@ -293,7 +296,7 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
         kind: RallarGameAuthorityEnvelope<T>['kind'],
         payload: T,
         typeId: string
-    ): Promise<RallarGameAuthoritySendResult> {
+    ): Promise<RallarGameAuthoritySendResult<RallarMessageHandle>> {
         if (this.stopped) {
             return { status: 'stopped', transport: 'rtc' };
         }
