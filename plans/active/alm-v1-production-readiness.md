@@ -2011,7 +2011,7 @@ Notes on the rows that need them:
   half of the same drift, an outbound fact the expiry sweep deleted read as a corrupt record, is
   the draft #1022, which leaves `readCapturedPolicy`'s missing-row arm. Ruled on 2026-12-02,
   "Queue the fix (Recommended)": the retry half and the read #1022 leaves are item 30, after #1022.
-  Built in #NNNN; as built: a release and a remote requeue write `end_ts` and `next_ts` in SQL from
+  Built in #1121; as built: a release and a remote requeue write `end_ts` and `next_ts` in SQL from
   `now()` plus the backoff, the overdue-retry fairness claim cuts off at `now()` less its threshold,
   and a missing sent admission whose deadline either clock has reached reads as expired in all
   three reads that met one: the captured policy, the dequeue's admission facts, and the cluster
@@ -2710,7 +2710,7 @@ triage, with its class now and where it ends:
 | G8  | Should | Queued: item 31                                                                                                                |
 | G9  | Closed | Closed by the runbook's line (#1023)                                                                                           |
 | C4  | Should | Three fields built in #1048 and the held row in #1057; the rest queued: item 28                                                |
-| C5  | Should | Built in #NNNN (item 30); the limits page lists it under Closed                                                                |
+| C5  | Should | Built in #1121 (item 30); the limits page lists it under Closed                                                                |
 | C6  | Should | Limit: Outside 1.0 ("Stated; not ruled")                                                                                       |
 | A3  | Decide | Queued: item 35                                                                                                                |
 | A8  | Should | Built in #1042; `readLane` stays by D611; `auth.ts` outside ALM                                                                |
@@ -3588,7 +3588,7 @@ and added one row to the matrix.
     Unblocked by: #1022, a draft, the expiry half of the same drift. Meets
     `packages/shared-server/queuebox/postgres/`; the queue is shared by every path, AppInbox
     included, so the pull request runs the PostgreSQL integration and medium-scale gates. The same
-    row with another value; no new write. Built in #NNNN. As built: the release statement carries
+    row with another value; no new write. Built in #1121. As built: the release statement carries
     each row's schedule (status, attempts, delay, and whether a not-ready retry is capped at the
     row's expiry) and sets `end_ts` and `next_ts` from `now()`; the remote delivery-failure requeue
     does the same; the captured-policy read answers a missing sent admission whose deadline the

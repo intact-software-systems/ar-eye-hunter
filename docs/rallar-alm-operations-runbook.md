@@ -513,7 +513,7 @@ Follow the [upgrade rule](rallar-alm-upgrade-rule.md#the-rule). Web and API depl
 
 A queue retry's due time is written and compared on the PostgreSQL host's clock, so drift between an
 API host's clock and the database's does not move a retry ([limits page, Closed](rallar-alm-limits.md#closed);
-#NNNN).
+#1121).
 
 Every API process's outbox worker claims every `WS_OUTBOX` row in its database, whatever store
 namespace wrote it. Never point two deployments or two test runs at one database

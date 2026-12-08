@@ -668,7 +668,7 @@ who looks for it finds where it went.
   first (Recommended)", "Yes, still fix for 1.0 (Recommended)", "End the replaced tab's connect
   (Recommended)" and, for the handles, "End them as unobservable at once (Recommended)". [R10,
   question A; plan item 39]
-- **Closed by #NNNN.** A queue retry's due time was written from the API process's clock and
+- **Closed by #1121.** A queue retry's due time was written from the API process's clock and
   compared with PostgreSQL's `now()`, so each retry came early or late by the drift between the two
   clocks. A release and a remote requeue now write it in SQL from the database's `now()` plus the
   backoff, the clock every claim compares it with, the overdue-retry fairness claim included
