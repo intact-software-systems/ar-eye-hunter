@@ -66,10 +66,17 @@ interface CreateMiddlewareWsQueueBoxServerInput {
     readonly clusterPublisher: WsQueueBoxServerClusterPublication.Publisher | undefined;
 }
 
+/** The pub/sub bridge this instance joins: the options it was given, and the publisher built from them. */
+interface MiddlewareQueuePubSub {
+    readonly bridgeOptions: NonNullable<CreateRallarMiddlewareOptions['queuePubSubBridge']>;
+    readonly publisher: QueueBoxPubSubOutboxPublisher;
+}
+
 interface InstallMiddlewareQueuePubSubBridgeInput {
     readonly options: CreateRallarMiddlewareOptions;
     readonly queueEngine: InboxOutboxEngine;
-    readonly publisher: QueueBoxPubSubOutboxPublisher | undefined;
+    /** Absent on a single instance: no bridge is joined. */
+    readonly queuePubSub: MiddlewareQueuePubSub | undefined;
     readonly wsQBoxServerService: RallarMiddlewareInfrastructure['wsQBoxServerService'];
 }
 
@@ -86,18 +93,18 @@ export function createRallarMiddlewareInfrastructure(
             now: options.now,
             grantedTopics: options.grantedTopics
         });
-    const queuePubSubPublisher = createMiddlewareQueuePubSubPublisher(options);
+    const queuePubSub = createMiddlewareQueuePubSub(options);
     const wsQBoxServerService = createMiddlewareWsQueueBoxServer({
         options,
         queueEngine,
         webSocketServer,
         targetResolver,
-        clusterPublisher: queuePubSubPublisher?.publish
+        clusterPublisher: queuePubSub?.publisher.publish
     });
     const queuePubSubBridgeReadiness = installMiddlewareQueuePubSubBridge({
         options,
         queueEngine,
-        publisher: queuePubSubPublisher,
+        queuePubSub,
         wsQBoxServerService
     });
     const liveWsNoticeSubscriberReadiness = Promise.all([
@@ -122,15 +129,13 @@ export function createRallarMiddlewareInfrastructure(
     };
 }
 
-/** The publishing end of the pub/sub bridge, built before the WS service that publishes through it. */
-function createMiddlewareQueuePubSubPublisher(
-    options: CreateRallarMiddlewareOptions
-): QueueBoxPubSubOutboxPublisher | undefined {
+/** The pub/sub bridge's publishing end, built before the WS service that publishes through it. */
+function createMiddlewareQueuePubSub(options: CreateRallarMiddlewareOptions): MiddlewareQueuePubSub | undefined {
     const bridgeOptions = options.queuePubSubBridge;
     if (bridgeOptions === undefined) {
         return undefined;
     }
-    return createQueueBoxPubSubOutboxPublisher({
+    const publisher = createQueueBoxPubSubOutboxPublisher({
         bridge: bridgeOptions.bridge,
         channel: bridgeOptions.channel,
         publisherId: bridgeOptions.publisherId,
@@ -139,14 +144,15 @@ function createMiddlewareQueuePubSubPublisher(
         receiptObserver: options.wsReceiptObserver,
         capturedRecipientEligibilityFilters: options.capturedRecipientEligibilityFilters
     });
+    return { bridgeOptions, publisher };
 }
 
 function installMiddlewareQueuePubSubBridge(input: InstallMiddlewareQueuePubSubBridgeInput): Promise<void> {
-    const { options, queueEngine, publisher, wsQBoxServerService } = input;
-    const bridgeOptions = options.queuePubSubBridge;
-    if (publisher === undefined || bridgeOptions === undefined) {
+    const { options, queueEngine, queuePubSub, wsQBoxServerService } = input;
+    if (queuePubSub === undefined) {
         return Promise.resolve();
     }
+    const { bridgeOptions, publisher } = queuePubSub;
     return installQueueBoxPubSubBridge({
         publisher,
         wsQBoxServerService,
