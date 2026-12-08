@@ -10,13 +10,12 @@ import { TemporaryRoomCreation } from '@shared-web/browser/rooms/entry/temporary
 import type { RallarRoomSession } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
-import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import {
     decodeWorkshopSeatRecord,
-    resolveWorkshopSeatRedemption,
+    resolveWorkshopSeatRecord,
     toWorkshopSeatKey
 } from './workshop-seat.ts';
 import type { WorkshopSeat } from './workshop-seat.ts';
@@ -103,14 +102,15 @@ async function claimInvitedSeat(
     if (!invitationSecret) {
         return Either.ofLeft('missing-invitation');
     }
-    const access = await redeemWorkshopInvitation({ room, invitationSecret, signal });
-    const seat: WorkshopSeat = { access, invitationSecret: undefined };
-    await browserCredentialStore.write(toWorkshopSeatKey(groupId), JSON.stringify(seat));
+    const seat = await redeemWorkshopInvitation({ room, invitationSecret, signal });
     return Either.ofRight({ room, seat });
 }
 
-/** The redemption is stored before it is sent, so a lost reply is retried with the same request. */
-async function redeemWorkshopInvitation(input: RedeemWorkshopInvitationInput): Promise<RoomGuestAccess> {
+/**
+ * The redemption is stored before it is sent, so a lost reply is retried with the same request. A seat another tab
+ * stored meanwhile is kept, so two tabs never redeem two seats.
+ */
+async function redeemWorkshopInvitation(input: RedeemWorkshopInvitationInput): Promise<WorkshopSeat> {
     const { room, invitationSecret, signal } = input;
     const key = toWorkshopSeatKey(room.groupId);
     const candidate = {
@@ -119,13 +119,22 @@ async function redeemWorkshopInvitation(input: RedeemWorkshopInvitationInput): P
         requestId: crypto.randomUUID()
     };
     const stored = decodeWorkshopSeatRecord(await browserCredentialStore.readOrCreate(key, JSON.stringify(candidate)));
-    const redemption = resolveWorkshopSeatRedemption(stored, candidate);
-    await browserCredentialStore.write(key, JSON.stringify(redemption));
-    return await redeemRoomGuestInvitation(room, {
+    const resolved = resolveWorkshopSeatRecord(stored, candidate);
+    if ('access' in resolved) {
+        return resolved;
+    }
+    // The resolver returns the stored record itself when it is already the one to send.
+    if (resolved !== stored) {
+        await browserCredentialStore.write(key, JSON.stringify(resolved));
+    }
+    const access = await redeemRoomGuestInvitation(room, {
         invitationSecret,
-        guestSecret: redemption.guestSecret,
+        guestSecret: resolved.guestSecret,
         displayName: 'Workshop player'
-    }, { requestId: redemption.requestId, signal });
+    }, { requestId: resolved.requestId, signal });
+    const seat: WorkshopSeat = { access, invitationSecret: undefined };
+    await browserCredentialStore.write(key, JSON.stringify(seat));
+    return seat;
 }
 
 async function joinWorkshop(input: JoinWorkshopInput): Promise<Either<WorkshopAdmission.Refusal, WorkshopAdmission>> {

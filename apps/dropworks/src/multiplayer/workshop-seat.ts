@@ -44,17 +44,18 @@ export function decodeWorkshopSeatRecord(stored: string | null): WorkshopSeatRec
 }
 
 /**
- * Retries the stored redemption only for the invitation it was made with: the server keeps each request id's
- * first body, so the same id with another invitation is refused as a conflict.
+ * Keeps a seat another tab claimed meanwhile, and retries a stored redemption only for the invitation it was made
+ * with: the server keeps each request id's first body, so the same id with another invitation is refused as a conflict.
  */
-export function resolveWorkshopSeatRedemption(
+export function resolveWorkshopSeatRecord(
     stored: WorkshopSeatRecord | undefined,
     candidate: WorkshopSeatRedemption
-): WorkshopSeatRedemption {
-    if (stored === undefined || 'access' in stored) {
+): WorkshopSeatRecord {
+    if (stored === undefined) {
         return candidate;
     }
-    return stored.invitationVerifier === candidate.invitationVerifier
-        ? stored
-        : { ...candidate, guestSecret: stored.guestSecret };
+    if ('access' in stored || stored.invitationVerifier === candidate.invitationVerifier) {
+        return stored;
+    }
+    return { ...candidate, guestSecret: stored.guestSecret };
 }

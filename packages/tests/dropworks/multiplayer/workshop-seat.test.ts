@@ -6,7 +6,7 @@ import {
 
 import {
     decodeWorkshopSeatRecord,
-    resolveWorkshopSeatRedemption
+    resolveWorkshopSeatRecord
 } from '../../../../apps/dropworks/src/multiplayer/workshop-seat.ts';
 import type { WorkshopSeatRedemption } from '../../../../apps/dropworks/src/multiplayer/workshop-seat.ts';
 
@@ -39,9 +39,15 @@ describe('Dropworks workshop seat', () => {
     it('retries a stored redemption only with the invitation it was made for', () => {
         const sameInvitation = { ...stored, guestSecret: 'd'.repeat(64), requestId: 'second' };
         const otherInvitation = { ...sameInvitation, invitationVerifier: 'e'.repeat(64) };
-        expect(resolveWorkshopSeatRedemption(stored, sameInvitation)).toEqual(stored);
-        expect(resolveWorkshopSeatRedemption(stored, otherInvitation))
+        expect(resolveWorkshopSeatRecord(stored, sameInvitation)).toEqual(stored);
+        expect(resolveWorkshopSeatRecord(stored, otherInvitation))
             .toEqual({ invitationVerifier: 'e'.repeat(64), guestSecret: stored.guestSecret, requestId: 'second' });
-        expect(resolveWorkshopSeatRedemption(undefined, otherInvitation)).toEqual(otherInvitation);
+        expect(resolveWorkshopSeatRecord(undefined, otherInvitation)).toEqual(otherInvitation);
+    });
+
+    // Another tab can finish redeeming between this tab's first read and its own redemption.
+    it('keeps a seat another tab claimed instead of redeeming a second one', () => {
+        const seat = { access, invitationSecret: undefined };
+        expect(resolveWorkshopSeatRecord(seat, stored)).toBe(seat);
     });
 });

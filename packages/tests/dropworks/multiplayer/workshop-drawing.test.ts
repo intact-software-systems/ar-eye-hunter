@@ -17,7 +17,10 @@ import { WorkshopDrawing } from '../../../../apps/dropworks/src/multiplayer/work
 const roomRef = { applicationId: 'dropworks', workspaceId: 'default', groupId: 'workshop' };
 const stroke: DrawingStroke = { strokeId: 'bridge', owner: 'guest', style: 'chalk', packed: [300, 400] };
 
-/** One room whose saved checkpoint every drawing reads; `update` applies the save unless told to lose it. */
+/**
+ * One room whose saved checkpoint every drawing reads. `update` checks the optimistic revision as the server does,
+ * then applies the save and can lose its reply.
+ */
 class FakeRoom implements WorkshopDrawing.Rooms, WorkshopDrawing.Session {
     readonly roomRef = roomRef;
     saved: RoomCheckpoint | undefined;
@@ -27,6 +30,7 @@ class FakeRoom implements WorkshopDrawing.Rooms, WorkshopDrawing.Session {
 
     async update(save: WorkshopDrawing.CheckpointSave): Promise<WorkshopDrawing.Room> {
         this.saves.push(save.roomCheckpoint);
+        expect(save.roomCheckpoint.expectedRevision).toBe(this.saved?.revision ?? 0);
         await this.gate;
         this.saved = { revision: save.roomCheckpoint.expectedRevision + 1, value: save.roomCheckpoint.value };
         if (this.loseReply) {
@@ -47,7 +51,7 @@ function createDrawing(room: FakeRoom, director: WorkshopDrawing.Director): Work
 }
 
 describe('Dropworks workshop drawing', () => {
-    it('makes a stroke visible to a successor only once the room acknowledges the save', async () => {
+    it('makes a stroke visible to a successor only once the room acknowledges the save, and the successor saves on top of it', async () => {
         const room = new FakeRoom();
         const gate = Promise.withResolvers<void>();
         room.gate = gate.promise;
@@ -59,6 +63,9 @@ describe('Dropworks workshop drawing', () => {
         const successor = createDrawing(room, { epoch: 2, principalId: 'bob', sessionId: 'next' });
         await successor.refresh();
         expect(successor.state).toMatchObject({ board: 'pottery', strokes: [stroke] });
+        await successor.activate({ epoch: 2, board: 'pottery', seed: successor.state.strokes });
+        expect(room.saves.map((save) => save.expectedRevision)).toEqual([0, 1]);
+        expect(room.saved?.revision).toBe(2);
     });
 
     it('keeps a full board whose save committed before its reply was lost, within the room message limit', async () => {

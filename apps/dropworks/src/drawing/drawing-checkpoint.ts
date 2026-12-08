@@ -37,14 +37,12 @@ export interface DrawingCheckpointStroke extends ApiJsonObject {
 }
 
 /** The room checkpoint value: the drawing as JSON, with each stroke's coordinates packed as base64url bytes. */
-export interface DrawingCheckpoint extends ApiJsonObject {
-    readonly attempt: number;
-    readonly board: string;
-    readonly result: string;
+export interface DrawingCheckpoint
+    extends
+        Pick<DrawingState, 'attempt' | 'board' | 'result' | 'sequence' | 'frozen' | 'frozenSequence'>,
+        ApiJsonObject {
+    // `WorldMotion` and `DrawingReservation` are interfaces without an index signature, so a JSON value holds copies.
     readonly motion: ApiJsonObject | null;
-    readonly sequence: number;
-    readonly frozen: boolean;
-    readonly frozenSequence: number;
     readonly reservations: readonly ApiJsonObject[];
     readonly seed: readonly DrawingCheckpointStroke[];
 }

@@ -87,20 +87,24 @@ export class WorkshopDrawing {
         });
     }
 
+    /** A room read is a runtime boundary: a checkpoint this build cannot restore fails it like a lost read. */
     async refresh(): Promise<DrawingState> {
         await this.dependencies.session.refresh({ signal: this.dependencies.signal });
-        this.restoreCheckpoint(this.dependencies.session.snapshot()?.group.checkpoint);
+        const restored = this.setCheckpoint(this.dependencies.session.snapshot()?.group.checkpoint);
+        if (restored.left !== undefined) {
+            throw new Error(DRAWING_CHECKPOINT_MESSAGES[restored.left]);
+        }
         return this.drawing;
     }
 
     /** Starts a round on a fresh drawing; the host advances its round only on a right. */
     activate(attempt: WorkshopRound.Attempt): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
         const event = { kind: 'activate', attempt: attempt.epoch, board: attempt.board, seed: attempt.seed };
-        return this.save(this.computeNext(createEmptyDrawing(), event, this.director));
+        return this.writeDrawing(this.computeNext(createEmptyDrawing(), event, this.director));
     }
 
     edit(event: unknown, seat: DrawingSeat): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
-        return this.save(this.computeNext(this.drawing, event, seat));
+        return this.writeDrawing(this.computeNext(this.drawing, event, seat));
     }
 
     private computeNext(
@@ -114,7 +118,7 @@ export class WorkshopDrawing {
         );
     }
 
-    private async save(
+    private async writeDrawing(
         next: Either<WorkshopDrawing.Rejection, DrawingState>
     ): Promise<Either<WorkshopDrawing.Rejection, DrawingState>> {
         if (next.right !== undefined) {
@@ -136,7 +140,10 @@ export class WorkshopDrawing {
                     value: toDrawingCheckpoint(next)
                 }
             });
-            this.restoreCheckpoint(snapshot.group.checkpoint);
+            const confirmed = this.setCheckpoint(snapshot.group.checkpoint);
+            if (confirmed.left !== undefined) {
+                throw new Error(DRAWING_CHECKPOINT_MESSAGES[confirmed.left]);
+            }
         }
         catch (error) {
             // Recover a save that committed before its response was lost.
@@ -144,14 +151,6 @@ export class WorkshopDrawing {
             if (this.revision !== expectedRevision + 1 || !jsonEquals(this.drawing, next)) {
                 throw error;
             }
-        }
-    }
-
-    // A room read is a runtime boundary: a checkpoint this build cannot restore fails it like a lost read.
-    private restoreCheckpoint(saved: RoomCheckpoint | undefined): void {
-        const restored = this.setCheckpoint(saved);
-        if (restored.left !== undefined) {
-            throw new Error(DRAWING_CHECKPOINT_MESSAGES[restored.left]);
         }
     }
 }

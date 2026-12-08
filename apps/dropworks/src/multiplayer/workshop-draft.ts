@@ -1,4 +1,7 @@
-import type { RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
+import type {
+    RallarDataFacade,
+    RallarDataStore
+} from '@shared-web/browser/rallar-data.ts';
 import { toScopedRoomKey } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -14,13 +17,8 @@ export namespace WorkshopDraft {
     /** The one edit a player has saved on this device but the host has not yet confirmed. */
     export type Pending = DrawingFinishEvent | DrawingUndoEvent;
 
-    /** The device store; a read may return what another build wrote, so it is decoded before use. */
-    export interface Store {
-        read(key: string): unknown;
-        set(key: string, value: Pending): Promise<void>;
-        delete(key: string): Promise<boolean>;
-        close(): Promise<boolean>;
-    }
+    /** The device store holds unknown values: a read may return what another build wrote, so it is decoded before use. */
+    export type Store = Pick<RallarDataStore<unknown>, 'read' | 'set' | 'delete' | 'close'>;
 
     export interface Dependencies {
         readonly store: Store;
@@ -40,7 +38,7 @@ export class WorkshopDraft {
 
     /** Principal scope keys the store on the seat's client id, which a reload restores with the seat. */
     static async open(data: Pick<RallarDataFacade, 'open'>, roomRef: GroupRef): Promise<WorkshopDraft> {
-        const store = await data.open<WorkshopDraft.Pending>(DRAFT_STORE, { scope: 'principal', sync: false });
+        const store = await data.open<unknown>(DRAFT_STORE, { scope: 'principal', sync: false });
         return new WorkshopDraft({ store, roomRef });
     }
 
