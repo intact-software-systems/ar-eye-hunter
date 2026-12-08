@@ -153,10 +153,6 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; two tabs of one session in one browser.
   - Removed by: Nothing planned.
   - Source: `replacedUntilApplicationConnects` in [`session-connection-lifecycle.ts`](../packages/shared-web/browser/session/session-connection-lifecycle.ts); `packages/tests/shared-web/connection/browser-transport-cleanup.test.ts` ("refuses a connect an operation starts after its socket was replaced, until the application connects again"); `tests/playwright/rallar-black-box/full-stack-two-page-session.spec.ts`; #1070. Ruled 2026-12-05: "Accept, state it on limits page". [plan item 39, ruling 17]
-- **Change ruled; not started.** A queue retry's due time is written from the API process's clock and compared with PostgreSQL's `now()`, so each retry comes early or late by the drift between the two clocks; the retry still runs. Keep every API host's clock in sync with the PostgreSQL host.
-  - Applies to: Every deployment on PostgreSQL; every queue, AppInbox included.
-  - Removed by: Plan item 30: the due time computed from the database's clock.
-  - Source: `releaseEntries` in [`p-sql-queue-box.ts`](../packages/shared-server/queuebox/postgres/p-sql-queue-box.ts); `toEligibleRowPredicate` in [`p-sql-resource-inbox-reservation-repository.ts`](../packages/shared-server/queuebox/postgres/p-sql-resource-inbox-reservation-repository.ts); [runbook](rallar-alm-operations-runbook.md#deploys). Ruled 2026-12-02: "Queue the fix (Recommended)". [C5]
 - **Stated limit for 1.0.** The resend schedule lives in the publishing process's memory. If that process stops or crashes, nothing is sent again; the receipt reads `timed-out` at its deadline, naming who did not confirm. A recipient lost with a crashed server stays expected and is sent each receipted message of its room again up to the retry count, until its presence ends.
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
@@ -672,6 +668,14 @@ who looks for it finds where it went.
   first (Recommended)", "Yes, still fix for 1.0 (Recommended)", "End the replaced tab's connect
   (Recommended)" and, for the handles, "End them as unobservable at once (Recommended)". [R10,
   question A; plan item 39]
+- **Closed by #NNNN.** A queue retry's due time was written from the API process's clock and
+  compared with PostgreSQL's `now()`, so each retry came early or late by the drift between the two
+  clocks. A release and a remote requeue now write it in SQL from the database's `now()` plus the
+  backoff, the clock every claim compares it with (`queuebox-retry-database-clock.test.ts`). The
+  captured-policy read of an outbound message whose sent admission expired at its deadline, on the
+  instance's clock or the database's, now reads it as expired and sends nothing, not as a corrupt
+  record (`al-outbound-swept-canonical-facts.test.ts`). Ruled 2026-12-02: "Queue the fix
+  (Recommended)". [C5, plan item 30]
 
 ## Changed by open pull requests
 
@@ -693,6 +697,6 @@ Each line names the open pull request and the entries on this page it changes. N
   [S7]).
 
 Merged and changing no entry here: #999, the `message-end-stored` outbound diagnostic (D790),
-which the `durable-takeover` owner waits on after its cancel, and #998 (lane recipes wait on
-`rallar.browser.group_state.applied`). Open and changing no entry here: #1022 (a draft: an
-outbound fact the expiry sweep deleted on the database's clock reads as expired, not corrupt).
+which the `durable-takeover` owner waits on after its cancel, #998 (lane recipes wait on
+`rallar.browser.group_state.applied`), and #1022 (an outbound fact the expiry sweep deleted on the
+database's clock reads as expired, not corrupt).
