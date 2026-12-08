@@ -22,7 +22,7 @@ export type ObservableValueListener<T> = (
 ) => void | Promise<void>;
 
 export type ObservableValueErrorHandler<T> = (
-    error: unknown,
+    error: Error,
     event: ObservableValueEvent<T>
 ) => void | Promise<void>;
 
@@ -56,7 +56,7 @@ export type ObservableKeyedValueListener<K, V> = (
 ) => void | Promise<void>;
 
 export type ObservableKeyedValueErrorHandler<K, V> = (
-    error: unknown,
+    error: Error,
     event: ObservableKeyedValueEvent<K, V>
 ) => void | Promise<void>;
 
