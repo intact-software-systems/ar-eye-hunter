@@ -233,6 +233,31 @@ it.each(['memory', 'indexeddb'] as const)(
 );
 
 it.each(['memory', 'indexeddb'] as const)(
+    'reports the drain and the claim it ran with acknowledgement capture off over %s',
+    async (kind) => {
+        // No batch observer: the runtime runs without acknowledgement capture, so the drain report itself is awaited.
+        const { runtime, diagnostics, delivered } = createRuntime({ kind });
+        const message = createInboundTestMessage({ msgId: 'uncaptured-delivery', traceId: 'trace-uncaptured-delivery' });
+
+        await runtime.ready();
+        await runtime.admitIncomingMessage(message, { kind: 'rtc-peer', peerId: INBOUND_TEST_SENDER_PEER_ID });
+        await expect.poll(() => delivered).toEqual(['dispatched']);
+        await expect.poll(() => drainsOf(diagnostics)).toHaveLength(1);
+
+        expect(
+            drainsOf(diagnostics).map(({ claimedCount, completedCount, rescheduledCount, rejectedCount }) => ({
+                claimedCount,
+                completedCount,
+                rescheduledCount,
+                rejectedCount
+            }))
+        ).toEqual([{ claimedCount: 1, completedCount: 1, rescheduledCount: 0, rejectedCount: 0 }]);
+        expect(claimsOf(diagnostics).map(({ msgId, payloadKind, outcome }) => ({ msgId, payloadKind, outcome })))
+            .toEqual([{ msgId: message.id.msgId, payloadKind: 'dispatch-local', outcome: 'completed' }]);
+    }
+);
+
+it.each(['memory', 'indexeddb'] as const)(
     'splits a delivery wait into its reservation and intra-batch halves over %s',
     async (kind) => {
         const { runtime, diagnostics, delivered } = createRuntime({ kind });
