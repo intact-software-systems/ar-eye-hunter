@@ -376,6 +376,20 @@ describe('the WS server sender gate: stream floors', () => {
         expect(state.streamSendRate.computeWaitMsAt(toALSendStreamKey(toSend({ typeId: 'busy.v1' })), T0, 1)).toBe(floorWaitMs);
         expect(state.sendRate.computeWaitMsAt(T0, 1)).toBe(SEND_REFILL_MS);
     });
+
+    it('charges floor sends to the unchanged ledger, so 1,000 live messages refuse the last four sends of a run the session bucket alone admits whole', () => {
+        // The session bucket alone refuses 4 of the 44 sends at T0, then admits one send each refill to 1,000 live.
+        const state = createState();
+        const refusals = Array.from({ length: 44 + 960 }, (_, index) =>
+            admit({
+                message: toSend({ deadlineAtMs: T0 + THIRTY_MINUTES_MS }),
+                state,
+                nowEpochMs: T0 + Math.max(0, index - 43) * SEND_REFILL_MS
+            }).left?.limit);
+
+        expect(refusals.slice(0, 1_000)).toEqual(Array<undefined>(1_000).fill(undefined));
+        expect(refusals.slice(1_000)).toEqual(Array<string>(4).fill('live-messages'));
+    });
 });
 
 describe('the WS server sender gate: ordering tracks', () => {
