@@ -1,3 +1,4 @@
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
@@ -18,7 +19,7 @@ async function tryStartHttpServer(
     }
     catch (error) {
         const code = typeof error === 'object' && error !== null && 'code' in error
-            ? String((error as { code?: unknown; }).code)
+            ? String(error.code)
             : '';
         if (code === 'EPERM' || code === 'EACCES') {
             return undefined;
@@ -50,7 +51,7 @@ function revisionHeaderHandler(_request: IncomingMessage, response: ServerRespon
     response.end(JSON.stringify({ stateRevision: 7 }));
 }
 
-function httpStep(path: string, expectFields: Record<string, unknown>): Record<string, unknown> {
+function httpStep(path: string, expectFields: ApiJsonObject) {
     return {
         HTTP: {
             request: {

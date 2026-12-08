@@ -1,3 +1,4 @@
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { describe, expect, it } from 'vitest';
 import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
@@ -9,10 +10,10 @@ class EchoFakeWebSocket {
 
     readyState = EchoFakeWebSocket.CONNECTING;
     bufferedAmount = 0;
-    onopen: ((event: unknown) => void) | undefined;
-    onmessage: ((event: { data: unknown; }) => void) | undefined;
-    onclose: ((event: unknown) => void) | undefined;
-    onerror: ((event: unknown) => void) | undefined;
+    onopen: ((event: object) => void) | undefined;
+    onmessage: ((event: { data: string; }) => void) | undefined;
+    onclose: ((event: object) => void) | undefined;
+    onerror: ((event: object) => void) | undefined;
 
     public readonly url: string;
 
@@ -26,7 +27,7 @@ class EchoFakeWebSocket {
         }, 0);
     }
 
-    send(data: unknown): void {
+    send(data: string): void {
         this.bufferedAmount = String(data).length;
         setTimeout(() => {
             this.onmessage?.({
@@ -45,7 +46,7 @@ class EchoFakeWebSocket {
     }
 }
 
-function wsOpenStep(interactionExecutionNumber: number): Record<string, unknown> {
+function wsOpenStep(interactionExecutionNumber: number) {
     return {
         WS: {
             request: {
@@ -61,7 +62,7 @@ function wsOpenStep(interactionExecutionNumber: number): Record<string, unknown>
     };
 }
 
-function wsSendStep(interactionExecutionNumber: number): Record<string, unknown> {
+function wsSendStep(interactionExecutionNumber: number) {
     return {
         WS: {
             request: {
@@ -89,8 +90,8 @@ function wsSendStep(interactionExecutionNumber: number): Record<string, unknown>
 
 function wsAbsentWaitStep(
     interactionExecutionNumber: number,
-    absent: Record<string, unknown>
-): Record<string, unknown> {
+    absent: ApiJsonObject
+) {
     return {
         WS: {
             request: {

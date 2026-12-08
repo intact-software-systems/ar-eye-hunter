@@ -1,4 +1,5 @@
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
+import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { STATE_SNAPSHOT_LIMITS } from '@shared/api/state-snapshot-page.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -17,7 +18,7 @@ import {
     type WsOpenExpectation,
     type WsOpenOutcome
 } from '../ws/ws-open-expectation.ts';
-import type { WsInteractionResult } from '../ws/ws-wait-expectations.ts';
+import type { WsInteractionResponse, WsInteractionResult } from '../ws/ws-wait-expectations.ts';
 import type { BlackBoxRunDependencies } from './black-box-scenario-context.ts';
 import {
     acceptLocalWsFrame,
@@ -31,7 +32,7 @@ export interface LocalWsRequest {
     readonly name?: string;
     readonly timeoutMs?: number | string;
     /** Scope used to authenticate and create this connection's application resources. */
-    readonly snapshotScope?: unknown;
+    readonly snapshotScope?: ApiJsonValue;
     readonly closeCode?: number;
     readonly closeReason?: string;
     readonly code?: number;
@@ -40,14 +41,14 @@ export interface LocalWsRequest {
 
 export interface LocalWsInteraction {
     readonly request: LocalWsRequest;
-    readonly response?: Readonly<{ rejected?: boolean; close?: unknown; }>;
+    readonly response?: Pick<WsInteractionResponse, 'rejected' | 'close'>;
 }
 
 export interface LocalWsContext {
     readonly dependencies: BlackBoxRunDependencies;
     readonly wsConnections: Record<string, WebSocket | undefined>;
     readonly wsMessages: Record<string, LocalWsMessage[] | undefined>;
-    readonly wsCloseEvents: Record<string, unknown[] | undefined>;
+    readonly wsCloseEvents: Record<string, ApiJsonObject[] | undefined>;
     wsSnapshotAssemblies?: Record<string, StateSnapshotAssembly | undefined>;
     wsObservationLoss?: Record<string, number>;
 }
@@ -71,7 +72,7 @@ export function toWsSocketState(ws: WebSocket | undefined): LocalWsSocketState {
     };
 }
 
-function readSnapshotScope(value: unknown): Either<ALMessageRejection, StateScope> {
+function readSnapshotScope(value: ApiJsonValue): Either<ALMessageRejection, StateScope> {
     if (
         typeof value !== 'object' || value === null || Array.isArray(value) ||
         Object.getPrototypeOf(value) !== Object.prototype || Object.keys(value).length !== 2 ||
@@ -109,7 +110,11 @@ function clearWsSemanticObservations(connectionName: string, context: LocalWsCon
     );
 }
 
-export function rememberWsCloseEvent(connectionName: string, closeEvent: unknown, context: LocalWsContext): void {
+export function rememberWsCloseEvent(
+    connectionName: string,
+    closeEvent: ApiJsonObject,
+    context: LocalWsContext
+): void {
     const events = context.wsCloseEvents[connectionName] ??= [];
     events.push(closeEvent);
     if (events.length > MAX_CLOSE_EVENTS) {
@@ -174,7 +179,7 @@ namespace LocalWsConnection {
     export interface OpenResult {
         readonly outcome: WsOpenOutcome;
         readonly failureResult: string;
-        readonly details: Readonly<Record<string, unknown>>;
+        readonly details: ApiJsonObject;
         readonly close: WsOpenCloseEvent | undefined;
     }
     export interface Input {

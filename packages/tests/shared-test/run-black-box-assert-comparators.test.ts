@@ -1,11 +1,12 @@
+import type { ApiJsonObject, ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { describe, expect, it } from 'vitest';
 import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
 
 function assertStep(input: {
-    actual: unknown;
-    expectFields: Record<string, unknown>;
+    actual: ApiJsonValue;
+    expectFields: ApiJsonObject;
     name?: string;
-}): Record<string, unknown> {
+}) {
     return {
         ASSERT: {
             request: {

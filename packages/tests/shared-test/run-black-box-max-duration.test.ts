@@ -1,3 +1,4 @@
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { runBlackBox } from '../../shared-test/black-box-runner/run-black-box.ts';
@@ -18,7 +19,7 @@ async function tryStartHttpServer(
     }
     catch (error) {
         const code = typeof error === 'object' && error !== null && 'code' in error
-            ? String((error as { code?: unknown; }).code)
+            ? String(error.code)
             : '';
         if (code === 'EPERM' || code === 'EACCES') {
             return undefined;
@@ -49,7 +50,7 @@ function slowOkHandler(delayMs: number) {
     };
 }
 
-function httpStep(path: string, expectFields: Record<string, unknown>): Record<string, unknown> {
+function httpStep(path: string, expectFields: ApiJsonObject) {
     return {
         HTTP: {
             request: {
@@ -160,10 +161,10 @@ describe('runBlackBox expect.maxDurationMs', () => {
             static CLOSED = 3;
 
             readyState = InstantOpenWebSocket.CONNECTING;
-            onopen: ((event: unknown) => void) | undefined;
-            onmessage: ((event: { data: unknown; }) => void) | undefined;
-            onclose: ((event: unknown) => void) | undefined;
-            onerror: ((event: unknown) => void) | undefined;
+            onopen: ((event: object) => void) | undefined;
+            onmessage: ((event: { data: string; }) => void) | undefined;
+            onclose: ((event: object) => void) | undefined;
+            onerror: ((event: object) => void) | undefined;
 
             public readonly url: string;
 
