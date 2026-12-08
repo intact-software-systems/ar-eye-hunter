@@ -48,7 +48,7 @@ function createFrozenPottery(): DrawingState {
     return accept(finished, { kind: 'freeze', attempt: 1, expectedSequence: 3 }, host);
 }
 
-describe('Dropworks drawing', () => {
+describe('Dropworks drawing edits', () => {
     it('binds a finish to one reserved session and lets the same player undo after reconnect', () => {
         const player = { principalId: 'player', sessionId: 'p' };
         const start = accept(createEmptyDrawing(), { kind: 'activate', board: 'drawbridge', attempt: 1, seed: [] }, host);
@@ -82,7 +82,9 @@ describe('Dropworks drawing', () => {
         expect(apply(frozen, { kind: 'undo', attempt: 4, strokeId: 'seed-14' }, host).left).toBe('board-frozen');
         expect(apply(granted, { kind: 'undo', attempt: 4, strokeId: 'seed-8' }, host).left).toBe('not-latest-own-stroke');
     });
+});
 
+describe('Dropworks drawing room save', () => {
     it('an empty board still fits a room save after drawing and undoing many strokes', () => {
         const artist = { principalId: 'artist', sessionId: 'phone' };
         let board = accept(createEmptyDrawing(), { kind: 'activate', board: 'pottery', attempt: 1, seed: [] }, artist);
@@ -95,6 +97,9 @@ describe('Dropworks drawing', () => {
         expect(board.strokes).toEqual([]);
         expect(new TextEncoder().encode(JSON.stringify(board)).length).toBeLessThan(64 * 1024);
     });
+});
+
+describe('Dropworks drawing activation and results', () => {
     it('activates a known board once and refuses a seed that repeats a stroke', () => {
         const stroke = { strokeId: 'seed', owner: 'host', style: 'pencil', packed: [100, 200] };
         const activate = { kind: 'activate', board: 'train', attempt: 2, seed: [stroke] };

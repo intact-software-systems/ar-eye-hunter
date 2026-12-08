@@ -37,7 +37,7 @@ function toAttemptCommand(command: ApiJsonObject): WorkshopRound.AttemptCommand 
     );
 }
 
-describe('Dropworks workshop round', () => {
+describe('Dropworks workshop round votes', () => {
     it('keep drawing can precede the last vote and a departed guest retains their ink', () => {
         const round = new WorkshopRound('drawbridge', 'host');
         round.replacePlayersAndPruneVotes(['host', 'guest']);
@@ -72,7 +72,9 @@ describe('Dropworks workshop round', () => {
         round.vote({ ...toVote('host', false, 8), drawing: { ...drawing, sequence: 8, strokes: [] } });
         expect(round.state.ready).toEqual([]);
     });
+});
 
+describe('Dropworks workshop round attempts', () => {
     it('only the host can select a valid new board for the current attempt', () => {
         const round = new WorkshopRound('train', 'host');
         const board = 'postcard1-orchard-4';

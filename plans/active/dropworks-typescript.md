@@ -142,7 +142,7 @@ From two read-only inventories of `packages/**`, Grumpy Town and the docs. Dispo
 
 Only the next two are concrete. Later outcomes stay outcome-shaped until evidence earns detail.
 
-### Slice 1 (in review): TypeScript foundation and the pure domain
+### Slice 1 (done): TypeScript foundation and the pure domain
 
 - App tooling: strict `tsconfig.json` modelled on `apps/grumpy-town/tsconfig.json` covering
   `src/**/*.ts` and `tests/**/*.ts` (with `allowJs` kept only until the last JavaScript file is
@@ -166,21 +166,43 @@ Slice 1 notes: `dprint fmt` reformatted the JavaScript consumers it touched in f
 converted in their own slices, so the reformat is kept rather than reverted. The checkpoint decoder
 now validates every `DrawingState` field and seed stroke (it previously checked only the seed array
 and coordinate length); with no stored data to migrate, the stricter decoder stands.
-`vite.config.ts` is not yet type-checked; the tooling slice adds it.
+`vite.config.ts` is not yet type-checked; the tooling slice adds it. Review fixes: partial decoders
+are `decodeXxx` returning `Either`; the shared `hasExactKeys` replaces a local copy (the shared
+`requireXxx` decoders throw, so they are not used for expected rejections); postcard outcomes have
+one typed owner (`POSTCARD_RESULTS`) that the catalog's result keys are checked against at compile
+time; world internals are private and tests observe them through `toWorldMotion`; `allowJs` is
+gone, so no TypeScript module imports JavaScript. Result: 40 unit tests, 21 browser tests pass.
 
-### Slice 2 (next): board, rendering and solo play
+### Slice 2 (active): board, rendering and a shared fixed-step clock
 
-- Convert the Three.js scene and pieces and the board input, viewport, drop button and drop
-  simulation. Move solo play out of `main.js` into its own owner; `main` becomes the composition
-  root that constructs dependencies before consumers.
-- Proof: the solo browser journeys (challenge picker, draw and drop, full screen, surprise board)
-  pass unchanged; build and typecheck pass.
+Without `allowJs`, a TypeScript module cannot import JavaScript, so conversion runs from the leaves
+inward. `main.js` interleaves solo and workshop state in one closure, so it converts together with
+the workshop in Slice 3; this slice converts everything it consumes.
+
+- Convert the Three.js scene and pieces (`drawing-scene`, `workshop-scene`, `wooden-pieces`,
+  `drawbridge-pieces`, `postcard-scenery`) and the board (`drawing-input`, `board-viewport`,
+  `drop-button`, `drop-simulation`) to TypeScript, grouped by feature.
+- Fixed-step accumulation is duplicated by `DropSimulation` and Grumpy Town `practice-app.ts`, and
+  `CappedFrameLoop` only caps render rate. Add one generic fixed-step clock under
+  `packages/shared/resilience/timing` (accumulate capped elapsed time, report whole steps, reset),
+  written test-first; the consumer keeps its own stepping, result stop and frame budget. Both apps
+  adopt it, and their own accumulators are deleted.
+- Proof: the shared clock's tests fail before it exists; the solo journeys (challenge picker, draw
+  and drop, full screen, surprise board) and the whole browser baseline pass unchanged; Grumpy
+  Town's unit tests and build pass; both typechecks and the Dropworks build pass.
+
+### Slice 3 (next): the workshop and the composition root
+
+- Convert `main.js` and `multiplayer/**`: `main` becomes a composition root; solo play, workshop
+  admission, succession, transport, drafts, host authority and guest runtime become separate owners
+  with typed protocol decoding and `Either` failures, reusing the shared owners the fit table
+  settles. Bug theories B1 to B9 are each proven by a failing test at the lowest owner before a fix,
+  or recorded as disproven; no `packages/**` change without that evidence.
+- Proof: workshop unit tests at `packages/tests/dropworks/**`; the full browser baseline passes,
+  with each changed assertion classified.
 
 ### Later outcomes
 
-- The workshop in TypeScript: admission, succession, transport, drafts, host authority and guest
-  runtime as separate owners with typed protocol decoding and `Either` failures, reusing the shared
-  owners the fit table settles. Bug theories B2 to B5 are resolved by evidence here.
 - Tooling and CI closure: browser specs and Playwright config in TypeScript under
-  `tests/playwright/dropworks`, the launcher in TypeScript, `allowJs` removed, the Dropworks build in
+  `tests/playwright/dropworks`, the launcher in TypeScript, the Dropworks build in
   `checks-games`, formatting, README links, the `CLAUDE.md` lane count.
