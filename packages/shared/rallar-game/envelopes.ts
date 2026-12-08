@@ -1,7 +1,10 @@
-import type { ApiJsonValue } from '../api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject } from '../api/api-json-value.ts';
+import { Either } from '../resilience/Either.ts';
 import type {
     RallarGameAuthorityEnvelope,
     RallarGameAuthorityEnvelopeCreateInput,
+    RallarGameAuthorityEnvelopeDecodeIssue,
+    RallarGameAuthorityEnvelopeHeader,
     RallarGameAuthorityEnvelopeKind,
     RallarGameAuthorityEnvelopeRejectReason,
     RallarGameAuthorityKind,
@@ -40,31 +43,22 @@ export function createRallarGameAuthorityEnvelope<T>(
     };
 }
 
-export function isRallarGameAuthorityEnvelope(
-    value: unknown,
+/**
+ * Checks an envelope's header against `protocol` and requires a payload. The payload keeps the type the input
+ * already had; deciding what it holds is the receiver's (the server's `decodeCommand`, the client's listeners).
+ */
+export function decodeRallarGameAuthorityEnvelope<TValue>(
+    value: TValue,
     protocol: string
-): value is RallarGameAuthorityEnvelope<ApiJsonValue> {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        return false;
+): Either<RallarGameAuthorityEnvelopeDecodeIssue, TValue & RallarGameAuthorityEnvelopeHeader> {
+    if (!isApiJsonObject(value)) {
+        return Either.ofLeft('not-an-object');
     }
 
-    const envelope = value as Partial<RallarGameAuthorityEnvelope<ApiJsonValue>>;
-    return envelope.protocol === protocol &&
-        typeof envelope.kind === 'string' &&
-        RALLAR_GAME_AUTHORITY_ENVELOPE_KINDS.has(
-            envelope.kind as RallarGameAuthorityEnvelopeKind
-        ) &&
-        typeof envelope.roomId === 'string' &&
-        envelope.roomId.length > 0 &&
-        typeof envelope.senderId === 'string' &&
-        envelope.senderId.length > 0 &&
-        typeof envelope.seq === 'number' &&
-        Number.isSafeInteger(envelope.seq) &&
-        envelope.seq >= 0 &&
-        typeof envelope.sentAtEpochMs === 'number' &&
-        Number.isFinite(envelope.sentAtEpochMs) &&
-        isRallarGameAuthorityRef(envelope.authority) &&
-        'payload' in envelope;
+    const issue = findRallarGameAuthorityEnvelopeIssue(value, protocol);
+    return issue === undefined
+        ? Either.ofRight(value as TValue & RallarGameAuthorityEnvelopeHeader)
+        : Either.ofLeft(issue);
 }
 
 export function createRallarGameAuthoritySequenceTracker(): RallarGameAuthoritySequenceTracker {
@@ -111,6 +105,37 @@ export function createRallarGameAuthoritySequenceTracker(): RallarGameAuthorityS
             lastSeqByKey.clear();
         }
     };
+}
+
+function findRallarGameAuthorityEnvelopeIssue(
+    envelope: ApiJsonObject,
+    protocol: string
+): RallarGameAuthorityEnvelopeDecodeIssue | undefined {
+    if (envelope.protocol !== protocol) {
+        return 'wrong-protocol';
+    }
+    if (
+        typeof envelope.kind !== 'string' ||
+        !RALLAR_GAME_AUTHORITY_ENVELOPE_KINDS.has(envelope.kind as RallarGameAuthorityEnvelopeKind)
+    ) {
+        return 'unknown-kind';
+    }
+    if (typeof envelope.roomId !== 'string' || envelope.roomId.length === 0) {
+        return 'invalid-room-id';
+    }
+    if (typeof envelope.senderId !== 'string' || envelope.senderId.length === 0) {
+        return 'invalid-sender-id';
+    }
+    if (typeof envelope.seq !== 'number' || !Number.isSafeInteger(envelope.seq) || envelope.seq < 0) {
+        return 'invalid-seq';
+    }
+    if (typeof envelope.sentAtEpochMs !== 'number' || !Number.isFinite(envelope.sentAtEpochMs)) {
+        return 'invalid-sent-at';
+    }
+    if (!isRallarGameAuthorityRef(envelope.authority)) {
+        return 'invalid-authority';
+    }
+    return 'payload' in envelope ? undefined : 'missing-payload';
 }
 
 function isRallarGameAuthorityRef(value: unknown): value is RallarGameAuthorityRef {

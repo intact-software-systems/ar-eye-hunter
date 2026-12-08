@@ -5,12 +5,13 @@ import type {
 } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import {
     createRallarGameAuthoritySequenceTracker,
-    isRallarGameAuthorityEnvelope,
+    decodeRallarGameAuthorityEnvelope,
     resolveRallarGameAuthorityTypeIds,
     type RallarGameAuthorityCommandResult,
     type RallarGameAuthorityEnvelope,
     type RallarGameAuthorityRef,
     type RallarGameAuthoritySendResult,
+    type RallarGameAuthoritySendStatus,
     type RallarGameAuthorityTypeIds
 } from '@shared/rallar-game/mod.ts';
 import type { JsonWireValue } from '../rallar-system/protocol/json-wire-identity.ts';
@@ -165,10 +166,7 @@ const GAME_PUBLICATION_STATUS = {
     'circuit-open': 'failed',
     failed: 'failed',
     refused: 'failed'
-} as const satisfies Record<
-    RallarServerWsPublishResult['status'],
-    RallarGameAuthoritySendResult<RallarServerWsPublishResult>['status']
->;
+} as const satisfies Record<RallarServerWsPublishResult['status'], RallarGameAuthoritySendStatus>;
 
 export function installRallarGameAuthorityServer<TCommand, TSnapshot, TEvent>(
     config: RallarGameAuthorityServerConfig<TCommand, TSnapshot, TEvent>
@@ -444,19 +442,19 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
         kind: RallarGameAuthorityEnvelope<T>['kind'],
         context: RallarServerWsMessageContext & Readonly<{ roomId: string; roomRef: GroupRef; }>
     ): boolean {
-        if (!isRallarGameAuthorityEnvelope(envelope, this.config.protocol)) {
-            return false;
-        }
-
-        return this.sequenceTracker.accept(envelope, {
-            protocol: this.config.protocol,
-            roomId: context.roomId,
-            senderId: context.senderId,
-            authorityKind: this.authorityRef.kind,
-            authorityId: this.authorityRef.id,
-            minAuthorityEpoch: this.authorityRef.epoch,
-            kinds: [kind]
-        }).accepted;
+        return decodeRallarGameAuthorityEnvelope(envelope, this.config.protocol).fold(
+            () => false,
+            (decoded) =>
+                this.sequenceTracker.accept(decoded, {
+                    protocol: this.config.protocol,
+                    roomId: context.roomId,
+                    senderId: context.senderId,
+                    authorityKind: this.authorityRef.kind,
+                    authorityId: this.authorityRef.id,
+                    minAuthorityEpoch: this.authorityRef.epoch,
+                    kinds: [kind]
+                }).accepted
+        );
     }
 
     private isIncomingEnvelope(
@@ -464,17 +462,16 @@ class RallarGameAuthorityServer<TCommand, TSnapshot, TEvent>
         context: RallarServerWsMessageContext,
         kind: RallarGameAuthorityEnvelope<JsonWireValue>['kind']
     ): boolean {
-        if (!isRallarGameAuthorityEnvelope(value, this.config.protocol)) {
-            return false;
-        }
-
-        const envelope = value as RallarGameAuthorityEnvelope<JsonWireValue>;
-        return envelope.kind === kind &&
-            hasAuthorizedRoomRef(context, envelope.roomId) &&
-            envelope.senderId === context.senderId &&
-            envelope.authority.kind === this.authorityRef.kind &&
-            envelope.authority.id === this.authorityRef.id &&
-            envelope.authority.epoch === this.authorityRef.epoch;
+        return decodeRallarGameAuthorityEnvelope(value, this.config.protocol).fold(
+            () => false,
+            (envelope) =>
+                envelope.kind === kind &&
+                hasAuthorizedRoomRef(context, envelope.roomId) &&
+                envelope.senderId === context.senderId &&
+                envelope.authority.kind === this.authorityRef.kind &&
+                envelope.authority.id === this.authorityRef.id &&
+                envelope.authority.epoch === this.authorityRef.epoch
+        );
     }
 
     private decodeIncomingCommand(

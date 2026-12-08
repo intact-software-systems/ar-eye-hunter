@@ -12,8 +12,8 @@ import { SynchronousNotifications } from '@shared/cache/synchronous-notification
 import {
     createRallarGameAuthorityEnvelope,
     createRallarGameAuthoritySequenceTracker,
+    decodeRallarGameAuthorityEnvelope,
     deriveRallarGameAuthorityDiagnostics,
-    isRallarGameAuthorityEnvelope,
     resolveRallarGameAuthorityTypeIds,
     type RallarGameAuthorityClientStatus,
     type RallarGameAuthorityCommandResult,
@@ -485,24 +485,22 @@ export class RallarGameAuthorityClient<TCommand, TSnapshot, TEvent, TPresence = 
         kind: RallarGameAuthorityEnvelopeKind,
         options: RallarGameAuthorityClient.EnvelopeAcceptanceOptions = {}
     ): boolean {
-        if (
-            this.stopped || !isRallarGameAuthorityEnvelope(
-                envelope,
-                this.config.protocol
-            )
-        ) {
+        if (this.stopped) {
             return false;
         }
-        const room = this.readRoomTarget();
-        return this.sequenceTracker.accept(envelope, {
-            protocol: this.config.protocol,
-            roomId: room.roomId,
-            senderId: options.senderId,
-            authorityKind: this.config.authority.kind,
-            authorityId: this.config.authority.id,
-            minAuthorityEpoch: this.config.authority.epoch,
-            kinds: [kind]
-        }).accepted;
+        return decodeRallarGameAuthorityEnvelope(envelope, this.config.protocol).fold(
+            () => false,
+            (decoded) =>
+                this.sequenceTracker.accept(decoded, {
+                    protocol: this.config.protocol,
+                    roomId: this.readRoomTarget().roomId,
+                    senderId: options.senderId,
+                    authorityKind: this.config.authority.kind,
+                    authorityId: this.config.authority.id,
+                    minAuthorityEpoch: this.config.authority.epoch,
+                    kinds: [kind]
+                }).accepted
+        );
     }
 
     private createEnvelope<T>(
