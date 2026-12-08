@@ -124,6 +124,19 @@ it('admits an admission that loses exactly two writes', async () => {
     expect(readDeliveredIds(fixture)).toEqual(['message-1']);
 });
 
+// An arrival's attempts run under the one authorization its call carries; only a replay, which outlives the call, asks
+// its authority again.
+it('admits an arrival on its third attempt under the authorization its call carries, asking no authority again', async () => {
+    const replay = createReplayRuntime('one-authorization');
+    const { admissionStore } = replay.fixture.stores;
+    loseNextAdmissionWrites(admissionStore, 2);
+
+    expect((await replay.fixture.runtime.admitIncomingMessage(FIRST, INBOUND_TEST_SOURCE)).right).toEqual({ kind: 'admitted' });
+
+    expect(vi.mocked(admissionStore.commitBundle)).toHaveBeenCalledTimes(3);
+    expect(replay.authorityReads).toEqual([]);
+});
+
 // A store failure that is no conflict was swallowed as a lost write, or arrived wrapped by the retry primitive when the
 // third attempt threw it.
 it('answers a store failure that is no conflict as the lane answers it today, at the first attempt and at the third', async () => {
