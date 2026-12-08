@@ -119,19 +119,19 @@ async function redeemWorkshopInvitation(input: RedeemWorkshopInvitationInput): P
         requestId: crypto.randomUUID()
     };
     const stored = decodeWorkshopSeatRecord(await browserCredentialStore.readOrCreate(key, JSON.stringify(candidate)));
-    const resolved = resolveWorkshopSeatRecord(stored, candidate);
-    if ('access' in resolved) {
-        return resolved;
+    const record = resolveWorkshopSeatRecord(stored, candidate);
+    if ('access' in record) {
+        return record;
     }
-    // The resolver returns the stored record itself when it is already the one to send.
-    if (resolved !== stored) {
-        await browserCredentialStore.write(key, JSON.stringify(resolved));
+    // The rule answers the stored record itself when it is already the one to send.
+    if (record !== stored) {
+        await browserCredentialStore.write(key, JSON.stringify(record));
     }
     const access = await redeemRoomGuestInvitation(room, {
         invitationSecret,
-        guestSecret: resolved.guestSecret,
+        guestSecret: record.guestSecret,
         displayName: 'Workshop player'
-    }, { requestId: resolved.requestId, signal });
+    }, { requestId: record.requestId, signal });
     const seat: WorkshopSeat = { access, invitationSecret: undefined };
     await browserCredentialStore.write(key, JSON.stringify(seat));
     return seat;

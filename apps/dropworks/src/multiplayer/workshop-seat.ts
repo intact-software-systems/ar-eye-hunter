@@ -4,6 +4,8 @@ import {
     isRoomGuestAccess
 } from '@shared/api/room-guests/invitation.ts';
 import type { RoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
+import { resolveRoomGuestRedemption } from '@shared/api/room-guests/resolve-room-guest-redemption.ts';
+import type { RoomGuestRedemption } from '@shared/api/room-guests/resolve-room-guest-redemption.ts';
 import { Try } from '@shared/resilience/Either.ts';
 
 /** A claimed seat. Only the host's seat keeps the room's invitation secret, to share the link again after a reload. */
@@ -12,14 +14,8 @@ export interface WorkshopSeat {
     readonly invitationSecret: string | undefined;
 }
 
-/** A redemption in flight, bound to the invitation it redeems so another invitation starts a new request. */
-export interface WorkshopSeatRedemption {
-    readonly invitationVerifier: string;
-    readonly guestSecret: string;
-    readonly requestId: string;
-}
-
-export type WorkshopSeatRecord = WorkshopSeat | WorkshopSeatRedemption;
+/** A claimed seat, or a redemption in flight bound to the invitation it redeems. */
+export type WorkshopSeatRecord = WorkshopSeat | RoomGuestRedemption;
 
 export function toWorkshopSeatKey(groupId: string): string {
     return 'dropworks.seat.' + groupId;
@@ -43,19 +39,10 @@ export function decodeWorkshopSeatRecord(stored: string | null): WorkshopSeatRec
         : undefined;
 }
 
-/**
- * Keeps a seat another tab claimed meanwhile, and retries a stored redemption only for the invitation it was made
- * with: the server keeps each request id's first body, so the same id with another invitation is refused as a conflict.
- */
+/** A seat another tab claimed meanwhile is kept, so two tabs never redeem two seats; otherwise the binding rule picks. */
 export function resolveWorkshopSeatRecord(
     stored: WorkshopSeatRecord | undefined,
-    candidate: WorkshopSeatRedemption
+    candidate: RoomGuestRedemption
 ): WorkshopSeatRecord {
-    if (stored === undefined) {
-        return candidate;
-    }
-    if ('access' in stored || stored.invitationVerifier === candidate.invitationVerifier) {
-        return stored;
-    }
-    return { ...candidate, guestSecret: stored.guestSecret };
+    return stored !== undefined && 'access' in stored ? stored : resolveRoomGuestRedemption(stored, candidate);
 }
