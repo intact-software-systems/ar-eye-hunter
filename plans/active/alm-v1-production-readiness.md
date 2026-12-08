@@ -65,9 +65,11 @@ it:
    nobody received on a cluster, R21 and R22, both 1.0 Blockers by ruling; both are closed, R22 by
    #984 and R21 by #990 and #997. Since #1007 a control the WS server hands to the cluster again
    keeps its expiry, so it no longer ends on a corrupt record.
-3. **No gate blocks an ALM regression outside the smoke scope.** The full scope is an observation
-   that nothing waits for (D702). It was green on all five legs at `main` `6ccebbb` (checked, run
-   45815136110), and four cells are known intermittents. The `rtc` three-agent leg was red on 19
+3. **Over `rtc` and `rtc-with-ws-fallback`, no gate blocks an ALM regression outside the smoke
+   scope.** Over `ws` the full scope is required since G1: the Release Gate's `alm-full` lane, on
+   every pull request the lane selects (ruled by the maintainer on 2026-12-08). Over the other two
+   carriers it is an observation that nothing waits for (D702). It was green on all five legs at
+   `main` `6ccebbb` (checked, run 45815136110), and four cells are known intermittents. The `rtc` three-agent leg was red on 19
    of 28 runs on `main` on 2026-11-27; #966 gave its two relayed gap cells budgets that follow from
    the hold, and passed 7 of 10 pinned runs against a bar of 10 (G2). The lane wait after a failed
    cell, for the knock-on #966 left, is on `main` (#980). On its first CI run the next cell failed
@@ -1776,7 +1778,7 @@ Notes on the rows that need them:
 
 | Id | Item                                               | Source                 | Class   |
 | -- | -------------------------------------------------- | ---------------------- | ------- |
-| G1 | The full scope gates nothing                       | D702                   | Blocker |
+| G1 | The full scope gates only `ws`                     | D702, D794             | Blocker |
 | G2 | Four known intermittent cells                      | D761, D763, backlog    | Blocker |
 | G3 | Open issues on or near ALM paths                   | #797, #799, #745, #896 | Should  |
 | G4 | Newer families run on the local lane only          | D505, D521, D731       | Should  |
@@ -1798,9 +1800,14 @@ Notes on the rows that need them:
   `ws/run/<id>` with no plan; read again alone, run 46245130521 attributes to
   `edge-order-unretried-loss-stream`. `rtc` and `rtc-with-ws-fallback` are at 0: `rtc` waits on
   R1b (item 18) and on `checkpoint-recovery`'s two product causes (G2), the fallback on the
-  server clock's retries (#1028). Making `ws` required is its own pull request and the maintainer's
-  decision (D702): proposed under the overnight instruction of 2026-12-02 (section 8), it lands
-  only when the maintainer confirms it.
+  server clock's retries (#1028). Making `ws` required was its own pull request and the
+  maintainer's decision (D702): proposed under the overnight instruction of 2026-12-02 (section 8)
+  and confirmed by the maintainer on 2026-12-08 (D794). Since then `ws`'s full scope is the Release
+  Gate's `alm-full` lane, two runners split by family on the PostgreSQL API: the Branch Release
+  Gate runs it on every ready pull request its own `alm-changes` job selects, `Branch Release Gate
+  result` waits for it, and the main-push deploy does not run it. `alm-conformance-observation.yml`
+  still observes `ws` on `main` pushes and dispatch, so the ledger keeps counting it, and no longer
+  on a pull request. G1 stays open until `rtc` and `rtc-with-ws-fallback` are required too.
 - **G2.** `relayed-gap-renewal` and `relayed-unreceipted-gap-renewal` over `rtc` (P4 is the
   cause as measured). `missing-recipient-retry` over `rtc` is closed: #822's start settle already waits on
   `rallar.browser.group_state.applied`, and the cell failed in none of 40 `main` push runs read on
@@ -2028,7 +2035,7 @@ Notes on the rows that need them:
   item 35 now puts them to the maintainer one at a time, the measured capacity after the first
   rung. A1 is a Blocker of criterion 8, not of criterion 2.
 - **A2.** Closed by #950. Each criterion states what is evidenced and what is not, read at
-  `e8620c0`. Met: 4. Partial: 1 (7 `unproven` proofs, a full scope that gates nothing), 2 (S1), 3
+  `e8620c0`. Met: 4. Partial: 1 (7 `unproven` proofs, a full scope that gates only `ws`), 2 (S1), 3
   (an unreceipted at-least-once send, and what #939 left), 5 (the durable send's pin rose past D87's
   budget in #869 with no decision row; met once a row accepts 11 or the extra read is removed), 6
   (no RTC receiver checks a room send's context, a stated limit), 7 (no game sends `world`), 8 (S7),
@@ -2821,14 +2828,14 @@ on `main`. Criterion 4 is met (#1004), and no other is met in full.
 Six milestones. A and D can start now; B and C run beside each other; E needs B and C; F needs
 all.
 
-| Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                          |
-| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                            |
-| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                    |
-| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003).                                 |
-| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                   |
-| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                    |
-| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35. |
+| Milestone            | Outcome                                                                       | Closes                          | State after #998                                                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| A. In flight         | #885 on `main`, as #923 and #927 are; documents state the truth               | R2, A6                          | Done: #885 is on `main`, R2 is closed and A6 is closed (#950).                                                                                 |
+| B. Reliability       | No Blocker left in 5.1; each Decide ruled; one lifecycle across the hand-over | R1, R3 to R22, T1 to T3, T5, T6 | R3, R11, R13, R15 to R17, R20 to R22, T2, T3 closed. R1, T1 in drafts.                                                                         |
+| C. A lane that gates | Full scope required on three carriers; no `unproven` proof in a 1.0 mode      | G1 to G3, G6, G9, T4            | Open. G9 closed. `ws` full scope required (G1, D794). 7 of 16 `unproven` proofs left. Decisions 8, 9 on `main` (#998, #999); R1b open (#1003). |
+| D. Trust             | Authorization debts closed; signing ruled; server limits enforced             | S1 to S8                        | S1 to S4 closed; signing in #1005. S8 built in #1039. Caps: slices 1 to 4 on `main`; #1018, #1019 open.                                        |
+| E. Measured envelope | Workload family past its first point, probes, first rung, levels set          | P1 to P13, G4                   | Fifteen local points: loss, churn, a granted topic, lateness. Nothing hosted. #1011 merged. P9 closed.                                         |
+| F. Product           | Upgrade rule, runbook, guide, a consumer per mode, adoption                   | C1 to C6, A1 to A8, A10, G5     | Open. A2, A5, A6, C3 closed; rule written (#1001). A10: second path written (#986). A3: ten groups ruled 2026-12-02; the rest is item 35.      |
 
 ### The next two slices
 
@@ -3149,8 +3156,9 @@ and added one row to the matrix.
    `repair-exhausted` over `ws` as well as `rtc`. What was left after them (#1028):
    `checkpoint-recovery`'s reload red is the product's, recorded with its cause, its fixes a slice
    of their own; the fallback's reconnect red is the server clock's, whose retries #1028 shortens,
-   the entry open until slow runs read it green; the `ws` count meets G1, and its promotion is its
-   own pull request, for the maintainer to confirm. Unblocked by: nothing. Meets:
+   the entry open until slow runs read it green; the `ws` count met G1, and its promotion, confirmed
+   by the maintainer on 2026-12-08, made `ws`'s full scope the Release Gate's `alm-full` lane in a
+   pull request of its own (D794). Unblocked by: nothing. Meets:
    `packages/shared-test/rallar-bb-test/conformance/alm/` and
    `packages/tests/shared-test/alm-carrier-matrix.test.ts`, which #943, #949 and #952 also changed.
    Joined on 2026-12-02: G6's `frame-written` diagnostic and the cells that read it, by the ruling
@@ -5564,6 +5572,9 @@ every option, the one taken, and what it costs if it is wrong.
   of its own; under D702 the promotion is the maintainer's decision, so its pull request lands only
   when the maintainer confirms it. Cost if wrong: every pull request the lane selects waits on
   `ws`'s full scope, and a `ws` flake reddens it until it is fixed.
+  Confirmed by the maintainer on 2026-12-08. Asked: "Making `ws` required (G1)… Options: promote
+  `ws`'s full scope in its own pull request now (Recommended); wait for the maintainer". Answer:
+  "Promote ws full scope (Recommended)". Built as D794: the Release Gate's `alm-full` lane.
 
 ### Topic-policy advertisement (A7): decided overnight on 2026-12-02, confirmed by the maintainer on 2026-12-03
 

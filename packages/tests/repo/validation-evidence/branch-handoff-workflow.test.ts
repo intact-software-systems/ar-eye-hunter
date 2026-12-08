@@ -55,6 +55,7 @@ describe('PR handoff admission', () => {
                 const job of [
                     'validation-evidence',
                     'game-changes',
+                    'alm-changes',
                     'release-gate',
                     'games-release-gate',
                     'navigation-report-observation',
@@ -84,6 +85,7 @@ describe('PR handoff admission', () => {
                 const job of [
                     'validation-evidence',
                     'game-changes',
+                    'alm-changes',
                     'release-gate',
                     'games-release-gate',
                     'navigation-report-observation',
@@ -178,6 +180,7 @@ function isAdmitted(condition: string | undefined, scenario: HandoffScenario): b
             'governance-gate': { result: scenario.governanceResult },
             'validation-evidence': { result: 'success', outputs: { mode: scenario.mode } },
             'game-changes': { result: 'success', outputs: { run_games: 'true' } },
+            'alm-changes': { result: 'success', outputs: { run_full_scope: 'true' } },
             'release-gate': { result: 'success' },
             'games-release-result': { outputs: { result: 'success' } }
         },

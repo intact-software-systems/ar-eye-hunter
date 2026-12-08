@@ -373,6 +373,7 @@ parallel:
 | `e2e-live-recipes`     | `test:rallar:full-stack:postgres:distributed` on a Postgres API, one worker and no retries, then a check that every listed live case ran                                                                                                                                                                               |
 | `postgres-integration` | migrations, Postgres integration, two native Bun tests on PostgreSQL (tournament fanout, query planning), nine API-v1 proofs in this order (topology replay, view push, ordering, room deadlines, seat deadline, room lobbies, room events, group delta, auth logout), Postgres full-stack smoke, presence expiry last |
 | `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                                                                             |
+| `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over its required carrier, `ws`, on the PostgreSQL API, two runners split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path                                                                   |
 
 The games (`ar-eye-hunter-v1`, `relic-hunters-v1`, and their Bun servers) validate in
 `games-release-gate.yml`: required for broad ready-PR validation when game/shared changes select
@@ -393,14 +394,20 @@ what `npm run test:ci` runs;
 `packages/tests/repo/release-gate-lanes.test.ts` (and its `games-release-gate-lanes.test.ts` sibling)
 fails if a lane drops a suite or a Vitest project.
 
-The ALM conformance lane's `full` scope is an observation, not a lane of `release-gate.yml`. It
-lives in `alm-conformance-observation.yml`, which runs it on the PostgreSQL API, one runner per
-carrier (`ws` and `rtc` on two each, split by family), at the event's own commit (on a pull request,
-the merge commit). The workflow starts itself: on every `main` push except one that changes only
-`performance-observations/**`, on a ready pull request whose changed paths since the merge base can
-change the lane (its own `alm-changes` job, `scripts/alm-lane-selection.mjs`; a failed detection
-runs the scope), and on dispatch on any branch. It is not a job of `branch-release-gate.yml` or
-`deploy.yml`, so neither `Branch Release Gate result` nor any deployment waits for it. The same
+The ALM conformance lane's `full` scope is required over `ws` on a pull request that can change the
+lane, and an observation everywhere else. `branch-release-gate.yml`'s `alm-changes` job runs
+`scripts/alm-lane-selection.mjs` on the pull request's changed paths since the merge base; unless
+every one is a path that cannot change the lane, it passes `alm_full_scope` to `release-gate.yml`,
+whose `alm-full` lane then runs `ws`'s full scope at the pull request's head, so `Branch Release Gate
+result` waits for it (a failed detection runs it; a pull request the lane does not select skips the
+lane, which counts as success). `deploy.yml` passes no `alm_full_scope`, so no deployment waits for
+it. The rest of the full scope lives in `alm-conformance-observation.yml`, which runs it on the
+PostgreSQL API, one runner per carrier (`ws` and `rtc` on two each, split by family), at the event's
+own commit (on a pull request, the merge commit), and which nothing waits for. That workflow starts
+itself: on every `main` push except one that changes only `performance-observations/**`, where it
+observes all three carriers; on a ready pull request whose changed paths can change the lane (its
+own `alm-changes` job, the same selection), where it observes `rtc` and `rtc-with-ws-fallback` only;
+and on dispatch on any branch, all three carriers. The same
 workflow has one more job, `alm-replan-exposure` (`ALM re-plan exposure (rtc, three-agent)`), which
 runs the `three-agent` family over `rtc` again with the API at the server's default RTT re-plan age
 of 15 s, where the lane's own scripts start it at 120 s; it runs on `main` pushes and on dispatch,

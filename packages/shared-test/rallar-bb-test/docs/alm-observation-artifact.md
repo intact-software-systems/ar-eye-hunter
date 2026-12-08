@@ -6,13 +6,20 @@ through one action, `.github/actions/alm-conformance-lane/action.yml`:
 
 - the `smoke` scope on the in-memory API, as the required `alm-smoke` lane of
   `.github/workflows/release-gate.yml`;
-- the `full` scope on the PostgreSQL API, as the `alm-conformance-observation` job of
-  `.github/workflows/alm-conformance-observation.yml`. It is an observation: nothing waits for it,
-  and no other workflow calls it. It starts itself on every `main` push except one that changes only
-  `performance-observations/**`; on a pull request that is not a draft, when its own
-  `alm-changes` job finds a path changed since the merge base that can change the lane (or that job
-  fails); and on dispatch on any branch. It checks out the event's own commit: on a pull request,
-  the merge commit.
+- the `full` scope on the PostgreSQL API, required over `ws` and observed over the other carriers.
+  Over `ws`, the required carrier since G1 (ruled by the maintainer on 2026-12-08), it is the
+  `alm-full` lane of `.github/workflows/release-gate.yml`, which runs only when its caller passes
+  `alm_full_scope`: the Branch Release Gate does when its own `alm-changes` job finds a path changed
+  since the merge base that can change the lane (or that job fails), so `Branch Release Gate
+  result` waits for it; the main-push deploy never does. It checks out the pull request's head.
+  Everywhere else the full scope is an observation in
+  `.github/workflows/alm-conformance-observation.yml`, which nothing waits for and no other
+  workflow calls. Its `alm-conformance-observation` job runs `rtc` and `rtc-with-ws-fallback`, and
+  its `alm-required-carrier-observation` job runs `ws`. The workflow starts itself on every `main`
+  push except one that changes only `performance-observations/**`, and on dispatch on any branch,
+  where both jobs run; and on a pull request that is not a draft, when its own `alm-changes` job
+  finds a path that can change the lane (or that job fails), where only the first runs, since the
+  Release Gate runs `ws`. It checks out the event's own commit: on a pull request, the merge commit.
 
 The same workflow has one more job, `alm-replan-exposure`, named
 `ALM re-plan exposure (rtc, three-agent)`, which runs the `three-agent` family over `rtc` once more
@@ -35,11 +42,13 @@ cell's layout while it holds a send. In the
 `full` scope, `ws` and `rtc` each run as two legs split by family,
 `two-agent,addressed,same-context` and `three-agent,same-principal,four-role`, because a carrier
 whose job takes more than 30 minutes is split: `rtc` took 36.5 minutes as one job (run 45009025510)
-and `ws` 31.6 minutes (run 45055329614). `rtc-with-ws-fallback` runs as one leg. A leg passes its
+and `ws` 31.6 minutes (run 45055329614). The Release Gate's `alm-full` lane runs the same two `ws`
+legs. `rtc-with-ws-fallback` runs as one leg. A leg passes its
 family list to both actions as the `families` input, which sets `RALLAR_BLACK_BOX_ALM_FAMILIES`; a
-leg with an empty list runs every family. The lane job is named
-`ALM conformance observation (<carrier>)`, or
-`ALM conformance observation (<carrier>, <families>)` for a split leg. The job uploads the results
+leg with an empty list runs every family. An observation lane job, in either of the observation's two
+lane jobs, is named `ALM conformance observation (<carrier>)`, or
+`ALM conformance observation (<carrier>, <families>)` for a split leg; a Release Gate leg is named
+`ALM conformance full scope (<carrier>, <families>)`, which the ledger does not read. The job uploads the results
 through a second action, `.github/actions/alm-conformance-lane-results/action.yml`, as its next step
 with `always()`: a cancelled composite step skips its own remaining steps, so the uploads are a step
 of the job and also run for a cancelled job. Each leg uploads two artifacts, pass, fail or
@@ -50,7 +59,7 @@ days), and its `alm-lane-result/` directory alone as `alm-lane-result-<carrier>-
 `alm-lane-result-rtc-full-<sha>-two-agent,addressed,same-context`, so the two legs of one carrier
 never upload under one name; the `smoke` lane passes no families and its names carry no suffix.
 `<sha>` is the workflow run's commit. On a Release Gate run of a pull request that is the merge
-commit, while the `alm-smoke` lane checked out the pull request's head.
+commit, while the `alm-smoke` and `alm-full` lanes checked out the pull request's head.
 
 Every cell — one carrier per cell, pass or fail — writes these files into that root:
 
@@ -175,6 +184,8 @@ on, the lane job's name and the result artifact's prefix, are pinned against the
 - A lane job is `ALM conformance observation (<carrier>)`, or
   `ALM conformance observation (<carrier>, <families>)` for one job of a carrier split by family
   (`ws` and `rtc` each run as two); other jobs, such as `Detect ALM lane changes`, are not read.
+  A pull-request run has no `ws` job, since the Release Gate's `alm-full` lane runs `ws` there and
+  the ledger does not read the Release Gate; `ws` is read from `main` push and dispatched runs.
   The carrier comes from the job's name. A completed `main` push or dispatched run in which no job
   of a carrier could be read is red for that carrier (reason `no-job-read`) and named as an issue. A
   run that was skipped as a whole is not asked for its jobs or artifacts.

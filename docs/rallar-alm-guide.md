@@ -39,8 +39,9 @@ again once AR Eye Hunter was found to send exclusive claims, made the exclusive 
 [`conformance/alm/scenarios/`](../packages/shared-test/rallar-bb-test/conformance/alm/scenarios/),
 and rows of the [carrier matrix](../packages/shared-test/rallar-bb-test/docs/alm-carrier-matrix.md).
 Each cell named here exists on `main` and runs in the lane's `full` scope over the carriers it
-names; a cell tagged `smoke` also runs in the release gate's `alm-smoke` lane. The `full` scope is
-an observation that no merge waits on yet.
+names; a cell tagged `smoke` also runs in the release gate's `alm-smoke` lane. Over `ws` the `full`
+scope is the release gate's `alm-full` lane, which a pull request that can change ALM waits on; over
+`rtc` and `rtc-with-ws-fallback` it is an observation that no merge waits on yet.
 
 | Mode                                                                     | What the application can rely on                                                                                                                                                                                                                                                                 | Where it is proven                                                                                                                                                                                                                                                | Limits                                                                                |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
