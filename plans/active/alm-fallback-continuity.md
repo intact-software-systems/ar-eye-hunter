@@ -93,6 +93,8 @@ The three windows and the hold:
   - neither case ends in a hand-over.
 - The probe used the generic outbound runtime, not the RTC overlay. No test pins the break.
 - `delivery-reload` and `durable-takeover` both hand over before the page dies, so no lane cell meets a resumed RTC leg.
+- Built in slice 4: a resumed RTC leg whose row records `fallbackCarrier: 'ws'` hands over, and its end is the
+  `resumed-send-outcome` diagnostic ("Slice 4 as built").
 
 ### B3. A handed-over message leaves its ordering and supersedence track on the first carrier
 
@@ -277,7 +279,7 @@ This is browser storage, not a server write. The resumed send's outcome surface 
 | B4 held hand-over         | Documented end: `submitted` while WS is not ready, `expired` at the deadline, as `ws` alone (Q6); a held-gap cell over the strategy with an RTC-only hold, delivered in order through WS | 1, 5  |
 | W1, W2, W3, L             | P1 report, P2 wait; floor reduced to pending reports; the `admitted` write deleted                                                                                                       | 2     |
 | B6 frozen non-subscriber  | The dequeue records a frozen session its narrowing excludes outside the receipt's audience, as RTC's `not-subscribed` does; named in the P1 report's `droppedPeerIds`                    | 3     |
-| B2 resumed send           | P4, and the outcome surface of Q4                                                                                                                                                        | 4     |
+| B2 resumed send           | P4, and the outcome surface of Q4; built: the `resumed-send-outcome` diagnostic                                                                                                          | 4     |
 
 ## 5. What stays a stated limit, and why
 
@@ -328,7 +330,10 @@ product change.
 | `hand-over-reload`              | two-agent   | B2: a durable ordered stream whose RTC leg is held. The sender reloads, and the resumed send hands over to WS. The receiver reads the stream in order, and the resumed send's outcome reads `acknowledged`.                                                                                                           | 4     |
 | matrix cells over the strategy  | as today    | `ordering-gap-repair`, `repair-exhausted` (held gap, RTC-only hold), `fenced-catch-up`, and the revoked-publication chain                                                                                                                                                                                             | 5     |
 
-`hand-over-mid-stream` and `hand-over-reload` join `smoke`; the rest run in `full`. A new cell meets these files:
+`hand-over-mid-stream` and `hand-over-reload` join `smoke`; the rest run in `full`. `hand-over-reload` was built in
+slice 4 with a stream of two, the ordered track rate's burst: the sender reads one `acknowledged` outcome and no
+`expired` or `failed` one, and the receiver reads each WS copy refused as a duplicate of its RTC arrival. A new cell
+meets these files:
 
 - the id union and the catalogue (`alm-conformance-scenario-definition.ts`, `create-alm-conformance-recipes.ts`);
 - the hosted withheld list and its test;
@@ -1112,6 +1117,59 @@ Final small round (2026-12-03, on `9319bb10d`):
     `check:test-reachability` and `check:direct-writes`: pass (12:29 to 12:37, load 4.2 to 2.5).
 - **Lane** (PostgreSQL API, fresh database `alm_s2_final`, dropped after, ports 18695, 5695 and 5696): the five
   hand-over cells over `rtc-with-ws-fallback` passed, 3 passed and 4 skipped (12:37 to 12:41, load 2.4 to 2.8).
+
+### Slice 4 as built (2026-12-08)
+
+- **The stored row (P4).** The outbound row's captured policy records `fallbackCarrier: 'ws' | null`, a required
+  field. The multicast manager writes it at admission from the leg's carrier gap: an RTC leg whose gap is `hand-over`
+  records `'ws'`, every other leg `null`. The decoder refuses a row without it or with any other value; there is no
+  migration and no compatibility read (below).
+- **The read.** `readALOutboundResumedFallbacks` lists the rows that record `'ws'`, are neither ended nor superseded,
+  and still wait for their receipt, and returns each stored envelope with its frozen audience, deadline and msgId.
+  The outbound runtime's `readResumedFallbacks` waits until the page owns the session's durable work
+  (`awaitALDurableWorkOwned`, after #1070) and the durable store is ready before it reads.
+- **The watch.** A lifecycle participant, `resumed-fallback-sends` (order 46), runs at each connect:
+  `BrowserRallarMessageDispatch.watchResumedLegs` opens a registry entry for each resumed RTC leg
+  (`BrowserRallarDeliveryRegistry.watchResumed`) and watches it as `watchFallback` does a live leg, so D56's triggers
+  hand it over inside its deadline. Its WS re-admission is built from the stored envelope; a msgId this page already
+  observes keeps its own entry. `browser-rallar-message-sender.ts` needed no change: the strategy reaches the row
+  through the leg's carrier gap.
+- **The outcome (ruling 4).** No caller holds a resumed send's handle, so the dispatch writes one
+  `resumed-send-outcome` outbound diagnostic (`msgId`, `state`, `atMs`, trace) when its lifecycle ends. No public API
+  changed; `shared-web-public-api-snapshots.test.ts` is unchanged.
+- **The lane harness lacked the delivery lifecycle.** The first green run of `hand-over-reload` failed as red did:
+  the black-box harness's own composition root (`browser-rallar-runtime-composition.ts`) registered the state and
+  transport lifecycles only, so a lane page ran neither this slice's participant nor #1070's
+  `replaced-connection-deliveries`. It now registers the delivery lifecycle the product facade registers. Red, then
+  green, in `browser-rallar-runtime-delivery-lifecycle.test.ts`.
+- **The cell.** `hand-over-reload` (two-agent, `rtc-with-ws-fallback`, smoke) sends an ordered stream of two, the
+  ordered track rate's shipped burst (a third quick send is refused `ordered-track-rate`), while the receiver holds
+  every RTC ACK. The sender reloads; the resumed sends hand over. The receiver reads 1 and 2 once, in order, and reads
+  each WS copy refused as a `duplicate` of its RTC arrival, named by that arrival's msgId. The lane carries no result
+  across a reload, so the sender cannot name the old msgIds: it reads one `resumed-send-outcome` of `acknowledged`
+  and none of `expired` or `failed`. `alm-reload-pair.ts` needed no change.
+- **A refused stored row.** A sent or pending row written before this slice has no `fallbackCarrier`, and the decoder
+  refuses it as corrupt (`ALAdmissionCorruptionError`), as it refuses every malformed row. The work loop logs "ALM
+  work ended on a corrupt record" and drops that claim as non-retryable; the resumed read rejects for the whole store,
+  so the dispatch logs that none hands over and watches nothing at that connect. The browser's expiry sweep
+  (`initBrowserALRuntimeExpiryEviction`, every 60 s) reads the expiry index without decoding, so it deletes such a
+  row once its creation expiry passes, and the next connect reads again. A page reloaded across the deploy loses the
+  hand-over of the sends then in flight, as before this slice. No branch for old rows was added.
+- **A stated race.** A resumed leg whose trigger fires before the connect's watch registers (its receipts exhausted
+  while ownership or the store is still settling) ends on RTC without a hand-over.
+- **Not closed here.** A resumed send still has no handle; its end is read only from the diagnostic (ruling 4).
+- **Bundles.** Measured on code equal to `main` de62da324 (it moved only documents, skills and one repo test since
+  bac253da3): the facade 352.817 KiB (361,285 bytes) against 352.3, so its budget is 352.9; the headless agent
+  456.450 KiB (467,405 bytes) against 456, so its budget is 456.5.
+- **Validation.** `npm run typecheck` and `typecheck:tests` pass; both Vitest projects (`test:unit:main` showed two
+  cell-structure reds, fixed by reading the outcomes from the cell's mark, and 179 unhandled rejections in facade tests,
+  fixed in the shared API middleware double); `check:direct-writes` +0 -0 ~0 (a read-only prefix export first read as
+  an unregistered row family; the listing now reads the prefix from the sent key builder); test reachability, repo
+  governance and the control-server reload Bun test pass.
+- **Lane** (in-memory API). `hand-over-reload` ran red on main's product code (the sender's `acknowledged` wait timed
+  out), then green three times. The `rtc-with-ws-fallback` smoke scope passed (3 passed, 4 skipped), and the full scope
+  of the six hand-over cells, `delivery-reload` and `durable-takeover` over `ws`, `rtc` and `rtc-with-ws-fallback`
+  passed (10 passed, 11 skipped).
 
 ## 8. Slices, in order, and the files each meets
 

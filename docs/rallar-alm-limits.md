@@ -410,7 +410,7 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: Every carrier; `awaitReply` and `message.reply`.
   - Removed by: Nothing planned for 1.0.
   - Source: [API reference, "Replies"](rallar-api-reference.md#replies); #930. [T3, A9]
-- **Blocker for 1.0; fix not started.** The hand-over of `rtc-with-ws-fallback`, the browser's default strategy, does not keep one lifecycle: a durable RTC message resumed after a reload has no handle and never hands over; a handed-over message leaves its ordering and supersedence track on the first carrier; a handed-over send that WS then holds reads `submitted` to its 30 s deadline and `expired` after it; a session that never subscribes after a hand-over stays expected and unconfirmed on WS.
+- **Blocker for 1.0; fix not started.** The hand-over of `rtc-with-ws-fallback`, the browser's default strategy, does not keep one lifecycle: a durable RTC message resumed after a reload hands over to WS but has no handle, so its end is read only from the `resumed-send-outcome` outbound diagnostic; a handed-over message leaves its ordering and supersedence track on the first carrier; a handed-over send that WS then holds reads `submitted` to its 30 s deadline and `expired` after it; a session that never subscribes after a hand-over stays expected and unconfirmed on WS.
   - Applies to: `rtc-with-ws-fallback`.
   - Removed by: One lifecycle across the hand-over; starts with a design, since part needs a receipt field (a protocol change). The design is in #1006 (open).
   - Source: Carrier matrix proofs marked `unproven` for the fallback strategy; `packages/tests/shared-test/alm-carrier-matrix.test.ts`. [T1, T4]
