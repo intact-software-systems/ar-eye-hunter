@@ -33,6 +33,7 @@ import {
     newALAckControlMessage,
     newALMulticastMessage,
     newALNackControlMessage,
+    newALRepairControlMessage,
     newALUnicastMessage,
     planALMessageHandling,
     QueueBoxUtilities,
@@ -561,16 +562,15 @@ describe('IndexedDB AL runtime stores', () => {
         ).toBe('committed');
 
         await createTestALOutboundControlAdmission({ ...stores, nowMs: Date.now, carrier: 'ws', recipientAuthentication: { kind: 'carrier' } }).admit(
-            newALNackControlMessage(
-                { v: 4, msgId: 'control-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
-                toTestALNackPayload({
+            newALRepairControlMessage(
+                { v: 4, msgId: 'control-retransmit', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
+                {
                     msgId: msg.id.msgId,
                     fromPeerId: 'peer-1',
-                    logicalRecipientPeerId: 'peer-1',
                     toPeerId: 'self',
-                    reason: 'gap',
+                    reason: 'retransmit',
                     observedAtEpochMs: 1
-                })
+                }
             ),
             'peer'
         );
@@ -584,7 +584,7 @@ describe('IndexedDB AL runtime stores', () => {
         });
         expect(beforeExpiry.sentSnapshot).toBeDefined();
         expect(beforeExpiry.repairAttempt?.attemptsByRequester).toEqual({ 'peer-1': 1 });
-        expect((await admissionStore.readRepairMessage(msg.id.msgId, planner)).nacks).toHaveLength(1);
+        expect(beforeExpiry.repairs).toHaveLength(1);
 
         await vi.advanceTimersByTimeAsync(21);
 
@@ -597,7 +597,67 @@ describe('IndexedDB AL runtime stores', () => {
         });
         expect(afterExpiry.sentSnapshot).toBeDefined();
         expect(afterExpiry.repairAttempt).toBeUndefined();
-        expect((await admissionStore.readRepairMessage(msg.id.msgId, planner)).nacks).toEqual([]);
+        expect(afterExpiry.repairs).toEqual([]);
+    });
+
+    it('expires outbound gap NACK history with configured control-history retention', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+
+        const stores = createDefaultIndexedDbALOutboundRuntimeStores({
+            dbName: createTestDatabaseName(),
+            namespace: 'rtc-outbound-nack-retention-ephemeral',
+            decodePrepared: decodeOutboundTestPayload,
+            retention: {
+                controlHistoryTtlMs: 20,
+                repairAttemptTtlMs: 20,
+                repositoryTtlMs: 60_000
+            }
+        });
+        const admissionStore = stores.admissionStore;
+        // Seq 2 of the track reveals to peer-1 that it missed seq 1, so its gap NACK names that range.
+        const revealing = {
+            ...createOutboundUnicastMessage('msg-outbound-nack-retention'),
+            ordering: { orderingKey: 'conversation-1', epoch: 0, seq: 2 }
+        };
+        const planner = createOutboundPlanner();
+        const bundle = await readOutboundTestAdmission({
+            store: admissionStore,
+            message: revealing,
+            creationNow: () => Temporal.Now.instant(),
+            clock: { nowMs: () => Date.now() }
+        });
+        expect(await admissionStore.commitBundle(bundle)).toBe('committed');
+
+        const admitted = await createTestALOutboundControlAdmission({
+            ...stores,
+            nowMs: Date.now,
+            carrier: 'ws',
+            recipientAuthentication: { kind: 'carrier' }
+        }).admit(
+            newALNackControlMessage(
+                { v: 4, msgId: 'control-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-indexeddb-runtime-stores' },
+                toTestALNackPayload({
+                    msgId: revealing.id.msgId,
+                    fromPeerId: 'peer-1',
+                    logicalRecipientPeerId: 'peer-1',
+                    toPeerId: 'self',
+                    reason: 'gap',
+                    observedAtEpochMs: 1,
+                    orderingKey: toALOrderingTrackKey(revealing),
+                    expectedSeq: 1,
+                    missingRanges: [{ from: 1, to: 1 }]
+                })
+            ),
+            'peer'
+        );
+
+        expect(admitted).toEqual({ kind: 'committed' });
+        expect((await admissionStore.readRepairMessage(revealing.id.msgId, planner)).nacks).toHaveLength(1);
+
+        await vi.advanceTimersByTimeAsync(21);
+
+        expect((await admissionStore.readRepairMessage(revealing.id.msgId, planner)).nacks).toEqual([]);
     });
 
     it('retransmits cached ordered outbound messages after restart', async () => {

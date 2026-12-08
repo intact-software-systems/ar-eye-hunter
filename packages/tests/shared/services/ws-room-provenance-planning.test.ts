@@ -28,7 +28,7 @@ describe('room publication identity at WS planning', () => {
         const request = {
             message,
             phase: 'dequeue' as const,
-            clusterPublisherRegistered: false,
+            hasClusterPublisher: false,
             admittedAudience: ['frozen'],
             admittedConnectionGenerationIds: undefined,
             audienceJudged: true
@@ -53,7 +53,7 @@ describe('room publication identity at WS planning', () => {
         const plan = planner.planOutboundMessage({
             message,
             phase: 'dequeue',
-            clusterPublisherRegistered: false,
+            hasClusterPublisher: false,
             admittedAudience: ['frozen'],
             admittedConnectionGenerationIds: undefined,
             audienceJudged: true,

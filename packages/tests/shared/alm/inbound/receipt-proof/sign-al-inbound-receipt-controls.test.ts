@@ -213,6 +213,12 @@ function createOrderedReceiverUnicast(msgId: string, seq: number): ALMessage {
     return { ...createReceiverUnicast(msgId), ordering: { orderingKey: 'chat', seq } };
 }
 
+/** The receiver unicast at `seq` of an ordered track whose sender repairs a gap, so an arrival past one plans its NACK. */
+function createRepairedOrderedReceiverUnicast(msgId: string, seq: number): ALMessage {
+    const message = createOrderedReceiverUnicast(msgId, seq);
+    return { ...message, qos: { ...message.qos, repair: { algo: 'retransmit' } } };
+}
+
 function createReceiverUnicast(msgId: string, algo: ALAckAlgo = 'receiver'): ALMessage {
     const message = newALUnicastMessage(
         {
@@ -266,13 +272,18 @@ function withNackPlan(reason: ALInboundNackPlanReason): (plan: ALMessageHandling
         dropReason: reason === 'not-subscribed' ? plan.dropReason : `refused: ${reason}`,
         localDelivery: { ...plan.localDelivery, enabled: false, deferred: false },
         nack: { ...plan.nack, enabled: true, reason },
-        repair: { ...plan.repair, enabled: reason === 'gap' }
+        repair: { ...plan.repair, enabled: false }
     });
+}
+
+/** A plan that sends no receipt of its own (`ack.algo: 'none'`) and otherwise keeps what the planner decided. */
+function withoutReceipt(plan: ALMessageHandlingPlan): ALMessageHandlingPlan {
+    return { ...plan, ack: { enabled: false, algo: 'none', deferred: false } };
 }
 
 /** A refusal as the RTC room admission plans it: no delivery, no forward and no receipt of its own, only the NACK. */
 function withRefusedPlan(reason: ALInboundNackPlanReason): (plan: ALMessageHandlingPlan) => ALMessageHandlingPlan {
-    return (plan) => ({ ...withNackPlan(reason)(plan), ack: { enabled: false, algo: 'none', deferred: false } });
+    return (plan) => withoutReceipt(withNackPlan(reason)(plan));
 }
 
 function readSentControls(fixture: InboundTestRuntime): readonly { msg: ALMessage; control: ALPeerControlMessage; }[] {
@@ -329,7 +340,7 @@ describe('the receipt controls an RTC counted recipient sends', () => {
         }
     );
 
-    it.each(['not-subscribed', 'before-entry', 'gap', 'resync-required', 'expired'] as const)(
+    it.each(['not-subscribed', 'before-entry', 'resync-required', 'expired'] as const)(
         'a counted recipient\'s %s NACK carries a proof that verifies',
         async (reason) => {
             const fixture = createSigningRuntime({ name: `nack-${reason}`, plan: withNackPlan(reason) });
@@ -341,8 +352,24 @@ describe('the receipt controls an RTC counted recipient sends', () => {
         }
     );
 
+    it.each([false, true])(
+        'a counted recipient\'s gap NACK for an ordered arrival past a gap carries a proof that verifies, the receipt refused: %s',
+        async (refusesReceipt) => {
+            const fixture = createSigningRuntime({
+                name: `nack-gap-${refusesReceipt}`,
+                plan: refusesReceipt ? withoutReceipt : undefined
+            });
+
+            await admitAsRecipient(fixture, createRepairedOrderedReceiverUnicast(`nack-gap-${refusesReceipt}`, 2), false);
+
+            const nack = await readOwnControl(fixture, (control) => control.type === 'nack' && control.payload.reason === 'gap');
+            expect(await verifyTestALReceiptControl(CRYPTO, nack)).toBe(true);
+        }
+    );
+
     // A refusal plan drops the receipt it would have sent (`ack.algo: 'none'`); the message still counts this session.
-    it.each(AL_INBOUND_NACK_PLAN_REASONS)(
+    // A gap is never a refusal: the planner states it for an arrival it buffers, as the case above has it.
+    it.each(AL_INBOUND_NACK_PLAN_REASONS.filter((reason) => reason !== 'gap'))(
         'a counted recipient\'s %s NACK under a plan that refuses the receipt carries a proof that verifies',
         async (reason) => {
             const fixture = createSigningRuntime({ name: `refused-${reason}`, plan: withRefusedPlan(reason) });
@@ -361,8 +388,8 @@ describe('the receipt controls an RTC counted recipient sends', () => {
         await admitAsRecipient(subtree, createReceiverUnicast('null-subtree', 'subtree'), false);
         const outside = createSigningRuntime({ name: 'null-outside', relays: true });
         await admitAsRecipient(outside, createFrozenRoomMulticast('null-outside', [CHILD_PEER_ID]), true);
-        const gap = createSigningRuntime({ name: 'null-repair', plan: withNackPlan('gap') });
-        await admitAsRecipient(gap, createReceiverUnicast('null-repair'), false);
+        const gap = createSigningRuntime({ name: 'null-repair' });
+        await admitAsRecipient(gap, createRepairedOrderedReceiverUnicast('null-repair', 2), false);
 
         const proofs = [
             decodeALPeerControlMessage(await readOwnControl(hop, isOwnAck('delivered'))).right?.payload,

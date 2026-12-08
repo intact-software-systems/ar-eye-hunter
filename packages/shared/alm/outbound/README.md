@@ -93,8 +93,8 @@ effect row ([`toALOutboundRepairHintEffectId`](./to-al-outbound-effect-id.ts)), 
 that reported it, so the second control is absorbed by the write-if-absent effect store rather than
 filed again. Both controls carry the same `gapRequestNumber`, 1 for every report an arrival causes and one more at
 each renewal of a gap that stands ([inbound README](../inbound/README.md), "Ordering gaps and resynchronization"), so a
-renewal is a new hint; a hint names the number exactly when it names a missing range, so the hint of a gap NACK that
-names no range carries none. A relay's gap NACK for a recipient below it also names that recipient
+renewal is a new hint; a hint names the number exactly when it names a missing range, and every gap NACK names one:
+the control decoder refuses a gap NACK that names no range. A relay's gap NACK for a recipient below it also names that recipient
 (`logicalRecipientPeerId`, absent when the requester is the recipient): under a logical receipt the origin admits it
 from a next hop for a recipient the receipt still owes, and for a room send also from a relay the message never went
 through, a new parent after a reshape, once its repair authority planned a repair to that relay (6d); under `hop` and `subtree` it refuses it as one hop speaking for
@@ -161,7 +161,7 @@ the resource guards its own construction and owns the callback array,
 ordered reentrant drain and per-sink guards. Their references to the canonical
 deferral/resource types are erased, so their two-way type dependency is not a runtime cycle.
 The lane carries the deferral on the existing send
-lifecycle to the WS recipient/cluster owner and registered publisher. Each producer
+lifecycle to the WS recipient/cluster owner and its cluster publisher. Each producer
 freezes its own facts before deferring the sink call. The work loop drains that bounded
 batch after release, timing, readiness/end and pending-commit scheduling, also on
 failure; no new clock or storage read is made. Disabled batches create no capture
@@ -978,7 +978,7 @@ keeps no record across a restart.
 
 The server's other controls (its ACKs, NACKs and repair requests) come from its inbound work, which any
 instance may claim. The claiming instance sends one to a socket it holds; when it holds none for the
-target and a cluster publisher is registered,
+target and the server was constructed with a cluster publisher,
 [`WsQueueBoxServerControlDelivery`](../../services/ws-queue-box-server/ws-queue-box-server-control-delivery.ts)
 admits the control here as one durable `WS_OUTBOX` row. A control without its own expiry gets one 30 s
 after it was built (its `audit.createdTs`, else its `id.ts`), so a re-send meets its own row as a

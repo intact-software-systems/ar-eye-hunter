@@ -183,6 +183,8 @@ export namespace WsQueueBoxServerService {
         readonly inboundVolatileStores: ALVolatileInboundRuntimeStores | undefined;
         /** Absent on a single instance: every volatile message then stays in `inboundVolatileStores`. */
         readonly keepsVolatileMessageInMemory?: (message: ALMessage) => boolean;
+        /** Absent on a single instance: no other instance exists, so no dequeued row is published. */
+        readonly clusterPublisher?: WsQueueBoxServerClusterPublication.Publisher;
         readonly outboundStores?: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>;
         readonly receiptRecordStores?: ALReceiptRecordStores;
         readonly outboundDiagnostics?: ALOutboundRuntimeDiagnosticsSink;
@@ -248,19 +250,24 @@ export namespace WsQueueBoxServerService {
         readonly capturedRecipientEligibilityFilters: WsCapturedRecipientEligibilityFilters | undefined;
         readonly timers: Timers;
         readonly inboundRuntime: ALInboundMessageRuntime.Resources;
-        readonly keepsVolatileMessageInMemory?: (message: ALMessage) => boolean;
+        /** Absent on a single instance: every volatile message then stays in the volatile inbound stores. */
+        readonly keepsVolatileMessageInMemory: ((message: ALMessage) => boolean) | undefined;
+        /** Absent on a single instance: no other instance exists, so no dequeued row is published. */
+        readonly clusterPublisher: WsQueueBoxServerClusterPublication.Publisher | undefined;
         readonly outboundRuntime: ALOutboundMessageRuntime.Resources<WsQueueBoxServerPreparedMessage>;
         readonly receiptRecordStores: ALReceiptRecordStores;
         readonly dequeueResilience: ResourceInboxResilience;
         readonly outboundDiagnostics: ALOutboundRuntimeDiagnosticsSink | undefined;
         readonly outboundSettlements: ALDeliverySettlementSink | undefined;
         readonly inboundDiagnostics: ALInboundRuntimeDiagnosticsSink | undefined;
-        readonly receiptObserver?: WsQueueBoxServerReceiptObserver;
+        /** Absent, no receipt observation is recorded and no control identity is captured for one. */
+        readonly receiptObserver: WsQueueBoxServerReceiptObserver | undefined;
         readonly receiptLosses: WsQueueBoxServerReceiptLosses;
         readonly capacityCounts: WsQueueBoxServerCapacityCounts;
         readonly isExemptSignal: (message: ALMessage) => boolean;
         readonly parkLosses: ALInboundParkLosses;
-        readonly dequeueTiming?: ALOutboundDequeuedAdmission.TimingSink;
+        /** Absent, the dequeued admission's stage timings are not reported. */
+        readonly dequeueTiming: ALOutboundDequeuedAdmission.TimingSink | undefined;
         readonly outboundDeliveryOutcome: ((outcome: WsOutboxDeliveryOutcome) => void) | undefined;
         readonly deliveryDiagnostics: WsDeliveryDiagnosticsSink | undefined;
         readonly authorizeInboundMessage: (message: ALMessage) => Either<ALMessageRejection, ALMessage>;
@@ -270,7 +277,7 @@ export namespace WsQueueBoxServerService {
     }
 }
 
-export class WsQueueBoxServerService {
+export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublication.LocalDelivery {
     readonly sessionViewObservers = new SessionViewObservers();
     private static readonly READINESS_RETRY_AFTER_MS = 50;
 
@@ -348,6 +355,7 @@ export class WsQueueBoxServerService {
             targetResolver: dependencies.targetResolver
         });
         const clusterPublication = new WsQueueBoxServerClusterPublication({
+            publisher: dependencies.clusterPublisher,
             creationNow: this.creationNow,
             targetResolution,
             canonicalScope: this.admissionStore.canonicalScope,
@@ -585,10 +593,12 @@ export class WsQueueBoxServerService {
         finally {
             this.sessionViewObservers.acceptCommitted(message);
             const judgedDrops = toWsQueueBoxServerJudgedDrops(admission.committedPolicy, admission.dequeueAuthority);
-            await this.clusterPublication.writeDequeuedRow(message, entry, {
+            await this.clusterPublication.writeDequeuedRow({
+                message,
+                entry,
                 committedPolicy: admission.committedPolicy,
                 judgedDrops
-            });
+            }, this);
             this.sendOrderingReport(message, admission.committedPolicy?.admittedAudience, judgedDrops);
             await this.deferUnpublishedRowToAwaitedRecipients(message, entry, admission.committedPolicy);
         }
@@ -694,7 +704,7 @@ export class WsQueueBoxServerService {
         return this.outboundPlanning.planOutboundMessage({
             message,
             phase,
-            clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
+            hasClusterPublisher: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
             audienceJudged: authority?.audienceJudged === true,
@@ -863,11 +873,6 @@ export class WsQueueBoxServerService {
         return this.liveResend.schedule(publication);
     }
 
-    onOutboxClusterPublishDo(publisher: WsQueueBoxServerClusterPublication.Publisher): WsQueueBoxServerService {
-        this.clusterPublication.setPublisher(publisher);
-        return this;
-    }
-
     onAllInboxMessagesDo(
         callback: OnWebSocketServerMessageCallback<ALMessage>,
         forceUpdate: boolean = false
@@ -916,7 +921,7 @@ export class WsQueueBoxServerService {
         const dispatchPlan = this.outboundPlanning.planOutboundMessage({
             message,
             phase: 'immediate',
-            clusterPublisherRegistered: this.clusterPublication.hasPublisher(),
+            hasClusterPublisher: this.clusterPublication.hasPublisher(),
             admittedAudience: authority?.admittedAudience,
             admittedConnectionGenerationIds: authority?.admittedConnectionGenerationIds,
             audienceJudged: false,
@@ -1053,7 +1058,7 @@ export class WsQueueBoxServerService {
             prepared.kind !== 'recipient' && prepared.kind !== 'scoped-recipient' &&
             prepared.kind !== 'room-recipient' && prepared.kind !== 'invalidated-session'
         ) {
-            return await this.clusterPublication.writePreparedMessage(prepared, lifecycle);
+            return await this.clusterPublication.writePreparedMessage(prepared, lifecycle, this);
         }
         return await this.sendPreparedRecipient(prepared, lifecycle);
     }
@@ -1248,6 +1253,7 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
                 QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_INBOX, creationNow())
         }),
         keepsVolatileMessageInMemory: input.keepsVolatileMessageInMemory,
+        clusterPublisher: input.clusterPublisher,
         outboundRuntime,
         receiptRecordStores: input.receiptRecordStores ??
             createInMemoryALReceiptRecordStores(input.name, () => outboundRuntime.clock.nowMs()),

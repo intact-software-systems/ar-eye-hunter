@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import type { GroupPublicationAuthority } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { installLiveWsNoticeSubscriber } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice-subscriber.ts';
 import { encodeLiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
-import { installQueueBoxPubSubBridge } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import type { QueueBoxPubSubBridge, QueueBoxPubSubMessage } from '@shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-contracts.ts';
 import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-system/websocket/read-server-publish-room-audience.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
@@ -842,16 +846,18 @@ async function createHarness(input: GrantedDeliveryHarnessInput): Promise<Grante
     const roomReads = createRoomAuthorityReads();
     const filters = input.withoutRecheck === true ? undefined : createRecipientEligibilityFilters(server, grantedTopics, roomReads);
 
-    const service = createGrantedDeliveryService({ server, stores, receiptRecordStores, grantedTopics, filters });
-    const router = createGrantedDeliveryRouter({ service, grantedTopics, roomReads, fanout: input.fanout });
-    if (input.cluster === true) {
-        await installQueueBoxPubSubBridge({
-            wsQBoxServerService: service,
+    const publisher = input.cluster === true
+        ? createQueueBoxPubSubOutboxPublisher({
             bridge: new LoopbackBridge(),
             channel: 'granted',
             publisherId: 'publisher',
             capturedRecipientEligibilityFilters: filters
-        });
+        })
+        : undefined;
+    const service = createGrantedDeliveryService({ server, stores, receiptRecordStores, grantedTopics, filters, publisher });
+    const router = createGrantedDeliveryRouter({ service, grantedTopics, roomReads, fanout: input.fanout });
+    if (publisher !== undefined) {
+        await installQueueBoxPubSubBridge({ publisher, wsQBoxServerService: service });
     }
 
     return {
@@ -927,11 +933,16 @@ interface GrantedDeliveryServiceInput {
     readonly grantedTopics: WsGrantedTopicSet;
     /** Absent in the half-wired composition, which has no D498 re-check port. */
     readonly filters: WsCapturedRecipientEligibilityFilters | undefined;
+    /** Absent on a single instance. */
+    readonly publisher: QueueBoxPubSubOutboxPublisher | undefined;
 }
 
 /** The WS server of one instance, whose target resolver reads Alice, Bob and Carol in the room whatever a test queues. */
-function createGrantedDeliveryService({ server, stores, receiptRecordStores, grantedTopics, filters }: GrantedDeliveryServiceInput): WsQueueBoxServerService {
+function createGrantedDeliveryService(
+    { server, stores, receiptRecordStores, grantedTopics, filters, publisher }: GrantedDeliveryServiceInput
+): WsQueueBoxServerService {
     return createDefaultWsQueueBoxServerService({
+        clusterPublisher: publisher?.publish,
         inboundVolatileStores: undefined,
         outbox: stores.workQueue,
         outboundStores: stores,

@@ -4,7 +4,11 @@ import { writeFile } from 'node:fs/promises';
 
 import { createApiV1WsReceiptObserver } from '../../../apps/api-v1/src/composition/create-api-v1-ws-receipt-observer.ts';
 import { createConsoleRallarTimingSink } from '../../shared-server/rallar-system/observability/timing.ts';
-import { installQueueBoxPubSubBridge } from '../../shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
+import {
+    createQueueBoxPubSubOutboxPublisher,
+    installQueueBoxPubSubBridge,
+    type QueueBoxPubSubOutboxPublisher
+} from '../../shared-server/rallar-system/queue-pubsub/queue-box-pub-sub-bridge.ts';
 import { AL_WS_SERVER_CAPABILITIES, toALCarrierQosInputProvider } from '../../shared/al-contracts/al-carrier-capabilities.ts';
 import { isRoomScopedALMessage, type ALMessage } from '../../shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, newALAckControlMessage } from '../../shared/al-contracts/al-control.ts';
@@ -76,7 +80,7 @@ export async function writePendingReceiptOwnerEvidence(
     const clock: ReceiptOwnerFixture.Clock = { nowMs: 1700000000000, reads: 0 };
     Date.now = () => clock.nowMs;
     try {
-        const fixture = new ReceiptOwnerFixture(await createSocket(), clock, sink);
+        const fixture = new ReceiptOwnerFixture({ sockets: await createSocket(), clock, sink, scenario });
         let bodyFailed = false;
         try {
             await fixture.run(evidencePath, scenario);
@@ -104,6 +108,13 @@ export async function writePendingReceiptOwnerEvidence(
 }
 
 namespace ReceiptOwnerFixture {
+    export interface Input {
+        readonly sockets: ReceiptOwnerSocket;
+        readonly clock: Clock;
+        readonly sink: ReceiptOwnerSink;
+        readonly scenario: ReceiptOwnerScenario;
+    }
+
     export interface Clock {
         nowMs: number;
         reads: number;
@@ -162,6 +173,8 @@ class ReceiptOwnerFixture {
     /** Resolved by the first release of the complete receipt's work after the restore: its retained admission's. */
     readonly receiptAdmissionReleased = Promise.withResolvers<void>();
     readonly service: WsQueueBoxServerService;
+    /** The scenario's cluster publisher; its subscription is installed only once the run restores the claims. */
+    readonly publisher: QueueBoxPubSubOutboxPublisher | undefined;
     readonly socket: JsonWebSocketServer;
     readonly origin: SimulatedWebSocket;
     readonly clock: ReceiptOwnerFixture.Clock;
@@ -175,7 +188,7 @@ class ReceiptOwnerFixture {
     readonly observer: WsQueueBoxServerReceiptObserver | undefined;
     readonly observe: ((event: WsQueueBoxServerReceiptObservation) => void) | undefined;
 
-    constructor(sockets: ReceiptOwnerSocket, clock: ReceiptOwnerFixture.Clock, sink: ReceiptOwnerSink) {
+    constructor({ sockets, clock, sink, scenario }: ReceiptOwnerFixture.Input) {
         this.socket = sockets.socket;
         this.origin = sockets.origin;
         this.clock = clock;
@@ -190,7 +203,8 @@ class ReceiptOwnerFixture {
         this.holdClaims();
         this.observeEndedWorkRelease();
         installReceiptConflict(this.store, this.effects);
-        this.service = this.createServer();
+        this.publisher = scenario.startsWith('publish') || scenario === 'direct-failure' ? this.createPublisher(scenario) : undefined;
+        this.service = this.createServer(this.publisher);
         this.service.authorizeInboundMessagesWith({
             authorize: async (message) =>
                 isRoomScopedALMessage(message)
@@ -200,8 +214,11 @@ class ReceiptOwnerFixture {
         });
     }
 
-    private createServer(): WsQueueBoxServerService {
+    private createServer(publisher: QueueBoxPubSubOutboxPublisher | undefined): WsQueueBoxServerService {
         return new WsQueueBoxServerService({
+            clusterPublisher: publisher?.publish,
+            keepsVolatileMessageInMemory: undefined,
+            dequeueTiming: undefined,
             creationNow: Temporal.Now.instant,
             name: 'server',
             socket: this.socket,
@@ -264,8 +281,9 @@ class ReceiptOwnerFixture {
         // receipt's send has not run.
         assert.deepEqual(this.origin.sent.map(toReceiptPhase), ['admitted']);
         this.configureNative(scenario);
-        if (scenario.startsWith('publish') || scenario === 'direct-failure') {
-            await this.installPublication(scenario);
+        if (this.publisher !== undefined) {
+            this.socket.connections.delete('origin');
+            await installQueueBoxPubSubBridge({ publisher: this.publisher, wsQBoxServerService: this.service });
         }
         this.backend.workQueue.reserveEntries = this.reserve;
         this.backend.workQueue.reserveTimeoutEntries = this.recover;
@@ -426,10 +444,8 @@ class ReceiptOwnerFixture {
         }
     }
 
-    private async installPublication(scenario: ReceiptOwnerScenario): Promise<void> {
-        this.socket.connections.delete('origin');
-        await installQueueBoxPubSubBridge({
-            wsQBoxServerService: this.service,
+    private createPublisher(scenario: ReceiptOwnerScenario): QueueBoxPubSubOutboxPublisher {
+        return createQueueBoxPubSubOutboxPublisher({
             channel: 'receipt-test',
             publisherId: 'publisher-1',
             receiptObserver: this.observe,
