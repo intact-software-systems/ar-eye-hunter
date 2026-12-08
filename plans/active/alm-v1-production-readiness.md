@@ -3356,8 +3356,10 @@ and added one row to the matrix.
     Slice B, the window before the release, built in #NNNN: a retried copy is answered nothing,
     and its carrier recorded on the slot, while the slot of its held copy is still stored, and the
     release answers every recorded carrier if it delivers. A copy between the release's commit and
-    its completion waits for a retry after the completion. Slice A, the owner-row write, is its own
-    pull request.
+    its completion waits for a retry after the completion, and by the ruling "Narrow the guard
+    (Recommended)" of 2026-12-08 its record no longer makes the completion lose: the completion's
+    guard leaves the slot's recorded pairs out. Slice A, the owner-row write, is its own pull
+    request.
 18. **The parked control's two gaps (R1b).** Ruled "Fix both in their own slice (Recommended)": a
     differing control is refused with a NACK instead of dropped, and permission is checked again on
     each replay. Design first; any write outside AppInbox is asked separately with an AppInbox
@@ -4193,8 +4195,8 @@ slice B (#NNNN) builds question 3 and states question 5's limit.
 - **What a later copy is answered once the owner row reads `false` (question 2).** Options:
   `subtree-complete-not-subscribed` for the frozen audience and the unicast addressee
   (Recommended); the same for the frozen audience only; silence, with a third state on the row.
-  Ruled as recommended: `subtree-complete-not-subscribed`, for the frozen audience and the unicast
-  addressee (slice A).
+  Answer: "not-subscribed, both (Recommended)": `subtree-complete-not-subscribed`, for the frozen
+  audience and the unicast addressee (slice A).
 - **The window before the release (question 3).** No write at the completion can undo an answer
   sent before it. Options: hold the answer while the deferred slot is still stored, recording the
   copy's carrier on the slot, so the release answers every recorded carrier (Recommended; a copy
@@ -4202,12 +4204,21 @@ slice B (#NNNN) builds question 3 and states question 5's limit.
   answer and record nothing; state it as the one remaining limit. Answer: "Hold and record"
   (slice B, #NNNN).
 - **The owner row's expiry on the rewrite (question 4).** Options: restate it by the release's rule
-  (Recommended); keep the stored expiry, which needs the read port to return it. Ruled as
-  recommended: restated by the release's rule (slice A).
+  (Recommended); keep the stored expiry, which needs the read port to return it. Answer: "Restate by
+  release rule (Recommended)" (slice A).
 - **Scope beyond the four (question 5).** An unordered message, and an ordered one admitted in
   order, are answered `delivered` at admission, before dispatch. Options: leave it out and name it
-  on the limits page (Recommended); design it as its own slice. Ruled as recommended: left out of
-  item 17 and named on the limits page (#NNNN).
+  on the limits page (Recommended); design it as its own slice. Answer: "Leave out, name as limit
+  (Recommended)": left out of item 17 and named on the limits page (#NNNN).
+- **A copy recorded during the release's completion (asked after slice B's review).** Each new
+  carrier and peer pair a held copy records between a completion attempt's read and its write made
+  that attempt lose, and three in a row handed a message the application already held back to be
+  dispatched again (reproduced on the store). Options: leave the recorded pairs out of the
+  completion's compare-and-set guard, so such a copy is answered at its next retry, as question 3's
+  answer already allows, with no new write (Recommended); stop holding once the release has
+  committed, with a `released` marker written on the slot in the release's commit, a decoder change
+  and a new AppInbox question; state it as a limit. Answer: "Narrow the guard (Recommended)"
+  (slice B, #NNNN).
 
 ### #1031's decisions under the overnight instruction of 2026-12-02, confirmed on 2026-12-03
 
