@@ -294,7 +294,7 @@ describe('outbound control admission identity', () => {
 
     it.each(['nack', 'repair'] as const)('does not let an unrelated peer create %s work for a tracked message', async (type) => {
         const { admissionStore, workQueue, control, state } = createFixture();
-        await seedDirectObligation(admissionStore);
+        await seedOrderedObligation(admissionStore);
         const baseline = [...state.data];
 
         expect((await control.admit(controlMessage(type, 'intruder'), 'peer')).kind).toBe('rejected');
@@ -1313,18 +1313,18 @@ function repairControl(observedAtEpochMs: number): ALMessage {
     );
 }
 
-function orderedGapNack(orderingKey: string, missingRanges: readonly ALSeqRange[]): ALMessage {
+function orderedGapNack(orderingKey: string, missingRanges: readonly ALSeqRange[], peerId: string = 'receiver'): ALMessage {
     return newALNackControlMessage(
         {
             v: 4,
             msgId: `control-gap-${orderingKey}-${toALSeqRangesText(missingRanges)}`,
-            senderId: 'receiver',
+            senderId: peerId,
             ts: 1,
             traceId: 'trace-al-outbound-control-admission'
         },
         toTestALNackPayload({
-            fromPeerId: 'receiver',
-            logicalRecipientPeerId: 'receiver',
+            fromPeerId: peerId,
+            logicalRecipientPeerId: peerId,
             toPeerId: 'sender',
             msgId: 'message',
             reason: 'gap',
@@ -1405,6 +1405,7 @@ function notYetInSyncNack(): ALMessage {
     );
 }
 
+/** `peerId`'s control about `message`: its delivered ACK, its gap NACK for seq 2 of the ordered seed's track, or a retransmit request. */
 function controlMessage(type: 'ack' | 'nack' | 'repair', peerId: string = 'receiver'): ALMessage {
     const id: ALMessage['id'] = { v: 4, msgId: 'control', senderId: peerId, ts: 1, traceId: 'trace-al-outbound-control-admission' };
     const common = { fromPeerId: peerId, toPeerId: 'sender', observedAtEpochMs: 1 };
@@ -1422,15 +1423,8 @@ function controlMessage(type: 'ack' | 'nack' | 'repair', peerId: string = 'recei
                 })
             );
         case 'nack':
-            return newALNackControlMessage(
-                id,
-                toTestALNackPayload({
-                    ...common,
-                    logicalRecipientPeerId: peerId,
-                    msgId: 'message',
-                    reason: 'gap'
-                })
-            );
+            // The ranges the receiver's planner names when seq 10 of the seeded track reveals it expected seq 2.
+            return orderedGapNack('stream:sender:7', [{ from: 2, to: 9 }], peerId);
         case 'repair':
             return newALRepairControlMessage(id, { ...common, msgId: 'message', reason: 'retransmit' });
     }

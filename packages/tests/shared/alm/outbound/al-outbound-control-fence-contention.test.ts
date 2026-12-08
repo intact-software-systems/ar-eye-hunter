@@ -11,6 +11,7 @@ import {
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALAckControlMessage, newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
+import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend
@@ -35,11 +36,12 @@ import { decodeOutboundTestPayload, type OutboundTestPayload } from '../outbound
 import { toTestALAckPayload, toTestALNackPayload } from '../../../al-control-test-payloads.ts';
 
 /**
- * A probe, not a budget: one held send at its owner, on a store that costs `opDelayMs` per read and per write, while
- * two requesters renew their gap NACKs on the renewal schedule (scaled), a third peer ACKs, and the owner's own lane
- * serves the repair hints, repair sends and ack-timeouts those leave. It records every commit that moves the held
- * message's version, every fence a control admission checks, and when each gap NACK committed, so the counts say
- * which writes a parked control lost to and how often its replay lost again.
+ * A probe, not a budget: one held send at its owner, seq 2 of a track whose seq 1 its requesters miss, on a store that
+ * costs `opDelayMs` per read and per write, while two requesters renew their gap NACKs about it on the renewal schedule
+ * (scaled), a third peer ACKs, and the owner's own lane serves the repair hints, repair sends and ack-timeouts those
+ * leave. It records every commit that moves the held message's version, every fence a control admission checks, and
+ * when each gap NACK committed, so the counts say which writes a parked control lost to and how often its replay lost
+ * again.
  */
 
 interface WriterLabel {
@@ -157,7 +159,8 @@ async function runProbe(opDelayMs: number): Promise<ProbeResult> {
     const elapsed = () => Date.now() - startedAtMs;
     const workQueue = new InMemoryQueueBox(undefined, () => Temporal.Now.instant());
     const moves: VersionMove[] = [];
-    const message = createOutboundMessage(HELD_MSG_RESOURCE, { ttlMs: 60_000 });
+    const earlier = toTrackMessage(1);
+    const message = toTrackMessage(2);
     const backend = new SlowAdmissionBackend(
         createInMemoryALAdmissionState(workQueue),
         Date.now,
@@ -204,6 +207,7 @@ async function runProbe(opDelayMs: number): Promise<ProbeResult> {
             return { status: 'sent', submissionAttempted: true };
         }
     });
+    expect((await runtime.enqueueIfAbsent(earlier)).verdict).toMatchObject({ kind: 'admitted' });
     const admitted = await runtime.enqueueIfAbsent(message);
     expect(admitted.verdict).toMatchObject({ kind: 'admitted' });
     await waitFor(() => moves.length > 0, 30_000);
@@ -338,6 +342,13 @@ function planHeldSend(msg: ALMessage): ALOutboundDispatchPlan<OutboundTestPayloa
     };
 }
 
+/** Seq `seq` of the held send's track: seq 2 is the held send, whose arrival shows its requesters seq 1 missing. */
+function toTrackMessage(seq: number): ALMessage {
+    const message = createOutboundMessage(seq === 2 ? HELD_MSG_RESOURCE : `${HELD_MSG_RESOURCE}-${seq}`, { ttlMs: 60_000 });
+    return { ...message, ordering: { orderingKey: 'held-track', epoch: 0, seq } };
+}
+
+/** A requester's gap NACK about the held send, seq 2, naming seq 1 missing: request `gapRequestNumber` of the gap. */
 function toGapNack(message: ALMessage, fromPeerId: string, gapRequestNumber: number): ALMessage {
     return newALNackControlMessage(
         { v: 4, msgId: `gap-${fromPeerId}-${gapRequestNumber}`, senderId: fromPeerId, ts: Date.now(), traceId: 'trace-fence-contention' },
@@ -347,7 +358,10 @@ function toGapNack(message: ALMessage, fromPeerId: string, gapRequestNumber: num
             toPeerId: message.id.senderId,
             reason: 'gap',
             gapRequestNumber,
-            observedAtEpochMs: Date.now()
+            observedAtEpochMs: Date.now(),
+            orderingKey: toALOrderingTrackKey(message),
+            expectedSeq: 1,
+            missingRanges: [{ from: 1, to: 1 }]
         })
     );
 }

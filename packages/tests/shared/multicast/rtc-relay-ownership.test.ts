@@ -30,12 +30,12 @@ import {
     ORIGIN_ROOM,
     readCopies,
     SERVED_REPLACED_LAYOUT_OVERLAP_MS,
+    toOriginGapNackPayload,
+    toOriginTrackFrames,
     useFakeClock,
     type RtcOriginOverlayFixture
 } from './rtc-origin-overlay-fixture.ts';
 import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
-
-import { toTestALNackPayload } from '../../al-control-test-payloads.ts';
 
 const ACK_TIMEOUT_MS = 2_000;
 
@@ -347,23 +347,17 @@ describe('the RTC subtree targeted repair keeps every unfinished hop expected (R
     it('adds the requester to the hops a subtree receipt expects, never replacing the others with it', async () => {
         const origin = createRtcOriginOverlayFixture({ snapshot: createOriginSnapshot(['a', 'b', 'c'], 4), nextHopPeerIds: ['b', 'c'] });
         const subtree = createOriginSubtreeMulticast('targeted-repair');
-        const message = { ...subtree, qos: { ...subtree.qos, repair: { algo: 'retransmit' } } } as const;
+        const [message, revealing] = toOriginTrackFrames({ ...subtree, qos: { ...subtree.qos, repair: { algo: 'retransmit' } } } as const);
         await enqueueAndDrain(origin.manager, message);
+        await enqueueAndDrain(origin.manager, revealing);
 
         await origin.manager.acceptControlMessage(newALNackControlMessage(
             { v: 4, msgId: 'nack-from-b', senderId: 'b', ts: Date.now(), traceId: 'trace-rtc-relay-ownership' },
-            toTestALNackPayload({
-                msgId: message.id.msgId,
-                fromPeerId: 'b',
-                logicalRecipientPeerId: 'b',
-                toPeerId: 'a',
-                reason: 'gap',
-                observedAtEpochMs: Date.now()
-            })
+            toOriginGapNackPayload(revealing, 'b')
         ));
         await vi.advanceTimersByTimeAsync(100);
 
-        expect(origin.channels.b!.sent).toHaveLength(2);
+        expect(origin.channels.b!.sent.map((sent) => sent.id.msgId)).toEqual([message.id.msgId, revealing.id.msgId, message.id.msgId]);
         expect(await origin.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: message.id.msgId }))
             .toMatchObject({ mode: 'subtree', expectedPeerIds: ['b', 'c'] });
     });

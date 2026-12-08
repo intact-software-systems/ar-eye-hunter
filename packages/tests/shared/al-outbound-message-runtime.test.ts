@@ -23,6 +23,7 @@ import {
     InMemoryQueueBox,
     newALAckControlMessage,
     newALNackControlMessage,
+    newALRepairControlMessage,
     newALUnicastMessage,
     QueueBoxUtilities
 } from '@shared/mod.ts';
@@ -1422,16 +1423,9 @@ describe('ALOutboundMessageRuntime', () => {
 
         await enqueueOutboundOrThrow(runtime, msg);
         await runtime.acceptControlMessage(
-            newALNackControlMessage(
-                { v: 4, msgId: 'control-persisted-gap', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-message-runtime' },
-                toTestALNackPayload({
-                    msgId: msg.id.msgId,
-                    fromPeerId: 'peer-1',
-                    logicalRecipientPeerId: 'peer-1',
-                    toPeerId: 'self',
-                    reason: 'gap',
-                    observedAtEpochMs: 1
-                })
+            newALRepairControlMessage(
+                { v: 4, msgId: 'control-persisted-retransmit', ts: 1, senderId: 'peer-1', traceId: 'trace-al-outbound-message-runtime' },
+                { msgId: msg.id.msgId, fromPeerId: 'peer-1', toPeerId: 'self', reason: 'retransmit', observedAtEpochMs: 1 }
             ),
             'peer'
         );
