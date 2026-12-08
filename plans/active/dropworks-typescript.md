@@ -135,12 +135,14 @@ From two read-only inventories of `packages/**`, Grumpy Town and the docs. Dispo
 | B5 | Succession decisions differ from the server's and Grumpy Town's: an admin can never appoint (server allows owner or admin); the loss deadline omits the `appointedAtEpochMs` floor of `observeRoomDirectorLoss`; a director past its reconnect window never re-claims | Divergence identified by reading                                                          | Characterization test driving both apps' functions over one table of director views, showing each divergence, before a shared function lands in `packages/**` |
 | B6 | The receive filter accepts only `broadcast/room` targets, so a room message handed over as a frozen multicast would be dropped                                                                                                                                        | Latent: today control traffic is WebSocket `broadcast/room` only                          | Resolved by reusing `readALTargetGroupRef`; becomes a bug only if the transport changes, and the transport change carries its journey proof                   |
 | B7 | A pending invitation-redemption attempt is not bound to the invitation it was made for (Grumpy Town binds it to the verifier), so a retry after a new invitation could reuse a stale proof                                                                            | Unproven                                                                                  | A failing test redeeming a second invitation after an interrupted first                                                                                       |
+| B8 | When a new attempt's checkpoint activation is rejected, the host still advances the round epoch, so the round and the drawing disagree and the attempt can never freeze (`nextAttempt` in `workshop-connection.js`)                                                   | Unproven; reported by the Slice 1 implementer                                             | A failing test that makes activation reject and shows the stuck round                                                                                         |
+| B9 | An unknown board key in room state throws in `selectChallenge` (`main.js`) instead of being refused                                                                                                                                                                   | Unproven consequence: the host validates the key before saving                            | A failing test where a guest reads a checkpoint with an unknown key                                                                                           |
 
 ## Slices
 
 Only the next two are concrete. Later outcomes stay outcome-shaped until evidence earns detail.
 
-### Slice 1 (active): TypeScript foundation and the pure domain
+### Slice 1 (in review): TypeScript foundation and the pure domain
 
 - App tooling: strict `tsconfig.json` modelled on `apps/grumpy-town/tsconfig.json` covering
   `src/**/*.ts` and `tests/**/*.ts` (with `allowJs` kept only until the last JavaScript file is
@@ -159,6 +161,12 @@ Only the next two are concrete. Later outcomes stay outcome-shaped until evidenc
   closure is judged for the pull request as a whole.
 - Proof: unit tests pass; app typecheck and `npm run typecheck:tests` cover the converted files; the full browser baseline still
   passes (solo and workshop both consume this core).
+
+Slice 1 notes: `dprint fmt` reformatted the JavaScript consumers it touched in full; they are
+converted in their own slices, so the reformat is kept rather than reverted. The checkpoint decoder
+now validates every `DrawingState` field and seed stroke (it previously checked only the seed array
+and coordinate length); with no stored data to migrate, the stricter decoder stands.
+`vite.config.ts` is not yet type-checked; the tooling slice adds it.
 
 ### Slice 2 (next): board, rendering and solo play
 
