@@ -1,5 +1,9 @@
 import { jsonEquals } from '@shared/repository/state-utils.ts';
-import { decodeDrawingCheckpoint, toDrawingCheckpoint } from '../drawing/drawing-checkpoint.ts';
+import {
+    decodeDrawingCheckpoint,
+    DRAWING_CHECKPOINT_MESSAGES,
+    toDrawingCheckpoint
+} from '../drawing/drawing-checkpoint.ts';
 import { decodeDrawingEvent } from '../drawing/drawing-event.ts';
 import { applyDrawingEvent, createEmptyDrawing } from '../drawing/drawing-model.ts';
 
@@ -27,7 +31,7 @@ export class WorkshopDrawing {
         }
         const drawing = decodeDrawingCheckpoint(saved.value);
         if (drawing.left) {
-            throw new Error(drawing.left.message);
+            throw new Error(DRAWING_CHECKPOINT_MESSAGES[drawing.left]);
         }
         this.state = drawing.right;
         this.revision = saved.revision;

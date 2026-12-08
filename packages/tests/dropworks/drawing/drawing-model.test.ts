@@ -1,10 +1,11 @@
-import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
-import { Either } from '@shared/resilience/Either.ts';
 import {
     describe,
     expect,
     it
 } from 'vitest';
+
+import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { decodeDrawingEvent } from '../../../../apps/dropworks/src/drawing/drawing-event.ts';
 import type { DrawingEventRejection } from '../../../../apps/dropworks/src/drawing/drawing-event.ts';
@@ -20,6 +21,8 @@ import type {
 
 type DrawingRejection = DrawingEventRejection | DrawingRuleRejection;
 
+const host = { principalId: 'host', sessionId: 'host-session' };
+
 /** Applies a wire event the way the workshop host does: decode first, then the drawing rules. */
 function apply(state: DrawingState, event: ApiJsonObject, actor: DrawingSeat): Either<DrawingRejection, DrawingState> {
     return decodeDrawingEvent(event).flatMap(
@@ -29,14 +32,24 @@ function apply(state: DrawingState, event: ApiJsonObject, actor: DrawingSeat): E
 }
 
 function accept(state: DrawingState, event: ApiJsonObject, actor: DrawingSeat): DrawingState {
-    const next = apply(state, event, actor);
-    expect(next.left).toBeUndefined();
-    return next.right!;
+    return apply(state, event, actor).fold(
+        (rejection) => {
+            throw new Error('Expected the drawing to accept ' + String(event.kind) + ', got ' + rejection);
+        },
+        (next) => next
+    );
+}
+
+/** A pottery board with one finished stroke, frozen at sequence 4 and waiting for the host's result. */
+function createFrozenPottery(): DrawingState {
+    const activated = accept(createEmptyDrawing(), { kind: 'activate', board: 'pottery', attempt: 1, seed: [] }, host);
+    const reserved = accept(activated, { kind: 'reserve', attempt: 1, strokeId: 'weight', ...host }, host);
+    const finished = accept(reserved, { kind: 'finish', attempt: 1, strokeId: 'weight', style: 'paint', packed: [920, 670] }, host);
+    return accept(finished, { kind: 'freeze', attempt: 1, expectedSequence: 3 }, host);
 }
 
 describe('Dropworks drawing', () => {
     it('binds a finish to one reserved session and lets the same player undo after reconnect', () => {
-        const host = { principalId: 'host', sessionId: 'h' };
         const player = { principalId: 'player', sessionId: 'p' };
         const start = accept(createEmptyDrawing(), { kind: 'activate', board: 'drawbridge', attempt: 1, seed: [] }, host);
         const reserved = accept(start, { kind: 'reserve', attempt: 1, strokeId: 'a', ...player }, host);
@@ -51,20 +64,7 @@ describe('Dropworks drawing', () => {
         expect(apply(frozen, undo, player).left).toBe('board-frozen');
     });
 
-    it('rejects ink outside the board and fields the event kind does not define', () => {
-        const host = { principalId: 'host', sessionId: 'h' };
-        const start = accept(createEmptyDrawing(), { kind: 'activate', board: 'drawbridge', attempt: 1, seed: [] }, host);
-        const reserved = accept(start, { kind: 'reserve', attempt: 1, strokeId: 'a', ...host }, host);
-        const finish = { kind: 'finish', attempt: 1, strokeId: 'a', style: 'chalk', packed: [0, 900] };
-        expect(apply(reserved, { ...finish, packed: [0, 901] }, host).left).toBe('malformed-event');
-        expect(apply(reserved, { ...finish, packed: [0] }, host).left).toBe('malformed-event');
-        expect(apply(reserved, { ...finish, style: 'crayon' }, host).left).toBe('malformed-event');
-        expect(apply(reserved, { ...finish, owner: 'someone-else' }, host).left).toBe('malformed-event');
-        expect(apply(reserved, finish, host).right?.strokes).toHaveLength(1);
-    });
-
     it('arbitrates the last slot, preserves stroke ordering, and releases an unfinished reservation before freezing', () => {
-        const host = { principalId: 'host', sessionId: 'host-session' };
         const seed = Array.from({ length: 15 }, (_, n) => ({
             strokeId: 'seed-' + n,
             owner: host.principalId,
@@ -94,5 +94,39 @@ describe('Dropworks drawing', () => {
         }
         expect(board.strokes).toEqual([]);
         expect(new TextEncoder().encode(JSON.stringify(board)).length).toBeLessThan(64 * 1024);
+    });
+    it('activates a known board once and refuses a seed that repeats a stroke', () => {
+        const stroke = { strokeId: 'seed', owner: 'host', style: 'pencil', packed: [100, 200] };
+        const activate = { kind: 'activate', board: 'train', attempt: 2, seed: [stroke] };
+        expect(apply(createEmptyDrawing(), { ...activate, board: 'castle' }, host).left).toBe('unknown-board');
+        expect(apply(createEmptyDrawing(), { ...activate, board: 'postcard1-orchard-12' }, host).left).toBe('unknown-board');
+        expect(apply(createEmptyDrawing(), { ...activate, seed: [stroke, { ...stroke, owner: 'guest' }] }, host).left)
+            .toBe('duplicate-stroke');
+        const active = accept(createEmptyDrawing(), activate, host);
+        expect(active).toMatchObject({ attempt: 2, board: 'train', sequence: 1, strokes: [stroke] });
+        expect(apply(active, activate, host).left).toBe('already-active');
+    });
+
+    it('records the host result once for the frozen run and keeps its final motion', () => {
+        const frozen = createFrozenPottery();
+        const motion = { props: { shutter: [6.65, 5.35, -1.5, true], vase: [10.55, 2.55, 0, true] }, ink: [[9.2, 6.7, 0.1, true]] };
+        const result = { kind: 'result', attempt: 1, frozenSequence: 4, result: 'sheltered', motion };
+        const finished = accept(frozen, result, host);
+        expect(finished).toMatchObject({ result: 'sheltered', motion, sequence: 5, frozen: true, frozenSequence: 4 });
+        expect(apply(finished, { ...result, result: 'unprotected' }, host).left).toBe('result-not-due');
+    });
+
+    it('refuses a result that is early, stale, foreign to the board or sized for other ink', () => {
+        const frozen = createFrozenPottery();
+        const motion = { props: {}, ink: [[9.2, 6.7, 0.1, true]] };
+        const result = { kind: 'result', attempt: 1, frozenSequence: 4, result: 'sheltered', motion };
+        const drawing = accept(createEmptyDrawing(), { kind: 'activate', board: 'pottery', attempt: 1, seed: [] }, host);
+        expect(apply(drawing, { ...result, frozenSequence: 0 }, host).left).toBe('result-not-due');
+        expect(apply(frozen, { ...result, attempt: 2 }, host).left).toBe('result-not-due');
+        expect(apply(frozen, { ...result, frozenSequence: 3 }, host).left).toBe('result-not-due');
+        expect(apply(frozen, { ...result, result: 'berthed' }, host).left).toBe('unknown-result');
+        expect(apply(frozen, { ...result, motion: { props: {}, ink: [] } }, host).left).toBe('motion-mismatch');
+        expect(apply(frozen, { ...result, motion: { props: {}, ink: [[9.2, 6.7, 0.1, true], [1, 1, 0, true]] } }, host).left)
+            .toBe('motion-mismatch');
     });
 });

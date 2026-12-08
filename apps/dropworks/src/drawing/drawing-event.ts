@@ -1,11 +1,10 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import { hasExactKeys } from '@shared/api/exact-object-decoding.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
-import type {
-    BodyPose,
-    WorldMotion
-} from '../challenges/challenge-world.ts';
+import { isWorldMotion } from '../challenges/challenge-world.ts';
+import type { WorldMotion } from '../challenges/challenge-world.ts';
 import {
     decodeDrawingInk,
     MAX_SHAPES
@@ -75,23 +74,26 @@ export type DrawingEventRejection = 'malformed-event';
 
 const MAX_IDENTIFIER_LENGTH = 256;
 const STROKE_FIELDS = ['strokeId', 'owner', 'style', 'packed'];
+const ACTIVATE_FIELDS = ['kind', 'attempt', 'board', 'seed'];
+const RESERVE_FIELDS = ['kind', 'attempt', 'strokeId', 'principalId', 'sessionId'];
+const STROKE_EVENT_FIELDS = ['kind', 'attempt', 'strokeId'];
+const FINISH_FIELDS = ['kind', 'attempt', 'strokeId', 'style', 'packed'];
+const FREEZE_FIELDS = ['kind', 'attempt', 'expectedSequence'];
 
 /** Decodes an event from the wire, a draft or the local host into its exact typed shape. */
 export function decodeDrawingEvent(value: unknown): Either<DrawingEventRejection, DrawingEvent> {
-    const event = isApiJsonObject(value) ? toDrawingEvent(value) : undefined;
-    return event === undefined ? Either.ofLeft('malformed-event') : Either.ofRight(event);
+    return isApiJsonObject(value) ? decodeEventByKind(value) : Either.ofLeft('malformed-event');
 }
 
 export function decodeDrawingStroke(value: unknown): Either<DrawingEventRejection, DrawingStroke> {
-    if (!isApiJsonObject(value) || !hasExactFields(value, STROKE_FIELDS)) {
+    if (!isApiJsonObject(value) || !hasExactKeys(value, STROKE_FIELDS)) {
         return Either.ofLeft('malformed-event');
     }
     const ink = decodeDrawingInk(value).right;
     const { strokeId, owner } = value;
-    if (ink === undefined || !isDrawingIdentifier(owner) || !isDrawingIdentifier(strokeId)) {
-        return Either.ofLeft('malformed-event');
-    }
-    return Either.ofRight({ strokeId, owner, style: ink.style, packed: ink.packed });
+    return ink !== undefined && isDrawingIdentifier(owner) && isDrawingIdentifier(strokeId)
+        ? Either.ofRight({ strokeId, owner, style: ink.style, packed: ink.packed })
+        : Either.ofLeft('malformed-event');
 }
 
 export function isDrawingIdentifier(value: unknown): value is string {
@@ -102,98 +104,83 @@ export function isDrawingCounter(value: unknown): value is number {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-export function isWorldMotion(value: unknown): value is WorldMotion {
-    return isApiJsonObject(value) && isApiJsonObject(value.props) && Array.isArray(value.ink) &&
-        [...Object.values(value.props), ...value.ink].every(isBodyPose);
-}
-
-function toDrawingEvent(value: ApiJsonObject): DrawingEvent | undefined {
+function decodeEventByKind(value: ApiJsonObject): Either<DrawingEventRejection, DrawingEvent> {
     switch (value.kind) {
         case 'activate':
-            return toActivateEvent(value);
+            return decodeActivateEvent(value);
         case 'reserve':
-            return toReserveEvent(value);
+            return decodeReserveEvent(value);
         case 'release':
         case 'undo':
-            return toStrokeEvent(value, value.kind);
+            return decodeStrokeEvent(value, value.kind);
         case 'finish':
-            return toFinishEvent(value);
+            return decodeFinishEvent(value);
         case 'freeze':
-            return toFreezeEvent(value);
+            return decodeFreezeEvent(value);
         case 'result':
-            return toResultEvent(value);
+            return decodeResultEvent(value);
         default:
-            return undefined;
+            return Either.ofLeft('malformed-event');
     }
 }
 
-function toActivateEvent(value: ApiJsonObject): DrawingActivateEvent | undefined {
+function decodeActivateEvent(value: ApiJsonObject): Either<DrawingEventRejection, DrawingActivateEvent> {
     const { attempt, board, seed } = value;
     if (
-        !hasExactFields(value, ['kind', 'attempt', 'board', 'seed']) || !isDrawingCounter(attempt) || attempt === 0 ||
+        !hasExactKeys(value, ACTIVATE_FIELDS) || !isDrawingCounter(attempt) || attempt === 0 ||
         typeof board !== 'string' || !Array.isArray(seed) || seed.length > MAX_SHAPES
     ) {
-        return undefined;
+        return Either.ofLeft('malformed-event');
     }
     const strokes = seed.map((entry) => decodeDrawingStroke(entry).right);
-    return strokes.every(isDrawingStroke) ? { kind: 'activate', attempt, board, seed: strokes } : undefined;
+    return strokes.every(isDrawingStroke)
+        ? Either.ofRight({ kind: 'activate', attempt, board, seed: strokes })
+        : Either.ofLeft('malformed-event');
 }
 
-function toReserveEvent(value: ApiJsonObject): DrawingReserveEvent | undefined {
+function decodeReserveEvent(value: ApiJsonObject): Either<DrawingEventRejection, DrawingReserveEvent> {
     const { attempt, strokeId, principalId, sessionId } = value;
-    return hasExactFields(value, ['kind', 'attempt', 'strokeId', 'principalId', 'sessionId']) &&
-            isDrawingCounter(attempt) &&
-            isDrawingIdentifier(strokeId) && isDrawingIdentifier(principalId) && isDrawingIdentifier(sessionId)
-        ? { kind: 'reserve', attempt, strokeId, principalId, sessionId }
-        : undefined;
+    return hasExactKeys(value, RESERVE_FIELDS) && isDrawingCounter(attempt) && isDrawingIdentifier(strokeId) &&
+            isDrawingIdentifier(principalId) && isDrawingIdentifier(sessionId)
+        ? Either.ofRight({ kind: 'reserve', attempt, strokeId, principalId, sessionId })
+        : Either.ofLeft('malformed-event');
 }
 
-function toStrokeEvent(
+function decodeStrokeEvent(
     value: ApiJsonObject,
     kind: 'release' | 'undo'
-): DrawingReleaseEvent | DrawingUndoEvent | undefined {
+): Either<DrawingEventRejection, DrawingReleaseEvent | DrawingUndoEvent> {
     const { attempt, strokeId } = value;
-    return hasExactFields(value, ['kind', 'attempt', 'strokeId']) && isDrawingCounter(attempt) &&
-            isDrawingIdentifier(strokeId)
-        ? { kind, attempt, strokeId }
-        : undefined;
+    return hasExactKeys(value, STROKE_EVENT_FIELDS) && isDrawingCounter(attempt) && isDrawingIdentifier(strokeId)
+        ? Either.ofRight({ kind, attempt, strokeId })
+        : Either.ofLeft('malformed-event');
 }
 
-function toFinishEvent(value: ApiJsonObject): DrawingFinishEvent | undefined {
+function decodeFinishEvent(value: ApiJsonObject): Either<DrawingEventRejection, DrawingFinishEvent> {
     const { attempt, strokeId } = value;
     const ink = decodeDrawingInk(value).right;
-    return hasExactFields(value, ['kind', 'attempt', 'strokeId', 'style', 'packed']) && isDrawingCounter(attempt) &&
-            isDrawingIdentifier(strokeId) && ink !== undefined
-        ? { kind: 'finish', attempt, strokeId, style: ink.style, packed: ink.packed }
-        : undefined;
+    return hasExactKeys(value, FINISH_FIELDS) && isDrawingCounter(attempt) && isDrawingIdentifier(strokeId) &&
+            ink !== undefined
+        ? Either.ofRight({ kind: 'finish', attempt, strokeId, style: ink.style, packed: ink.packed })
+        : Either.ofLeft('malformed-event');
 }
 
-function toFreezeEvent(value: ApiJsonObject): DrawingFreezeEvent | undefined {
+function decodeFreezeEvent(value: ApiJsonObject): Either<DrawingEventRejection, DrawingFreezeEvent> {
     const { attempt, expectedSequence } = value;
-    return hasExactFields(value, ['kind', 'attempt', 'expectedSequence']) && isDrawingCounter(attempt) &&
-            isDrawingCounter(expectedSequence)
-        ? { kind: 'freeze', attempt, expectedSequence }
-        : undefined;
+    return hasExactKeys(value, FREEZE_FIELDS) && isDrawingCounter(attempt) && isDrawingCounter(expectedSequence)
+        ? Either.ofRight({ kind: 'freeze', attempt, expectedSequence })
+        : Either.ofLeft('malformed-event');
 }
 
 // A result carries the host's frozen-run outcome; unlike drawing edits it tolerates extra fields.
-function toResultEvent(value: ApiJsonObject): DrawingResultEvent | undefined {
+function decodeResultEvent(value: ApiJsonObject): Either<DrawingEventRejection, DrawingResultEvent> {
     const { attempt, frozenSequence, result, motion } = value;
     return isDrawingCounter(attempt) && isDrawingCounter(frozenSequence) && typeof result === 'string' &&
             isWorldMotion(motion)
-        ? { kind: 'result', attempt, frozenSequence, result, motion }
-        : undefined;
-}
-
-function hasExactFields(value: ApiJsonObject, fields: readonly string[]): boolean {
-    return Object.keys(value).length === fields.length && fields.every((field) => Object.hasOwn(value, field));
+        ? Either.ofRight({ kind: 'result', attempt, frozenSequence, result, motion })
+        : Either.ofLeft('malformed-event');
 }
 
 function isDrawingStroke(stroke: DrawingStroke | undefined): stroke is DrawingStroke {
     return stroke !== undefined;
-}
-
-function isBodyPose(value: unknown): value is BodyPose {
-    return Array.isArray(value) && value.length === 4 && value.slice(0, 3).every(Number.isFinite) &&
-        typeof value[3] === 'boolean';
 }

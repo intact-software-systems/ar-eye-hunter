@@ -25,8 +25,9 @@ export type PostcardResult<Scene extends PostcardScene> = (typeof POSTCARD_RESUL
 // bounded game parameters. Every client reconstructs the same fixtures from it.
 const POSTCARD_SCENES: readonly PostcardScene[] = ['orchard', 'belfry', 'beacon'];
 const POSTCARD_VARIANTS = 12;
-// Variants below this one are the gentle half of each scene; the rest are the harder half.
-const FIRST_HARDER_VARIANT = 6;
+// Each scene deals its gentle variants first, then the harder ones that follow them.
+const GENTLE_VARIANTS = 6;
+const FIRST_HARDER_VARIANT = GENTLE_VARIANTS;
 const HARDER_VARIANTS = POSTCARD_VARIANTS - FIRST_HARDER_VARIANT;
 const HARDER_LIFT = 0.7;
 const POSTCARD_CENTERS = [6.8, 8, 9.2];
@@ -53,12 +54,12 @@ export function computeSurpriseBoard(current: string, entropy: number, result: s
 
 function computeSurpriseVariant(outcome: PostcardOutcome | undefined, result: string, draw: number): number {
     // After a solved postcard, offer the longer catch, wider bell gap or higher light.
-    // After a miss, deal from the six gentler layouts of the new scene.
+    // After a miss, deal from the gentler layouts of the new scene.
     if (outcome !== undefined && result === outcome.solved) {
         return FIRST_HARDER_VARIANT + draw % HARDER_VARIANTS;
     }
     if (outcome !== undefined && result === outcome.missed) {
-        return draw % FIRST_HARDER_VARIANT;
+        return draw % GENTLE_VARIANTS;
     }
     return draw % POSTCARD_VARIANTS;
 }

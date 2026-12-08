@@ -12,6 +12,7 @@ import {
     ChallengeWorld,
     FIXED_STEP
 } from './challenge-world.ts';
+import { POSTCARD_RESULTS } from './postcard-layout.ts';
 import type { PostcardLayout } from './postcard-layout.ts';
 import {
     createBlockFixture,
@@ -65,10 +66,10 @@ export class Orchard extends ChallengeWorld {
         const inside = Math.abs(fruit.x - basket.x) < 1.32 && fruit.y > basket.y + 0.2 && fruit.y < basket.y + 0.95;
         this.settled = inside && this.apple.getLinearVelocity().length() < 0.28 ? this.settled + FIXED_STEP : 0;
         if (this.settled > 0.45) {
-            this.result = 'picked';
+            this.result = POSTCARD_RESULTS.orchard.solved;
         }
         else if (this.elapsed > 12) {
-            this.result = 'missed';
+            this.result = POSTCARD_RESULTS.orchard.missed;
         }
     }
 }
@@ -95,10 +96,10 @@ export class Belfry extends ChallengeWorld {
         this.world.step(FIXED_STEP);
         this.elapsed += FIXED_STEP;
         if (this.rang) {
-            this.result = 'rang';
+            this.result = POSTCARD_RESULTS.belfry.solved;
         }
         else if (this.elapsed > 8) {
-            this.result = 'silent';
+            this.result = POSTCARD_RESULTS.belfry.missed;
         }
     }
 
@@ -202,10 +203,10 @@ export class Beacon extends ChallengeWorld {
         this.elapsed += FIXED_STEP;
         this.held = this.arm.getWorldPoint(this.lamp).y >= this.goalHeight ? this.held + FIXED_STEP : 0;
         if (this.held >= 1) {
-            this.result = 'lit';
+            this.result = POSTCARD_RESULTS.beacon.solved;
         }
         else if (this.elapsed > 9) {
-            this.result = 'dark';
+            this.result = POSTCARD_RESULTS.beacon.missed;
         }
     }
 }

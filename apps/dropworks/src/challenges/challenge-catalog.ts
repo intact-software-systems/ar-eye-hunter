@@ -6,6 +6,7 @@ import { NightTrain } from './night-train.ts';
 import { resolvePostcardLayout } from './postcard-layout.ts';
 import type {
     PostcardLayout,
+    PostcardResult,
     PostcardScene
 } from './postcard-layout.ts';
 import {
@@ -21,27 +22,31 @@ interface ChallengeText {
     readonly title: string;
     readonly objective: string;
     readonly hint: string;
-    /** Player-facing message for each result its world can report. */
-    readonly results: Readonly<Record<string, string>>;
 }
 
 export interface FixedChallenge extends ChallengeText {
     readonly kind: 'fixed';
     readonly World: new(strokes: readonly BoardStroke[]) => ChallengeWorld;
+    /** Player-facing message for each result its world can report. */
+    readonly results: Readonly<Record<string, string>>;
 }
 
-interface PostcardDefinition extends ChallengeText {
+interface PostcardDefinition<Scene extends PostcardScene> extends ChallengeText {
     readonly World: new(strokes: readonly BoardStroke[], layout: PostcardLayout) => ChallengeWorld;
+    readonly results: Readonly<Record<PostcardResult<Scene>, string>>;
 }
 
-export interface PostcardChallenge extends PostcardDefinition {
+export interface PostcardChallenge extends ChallengeText {
     readonly kind: 'postcard';
     readonly layout: PostcardLayout;
+    readonly World: new(strokes: readonly BoardStroke[], layout: PostcardLayout) => ChallengeWorld;
+    /** Player-facing message for each result its world can report. */
+    readonly results: Readonly<Record<string, string>>;
 }
 
 export type Challenge = FixedChallenge | PostcardChallenge;
 
-export const challenges: Readonly<Record<FixedChallengeKey, FixedChallenge>> = {
+export const FIXED_CHALLENGES: Readonly<Record<FixedChallengeKey, FixedChallenge>> = {
     drawbridge: {
         kind: 'fixed',
         title: 'Raise the Drawbridge',
@@ -83,7 +88,7 @@ export const challenges: Readonly<Record<FixedChallengeKey, FixedChallenge>> = {
     }
 };
 
-const postcards: Readonly<Record<PostcardScene, PostcardDefinition>> = {
+const POSTCARDS: { readonly [Scene in PostcardScene]: PostcardDefinition<Scene>; } = {
     orchard: {
         title: 'Windfall Orchard',
         objective: 'Catch the falling apple in the wooden basket and let it settle.',
@@ -114,13 +119,13 @@ const postcards: Readonly<Record<PostcardScene, PostcardDefinition>> = {
     }
 };
 
-const fixedChallengeByKey = new Map<string, FixedChallenge>(Object.entries(challenges));
+const FIXED_CHALLENGE_BY_KEY = new Map<string, FixedChallenge>(Object.entries(FIXED_CHALLENGES));
 
 export function resolveChallenge(key: string): Challenge | undefined {
-    const fixed = fixedChallengeByKey.get(key);
+    const fixed = FIXED_CHALLENGE_BY_KEY.get(key);
     if (fixed !== undefined) {
         return fixed;
     }
     const layout = resolvePostcardLayout(key);
-    return layout === undefined ? undefined : { ...postcards[layout.scene], kind: 'postcard', layout };
+    return layout === undefined ? undefined : { ...POSTCARDS[layout.scene], kind: 'postcard', layout };
 }

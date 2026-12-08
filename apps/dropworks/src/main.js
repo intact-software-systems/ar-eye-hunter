@@ -2,7 +2,7 @@ import { connectBoardViewport } from './board/board-viewport.js';
 import { DrawingInput } from './board/drawing-input.js';
 import { connectDropButton } from './board/drop-button.js';
 import { DropSimulation } from './board/drop-simulation.js';
-import { challenges, resolveChallenge } from './challenges/challenge-catalog.ts';
+import { FIXED_CHALLENGES, resolveChallenge } from './challenges/challenge-catalog.ts';
 import { toWorldMotion } from './challenges/challenge-world.ts';
 import { computeSurpriseBoard } from './challenges/postcard-layout.ts';
 import { DrawingScene } from './drawing-scene.js';
@@ -23,7 +23,7 @@ const listen = { signal: events.signal };
 const drafts = new Map();
 const surprise = document.querySelector('#surprise');
 const challengeSelect = document.querySelector('#challenge');
-let challenge = challenges.drawbridge;
+let challenge = FIXED_CHALLENGES.drawbridge;
 let strokes = [];
 let lost = false;
 

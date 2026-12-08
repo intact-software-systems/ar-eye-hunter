@@ -336,7 +336,7 @@ export class WorkshopConnection {
         const players = [...this.members].sort();
         const previous = this.round.state.players;
         const changed = JSON.stringify(previous) !== JSON.stringify(players);
-        this.round.setPlayers(players);
+        this.round.replacePlayersAndPruneVotes(players);
         if (this.round.state.mode === 'drawing') {
             for (const reservation of this.drawing.state.reservations) {
                 if (!players.includes(reservation.sessionId)) {
@@ -619,7 +619,7 @@ export class WorkshopConnection {
         else {
             const attemptCommand = decodeWorkshopAttemptCommand(command).right;
             const transition = attemptCommand &&
-                this.round.resolveNextAttempt(sender, attemptCommand, this.drawing.state).right;
+                this.round.computeNextAttempt(sender, attemptCommand, this.drawing.state).right;
             if (transition) {
                 await this.nextAttempt(transition);
             }

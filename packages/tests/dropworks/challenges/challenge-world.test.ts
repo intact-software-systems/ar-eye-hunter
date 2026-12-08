@@ -4,6 +4,7 @@ import {
     it
 } from 'vitest';
 
+import { toWorldMotion } from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
 import { DrawbridgePhysics } from '../../../../apps/dropworks/src/challenges/drawbridge-physics.ts';
 import { computeSimplifiedStroke } from '../../../../apps/dropworks/src/drawing/ink.ts';
 
@@ -17,7 +18,8 @@ describe('Dropworks drawn ink bodies', () => {
         for (let i = 0; i < 360; i++) {
             simulation.step();
         }
-        expect(simulation.bridge.getAngle()).toBeGreaterThan(0.3);
+        const [, , bridgeAngle] = toWorldMotion(simulation).props.bridge;
+        expect(bridgeAngle).toBeGreaterThan(0.3);
         expect(simulation.ink[0].getWorldCenter().y).toBeGreaterThan(1);
     });
 

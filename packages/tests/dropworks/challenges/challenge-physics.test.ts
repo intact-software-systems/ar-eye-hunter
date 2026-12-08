@@ -5,7 +5,11 @@ import {
 } from 'vitest';
 
 import { BreakfastShift } from '../../../../apps/dropworks/src/challenges/breakfast-shift.ts';
-import type { ChallengeWorld } from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
+import { toWorldMotion } from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
+import type {
+    BodyPose,
+    ChallengeWorld
+} from '../../../../apps/dropworks/src/challenges/challenge-world.ts';
 import { DrawbridgePhysics } from '../../../../apps/dropworks/src/challenges/drawbridge-physics.ts';
 import { NightTrain } from '../../../../apps/dropworks/src/challenges/night-train.ts';
 import { PotteryShop } from '../../../../apps/dropworks/src/challenges/pottery-shop.ts';
@@ -20,6 +24,11 @@ function play<T extends ChallengeWorld>(World: new(strokes: readonly BoardStroke
         game.step();
     }
     return game;
+}
+
+/** Reads a prop the way the renderer and the room motion see it. */
+function readPose(world: ChallengeWorld, name: string): BodyPose {
+    return toWorldMotion(world).props[name];
 }
 
 describe('Dropworks fixed challenges', () => {
@@ -37,18 +46,27 @@ describe('Dropworks fixed challenges', () => {
         expect(play(BreakfastShift, []).result).toBe('spilled');
         const game = play(BreakfastShift, [[[3.65, 5], [4.05, 4.87], [7.7, 3.51], [10.3, 2.54]]]);
         expect(game.result).toBe('served');
-        expect(game.egg.isActive()).toBe(false);
-        expect(game.yolk.getPosition().x).toBeGreaterThan(9.7);
+        const [, , , eggActive] = readPose(game, 'egg');
+        const [yolkX, , , yolkActive] = readPose(game, 'yolk');
+        expect(eggActive).toBe(false);
+        expect(yolkActive).toBe(true);
+        expect(yolkX).toBeGreaterThan(9.7);
     });
 
     it('the open shutter needs a push, and closure requires a safely standing vase', () => {
-        expect(play(PotteryShop, []).result).toBe('unprotected');
+        const untouched = play(PotteryShop, []);
+        expect(untouched.result).toBe('unprotected');
+        // Without a push the propped shutter stays open, well short of hanging closed.
+        expect(readPose(untouched, 'shutter')[2]).toBeGreaterThan(-1.4);
         const close: Line = [[9.2, 6.7], [9.7, 6.9], [9.7, 6.58], [9.2, 6.7]];
         expect(play(PotteryShop, [close]).result).toBe('sheltered');
         const collision: Line = [[9.4, 4.2], [10.4, 5.7], [10.4, 6.7], [9.4, 4.2]];
         const toppled = play(PotteryShop, [close, collision]);
-        expect(toppled.latched).toBe(true);
-        expect(Math.cos(toppled.vase.getAngle())).toBeLessThan(0.97);
+        const [, , shutterAngle] = readPose(toppled, 'shutter');
+        const [, , vaseAngle] = readPose(toppled, 'vase');
+        // A latched shutter hangs closed, close to straight down from its hinge.
+        expect(shutterAngle).toBeLessThan(-1.4);
+        expect(Math.cos(vaseAngle)).toBeLessThan(0.97);
         expect(toppled.result).toBe('unprotected');
     });
 });

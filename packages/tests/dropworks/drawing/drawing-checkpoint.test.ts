@@ -1,12 +1,14 @@
-import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import {
     describe,
     expect,
     it
 } from 'vitest';
 
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 import {
     decodeDrawingCheckpoint,
+    DRAWING_CHECKPOINT_MESSAGES,
     toDrawingCheckpoint
 } from '../../../../apps/dropworks/src/drawing/drawing-checkpoint.ts';
 import type { DrawingCheckpoint } from '../../../../apps/dropworks/src/drawing/drawing-checkpoint.ts';
@@ -43,16 +45,28 @@ describe('Dropworks drawing checkpoint', () => {
         const checkpoint = toDrawingCheckpoint(drawing);
         const [stroke] = checkpoint.seed;
         const seed = Array.from({ length: 17 }, () => stroke);
-        expect(decodeDrawingCheckpoint(null).left?.message).toBe('Invalid workshop checkpoint.');
-        expect(decodeDrawingCheckpoint({ ...checkpoint, seed }).left?.message).toBe('Invalid workshop checkpoint.');
-        expect(decodeDrawingCheckpoint({ ...checkpoint, sequence: -1 }).left?.message).toBe('Invalid workshop checkpoint.');
-        expect(decodeDrawingCheckpoint({ ...checkpoint, seed: [{ ...stroke, coordinates: 7 }] }).left?.message)
-            .toBe('Missing checkpoint coordinates.');
-        expect(decodeDrawingCheckpoint({ ...checkpoint, seed: [{ ...stroke, coordinates: 'AAAD' }] }).left?.message)
-            .toBe('Invalid checkpoint stroke.');
-        expect(decodeDrawingCheckpoint({ ...checkpoint, seed: [{ ...stroke, coordinates: 'AAADhQ' }] }).left?.message)
-            .toBe('Invalid checkpoint stroke.');
-        expect(decodeDrawingCheckpoint({ ...checkpoint, seed: [{ ...stroke, style: 'crayon' }] }).left?.message)
-            .toBe('Invalid checkpoint stroke.');
+        expect(decodeDrawingCheckpoint(null).left).toBe('invalid-checkpoint');
+        expect(decodeDrawingCheckpoint({ ...checkpoint, seed }).left).toBe('invalid-checkpoint');
+        expect(decodeDrawingCheckpoint({ ...checkpoint, sequence: -1 }).left).toBe('invalid-checkpoint');
+        expect(decodeDrawingCheckpoint({ ...checkpoint, motion: { props: {}, ink: [[1, 2]] } }).left)
+            .toBe('invalid-checkpoint');
+        expect(decodeDrawingCheckpoint({ ...checkpoint, reservations: [{ strokeId: 'b' }] }).left)
+            .toBe('invalid-checkpoint');
+        expect(decodeDrawingCheckpoint({ ...checkpoint, seed: [{ ...stroke, coordinates: 7 }] }).left)
+            .toBe('missing-coordinates');
+        expect(decodeDrawingCheckpoint({ ...checkpoint, seed: [{ ...stroke, coordinates: 'AAAD' }] }).left)
+            .toBe('invalid-stroke');
+        expect(decodeDrawingCheckpoint({ ...checkpoint, seed: [{ ...stroke, coordinates: 'AAADhQ' }] }).left)
+            .toBe('invalid-stroke');
+        expect(decodeDrawingCheckpoint({ ...checkpoint, seed: [stroke, { ...stroke, style: 'crayon' }] }).left)
+            .toBe('invalid-stroke');
+    });
+
+    it('keeps the problem text the workshop shows for each corrupt part', () => {
+        expect(DRAWING_CHECKPOINT_MESSAGES).toEqual({
+            'invalid-checkpoint': 'Invalid workshop checkpoint.',
+            'missing-coordinates': 'Missing checkpoint coordinates.',
+            'invalid-stroke': 'Invalid checkpoint stroke.'
+        });
     });
 });

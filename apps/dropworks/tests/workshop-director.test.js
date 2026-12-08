@@ -127,7 +127,7 @@ test('only fresh bounded reservation IDs claim space on a board', async () => {
         { state() {} }
     );
     Object.assign(host, { director, isHost: true, connected: true });
-    host.round.setPlayers(['h', 'g']);
+    host.round.replacePlayersAndPruneVotes(['h', 'g']);
     host.drawing = {
         state: apply(createEmptyDrawing(), { kind: 'activate', attempt: 1, board: 'pottery', seed: [] }, director)
     };

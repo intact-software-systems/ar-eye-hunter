@@ -9,6 +9,15 @@ import {
     computeSurpriseBoard,
     resolvePostcardLayout
 } from '../../../../apps/dropworks/src/challenges/postcard-layout.ts';
+import type { PostcardLayout } from '../../../../apps/dropworks/src/challenges/postcard-layout.ts';
+
+function resolveLayout(key: string): PostcardLayout {
+    const layout = resolvePostcardLayout(key);
+    if (layout === undefined) {
+        throw new Error('Expected a postcard layout for ' + key);
+    }
+    return layout;
+}
 
 describe('Dropworks postcard layouts', () => {
     it('a new postcard always changes the objective and fits the supported layout vocabulary', () => {
@@ -23,11 +32,19 @@ describe('Dropworks postcard layouts', () => {
     });
 
     it('a completed postcard steers the next physical layout according to the outcome', () => {
-        for (let entropy = 0; entropy < 24; entropy++) {
-            const afterWin = resolvePostcardLayout(computeSurpriseBoard('postcard1-orchard-0', entropy, 'picked'));
-            const afterMiss = resolvePostcardLayout(computeSurpriseBoard('postcard1-orchard-0', entropy, 'missed'));
-            expect(afterWin?.scene).toBe(afterMiss?.scene);
-            expect(afterWin!.lift).toBeGreaterThan(afterMiss!.lift);
+        const outcomes = [
+            { key: 'postcard1-orchard-0', solved: 'picked', missed: 'missed' },
+            { key: 'postcard1-belfry-3', solved: 'rang', missed: 'silent' },
+            { key: 'postcard1-beacon-8', solved: 'lit', missed: 'dark' }
+        ];
+        for (const { key, solved, missed } of outcomes) {
+            expect(Object.keys(resolveChallenge(key)?.results ?? {}).sort()).toEqual([missed, solved].sort());
+            for (let entropy = 0; entropy < 24; entropy++) {
+                const afterWin = resolveLayout(computeSurpriseBoard(key, entropy, solved));
+                const afterMiss = resolveLayout(computeSurpriseBoard(key, entropy, missed));
+                expect(afterWin.scene).toBe(afterMiss.scene);
+                expect(afterWin.lift).toBeGreaterThan(afterMiss.lift);
+            }
         }
     });
 

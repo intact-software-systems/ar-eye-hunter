@@ -83,7 +83,7 @@ export class WorkshopRound {
         });
     }
 
-    setPlayers(players: string[]): void {
+    replacePlayersAndPruneVotes(players: string[]): void {
         this.state.players = players;
         this.state.ready = this.state.ready.filter((id) => players.includes(id));
     }
@@ -106,7 +106,7 @@ export class WorkshopRound {
             state.players.every((id) => state.ready.includes(id));
     }
 
-    resolveNextAttempt(
+    computeNextAttempt(
         sender: string,
         command: WorkshopRound.AttemptCommand,
         drawing: DrawingState

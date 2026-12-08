@@ -10,6 +10,8 @@ import type {
     Fixture
 } from 'planck';
 
+import { isApiJsonObject } from '@shared/api/api-json-value.ts';
+
 import { BOARD_SIZE } from '../drawing/ink.ts';
 import type {
     BoardPoint,
@@ -80,6 +82,17 @@ export function toWorldMotion(world: ChallengeWorld): WorldMotion {
     };
 }
 
+/** Checks a motion frame decoded from a peer or a stored checkpoint. */
+export function isWorldMotion(value: unknown): value is WorldMotion {
+    return isApiJsonObject(value) && isApiJsonObject(value.props) && Array.isArray(value.ink) &&
+        [...Object.values(value.props), ...value.ink].every(isBodyPose);
+}
+
+function isBodyPose(value: unknown): value is BodyPose {
+    return Array.isArray(value) && value.length === 4 && value.slice(0, 3).every(Number.isFinite) &&
+        typeof value[3] === 'boolean';
+}
+
 function toBodyPose(body: Body): BodyPose {
     const at = body.getPosition();
     return [at.x, at.y, body.getAngle(), body.isActive()];
@@ -111,7 +124,10 @@ function createInkVertex(ink: InkBody, point: BoardPoint, density: number): void
     if (ink.vertices.has(key)) {
         return;
     }
-    ink.body.createFixture(Circle(toInkLocal(ink, point), BOARD_SIZE.strokeRadius), { density, friction: INK_FRICTION });
+    ink.body.createFixture(Circle(toInkLocal(ink, point), BOARD_SIZE.strokeRadius), {
+        density,
+        friction: INK_FRICTION
+    });
     ink.vertices.add(key);
 }
 

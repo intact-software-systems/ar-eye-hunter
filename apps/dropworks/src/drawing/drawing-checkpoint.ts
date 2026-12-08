@@ -1,16 +1,19 @@
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
-import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
+import type {
+    ApiJsonObject,
+    ApiJsonValue
+} from '@shared/api/api-json-value.ts';
 import {
     decodeBase64Url,
     toBase64Url
 } from '@shared/encoding/base64url.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
+import { isWorldMotion } from '../challenges/challenge-world.ts';
 import {
     decodeDrawingStroke,
     isDrawingCounter,
-    isDrawingIdentifier,
-    isWorldMotion
+    isDrawingIdentifier
 } from './drawing-event.ts';
 import type {
     DrawingReservation,
@@ -37,9 +40,14 @@ export interface DrawingCheckpoint extends Omit<DrawingState, 'strokes'> {
     readonly seed: readonly DrawingCheckpointStroke[];
 }
 
-export interface DrawingCheckpointRejection {
-    readonly message: string;
-}
+export type DrawingCheckpointRejection = 'invalid-checkpoint' | 'missing-coordinates' | 'invalid-stroke';
+
+/** The player-facing problem the workshop reports when a stored checkpoint cannot be restored. */
+export const DRAWING_CHECKPOINT_MESSAGES: Readonly<Record<DrawingCheckpointRejection, string>> = {
+    'invalid-checkpoint': 'Invalid workshop checkpoint.',
+    'missing-coordinates': 'Missing checkpoint coordinates.',
+    'invalid-stroke': 'Invalid checkpoint stroke.'
+};
 
 // Each board coordinate is an unsigned short. Big-endian bytes give every
 // browser the same compact seed without placing oversized arrays in room metadata.
@@ -62,20 +70,13 @@ export function toDrawingCheckpoint(drawing: DrawingState): DrawingCheckpoint {
 
 export function decodeDrawingCheckpoint(value: unknown): Either<DrawingCheckpointRejection, DrawingState> {
     if (!isApiJsonObject(value) || !Array.isArray(value.seed) || value.seed.length > MAX_SHAPES) {
-        return Either.ofLeft({ message: 'Invalid workshop checkpoint.' });
+        return Either.ofLeft('invalid-checkpoint');
     }
-    const strokes: DrawingStroke[] = [];
-    for (const entry of value.seed) {
-        const stroke = decodeCheckpointStroke(entry);
-        if (stroke.left !== undefined) {
-            return Either.ofLeft(stroke.left);
-        }
-        strokes.push(stroke.right!);
-    }
-    const drawing = toCheckpointDrawing(value, strokes);
-    return drawing === undefined
-        ? Either.ofLeft({ message: 'Invalid workshop checkpoint.' })
-        : Either.ofRight(drawing);
+    const checkpoint = value;
+    return decodeCheckpointSeed(value.seed).flatMap(
+        (rejection) => Either.ofLeft(rejection),
+        (strokes) => decodeCheckpointDrawing(checkpoint, strokes)
+    );
 }
 
 function toCheckpointStroke(stroke: DrawingStroke): DrawingCheckpointStroke {
@@ -85,45 +86,63 @@ function toCheckpointStroke(stroke: DrawingStroke): DrawingCheckpointStroke {
     return { strokeId: stroke.strokeId, owner: stroke.owner, style: stroke.style, coordinates: toBase64Url(bytes) };
 }
 
-function decodeCheckpointStroke(value: unknown): Either<DrawingCheckpointRejection, DrawingStroke> {
-    if (!isApiJsonObject(value) || typeof value.coordinates !== 'string') {
-        return Either.ofLeft({ message: 'Missing checkpoint coordinates.' });
-    }
-    const packed = toPackedCoordinates(value.coordinates);
-    const stroke = packed === undefined
-        ? undefined
-        : decodeDrawingStroke({ strokeId: value.strokeId, owner: value.owner, style: value.style, packed }).right;
-    return stroke === undefined
-        ? Either.ofLeft({ message: 'Invalid checkpoint stroke.' })
-        : Either.ofRight(stroke);
+/** Decodes the strokes in order and reports the first one that cannot be restored. */
+function decodeCheckpointSeed(
+    seed: readonly ApiJsonValue[]
+): Either<DrawingCheckpointRejection, readonly DrawingStroke[]> {
+    return seed.reduce(
+        (decoded, entry) =>
+            decoded.flatMap(
+                (rejection) => Either.ofLeft(rejection),
+                (strokes) => decodeCheckpointStroke(entry).mapRight((stroke) => [...strokes, stroke])
+            ),
+        Either.ofRight<DrawingCheckpointRejection, readonly DrawingStroke[]>([])
+    );
 }
 
-function toPackedCoordinates(coordinates: string): number[] | undefined {
+function decodeCheckpointStroke(value: ApiJsonValue): Either<DrawingCheckpointRejection, DrawingStroke> {
+    if (!isApiJsonObject(value) || typeof value.coordinates !== 'string') {
+        return Either.ofLeft('missing-coordinates');
+    }
+    const { strokeId, owner, style } = value;
+    return decodePackedCoordinates(value.coordinates).flatMap(
+        (rejection) => Either.ofLeft(rejection),
+        (packed) =>
+            decodeDrawingStroke({ strokeId, owner, style, packed }).mapLeft(
+                (): DrawingCheckpointRejection => 'invalid-stroke'
+            )
+    );
+}
+
+function decodePackedCoordinates(coordinates: string): Either<DrawingCheckpointRejection, readonly number[]> {
     const bytes = decodeBase64Url(coordinates).right;
     if (
         bytes === undefined || bytes.length === 0 || bytes.length % POINT_BYTES !== 0 ||
         bytes.length > MAX_STROKE_POINTS * POINT_BYTES
     ) {
-        return undefined;
+        return Either.ofLeft('invalid-stroke');
     }
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const packed: number[] = [];
     for (let offset = 0; offset < bytes.length; offset += COORDINATE_BYTES) {
         packed.push(view.getUint16(offset));
     }
-    return packed;
+    return Either.ofRight(packed);
 }
 
-function toCheckpointDrawing(value: ApiJsonObject, strokes: readonly DrawingStroke[]): DrawingState | undefined {
+function decodeCheckpointDrawing(
+    value: ApiJsonObject,
+    strokes: readonly DrawingStroke[]
+): Either<DrawingCheckpointRejection, DrawingState> {
     const { attempt, board, result, motion, sequence, frozen, frozenSequence, reservations } = value;
     if (
         !isDrawingCounter(attempt) || typeof board !== 'string' || typeof result !== 'string' ||
         (motion !== null && !isWorldMotion(motion)) || !isDrawingCounter(sequence) || typeof frozen !== 'boolean' ||
         !isDrawingCounter(frozenSequence) || !Array.isArray(reservations) || !reservations.every(isDrawingReservation)
     ) {
-        return undefined;
+        return Either.ofLeft('invalid-checkpoint');
     }
-    return { attempt, board, result, motion, sequence, frozen, frozenSequence, strokes, reservations };
+    return Either.ofRight({ attempt, board, result, motion, sequence, frozen, frozenSequence, strokes, reservations });
 }
 
 function isDrawingReservation(value: unknown): value is DrawingReservation {
