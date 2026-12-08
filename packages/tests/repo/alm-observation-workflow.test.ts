@@ -57,9 +57,10 @@ interface WorkflowPushTrigger {
 }
 
 interface WorkflowCallInput {
+    readonly description: string;
     readonly type: string;
     readonly required: boolean;
-    readonly default: unknown;
+    readonly default: string | boolean;
 }
 
 interface WorkflowTriggers {
